@@ -3,11 +3,12 @@
 // skeleton shimmer, the async button faces).
 export * from './springs';
 export * from './environment';
-export { usePageTransition, directionFor, historyIndex, type PageDirection } from './usePageTransition';
+export * from './morph';
+export { usePageTransition, directionFor, historyIndex, pageMorphStartClip, type PageDirection } from './usePageTransition';
 export { useFocusTrap } from './useFocusTrap';
 export {
   Sheet, Dialog, useIsPhone, useSheetClose, shouldDismiss, dismissDecision, createCloseController,
-  SHEET_SIZES, type SheetProps, type SheetSize, type DismissReason,
+  SHEET_SIZES, exitFor, type SheetExit, type SheetProps, type SheetSize, type DismissReason,
 } from './Sheet';
 export { AsyncButton, useActionStatus, effectiveStatus, type ActionStatus, type ActionStatusApi } from './AsyncButton';
 export { Skeleton, SkeletonGroup, SkeletonText, SkeletonRows } from './Skeleton';
