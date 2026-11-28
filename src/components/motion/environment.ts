@@ -9,6 +9,7 @@
  *                 media query itself; the class is for script-driven checks).
  */
 import { springTiming } from './springs';
+import { installMorphTracking } from './morph';
 
 const REDUCE_QUERY = '(prefers-reduced-motion: reduce)';
 
@@ -59,6 +60,7 @@ export function installMotionEnvironment(): void {
   if (installed || typeof document === 'undefined') return;
   installed = true;
   const root = document.documentElement;
+  installMorphTracking();
   for (const name of ['snappy', 'gentle', 'sheet'] as const) {
     const t = springTiming(name);
     root.style.setProperty(`--spring-${name}`, t.easing);
