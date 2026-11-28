@@ -62,7 +62,7 @@ describe('Sheet presence: close sequence', () => {
 
   it('Sheet wires the controller to AnimatePresence, with a fallback if the exit never finishes', () => {
     const src = read('src/components/motion/Sheet.tsx');
-    expect(src).toMatch(/<AnimatePresence onExitComplete=\{\(\) => controller\.exitComplete\(\)\}>/);
+    expect(src).toMatch(/<AnimatePresence(?: custom={exitCustom})? onExitComplete=\{\(\) => controller\.exitComplete\(\)\}>/);
     expect(src).toMatch(/const shown = open && !closing;/);
     expect(src).toMatch(/\{shown && \(/);
     expect(src).toMatch(/setTimeout\(\(\) => controller\.exitComplete\(\), EXIT_FALLBACK_MS\)/);

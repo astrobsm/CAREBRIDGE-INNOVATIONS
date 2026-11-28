@@ -4,8 +4,12 @@
  *  - Phone (under 640 px): a sheet that rises from the bottom edge. With
  *    `dragToDismiss` it can be pulled down by its grabber to close; the default
  *    is OFF, so a form with unsaved data is never thrown away by a swipe.
- *  - Wider screens (or placement="center"): a dialog that scales up from 0.95
- *    over a backdrop that fades in (blurred, except on low-end devices).
+ *  - Wider screens (or placement="center"): a centred dialog over a backdrop
+ *    that fades in (blurred, except on low-end devices).
+ *  - The zoom: when a tap or the focused button opened it (see morph.ts), the
+ *    panel grows out of that button and shrinks back into it on close (a
+ *    swipe-down still leaves downwards). Otherwise a sheet rises and a dialog
+ *    scales up from 0.95.
  *  - Reduced motion: opacity fades only.
  *  - Focus moves in on open, Tab stays inside, Escape closes, focus returns.
  *    Sheets stack: only the top one answers Escape and Tab.
@@ -27,12 +31,13 @@
  * misplace it.
  */
 import {
-  createContext, useCallback, useContext, useEffect, useMemo, useRef, useState,
+  createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState,
   type ReactNode, type RefObject,
 } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from 'framer-motion';
-import { SPRING_SHEET, SPRING_SNAPPY, springTransition } from './springs';
+import { SPRING_SHEET, SPRING_SNAPPY, springTiming, springTransition } from './springs';
+import { boxOf, liveBox, morphFrom, morphTransform, takeOrigin, type Box, type MorphOrigin } from './morph';
 import { useFocusTrap } from './useFocusTrap';
 
 const PHONE_QUERY = '(max-width: 639.98px)';
@@ -140,6 +145,39 @@ export function useSheetClose(): () => void {
   return close ?? (() => {});
 }
 
+/** How a morphing sheet leaves. */
+export type SheetExit =
+  | { kind: 'plain' }
+  | { kind: 'down' }
+  | { kind: 'morph'; x: number; y: number; scale: number };
+
+/**
+ * The close of a sheet that zoomed open. Pure, so it is unit-tested.
+ *  - a swipe on a bottom sheet carries on downwards;
+ *  - otherwise it shrinks back into its button, if that is still on screen;
+ *  - if the button has gone (a menu that closed), it just fades and settles.
+ */
+export function exitFor(reason: DismissReason, bottom: boolean, origin: MorphOrigin | null, panel: Box | null): SheetExit {
+  if (reason === 'drag' && bottom) return { kind: 'down' };
+  const to = liveBox(origin);
+  if (!to || !panel) return { kind: 'plain' };
+  return { kind: 'morph', ...morphFrom(to, panel) };
+}
+
+const MORPH_EASE = [0.32, 0.72, 0, 1] as const;
+const SHEET_EXIT_VARIANTS = {
+  exit: (c: SheetExit | undefined) => {
+    if (c?.kind === 'down') return { y: '100%', transition: springTransition(SPRING_SHEET) };
+    if (c?.kind === 'morph') {
+      return {
+        x: c.x, y: c.y, scale: c.scale, opacity: 0,
+        transition: { default: { duration: 0.34, ease: MORPH_EASE }, opacity: { duration: 0.2, delay: 0.14 } },
+      };
+    }
+    return { opacity: 0, scale: 0.94, transition: { duration: 0.2, ease: MORPH_EASE } };
+  },
+};
+
 export interface SheetProps {
   /** Shown or not. Leave out (true) when the parent mounts the sheet only while shown. */
   open?: boolean;
@@ -213,12 +251,15 @@ export function Sheet({
   const settingsRef = useRef({ dismissible, closeOnBackdrop, hasUnsavedInput, discardMessage });
   settingsRef.current = { dismissible, closeOnBackdrop, hasUnsavedInput, discardMessage };
 
+  // Why the sheet is closing: a swipe-down leaves downwards; anything else shrinks back into its button.
+  const reasonRef = useRef<DismissReason>('button');
   const requestDismiss = useCallback((reason: DismissReason) => {
     const s = settingsRef.current;
     const dirty = s.hasUnsavedInput ?? typedRef.current;
     const d = dismissDecision({ reason, dismissible: s.dismissible, closeOnBackdrop: s.closeOnBackdrop, dirty });
     if (d === 'ignore') return;
     if (d === 'confirm' && !window.confirm(s.discardMessage)) return;
+    reasonRef.current = reason;
     controller.request();
   }, [controller]);
 
@@ -227,20 +268,51 @@ export function Sheet({
 
   // The opener, read while rendering the opening frame: before an autoFocus field inside takes focus.
   const openerRef = useRef<HTMLElement | null>(null);
+  const originRef = useRef<MorphOrigin | null>(null);
+  const panelBoxRef = useRef<Box | null>(null);
   const wasShownRef = useRef(false);
   if (shown && !wasShownRef.current && typeof document !== 'undefined') {
     const a = document.activeElement as HTMLElement | null;
     openerRef.current = a && a !== document.body ? a : null;
+    originRef.current = reduce ? null : takeOrigin();
+    reasonRef.current = 'button';
   }
   wasShownRef.current = shown;
 
   useFocusTrap(shown, panelRef, { onEscape: () => requestDismiss('escape'), initialFocusRef, returnFocusRef: openerRef });
+
+  // The zoom: the panel grows out of the button that opened it (Web Animations, before the first paint).
+  const morphing = !reduce && !!originRef.current;
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const origin = originRef.current;
+    if (!shown || reduce || !origin || !panel || typeof panel.animate !== 'function') return;
+    const box = boxOf(panel);
+    if (!box) return;
+    panelBoxRef.current = box;
+    const { easing, duration } = springTiming('morph');
+    const anim = panel.animate(
+      [
+        { transform: morphTransform(morphFrom(origin.box, box)), opacity: 0 },
+        { opacity: 1, offset: 0.28 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration, easing },
+    );
+    return () => anim.cancel();
+  }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Read by the exiting panel (AnimatePresence hands it over after the panel has left the tree).
+  const exitCustom: SheetExit = shown ? { kind: 'plain' } : exitFor(reasonRef.current, bottom, originRef.current, panelBoxRef.current);
 
   const panelMotion = reduce
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: 0.15 } }
     : bottom
       ? { initial: { y: '100%' }, animate: { y: 0 }, exit: { y: '100%' }, transition: springTransition(SPRING_SHEET) }
       : { initial: { opacity: 0, scale: 0.95 }, animate: { opacity: 1, scale: 1 }, exit: { opacity: 0, scale: 0.97 }, transition: springTransition(SPRING_SNAPPY) };
+  const motionProps = morphing
+    ? { initial: false as const, animate: { opacity: 1, x: 0, y: 0, scale: 1 }, exit: 'exit', variants: SHEET_EXIT_VARIANTS, transition: springTransition(SPRING_SNAPPY) }
+    : panelMotion;
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
     if (shouldDismiss(info.offset.y, info.velocity.y)) requestDismiss('drag');
@@ -253,7 +325,7 @@ export function Sheet({
 
   if (typeof document === 'undefined') return null;
   return createPortal(
-    <AnimatePresence onExitComplete={() => controller.exitComplete()}>
+    <AnimatePresence custom={exitCustom} onExitComplete={() => controller.exitComplete()}>
       {shown && (
         <div className={`fixed inset-0 ${zClassName} flex ${bottom ? 'items-end' : 'items-center p-4'} justify-center`} data-motion="sheet">
           <motion.div
@@ -275,7 +347,8 @@ export function Sheet({
             // React events bubble out of a nested sheet's portal: count only this panel's own fields.
             onInput={e => { if (panelRef.current?.contains(e.target as Node)) typedRef.current = true; }}
             className={`relative bg-white shadow-2xl focus:outline-none w-full ${maxH} ${layout} ${bottom ? 'rounded-t-2xl pb-[env(safe-area-inset-bottom)]' : 'rounded-2xl'} ${width} ${className}`}
-            {...panelMotion}
+            custom={exitCustom}
+            {...motionProps}
             drag={canDrag ? 'y' : false}
             dragControls={drag}
             dragListener={false}

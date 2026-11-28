@@ -23,6 +23,8 @@ export const SPRING_SNAPPY: SpringPreset = { stiffness: 960, damping: 58, mass: 
 export const SPRING_GENTLE: SpringPreset = { stiffness: 640, damping: 48, mass: 1 };
 /** Bottom sheets and toasts: a touch of overshoot, like a sheet settling. */
 export const SPRING_SHEET: SpringPreset = { stiffness: 540, damping: 38, mass: 1 };
+/** Morphs (a pop-up zooming out of its button, a page growing out of a card): smooth, unhurried, no bounce (about 450 ms). */
+export const SPRING_MORPH: SpringPreset = { stiffness: 380, damping: 39, mass: 1 };
 
 /** framer-motion transition for a preset. */
 export const springTransition = (p: SpringPreset) => ({ type: 'spring' as const, ...p });
@@ -78,6 +80,7 @@ export const FALLBACK_EASE = {
   snappy: 'cubic-bezier(0.2, 0.9, 0.25, 1)',
   gentle: 'cubic-bezier(0.22, 1, 0.36, 1)',
   sheet: 'cubic-bezier(0.18, 1.12, 0.3, 1)',
+  morph: 'cubic-bezier(0.32, 0.72, 0, 1)',
 } as const;
 
 let linearSupport: boolean | undefined;
@@ -102,7 +105,7 @@ const sampled = (p: SpringPreset) => {
 
 /** Easing + duration for a WAAPI / CSS animation of a preset, with fallback. */
 export function springTiming(name: keyof typeof FALLBACK_EASE): { easing: string; duration: number } {
-  const p = name === 'snappy' ? SPRING_SNAPPY : name === 'gentle' ? SPRING_GENTLE : SPRING_SHEET;
+  const p = name === 'snappy' ? SPRING_SNAPPY : name === 'gentle' ? SPRING_GENTLE : name === 'morph' ? SPRING_MORPH : SPRING_SHEET;
   const s = sampled(p);
   return supportsLinearEasing()
     ? { easing: s.linear, duration: s.duration }
