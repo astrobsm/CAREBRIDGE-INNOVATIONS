@@ -6,7 +6,7 @@
  * condition, and report the protocol's "situations" through woundSignals.
  */
 import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
-import { P, YNU, counselAll, exMulti, exSel, followUp, inv, list, monitor, multi, numQ, problem, proc, refer, sel } from './kit';
+import { comp, counselAll, CX, exMulti, exSel, followUp, FU, fuCheck, fuMeasure, inv, list, monitor, multi, numQ, P, problem, proc, refer, sel, YNU } from './kit';
 import { weightDose, doseText } from '../dosing';
 
 const area = (c: ConditionContext, p: string) => {
@@ -20,7 +20,7 @@ const sizeQs = (p: string) => [
 // ── Chronic wound / leg ulcer ──────────────────────────────────────────────
 export const CHRONIC_WOUND: ConditionTemplate = {
   id: 'chronic_wound', label: 'Chronic wound / leg ulcer', group: 'Wounds', prefix: 'cw_',
-  synonyms: ['chronic wound', 'leg ulcer', 'non-healing ulcer', 'venous ulcer', 'sickle cell ulcer', 'tropical ulcer', 'chronic ulcer'],
+  synonyms: ['chronic wound', 'leg ulcer', 'non-healing ulcer', 'sickle cell ulcer', 'tropical ulcer', 'chronic ulcer', 'mixed ulcer', 'ulcer of unknown cause'],
   complaintIds: ['chronic_ulcer', 'leg_ulcer', 'wound_infection', 'wound_dehiscence', 'burn_wound_old', 'ulcer_in_scar'],
   woundProtocol: true,
   history: {
@@ -66,19 +66,37 @@ export const CHRONIC_WOUND: ConditionTemplate = {
       largeOrDeep: (l != null && w != null && l * w >= 25) || (c.num('cw_ex_depth') ?? 0) >= 1 || c.is('cw_ex_bone', 'Yes'),
     };
   },
+  anticipatedComplications: [
+    CX.woundInfection,
+    CX.stalledWound,
+    CX.marjolin,
+    CX.osteomyelitis,
+    CX.compressionInjury,
+    CX.sepsis,
+  ],
+  followUp: {
+    items: [FU.woundArea, FU.woundDepth, FU.granulation, FU.slough, FU.exudate, FU.infection, FU.pain, FU.photo, FU.adherence, FU.weight],
+    reviewIntervalDays: 14,
+    dischargeCriteria: ['Fully epithelialised and stable for 2 weeks', 'The cause addressed and the patient knows how to prevent recurrence'],
+  },
   plan: c => {
     const L = P.conditions.chronic_wound;
     const a = area(c, 'cw_ex_');
     const abpi = c.num('cw_ex_abpi');
-    const ischaemic = c.is('cw_ex_pulses', 'Both absent') || c.is('cw_arterial', 'Rest / night pain') || (abpi != null && abpi < 0.8);
+    const ischaemic = c.is('cw_ex_pulses', 'Both absent') || c.is('cw_arterial', 'Rest / night pain') || (abpi != null && abpi < 0.5);
+    const mixed = abpi != null && abpi >= 0.5 && abpi < 0.8;
     const venous = c.is('cw_cause', 'Venous') || c.is('cw_ex_skin', 'Venous eczema / haemosiderin / lipodermatosclerosis');
     const out: TemplateLine[] = [
       problem('cw', `Chronic wound: ${[c.a('cw_cause') && `${c.a('cw_cause')} (working)`, c.a('cw_duration'), a ? `${a} cm² (baseline)` : 'baseline area not measured'].filter(Boolean).join(' · ')}`, { patient: L.name }),
       proc('cw_debride', 'Wound bed preparation (TIME): sharp / mechanical debridement of slough and necrosis; manage moisture and edge', 'Slough / necrosis / stalled edge', { procedureReviewModuleId: 'wound_care_review', patient: L.options.debridement }),
       ...counselAll('cw', L.counselling),
     ];
-    if (venous && !ischaemic) out.push(proc('cw_compression', abpi != null ? `Compression therapy (ABPI ${abpi}: full compression only if ABPI 0.8–1.3)` : 'Compression therapy ONLY after ABPI is measured (protocol: ABPI before compression)', 'Venous ulcer', { patient: L.options.compression }));
-    if (ischaemic) out.push(refer('cw_vascular', 'Vascular surgery: arterial Doppler / angiography; no compression', 'Absent pulses, rest pain or ABPI below 0.8', { urgency: 'soon' }));
+    if (venous && !ischaemic) out.push(proc('cw_compression', abpi == null ? 'Compression therapy ONLY after ABPI is measured (protocol: ABPI before compression)'
+      : mixed ? `Reduced / modified compression (about 20–30 mmHg) only under specialist supervision (ABPI ${abpi}: 0.5–0.8)`
+      : abpi > 1.3 ? `ABPI ${abpi} is unreliable (calcified vessels): toe pressure / toe-brachial index before compression`
+      : `Full compression (ABPI ${abpi}: 0.8 or more)${c.facts.diabetes || c.facts.ckd ? '; diabetes / CKD: ABPI may be falsely high — confirm with toe pressure / TBI' : ''}`, 'Venous ulcer (ESVS)', { patient: L.options.compression }));
+    if (ischaemic) out.push(refer('cw_vascular', 'Vascular surgery: arterial Doppler / angiography; no compression', 'Absent pulses, rest pain or ABPI below 0.5', { urgency: 'soon' }));
+    else if (mixed) out.push(refer('cw_vascular', 'Vascular surgery: arterial assessment for a mixed ulcer; compression only reduced and under specialist supervision', 'ABPI 0.5–0.8', { urgency: 'soon' }));
     out.push(proc('cw_close', 'Once the bed is clean and granulating: split-thickness skin graft or flap; NPWT to prepare the bed where available', 'Large clean wound', { procedureReviewModuleId: 'skin_graft', patient: L.options.closure }));
     return out;
   },
@@ -128,6 +146,20 @@ export const DIABETIC_FOOT: ConditionTemplate = {
     biopsyIndicated: c.is('df_duration', 'Over 3 months'),
     largeOrDeep: c.is('df_ex_probe', 'Positive') || (c.num('df_ex_depth') ?? 0) >= 1,
   }),
+  anticipatedComplications: [
+    comp('df_spreading_infection', 'Spreading infection / abscess', 'emergency', 'any time', ['Erythema spreading beyond 2 cm', 'Fluctuance, crepitus, new necrosis', 'Fever, rising glucose, confusion'], 'Admit: urgent surgical debridement / drainage and IV antibiotics (IWGDF/IDSA grade 4)'),
+    CX.osteomyelitis,
+    CX.clti,
+    comp('df_hyperglycaemia', 'Hyperglycaemia / DKA / HHS', 'urgent', 'while infected', ['Capillary glucose persistently above 15 mmol/L', 'Ketones, vomiting, drowsiness'], 'Medical team: insulin and fluids per protocol; infection is often the cause'),
+    CX.stumpBreakdown,
+    comp('df_charcot', 'Active Charcot neuro-osteoarthropathy', 'urgent', 'any time', ['Hot, red, swollen foot with neuropathy', 'Temperature difference over 2 °C to the other foot'], 'Immobilise in a non-removable cast, X-ray / MRI, specialist foot team'),
+    comp('df_recurrence', 'Re-ulceration (including the other foot)', 'routine', 'after healing (about 40% within 1 year)', ['Callus with haemorrhage', 'New blister or ulcer'], 'Therapeutic footwear, callus care, integrated foot care every 1–3 months'),
+  ],
+  followUp: {
+    items: [FU.woundArea, FU.woundDepth, FU.granulation, FU.exudate, fuCheck('df_iwgdf_grade', 'IWGDF/IDSA infection grade', ['1 — uninfected', '2 — mild', '3 — moderate', '3(O) — osteomyelitis', '4 — severe']), FU.probeToBone, FU.footPulses, fuCheck('df_offloading', 'Off-loading adherence', ['Device worn all the time', 'Partly', 'Not worn']), FU.glucose, FU.hba1c, FU.pain, FU.photo],
+    reviewIntervalDays: 7,
+    dischargeCriteria: ['Healed (fully epithelialised) and in therapeutic footwear', 'Moved to high-risk foot surveillance every 1–3 months (IWGDF risk category 3)'],
+  },
   plan: c => {
     const L = P.conditions.diabetic_foot;
     const grade = String(c.a('df_ex_iwgdf') ?? '');
@@ -212,6 +244,19 @@ export const PRESSURE_INJURY: ConditionTemplate = {
       biopsyIndicated: false,
     };
   },
+  anticipatedComplications: [
+    comp('pi_deterioration', 'Deterioration or new pressure injury', 'urgent', 'any time', ['Larger or deeper wound', 'New non-blanching redness over another bony point'], 'Review repositioning, support surface, nutrition and continence; involve the carer'),
+    CX.woundInfection,
+    CX.osteomyelitis,
+    comp('pi_flap_dehiscence', 'Flap dehiscence or failure after reconstruction', 'urgent', 'weeks 1–4', ['Wound edge separation', 'Dark flap', 'Seroma / collection'], 'Strict off-loading (no sitting), drainage, debridement / revision'),
+    comp('pi_autonomic_dysreflexia', 'Autonomic dysreflexia (spinal cord injury T6 or above)', 'emergency', 'any time', ['Sudden severe headache', 'Hypertension, flushing / sweating above the injury', 'Slow pulse'], 'Sit up, remove the trigger (bladder, bowel, tight clothing, the wound), treat BP per protocol'),
+    CX.sepsis,
+  ],
+  followUp: {
+    items: [fuCheck('pi_stage', 'NPIAP stage', ['1', '2', '3', '4', 'Unstageable', 'Deep tissue', 'Healed']), FU.woundArea, FU.woundDepth, fuMeasure('pi_undermining', 'Undermining / tunnelling (deepest)', 'cm'), FU.slough, FU.exudate, fuCheck('pi_other_areas', 'Other pressure areas', ['Intact', 'New damage']), fuCheck('pi_repositioning', 'Repositioning at least every 2 hours', ['Yes', 'Irregular', 'No']), FU.weight],
+    reviewIntervalDays: 14,
+    dischargeCriteria: ['Healed, with a pressure-relieving surface and a trained carer in place', 'Flap: healed and tolerating a graduated sitting programme'],
+  },
   plan: c => {
     const L = P.conditions.pressure_injury;
     const stage = String(c.a('pi_ex_stage') ?? '');
@@ -260,6 +305,18 @@ export const CELLULITIS_ABSCESS: ConditionTemplate = {
   classification: { name: 'Eron classification of skin and soft-tissue infection', source: 'Eron LJ, Lipsky BA, Low DE, et al. Managing skin and soft tissue infections: expert panel recommendations on key decision points. J Antimicrob Chemother. 2003;52 Suppl 1:i3-17.' },
   sources: ['Stevens DL, Bisno AL, Chambers HF, et al. Practice guidelines for the diagnosis and management of skin and soft tissue infections: 2014 update by the IDSA. Clin Infect Dis. 2014;59(2):e10-52.', 'NICE NG141. Cellulitis and erysipelas: antimicrobial prescribing (2019).', 'Eron LJ et al. J Antimicrob Chemother. 2003;52 Suppl 1:i3-17.'],
   woundSignals: c => ({ infected: true, febrile: c.facts.febrile }),
+  anticipatedComplications: [
+    CX.nsti,
+    comp('cel_no_response', 'Failure to respond to antibiotics', 'urgent', '48–72 h', ['Redness spreading past the pen mark', 'Persistent fever'], 'Look for a collection (ultrasound), review culture and adherence, switch to IV'),
+    comp('cel_collection', 'Abscess recurrence / undrained collection', 'urgent', 'days 2–7', ['New fluctuance', 'Persistent pus from the cavity'], 'Re-drain; break loculi; culture'),
+    CX.sepsis,
+    comp('cel_recurrence', 'Recurrent cellulitis', 'routine', 'months', ['Repeated episodes in the same limb'], 'Treat tinea / lymphoedema / venous disease; consider prophylaxis'),
+  ],
+  followUp: {
+    items: [fuMeasure('cel_redness', 'Extent of redness (largest diameter)', 'cm'), FU.penMargin, FU.temperature, FU.pain, fuCheck('cel_collection', 'Fluctuant collection', ['None', 'Present']), FU.adherence],
+    reviewIntervalDays: 2,
+    dischargeCriteria: ['Redness receding, afebrile, antibiotic course completed', 'Cavity healed after drainage'],
+  },
   plan: c => {
     const L = P.conditions.cellulitis_abscess;
     const eron = String(c.a('cel_ex_eron') ?? '');
@@ -334,6 +391,19 @@ export const BURN_CONTRACTURE: ConditionTemplate = {
   classification: { name: 'Descriptive (joint, band type, range lost); Onah classification for post-burn neck contracture', source: 'Onah II. A classification system for postburn mentosternal contractures. Arch Surg. 2005;140(7):671-675.' },
   sources: ['Onah II. Arch Surg. 2005;140(7):671-675.', 'Hudson DA, Renshaw A. An algorithm for the release of burn contractures of the extremities. Burns. 2006;32(6):663-668.'],
   woundSignals: c => ({ biopsyIndicated: c.is('bc_breakdown', 'Yes') || c.is('bc_ex_scar', 'Unstable / ulcerated') }),
+  anticipatedComplications: [
+    comp('graft_loss', 'Skin graft loss', 'urgent', 'first 2 weeks', ['Dusky, white or lifted graft at the first dressing', 'Offensive or wet dressing', 'Fever'], 'Early dressing change; treat infection; regraft if tendon or neurovascular bundle exposed'),
+    comp('flap_failure', 'Flap tip necrosis / flap failure', 'urgent', 'first 72 h', ['Dark, congested or pale flap', 'Poor capillary refill'], 'Release tight sutures / dressings; return to theatre if threatened'),
+    comp('bc_recurrence', 'Recurrent contracture', 'routine', 'months 3–12', ['Range of motion falling after initial gain', 'New band across the joint'], 'Intensify splinting, stretching and pressure garments; revision release'),
+    CX.hypertrophicScar,
+    CX.marjolin,
+    comp('bc_neurovascular_stretch', 'Neurovascular stretch after release of a long-standing contracture', 'urgent', 'first 24 h', ['Pale or numb digits after full extension'], 'Allow some flexion in the splint; gradual extension'),
+  ],
+  followUp: {
+    items: [FU.rom, FU.graftTake, FU.scarQuality, FU.splint, FU.itch, FU.returnToFunction],
+    reviewIntervalDays: 28,
+    dischargeCriteria: ['Mature scar with range of motion maintained for 6–12 months off splints', 'Children: review through growth spurts'],
+  },
   plan: c => {
     const L = P.conditions.burn_contracture;
     const ulcer = c.is('bc_breakdown', 'Yes') || c.is('bc_ex_scar', 'Unstable / ulcerated');

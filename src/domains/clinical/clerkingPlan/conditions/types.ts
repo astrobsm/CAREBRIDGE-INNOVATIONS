@@ -52,6 +52,45 @@ export interface ConditionTemplate {
   hardRules?: (c: ConditionContext) => string[];
   /** What this template's answers say about the wound, for the protocol's targeted tests. */
   woundSignals?: (c: ConditionContext) => Partial<WoundSignals>;
+  /** Complications to anticipate and screen for at follow-up (condition- and treatment-specific). Data only. */
+  anticipatedComplications?: AnticipatedComplication[];
+  /** What to record at each follow-up visit for this condition. Data only. */
+  followUp?: FollowUpSpec;
+}
+
+export type ComplicationSeverity = 'routine' | 'urgent' | 'emergency';
+
+/** A complication to screen for at review: the bedside signs, when it tends to occur, and what to do. */
+export interface AnticipatedComplication {
+  /** Stable id; shared ids (e.g. "wound_infection") deduplicate across conditions. */
+  id: string;
+  name: string;
+  /** Bedside signs to look for. */
+  watchFor: string[];
+  /** When it tends to happen ("first 48 h", "weeks 1–2"). */
+  when?: string;
+  severity: ComplicationSeverity;
+  action: string;
+}
+
+export type FollowUpItemKind = 'measure' | 'check' | 'score' | 'question';
+
+/** One thing to record at a follow-up visit. */
+export interface FollowUpItem {
+  /** Stable id; shared ids (e.g. "wound_area") deduplicate across conditions. */
+  id: string;
+  label: string;
+  kind: FollowUpItemKind;
+  unit?: string;
+  options?: string[];
+}
+
+export interface FollowUpSpec {
+  items: FollowUpItem[];
+  /** Usual interval between reviews, in days. */
+  reviewIntervalDays?: number;
+  /** When the condition can be discharged from follow-up. */
+  dischargeCriteria?: string[];
 }
 
 /** The situations in the protocol's "Targeted investigations" table. */
