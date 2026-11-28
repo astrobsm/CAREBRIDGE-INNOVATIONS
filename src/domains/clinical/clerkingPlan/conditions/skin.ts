@@ -3,7 +3,7 @@
  * vascular anomalies.
  */
 import type { ConditionTemplate, TemplateLine } from './types';
-import { P, YNU, counselAll, exMulti, exSel, followUp, inv, list, monitor, multi, problem, proc, refer, sel } from './kit';
+import { comp, counselAll, CX, exMulti, exSel, followUp, FU, fuCheck, fuMeasure, fuScore, inv, list, monitor, multi, P, problem, proc, refer, sel, YNU } from './kit';
 import { weightDose, doseText } from '../dosing';
 
 // ── Lipoma / epidermoid (sebaceous) cyst ───────────────────────────────────
@@ -33,6 +33,18 @@ export const LIPOMA_CYST: ConditionTemplate = {
     ],
   },
   sources: ['NICE NG12. Suspected cancer: recognition and referral (2015, updated 2023): soft-tissue sarcoma — urgent ultrasound for a lump that is increasing in size.'],
+  anticipatedComplications: [
+    CX.haematoma,
+    comp('seroma', 'Seroma', 'routine', 'weeks 1–3', ['Soft fluctuant swelling at the site'], 'Aspirate if large or tense; compression'),
+    CX.woundInfection,
+    comp('lc_recurrence', 'Recurrence (cyst wall left behind / incomplete excision)', 'routine', 'months', ['Lump returns at the scar'], 'Re-excise the whole cyst wall / capsule'),
+    comp('lc_unexpected_histology', 'Unexpected histology (atypical lipomatous tumour / liposarcoma)', 'urgent', 'when histology returns', ['Histology other than a benign lipoma / cyst'], 'Imaging and sarcoma MDT referral; use the Skin / soft-tissue malignancy template'),
+  ],
+  followUp: {
+    items: [FU.sutures, FU.infection, FU.histology, fuCheck('lc_recurrence', 'Lump at the site', ['None', 'Recurrent']), FU.scarQuality],
+    reviewIntervalDays: 10,
+    dischargeCriteria: ['Healed wound and benign histology reviewed'],
+  },
   plan: c => {
     const L = P.conditions.lipoma_cyst;
     const sarcoma = c.is('lc_ex_size', 'Over 5 cm') || c.is('lc_ex_depth', 'Deep to fascia / fixed to muscle') || c.is('lc_growth', 'Rapid growth (weeks)') || c.is('lc_ex_consistency', 'Hard / irregular') || c.is('lc_previous', 'Yes — recurred');
@@ -84,6 +96,17 @@ export const KELOID: ConditionTemplate = {
   },
   classification: { name: 'Keloid vs hypertrophic scar (growth beyond the wound margins)', source: 'Gold MH, Berman B, Clementoni MT, Gauglitz GG, Nahai F, Murcia C. Updated international clinical recommendations on scar management: part 1 and part 2. Dermatol Surg. 2014;40(8):817-835.' },
   sources: ['Gold MH et al. Updated international clinical recommendations on scar management. Dermatol Surg. 2014;40(8):817-835.', 'Ogawa R. Keloid and hypertrophic scars are the result of chronic inflammation in the reticular dermis. Int J Mol Sci. 2017;18(3):606.'],
+  anticipatedComplications: [
+    comp('kel_recurrence', 'Recurrence after excision', 'routine', 'months 3–24', ['Itch, redness or raised edge returning in the scar'], 'Restart intralesional triamcinolone early; pressure / silicone; adjuvant radiotherapy where available'),
+    comp('steroid_skin_atrophy', 'Skin / fat atrophy or depigmentation after steroid', 'routine', 'weeks 4–12', ['Thin, depressed or pale skin around the keloid', 'Fine visible vessels'], 'Lengthen the injection interval or reduce the dose; inject into the keloid, not around it'),
+    CX.woundInfection,
+    comp('kel_pressure_problems', 'Pressure device / earring problems', 'routine', 'weeks', ['Skin breakdown under a pressure clip', 'Device not worn'], 'Refit or change the device; counsel'),
+  ],
+  followUp: {
+    items: [fuMeasure('kel_length', 'Keloid length', 'cm'), fuMeasure('kel_width', 'Keloid width', 'cm'), fuMeasure('kel_height', 'Keloid height', 'mm'), FU.itch, FU.pain, fuScore('kel_vss', 'Vancouver Scar Scale (0–13)'), fuMeasure('kel_injections', 'Intralesional steroid injections given so far', 'injections'), fuCheck('kel_adherence', 'Silicone / pressure device use', ['Daily', 'Sometimes', 'Not using'])],
+    reviewIntervalDays: 28,
+    dischargeCriteria: ['Flat, soft and symptom-free scar for 12 months after the last treatment, with advice to return early if it grows'],
+  },
   plan: c => {
     const L = P.conditions.keloid;
     const keloid = !c.is('kel_ex_type', 'Hypertrophic — within the wound margins');
@@ -106,8 +129,8 @@ export const KELOID: ConditionTemplate = {
 
 // ── Pigmented lesion / skin cancer ─────────────────────────────────────────
 export const PIGMENTED_LESION: ConditionTemplate = {
-  id: 'pigmented_lesion', label: 'Pigmented lesion / suspected skin cancer', group: 'Skin and soft tissue', prefix: 'pig_',
-  synonyms: ['mole', 'melanoma', 'pigmented lesion', 'skin cancer', 'squamous cell carcinoma', 'basal cell carcinoma', 'changing mole', 'acral lesion'],
+  id: 'pigmented_lesion', label: 'Pigmented lesion / suspected melanoma', group: 'Skin and soft tissue', prefix: 'pig_',
+  synonyms: ['mole', 'melanoma', 'pigmented lesion', 'changing mole', 'acral lesion', 'dark mole', 'nail streak', 'pigmented BCC'],
   complaintIds: ['pigmented_lesion', 'skin_lesion'],
   history: {
     id: 'cond_pigmented_lesion', title: 'Skin lesion details',
@@ -132,6 +155,17 @@ export const PIGMENTED_LESION: ConditionTemplate = {
   },
   classification: { name: 'ABCDE criteria; staging (AJCC 8th edition) after histology', source: 'Abbasi NR, Shaw HM, Rigel DS, et al. Early diagnosis of cutaneous melanoma: revisiting the ABCD criteria. JAMA. 2004;292(22):2771-2776. Gershenwald JE et al. Melanoma staging: AJCC 8th edition. CA Cancer J Clin. 2017;67(6):472-492.' },
   sources: ['Abbasi NR et al. JAMA. 2004;292(22):2771-2776.', 'NICE NG14. Melanoma: assessment and management (2015, updated 2022).', 'Gershenwald JE et al. CA Cancer J Clin. 2017;67(6):472-492 (AJCC 8th).'],
+  anticipatedComplications: [
+    CX.woundInfection,
+    CX.marginInvolved,
+    comp('local_recurrence', 'Local recurrence / in-transit metastasis', 'urgent', 'months to years', ['New pigmented or skin-coloured nodule at or near the scar'], 'Biopsy; restage; tumour board'),
+    comp('nodal_metastasis', 'Regional nodal metastasis', 'urgent', 'months to years', ['New palpable node in the draining basin'], 'Ultrasound ± FNA; staging CT; tumour board'),
+  ],
+  followUp: {
+    items: [FU.histology, fuMeasure('pig_breslow', 'Breslow thickness (if melanoma)', 'mm'), FU.scarRecurrence, FU.nodes, fuCheck('pig_skin_check', 'Full skin examination for new lesions', ['Done — no new lesion', 'Done — new suspicious lesion', 'Not done'])],
+    reviewIntervalDays: 90,
+    dischargeCriteria: ['Benign histology and healed wound: discharge with self-examination advice', 'Melanoma: surveillance by stage (NICE NG14), e.g. 3-monthly for 3 years for stage IIB–IIC, then 6-monthly to 5 years'],
+  },
   plan: c => {
     const L = P.conditions.pigmented_lesion;
     const abcde = list(c.a('pig_ex_abcde')).filter(x => x !== 'None' && x !== 'Not examined');
@@ -192,6 +226,18 @@ export const VASCULAR_ANOMALY: ConditionTemplate = {
   },
   classification: { name: 'ISSVA classification of vascular anomalies (2018): vascular tumours vs malformations', source: 'International Society for the Study of Vascular Anomalies. ISSVA Classification of Vascular Anomalies, 2018 (issva.org/classification).' },
   sources: ['ISSVA Classification of Vascular Anomalies (2018).', 'Krowchuk DP, Frieden IJ, Mancini AJ, et al. Clinical practice guideline for the management of infantile hemangiomas. Pediatrics. 2019;143(1):e20183475.', 'Hoeger PH, Harper JI, Baselga E, et al. Treatment of infantile haemangiomas: recommendations of a European expert group. Eur J Pediatr. 2015;174(7):855-865.'],
+  anticipatedComplications: [
+    comp('va_ulceration', 'Ulceration of an infantile haemangioma', 'urgent', 'proliferative phase (first 6 months)', ['Grey-white patch or open sore on the haemangioma', 'Pain, crying when touched', 'Bleeding'], 'Wound care, analgesia, start or optimise propranolol; treat infection'),
+    comp('va_bleeding', 'Bleeding', 'urgent', 'any time', ['Bleeding from the lesion'], 'Firm pressure for 10 minutes; review urgently if it does not stop'),
+    comp('va_propranolol', 'Propranolol adverse effects (hypoglycaemia, bradycardia, bronchospasm, sleep disturbance)', 'urgent', 'first weeks and after dose increases', ['Sweaty, floppy or drowsy baby, especially if not feeding', 'Wheeze', 'Slow heart rate'], 'Give with feeds; hold the dose if not feeding or wheezy; review heart rate and glucose'),
+    comp('va_vision_airway', 'Threat to vision or airway (periocular, beard-area haemangioma)', 'emergency', 'proliferative phase', ['Eyelid closing over the eye', 'Noisy breathing / stridor'], 'Urgent ophthalmology / ENT; start propranolol without delay'),
+    comp('va_malformation_pain', 'Painful thrombosis / swelling of a venous malformation', 'routine', 'any time', ['Tender, hard nodules (phleboliths)', 'Swelling after activity'], 'Analgesia, compression, consider sclerotherapy; check coagulation (D-dimer) before surgery'),
+  ],
+  followUp: {
+    items: [fuMeasure('va_size', 'Largest diameter', 'cm'), FU.photo, fuCheck('va_ulcer', 'Ulceration', ['None', 'Present']), fuMeasure('heart_rate', 'Heart rate', 'bpm'), FU.weight, fuCheck('va_vision', 'Eye opening / visual axis (periocular lesions)', ['Clear', 'Obstructed', 'Not applicable'])],
+    reviewIntervalDays: 28,
+    dischargeCriteria: ['Infantile haemangioma: involuted and treatment stopped without rebound (usually by 12–18 months)', 'Malformation: symptoms controlled; long-term review as needed'],
+  },
   plan: c => {
     const L = P.conditions.vascular_anomaly;
     const ih = String(c.a('va_ex_type') ?? '').startsWith('Infantile haemangioma') || c.is('va_onset', 'In the first weeks of life, then grew');
