@@ -27,7 +27,11 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { AsyncButton, Sheet, useActionStatus } from '../../../../components/motion';
 import { requestAiSuggestions } from '../../clerking/aiSuggestions';
 import { messageOf } from '../../clerking/lifecycle';
-import { localDraft, saveClerking, submitClerking, type ClerkedEncounter } from '../../services/clerkingService';
+import { localDraft, planLinesForSummary, saveClerking, submitClerking, type ClerkedEncounter } from '../../services/clerkingService';
+import type { ProseSummary } from '../../clerking/records';
+import { clerkingFacts, noteWithSummary, summariseClerking } from '../../clerking/summary';
+import { requestClaudeSummary } from '../../clerking/summaryAi';
+import { ProseSummaryBlock } from './ProseSummaryBlock';
 import { ComplaintsEditor, ExamEditor, VitalsEditor } from './sections';
 import { HistoryEditor } from './HistoryEditor';
 import { SuggestionReview } from './SuggestionReview';
@@ -64,7 +68,7 @@ function refreshRules(previous: Suggestion[], data: ClerkingData, ctx: PatientCo
 export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel, ctx, userName, canSign, identifiers = [], hospitalId, existing, initialComplaintId, onClose, onSaved }) => {
   const { user } = useAuth();
   const draftType = existing ? `initial-${existing.id}` : 'initial';
-  const restored = useMemo(() => localDraft.load<{ data: ClerkingData; suggestions: Suggestion[]; savedAt: string; version?: number; planId?: string | null }>(patientId, draftType), [patientId, draftType]);
+  const restored = useMemo(() => localDraft.load<{ data: ClerkingData; suggestions: Suggestion[]; savedAt: string; version?: number; planId?: string | null; proseSummary?: ProseSummary | null }>(patientId, draftType), [patientId, draftType]);
   const useRestored = !!restored && (!existing || (restored.version ?? 0) >= existing.clerking.version);
   const existingData = existing?.clerking.data as ClerkingData | undefined;
 
@@ -90,6 +94,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
   }, []);
   const [suggestions, setSuggestions] = useState<Suggestion[]>(() => (useRestored ? restored!.suggestions : existing?.clerking.suggestions || []));
   const [encounter, setEncounter] = useState<ClerkedEncounter | null>(existing || null);
+  const [proseSummary, setProseSummary] = useState<ProseSummary | null>(() => (useRestored && restored!.proseSummary !== undefined ? restored!.proseSummary : existing?.clerking.proseSummary ?? null));
   const [step, setStep] = useState(0);
   const [gynOverride, setGynOverride] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -107,9 +112,9 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
   // Continuous autosave on this device.
   useEffect(() => {
     const key = encounter ? `initial-${encounter.id}` : 'initial';
-    const t = setTimeout(() => localDraft.save(patientId, key, { data, suggestions, version: encounter?.clerking.version ?? 0, planId }), 600);
+    const t = setTimeout(() => localDraft.save(patientId, key, { data, suggestions, version: encounter?.clerking.version ?? 0, planId, proseSummary }), 600);
     return () => clearTimeout(t);
-  }, [data, suggestions, patientId, encounter?.id, encounter?.clerking.version, planId]);
+  }, [data, suggestions, patientId, encounter?.id, encounter?.clerking.version, planId, proseSummary]);
 
   useEffect(() => { topRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [step]);
 
@@ -171,13 +176,13 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
     try {
       const saved = await saveClerking({
         id: encounter?.id, version: encounter?.clerking.version, patientId, hospitalId, kind: 'initial',
-        data, suggestions, summary: summary(), narrative,
+        data, suggestions, summary: summary(), narrative, proseSummary,
       }, user);
       setEncounter(saved);
       if (planId) await updateClerkingPlan(planId, { encounterId: saved.id }).catch(() => undefined);
       // From now on the device copy lives under this encounter's own key.
       localDraft.clear(patientId, 'initial');
-      localDraft.save(patientId, `initial-${saved.id}`, { data, suggestions, version: saved.clerking.version, planId });
+      localDraft.save(patientId, `initial-${saved.id}`, { data, suggestions, version: saved.clerking.version, planId, proseSummary });
       return saved;
     } catch (e) {
       toast.error(messageOf(e, 'Could not save'));
@@ -215,6 +220,14 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
   };
 
   const essentialsMissing = gaps.filter(g => g.essential).length;
+
+  // The approved treatment plan's lines, when there is one (the summary's "agreed plan").
+  const summaryPlanLines = async () => {
+    const plan = planId ? await db.clerkingPlans.get(planId).catch(() => undefined) : undefined;
+    if (plan) return plan.approvals[plan.approvals.length - 1]?.lines.filter(l => !l.withheld);
+    return planLinesForSummary(encounter?.id);
+  };
+  const summaryInput = async () => ({ ctx: effCtx, data, suggestions, planLines: await summaryPlanLines() });
 
   return (
     <Sheet onClose={onClose} label="Initial patient encounter" scroll="content" closeOnBackdrop={false} className="sm:max-w-5xl lg:max-w-7xl h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[95vh] !bg-gray-50 !rounded-none sm:!rounded-2xl">
@@ -311,9 +324,13 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
                   <SuggestionReview suggestions={suggestions} onChange={setSuggestions} readOnly={readOnly} />
                 </Section>
 
+                <ProseSummaryBlock value={proseSummary} onChange={setProseSummary} userName={userName} readOnly={readOnly}
+                  writeWithApp={async () => summariseClerking(await summaryInput())}
+                  writeWithClaude={async () => requestClaudeSummary(clerkingFacts(await summaryInput()), identifiers)} />
+
                 <Section title="Clerking note (generated)" defaultOpen={showNarrative}>
                   <div className="flex justify-end gap-2">
-                    <button type="button" className="text-xs underline" onClick={() => { navigator.clipboard?.writeText(narrative); toast.success('Copied'); }}>Copy</button>
+                    <button type="button" className="text-xs underline" onClick={() => { navigator.clipboard?.writeText(noteWithSummary(narrative, proseSummary)); toast.success('Copied'); }}>Copy</button>
                     <button type="button" className="text-xs underline" onClick={() => setShowNarrative(s => !s)}>{showNarrative ? 'Hide' : 'Show'}</button>
                   </div>
                   <pre className="whitespace-pre-wrap text-xs text-gray-800 bg-white border rounded-lg p-3 max-h-96 overflow-auto font-sans">{narrative}</pre>

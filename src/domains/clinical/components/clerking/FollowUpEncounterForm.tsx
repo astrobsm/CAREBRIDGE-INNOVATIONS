@@ -16,7 +16,12 @@ import { AsyncButton, Sheet, useActionStatus } from '../../../../components/moti
 import { requestAiSuggestions } from '../../clerking/aiSuggestions';
 import { messageOf } from '../../clerking/lifecycle';
 import type { ClinicalPlanItem, ClinicalProblem } from '../../clerking/records';
-import { localDraft, saveClerking, submitClerking, type ClerkedEncounter } from '../../services/clerkingService';
+import { localDraft, planLinesForSummary, saveClerking, submitClerking, type ClerkedEncounter } from '../../services/clerkingService';
+import type { ProseSummary } from '../../clerking/records';
+import { followUpFacts, noteWithSummary, summariseFollowUp } from '../../clerking/summary';
+import { requestClaudeSummary } from '../../clerking/summaryAi';
+import { ProseSummaryBlock } from './ProseSummaryBlock';
+import { db } from '../../../../database';
 import { ComplaintsEditor, ExamEditor, VitalsEditor } from './sections';
 import { SuggestionReview } from './SuggestionReview';
 import { Section } from './fields';
@@ -69,10 +74,11 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     fu.plan = planItems.filter(i => openPlan(i.status)).map(i => ({ itemId: String(i.id), text: i.text, kind: i.kind, status: 'not_reviewed' }));
     return fu;
   };
-  const restored = useMemo(() => localDraft.load<{ data: FollowUpData; suggestions: Suggestion[]; savedAt: string }>(patientId, draftType), [patientId, draftType]);
+  const restored = useMemo(() => localDraft.load<{ data: FollowUpData; suggestions: Suggestion[]; savedAt: string; proseSummary?: ProseSummary | null }>(patientId, draftType), [patientId, draftType]);
   const [data, setData] = useState<FollowUpData>(() => restored?.data || (existing?.clerking.data as FollowUpData | undefined) || seed());
   const [suggestions, setSuggestions] = useState<Suggestion[]>(() => restored?.suggestions || existing?.clerking.suggestions || []);
   const [encounter, setEncounter] = useState<ClerkedEncounter | null>(existing || null);
+  const [proseSummary, setProseSummary] = useState<ProseSummary | null>(() => (restored && restored.proseSummary !== undefined ? restored.proseSummary : existing?.clerking.proseSummary ?? null));
   const [hasNew, setHasNew] = useState<boolean | null>(data.newComplaints.length ? true : null);
   const [saving, setSaving] = useState(false);
   // Visual feedback only: the draft and sign buttons show their own outcome.
@@ -82,9 +88,9 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
 
   useEffect(() => {
     const key = encounter ? `followup-${encounter.id}` : 'followup';
-    const t = setTimeout(() => localDraft.save(patientId, key, { data, suggestions }), 600);
+    const t = setTimeout(() => localDraft.save(patientId, key, { data, suggestions, proseSummary }), 600);
     return () => clearTimeout(t);
-  }, [data, suggestions, patientId, encounter?.id]);
+  }, [data, suggestions, patientId, encounter?.id, proseSummary]);
 
   // A clerking-shaped view of the follow-up, so the same rules / AI apply to new complaints.
   const pseudo: ClerkingData = useMemo(() => {
@@ -133,7 +139,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     try {
       const saved = await saveClerking({
         id: encounter?.id, version: encounter?.clerking.version, patientId, hospitalId, kind: 'follow_up', parentEncounterId: initial?.id,
-        data, suggestions, narrative,
+        data, suggestions, narrative, proseSummary,
         summary: {
           problems: data.problems.map(p => ({ label: p.label, status: p.status })),
           plan: data.plan.map(p => ({ text: p.text, status: p.status })),
@@ -188,6 +194,12 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
   };
 
   const riskFactorsFromInitial: string[] = initial?.clerking.summary?.risk_factors || [];
+
+  const summaryInput = async () => {
+    const plan = planId ? await db.clerkingPlans.get(planId).catch(() => undefined) : undefined;
+    const planLines = plan ? plan.approvals[plan.approvals.length - 1]?.lines.filter(l => !l.withheld) : await planLinesForSummary(encounter?.id);
+    return { ctx, data, suggestions, planLines };
+  };
 
   return (
     <Sheet onClose={onClose} label="Follow-up encounter" size="4xl" scroll="content" closeOnBackdrop={false} className="h-[100dvh] max-h-[100dvh] sm:h-auto sm:max-h-[95vh] !bg-gray-50 !rounded-none sm:!rounded-2xl">
@@ -277,7 +289,14 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
               onChange={e => setData(d => ({ ...d, impression: e.target.value || undefined }))} />
           </Section>
 
+          <ProseSummaryBlock value={proseSummary} onChange={setProseSummary} userName={userName} readOnly={readOnly}
+            writeWithApp={async () => summariseFollowUp(await summaryInput())}
+            writeWithClaude={async () => requestClaudeSummary(followUpFacts(await summaryInput()), identifiers)} />
+
           <Section title="Follow-up note (generated)" defaultOpen={false}>
+            <div className="flex justify-end">
+              <button type="button" className="text-xs underline" onClick={() => { navigator.clipboard?.writeText(noteWithSummary(narrative, proseSummary)); toast.success('Copied'); }}>Copy</button>
+            </div>
             <pre className="whitespace-pre-wrap text-xs text-gray-800 bg-white border rounded-lg p-3 max-h-80 overflow-auto font-sans">{narrative}</pre>
           </Section>
         </fieldset>

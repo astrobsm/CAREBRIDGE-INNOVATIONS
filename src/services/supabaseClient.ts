@@ -155,6 +155,8 @@ export const TABLES = {
   surgicalOutcomes: 'surgical_outcomes',
   // The clerking treatment plan (20261127120000)
   clerkingPlans: 'clerking_plans',
+  // Per-problem progress (20261129120000)
+  problemProgress: 'problem_progress',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -333,6 +335,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   surgicalOutcomes: 'surgical_outcomes',
   // The clerking treatment plan (20261127120000)
   clerkingPlans: 'clerking_plans',
+  // Per-problem progress (20261129120000)
+  problemProgress: 'problem_progress',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)

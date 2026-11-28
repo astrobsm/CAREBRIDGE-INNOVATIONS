@@ -34,6 +34,7 @@ import { db } from '../../../database';
 import { format } from 'date-fns';
 import ScannedDocumentsPanel from '../../document-scanner/components/ScannedDocumentsPanel';
 import StructuredEncountersPanel from '../../clinical/components/clerking/StructuredEncounters';
+import { ProgressSheet } from '../../clinical/components/clerking/ProblemTracker';
 import { patientContext, patientIdentifiers, patientLabelOf } from '../../clinical/services/clerkingService';
 import AIClinicalAssistant from '../../ai-assistant/components/AIClinicalAssistant';
 import AdmissionDurationClock, { AdmissionDurationBadge } from '../../admissions/components/AdmissionDurationClock';
@@ -494,6 +495,8 @@ const KIND_ICON: Record<TimelineKind, ReactNode> = {
   prescription: <Pill size={16} className="text-pink-600" />,
   document: <FileScan size={16} className="text-indigo-500" />,
   education: <BookOpen size={16} className="text-sky-500" />,
+  problem: <AlertTriangle size={16} className="text-blue-600" />,
+  progress: <Activity size={16} className="text-sky-600" />,
 };
 
 const isTab = (t: string | null): t is HubTab => !!t && HUB_TABS.some(x => x.id === t);
@@ -510,6 +513,7 @@ function TimelineList({ items, empty }: { items: TimelineItem[]; empty: string }
             <span className="flex-1 min-w-0">
               <span className="block text-sm font-medium text-gray-900">{i.title}</span>
               {i.detail && <span className="block text-sm text-gray-600 truncate">{i.detail}</span>}
+              {i.summary && <span className="block text-xs text-gray-600 mt-0.5 line-clamp-3 whitespace-pre-line">{i.summary}</span>}
               <span className="block text-xs text-gray-500 mt-0.5">
                 {formatDateTime(i.at)}
                 {i.upcoming && <span className="ml-2 text-emerald-700 font-medium">Upcoming</span>}
@@ -544,6 +548,7 @@ export default function PatientDetailsPage() {
   const [showConsult, setShowConsult] = useState(false);
   const [showMore, setShowMore] = useState(false);
   const [shareMode, setShareMode] = useState<ReviewShareMode>(null);
+  const [showProgress, setShowProgress] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
   const tab: HubTab = isTab(tabParam) ? tabParam : 'timeline';
@@ -593,7 +598,7 @@ export default function PatientDetailsPage() {
     const [
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
-      educationRecords, vitals, clerkingPlans,
+      educationRecords, vitals, clerkingPlans, problems, planItems, progress,
     ] = await Promise.all([
       db.clinicalEncounters.where('patientId').equals(pid).toArray(),
       db.surgeries.where('patientId').equals(pid).toArray(),
@@ -611,11 +616,14 @@ export default function PatientDetailsPage() {
       db.patientEducationRecords.where('patientId').equals(pid).toArray(),
       db.vitalSigns.where('patientId').equals(pid).toArray(),
       db.clerkingPlans.where('patientId').equals(pid).toArray(),
+      db.clinicalProblems.where('patientId').equals(pid).toArray(),
+      db.clinicalPlanItems.where('patientId').equals(pid).toArray(),
+      db.problemProgress.where('patientId').equals(pid).toArray(),
     ]);
     return {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
-      educationRecords, vitals, clerkingPlans,
+      educationRecords, vitals, clerkingPlans, problems, planItems, progress,
     };
   }, [patientId]);
 
@@ -881,6 +889,11 @@ export default function PatientDetailsPage() {
             <div role="tabpanel">
               {tab === 'timeline' && (
                 <>
+                  <div className="flex justify-end px-4 pt-3">
+                    <button type="button" onClick={() => setShowProgress(true)} className="btn btn-secondary text-sm" data-testid="timeline-add-entry">
+                      Add entry
+                    </button>
+                  </div>
                   {upcoming.length > 0 && (
                     <div className="border-b border-gray-100">
                       <p className="px-4 pt-3 text-xs font-semibold uppercase tracking-wider text-emerald-700">Coming up</p>
@@ -1134,6 +1147,16 @@ export default function PatientDetailsPage() {
         hasInitialClerking={hasInitialClerking}
         onClose={() => setShowConsult(false)}
       />
+
+      {showProgress && (
+        <ProgressSheet
+          patientId={patient.id}
+          hospitalId={patient.hospitalId || patient.registeredHospitalId}
+          problems={records?.problems ?? []}
+          planItems={records?.planItems ?? []}
+          onClose={() => setShowProgress(false)}
+        />
+      )}
 
       {/* Edit Patient Modal */}
       <AnimatePresence>
