@@ -16,7 +16,9 @@ import { logAuditEvent } from '../../../services/auditService';
 import type { ClinicalEncounter, Patient, User } from '../../../types';
 import type { ClerkingData, Suggestion } from '../clerking/types';
 import type { FollowUpData, PatientContext } from '../clerking/engine';
-import type { ClinicalPlanItem, ClinicalProblem, ClerkingKind, StructuredClerking } from '../clerking/records';
+import type { ClinicalPlanItem, ClinicalProblem, ClerkingKind, ProblemProgressEntry, ProseSummary, StructuredClerking } from '../clerking/records';
+import { appSummary, type SummaryPlanLine } from '../clerking/summary';
+import { followUpReviews } from '../clerking/problemTracking';
 import {
   assertCanEdit, assertCanMarkError, assertCanSubmit, assertTrackedStatus, cleanPayload, encounterStatusFor,
   proseFromClerking, proseFromFollowUp, reconcileTracking, type Actor,
@@ -99,6 +101,8 @@ export interface SaveClerkingInput {
   suggestions: Suggestion[];
   summary: Record<string, any>;
   narrative: string;
+  /** The prose summary as it stands in the form (undefined: keep what is stored). */
+  proseSummary?: ProseSummary | null;
 }
 
 /** Create (no id) or update a draft / pending clerking. */
@@ -114,6 +118,7 @@ export async function saveClerking(input: SaveClerkingInput, user: User): Promis
     const clerking: StructuredClerking = {
       kind: input.kind, status: 'draft', data: c.data as ClerkingData | FollowUpData, suggestions: c.suggestions,
       summary: c.summary, narrative: c.narrative, version: 1, parentEncounterId: input.parentEncounterId,
+      proseSummary: cleanSummary(input.proseSummary),
       createdBy: actor.id, createdByName: actor.name, createdByRole: actor.role,
     };
     const enc: ClerkedEncounter = {
@@ -145,7 +150,10 @@ export async function saveClerking(input: SaveClerkingInput, user: User): Promis
     ...prose,
     status: encounterStatusFor(prev.status),
     updatedAt: new Date(ts),
-    clerking: { ...prev, data: c.data, suggestions: c.suggestions, summary: c.summary, narrative: c.narrative, version: prev.version + 1 },
+    clerking: {
+      ...prev, data: c.data, suggestions: c.suggestions, summary: c.summary, narrative: c.narrative, version: prev.version + 1,
+      proseSummary: input.proseSummary === undefined ? prev.proseSummary : cleanSummary(input.proseSummary),
+    },
   } as ClerkedEncounter;
   await write(enc);
   return enc;
@@ -162,6 +170,10 @@ export async function submitClerking(id: string, version: number | undefined, us
   const prev = existing!.clerking!;
   const ts = nowIso();
   const signed = status === 'signed';
+  // Signing never needs a summary, but a signed note always has one: the app writes it when none exists.
+  const proseSummary = prev.proseSummary?.text?.trim()
+    ? prev.proseSummary
+    : signed ? await appSummaryFor(existing as ClerkedEncounter, actor.name || actor.id, ts) : prev.proseSummary;
   const enc = {
     ...existing!,
     status: encounterStatusFor(status),
@@ -171,6 +183,7 @@ export async function submitClerking(id: string, version: number | undefined, us
       ...prev, status, version: prev.version + 1,
       submittedAt: prev.submittedAt || ts,
       signedBy: signed ? actor.id : undefined, signedByName: signed ? actor.name : undefined, signedAt: signed ? ts : undefined,
+      proseSummary,
     },
   } as ClerkedEncounter;
 
@@ -179,16 +192,64 @@ export async function submitClerking(id: string, version: number | undefined, us
     db.clinicalPlanItems.where('patientId').equals(enc.patientId).toArray(),
   ]);
   const changed = reconcileTracking(enc, { problems, planItems }, ts);
+  // A follow-up's problem reviews also go into each problem's progress log,
+  // so the course accumulates instead of only the last review being kept.
+  const reviews: ProblemProgressEntry[] = enc.clerking.kind === 'follow_up'
+    ? followUpReviews({ id: enc.id, patientId: enc.patientId, hospitalId: enc.hospitalId, data: enc.clerking.data as FollowUpData }, problems, actor, ts)
+    : [];
 
-  await db.transaction('rw', db.clinicalEncounters, db.clinicalProblems, db.clinicalPlanItems, async () => {
+  await db.transaction('rw', [db.clinicalEncounters, db.clinicalProblems, db.clinicalPlanItems, db.problemProgress], async () => {
     await db.clinicalEncounters.put(enc);
     if (changed.problems.length) await db.clinicalProblems.bulkPut(changed.problems);
     if (changed.planItems.length) await db.clinicalPlanItems.bulkPut(changed.planItems);
+    if (reviews.length) await db.problemProgress.bulkPut(reviews);
   });
   await syncRecord('clinicalEncounters', enc as unknown as Record<string, unknown>);
   for (const p of changed.problems) await syncRecord('clinicalProblems', p as unknown as Record<string, unknown>);
   for (const p of changed.planItems) await syncRecord('clinicalPlanItems', p as unknown as Record<string, unknown>);
+  for (const r of reviews) await syncRecord('problemProgress', r as unknown as Record<string, unknown>);
   void logAuditEvent(user.id, signed ? 'sign' : 'submit', 'clinical_encounters', id, { newValue: { status, version: enc.clerking.version } });
+  return enc;
+}
+
+function cleanSummary(s: ProseSummary | null | undefined): ProseSummary | undefined {
+  if (!s || typeof s.text !== 'string' || !s.text.trim()) return undefined;
+  return {
+    text: s.text.slice(0, 20000), source: s.source === 'claude' ? 'claude' : 'app', edited: !!s.edited,
+    at: s.at || nowIso(), by: s.by ? String(s.by).slice(0, 200) : undefined,
+  };
+}
+
+/** Lines of the approved clerking treatment plan built in this encounter, if any. */
+export async function planLinesForSummary(encounterId: string | undefined): Promise<SummaryPlanLine[] | undefined> {
+  if (!encounterId) return undefined;
+  const plans = await db.clerkingPlans.where('encounterId').equals(encounterId).toArray().catch(() => []);
+  const approved = plans.filter(p => p.approvals?.length).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  return approved?.approvals[approved.approvals.length - 1]?.lines.filter(l => !l.withheld);
+}
+
+/** The app-written summary of a stored clerking, from the patient's age and sex and its approved plan. */
+export async function appSummaryFor(enc: ClerkedEncounter, by: string | undefined, at = nowIso()): Promise<ProseSummary> {
+  const patient = await db.patients.get(enc.patientId).catch(() => undefined);
+  return appSummary(enc.clerking, patientContext(patient), by, at, await planLinesForSummary(enc.id));
+}
+
+/**
+ * Save the prose summary on a clerking, including a signed one: the summary
+ * is a rendering of the signed record, not part of it, so it may be written
+ * or corrected after signing. Audited.
+ */
+export async function saveProseSummary(id: string, summary: ProseSummary | null, user: User): Promise<ClerkedEncounter> {
+  const existing = await db.clinicalEncounters.get(id);
+  if (!existing?.clerking) throw new Error('Encounter not found');
+  if (existing.clerking.status === 'entered_in_error') throw new Error('This encounter was marked entered in error');
+  const ts = nowIso();
+  const enc = {
+    ...existing, updatedAt: new Date(ts),
+    clerking: { ...existing.clerking, proseSummary: cleanSummary(summary), version: existing.clerking.version + 1 },
+  } as ClerkedEncounter;
+  await write(enc);
+  void logAuditEvent(user.id, 'update', 'clinical_encounters', id, { newValue: { proseSummary: enc.clerking.proseSummary ? enc.clerking.proseSummary.source : null } });
   return enc;
 }
 

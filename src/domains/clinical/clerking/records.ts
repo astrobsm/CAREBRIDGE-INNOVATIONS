@@ -39,6 +39,22 @@ export interface StructuredClerking {
   signedByName?: string;
   signedAt?: string;
   errorReason?: string;
+  /**
+   * A few paragraphs of plain clinical prose, written from the structured
+   * data by the app (clerking/summary.ts) or by Claude on request, and then
+   * editable. Optional: clerkings saved before it existed have none, and
+   * signing creates the app one when it is missing.
+   */
+  proseSummary?: ProseSummary;
+}
+
+export interface ProseSummary {
+  text: string;
+  source: 'app' | 'claude';
+  /** The clinician changed the text after it was written. */
+  edited: boolean;
+  at: string;
+  by?: string;
 }
 
 export const PROBLEM_STATUSES = ['active', 'improving', 'worsening', 'resolved', 'ruled_out', 'withdrawn'] as const;
@@ -83,6 +99,55 @@ export interface ClinicalPlanItem {
   source?: string;
   status: PlanStatus;
   lastReview?: TrackedReview | null;
+  /**
+   * The tracked problem this investigation / treatment is for. Linked at
+   * signing (problemTracking.linkPlanItems) and re-assignable from the
+   * problem view. undefined = never linked; null = the clinician unlinked it
+   * on purpose, so automatic linking leaves it alone.
+   */
+  problemId?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ── Per-problem progress ───────────────────────────────────────────────────
+
+export const PROGRESS_KINDS = ['intervention', 'response', 'complication', 'review', 'note'] as const;
+export const PROGRESS_RESPONSES = ['improved', 'unchanged', 'worse', 'resolved', 'adverse_effect'] as const;
+export const COMPLICATION_SEVERITIES = ['mild', 'moderate', 'severe'] as const;
+export type ProgressKind = typeof PROGRESS_KINDS[number];
+export type ProgressResponse = typeof PROGRESS_RESPONSES[number];
+export type ComplicationSeverity = typeof COMPLICATION_SEVERITIES[number];
+
+/**
+ * One dated event in the course of a problem (Dexie `problemProgress`,
+ * Supabase `problem_progress`): an intervention, the response to it, a
+ * complication, a review, or a note. Without problemId it is a general
+ * progress note on the patient. Entries accumulate; a problem's lastReview
+ * only mirrors the newest one that set a status.
+ */
+export interface ProblemProgressEntry {
+  id: string;
+  patientId: string;
+  hospitalId?: string;
+  problemId?: string;
+  encounterId?: string;
+  /** When the event happened (not when it was typed). */
+  at: string;
+  kind: ProgressKind;
+  intervention?: string;
+  /** The tracked plan item the intervention carried out, when there is one. */
+  interventionPlanItemId?: string;
+  response?: ProgressResponse;
+  complication?: { name: string; anticipated: boolean; severity: ComplicationSeverity };
+  /** The problem's status after this entry (changes the problem when set). */
+  status?: ProblemStatus;
+  note?: string;
+  /** Stage B: clinical photographs attached to the entry. */
+  photoIds?: string[];
+  authorId: string;
+  authorName?: string;
+  authorRole?: string;
   createdAt: string;
   updatedAt: string;
 }

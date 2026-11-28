@@ -331,8 +331,16 @@ function answeredLines(qs: Question[], answers: Record<string, any> | undefined)
   });
 }
 
+/** "1 day", "3 days", "1 week": the unit agrees with the number. Null when no value. */
+export function formatDuration(d?: { value: number | null; unit: string } | null): string | null {
+  if (!d?.value) return null;
+  const unit = String(d.unit || '').trim();
+  const singular = unit.replace(/s$/i, '');
+  return `${d.value} ${Number(d.value) === 1 ? singular : singular ? `${singular}s` : ''}`.trim();
+}
+
 export function durationText(c: ComplaintEntry): string {
-  return c.duration?.value ? `${c.duration.value} ${c.duration.unit}` : `duration ${ND}`;
+  return formatDuration(c.duration) ?? `duration ${ND}`;
 }
 
 export interface NarrativeInput {
@@ -512,7 +520,7 @@ export function aiPayload(data: ClerkingData, ctx: PatientContext) {
   return {
     age: ctx.ageYears ?? null,
     sex: ctx.sex || null,
-    complaints: data.complaints.map(c => ({ complaint: c.label, duration: c.duration?.value ? `${c.duration.value} ${c.duration.unit}` : null, answers: strip(c.answers as any) })),
+    complaints: data.complaints.map(c => ({ complaint: c.label, duration: formatDuration(c.duration), answers: strip(c.answers as any) })),
     comorbidities: Object.fromEntries(Object.entries(data.history?.pmh || {}).filter(([, v]: any) => v?.status).map(([k, v]: any) => [k, v.status])),
     social: strip(data.history?.social),
     gyn: showGynaecology(ctx) ? strip(data.history?.gyn) : undefined,
