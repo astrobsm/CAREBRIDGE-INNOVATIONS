@@ -30,6 +30,8 @@ import { recentComplicationFlags } from '../../dashboard/todayAgenda';
 import { dayKeyOf } from '../../appointments/timetable';
 import WardRoundSubstancePanel from '../../substance-use/components/WardRoundSubstancePanel';
 import WardRoundMdtPanel from '../../mdt/components/WardRoundMdtPanel';
+import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
+import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import WardSharePanel from '../../ward-share/components/WardSharePanel';
 
 const words = (s?: string) => (s || '').replace(/_/g, ' ');
@@ -198,6 +200,10 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
       <WardRoundSubstancePanel patientId={patient.id} />
 
       <WardRoundMdtPanel patientId={patient.id} />
+
+      {/* Caprini / Braden: last value, trend, what is due, quick re-score; side effects and reactions. */}
+      <RiskTrendPanel patient={patient} mode="ward_round" />
+      <AdverseEventsPanel patient={patient} mode="ward_round" />
 
       <section className={card} aria-label="Problems">
         <h4 className={h}>Active problems <span className="font-normal text-xs text-gray-500">· today's status and response</span></h4>

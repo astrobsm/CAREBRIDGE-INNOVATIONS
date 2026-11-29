@@ -17,6 +17,7 @@ import { DIFFERENTIALS } from './differentials';
 import { substanceScreenSuggestions } from '../../substance-use/services/clerkingScreen';
 import { PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
 import { conditionNarrativeLines, isPaediatricCtx, type ConditionReview, type NextReview } from './conditionFollowUp';
+import type { ClerkingRiskScores } from '../../riskScores/clerkingRisk';
 
 /** ageMonths, when known, is the exact age (an 8-month-old has ageYears 0). */
 export interface PatientContext { ageYears?: number | null; ageMonths?: number | null; sex?: string | null }
@@ -507,6 +508,8 @@ export interface FollowUpData {
   conditions?: ConditionReview[];
   /** The next review, suggested from the conditions' review intervals (editable). */
   nextReview?: NextReview;
+  /** Caprini and Braden re-scored at this visit (riskScores/clerkingRisk.ts); rows are written at signing. */
+  riskScores?: ClerkingRiskScores;
 }
 
 export function generateFollowUpNarrative(fu: FollowUpData, author?: string, at?: string): string {

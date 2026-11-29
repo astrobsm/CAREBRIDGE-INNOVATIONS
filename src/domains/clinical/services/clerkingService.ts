@@ -25,6 +25,7 @@ import {
   assertCanEdit, assertCanMarkError, assertCanSubmit, assertTrackedStatus, cleanPayload, encounterStatusFor,
   canSign, ClerkingError, proseFromClerking, proseFromFollowUp, reconcileTracking, type Actor,
 } from '../clerking/lifecycle';
+import { clerkingRiskRows } from '../../riskScores/clerkingRisk';
 import {
   editedParts, partFingerprints, provenanceLine, withProvenance, type ClerkingReview, type SentPlanLine,
 } from '../clerking/nurseClerking';
@@ -261,16 +262,30 @@ export async function submitClerking(id: string, version: number | undefined, us
     ? followUpReviews({ id: enc.id, patientId: enc.patientId, hospitalId: enc.hospitalId, data: enc.clerking.data as FollowUpData }, problems, actor, ts)
     : [];
 
-  await db.transaction('rw', [db.clinicalEncounters, db.clinicalProblems, db.clinicalPlanItems, db.problemProgress], async () => {
+  // Caprini / Braden scored in the clerking become risk-assessment rows only now,
+  // at signing (a nurse's submission wrote nothing). Stable ids: a re-sign updates them.
+  const scored = !!(enc.clerking.data as { riskScores?: unknown }).riskScores;
+  const admission = scored ? (await db.admissions.where('patientId').equals(enc.patientId).toArray()).find(a => a.status === 'active') : undefined;
+  const riskRows = !scored ? [] : clerkingRiskRows({
+    id: enc.id, patientId: enc.patientId, hospitalId: enc.hospitalId, kind: enc.clerking.kind,
+    data: enc.clerking.data, admissionId: admission?.id,
+  }, { id: actor.id, name: actor.name, role: actor.role ? String(actor.role) : undefined }, ts, uuidv4);
+  const priorRisk = riskRows.length ? await db.calculatorResults.bulkGet(riskRows.map(r => r.id)) : [];
+  riskRows.forEach((r, i) => { if (priorRisk[i]?.createdAt) r.createdAt = priorRisk[i]!.createdAt; });
+
+  const tables = [db.clinicalEncounters, db.clinicalProblems, db.clinicalPlanItems, db.problemProgress, ...(riskRows.length ? [db.calculatorResults] : [])];
+  await db.transaction('rw', tables, async () => {
     await db.clinicalEncounters.put(enc);
     if (changed.problems.length) await db.clinicalProblems.bulkPut(changed.problems);
     if (changed.planItems.length) await db.clinicalPlanItems.bulkPut(changed.planItems);
     if (reviews.length) await db.problemProgress.bulkPut(reviews);
+    if (riskRows.length) await db.calculatorResults.bulkPut(riskRows);
   });
   await syncRecord('clinicalEncounters', enc as unknown as Record<string, unknown>);
   for (const p of changed.problems) await syncRecord('clinicalProblems', p as unknown as Record<string, unknown>);
   for (const p of changed.planItems) await syncRecord('clinicalPlanItems', p as unknown as Record<string, unknown>);
   for (const r of reviews) await syncRecord('problemProgress', r as unknown as Record<string, unknown>);
+  for (const r of riskRows) await syncRecord('calculatorResults', r as unknown as Record<string, unknown>);
   void logAuditEvent(user.id, approving ? 'approve' : 'sign', 'clinical_encounters', id, {
     newValue: approving
       ? { status, version: enc.clerking.version, authoredBy: prev.createdBy, authorRole: prev.createdByRole, editedParts: review?.editedParts ?? [], planChanges: review?.planChanges ?? null }

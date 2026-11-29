@@ -13,6 +13,8 @@ import { weightDose } from '../clinical/clerkingPlan/dosing';
 import { ACTIVE_WOUND_PROTOCOL } from '../clinical/clerkingPlan/protocols/woundClinic.v1';
 import { CLASS_LABEL, DRUG_BY_KEY, isSystemicRoute, resolveDrug, type DrugClass } from './drugLexicon';
 import { medText, parseDose, sameDose, sameFrequency, sameRoute } from './medParse';
+import { reactionIsContraindication, reactionWarningText, sameMedicine } from '../riskScores/adverseEvents';
+import type { AeSeverity } from '../riskScores/records';
 import {
   ALLERGY_CLASS_RULES, CHILD_DOSES, DUPLICATE_CLASSES, HEPATIC_RULES, INTERACTION_RULES, RENAL_RULES, type Matcher,
 } from './safetyRules';
@@ -236,6 +238,18 @@ export function checkSafety(lines: CheckLine[], basis: Harmonisation['basis']): 
           break;
         }
       }
+    }
+  }
+
+  // Doctor-confirmed adverse reactions (riskScores/adverseEvents.ts): severe ones
+  // are contraindications, milder ones cautions.
+  for (const r of basis.adverseReactions ?? []) {
+    const reaction = { kind: 'medication' as const, agent: r.agent, drugKey: r.drugKey, eventId: r.eventId, effects: r.effects, severity: r.severity as AeSeverity, at: r.at };
+    for (const x of all) {
+      if (!sameMedicine(reaction, x.label) && !(r.drugKey && r.drugKey === x.key)) continue;
+      const contra = reactionIsContraindication(reaction);
+      flags.push({ id: `adverse_reaction:${x.id}:${r.eventId}`, kind: 'adverse_reaction', severity: contra ? 'contraindicated' : 'caution', lineIds: [x.id], newWithMdt: x.changed,
+        message: reactionWarningText(reaction), action: contra ? 'Do not give. Choose an alternative.' : 'Give only with monitoring, or choose an alternative.' });
     }
   }
 

@@ -29,6 +29,10 @@ import { reminderStillDue } from '../../services/appointmentReminderRules';
 import type { RecallEntry } from '../surgery/journey/recall';
 import { mdtTodayTasks } from '../mdt/summary';
 import type { MdtEntry } from '../mdt/records';
+import { riskTodayTasks, type ScheduleAdmission, type ScheduleSurgery } from '../riskScores/riskAssessments';
+import { adverseEventTasks } from '../riskScores/adverseEvents';
+import type { AdverseEvent } from '../riskScores/records';
+import type { CalculatorResult } from '../../types';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -191,6 +195,7 @@ export type TaskSource =
   | 'plan_item' | 'clerking_review' | 'clerking_returned' | 'whatsapp_reminder' | 'reschedule' | 'online_confirm'
   | 'post_op_follow_up' | 'treatment_session' | 'npwt_change' | 'complication_flag' | 'follow_up_due'
   | 'mdt_recommendations' | 'mdt_harmonisation'
+  | 'risk_reassessment' | 'adverse_event'
   | 'ward_round_due' | 'ward_round_shared';
 
 export type TaskDone =
@@ -273,6 +278,14 @@ export interface TaskInput {
   followUps?: FollowUpInput[];
   /** MDT entries (doctors only): recommendations to action, medicines awaiting approval. */
   mdtEntries?: MdtEntry[];
+  /** Risk assessments (calculatorResults) and admissions: Braden / Caprini reassessments due for inpatients. */
+  riskAssessments?: CalculatorResult[];
+  riskAdmissions?: ScheduleAdmission[];
+  riskSurgeries?: ScheduleSurgery[];
+  /** Age in years, for the age limits (no Caprini under 16, no Braden under 8). */
+  ageOf?: (patientId: string) => number | null | undefined;
+  /** Adverse events (doctors): severe reactions awaiting confirmation. */
+  adverseEvents?: AdverseEvent[];
 }
 
 type ComplicationEntryInput = Pick<ProblemProgressEntry, 'id' | 'patientId' | 'problemId' | 'at' | 'kind' | 'complication'>;
@@ -479,6 +492,13 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
 
   // MDT reviews: recommendations to accept into the plan, and medicines awaiting approval.
   for (const t of mdtTodayTasks(input.mdtEntries)) push(t);
+
+  // Overdue / due risk reassessments for admitted patients ("Braden due", "Caprini due — pre-op").
+  if (input.riskAdmissions?.length) {
+    for (const t of riskTodayTasks({ admissions: input.riskAdmissions, records: input.riskAssessments ?? [], surgeries: input.riskSurgeries, today, ageOf: input.ageOf })) push(t);
+  }
+  // Severe and life-threatening reactions awaiting a doctor's confirmation.
+  for (const t of adverseEventTasks(input.adverseEvents)) push(t);
 
   return out.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.title.localeCompare(b.title));
 }

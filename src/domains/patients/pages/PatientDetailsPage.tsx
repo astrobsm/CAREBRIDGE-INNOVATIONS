@@ -63,6 +63,8 @@ import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
 import PatientSubstanceUseCard from '../../substance-use/components/PatientSubstanceUseCard';
 import PatientMdtCard from '../../mdt/components/PatientMdtCard';
+import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
+import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import type { TimelinePhoto } from '../patientTimeline';
 
 // Blood groups and genotypes for select options
@@ -512,6 +514,8 @@ const KIND_ICON: Record<TimelineKind, ReactNode> = {
   photo: <ImageIcon size={16} className="text-rose-500" />,
   ward_round: <ClipboardCheck size={16} className="text-emerald-700" />,
   mdt: <Users size={16} className="text-cyan-700" />,
+  risk: <Activity size={16} className="text-violet-700" />,
+  adverse_event: <AlertTriangle size={16} className="text-red-600" />,
 };
 
 const isTab = (t: string | null): t is HubTab => !!t && HUB_TABS.some(x => x.id === t);
@@ -619,7 +623,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photoRows,
-      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries,
+      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries, riskAssessments, adverseEvents,
     ] = await Promise.all([
       db.clinicalEncounters.where('patientId').equals(pid).toArray(),
       db.surgeries.where('patientId').equals(pid).toArray(),
@@ -645,6 +649,8 @@ export default function PatientDetailsPage() {
       db.detoxEpisodes.where('patientId').equals(pid).toArray(),
       db.detoxMonitoringRecords.where('patientId').equals(pid).toArray(),
       db.mdtEntries.where('patientId').equals(pid).toArray(),
+      db.calculatorResults.where('patientId').equals(pid).toArray(),
+      db.adverseEvents.where('patientId').equals(pid).toArray(),
     ]);
     // The hub keeps only thumbnails; the gallery reads the full images itself.
     const photos: TimelinePhoto[] = photoRows.map(({ id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption }) => ({
@@ -654,7 +660,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photos,
-      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries,
+      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries, riskAssessments, adverseEvents,
     };
   }, [patientId]);
   const nutritionPlans = useLiveQuery(() => (patientId ? db.nutritionPlans.where('patientId').equals(patientId).toArray() : []), [patientId]);
@@ -1091,6 +1097,11 @@ export default function PatientDetailsPage() {
                       />
                     </div>
                   )}
+                  {/* Caprini / Braden trends, and side effects and reactions. */}
+                  <div className="px-4 pt-3 grid lg:grid-cols-2 gap-3">
+                    <RiskTrendPanel patient={patient} mode="patient" />
+                    <AdverseEventsPanel patient={patient} mode="patient" />
+                  </div>
                   <TimelineList items={tabItems('results')} empty="No investigations requested." />
                   <div className="border-t border-gray-100">
                     <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Recent vital signs</p>

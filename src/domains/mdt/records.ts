@@ -76,7 +76,7 @@ export type FlagSeverity = 'info' | 'caution' | 'major' | 'contraindicated';
 
 export type FlagKind =
   | 'duplicate_drug' | 'duplicate_class' | 'interaction' | 'allergy' | 'renal' | 'hepatic'
-  | 'dose_difference' | 'child_dose' | 'unreadable' | 'unmatched' | 'glucose';
+  | 'dose_difference' | 'child_dose' | 'unreadable' | 'unmatched' | 'glucose' | 'adverse_reaction';
 
 export interface SafetyFlag {
   id: string;
@@ -157,7 +157,11 @@ export interface Harmonisation {
   lines: ProposedLine[];
   flags: SafetyFlag[];
   /** Facts the checks used, shown with the proposal and on the PDF. */
-  basis: { allergies: string[]; weightKg?: number; ageYears?: number; egfr?: number; hepaticConcern?: string };
+  basis: {
+    allergies: string[]; weightKg?: number; ageYears?: number; egfr?: number; hepaticConcern?: string;
+    /** Doctor-confirmed adverse reactions (riskScores/adverseEvents.ts): checked like allergies. */
+    adverseReactions?: Array<{ eventId: string; agent: string; drugKey?: string; effects: string[]; severity: string; at: string }>;
+  };
   approvals?: LineApproval[];
   approvedAt?: string;
   approvedBy?: string;

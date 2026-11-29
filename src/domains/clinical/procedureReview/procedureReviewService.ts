@@ -31,6 +31,9 @@ import { computeReview, toStored, type ComputeInput } from './compute';
 import { priorReviewsFrom, proseFromReview, reviewTooLarge } from './records';
 import { reviewPatientFrom } from './engine';
 import { phaseDefinition } from './phases';
+import { putRiskRows } from '../../riskScores/service';
+import { buildRiskRecord, riskRecordId } from '../../riskScores/riskAssessments';
+import type { RiskContext } from '../../riskScores/records';
 
 export type ReviewedEncounter = ClinicalEncounter & { procedureReview: StoredProcedureReview };
 
@@ -155,6 +158,18 @@ export async function submitReview(id: string, version: number | undefined, user
   } as ReviewedEncounter;
   await write(enc);
   void logAuditEvent(user.id, signed ? 'sign' : 'submit', 'clinical_encounters', id, { newValue: { status, version: enc.procedureReview.version } });
+  // A signed review's Caprini and Braden join the one risk history (pre-op, post-op, or follow-up).
+  if (signed) {
+    const context: RiskContext = enc.procedureReview.phase === 'pre_op' ? 'pre_op' : enc.procedureReview.phase === 'post_op' ? 'post_op' : 'follow_up';
+    const rows = enc.procedureReview.scores
+      .filter(s => (s.id === 'caprini' || s.id === 'braden') && typeof s.total === 'number')
+      .map(s => buildRiskRecord({
+        id: riskRecordId(s.id as 'caprini' | 'braden', context, enc.id), type: s.id as 'caprini' | 'braden', score: s.total as number,
+        patientId: enc.patientId, hospitalId: enc.hospitalId, context, encounterId: enc.id, at: ts,
+        inputs: Object.fromEntries((s.detail ?? []).map(d => [d, true])), by: { id: actor.id, name: actor.name, role: actor.role ? String(actor.role) : undefined },
+      }, uuidv4, ts));
+    await putRiskRows(rows).catch(e => console.warn('[procedure review] risk rows not saved', e));
+  }
   return enc;
 }
 

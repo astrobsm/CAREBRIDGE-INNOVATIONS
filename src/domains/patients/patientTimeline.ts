@@ -22,22 +22,26 @@ import { PHOTO_KIND_LABEL } from '../photos/records';
 import { flagOfResult } from '../results/labPanels';
 import type { MdtEntry } from '../mdt/records';
 import { mdtTimelineItems } from '../mdt/summary';
+import type { CalculatorResult } from '../../types';
+import type { AdverseEvent } from '../riskScores/records';
+import { riskTimelineItems } from '../riskScores/riskAssessments';
+import { adverseTimelineItems } from '../riskScores/adverseEvents';
 
 export type TimelineKind =
   | 'visit' | 'clerking' | 'procedure_review' | 'surgery' | 'post_op_note' | 'investigation'
   | 'lab_request' | 'wound_assessment' | 'treatment_plan' | 'appointment' | 'admission'
   | 'discharge' | 'prescription' | 'document' | 'education' | 'problem' | 'progress'
-  | 'result' | 'photo' | 'ward_round' | 'mdt';
+  | 'result' | 'photo' | 'ward_round' | 'mdt' | 'risk' | 'adverse_event';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
 export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents';
 
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
   visit: 'visits', clerking: 'visits', procedure_review: 'visits', prescription: 'visits',
-  admission: 'visits', discharge: 'visits', problem: 'visits', progress: 'visits', mdt: 'visits',
+  admission: 'visits', discharge: 'visits', problem: 'visits', progress: 'visits', mdt: 'visits', adverse_event: 'visits',
   surgery: 'surgery', post_op_note: 'surgery',
   wound_assessment: 'wounds', photo: 'wounds',
-  investigation: 'results', lab_request: 'results', result: 'results',
+  investigation: 'results', lab_request: 'results', result: 'results', risk: 'results',
   ward_round: 'ward_round',
   treatment_plan: 'plans',
   appointment: 'appointments',
@@ -91,6 +95,10 @@ export interface PatientRecords {
   photos?: TimelinePhoto[];
   /** MDT entries (an invited specialist's review). */
   mdtEntries?: MdtEntry[];
+  /** Caprini / Braden assessments (calculatorResults): the first of each and every band change. */
+  riskAssessments?: CalculatorResult[];
+  /** Side effects and reactions to medicines and interventions. */
+  adverseEvents?: AdverseEvent[];
 }
 
 /** The fields of a nutrition plan the timeline shows. */
@@ -440,6 +448,8 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
 
   for (const item of substanceTimelineItems(pid, r.substanceAssessments, r.detoxEpisodes, r.detoxRecords)) push(item);
   for (const item of mdtTimelineItems(pid, r.mdtEntries)) push(item);
+  for (const item of riskTimelineItems(pid, r.riskAssessments)) push(item);
+  for (const item of adverseTimelineItems(pid, r.adverseEvents)) push(item);
 
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || a.kind.localeCompare(b.kind));
 }

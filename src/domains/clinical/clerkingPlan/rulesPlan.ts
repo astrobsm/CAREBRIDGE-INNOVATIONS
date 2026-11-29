@@ -34,6 +34,8 @@ import { lesionFeatures, longestDurationDays } from '../../derm-rheum/features';
 import { screen as dermScreen } from '../../derm-rheum/screen';
 import { dermHardRules } from '../../derm-rheum/hardRules';
 import type { PlanLine, PlanSource, RulesPlan } from './types';
+import { clerkingVteFacts, riskSummary } from '../../riskScores/clerkingRisk';
+import { reactionIsContraindication, reactionWarningText, sameMedicine } from '../../riskScores/adverseEvents';
 
 export const RULES_ENGINE_VERSION = '1.0.0';
 const P = patientText.plan;
@@ -41,6 +43,8 @@ const M = P.medicines;
 const PROTOCOL_SRC: PlanSource = { kind: 'protocol', label: `Wound clinic protocol v${WP.version}` };
 const ENGINE_SRC: PlanSource = { kind: 'engine', label: 'Nutrition engine (wound clinic protocol table)' };
 const BNF_SRC: PlanSource = { kind: 'guideline', label: 'BNF / BNF for Children' };
+const VTE_SRC: PlanSource = { kind: 'guideline', label: 'Caprini risk assessment (NICE NG89)' };
+const PI_SRC: PlanSource = { kind: 'guideline', label: 'Braden scale (NPIAP/EPUAP 2019)' };
 
 /** Complaints whose patients the wound clinic protocol covers ("acute or chronic wounds, burns, ulcers or pressure injuries"). */
 export const WOUND_COMPLAINTS = new Set([
@@ -458,6 +462,16 @@ export function buildRulesPlan(input: PlanInput): RulesPlan {
   hard.push(...dermRules.map(r => r.text));
   const noDebride = dermRules.some(r => r.id === 'pg_no_debride');
 
+  // Risk assessments scored in the clerking (riskScores/clerkingRisk.ts):
+  // Caprini band → VTE prophylaxis (never a dose), Braden ≤ 18 → the
+  // pressure-injury prevention bundle.
+  const reactions = data.adverseReactions ?? [];
+  const risk = riskSummary({ rs: data.riskScores, ageYears: facts.ageYears, facts: clerkingVteFacts(data, ctx), allergies: data.allergies.map(a => a.substance), reactions });
+  for (const l of risk.plan) push({ id: l.id, section: l.section, text: l.text, why: l.why, urgency: l.urgency }, l.id.startsWith('risk:vte') ? VTE_SRC : PI_SRC);
+  // Confirmed adverse reactions (riskScores/adverseEvents.ts): a hard rule each;
+  // a matching medicine line is withheld (severe / life-threatening) or cautioned.
+  for (const r of reactions) hard.push(reactionWarningText(r));
+
   // De-duplicate by id (first wins) and by investigation test id across sources.
   const seen = new Set<string>();
   const seenTests = new Set<string>();
@@ -470,6 +484,11 @@ export function buildRulesPlan(input: PlanInput): RulesPlan {
     const { _src, sourceLabel: _sl, ...rest } = l;
     if (rest.section === 'medications' && rest.medication && !rest.patient) rest.patient = plainMedicineLine(rest.medication);
     if (noDebride && rest.section === 'procedures' && /debrid/i.test(rest.id) && !rest.withheld) rest.withheld = 'Suspected pyoderma gangrenosum: no sharp debridement (pathergy). Gentle cleansing and moist dressings only.';
+    const reacted = rest.medication ? reactions.find(r => sameMedicine(r, rest.medication!.drug)) : undefined;
+    if (reacted && rest.medication) {
+      if (reactionIsContraindication(reacted) && !rest.withheld) rest.withheld = reactionWarningText(reacted);
+      else rest.medication = { ...rest.medication, cautions: [...rest.medication.cautions, reactionWarningText(reacted)] };
+    }
     lines.push({ ...rest, source: _src });
   }
 

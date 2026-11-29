@@ -21,6 +21,7 @@ import { complicationFlags, conditionChangeLines, positiveComplications } from '
 import { COMORBIDITIES, FAMILY_QUESTIONS, GYN_QUESTIONS, PSH_QUESTIONS, SOCIAL_QUESTIONS } from './history';
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from './examination';
 import type { ProseSummary, StructuredClerking } from './records';
+import { riskSummary } from '../../riskScores/clerkingRisk';
 
 /** A line of the clerking treatment plan (clerkingPlan PlanLine, reduced). */
 export interface SummaryPlanLine { section: string; text: string }
@@ -104,6 +105,8 @@ export interface ClerkingFacts {
   impression: string | null;
   problems: string[];
   plan: { investigations: string[]; treatment: string[]; referrals: string[]; followUp: string[] };
+  /** Caprini / Braden scored in the clerking ("Caprini 4 (moderate VTE risk)"). */
+  risk?: string[];
 }
 
 export interface ClerkingSummaryInput {
@@ -112,6 +115,13 @@ export interface ClerkingSummaryInput {
   suggestions?: Suggestion[];
   /** Lines of the APPROVED clerking treatment plan, when there is one. */
   planLines?: SummaryPlanLine[];
+}
+
+/** Caprini / Braden phrases, only when the clerking scored them (no key otherwise). */
+function riskFacts(rs: ClerkingData['riskScores'], ageYears: number | null | undefined): { risk?: string[] } {
+  if (!rs) return {};
+  const risk = riskSummary({ rs, ageYears: rs.ageYears ?? ageYears }).phrases;
+  return risk.length ? { risk } : {};
 }
 
 const acceptedOf = (suggestions: Suggestion[] = [], kind: Suggestion['kind']) =>
@@ -210,6 +220,7 @@ export function clerkingFacts({ ctx, data, suggestions = [], planLines }: Clerki
     impression: clean(data.impression) || null,
     problems: acceptedOf(suggestions, 'differential'),
     plan: planFacts(suggestions, planLines),
+    ...riskFacts(data.riskScores, ctx.ageYears),
   };
 }
 
@@ -286,6 +297,7 @@ export function renderClerkingFacts(f: ClerkingFacts): string {
   const p4: string[] = [];
   if (f.impression) p4.push(`Impression: ${stop(f.impression)}`);
   if (f.problems.length) p4.push(`Problem list: ${f.problems.map((p, i) => `(${i + 1}) ${p}`).join('; ')}.`);
+  if (f.risk?.length) p4.push(`Risk assessments: ${f.risk.join('; ')}.`);
   paras.push(p4.join(' '));
 
   // 5 — plan
@@ -318,6 +330,7 @@ export interface FollowUpFacts {
   newProblems: string[];
   impression: string | null;
   plan: ClerkingFacts['plan'];
+  risk?: string[];
 }
 
 export interface FollowUpSummaryInput {
@@ -359,6 +372,7 @@ export function followUpFacts({ ctx, data, suggestions = [], planLines }: Follow
     newProblems: acceptedOf(suggestions, 'differential'),
     impression: clean(data.impression) || null,
     plan: planFacts(suggestions, planLines),
+    ...riskFacts(data.riskScores, ctx?.ageYears),
   };
 }
 
@@ -385,6 +399,7 @@ export function renderFollowUpFacts(f: FollowUpFacts): string {
     if (c.complications.length) p3.push(`Complications found: ${c.complications.join('; ')}.`);
   }
   if (f.nextReview) p3.push(`Next review ${f.nextReview}.`);
+  if (f.risk?.length) p3.push(`Risk assessments: ${f.risk.join('; ')}.`);
   paras.push(p3.join(' '));
 
   const p4: string[] = [];

@@ -9,12 +9,15 @@ import {
   nutritionOptions, sensoryOptions,
 } from '../../engine/hub/braden';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
+import SaveRiskToPatient from '../../../riskScores/components/SaveRiskToPatient';
 
 interface Props {
   patientInfo: PatientCalculatorInfo;
+  /** The registered patient picked on the calculators page: the result can be saved to their record. */
+  patientId?: string | null;
 }
 
-export default function BradenScaleCalculator({ patientInfo }: Props) {
+export default function BradenScaleCalculator({ patientInfo, patientId }: Props) {
   // Braden Scale Components (1-4, lower = worse)
   const [sensoryPerception, setSensoryPerception] = useState(4);
   const [moisture, setMoisture] = useState(4);
@@ -267,6 +270,8 @@ export default function BradenScaleCalculator({ patientInfo }: Props) {
             </div>
           </div>
 
+          <SaveRiskToPatient patientId={patientId} type="braden" score={result.totalScore}
+            inputs={{ sensoryPerception, moisture, activity, mobility, nutrition, frictionShear }} />
           <CalculatorReportActions report={report} />
         </div>
       )}

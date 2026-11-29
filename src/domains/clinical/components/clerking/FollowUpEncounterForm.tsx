@@ -34,6 +34,11 @@ import {
   type ConditionReview, type DatedFollowUp,
 } from '../../clerking/conditionFollowUp';
 import { ConditionFollowUpSection } from './ConditionFollowUpSection';
+import { RiskAssessmentsBlock } from '../../../riskScores/components/RiskAssessmentsBlock';
+import { useRiskContext } from '../../../riskScores/components/useRiskContext';
+import { clerkingVteFacts, prefillFromLast, riskNarrative, riskSummary } from '../../../riskScores/clerkingRisk';
+import { changeFromLast, type RiskPoint } from '../../../riskScores/riskAssessments';
+import { bandOf, bradenPrefill, capriniPrefill, scoreBradenScores, scoreCapriniTicks } from '../../../riskScores/scoring';
 
 /** The parts a reviewing doctor accepts or rejects. */
 const REVIEW_STEPS = ['Problem and plan review', 'Interval history and new complaints', 'Vitals and examination', 'Suggestions, plan and impression'];
@@ -119,12 +124,28 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
 
   // The plan reads the whole picture: the initial clerking's complaints and
   // history, today's vitals and examination over it, and any new complaints.
+  const riskCtx = useRiskContext(patientId);
   const planData: ClerkingData = useMemo(() => ({
     ...pseudo,
     complaints: [...(initialData?.complaints || []), ...data.newComplaints],
     vitals: { ...(initialData?.vitals || {}), ...data.vitals },
     exam: { ...(initialData?.exam || {}), ...data.exam },
-  }), [pseudo, initialData, data.newComplaints, data.vitals, data.exam]);
+    // The re-scored risk block and confirmed reactions: the plan's VTE / pressure-injury lines and warnings.
+    riskScores: data.riskScores,
+    adverseReactions: riskCtx.reactions.length ? riskCtx.reactions : undefined,
+  }), [pseudo, initialData, data.newComplaints, data.vitals, data.exam, data.riskScores, riskCtx.reactions]);
+  const riskChange = (type: 'caprini' | 'braden') => {
+    const prev = data.riskScores?.previous?.[type];
+    const rs = data.riskScores;
+    const now = type === 'caprini' ? (rs?.caprini && !rs.caprini.notAssessed ? scoreCapriniTicks(ctx.ageYears, rs.caprini.ticks)?.score : null) : (rs?.braden && !rs.braden.notAssessed ? scoreBradenScores(rs.braden.scores)?.score : null);
+    if (!prev || now == null) return null;
+    const point: RiskPoint = { id: 'prev', type, at: prev.at, day: prev.at.slice(0, 10), score: prev.score, band: bandOf(type, prev.score) };
+    return changeFromLast(point, type, now, data.visitAt || new Date().toISOString());
+  };
+  const riskSum = useMemo(() => riskSummary({
+    rs: data.riskScores, ageYears: ctx.ageYears, facts: clerkingVteFacts(planData, ctx),
+    allergies: planData.allergies.map(a => a.substance), reactions: planData.adverseReactions, inpatient: !!riskCtx.activeAdmission,
+  }, { caprini: riskChange('caprini'), braden: riskChange('braden') }), [data.riskScores, data.visitAt, planData, ctx, riskCtx.activeAdmission]); // eslint-disable-line react-hooks/exhaustive-deps
   const [planId, setPlanId] = useState<string | null>(null);
   // Reopening a saved follow-up (a doctor reviewing it): its plan.
   useEffect(() => {
@@ -203,12 +224,24 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     const accepted = suggestions.filter(s => s.decision === 'accepted');
     const extra = accepted.length ? `\n\nNEW ITEMS ACCEPTED\n${accepted.map(s => `• [${s.kind}] ${s.edited || s.text}`).join('\n')}` : '';
     // "Reviewed by" stays the author when a doctor reviews someone else's follow-up.
-    return `${patientLabel}\n${generateFollowUpNarrative(data, existing?.clerking.createdByName || userName, data.visitAt)}${extra}`;
-  }, [data, suggestions, patientLabel, userName, existing?.clerking.createdByName]);
+    return `${patientLabel}\n${generateFollowUpNarrative(data, existing?.clerking.createdByName || userName, data.visitAt)}${riskNarrative(riskSum)}${extra}`;
+  }, [data, suggestions, patientLabel, userName, existing?.clerking.createdByName, riskSum]);
 
   const unreviewed = data.problems.filter(p => p.status === 'not_reviewed').length + data.plan.filter(p => p.status === 'not_reviewed').length;
   const status = encounter?.clerking.status;
   const readOnly = status === 'signed' || status === 'entered_in_error';
+
+  // Re-score from the last stored assessment (prefilled, with the change shown); none yet: from the clerking.
+  useEffect(() => {
+    if (readOnly || data.riskScores || !riskCtx.loaded) return;
+    const c = riskCtx.lastCaprini, br = riskCtx.lastBraden;
+    let rs = prefillFromLast({ caprini: c, braden: br });
+    if (!c && !br) {
+      const pc = capriniPrefill(planData, ctx, riskCtx.planned), pb = bradenPrefill(planData);
+      rs = { caprini: { ticks: pc.ticks, prefilled: Object.keys(pc.ticks) as never }, braden: { scores: pb.scores, prefilled: Object.keys(pb.scores) as never } };
+    }
+    setData(d => (d.riskScores ? d : { ...d, riskScores: { ...rs, ageYears: ctx.ageYears ?? null } }));
+  }, [riskCtx.loaded, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const save = async () => {
     if (!user) { toast.error('Sign in to save the follow-up'); return null; }
@@ -381,6 +414,10 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
               <SuggestionReview suggestions={suggestions} onChange={setSuggestions} readOnly={readOnly} />
             </Section>
           )}
+
+          <RiskAssessmentsBlock value={data.riskScores} ageYears={ctx.ageYears} summary={riskSum} readOnly={readOnly}
+            change={{ caprini: riskChange('caprini'), braden: riskChange('braden') }}
+            onChange={riskScores => setData(d => ({ ...d, riskScores }))} />
 
           <Section title="Treatment plan (live)" subtitle="Updates as you document; Claude only when you ask; nothing is shared until approved" defaultOpen={false}>
             <ClerkingPlanPanel patientId={patientId} hospitalId={hospitalId} encounterId={encounter?.id} source="follow_up"
