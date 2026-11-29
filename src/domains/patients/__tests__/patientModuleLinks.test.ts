@@ -44,6 +44,7 @@ describe('specialty modules read ?patientId=', () => {
     'src/domains/medication-chart/pages/MedicationChartPage.tsx',
     'src/domains/treatment-planning/pages/TreatmentPlanningDashboardPage.tsx',
     'src/domains/treatment-planning/pages/NewTreatmentPlanPage.tsx',
+    'src/domains/substance-use/pages/SubstanceUseAssessmentPage.tsx',
   ];
   for (const p of pages) {
     it(p.split('/').pop()!, () => {

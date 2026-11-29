@@ -157,6 +157,8 @@ export const TABLES = {
   clerkingPlans: 'clerking_plans',
   // Per-problem progress (20261129120000)
   problemProgress: 'problem_progress',
+  // Withdrawal monitoring episodes (20261129150000)
+  detoxEpisodes: 'detox_episodes',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -337,6 +339,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   clerkingPlans: 'clerking_plans',
   // Per-problem progress (20261129120000)
   problemProgress: 'problem_progress',
+  // Withdrawal monitoring episodes (20261129150000)
+  detoxEpisodes: 'detox_episodes',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)

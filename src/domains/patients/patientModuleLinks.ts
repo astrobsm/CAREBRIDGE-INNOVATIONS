@@ -26,6 +26,7 @@ const MODULES: { id: string; label: string; path: string }[] = [
   { id: 'lymphoedema', label: 'Lymphoedema', path: '/lymphedema' },
   { id: 'medication-chart', label: 'Medication chart', path: '/medication-chart' },
   { id: 'treatment-plans', label: 'Treatment plans', path: '/treatment-planning' },
+  { id: 'substance-use', label: 'Substance use', path: '/substance-use' },
 ];
 
 export function patientModuleLinks(patientId: string): PatientModuleLink[] {

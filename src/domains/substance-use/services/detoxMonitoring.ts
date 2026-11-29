@@ -40,6 +40,13 @@ export interface MonitoringReview {
 const num = (v: unknown): number | undefined =>
   typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 
+/** Diastolic pressure from a "120/80" string; undefined when unreadable. */
+export function diastolicOf(bp?: string | null): number | undefined {
+  if (!bp) return undefined;
+  const m = /\/\s*(\d{2,3})\s*$/.exec(bp);
+  return m ? Number(m[1]) : undefined;
+}
+
 /** Systolic pressure from a "120/80" string; undefined when unreadable. */
 export function systolicOf(bp?: string | null): number | undefined {
   if (!bp) return undefined;
@@ -70,6 +77,7 @@ export function reviewMonitoringRecord(r: MonitoringScoresAndVitals): Monitoring
   const flags = vitalRedFlags({
     heartRate: num(r.pulse),
     systolic: systolicOf(r.bloodPressure),
+    diastolic: diastolicOf(r.bloodPressure),
     temperature: num(r.temperature),
     respiratoryRate: num(r.respiratoryRate),
     oxygenSaturation: num(r.oxygenSaturation),

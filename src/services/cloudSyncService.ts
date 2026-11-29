@@ -1041,6 +1041,7 @@ async function pullAllFromCloud(): Promise<void> {
   await pullTable(TABLES.detoxFollowUps, 'detoxFollowUps');
   await pullTable(TABLES.substanceUseConsents, 'substanceUseConsents');
   await pullTable(TABLES.substanceUseClinicalSummaries, 'substanceUseClinicalSummaries');
+  await pullTable(TABLES.detoxEpisodes, 'detoxEpisodes');
   
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
@@ -1263,6 +1264,7 @@ async function pushAllToCloud(): Promise<void> {
   await pushTable('detoxFollowUps', TABLES.detoxFollowUps);
   await pushTable('substanceUseConsents', TABLES.substanceUseConsents);
   await pushTable('substanceUseClinicalSummaries', TABLES.substanceUseClinicalSummaries);
+  await pushTable('detoxEpisodes', TABLES.detoxEpisodes);
   
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);

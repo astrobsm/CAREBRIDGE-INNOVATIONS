@@ -6,7 +6,8 @@
  * Final clinical responsibility rests with the licensed clinician.
  */
 
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -68,6 +69,11 @@ import type {
   Patient,
 } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
+import MonitoringTab from '../components/MonitoringTab';
+import AnalyticsTab from '../components/AnalyticsTab';
+import AssessmentDetailsSheet from '../components/AssessmentDetailsSheet';
+import { ConfidentialityNotice } from '../components/monitoringUi';
+import { DSM5_CRITERIA, DSM5_SEVERITY_LABEL, dsm5Count, dsm5Severity } from '../services/dsm5';
 
 // Tabs for the main page
 type MainTab = 'assessments' | 'new' | 'monitoring' | 'analytics';
@@ -127,8 +133,28 @@ const ROUTES_OF_ADMINISTRATION: { value: RouteOfAdministration; label: string }[
 ];
 
 export default function SubstanceUseAssessmentPage() {
-  const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<MainTab>('assessments');
+  const { user, hasPermission } = useAuth();
+  // ?patientId= (from the patient hub, timeline, ward round), ?tab=, ?episode=
+  const [searchParams] = useSearchParams();
+  const patientParam = searchParams.get('patientId') || undefined;
+  const tabParam = searchParams.get('tab');
+  const episodeParam = searchParams.get('episode') || undefined;
+  const [activeTab, setActiveTab] = useState<MainTab>(
+    tabParam === 'monitoring' || tabParam === 'analytics' || tabParam === 'new' ? tabParam : 'assessments');
+  useEffect(() => {
+    if (tabParam === 'monitoring' || tabParam === 'analytics' || tabParam === 'assessments') setActiveTab(tabParam);
+  }, [tabParam, episodeParam]);
+  // Role checks, as the rest of the app: clinicians assess and run episodes;
+  // nurses record observations; whoever administers medicines records doses.
+  const canManage = hasPermission('create_encounters');
+  const perms = {
+    canManage,
+    canObserve: canManage || hasPermission('record_vitals'),
+    canDose: hasPermission('administer_medications') || hasPermission('prescribe'),
+  };
+  const [startForAssessmentId, setStartForAssessmentId] = useState<string | undefined>();
+  const [focusEpisodeId, setFocusEpisodeId] = useState<string | undefined>(episodeParam);
+  useEffect(() => { if (episodeParam) setFocusEpisodeId(episodeParam); }, [episodeParam]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [currentStep, setCurrentStep] = useState<AssessmentStep>('patient');
@@ -157,7 +183,9 @@ export default function SubstanceUseAssessmentPage() {
     psychiatricHistory: [] as string[],
     psychiatricHistoryNotes: '',
     relevantComorbidities: [] as string[],
-    
+    // DSM-5 SUD criteria met (ids from services/dsm5.ts)
+    dsmCriteria: [] as string[],
+
     // Substance Intake
     substances: [] as SubstanceIntake[],
     
@@ -226,17 +254,25 @@ export default function SubstanceUseAssessmentPage() {
     [selectedPatientId]
   );
 
-  // Filter assessments
+  const patientName = useCallback((id: string) => {
+    const p = patients?.find(x => x.id === id);
+    return p ? `${p.firstName} ${p.lastName}`.trim() : 'Unknown patient';
+  }, [patients]);
+
+  // Filter assessments (to the ?patientId= patient when given)
   const filteredAssessments = useMemo(() => {
     if (!assessments) return [];
-    
+    const q = searchQuery.trim().toLowerCase();
     return assessments.filter(a => {
-      const matchesSearch = searchQuery === '' || 
-        a.primarySubstance.toLowerCase().includes(searchQuery.toLowerCase());
+      if (patientParam && a.patientId !== patientParam) return false;
+      const p = patients?.find(x => x.id === a.patientId);
+      const matchesSearch = q === '' ||
+        a.primarySubstance.toLowerCase().includes(q) ||
+        (!!p && `${p.firstName} ${p.lastName} ${p.hospitalNumber ?? ''}`.toLowerCase().includes(q));
       const matchesStatus = statusFilter === 'all' || a.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [assessments, searchQuery, statusFilter]);
+  }, [assessments, patients, searchQuery, statusFilter, patientParam]);
 
   // Calculate computed values
   const addictionScore = useMemo(() => {
@@ -355,6 +391,7 @@ export default function SubstanceUseAssessmentPage() {
       comorbidityModifications: substanceUseService.getComorbidityModifications(formData.relevantComorbidities),
       careSettingDecision: careSettingDecision,
       exclusionCriteriaFlags: formData.exclusionCriteria,
+      dsmCriteria: formData.dsmCriteria,
       auditLog: [],
       createdAt: new Date(),
       updatedAt: new Date(),
@@ -672,17 +709,21 @@ export default function SubstanceUseAssessmentPage() {
       doc.setFont('times', 'normal');
       doc.setFontSize(9);
       const score = summary.addictionScore;
-      doc.text(`Composite Score: ${score.totalCompositeScore}/100 (${score.severityLevel})`, 20, y);
+      doc.text(`Composite Score: ${score.totalCompositeScore}/88 (${score.severityLevel})`, 20, y);
       y += 5;
-      doc.text(`Physical Dependence: ${score.physicalDependence}/100`, 20, y);
+      doc.text(`Physical Dependence: ${score.physicalDependence.totalScore}/16`, 20, y);
       y += 5;
-      doc.text(`Psychological Dependence: ${score.psychologicalDependence}/100`, 20, y);
+      doc.text(`Psychological Dependence: ${score.psychologicalDependence.totalScore}/16`, 20, y);
       y += 5;
-      doc.text(`Behavioral Dysfunction: ${score.behavioralDysfunction}/100`, 20, y);
+      doc.text(`Behavioral Dysfunction: ${score.behavioralDysfunction.totalScore}/16`, 20, y);
       y += 5;
-      doc.text(`Social Impairment: ${score.socialImpairment}/100`, 20, y);
+      doc.text(`Social Impairment: ${score.socialImpairment.totalScore}/16`, 20, y);
       y += 5;
-      doc.text(`Medical Complications: ${score.medicalComplications}/100`, 20, y);
+      doc.text(`Medical Complications: ${score.medicalComplications.totalScore}/24`, 20, y);
+      if (Array.isArray(assessment.dsmCriteria)) {
+        y += 5;
+        doc.text(`DSM-5 criteria met: ${dsm5Count(assessment.dsmCriteria)}/11 (${DSM5_SEVERITY_LABEL[dsm5Severity(assessment.dsmCriteria)]})`, 20, y);
+      }
       y += 8;
       // Risk Classification
       doc.setFontSize(11);
@@ -836,6 +877,14 @@ export default function SubstanceUseAssessmentPage() {
     }
   };
 
+  // Opened for one patient: a new assessment starts with them selected.
+  useEffect(() => {
+    if (patientParam && activeTab === 'new' && !selectedPatientId && patients?.some(p => p.id === patientParam)) {
+      handlePatientSelect(patientParam);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patientParam, activeTab, patients, selectedPatientId]);
+
   // Navigate steps
   const goToNextStep = () => {
     const currentIndex = ASSESSMENT_STEPS.findIndex(s => s.id === currentStep);
@@ -889,6 +938,7 @@ export default function SubstanceUseAssessmentPage() {
         comorbidityModifications: substanceUseService.getComorbidityModifications(formData.relevantComorbidities),
         careSettingDecision: careSettingDecision!,
         exclusionCriteriaFlags: formData.exclusionCriteria,
+        dsmCriteria: formData.dsmCriteria,
         auditLog: [{
           action: 'ASSESSMENT_CREATED',
           performedBy: user?.id || '',
@@ -927,6 +977,7 @@ export default function SubstanceUseAssessmentPage() {
       psychiatricHistory: [],
       psychiatricHistoryNotes: '',
       relevantComorbidities: [],
+      dsmCriteria: [],
       substances: [],
       physicalDependence: { tolerance: 0, withdrawalSymptoms: 0, compulsiveUse: 0, physicalCravings: 0 },
       psychologicalDependence: { emotionalReliance: 0, copingMechanism: 0, preoccupation: 0, anxietyWithoutSubstance: 0 },
@@ -1060,7 +1111,7 @@ export default function SubstanceUseAssessmentPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <button
+            {canManage && <button
               onClick={() => {
                 setActiveTab('new');
                 resetForm();
@@ -1069,7 +1120,7 @@ export default function SubstanceUseAssessmentPage() {
             >
               <Plus size={18} />
               New Assessment
-            </button>
+            </button>}
           </div>
         </div>
         
@@ -1082,6 +1133,14 @@ export default function SubstanceUseAssessmentPage() {
             All recommendations must be reviewed and approved by qualified medical personnel.
           </div>
         </div>
+        <div className="mt-3"><ConfidentialityNotice /></div>
+        {patientParam && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-purple-800 bg-purple-50 border border-purple-200 rounded-lg px-3 py-2">
+            <span>Showing {patientName(patientParam)} only.</span>
+            <Link to={`/patients/${encodeURIComponent(patientParam)}`} className="underline">Patient record</Link>
+            <Link to="/substance-use" className="underline">Show all patients</Link>
+          </div>
+        )}
       </div>
 
       {/* Main Tabs */}
@@ -1090,7 +1149,7 @@ export default function SubstanceUseAssessmentPage() {
           <nav className="flex overflow-x-auto">
             {[
               { id: 'assessments', label: 'Assessments', icon: <ClipboardList size={18} /> },
-              { id: 'new', label: 'New Assessment', icon: <Plus size={18} /> },
+              ...(canManage ? [{ id: 'new', label: 'New Assessment', icon: <Plus size={18} /> }] : []),
               { id: 'monitoring', label: 'Monitoring', icon: <Activity size={18} /> },
               { id: 'analytics', label: 'Analytics', icon: <TrendingUp size={18} /> },
             ].map(tab => (
@@ -1146,12 +1205,12 @@ export default function SubstanceUseAssessmentPage() {
                 <div className="text-center py-12 text-gray-500">
                   <Pill className="mx-auto mb-4 text-gray-300" size={48} />
                   <p>No assessments found</p>
-                  <button
+                  {canManage && <button
                     onClick={() => setActiveTab('new')}
                     className="mt-4 text-purple-600 hover:underline"
                   >
                     Create new assessment
-                  </button>
+                  </button>}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -1227,12 +1286,18 @@ export default function SubstanceUseAssessmentPage() {
                                 >
                                   <Eye size={16} />
                                 </button>
-                                <button
-                                  className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg"
-                                  title="Edit"
-                                >
-                                  <Edit size={16} />
-                                </button>
+                                {perms.canManage && (
+                                  <button
+                                    onClick={() => {
+                                      setStartForAssessmentId(assessment.id);
+                                      setActiveTab('monitoring');
+                                    }}
+                                    className="p-2 text-gray-500 hover:bg-gray-100 rounded-lg"
+                                    title="Withdrawal monitoring"
+                                  >
+                                    <Activity size={16} />
+                                  </button>
+                                )}
                               </div>
                             </td>
                           </tr>
@@ -1790,6 +1855,33 @@ export default function SubstanceUseAssessmentPage() {
                         <p className="text-sm text-purple-600 mt-1">
                           Rate each dimension from 0 (none) to 4 (extreme) based on clinical assessment
                         </p>
+                      </div>
+
+                      {/* DSM-5 SUD criteria (past 12 months) */}
+                      <div className="bg-white border rounded-lg p-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <h4 className="font-medium text-gray-900">DSM-5 substance use disorder criteria (past 12 months)</h4>
+                          <span className="px-2 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+                            {dsm5Count(formData.dsmCriteria)}/11 · {DSM5_SEVERITY_LABEL[dsm5Severity(formData.dsmCriteria)]}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                          {DSM5_CRITERIA.map(c => (
+                            <label key={c.id} className="flex items-start gap-2 text-sm text-gray-700">
+                              <input
+                                type="checkbox"
+                                className="mt-0.5"
+                                checked={formData.dsmCriteria.includes(c.id)}
+                                onChange={(e) => setFormData(prev => ({
+                                  ...prev,
+                                  dsmCriteria: e.target.checked ? [...prev.dsmCriteria, c.id] : prev.dsmCriteria.filter(x => x !== c.id),
+                                }))}
+                              />
+                              {c.label}
+                            </label>
+                          ))}
+                        </div>
+                        <p className="text-xs text-gray-500 mt-2">2–3 mild, 4–5 moderate, 6 or more severe. Leave tolerance and withdrawal unticked when they occur only on medicine taken as prescribed.</p>
                       </div>
 
                       {/* Live Score Summary */}
@@ -2659,26 +2751,34 @@ export default function SubstanceUseAssessmentPage() {
           )}
 
           {/* Monitoring Tab */}
-          {activeTab === 'monitoring' && (
-            <div className="text-center py-12 text-gray-500">
-              <Activity className="mx-auto mb-4 text-gray-300" size={48} />
-              <p className="font-medium">Detox Monitoring Dashboard</p>
-              <p className="text-sm mt-1">Track vital signs, withdrawal symptoms, and patient progress</p>
-              <p className="text-xs text-gray-400 mt-4">Coming in next release</p>
-            </div>
+          {activeTab === 'monitoring' && user && (
+            <MonitoringTab
+              assessments={assessments ?? []}
+              patientName={patientName}
+              user={user}
+              perms={perms}
+              filterPatientId={patientParam}
+              focusEpisodeId={focusEpisodeId}
+              startForAssessmentId={startForAssessmentId}
+              onStartHandled={() => setStartForAssessmentId(undefined)}
+            />
           )}
 
           {/* Analytics Tab */}
-          {activeTab === 'analytics' && (
-            <div className="text-center py-12 text-gray-500">
-              <TrendingUp className="mx-auto mb-4 text-gray-300" size={48} />
-              <p className="font-medium">Substance Use Analytics</p>
-              <p className="text-sm mt-1">Population statistics, outcomes, and trends</p>
-              <p className="text-xs text-gray-400 mt-4">Coming in next release</p>
-            </div>
-          )}
+          {activeTab === 'analytics' && <AnalyticsTab assessments={assessments ?? []} />}
         </div>
       </div>
+
+      {showDetailsModal && selectedAssessment && (
+        <AssessmentDetailsSheet
+          assessment={selectedAssessment}
+          patientName={patientName(selectedAssessment.patientId)}
+          canStart={perms.canManage}
+          onClose={() => setShowDetailsModal(false)}
+          onStartMonitoring={() => { setShowDetailsModal(false); setStartForAssessmentId(selectedAssessment.id); setActiveTab('monitoring'); }}
+          onOpenEpisode={(id) => { setShowDetailsModal(false); setFocusEpisodeId(id); setActiveTab('monitoring'); }}
+        />
+      )}
     </div>
   );
 }

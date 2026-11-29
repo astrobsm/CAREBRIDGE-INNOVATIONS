@@ -14,6 +14,7 @@ import { COMPLAINT_BY_ID } from './complaints';
 import { COMORBIDITIES, FAMILY_QUESTIONS, GYN_QUESTIONS, PSH_QUESTIONS, ROS, SOCIAL_QUESTIONS } from './history';
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from './examination';
 import { DIFFERENTIALS } from './differentials';
+import { substanceScreenSuggestions } from '../../substance-use/services/clerkingScreen';
 
 /** ageMonths, when known, is the exact age (an 8-month-old has ageYears 0). */
 export interface PatientContext { ageYears?: number | null; ageMonths?: number | null; sex?: string | null }
@@ -216,6 +217,12 @@ export function ruleSuggestions(data: ClerkingData, ctx: PatientContext, maxDiff
       if (seen.has(id)) continue; seen.add(id);
       out.push({ id, kind: 'treatment', text: m, reasons: [`For ${d.rule.label}`], source: 'rules', decision: 'pending', priority: d.rule.dangerous ? 'urgent' : 'routine' });
     }
+  }
+  // Positive social history (heavy alcohol, tobacco, other substances): offer a
+  // substance-use screen, and cessation advice for a current smoker.
+  for (const s of substanceScreenSuggestions(data.history?.social)) {
+    if (seen.has(s.id)) continue; seen.add(s.id);
+    out.push(s);
   }
   return out;
 }

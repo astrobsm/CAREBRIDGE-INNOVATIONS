@@ -5432,49 +5432,83 @@ export interface PatientInfoLeaflet {
 }
 
 // Detox Monitoring Record
+// One row per serial observation (entryKind 'observation', the default) or per
+// dose given by staff (entryKind 'dose'), within a monitoring episode
+// (detoxEpisodes). Rows accumulate; none is edited or deleted.
 export interface DetoxMonitoringRecord {
   id: string;
   assessmentId: string;
   patientId: string;
+  /** The monitoring episode (detoxEpisodes.id). Older records have none. */
+  episodeId?: string;
+  entryKind?: 'observation' | 'dose';
   recordedAt: Date;
   recordedBy: string;
+  recordedByName?: string;
   // Vital Signs
-  temperature: number;
-  pulse: number;
-  bloodPressure: string;
-  respiratoryRate: number;
-  oxygenSaturation: number;
+  temperature?: number;
+  pulse?: number;
+  /** "systolic/diastolic". */
+  bloodPressure?: string;
+  respiratoryRate?: number;
+  oxygenSaturation?: number;
+  /** Capillary glucose, mmol/L. */
+  glucose?: number;
+  /** Richmond Agitation-Sedation Scale, -5 to +4. */
+  rass?: number;
+  hydration?: 'adequate' | 'mild_dehydration' | 'severe_dehydration';
   // Withdrawal Assessment
-  withdrawalSymptoms: string[];
+  withdrawalSymptoms?: string[];
   ciwaScore?: number; // Clinical Institute Withdrawal Assessment (for alcohol)
   cowsScore?: number; // Clinical Opiate Withdrawal Scale
-  pawsPresent: boolean; // Post-Acute Withdrawal Syndrome
+  /** The scale scored at this observation and its item answers (item id -> score). */
+  scaleType?: 'CIWA-Ar' | 'COWS' | 'CIWA-B';
+  scaleItems?: Record<string, number>;
+  scaleTotal?: number;
+  /** Why the scale was not scored (e.g. asleep: CIWA-Ar guidance is not to wake). */
+  scaleNotDoneReason?: string;
+  /** Clinical signs ticked at the bedside (ids from monitoringRules CLINICAL_SIGNS). */
+  clinicalSigns?: string[];
+  /** Red flags computed when the record was saved, kept for audit. */
+  redFlags?: string[];
+  /** Adverse effects of a dose (over-sedation, respiratory depression...). */
+  adverseEffects?: string[];
+  pawsPresent?: boolean; // Post-Acute Withdrawal Syndrome
   // Pain & Discomfort
-  painScore: number;
+  painScore?: number;
   painLocation?: string;
   // Mental Status
-  anxietyLevel: 'none' | 'mild' | 'moderate' | 'severe';
-  agitationLevel: 'none' | 'mild' | 'moderate' | 'severe';
-  sleepQuality: 'good' | 'fair' | 'poor' | 'none';
-  hallucinationsPresent: boolean;
-  suicidalIdeation: boolean;
+  anxietyLevel?: 'none' | 'mild' | 'moderate' | 'severe';
+  agitationLevel?: 'none' | 'mild' | 'moderate' | 'severe';
+  sleepQuality?: 'good' | 'fair' | 'poor' | 'none';
+  hallucinationsPresent?: boolean;
+  suicidalIdeation?: boolean;
   // Compliance
-  medicationCompliance: boolean;
-  fluidIntakeAdequate: boolean;
-  nutritionIntakeAdequate: boolean;
+  medicationCompliance?: boolean;
+  fluidIntakeAdequate?: boolean;
+  nutritionIntakeAdequate?: boolean;
   // Actions Taken
-  interventions: string[];
+  interventions?: string[];
   medicationsGiven: Array<{
     medication: string;
     dose: string;
     route: string;
     time: Date;
+    /** Numeric amount and unit, for the 24-hour cumulative dose. */
+    amount?: number;
+    unit?: string;
+    givenBy?: string;
+    givenByName?: string;
+    /** Why it was given (e.g. "symptom-triggered, CIWA-Ar 14"). */
+    indication?: string;
   }>;
   // Clinical Notes
-  notes: string;
+  notes?: string;
   alertsTriggered: string[];
   requiresEscalation: boolean;
   escalationReason?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 // Follow-up Record
@@ -5543,7 +5577,9 @@ export interface SubstanceUseAssessment {
   
   // Addiction Severity
   addictionSeverityScore: AddictionSeverityScore;
-  
+  /** DSM-5 substance use disorder criteria met (ids from substance-use/services/dsm5.ts). */
+  dsmCriteria?: string[];
+
   // Withdrawal Risk
   withdrawalRiskPrediction: WithdrawalRiskPrediction;
   
