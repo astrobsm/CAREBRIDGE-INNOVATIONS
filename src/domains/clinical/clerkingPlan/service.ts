@@ -120,6 +120,11 @@ export async function approvePlan(id: string, user: User, provenance: PlanApprov
   void logAuditEvent(user.id, 'approve', 'clerking_plans', id, {
     newValue: { version: approval.version, lines: lines.length, includesAi: approval.includesAi, draftedBy: provenance.draftedBy ?? null, changes: provenance.changes ?? null },
   });
+  // An approved procedure line books the operation, which builds its pre-op package
+  // (idempotent per plan line). Loaded lazily: surgery code stays out of this module.
+  void import('../../surgery/preop/preopPackageService')
+    .then(m => m.bookProceduresFromApprovedPlan(next, user))
+    .catch(err => console.warn('[clerkingPlan] booking procedures from the approved plan failed:', err));
   return next;
 }
 

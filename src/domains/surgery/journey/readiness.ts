@@ -13,7 +13,8 @@
 import type { Investigation, PreoperativeAssessment, ScannedDocument, Surgery } from '../../../types';
 import type { StoredProcedureReview } from '../../clinical/procedureReview/types';
 import { counsellingGaps } from '../../clinical/procedureReview/consent';
-import { findSurgeryAttachment } from '../services/surgeryAttachments';
+import { findSurgeryAttachment, E_CONSENT_FIELD } from '../services/surgeryAttachments';
+import { consentState } from '../preop/consentRecord';
 import type { PeriopSubstanceRisk } from '../../substance-use/services/periopRisk';
 
 export type ReadinessStatus = 'done' | 'missing' | 'warning';
@@ -89,6 +90,30 @@ export function unresolvedRedFlags(surgery: Surgery, review: StoredProcedureRevi
   return reds.filter(r => !reviewed.has(r));
 }
 
+export const CONSENT_LABEL = 'Signed consent (on screen or paper)';
+
+/**
+ * The consent item: satisfied by a signed e-consent (the current version, with
+ * the consent text unchanged since it was signed) or an uploaded signed paper
+ * consent — whichever is newest. A recorded withdrawal stops both until a new
+ * consent is signed or uploaded after it.
+ */
+export function consentItem(surgery: Surgery, documents: ScannedDocument[]): Pick<ReadinessItem, 'status' | 'detail'> {
+  const doc = findSurgeryAttachment(documents, surgery.id, 'consent');
+  const pkg = surgery.preopPackage;
+  const state = consentState(pkg);
+  if (state.withdrawnAt && (!doc || time(doc.createdAt) <= time(state.withdrawnAt))) {
+    return { status: 'missing', detail: `The patient withdrew consent on ${new Date(state.withdrawnAt).toISOString().slice(0, 10)}: a new consent must be signed` };
+  }
+  if (!doc) return { status: 'missing', detail: 'Not signed: sign on screen in the pre-op package, or upload the signed paper copy' };
+  const recordId = (doc.extractedFields ?? []).find(f => f.key === E_CONSENT_FIELD)?.value;
+  if (!recordId) return { status: 'done', detail: `Paper consent uploaded: ${doc.title}` };
+  const rec = pkg?.consents.find(c => c.id === recordId);
+  if (!rec || rec.status !== 'signed') return { status: 'missing', detail: 'The signed e-consent is no longer in force: sign a new version' };
+  if (state.changedSinceSigning) return { status: 'missing', detail: `The consent changed after version ${rec.version} was signed: the patient must sign a new version` };
+  return { status: 'done', detail: `E-consent version ${rec.version} signed ${rec.signedAt.slice(0, 10)}` };
+}
+
 export function surgicalReadiness(input: ReadinessInput): Readiness {
   const { surgery } = input;
   const stage = input.stage ?? 'theatre';
@@ -156,8 +181,7 @@ export function surgicalReadiness(input: ReadinessInput): Readiness {
   }
 
   // ── Consent form, payment, estimate ──────────────────────────────────────
-  const consent = findSurgeryAttachment(input.documents, surgery.id, 'consent');
-  add({ id: 'consent_form', label: 'Signed consent form uploaded', status: consent ? 'done' : 'missing', section: 'uploads', detail: consent ? consent.title : undefined });
+  add({ id: 'consent_form', label: CONSENT_LABEL, section: 'documents', ...consentItem(surgery, input.documents) });
   const payment = findSurgeryAttachment(input.documents, surgery.id, 'payment');
   add({ id: 'payment', label: 'Payment evidence uploaded', status: payment ? 'done' : 'missing', section: 'uploads', detail: payment ? payment.title : undefined });
   const fees = (surgery.surgeonFee ?? 0) + (surgery.anaesthesiaFee ?? 0);

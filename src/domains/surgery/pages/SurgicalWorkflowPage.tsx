@@ -6,7 +6,7 @@
  * 2. Investigation Requests
  * 3. Consumables & BOM
  * 4. Surgical Estimates
- * 5. Surgical Documents (preop info, postop instructions, consent)
+ * 5. Pre-op Package (investigations, counselling, post-op plan, expectations, the ONE consent: surgery/preop)
  * 6. Uploads (investigations, consent, photos, payment)
  * 7. Approve Booking
  * 8. Pre-Anaesthetic Review (booked cases)
@@ -64,7 +64,10 @@ import {
   toProcedureCategory,
   REQUIREMENT_META,
 } from '../data/preopProtocolBridge';
-import { generateSurgicalConsentPDF, findEducationForProcedure } from '../utils/surgicalDocumentGenerator';
+// The pre-op package (investigations, counselling, post-op plan and the ONE
+// consent, signed on screen or printed) replaced this section's own PDFs.
+import PreopPackagePanel from '../preop/components/PreopPackagePanel';
+import { buildPreopPackage } from '../preop/preopPackageService';
 import {
   draftKeyFor, migrateLegacyDraft, promoteNewCaseDraft, readDraft, newCaseDraftKey,
 } from '../services/workflowDraft';
@@ -85,8 +88,6 @@ import {
 import ComplicationsEditor from '../components/ComplicationsEditor';
 import FollowUpPlanner from '../components/FollowUpPlanner';
 import PatientPackPanel from '../../patient-pack/components/PatientPackPanel';
-import { defaultFastingLines } from '../../patient-pack/beforeSurgery';
-import { patientText } from '../../patient-pack/locale/en';
 import { complicationText } from '../journey/clavienDindo';
 import type { GradedComplication, IntraOperativeRecord } from '../../../types';
 
@@ -102,7 +103,7 @@ const SECTIONS = [
   { id: 'investigations', label: '2. Investigations', icon: Search },
   { id: 'consumables', label: '3. Consumables & BOM', icon: Syringe },
   { id: 'estimates', label: '4. Surgical Estimates', icon: DollarSign },
-  { id: 'documents', label: '5. Surgical Documents', icon: FileText },
+  { id: 'documents', label: '5. Pre-op Package', icon: FileText },
   { id: 'uploads', label: '6. Uploads', icon: Upload },
   { id: 'booking', label: '7. Approve Booking', icon: CheckCircle },
   { id: 'preanaesthetic', label: '8. Pre-Anaesthetic Review', icon: Stethoscope },
@@ -630,10 +631,7 @@ export default function SurgicalWorkflowPage() {
   const [anaesthesiaType, setAnaesthesiaType] = useState<AnaesthesiaType>('general');
   const [assistantFeeIncluded, setAssistantFeeIncluded] = useState<boolean>(true);
 
-  // SECTION 5: DOCUMENTS
-  const [preopInfoNotes, setPreopInfoNotes] = useState('');
-  const [postopInstructions, setPostopInstructions] = useState('');
-  const [consentDetails, setConsentDetails] = useState('');
+  // SECTION 5: PRE-OP PACKAGE — its state lives on the surgery (preopPackage), see PreopPackagePanel.
 
   // SECTION 6: UPLOADS
   const [investigationUploads, setInvestigationUploads] = useState<{ name: string; data: string }[]>([]);
@@ -694,9 +692,6 @@ export default function SurgicalWorkflowPage() {
       setAnaesthetistId(currentSurgery.anaesthetistId || '');
       setScrubNurseId(currentSurgery.scrubNurseId || '');
       setCirculatingNurseId(currentSurgery.circulatingNurseId || '');
-      // Saved on the record by the Documents section; only filled when the
-      // draft has nothing (e.g. reopening the case on another device).
-      setPostopInstructions(prev => prev || currentSurgery.postOperativeInstructions || '');
       // Check completion based on status
       if (currentSurgery.status === 'scheduled' || currentSurgery.status === 'in-progress' || currentSurgery.status === 'completed') {
         setSectionCompletion(prev => ({ ...prev, planning: true, booking: true }));
@@ -743,9 +738,6 @@ export default function SurgicalWorkflowPage() {
     setClinicalDetails(d.clinicalDetails ?? '');
     setSelectedInvestigations(d.selectedInvestigations ?? []);
     setRiskNotes(d.riskNotes ?? '');
-    setPreopInfoNotes(d.preopInfoNotes ?? currentSurgery?.preopInfoNotes ?? '');
-    setPostopInstructions(d.postopInstructions ?? currentSurgery?.postOperativeInstructions ?? '');
-    setConsentDetails(d.consentDetails ?? '');
     setPreAnaestheticNotes(d.preAnaestheticNotes ?? '');
     setAirwayAssessment(d.airwayAssessment ?? '');
     setConferenceNotes(d.conferenceNotes ?? '');
@@ -771,7 +763,6 @@ export default function SurgicalWorkflowPage() {
 
   const draftJson = () => JSON.stringify({
     invResults, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
-    preopInfoNotes, postopInstructions, consentDetails,
     preAnaestheticNotes, airwayAssessment, conferenceNotes,
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
@@ -784,7 +775,6 @@ export default function SurgicalWorkflowPage() {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         invResults, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
-        preopInfoNotes, postopInstructions, consentDetails,
         preAnaestheticNotes, airwayAssessment, conferenceNotes,
         preOpDiagnosis, postOpDiagnosis, operativeFindings,
         procedurePerformed, complications, postOpMeds,
@@ -794,7 +784,6 @@ export default function SurgicalWorkflowPage() {
     } catch { /* quota errors */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patientId, STORAGE_KEY, loadedDraftKey, invResults, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
-    preopInfoNotes, postopInstructions, consentDetails,
     preAnaestheticNotes, airwayAssessment, conferenceNotes,
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
@@ -907,12 +896,6 @@ export default function SurgicalWorkflowPage() {
 
   const suggestedAsa = useMemo(() => suggestASAClass(comorbidities), [comorbidities]);
 
-  // Surfaced so the surgeon can see whether the consent will carry
-  // procedure-specific content or fall back to general surgical wording.
-  const matchedEducation = useMemo(
-    () => (selectedProcedure ? findEducationForProcedure(selectedProcedure) : null),
-    [selectedProcedure],
-  );
 
   const consumablesTotal = selectedConsumables.reduce((sum, c) => sum + c.quantity * c.unitPrice, 0);
   const assistantFee = assistantFeeIncluded ? surgeonFee * 0.2 : 0;
@@ -984,11 +967,18 @@ export default function SurgicalWorkflowPage() {
 
       if (currentSurgeryId && currentSurgery) {
         await SurgeryOps.update(currentSurgeryId, surgeryData);
+        // Booked: build (or refresh) the pre-op package. Idempotent; a changed
+        // template is offered as a diff, never applied over the clinician's edits.
+        void buildPreopPackage(currentSurgeryId, { user }).catch(e => console.error('[preop package]', e));
       } else {
         // A new case: never reuse an id that is not this patient's surgery.
         const newId = uuidv4();
         surgeryData.id = newId;
         await SurgeryOps.create(surgeryData);
+        // The operation is booked: its pre-op package is built now.
+        void buildPreopPackage(newId, { user })
+          .then(r => { if (r.created) toast.success('Pre-op package built: see section 5'); })
+          .catch(e => console.error('[preop package]', e));
         // The new-case draft becomes this surgery's draft before the key
         // switches, so nothing typed is lost, and the patient's next
         // operation starts with an empty draft.
@@ -1137,16 +1127,13 @@ export default function SurgicalWorkflowPage() {
       return;
     }
     try {
-      // preopInfoNotes has its own field: it used to go into operativeNotes,
-      // which the operation note then overwrote.
-      await SurgeryOps.update(currentSurgeryId, {
-        postOperativeInstructions: postopInstructions,
-        preopInfoNotes,
-      });
+      // Every edit in the pre-op package is saved as it is made; this makes
+      // sure the package exists (idempotent) and ticks the section.
+      await buildPreopPackage(currentSurgeryId, { user });
       setSectionCompletion(prev => ({ ...prev, documents: true }));
-      toast.success('Surgical documents saved');
+      toast.success('Pre-op package saved');
     } catch (err) {
-      toast.error('Failed to save documents');
+      toast.error('Failed to save the pre-op package');
       console.error(err);
     }
   };
@@ -1412,34 +1399,6 @@ export default function SurgicalWorkflowPage() {
   // ========================================
   // PDF GENERATORS (per section)
   // ========================================
-  const downloadPreopPDF = () => {
-    if (!patient) return;
-    const hospInfo = { name: hospital?.name || 'Hospital', address: hospital?.address, phone: hospital?.phone };
-    generateWorkflowPDF('Preoperative Information and Counselling', patient, hospInfo, [
-      {
-        heading: 'Procedure Details',
-        rows: [
-          ['Procedure', selectedProcedure],
-          ['Type', surgeryType],
-          ['Category', surgeryCategory],
-          ['Scheduled Date', scheduledDate],
-        ],
-      },
-      // This leaflet goes to the patient: no ASA, Mallampati, Caprini or RCRI
-      // scores (they stay in the clinician record and the conference slides).
-      {
-        heading: 'Getting Ready',
-        rows: defaultFastingLines(anaesthesiaType, patientAge || null).map((line, i) => [i === 0 ? 'Eating and drinking' : '', line] as [string, string]),
-      },
-      {
-        heading: 'Preoperative Information',
-        rows: [
-          ['Information Provided', preopInfoNotes || 'Standard preoperative counselling provided'],
-        ],
-      },
-    ]);
-  };
-
   /**
    * Printable preoperative workup — the required investigations with the
    * reason each is demanded and the level it must reach. This was the most
@@ -1475,53 +1434,6 @@ export default function SurgicalWorkflowPage() {
             .map(o => [`${p.name} (${o.priority})`, o.recommendation] as [string, string])),
       }] : []),
     ]);
-  };
-
-  const downloadPostopInstructionsPDF = () => {
-    if (!patient) return;
-    const hospInfo = { name: hospital?.name || 'Hospital', address: hospital?.address, phone: hospital?.phone };
-    generateWorkflowPDF('Postoperative Instructions and Expectations', patient, hospInfo, [
-      {
-        heading: 'Postoperative Instructions',
-        rows: [
-          ['Procedure', selectedProcedure],
-          ['Instructions', postopInstructions || patientText.pack.afterGeneric.join(' ')],
-          ['Get help straight away if', patientText.pack.warningGeneric.join(' ')],
-        ],
-      },
-    ]);
-  };
-
-  /**
-   * Generate the combined patient-information and consent document.
-   *
-   * Replaces a form that named the procedure in a table row and offered one
-   * hardcoded sentence as its "consent details". The generated document states
-   * what the operation is, why it is being done, its risks (general, procedure-
-   * specific from the education library, and any arising from the recorded
-   * comorbidities), the alternatives, and what to expect before and after -
-   * then the declaration and signature blocks.
-   */
-  const downloadConsentPDF = () => {
-    if (!patient) return;
-    const surgeon = surgeons.find(s => s.id === surgeonId);
-    generateSurgicalConsentPDF({
-      procedureName: selectedProcedure,
-      indication: preOpDiagnosis || clinicalDetails,
-      anaesthesiaType,
-      surgeryCategory,
-      scheduledDate: scheduledDate ? format(new Date(scheduledDate), 'dd MMMM yyyy') : undefined,
-      comorbidities,
-      surgeonName: surgeon ? `${surgeon.firstName} ${surgeon.lastName}` : undefined,
-      hospitalName: hospital?.name || 'AstroHEALTH',
-      additionalNotes: consentDetails,
-      patient: {
-        name: `${patient.firstName} ${patient.lastName}`,
-        hospitalNumber: patient.hospitalNumber || 'N/A',
-        age: patient.dateOfBirth ? differenceInYears(new Date(), new Date(patient.dateOfBirth)) : undefined,
-        gender: patient.gender,
-      },
-    });
   };
 
   const downloadEstimatePDF = () => {
@@ -2797,17 +2709,21 @@ export default function SurgicalWorkflowPage() {
           </div>
         )}
 
-        {/* ==================== SECTION 5: SURGICAL DOCUMENTS ==================== */}
+        {/* ==================== SECTION 5: PRE-OP PACKAGE ==================== */}
         {activeSection === 'documents' && (
           <div className="space-y-6">
             <div className="bg-white rounded-lg shadow p-6">
-              <h2 className="text-lg font-bold text-gray-900 mb-4">Surgical Documents</h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-4">Pre-op Package</h2>
+
+              {/* Built when the operation is booked: investigations, counselling, post-op plan and the ONE consent */}
+              {currentSurgeryId ? <div className="mb-6"><PreopPackagePanel surgeryId={currentSurgeryId} /></div>
+                : <p className="mb-6 text-xs text-gray-500">Save the planning section: the pre-op package is built when the operation is booked.</p>}
 
               {/* One pack with everything, in plain English, by WhatsApp or download */}
               {currentSurgeryId ? <div className="mb-6"><PatientPackPanel surgeryId={currentSurgeryId} /></div>
                 : <p className="mb-6 text-xs text-gray-500">Save the planning section to send the patient pack.</p>}
 
-              {/* Preoperative workup — generated, nothing to type */}
+              {/* Preoperative workup (for the team) — generated, nothing to type */}
               <div className="mb-6">
                 <h3 className="text-sm font-bold text-gray-800 mb-1">Preoperative Workup</h3>
                 <p className="text-xs text-gray-500 mb-2">
@@ -2823,77 +2739,13 @@ export default function SurgicalWorkflowPage() {
                 </button>
               </div>
 
-              {/* Preop Info */}
-              <div className="mb-6">
-                <h3 className="text-sm font-bold text-gray-800 mb-2">Preoperative Information & Counselling</h3>
-                <textarea value={preopInfoNotes} onChange={e => setPreopInfoNotes(e.target.value)} rows={4}
-                  className="w-full border rounded-lg px-3 py-2"
-                  placeholder="Details of preoperative counselling provided to the patient including nature of surgery, expected benefits, risks, alternatives..." />
-                <button onClick={downloadPreopPDF} className="mt-2 text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1">
-                  <Download className="w-4 h-4" /> Download Preop Information PDF
-                </button>
-              </div>
-
-              {/* Postop Instructions */}
-              <div className="mb-6">
-                <h3 className="text-sm font-bold text-gray-800 mb-2">Postoperative Instructions & Expectations</h3>
-                <textarea value={postopInstructions} onChange={e => setPostopInstructions(e.target.value)} rows={4}
-                  className="w-full border rounded-lg px-3 py-2"
-                  placeholder="Post-operative care: wound care, activity restrictions, medications, follow-up schedule, warning signs..." />
-                <button onClick={downloadPostopInstructionsPDF} className="mt-2 text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1">
-                  <Download className="w-4 h-4" /> Download Postop Instructions PDF
-                </button>
-              </div>
-
-              {/* Patient information & consent — one generated document */}
-              <div className="mb-6">
-                <h3 className="text-sm font-bold text-gray-800 mb-1">Patient Information &amp; Consent</h3>
-                <p className="text-xs text-gray-500 mb-2">
-                  Generated from the procedure, the recorded comorbidities and the planned
-                  anaesthetic — the explanation the patient keeps, followed by the declaration
-                  they sign. Anything typed below is appended verbatim.
-                </p>
-
-                {selectedProcedure ? (
-                  <div className="mb-2 text-xs rounded-lg border px-2.5 py-1.5 inline-flex items-center gap-1.5
-                    border-gray-200 bg-gray-50 text-gray-600">
-                    {matchedEducation ? (
-                      <>
-                        <CheckCircle className="w-3.5 h-3.5 text-green-600" />
-                        Procedure-specific content found: <strong>{matchedEducation.name}</strong>
-                      </>
-                    ) : (
-                      <>
-                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                        No procedure-specific leaflet matched — general surgical content will be used.
-                      </>
-                    )}
-                  </div>
-                ) : (
-                  <p className="text-xs text-amber-700 mb-2">
-                    Select the procedure in section 1 to generate a complete consent document.
-                  </p>
-                )}
-
-                <textarea value={consentDetails} onChange={e => setConsentDetails(e.target.value)} rows={3}
-                  className="w-full border rounded-lg px-3 py-2"
-                  placeholder="Anything else discussed: specific risks, patient questions answered..." />
-                <button
-                  onClick={downloadConsentPDF}
-                  disabled={!selectedProcedure}
-                  className="mt-2 text-sm text-blue-600 hover:text-blue-800 disabled:text-gray-400 disabled:cursor-not-allowed flex items-center gap-1"
-                >
-                  <Download className="w-4 h-4" /> Download Information &amp; Consent PDF
-                </button>
-              </div>
-
               <div className="flex flex-wrap items-center justify-between gap-y-2">
                 <div className="flex gap-2">
                   <button onClick={goPrev} className="text-gray-600 hover:text-gray-800 flex items-center gap-1">
                     <ChevronLeft className="w-4 h-4" /> Previous
                   </button>
                   <button onClick={saveDocumentsSection} className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2">
-                    <Save className="w-4 h-4" /> Save Documents
+                    <Save className="w-4 h-4" /> Save Pre-op Package
                   </button>
                 </div>
                 <button onClick={goNext} className="text-blue-600 hover:text-blue-800 flex items-center gap-1">
@@ -2928,7 +2780,8 @@ export default function SurgicalWorkflowPage() {
 
               {/* Signed Consent Upload */}
               <div className="mb-6">
-                <h3 className="text-sm font-bold text-gray-800 mb-2">Signed Consent Form</h3>
+                <h3 className="text-sm font-bold text-gray-800 mb-1">Signed Paper Consent</h3>
+                <p className="text-xs text-gray-500 mb-2">Signed on paper (the blank copy from the Pre-op Package)? Upload it here. A consent signed on screen in section 5 is saved automatically.</p>
                 {consentUpload ? (
                   <div className="flex items-center justify-between bg-green-50 p-3 rounded text-sm">
                     <span className="flex items-center gap-2"><CheckCircle className="w-4 h-4 text-green-600" />{consentUpload.name}</span>
@@ -2937,7 +2790,7 @@ export default function SurgicalWorkflowPage() {
                 ) : (
                   <button onClick={() => handleFileUpload(file => { void attachToSurgery('consent', file); })}
                     className="border-2 border-dashed border-gray-300 rounded-lg px-4 py-3 text-sm text-gray-600 hover:border-blue-400 hover:text-blue-600 flex items-center gap-2">
-                    <Upload className="w-4 h-4" /> Upload Signed Consent
+                    <Upload className="w-4 h-4" /> Upload Signed Paper Consent
                   </button>
                 )}
               </div>

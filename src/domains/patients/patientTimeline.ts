@@ -172,6 +172,28 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
       href: `/surgery/workflow/${pid}/${s.id}`,
       upcoming: !!at && at > now && s.status !== 'completed' && s.status !== 'cancelled',
     });
+    // The pre-op package and its consent versions (surgery/preop).
+    const pkg = s.preopPackage;
+    if (pkg) {
+      const href = `/surgery/workflow/${pid}/${s.id}?tab=documents`;
+      push({
+        id: `${s.id}:preop`, kind: 'surgery', at: first(pkg.builtAt), title: `Pre-op package built: ${s.procedureName || 'operation'}`,
+        detail: join(pkg.moduleName ?? undefined, pkg.builtByName && `by ${pkg.builtByName}`), href,
+      });
+      for (const c of pkg.consents) {
+        push({
+          id: `${s.id}:consent:${c.id}`, kind: 'surgery', at: first(c.signedAt), title: `Consent signed (version ${c.version}): ${s.procedureName || 'operation'}`,
+          detail: join(c.content.signer === 'representative' ? `By ${c.content.representative?.name ?? 'representative'}` : 'By the patient', c.content.clinician.name && `with ${c.content.clinician.name}`),
+          status: c.status, href,
+        });
+        if (c.withdrawal) {
+          push({
+            id: `${s.id}:consent-withdrawn:${c.id}`, kind: 'surgery', at: first(c.withdrawal.at), title: `Consent withdrawn: ${s.procedureName || 'operation'}`,
+            detail: c.withdrawal.reason, href,
+          });
+        }
+      }
+    }
   }
 
   for (const n of r.postOpNotes ?? []) {

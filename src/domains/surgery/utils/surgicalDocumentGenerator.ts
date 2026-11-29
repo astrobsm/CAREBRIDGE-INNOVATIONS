@@ -8,19 +8,18 @@
  * operation is, what it is for, or what could go wrong is not informed consent.
  *
  * This module composes both from what the case already knows — the procedure,
- * the patient, the recorded comorbidities and the anaesthetic planned — and
- * renders one document: the explanation the patient keeps, followed by the
- * declaration they sign.
+ * the patient, the recorded comorbidities and the anaesthetic planned — as a
+ * section model (buildSurgicalDocument), which the procedure review's consent
+ * builder (clinical/procedureReview/consent.ts) extends. The document itself
+ * is drawn by surgery/preop/consentPdf.ts: the pre-op package's ONE consent,
+ * printed blank for paper signing or signed on screen and frozen.
  *
- * Everything renders through `createSafePDF`, so characters outside jsPDF's
- * WinAnsi set (arrows, bullets, ≥, °, emoji) can never reach the page as
- * spaced-out garbage.
+ * The paragraph, bullet and signature helpers render through `createSafePDF`,
+ * so characters outside jsPDF's WinAnsi set (arrows, bullets, ≥, °, emoji) can
+ * never reach the page as spaced-out garbage.
  */
 
 import {
-  addBrandedHeader,
-  addPatientInfoBox,
-  addSectionTitle,
   checkNewPage,
   type PDFPatientInfo,
 } from '../../../utils/pdfUtils';
@@ -31,6 +30,7 @@ import educationData from '../../patient-education/data';
 import { getProtocolForComorbidity } from '../../preoperative-planning/data/protocols';
 import type { ComorbidityCategory } from '../../preoperative-planning/types';
 import type { ProcedureEducation } from '../../../data/patientEducation';
+import { britishSpelling, dedupeNear, mergeRiskLines, sameRisk } from './textDedupe';
 
 // ── Matching a procedure to its education content ───────────────────────────
 
@@ -240,23 +240,25 @@ export function riskKey(r: string): string {
 /**
  * General risks then procedure risks, one line per kind of risk. A procedure-
  * specific line replaces the general line of its kind (it is more specific and
- * carries the frequency); further lines of the same kind are joined to it, so
- * nothing is lost and nothing is said twice. When blood transfusion is likely,
- * the general "may rarely require a transfusion" line is not used.
+ * carries the frequency). A later line on a risk already stated (same kind, or
+ * a name making the same point: "Donor Site Problems" / "Donor-site problems")
+ * is dropped — the first, primary wording is kept, and the dropped line's
+ * frequency is carried onto it when it has none. When blood transfusion is
+ * likely, the general "may rarely require a transfusion" line is not used.
  */
 export function mergeRisks(procedureRisks: string[], bloodProducts?: 'unlikely' | 'possible' | 'likely'): string[] {
   const general = GENERAL_RISKS.map(r => (bloodProducts === 'likely' && riskKey(r) === 'bleeding'
     ? 'Bleeding: a blood transfusion is likely to be needed' : r));
-  const groups = new Map<string, { main: string; also: string[]; general: boolean }>();
-  for (const r of general) groups.set(riskKey(r), { main: r, also: [], general: true });
+  const groups = new Map<string, { main: string; general: boolean }>();
+  for (const r of general) groups.set(riskKey(r), { main: r, general: true });
   for (const r of procedureRisks) {
     const k = riskKey(r);
-    const g = groups.get(k);
-    if (!g) { groups.set(k, { main: r, also: [], general: false }); continue; }
+    const g = groups.get(k) ?? [...groups.values()].find(x => !x.general && sameRisk(x.main, r));
+    if (!g) { groups.set(k, { main: r, general: false }); continue; }
     if (g.general) { g.main = r; g.general = false; continue; }
-    if (g.main.toLowerCase() !== r.toLowerCase() && !g.also.some(x => x.toLowerCase() === r.toLowerCase())) g.also.push(r);
+    g.main = mergeRiskLines([g.main], [r])[0];
   }
-  return [...groups.values()].map(g => (g.also.length ? `${g.main}; also — ${g.also.join('; ')}` : g.main));
+  return [...groups.values()].map(g => g.main);
 }
 
 /** Compose the document's sections from the case and the education library. */
@@ -302,9 +304,10 @@ export function buildSurgicalDocument(input: SurgicalDocumentInput): DocumentSec
   // 4. Risks — general, then procedure-specific, then comorbidity-driven
   const fromRecord = (input.procedureEducation?.specificComplications || []).map(c =>
     `${c.name}: ${c.description}${c.percentage ? ` (about ${c.percentage})` : ''}`);
+  // The caller's (procedure module's) wording first: it is primary.
   const procedureRisks = [
-    ...fromRecord,
     ...(input.procedureRisks || []),
+    ...fromRecord,
     ...toLines(edu?.intraoperativeInfo?.possibleComplications, 8),
     ...toLines(edu?.expectedOutcomes?.possibleComplications, 8),
     ...toLines(edu?.overview?.complications, 6),
@@ -418,7 +421,24 @@ export function buildSurgicalDocument(input: SurgicalDocumentInput): DocumentSec
     sections.push({ title: 'Additional information discussed', body: input.additionalNotes.trim() });
   }
 
-  return sections;
+  return tidySections(sections);
+}
+
+/**
+ * British spelling throughout (the education records are American), and no
+ * point made twice in a list: the first (primary) wording is kept. The risk
+ * list is already merged risk by risk (mergeRisks).
+ */
+function tidySections(sections: DocumentSection[]): DocumentSection[] {
+  return sections.map(s => ({
+    ...s,
+    ...(s.body !== undefined ? { body: britishSpelling(s.body) } : {}),
+    ...(s.bullets ? {
+      bullets: s.title === 'Risks and possible complications'
+        ? s.bullets.map(britishSpelling)
+        : dedupeNear(s.bullets.map(britishSpelling)),
+    } : {}),
+  }));
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────
@@ -497,47 +517,6 @@ export function bullets(doc: ReturnType<typeof createSafePDF>, items: string[], 
   return yy;
 }
 
-/**
- * Render the combined education + consent document and hand it to the browser.
- *
- * The education comes first and the declaration last, so the patient reads what
- * they are agreeing to before the signature block, not after it.
- */
-export function generateSurgicalConsentPDF(input: SurgicalDocumentInput): void {
-  const doc = createSafePDF('p', 'mm', 'a4');
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const width = pageWidth - PDF_MARGINS.left * 2;
-
-  let y = addBrandedHeader(doc, {
-    title: 'INFORMATION AND CONSENT FOR SURGERY',
-    subtitle: input.procedureName || 'Surgical procedure',
-    hospitalName: input.hospitalName || 'AstroHEALTH',
-  });
-
-  y = addPatientInfoBox(doc, y, input.patient, {
-    ...(input.surgeonName ? { Surgeon: input.surgeonName } : {}),
-    ...(input.scheduledDate ? { 'Planned date': input.scheduledDate } : {}),
-  });
-  y += 4;
-
-  for (const section of buildSurgicalDocument(input)) {
-    y = checkNewPage(doc, y, 24);
-    y = addSectionTitle(doc, y, section.title.toUpperCase());
-    y += 2;
-    if (section.body) y = paragraph(doc, section.body, y, width);
-    if (section.bullets?.length) y = bullets(doc, section.bullets, y, width);
-    y += 4;
-  }
-
-  // ── Declaration ──
-  y = checkNewPage(doc, y, 90);
-  y = addSectionTitle(doc, y, 'PATIENT DECLARATION');
-  y += 2;
-  y = paragraph(doc, PATIENT_DECLARATION, y, width);
-  y += 8;
-
-  for (const label of SIGNATURE_LABELS) y = signatureBlock(doc, label, y);
-
-  const safeName = (input.patient.name || 'patient').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-  doc.save(`consent-${safeName}-${new Date().toISOString().slice(0, 10)}.pdf`);
-}
+// The printable and signed consent is drawn by surgery/preop/consentPdf.ts
+// (renderConsentPdf), from the pre-op package's consent: the workflow's own
+// consent PDF was retired so that there is ONE consent per operation.

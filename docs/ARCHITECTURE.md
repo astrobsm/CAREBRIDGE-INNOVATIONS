@@ -117,8 +117,7 @@ src/
 │   ├── billingPdfGenerator.ts
 │   ├── clinicalPdfGenerators.ts
 │   ├── dischargePdfGenerator.ts
-│   ├── prescriptionPdfGenerator.ts
-│   └── counselingPdfGenerator.ts
+│   └── prescriptionPdfGenerator.ts
 │
 ├── data/                      # Static Data
 │   ├── surgicalFees.ts       # Surgical fee schedules

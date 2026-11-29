@@ -47,11 +47,12 @@ describe('buildConsentDraft', () => {
     expect(draft.sections[0].body).toMatch(/spinal/i);
   });
 
-  it('states procedure risks with frequencies from the education record, without repeating them', () => {
+  it('states procedure risks once, in the module\'s wording, with a frequency', () => {
     const risks = draft.sections.find(s => s.title === 'Risks and possible complications')!.bullets!;
-    expect(risks.some(r => /^Graft Failure: .*\(about/.test(r))).toBe(true);
-    // The module's own "Graft failure" is not added again beside the record's "Graft Failure".
+    // The module's "Graft failure" is primary; the record's "Graft Failure" is not added beside it.
+    expect(risks.some(r => /^Graft failure: Part or all .*\(about/.test(r))).toBe(true);
     expect(risks.filter(r => /^graft failure/i.test(r))).toHaveLength(1);
+    expect(risks.some(r => /also —/.test(r))).toBe(false);
   });
 
   it('keeps non-operative care among the alternatives', () => {
