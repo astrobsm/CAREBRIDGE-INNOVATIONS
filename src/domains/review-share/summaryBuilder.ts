@@ -25,6 +25,7 @@ import { PLAN_SECTIONS } from '../clinical/clerkingPlan/types';
 import { REVIEW_PHASES } from '../clinical/procedureReview/phases';
 import { appointmentStart } from '../dashboard/today';
 import { substanceUseSnapshotItems, SUBSTANCE_SNAPSHOT_TABLES } from '../substance-use/services/snapshot';
+import { mdtSnapshotItems } from '../mdt/summary';
 import { SNAPSHOT_VERSION, type ReviewSnapshot, type SnapField, type SnapItem, type SnapSection } from './snapshotTypes';
 
 type Rec = Record<string, unknown>;
@@ -651,11 +652,16 @@ function substanceUseSection(b: PatientRecordBundle): SnapSection {
   };
 }
 
+/** MDT reviews by invited specialists, with the harmonised medicines once approved. */
+function mdtSection(b: PatientRecordBundle): SnapSection {
+  return { id: 'mdt', title: 'MDT reviews', items: mdtSnapshotItems(b.other?.find(x => x.table === 'mdtEntries')?.rows ?? []) };
+}
+
 function otherSection(b: PatientRecordBundle): SnapSection {
   const items: SnapItem[] = [];
   let hidden = 0;
   for (const t of b.other ?? []) {
-    if (SUBSTANCE_SNAPSHOT_TABLES.includes(t.table)) continue;
+    if (SUBSTANCE_SNAPSHOT_TABLES.includes(t.table) || t.table === 'mdtEntries') continue;
     const rows = [...t.rows].sort(byDateDesc(r => r.updatedAt ?? r.createdAt ?? r.recordedAt ?? r.assessedAt ?? r.date));
     hidden += Math.max(0, rows.length - MAX_ROWS_PER_TABLE);
     for (const r of rows.slice(0, MAX_ROWS_PER_TABLE)) {
@@ -733,6 +739,7 @@ export function buildReviewSnapshot(b: PatientRecordBundle, now: Date = new Date
     problemsSection(b),
     encountersSection(b),
     plansSection(b),
+    mdtSection(b),
     dermRheumSection(b),
     investigationsSection(b),
     prescriptionsSection(b),

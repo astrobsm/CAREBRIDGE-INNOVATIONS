@@ -3,7 +3,8 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { canCreateShare, PATIENT_AGREES_LABEL, shareBlocker } from '../shareRules';
 
-const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
+// Windows checkouts turn the SQL's line endings into CRLF; compare as LF.
+const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8').replace(/\r\n/g, '\n');
 const sql = read('supabase/migrations/20261130130000_ward_round_shares.sql').replace(/--.*$/gm, '');
 
 describe('the share button', () => {

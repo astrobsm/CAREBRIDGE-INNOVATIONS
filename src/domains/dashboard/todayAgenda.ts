@@ -27,6 +27,8 @@ import {
 } from '../ward-rounds/timetableRounds';
 import { reminderStillDue } from '../../services/appointmentReminderRules';
 import type { RecallEntry } from '../surgery/journey/recall';
+import { mdtTodayTasks } from '../mdt/summary';
+import type { MdtEntry } from '../mdt/records';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
@@ -188,6 +190,7 @@ export function agendaCounts(items: AgendaItem[]): AgendaCounts {
 export type TaskSource =
   | 'plan_item' | 'clerking_review' | 'clerking_returned' | 'whatsapp_reminder' | 'reschedule' | 'online_confirm'
   | 'post_op_follow_up' | 'treatment_session' | 'npwt_change' | 'complication_flag' | 'follow_up_due'
+  | 'mdt_recommendations' | 'mdt_harmonisation'
   | 'ward_round_due' | 'ward_round_shared';
 
 export type TaskDone =
@@ -268,6 +271,8 @@ export interface TaskInput {
   complications?: ComplicationEntryInput[];
   /** Signed follow-ups with a next review date (FollowUpData.nextReview). */
   followUps?: FollowUpInput[];
+  /** MDT entries (doctors only): recommendations to action, medicines awaiting approval. */
+  mdtEntries?: MdtEntry[];
 }
 
 type ComplicationEntryInput = Pick<ProblemProgressEntry, 'id' | 'patientId' | 'problemId' | 'at' | 'kind' | 'complication'>;
@@ -471,6 +476,9 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
       dueDay: n.date, href: patientHref(patientId, 'visits'),
     });
   }
+
+  // MDT reviews: recommendations to accept into the plan, and medicines awaiting approval.
+  for (const t of mdtTodayTasks(input.mdtEntries)) push(t);
 
   return out.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.title.localeCompare(b.title));
 }

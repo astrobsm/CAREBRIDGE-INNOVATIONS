@@ -20,19 +20,21 @@ import { substanceTimelineItems } from '../substance-use/services/timeline';
 import type { PatientPhoto } from '../photos/records';
 import { PHOTO_KIND_LABEL } from '../photos/records';
 import { flagOfResult } from '../results/labPanels';
+import type { MdtEntry } from '../mdt/records';
+import { mdtTimelineItems } from '../mdt/summary';
 
 export type TimelineKind =
   | 'visit' | 'clerking' | 'procedure_review' | 'surgery' | 'post_op_note' | 'investigation'
   | 'lab_request' | 'wound_assessment' | 'treatment_plan' | 'appointment' | 'admission'
   | 'discharge' | 'prescription' | 'document' | 'education' | 'problem' | 'progress'
-  | 'result' | 'photo' | 'ward_round';
+  | 'result' | 'photo' | 'ward_round' | 'mdt';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
 export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents';
 
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
   visit: 'visits', clerking: 'visits', procedure_review: 'visits', prescription: 'visits',
-  admission: 'visits', discharge: 'visits', problem: 'visits', progress: 'visits',
+  admission: 'visits', discharge: 'visits', problem: 'visits', progress: 'visits', mdt: 'visits',
   surgery: 'surgery', post_op_note: 'surgery',
   wound_assessment: 'wounds', photo: 'wounds',
   investigation: 'results', lab_request: 'results', result: 'results',
@@ -87,6 +89,8 @@ export interface PatientRecords {
   nutritionPlans?: NutritionPlanLike[];
   /** Patient photos (the hub passes them without the full image). */
   photos?: TimelinePhoto[];
+  /** MDT entries (an invited specialist's review). */
+  mdtEntries?: MdtEntry[];
 }
 
 /** The fields of a nutrition plan the timeline shows. */
@@ -435,6 +439,7 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
   }
 
   for (const item of substanceTimelineItems(pid, r.substanceAssessments, r.detoxEpisodes, r.detoxRecords)) push(item);
+  for (const item of mdtTimelineItems(pid, r.mdtEntries)) push(item);
 
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || a.kind.localeCompare(b.kind));
 }

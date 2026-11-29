@@ -29,6 +29,7 @@ import { ProblemTrends, useConditionHistory } from '../../clinical/components/cl
 import { recentComplicationFlags } from '../../dashboard/todayAgenda';
 import { dayKeyOf } from '../../appointments/timetable';
 import WardRoundSubstancePanel from '../../substance-use/components/WardRoundSubstancePanel';
+import WardRoundMdtPanel from '../../mdt/components/WardRoundMdtPanel';
 import WardSharePanel from '../../ward-share/components/WardSharePanel';
 
 const words = (s?: string) => (s || '').replace(/_/g, ' ');
@@ -195,6 +196,8 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
       </section>
 
       <WardRoundSubstancePanel patientId={patient.id} />
+
+      <WardRoundMdtPanel patientId={patient.id} />
 
       <section className={card} aria-label="Problems">
         <h4 className={h}>Active problems <span className="font-normal text-xs text-gray-500">· today's status and response</span></h4>
