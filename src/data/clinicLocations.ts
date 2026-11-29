@@ -29,9 +29,12 @@ export interface WeeklySession extends ClinicLocationConfig {
  * The standing weekly timetable — single source of truth for clinics, ward
  * rounds and theatre lists.
  *
- * Thursday runs as one continuous circuit:
- *   10:00 Raymond Anikwe clinic -> 12:30 Niger Foundation ward round
- *   -> 15:00 St Mary's -> 16:30 Roza-Mystica -> 17:30 Mercy.
+ * Niger Foundation Hospital ward rounds run Monday, Wednesday and Friday,
+ * 08:00-09:00. Tuesday runs as one continuous clinic circuit:
+ *   10:00 Raymond Anikwe -> 15:00 St Mary's -> 16:30 Roza-Mystica
+ *   -> 17:30 Mercy.
+ * (The circuit used to run on Thursday; the clinic ids are unchanged so
+ * existing bookings still point at the right clinic.)
  */
 export const WEEKLY_SESSIONS: WeeklySession[] = [
   // ── Monday ────────────────────────────────────────────────────────────────
@@ -75,30 +78,17 @@ export const WEEKLY_SESSIONS: WeeklySession[] = [
     isActive: true,
   },
 
-  // ── Thursday circuit ──────────────────────────────────────────────────────
+  // ── Tuesday circuit ───────────────────────────────────────────────────────
   {
     id: 'raymond-anikwe',
     type: 'clinic',
     hospitalName: 'Raymond Anikwe Hospital',
     hospitalCode: 'RAH',
     address: 'Enugu, Nigeria',
-    dayOfWeek: 4,
-    dayName: 'Thursday',
+    dayOfWeek: 2,
+    dayName: 'Tuesday',
     startTime: '10:00',
     endTime: '12:00',
-    slotDuration: DEFAULT_SLOT_DURATION,
-    isActive: true,
-  },
-  {
-    id: 'niger-foundation-ward-round-thu',
-    type: 'ward_round',
-    hospitalName: 'Niger Foundation Hospital',
-    hospitalCode: 'NFH',
-    address: 'Enugu, Nigeria',
-    dayOfWeek: 4,
-    dayName: 'Thursday',
-    startTime: '12:30',
-    endTime: '14:30',
     slotDuration: DEFAULT_SLOT_DURATION,
     isActive: true,
   },
@@ -108,8 +98,8 @@ export const WEEKLY_SESSIONS: WeeklySession[] = [
     hospitalName: "St. Mary's Hospital",
     hospitalCode: 'SMH',
     address: 'Enugu, Nigeria',
-    dayOfWeek: 4,
-    dayName: 'Thursday',
+    dayOfWeek: 2,
+    dayName: 'Tuesday',
     startTime: '15:00',
     endTime: '16:00',
     slotDuration: DEFAULT_SLOT_DURATION,
@@ -121,8 +111,8 @@ export const WEEKLY_SESSIONS: WeeklySession[] = [
     hospitalName: 'Roza-Mystica Hospital',
     hospitalCode: 'RMH',
     address: 'Enugu, Nigeria',
-    dayOfWeek: 4,
-    dayName: 'Thursday',
+    dayOfWeek: 2,
+    dayName: 'Tuesday',
     startTime: '16:30',
     endTime: '17:30',
     slotDuration: DEFAULT_SLOT_DURATION,
@@ -134,15 +124,43 @@ export const WEEKLY_SESSIONS: WeeklySession[] = [
     hospitalName: 'Mercy Hospital',
     hospitalCode: 'MCH',
     address: 'Enugu, Nigeria',
-    dayOfWeek: 4,
-    dayName: 'Thursday',
+    dayOfWeek: 2,
+    dayName: 'Tuesday',
     startTime: '17:30',
     endTime: '18:30',
     slotDuration: DEFAULT_SLOT_DURATION,
     isActive: true,
   },
 
+  // ── Wednesday ─────────────────────────────────────────────────────────────
+  {
+    id: 'niger-foundation-ward-round-wed',
+    type: 'ward_round',
+    hospitalName: 'Niger Foundation Hospital',
+    hospitalCode: 'NFH',
+    address: 'Enugu, Nigeria',
+    dayOfWeek: 3,
+    dayName: 'Wednesday',
+    startTime: '08:00',
+    endTime: '09:00',
+    slotDuration: DEFAULT_SLOT_DURATION,
+    isActive: true,
+  },
+
   // ── Friday ────────────────────────────────────────────────────────────────
+  {
+    id: 'niger-foundation-ward-round-fri',
+    type: 'ward_round',
+    hospitalName: 'Niger Foundation Hospital',
+    hospitalCode: 'NFH',
+    address: 'Enugu, Nigeria',
+    dayOfWeek: 5,
+    dayName: 'Friday',
+    startTime: '08:00',
+    endTime: '09:00',
+    slotDuration: DEFAULT_SLOT_DURATION,
+    isActive: true,
+  },
   {
     id: 'niger-foundation-clinic',
     type: 'clinic',

@@ -7,7 +7,7 @@
  * the cited entries, live and without AI, like every other template.
  */
 import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
-import { P, YNU, counselAll, exMulti, exSel, followUp, monitor, multi, numQ, problem, proc, refer, sel, text } from './kit';
+import { comp, counselAll, CX, exMulti, exSel, followUp, FU, fuAsk, fuCheck, fuMeasure, fuScore, monitor, multi, numQ, P, problem, proc, refer, sel, text, YNU } from './kit';
 import { AU, SJS, lesionFeatures } from '../../../derm-rheum/features';
 import { screen, type Candidate } from '../../../derm-rheum/screen';
 import { dermHardRules } from '../../../derm-rheum/hardRules';
@@ -95,6 +95,18 @@ export const ATYPICAL_ULCER: ConditionTemplate = {
     };
   },
   hardRules: c => { const f = features(c); return dermHardRules(f, screen(f).candidates).map(r => r.text); },
+  anticipatedComplications: [
+    comp('au_pathergy', 'Pathergy (pyoderma gangrenosum worsened by debridement or surgery)', 'urgent', 'days after any trauma', ['Rapid enlargement after debridement', 'New ulcers at injection or wound sites'], 'Stop sharp debridement; dermatology review; immunosuppression'),
+    comp('immunosuppression_harm', 'Adverse effects of steroids / immunosuppressants', 'urgent', 'weeks', ['Hyperglycaemia', 'Raised BP', 'Infection (fever, new pus)', 'Low white cells'], 'Monitor glucose, BP and blood counts; screen for TB / hepatitis before biologics'),
+    CX.woundInfection,
+    comp('au_systemic_vasculitis', 'Systemic vasculitis flare', 'emergency', 'any time', ['Blood or protein in the urine', 'Rising creatinine', 'Haemoptysis, neuropathy, purpura'], 'Urgent rheumatology / renal review'),
+    comp('au_malignancy', 'Malignancy on biopsy (SCC, Kaposi sarcoma, lymphoma)', 'urgent', 'when histology returns', ['Biopsy reports a tumour'], 'Skin / soft-tissue malignancy template; tumour board'),
+  ],
+  followUp: {
+    items: [FU.woundArea, FU.photo, FU.pain, fuMeasure('bp_systolic', 'Blood pressure (systolic)', 'mmHg'), FU.glucose, fuCheck('au_urine', 'Urine dipstick (blood / protein)', ['Negative', 'Blood', 'Protein', 'Both']), FU.histology],
+    reviewIntervalDays: 14,
+    dischargeCriteria: ['Healed, cause established, and long-term care handed to dermatology / rheumatology'],
+  },
   plan: c => {
     const f = features(c);
     const s = screen(f);
@@ -143,6 +155,19 @@ export const SJS_TEN: ConditionTemplate = {
   classification: { name: 'SJS under 10% BSA, overlap 10–30%, TEN over 30%; SCORTEN', source: 'Bastuji-Garin S et al. J Invest Dermatol. 2000;115(2):149-153. Creamer D et al. Br J Dermatol. 2016;174(6):1194-1227.' },
   sources: ['Creamer D et al. UK guidelines for the management of SJS/TEN in adults 2016. Br J Dermatol. 2016;174(6):1194-1227.', 'Bastuji-Garin S et al. J Invest Dermatol. 2000;115(2):149-153 (SCORTEN).'],
   hardRules: c => { const f = features(c); return dermHardRules(f, screen(f).candidates).filter(r => r.id === 'sjs_emergency').map(r => r.text); },
+  anticipatedComplications: [
+    CX.sepsis,
+    comp('sjs_fluid', 'Fluid and electrolyte loss / acute kidney injury', 'emergency', 'first 7 days', ['Urine output under 0.5 mL/kg/h', 'Tachycardia, low BP', 'Rising creatinine, low sodium'], 'Fluid replacement guided by urine output; daily U&E'),
+    comp('sjs_eye', 'Ocular complications (conjunctival scarring, symblepharon, corneal ulcer)', 'urgent', 'acute phase and long term', ['Red, sticky eyes', 'Eyelids sticking together', 'Photophobia, reduced vision'], 'Daily ophthalmology review in the acute phase; lubricants, lysis of adhesions'),
+    comp('sjs_mucosal_stricture', 'Mucosal strictures (oesophageal, urethral, vaginal)', 'routine', 'weeks to months', ['Difficulty swallowing', 'Painful or difficult urination', 'Vaginal adhesions'], 'Early gynaecology / urology / GI review; dilatation as needed'),
+    comp('sjs_reexposure', 'Recurrence on re-exposure to the culprit drug', 'emergency', 'lifelong', ['Any new rash after a drug of the same class'], 'Record the culprit drug as a severe allergy everywhere; written alert card'),
+    comp('sjs_pigment_nails', 'Pigmentary change, nail loss and scarring', 'routine', 'months', ['Dark or pale patches', 'Nail dystrophy'], 'Reassure; sun protection; dermatology follow-up'),
+  ],
+  followUp: {
+    items: [fuMeasure('sjs_detached_bsa', 'Body surface area detached', '%'), fuMeasure('sjs_reepithelialised', 'Re-epithelialised', '%'), fuScore('sjs_scorten', 'SCORTEN (days 1 and 3)'), fuCheck('sjs_eye_review', 'Ophthalmology review done', ['Yes', 'No']), fuCheck('oral_intake', 'Oral intake', ['Eating and drinking', 'Fluids only', 'Nil by mouth / tube']), fuCheck('sjs_allergy_recorded', 'Culprit drug recorded as a severe allergy', ['Yes', 'No'])],
+    reviewIntervalDays: 1,
+    dischargeCriteria: ['Skin re-epithelialised, eating and drinking, eye plan in place, culprit drug recorded as a severe allergy'],
+  },
   plan: c => {
     const f = features(c);
     const s = screen(f);
@@ -196,6 +221,18 @@ export const HIDRADENITIS: ConditionTemplate = {
   },
   classification: { name: 'Hurley staging (I–III)', source: 'Hurley HJ 1989, in Roenigk RK, Roenigk HH, eds. Dermatologic Surgery.' },
   sources: ['Zouboulis CC et al. J Eur Acad Dermatol Venereol. 2015;29(4):619-644.', 'Alikhan A et al. J Am Acad Dermatol. 2019;81(1):76-90 and 91-101.'],
+  anticipatedComplications: [
+    comp('hs_flare', 'Flare / acute abscess', 'routine', 'any time', ['Painful new nodules or abscesses'], 'Short course of antibiotics, deroofing or drainage; review long-term treatment'),
+    comp('hs_recurrence', 'Recurrence after surgery', 'routine', 'months', ['New tracts at or beyond the excision margin'], 'Medical treatment; wider excision; weight and smoking support'),
+    comp('hs_scc', 'Squamous cell carcinoma in long-standing perineal / gluteal disease', 'urgent', 'years', ['Non-healing ulcer, new growth or bleeding in chronic tracts'], 'Biopsy; Skin / soft-tissue malignancy template'),
+    comp('immunosuppression_harm', 'Adverse effects of steroids / immunosuppressants', 'urgent', 'weeks to months', ['Cough, night sweats, weight loss (TB reactivation on biologics)', 'Fever'], 'Screen for TB and hepatitis before biologics; urgent review if symptoms'),
+    CX.woundInfection,
+  ],
+  followUp: {
+    items: [fuCheck('hs_hurley', 'Hurley stage', ['I', 'II', 'III']), fuScore('hs_ihs4', 'IHS4 score'), fuMeasure('hs_draining_tunnels', 'Draining tunnels', 'count'), fuAsk('hs_flares', 'Flares since the last visit', ['None', '1–2', '3 or more']), FU.pain, FU.weight],
+    reviewIntervalDays: 84,
+    dischargeCriteria: ['Long-term condition: controlled and managed with dermatology; discharge from the surgical clinic once wounds have healed'],
+  },
   plan: c => {
     const stage = HURLEY_OPTS.findIndex(o => c.is('hs_ex_hurley', o)) + 1;
     const kb = KB_BY_ID.hidradenitis;

@@ -2,7 +2,7 @@
  * Face, breast, limb and genital conditions.
  */
 import type { ConditionTemplate, TemplateLine } from './types';
-import { P, YNU, counselAll, exMulti, exSel, followUp, inv, list, monitor, multi, numQ, problem, proc, refer, sel } from './kit';
+import { comp, counselAll, CX, exMulti, exSel, followUp, FU, fuAsk, fuCheck, fuMeasure, inv, list, monitor, multi, numQ, P, problem, proc, refer, sel, YNU } from './kit';
 
 // ── Facial laceration ───────────────────────────────────────────────────────
 export const FACIAL_LACERATION: ConditionTemplate = {
@@ -36,6 +36,19 @@ export const FACIAL_LACERATION: ConditionTemplate = {
     ],
   },
   sources: ['Hollander JE, Singer AJ. Laceration management. Ann Emerg Med. 1999;34(3):356-367.', 'WHO. Rabies vaccines: WHO position paper, April 2018. Wkly Epidemiol Rec. 2018;93(16):201-220.', 'WHO. Tetanus vaccines: WHO position paper, 2017.'],
+  anticipatedComplications: [
+    CX.woundInfection,
+    CX.dehiscence,
+    CX.hypertrophicScar,
+    comp('fl_missed_structure', 'Missed facial nerve / parotid duct / canalicular injury', 'urgent', 'first 72 h', ['Weakness of a facial branch', 'Clear fluid from the cheek wound / sialocele', 'Epiphora'], 'Early exploration and repair (nerve within 72 h)'),
+    comp('fl_lid_deformity', 'Ectropion / lid notching / vermilion step', 'routine', 'months 1–6', ['Lower lid pulled down', 'Notch at the lid margin', 'Step at the vermilion border'], 'Scar massage; revision after maturation'),
+    CX.rabies,
+  ],
+  followUp: {
+    items: [FU.sutures, FU.infection, fuCheck('fl_facial_nerve', 'Facial nerve function', ['All branches intact', 'Weakness']), FU.scarQuality, FU.rabiesDoses],
+    reviewIntervalDays: 5,
+    dischargeCriteria: ['Healed with sutures out; scar review at 3 months; revision considered only after 12 months'],
+  },
   plan: c => {
     const L = P.conditions.facial_laceration;
     const dog = c.is('fl_mechanism', 'Dog bite');
@@ -100,6 +113,19 @@ export const BREAST_HYPERTROPHY: ConditionTemplate = {
   },
   classification: { name: 'Regnault ptosis grading', source: 'Regnault P. Breast ptosis. Definition and treatment. Clin Plast Surg. 1976;3(2):193-203.' },
   sources: ['Kalliainen LK; ASPS Health Policy Committee. ASPS clinical practice guideline summary on reduction mammaplasty. Plast Reconstr Surg. 2012;130(4):785-789.', 'Regnault P. Clin Plast Surg. 1976;3(2):193-203.'],
+  anticipatedComplications: [
+    CX.haematoma,
+    comp('nac_necrosis', 'Nipple-areola ischaemia / necrosis', 'emergency', 'first 48 h', ['Dark, congested or pale nipple', 'Poor capillary refill of the areola'], 'Release sutures / tight dressing; return to theatre; convert to free nipple graft if needed'),
+    comp('bh_t_junction', 'T-junction wound breakdown', 'routine', 'weeks 1–3', ['Separation at the junction of the vertical and horizontal scars'], 'Dressings; heals by secondary intention'),
+    comp('bh_fat_necrosis', 'Fat necrosis', 'routine', 'weeks to months', ['Firm lump in the breast', 'Oily discharge'], 'Reassure after imaging; excise if symptomatic or uncertain'),
+    CX.woundInfection,
+    CX.vte,
+  ],
+  followUp: {
+    items: [fuCheck('nac_viability', 'Nipple-areola colour and capillary refill', ['Healthy', 'Congested / pale']), fuMeasure('drain_output', 'Drain output (24 h)', 'mL'), FU.sutures, FU.scarQuality, fuAsk('bh_symptoms', 'Neck / shoulder pain and intertrigo compared with before', ['Better', 'Same', 'Worse']), FU.histology],
+    reviewIntervalDays: 7,
+    dischargeCriteria: ['Healed wounds and histology reviewed; final review at 3–6 months'],
+  },
   plan: c => {
     const L = P.conditions.breast_hypertrophy;
     const mass = c.is('bh_ex_mass', 'Present') || c.is('bh_lumps', 'Yes');
@@ -148,6 +174,18 @@ export const GYNAECOMASTIA: ConditionTemplate = {
   },
   classification: { name: 'Simon classification', source: 'Simon BE, Hoffman S, Kahn S. Classification and surgical correction of gynecomastia. Plast Reconstr Surg. 1973;51(1):48-52.' },
   sources: ['Simon BE et al. Plast Reconstr Surg. 1973;51(1):48-52.', 'Braunstein GD. Clinical practice. Gynecomastia. N Engl J Med. 2007;357(12):1229-1237.'],
+  anticipatedComplications: [
+    CX.haematoma,
+    comp('seroma', 'Seroma', 'routine', 'weeks 1–3', ['Soft fluctuant swelling at the site'], 'Aspirate if large or tense; compression'),
+    comp('gyn_contour', 'Contour irregularity / saucer deformity', 'routine', 'months 3–6', ['Depression under the nipple', 'Residual tissue or asymmetry'], 'Massage; fat grafting or revision after 6 months'),
+    comp('nac_necrosis', 'Nipple-areola ischaemia / necrosis', 'emergency', 'first 48 h', ['Dark, congested or pale nipple', 'Poor capillary refill of the areola'], 'Release dressings; wound care; return to theatre if needed'),
+    comp('gyn_recurrence', 'Recurrence (cause not removed)', 'routine', 'months', ['New tissue growth under the nipple'], 'Review drugs, hormones and anabolic steroid use; endocrine review'),
+  ],
+  followUp: {
+    items: [fuCheck('gyn_collection', 'Haematoma / seroma', ['None', 'Present']), fuCheck('gyn_garment', 'Compression garment worn', ['Yes', 'Partly', 'No']), fuCheck('gyn_contour', 'Contour and symmetry', ['Even', 'Irregular / asymmetric']), FU.histology, FU.scarQuality],
+    reviewIntervalDays: 7,
+    dischargeCriteria: ['Healed, histology reviewed and contour settled at 3–6 months'],
+  },
   plan: c => {
     const L = P.conditions.gynaecomastia;
     const teen = c.facts.ageYears != null && c.facts.ageYears >= 10 && c.facts.ageYears < 18;
@@ -204,6 +242,18 @@ export const LYMPHOEDEMA: ConditionTemplate = {
   },
   classification: { name: 'International Society of Lymphology (ISL) staging 0–III', source: 'Executive Committee of the International Society of Lymphology. The diagnosis and treatment of peripheral lymphedema: 2020 Consensus Document. Lymphology. 2020;53(1):3-19.' },
   sources: ['ISL 2020 Consensus Document. Lymphology. 2020;53(1):3-19.', 'WHO. Lymphatic filariasis: managing morbidity and preventing disability (2013).'],
+  anticipatedComplications: [
+    comp('ly_cellulitis', 'Cellulitis (acute inflammatory episode)', 'urgent', 'any time', ['Red, hot, painful limb', 'Fever, flu-like illness', 'Sudden increase in swelling'], 'Antibiotics per guideline; stop compression until comfortable; consider prophylaxis after 2 or more episodes'),
+    comp('ly_lymphorrhoea', 'Lymphorrhoea (leaking lymph)', 'routine', 'any time', ['Clear fluid weeping through the skin'], 'Skin care, absorbent dressings and short-stretch compression'),
+    comp('ly_skin_change', 'Skin changes (hyperkeratosis, papillomatosis, fissures)', 'routine', 'months to years', ['Warty, thickened skin', 'Deep skin folds with maceration', 'Fungal toe-web infection'], 'Skin hygiene, emollient, treat tinea, compression'),
+    comp('ly_compression_harm', 'Compression garment problems', 'routine', 'any time', ['Tourniquet effect at the top band', 'Skin breakdown', 'Garment not worn'], 'Refit; check ABPI before high compression'),
+    comp('ly_angiosarcoma', 'Lymphangiosarcoma (Stewart–Treves, rare)', 'urgent', 'years', ['Purple nodules or bruise-like patches on the swollen limb'], 'Urgent biopsy; sarcoma MDT'),
+  ],
+  followUp: {
+    items: [fuMeasure('ly_circ_10', 'Limb circumference 10 cm above the ankle / wrist', 'cm'), fuMeasure('ly_circ_30', 'Limb circumference 30 cm above the ankle / wrist', 'cm'), fuMeasure('ly_volume_diff', 'Excess limb volume compared with the other side', '%'), fuAsk('ly_cellulitis_episodes', 'Cellulitis episodes since the last visit', ['None', '1', '2 or more']), FU.compressionWorn, FU.weight],
+    reviewIntervalDays: 90,
+    dischargeCriteria: ['Long-term condition: stable volume and self-managing; review every 6–12 months or sooner if it changes'],
+  },
   plan: c => {
     const L = P.conditions.lymphoedema;
     const a = c.num('ly_ex_circ_affected'), b = c.num('ly_ex_circ_other');
@@ -215,7 +265,7 @@ export const LYMPHOEDEMA: ConditionTemplate = {
       problem('ly', `Lymphoedema: ${[c.a('ly_limb'), c.a('ly_ex_isl') && `ISL ${String(c.a('ly_ex_isl')).split(' —')[0]}`, a && b ? `circumference difference ${Math.round((a - b) * 10) / 10} cm` : null, podo ? 'podoconiosis' : filaria ? 'filarial (suspected)' : null].filter(Boolean).join(' · ') || 'not described'}`, { patient: L.name }),
       inv('ly_abpi', 'ABPI before compression', 'Exclude arterial disease before compression', { testId: 'abpi' }),
       inv('ly_bloods', 'FBC, U&E, LFT with albumin, TSH', 'Exclude systemic causes of oedema (heart, kidney, liver, thyroid, low albumin)', { testId: 'eucr', analytes: ['hb', 'creatinine', 'albumin'] }),
-      proc('ly_cdt', arterialRisk ? 'Decongestive therapy WITHOUT full compression until the arterial assessment is done' : 'Complete decongestive therapy: skin care, manual lymphatic drainage, multilayer bandaging, then fitted compression garment, exercise, elevation',
+      proc('ly_cdt', arterialRisk ? 'Decongestive therapy WITHOUT full compression until the arterial assessment is done (ESVS: reduced compression only under specialist supervision at ABPI 0.5–0.8; none below 0.5)' : 'Complete decongestive therapy: skin care, manual lymphatic drainage, multilayer bandaging, then fitted compression garment, exercise, elevation',
         'ISL 2020', { patient: L.options.decongestive }),
       monitor('ly_circ', 'Limb circumferences at fixed points at each visit; skin and cellulitis episodes'),
       followUp('ly_review', 'In 4 weeks', 'Review the swelling, skin care and compression', 28, { patient: 'A check of the swelling and your compression' }),
@@ -265,6 +315,19 @@ export const HYPOSPADIAS: ConditionTemplate = {
   },
   classification: { name: 'Meatal position (distal / mid / proximal)', source: 'EAU/ESPU Guidelines on Paediatric Urology: Hypospadias (European Association of Urology, current edition).' },
   sources: ['EAU/ESPU Guidelines on Paediatric Urology: Hypospadias.'],
+  anticipatedComplications: [
+    comp('hyp_catheter', 'Blocked or dislodged catheter / stent', 'urgent', 'first 7–10 days', ['No urine draining', 'Distress, distended bladder', 'Stent fallen out'], 'Review the same day: flush or replace; do not leave the child in retention'),
+    comp('hyp_fistula', 'Urethrocutaneous fistula', 'routine', 'weeks to months', ['Urine leaking from a second hole on the shaft'], 'Fistula repair after 6 months (check for distal stenosis first)'),
+    comp('hyp_meatal_stenosis', 'Meatal stenosis / urethral stricture', 'urgent', 'weeks to months', ['Thin or spraying stream', 'Straining to pass urine', 'Urinary retention'], 'Dilatation or meatoplasty; urethroplasty for a stricture'),
+    comp('hyp_dehiscence', 'Glans or repair dehiscence', 'routine', 'weeks 1–3', ['Meatus moved back down the shaft', 'Opened glans wings'], 'Redo repair after 6 months'),
+    comp('hyp_chordee', 'Residual or recurrent curvature', 'routine', 'months to adolescence', ['Bend on erection'], 'Reassess; correction if significant'),
+    CX.woundInfection,
+  ],
+  followUp: {
+    items: [fuCheck('hyp_stream', 'Urinary stream', ['Single, good stream', 'Thin / spraying', 'Straining']), fuCheck('hyp_fistula', 'Fistula', ['None', 'Present']), fuCheck('hyp_meatus', 'Meatus position', ['Tip of the glans', 'Retreated']), fuCheck('hyp_curvature', 'Curvature on erection', ['Straight', 'Residual']), fuCheck('hyp_catheter', 'Catheter / stent draining (early)', ['Draining', 'Blocked', 'Removed'])],
+    reviewIntervalDays: 7,
+    dischargeCriteria: ['Good single stream without fistula or stenosis at 1 year', 'Ideally reviewed again after puberty'],
+  },
   plan: c => {
     const L = P.conditions.hypospadias;
     const proximal = c.is('hyp_ex_meatus', 'Proximal penile', 'Penoscrotal', 'Scrotal', 'Perineal');

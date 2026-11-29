@@ -10,6 +10,8 @@
  * anything is written, and every state change is audited.
  */
 import { v4 as uuidv4 } from 'uuid';
+import { sexFromRecord } from '../../../utils/patientSex';
+export { sexFromRecord };
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import { logAuditEvent } from '../../../services/auditService';
@@ -31,7 +33,7 @@ export const actorOf = (u: Pick<User, 'id' | 'role' | 'firstName' | 'lastName'>)
 });
 
 /** Age and sex as the clerking engine reads them. */
-export function patientContext(p?: Pick<Patient, 'dateOfBirth' | 'gender'> | null): PatientContext {
+export function patientContext(p?: (Pick<Patient, 'dateOfBirth' | 'gender'> & { sex?: unknown }) | null): PatientContext {
   if (!p) return {};
   const dob = p.dateOfBirth ? new Date(p.dateOfBirth) : null;
   let age: number | null = null;
@@ -44,7 +46,7 @@ export function patientContext(p?: Pick<Patient, 'dateOfBirth' | 'gender'> | nul
     // Whole months, for infants (an 8-month-old is ageYears 0).
     months = (now.getFullYear() - dob.getFullYear()) * 12 + m - (now.getDate() < dob.getDate() ? 1 : 0);
   }
-  return { ageYears: age, ageMonths: months, sex: p.gender === 'female' ? 'Female' : p.gender === 'male' ? 'Male' : null };
+  return { ageYears: age, ageMonths: months, sex: sexFromRecord(p) };
 }
 
 /** What identifies this patient, to be removed from anything sent to the AI. */
