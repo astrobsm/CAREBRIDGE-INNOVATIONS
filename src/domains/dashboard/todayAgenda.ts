@@ -321,7 +321,7 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   if (input.needsRescheduling) {
     const n = input.needsRescheduling;
     push({
-      key: 'reschedule', source: 'reschedule', title: `${n} visit${n === 1 ? '' : 's'} need rescheduling`,
+      key: 'reschedule', source: 'reschedule', title: `${n} visit${n === 1 ? ' needs' : 's need'} rescheduling`,
       why: 'Still on a Thursday at a clinic that moved to Tuesday', dueDay: today, href: '/appointments',
     });
   }
