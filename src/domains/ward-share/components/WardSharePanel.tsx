@@ -85,7 +85,7 @@ export default function WardSharePanel({ patient, admission, problems }: Props) 
             const st = wardShareState(l);
             return (
               <li key={l.id} className="flex items-center gap-2">
-                <span className="flex-1">Link {lagosClock(l.created_at)}{l.invitee_name ? ` to ${l.invitee_name}` : ''} · {STATE_LABEL[st]}{l.access_count ? ` · opened ${l.access_count}×` : ''}</span>
+                <span className="flex-1">Link {lagosClock(l.created_at)}{l.invitee_name ? ` to ${l.invitee_name}` : ''} · {STATE_LABEL[st]}{l.access_count ? ` · opened ${l.access_count}×` : ''}{l.patient_agreed_at ? ` · Patient agreed ${lagosClock(l.patient_agreed_at)}` : ''}</span>
                 {(st === 'active' || st === 'locked') && <button type="button" onClick={() => void revoke(l.id)} className="text-red-700 underline">Revoke</button>}
               </li>
             );

@@ -90,6 +90,15 @@ CREATE TABLE IF NOT EXISTS public.ward_round_shares (
 CREATE INDEX IF NOT EXISTS idx_ward_round_shares_patient ON public.ward_round_shares (patient_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_ward_round_shares_day ON public.ward_round_shares (round_day);
 
+-- The patient (or a relative) agreed to review by a covering clinician. The
+-- client sends patient_agreed = true; the guard trigger refuses a new link
+-- without it and stamps patient_agreed_at / patient_agreed_by itself (never a
+-- client timestamp). Nullable only so that a re-run over rows made before
+-- this rule does not fail; every new link has them.
+ALTER TABLE public.ward_round_shares ADD COLUMN IF NOT EXISTS patient_agreed BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE public.ward_round_shares ADD COLUMN IF NOT EXISTS patient_agreed_at TIMESTAMPTZ;
+ALTER TABLE public.ward_round_shares ADD COLUMN IF NOT EXISTS patient_agreed_by TEXT;
+
 CREATE TABLE IF NOT EXISTS public.ward_round_share_access_log (
   id          TEXT PRIMARY KEY DEFAULT gen_random_uuid()::text,
   share_id    TEXT NOT NULL REFERENCES public.ward_round_shares (id) ON DELETE CASCADE,
@@ -184,6 +193,11 @@ BEGIN
     NEW.locked_until := NULL;
     NEW.submitted_at := NULL;
     NEW.submission_id := NULL;
+    IF NEW.patient_agreed IS NOT TRUE THEN
+      RAISE EXCEPTION 'Record that the patient (or a relative) agrees to review by a covering clinician.' USING ERRCODE = '22023';
+    END IF;
+    NEW.patient_agreed_at := now();
+    NEW.patient_agreed_by := coalesce(v_me, NEW.created_by);
     IF NEW.snapshot_at IS NULL OR NEW.snapshot_at > now() + interval '10 minutes' THEN
       NEW.snapshot_at := now();
     END IF;
@@ -217,6 +231,9 @@ BEGIN
   NEW.expires_at := OLD.expires_at;
   NEW.snapshot := OLD.snapshot;
   NEW.snapshot_at := OLD.snapshot_at;
+  NEW.patient_agreed := OLD.patient_agreed;
+  NEW.patient_agreed_at := OLD.patient_agreed_at;
+  NEW.patient_agreed_by := OLD.patient_agreed_by;
   RETURN NEW;
 END;
 $$;
@@ -295,10 +312,12 @@ GRANT ALL ON public.ward_round_shares, public.ward_round_share_access_log,
 GRANT SELECT (id, patient_id, hospital_id, admission_id, patient_name, created_by, created_by_name,
               invitee_name, invitee_phone, round_day, created_at, expires_at, revoked_at, revoked_by,
               revoked_reason, snapshot_at, access_count, last_accessed_at, failed_pin_attempts,
-              pin_failures_total, locked_until, submitted_at, submission_id, updated_at)
+              pin_failures_total, locked_until, submitted_at, submission_id, updated_at,
+              patient_agreed, patient_agreed_at, patient_agreed_by)
   ON public.ward_round_shares TO authenticated;
 GRANT INSERT (id, token_hash, pin_hash, pin_salt, patient_id, hospital_id, admission_id, patient_name,
-              created_by, created_by_name, invitee_name, invitee_phone, expires_at, snapshot, snapshot_at)
+              created_by, created_by_name, invitee_name, invitee_phone, expires_at, snapshot, snapshot_at,
+              patient_agreed)
   ON public.ward_round_shares TO authenticated;
 GRANT UPDATE (revoked_at, revoked_by, revoked_reason) ON public.ward_round_shares TO authenticated;
 

@@ -47,7 +47,7 @@ export const MAX_SNAPSHOT_BYTES = 1_200_000;
 /** One snapshot thumbnail: ~110 kB of JPEG at most. */
 export const THUMB_MAX_CHARS = 150_000;
 
-export const SHARE_COLUMNS = 'id, patient_id, hospital_id, admission_id, patient_name, created_by, created_by_name, invitee_name, invitee_phone, round_day, created_at, expires_at, revoked_at, revoked_reason, snapshot_at, access_count, last_accessed_at, pin_failures_total, locked_until, submitted_at, submission_id';
+export const SHARE_COLUMNS = 'id, patient_id, hospital_id, admission_id, patient_name, created_by, created_by_name, invitee_name, invitee_phone, round_day, created_at, expires_at, revoked_at, revoked_reason, snapshot_at, access_count, last_accessed_at, pin_failures_total, locked_until, submitted_at, submission_id, patient_agreed, patient_agreed_at, patient_agreed_by';
 export const SUBMISSION_COLUMNS = 'id, share_id, patient_id, hospital_id, admission_id, round_day, reviewer_name, reviewer_role, reviewer_phone, reviewer_device, ip, user_agent, submitted_at, payload, photo_count, status, decided_at, decided_by, decided_by_name, decision_note, applied_round_id';
 
 export interface WardShareRow {
@@ -72,6 +72,10 @@ export interface WardShareRow {
   locked_until: string | null;
   submitted_at: string | null;
   submission_id: string | null;
+  /** The patient (or a relative) agreed to review by a covering clinician; stamped by the server. */
+  patient_agreed: boolean;
+  patient_agreed_at: string | null;
+  patient_agreed_by: string | null;
 }
 
 export interface SubmissionPhotoRow {
@@ -95,6 +99,8 @@ export class WardShareError extends Error {
   }
 }
 
+export const PATIENT_AGREEMENT_MESSAGE = 'Record that the patient (or a relative) agrees to review by a covering clinician before sharing.';
+
 export const OFFLINE_MESSAGE = 'Shared ward-round links need an internet connection. Connect and try again — nothing was shared.';
 
 interface PgError { code?: string; message?: string }
@@ -109,6 +115,7 @@ export function explainWardShareError(e: unknown): WardShareError {
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || /does not exist|schema cache/i.test(msg)) {
     return new WardShareError(`Shared ward rounds are not set up on the server yet. An administrator must run ${MIGRATION_FILE} in Supabase.`, 'not_installed');
   }
+  if (/agrees to review by a covering clinician/i.test(msg)) return new WardShareError(PATIENT_AGREEMENT_MESSAGE, 'server');
   if (/already been decided/i.test(msg)) return new WardShareError('This shared ward round has already been approved or rejected.', 'decided');
   if (/Failed to fetch|NetworkError|network|timeout|ECONN/i.test(msg)) return new WardShareError(OFFLINE_MESSAGE, 'offline');
   return new WardShareError(`The server refused: ${msg || 'unknown error'}`, 'server');
@@ -195,6 +202,8 @@ export interface CreateWardShareInput {
   admissionId?: string;
   inviteeName?: string;
   inviteePhone?: string;
+  /** The patient (or a relative) agrees to review by a covering clinician. Required. */
+  patientAgreed: boolean;
   sharedBy: { id: string; name: string };
 }
 
@@ -207,6 +216,7 @@ export interface CreatedWardShare {
 }
 
 export async function createWardShare(input: CreateWardShareInput, deps: Partial<WardShareDeps> = {}, compress?: ThumbCompressor): Promise<CreatedWardShare> {
+  if (input.patientAgreed !== true) throw new WardShareError(PATIENT_AGREEMENT_MESSAGE, 'server');
   const d = { ...defaultDeps(), ...deps };
   const sb = ready(d);
   const now = d.now();
@@ -239,6 +249,8 @@ export async function createWardShare(input: CreateWardShareInput, deps: Partial
     expires_at: lagosMidnightAfter(now).toISOString(),
     snapshot,
     snapshot_at: snapshot.snapshotAt,
+    // The server refuses the link without it and stamps when and by whom.
+    patient_agreed: true,
   }).select('id, expires_at').single())) as unknown as { id: string; expires_at: string };
   void logAuditEvent(input.sharedBy.id, 'create', 'ward_round_shares', shareId, { newValue: { patientId: input.patientId, invitee: input.inviteeName || null } });
   return { shareId, link: wardReviewLink(d.origin, token), pin, expiresAt: new Date(row?.expires_at ?? lagosMidnightAfter(now)), snapshot };

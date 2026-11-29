@@ -14,6 +14,7 @@ import { whatsappNumber } from '../../patients/patientTimeline';
 import { copyText, sharedByName, useOnline } from '../../review-share/components/ShareForReviewSheet';
 import { createWardShare, OFFLINE_MESSAGE, type CreatedWardShare } from '../wardShareService';
 import { initialsOf, wardShareWhatsApp } from '../whatsapp';
+import { canCreateShare, PATIENT_AGREES_LABEL } from '../shareRules';
 
 export const WARD_SHARE_NOTICE = 'The person you send this to sees a focused summary for today\'s ward round only (clerking findings, problems, wounds, vitals, investigations and the plan) and can enter today\'s review. Nothing they enter reaches the record until you approve it.';
 export const WARD_PIN_HINT = 'Send the PIN separately — by a call, an SMS or another chat — never in the same message as the link.';
@@ -34,6 +35,7 @@ export default function WardShareSheet({ open, patientId, patientName, where, ad
   const online = useOnline();
   const [inviteeName, setInviteeName] = useState('');
   const [inviteePhone, setInviteePhone] = useState('');
+  const [patientAgreed, setPatientAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CreatedWardShare | null>(null);
@@ -43,16 +45,16 @@ export default function WardShareSheet({ open, patientId, patientName, where, ad
 
   useEffect(() => {
     if (!open) return;
-    setInviteeName(''); setInviteePhone(''); setBusy(false); setError(null); setResult(null); setCopied(null);
+    setInviteeName(''); setInviteePhone(''); setPatientAgreed(false); setBusy(false); setError(null); setResult(null); setCopied(null);
   }, [open, patientId]);
 
   const generate = async () => {
-    if (busy) return;
+    if (busy || !patientAgreed) return;
     if (!online) { setError(OFFLINE_MESSAGE); status.error(); return; }
     setBusy(true); setError(null);
     try {
       const created = await createWardShare({
-        patientId, admissionId, inviteeName, inviteePhone,
+        patientId, admissionId, inviteeName, inviteePhone, patientAgreed,
         sharedBy: { id: user?.id ?? 'unknown', name: sharedByName(user) },
       });
       setResult(created);
@@ -80,7 +82,7 @@ export default function WardShareSheet({ open, patientId, patientName, where, ad
 
   return (
     <Sheet open={open} onClose={onClose} labelledBy="ward-share-title" size="md" closeOnBackdrop={!busy} dismissible={!busy}
-      hasUnsavedInput={!result && (!!inviteeName || !!inviteePhone)} initialFocusRef={firstRef}>
+      hasUnsavedInput={!result && (!!inviteeName || !!inviteePhone || patientAgreed)} initialFocusRef={firstRef}>
       {close => (
         <div className="flex flex-col">
           <div className="flex items-start justify-between gap-3 px-4 pt-2 sm:pt-4 pb-2 border-b border-gray-100">
@@ -116,10 +118,17 @@ export default function WardShareSheet({ open, patientId, patientName, where, ad
                 <li>A 4-digit PIN is required; five wrong PINs lock it for 15 minutes.</li>
                 <li>The reviewer gives their name, role and phone before starting.</li>
               </ul>
+              <label className="flex items-start gap-3 rounded-xl border border-gray-300 p-3 cursor-pointer">
+                <input type="checkbox" className="mt-1 h-5 w-5" checked={patientAgreed} onChange={e => setPatientAgreed(e.target.checked)} required data-testid="ward-share-agreed" />
+                <span className="text-sm text-gray-900">
+                  <span className="font-medium">{PATIENT_AGREES_LABEL}.</span>
+                  <span className="block text-gray-500">Required. Recorded with the link, with your name and the time.</span>
+                </span>
+              </label>
               {error && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
               <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
                 <button type="button" onClick={close} disabled={busy} className="btn btn-secondary">Cancel</button>
-                <AsyncButton type="submit" className="btn btn-primary" busy={busy} status={status.status} disabled={!online}
+                <AsyncButton type="submit" className="btn btn-primary" busy={busy} status={status.status} disabled={!canCreateShare({ patientAgreed, online, busy })}
                   workingLabel="Preparing…" doneLabel="Link ready" errorLabel="Not shared" data-testid="ward-share-generate">
                   <Link2 size={18} aria-hidden="true" /> Create today's link
                 </AsyncButton>
