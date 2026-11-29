@@ -98,6 +98,9 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   const complications = useLiveQuery(() => db.problemProgress.where('kind').equals('complication').toArray(), []);
   // MDT entries with recommendations to action or medicines awaiting approval (decided by doctors).
   const mdtEntries = useLiveQuery(() => db.mdtEntries.toArray(), []);
+  // Risk assessments (Braden / Caprini reassessments due) and reactions awaiting a doctor.
+  const riskRows = useLiveQuery(() => db.calculatorResults.where('calculatorType').anyOf('caprini', 'braden').toArray(), []);
+  const adverseEvents = useLiveQuery(() => db.adverseEvents.where('status').equals('reported').toArray(), []);
   const followUps = useLiveQuery(
     () => db.clinicalEncounters.filter(e => e.clerking?.kind === 'follow_up' && e.clerking.status === 'signed' && !!(e.clerking.data as { nextReview?: unknown })?.nextReview).toArray(), [],
   );
@@ -149,9 +152,15 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       complications: complications ?? [],
       followUps: followUps ?? [],
       mdtEntries: mayReview ? mdtEntries ?? [] : [],
+      riskAssessments: riskRows ?? [],
+      riskAdmissions: riskRows ? admissions ?? [] : [],
+      riskSurgeries: surgeries ?? [],
+      ageOf: id => { const dob = byId.get(id)?.dateOfBirth; if (!dob) return null; const d = new Date(dob); return Number.isNaN(d.getTime()) ? null : Math.floor((now.getTime() - d.getTime()) / (365.25 * 86_400_000)); },
+      adverseEvents: mayReview ? adverseEvents ?? [] : [],
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
-    reminders, treatmentSessions, npwtSessions, complications, followUps, mdtEntries, hospitalNames, byId, wardRoundTasks]);
+    reminders, treatmentSessions, npwtSessions, complications, followUps, mdtEntries, hospitalNames, byId, wardRoundTasks,
+    riskRows, admissions, adverseEvents]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 

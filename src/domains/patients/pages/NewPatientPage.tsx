@@ -29,6 +29,8 @@ import { HospitalNumberField, numberCheckBlocks, type NumberCheck } from '../com
 import { registerPatient, isDuplicateHospitalNumberError } from '../services/patientDedupeService';
 import { registrationScopeProblem } from '../services/registrationScope';
 import { registrationHospital } from '../registration';
+import { saveRiskAssessment } from '../../riskScores/service';
+import { riskRecordId } from '../../riskScores/riskAssessments';
 
 // Hospital options will be fetched from database
 
@@ -458,6 +460,24 @@ export default function NewPatientPage() {
         if (isDuplicateHospitalNumberError(dbError)) throw dbError;
         console.error('[Patient Registration] Database error:', dbError);
         throw new Error('Failed to save patient to local database');
+      }
+
+      // The same assessments in the one risk history (calculatorResults): Caprini when
+      // factors were ticked, Braden when all six subscales were scored. Never blocks registration.
+      const at = new Date().toISOString();
+      if (showDvtAssessment && selectedDvtFactors.length) {
+        void saveRiskAssessment({
+          id: riskRecordId('caprini', 'registration', patient.id), type: 'caprini', score: dvtRiskAssessment.score, patientId: patient.id,
+          hospitalId: patient.hospitalId || patient.registeredHospitalId, context: 'registration', at,
+          inputs: Object.fromEntries(selectedDvtFactors.map(f => [f, true])), recommendations: [dvtRiskAssessment.prophylaxisRecommended],
+        }, user);
+      }
+      if (Object.values(bradenScores).every(v => v >= 1)) {
+        void saveRiskAssessment({
+          id: riskRecordId('braden', 'registration', patient.id), type: 'braden', score: pressureSoreRiskAssessment.score, patientId: patient.id,
+          hospitalId: patient.hospitalId || patient.registeredHospitalId, context: 'registration', at, inputs: { ...bradenScores },
+          recommendations: pressureSoreRiskAssessment.interventionsRequired,
+        }, user);
       }
       
       // Try to sync to cloud (non-blocking - will sync later if offline)

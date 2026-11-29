@@ -41,6 +41,10 @@ import { savePlanDraft, updatePlan as updateClerkingPlan } from '../../clerkingP
 import { db } from '../../../../database';
 import { COMPLAINT_BY_ID as COMPLAINTS_BY_ID } from '../../clerking/complaints';
 import { formTitle, ReturnedNotice, ReviewBanner, useClerkingReview } from './NurseReview';
+import { RiskAssessmentsBlock } from '../../../riskScores/components/RiskAssessmentsBlock';
+import { useRiskContext } from '../../../riskScores/components/useRiskContext';
+import { clerkingVteFacts, riskNarrative, riskSummary } from '../../../riskScores/clerkingRisk';
+import { bradenPrefill, capriniPrefill } from '../../../riskScores/scoring';
 
 const STEPS = ['Complaints & HPC', 'History', 'Examination', 'Assessment & plan'];
 
@@ -154,13 +158,39 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
   const gaps = useMemo(() => completeness(data, effCtx), [data, gynOverride]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Clerked by" stays the author when a doctor reviews someone else's clerking.
   const author = existing?.clerking.createdByName || userName;
-  const narrative = useMemo(() => generateNarrative({ patientLabel, ctx: effCtx, data, suggestions, author }), [data, suggestions, patientLabel, author, gynOverride]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Caprini / Braden in the clerking (riskScores/): scored live, in the note, the summary and the plan.
+  const riskCtx = useRiskContext(patientId);
+  const riskSum = useMemo(() => riskSummary({
+    rs: data.riskScores, ageYears: effCtx.ageYears, facts: clerkingVteFacts(data, effCtx),
+    allergies: data.allergies.map(a => a.substance), reactions: data.adverseReactions, inpatient: !!riskCtx.activeAdmission,
+  }), [data, effCtx, riskCtx.activeAdmission]);
+  const riskPrefill = useMemo(() => ({ caprini: capriniPrefill(data, effCtx, riskCtx.planned), braden: bradenPrefill(data) }), [data, effCtx, riskCtx.planned]);
+  const narrative = useMemo(() => generateNarrative({ patientLabel, ctx: effCtx, data, suggestions, author }) + riskNarrative(riskSum), [data, suggestions, patientLabel, author, gynOverride, riskSum]); // eslint-disable-line react-hooks/exhaustive-deps
   // A child under 16: the paediatric add-on's history and examination additions, automatically.
   const childQuestions = useMemo(() => childHistoryQuestions(ctx), [ctx]);
   const examIds = useMemo(() => examSectionsFor(data, ctx), [data, ctx]);
   const focusedExams = useMemo(() => [...new Set([...data.complaints.flatMap(c => COMPLAINT_BY_ID[c.complaintId]?.exams || []), ...examIds.filter(id => id === 'addon_paediatric_exam')])], [data.complaints, examIds]);
   const status = encounter?.clerking.status;
   const readOnly = status === 'signed' || status === 'entered_in_error';
+
+  // The risk block starts from what the clerking already knows (once, at the assessment step).
+  useEffect(() => {
+    if (step !== 3 || readOnly || data.riskScores) return;
+    setData(d => (d.riskScores ? d : {
+      ...d,
+      riskScores: {
+        ageYears: effCtx.ageYears ?? null,
+        caprini: { ticks: riskPrefill.caprini.ticks, prefilled: Object.keys(riskPrefill.caprini.ticks) as never },
+        braden: { scores: riskPrefill.braden.scores, prefilled: Object.keys(riskPrefill.braden.scores) as never },
+      },
+    }));
+  }, [step, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Confirmed adverse reactions ride on the clerking, so the plan (and its approval) reads them.
+  useEffect(() => {
+    if (readOnly || !riskCtx.loaded) return;
+    const ids = (xs?: { eventId: string }[]) => (xs ?? []).map(x => x.eventId).sort().join(',');
+    if (ids(riskCtx.reactions) !== ids(data.adverseReactions)) setData(d => ({ ...d, adverseReactions: riskCtx.reactions.length ? riskCtx.reactions : undefined }));
+  }, [riskCtx.loaded, riskCtx.reactions, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const summary = () => ({
     complaints: data.complaints.map(c => ({ label: c.label, duration: c.duration })),
@@ -173,6 +203,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
     },
     impression: data.impression || null,
     gaps: gaps.filter(g => g.essential).map(g => `${g.section}: ${g.missing}`),
+    risk_assessments: riskSum.phrases,
   });
 
   const save = async (): Promise<ClerkedEncounter | null> => {
@@ -322,6 +353,9 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
                     ) : <p className="text-xs text-green-700">Complete.</p>}
                   </div>
                 </div>
+
+                <RiskAssessmentsBlock value={data.riskScores} ageYears={effCtx.ageYears} summary={riskSum} prefill={riskPrefill} readOnly={readOnly}
+                  onChange={riskScores => setData(d => ({ ...d, riskScores }))} />
 
                 <Section title="Clinical impression" subtitle="Your own summary and working diagnosis">
                   <textarea rows={3} className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" value={data.impression || ''}

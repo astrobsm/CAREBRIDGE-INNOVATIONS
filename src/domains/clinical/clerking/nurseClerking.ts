@@ -88,6 +88,7 @@ export const PART_LABELS: Record<string, string> = {
   problems: 'Problem review', plan: 'Plan review', newComplaints: 'New complaints', symptoms: 'Interval history',
   'suggestions:differential': 'Diagnoses', 'suggestions:investigation': 'Investigations', 'suggestions:treatment': 'Treatment',
   summary: 'Summary',
+  riskScores: 'Risk assessments', adverseReactions: 'Confirmed adverse reactions',
 };
 
 /** A fingerprint of each part of the clerking (data keys, decisions per suggestion kind, the summary). */

@@ -163,6 +163,8 @@ export const TABLES = {
   detoxEpisodes: 'detox_episodes',
   // MDT entries and medication harmonisation (20261130140000)
   mdtEntries: 'mdt_entries',
+  // Adverse events: side effects and reactions (20261130150000)
+  adverseEvents: 'adverse_events',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -349,6 +351,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   detoxEpisodes: 'detox_episodes',
   // MDT entries and medication harmonisation (20261130140000)
   mdtEntries: 'mdt_entries',
+  // Adverse events: side effects and reactions (20261130150000)
+  adverseEvents: 'adverse_events',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)

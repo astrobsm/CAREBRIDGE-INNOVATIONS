@@ -99,6 +99,9 @@ export interface DifferentialRule {
   management: string[];
 }
 
+import type { ClerkingRiskScores } from '../../riskScores/clerkingRisk';
+import type { ConfirmedReaction } from '../../riskScores/records';
+
 export interface Medication { name: string; dose?: string; route?: string; frequency?: string; indication?: string; adherence?: string }
 export interface Allergy { substance: string; reaction?: string; severity?: string; certainty?: string }
 
@@ -114,6 +117,10 @@ export interface ClerkingData {
   exam: Record<string, Record<string, string | string[] | number>>;   // section id → answers
   vitals: Record<string, number | string>;
   impression?: string;
+  /** Caprini and Braden scored in the clerking (riskScores/clerkingRisk.ts); rows are written at signing. */
+  riskScores?: ClerkingRiskScores;
+  /** Confirmed adverse reactions known when the clerking was written (riskScores/adverseEvents.ts): the plan reads them. */
+  adverseReactions?: ConfirmedReaction[];
 }
 
 /** A suggestion awaiting the clinician's decision. */

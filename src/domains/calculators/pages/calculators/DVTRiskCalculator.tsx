@@ -10,12 +10,15 @@ import { computeDvt, dvtReport } from '../../engine/hub/dvt';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
 import { ExportButtonWithModal } from '../../../../components/common/ExportOptionsModal';
 import { createSimpleThermalPDF } from '../../../../utils/thermalPdfGenerator';
+import SaveRiskToPatient from '../../../riskScores/components/SaveRiskToPatient';
 
 interface Props {
   patientInfo: PatientCalculatorInfo;
+  /** The registered patient picked on the calculators page: the result can be saved to their record. */
+  patientId?: string | null;
 }
 
-export default function DVTRiskCalculator({ patientInfo }: Props) {
+export default function DVTRiskCalculator({ patientInfo, patientId }: Props) {
   const [age, setAge] = useState(patientInfo.age || '');
   
   // 1 Point Risk Factors
@@ -428,6 +431,10 @@ export default function DVTRiskCalculator({ patientInfo }: Props) {
             buttonClassName="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2"
             modalTitle="Export DVT Risk Assessment"
           />
+
+          <SaveRiskToPatient patientId={patientId} type="caprini" score={result.score}
+            inputs={{ ...(Number.isFinite(Number(age)) ? { ageYears: Number(age) } : {}), ...Object.fromEntries((['5-point', '3-point', '2-point', '1-point'] as const).flatMap(k => result.scoreBreakdown[k]).map(f => [f, true])) }}
+            recommendations={result.prophylaxis} />
 
           <CalculatorReportActions report={report} />
         </div>

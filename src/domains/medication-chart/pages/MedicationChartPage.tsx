@@ -44,6 +44,9 @@ import type {
 } from '../types';
 import { ADMINISTRATION_STATUSES } from '../types';
 import { Sheet } from '../../../components/motion';
+import { AdverseEventFields, emptyAeFields, type AeFieldsValue } from '../../riskScores/components/AdverseEventFields';
+import { commonEffectsFor, confirmedReactions, effectsText, reactionWarningsFor } from '../../riskScores/adverseEvents';
+import { recordAdverseEvent } from '../../riskScores/service';
 
 // Standard medication times
 const MEDICATION_TIMES = [
@@ -73,6 +76,13 @@ export default function MedicationChartPage() {
   const [actualTime, setActualTime] = useState(format(new Date(), 'HH:mm'));
   const [adminNotes, setAdminNotes] = useState('');
   const [reasonNotGiven, setReasonNotGiven] = useState('');
+  // Side effect / reaction seen with this dose (riskScores adverse events).
+  const [aeOpen, setAeOpen] = useState(false);
+  const [aeFields, setAeFields] = useState<AeFieldsValue>(emptyAeFields);
+  const chartPatientId = currentChart?.patientId;
+  const chartReactions = confirmedReactions(useLiveQuery(
+    () => (chartPatientId ? db.adverseEvents.where('patientId').equals(chartPatientId).toArray() : []), [chartPatientId],
+  ) ?? []);
 
   // Use useLiveQuery for reactive data - admitted patients
   const activeAdmissions = useLiveQuery(
@@ -210,6 +220,7 @@ export default function MedicationChartPage() {
   // Record medication administration
   const recordAdministration = async () => {
     if (!selectedMedication || !currentChart) return;
+    if (aeOpen && !aeFields.effects.length && !aeFields.description.trim()) { toast.error('Describe the side effect or reaction, or untick it'); return; }
 
     const userName = user ? `${user.firstName} ${user.lastName}` : 'Unknown';
 
@@ -227,6 +238,7 @@ export default function MedicationChartPage() {
       administeredBy: user?.id || '',
       administeredByName: userName,
       notes: adminNotes || undefined,
+      ...(aeOpen ? { adverseReaction: true, adverseReactionDetails: `${effectsText({ effects: aeFields.effects, description: aeFields.description })} (${aeFields.severity.replace('_', '-')})` } : {}),
       createdAt: new Date(),
     };
 
@@ -249,6 +261,23 @@ export default function MedicationChartPage() {
       syncRecord('medicationCharts', updatedChart as unknown as Record<string, unknown>);
       setCurrentChart(updatedChart);
       // useLiveQuery automatically updates medicationCharts when db changes
+
+      // The side effect / reaction, linked to this administration (the adverse events log).
+      if (aeOpen && user) {
+        try {
+          await recordAdverseEvent({
+            patientId: currentChart.patientId, hospitalId: currentChart.hospitalId, admissionId: currentChart.admissionId,
+            kind: 'medication', drug: selectedMedication.genericName || selectedMedication.medicationName, dose: selectedMedication.dosage, route: selectedMedication.route,
+            chartId: currentChart.id, administrationId: administration.id, scheduledMedicationId: selectedMedication.id, prescriptionId: selectedMedication.prescriptionId,
+            effects: aeFields.effects, description: aeFields.description, severity: aeFields.severity, action: aeFields.action, treatment: aeFields.treatment,
+            onsetAt: new Date(aeFields.onsetLocal).toISOString(),
+          }, user);
+          if (aeFields.severity === 'severe' || aeFields.severity === 'life_threatening') toast.error('Severe reaction recorded: inform the doctor now', { duration: 8000 });
+        } catch (aeError) {
+          console.error('Error recording the reaction:', aeError);
+          toast.error('The dose was recorded but the reaction was not: record it again from the ward round');
+        }
+      }
 
       // Record medication entry earning (₦500 per entry) for the administering staff
       try {
@@ -284,6 +313,8 @@ export default function MedicationChartPage() {
     setAdminStatus('given');
     setAdminNotes('');
     setReasonNotGiven('');
+    setAeOpen(false);
+    setAeFields(emptyAeFields());
     setShowAdminModal(true);
   };
 
@@ -714,6 +745,11 @@ export default function MedicationChartPage() {
                   </div>
                 )}
 
+                {/* Confirmed reactions to this medicine */}
+                {reactionWarningsFor(chartReactions, [selectedMedication.genericName || '', selectedMedication.medicationName].filter(Boolean)).slice(0, 2).map(w => (
+                  <p key={w.reaction.eventId} className={`text-xs rounded-lg px-3 py-2 ${w.contraindicated ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-amber-50 text-amber-900'}`}>⚠ {w.text}</p>
+                ))}
+
                 {/* Notes */}
                 <div>
                   <div className="flex items-center justify-between">
@@ -727,6 +763,18 @@ export default function MedicationChartPage() {
                     className="input"
                     placeholder="Any observations or patient response..."
                   />
+                </div>
+
+                {/* Side effect / reaction (optional) */}
+                <div className="rounded-lg border border-amber-200 p-3 space-y-2">
+                  <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
+                    <input type="checkbox" checked={aeOpen} onChange={(e) => setAeOpen(e.target.checked)} />
+                    Side effect / reaction seen
+                  </label>
+                  {aeOpen && (() => {
+                    const fx = commonEffectsFor(selectedMedication.genericName || selectedMedication.medicationName);
+                    return <AdverseEventFields value={aeFields} onChange={setAeFields} common={fx.common} serious={fx.serious} />;
+                  })()}
                 </div>
               </div>
 

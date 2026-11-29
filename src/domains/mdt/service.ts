@@ -36,6 +36,7 @@ import { buildPrescriptionDocument } from './prescription';
 import { previewFrom, type ApprovalPreview } from './approval';
 import { MDT_SCAN_SYSTEM_PROMPT, MDT_SCAN_USER_TEXT, normaliseMdtScan, type MdtScanResult } from './scan';
 import type { Harmonisation, LineApproval, MdtEntry } from './records';
+import { confirmedReactions } from '../riskScores/adverseEvents';
 
 const asRecord = (r: unknown) => r as Record<string, unknown>;
 
@@ -86,7 +87,10 @@ export async function loadMedContext(patientId: string, now: Date = new Date()):
     db.investigations.where('patientId').equals(patientId).toArray(),
   ]);
   const current = gatherCurrentMedications({ prescriptions, charts, clerkingPlans, encounters, patient, now });
-  const basis = harmonisationBasis({ patient, admissions, encounters, vitals, investigations, now });
+  const reactions = confirmedReactions(await db.adverseEvents.where('patientId').equals(patientId).toArray())
+    .filter(r => r.kind === 'medication')
+    .map(r => ({ eventId: r.eventId, agent: r.agent, ...(r.drugKey ? { drugKey: r.drugKey } : {}), effects: r.effects, severity: r.severity, at: r.at }));
+  const basis = { ...harmonisationBasis({ patient, admissions, encounters, vitals, investigations, now }), ...(reactions.length ? { adverseReactions: reactions } : {}) };
   return {
     current, basis,
     currentPrescriptions: prescriptions.filter(p => prescriptionIsCurrent(p, now)),

@@ -241,9 +241,9 @@ export default function ClinicalCalculatorsPage() {
       case 'nutrition':
         return <NutritionCalculator patientInfo={patientInfo} />;
       case 'dvt':
-        return <DVTRiskCalculator patientInfo={patientInfo} />;
+        return <DVTRiskCalculator patientInfo={patientInfo} patientId={selectedPatientId} />;
       case 'pressuresore':
-        return <BradenScaleCalculator patientInfo={patientInfo} />;
+        return <BradenScaleCalculator patientInfo={patientInfo} patientId={selectedPatientId} />;
       case 'must':
         return <MUSTCalculator patientInfo={patientInfo} />;
       case 'woundmealplan':

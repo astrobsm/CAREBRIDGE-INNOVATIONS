@@ -46,6 +46,8 @@ import {
   initVoiceNotificationService,
 } from '../../../services/voiceNotificationService';
 import { Sheet } from '../../../components/motion';
+import { saveRiskAssessment } from '../../riskScores/service';
+import { riskRecordId } from '../../riskScores/riskAssessments';
 
 const admissionSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -258,6 +260,23 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
 
       await db.admissions.add(admission);
       syncRecord('admissions', admission as unknown as Record<string, unknown>);
+      // The admission's Caprini and Braden in the one risk history (calculatorResults).
+      const ra = admission.riskAssessments;
+      const raAt = new Date().toISOString();
+      if (ra?.dvtCaprini && Number.isFinite(Number(ra.dvtCaprini.score))) {
+        void saveRiskAssessment({
+          id: riskRecordId('caprini', 'admission', admission.id), type: 'caprini', score: Number(ra.dvtCaprini.score), patientId: admission.patientId,
+          hospitalId: admission.hospitalId, context: 'admission', admissionId: admission.id, at: raAt,
+          inputs: Object.fromEntries(((ra.dvtCaprini.selectedFactors ?? []) as string[]).map(f => [f, true])), recommendations: ra.dvtCaprini.recommendations ?? [],
+        }, user);
+      }
+      if (ra?.pressureSore && Number.isFinite(Number(ra.pressureSore.totalScore))) {
+        void saveRiskAssessment({
+          id: riskRecordId('braden', 'admission', admission.id), type: 'braden', score: Number(ra.pressureSore.totalScore), patientId: admission.patientId,
+          hospitalId: admission.hospitalId, context: 'admission', admissionId: admission.id, at: raAt,
+          inputs: { ...(ra.pressureSore.categoryScores ?? {}) }, recommendations: ra.pressureSore.recommendations ?? [],
+        }, user);
+      }
       
       // Get patient and hospital info for voice notifications
       const patient = patientMap.get(data.patientId);

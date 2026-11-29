@@ -5017,6 +5017,18 @@ export interface CalculatorResult {
   calculatedByName?: string;
   calculatedAt: string;
   notes?: string;
+  /**
+   * Risk assessments (src/domains/riskScores, 20261130150000): where it was
+   * done (registration, clerking, follow_up, admission, ward_round, pre_op,
+   * post_op, calculator), what it belongs to, and the score and band as
+   * fields (resultValue keeps the score as text).
+   */
+  context?: string;
+  admissionId?: string;
+  surgeryId?: string;
+  score?: number;
+  band?: string;
+  calculatedByRole?: string;
   createdAt: string;
   updatedAt: string;
 }

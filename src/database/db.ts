@@ -126,6 +126,7 @@ import type { ProblemProgressEntry } from '../domains/clinical/clerking/records'
 import type { DetoxEpisode } from '../domains/substance-use/episodeTypes';
 import type { PatientPhoto } from '../domains/photos/records';
 import type { MdtEntry } from '../domains/mdt/records';
+import type { AdverseEvent } from '../domains/riskScores/records';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -327,6 +328,8 @@ export class AstroHEALTHDatabase extends Dexie {
   // MDT entries: an invited specialist's review, typed or scanned, with the
   // medication harmonisation and its approval (cloud: mdt_entries).
   mdtEntries!: Table<MdtEntry, string>;
+  // Side effects and reactions to medicines and interventions (cloud: adverse_events).
+  adverseEvents!: Table<AdverseEvent, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -616,6 +619,13 @@ export class AstroHEALTHDatabase extends Dexie {
     // harmonisation). A new store only; every existing store string is unchanged.
     this.version(100).stores({
       mdtEntries: 'id, patientId, hospitalId, specialty, reviewedAt, harmonisationStatus, createdAt, updatedAt',
+    });
+
+    // v101: adverse events (side effects of medicines given and reactions to
+    // interventions). A new store only; every existing store string is
+    // unchanged. Risk assessments use the existing calculatorResults store.
+    this.version(101).stores({
+      adverseEvents: 'id, patientId, hospitalId, admissionId, status, severity, onsetAt, administrationId, createdAt, updatedAt',
     });
   }
 }

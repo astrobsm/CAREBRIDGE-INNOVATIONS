@@ -90,6 +90,8 @@ import FollowUpPlanner from '../components/FollowUpPlanner';
 import PatientPackPanel from '../../patient-pack/components/PatientPackPanel';
 import { complicationText } from '../journey/clavienDindo';
 import type { GradedComplication, IntraOperativeRecord } from '../../../types';
+import { saveRiskAssessment } from '../../riskScores/service';
+import { riskRecordId } from '../../riskScores/riskAssessments';
 
 // Suppress unused-import warnings for types used as type annotations only
 void (undefined as unknown as ConsumableBOM);
@@ -988,6 +990,15 @@ export default function SurgicalWorkflowPage() {
         setCurrentSurgeryId(newId);
         // Keep the case open on reload instead of starting another new one.
         navigate(`/surgery/workflow/${patientId}?edit=${newId}`, { replace: true });
+      }
+      // The pre-op Caprini in the one risk history (one row per operation, updated on a re-save).
+      if (capriniFactors.some(Boolean)) {
+        const opId = surgeryData.id;
+        void saveRiskAssessment({
+          id: riskRecordId('caprini', 'pre_op', opId), type: 'caprini', score: capriniScore, patientId, hospitalId: surgeryData.hospitalId || undefined,
+          context: 'pre_op', surgeryId: opId, at: new Date().toISOString(),
+          inputs: Object.fromEntries(CAPRINI_FACTORS.filter((_, i) => capriniFactors[i]).map(f => [f.label, true])),
+        }, user);
       }
       setSectionCompletion(prev => ({ ...prev, planning: true }));
       toast.success('Preoperative planning saved');
