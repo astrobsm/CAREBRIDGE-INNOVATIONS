@@ -253,6 +253,7 @@ export const WOUND_DRESSING: EncounterSection = {
         { value: 'saline', label: 'Normal saline' },
         { value: 'potable_water', label: 'Clean (potable) tap water' },
         { value: 'antiseptic', label: 'Antiseptic solution (e.g. PHMB, dilute povidone-iodine)' },
+        { value: 'wound_clex', label: 'Wound-Clex spray' },
       ],
     },
   ],

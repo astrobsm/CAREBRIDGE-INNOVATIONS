@@ -199,6 +199,7 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('surgical_outcomes',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('clerking_plans',                    'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('problem_progress',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('patient_photos',                    'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   -- view-only review links (20261128130000): anon reaches them only through
   -- app_open_review_share(); photos and the access log follow their link
   ('patient_review_shares',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
