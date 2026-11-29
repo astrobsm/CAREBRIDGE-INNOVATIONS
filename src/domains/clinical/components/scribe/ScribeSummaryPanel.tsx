@@ -23,7 +23,7 @@ import { ScribeTreatmentPlanPanel } from './ScribeTreatmentPlanPanel';
 async function loadSources(patientId: string): Promise<ScribeSources | null> {
   const patient = await db.patients.get(patientId);
   if (!patient) return null;
-  const [admissions, encounters, rounds, prescriptions, investigations, vitals, surgeries, problems, planItems, scribe] = await Promise.all([
+  const [admissions, encounters, rounds, prescriptions, investigations, vitals, surgeries, problems, planItems, scribe, mdtEntries] = await Promise.all([
     db.admissions.where('patientId').equals(patientId).toArray(),
     db.clinicalEncounters.where('patientId').equals(patientId).toArray(),
     db.wardRounds.toArray(),
@@ -34,9 +34,10 @@ async function loadSources(patientId: string): Promise<ScribeSources | null> {
     db.clinicalProblems.where('patientId').equals(patientId).toArray(),
     db.clinicalPlanItems.where('patientId').equals(patientId).toArray(),
     forPatient(patientId),
+    db.mdtEntries.where('patientId').equals(patientId).toArray(),
   ]);
   return {
-    patient, admissions, encounters, prescriptions, investigations, surgeries, scribe,
+    patient, admissions, encounters, prescriptions, investigations, surgeries, scribe, mdtEntries,
     problems: problems.filter(p => p.status !== 'withdrawn'),
     planItems: planItems.filter(p => p.status !== 'withdrawn'),
     vitals: vitals.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime()),

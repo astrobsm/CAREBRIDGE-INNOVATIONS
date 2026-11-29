@@ -1041,6 +1041,13 @@ export interface Prescription {
   dispensedBy?: string;
   dispensedAt?: Date;
   notes?: string;
+  /**
+   * Replaced by a harmonised prescription (MDT medication harmonisation,
+   * src/domains/mdt): no longer current, but its dispensing status is kept.
+   */
+  supersededAt?: Date | string;
+  /** The prescription that replaced it. */
+  supersededBy?: string;
 }
 
 export interface Medication {

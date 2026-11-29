@@ -161,6 +161,8 @@ export const TABLES = {
   patientPhotos: 'patient_photos',
   // Withdrawal monitoring episodes (20261129150000)
   detoxEpisodes: 'detox_episodes',
+  // MDT entries and medication harmonisation (20261130140000)
+  mdtEntries: 'mdt_entries',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -345,6 +347,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   patientPhotos: 'patient_photos',
   // Withdrawal monitoring episodes (20261129150000)
   detoxEpisodes: 'detox_episodes',
+  // MDT entries and medication harmonisation (20261130140000)
+  mdtEntries: 'mdt_entries',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)

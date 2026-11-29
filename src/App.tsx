@@ -45,6 +45,8 @@ import LaboratoryPage from './domains/laboratory/pages/LaboratoryPage';
 import PharmacyPage from './domains/pharmacy/pages/PharmacyPage';
 // The nutrition planner (meal-plan optimiser UI, PDF renderer) is its own chunk, loaded on the route.
 const NutritionPlannerPage = lazy(() => import('./domains/nutrition/pages/NutritionPlannerPage'));
+// MDT entries (scan with Claude, medication harmonisation, prescription PDF): its own chunk.
+const MdtEntriesPage = lazy(() => import('./domains/mdt/components/MdtEntriesPage'));
 import BillingPage from './domains/billing/pages/BillingPage';
 import PayrollDashboardPage from './domains/billing/pages/PayrollDashboardPage';
 import SurgicalEstimatePage from './domains/billing/pages/SurgicalEstimatePage';
@@ -245,6 +247,7 @@ function App() {
           <Route path=":patientId/clinical-summary" element={<PatientClinicalSummaryPage />} />
           <Route path=":patientId/procedure-review" element={<ProcedureReviewPage />} />
           <Route path=":patientId/plan/:planId" element={<ClerkingPlanPage />} />
+          <Route path=":patientId/mdt" element={<Suspense fallback={<p className="p-6 text-sm text-gray-500">Loading MDT entries…</p>}><MdtEntriesPage /></Suspense>} />
           <Route path=":patientId/vitals" element={<VitalsPage />} />
           <Route path=":patientId/wounds" element={<RedirectToWoundMonitor />} />
         </Route>

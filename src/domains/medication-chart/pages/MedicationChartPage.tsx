@@ -31,6 +31,7 @@ import toast from 'react-hot-toast';
 import { db } from '../../../database';
 import ScanToText from '../../../components/common/ScanToText';
 import { syncRecord } from '../../../services/cloudSyncService';
+import { chartSchedule } from '../../mdt/prescription';
 import { recordMedicationEntryEarning } from '../../../services/staffEarningsService';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { Patient, Admission, Prescription } from '../../../types';
@@ -136,7 +137,8 @@ export default function MedicationChartPage() {
     
     try {
       const patientPrescriptions = await db.prescriptions
-        .filter(p => p.patientId === patientId && p.status !== 'cancelled')
+        // A prescription replaced by an MDT harmonised prescription no longer feeds the chart.
+        .filter(p => p.patientId === patientId && p.status !== 'cancelled' && !p.supersededAt)
         .toArray();
 
       // Check if chart exists for today
@@ -159,15 +161,15 @@ export default function MedicationChartPage() {
   // Create daily medication chart
   const createDailyChart = async (patientId: string, patientPrescriptions: Prescription[]) => {
     const scheduledMedications: ScheduledMedication[] = patientPrescriptions.flatMap(prescription =>
-      prescription.medications.map((med: { name: string; genericName?: string; dosage: string; route: string; instructions?: string }) => ({
+      prescription.medications.map((med: { name: string; genericName?: string; dosage: string; route: string; frequency?: string; instructions?: string }) => ({
         id: uuidv4(),
         prescriptionId: prescription.id,
         medicationName: med.name,
         genericName: med.genericName,
         dosage: med.dosage,
         route: med.route as AdministrationRoute,
-        frequency: 'thrice_daily', // Default, would be parsed from prescription
-        scheduledTimes: ['08:00', '14:00', '20:00'], // Default times
+        // The prescribed frequency ("bd", "8 hourly", "qds"…); three times daily only when it cannot be read.
+        ...chartSchedule(med.frequency),
         startDate: new Date(prescription.prescribedAt),
         specialInstructions: med.instructions,
         prescribedBy: prescription.prescribedBy,

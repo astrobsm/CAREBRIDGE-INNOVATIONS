@@ -30,6 +30,7 @@ import {
   Camera,
   Image as ImageIcon,
   ClipboardCheck,
+  Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -61,6 +62,7 @@ import ResultsInsights from '../../results/components/ResultsInsights';
 import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
 import PatientSubstanceUseCard from '../../substance-use/components/PatientSubstanceUseCard';
+import PatientMdtCard from '../../mdt/components/PatientMdtCard';
 import type { TimelinePhoto } from '../patientTimeline';
 
 // Blood groups and genotypes for select options
@@ -509,6 +511,7 @@ const KIND_ICON: Record<TimelineKind, ReactNode> = {
   result: <TestTube2 size={16} className="text-violet-700" />,
   photo: <ImageIcon size={16} className="text-rose-500" />,
   ward_round: <ClipboardCheck size={16} className="text-emerald-700" />,
+  mdt: <Users size={16} className="text-cyan-700" />,
 };
 
 const isTab = (t: string | null): t is HubTab => !!t && HUB_TABS.some(x => x.id === t);
@@ -616,7 +619,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photoRows,
-      substanceAssessments, detoxEpisodes, detoxRecords,
+      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries,
     ] = await Promise.all([
       db.clinicalEncounters.where('patientId').equals(pid).toArray(),
       db.surgeries.where('patientId').equals(pid).toArray(),
@@ -641,6 +644,7 @@ export default function PatientDetailsPage() {
       db.substanceUseAssessments.where('patientId').equals(pid).toArray(),
       db.detoxEpisodes.where('patientId').equals(pid).toArray(),
       db.detoxMonitoringRecords.where('patientId').equals(pid).toArray(),
+      db.mdtEntries.where('patientId').equals(pid).toArray(),
     ]);
     // The hub keeps only thumbnails; the gallery reads the full images itself.
     const photos: TimelinePhoto[] = photoRows.map(({ id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption }) => ({
@@ -650,7 +654,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photos,
-      substanceAssessments, detoxEpisodes, detoxRecords,
+      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries,
     };
   }, [patientId]);
   const nutritionPlans = useLiveQuery(() => (patientId ? db.nutritionPlans.where('patientId').equals(patientId).toArray() : []), [patientId]);
@@ -1163,7 +1167,7 @@ export default function PatientDetailsPage() {
           </div>
         </div>
 
-        <div className="space-y-4">{quickActionsCard}<PatientSubstanceUseCard patientId={patient.id} /></div>
+        <div className="space-y-4">{quickActionsCard}<PatientMdtCard patientId={patient.id} entries={records?.mdtEntries} /><PatientSubstanceUseCard patientId={patient.id} /></div>
       </div>
 
       {/* Phone: the primary action stays in reach. */}

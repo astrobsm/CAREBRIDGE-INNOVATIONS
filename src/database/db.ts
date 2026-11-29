@@ -125,6 +125,7 @@ import type { ClerkingPlanRecord } from '../domains/clinical/clerkingPlan/record
 import type { ProblemProgressEntry } from '../domains/clinical/clerking/records';
 import type { DetoxEpisode } from '../domains/substance-use/episodeTypes';
 import type { PatientPhoto } from '../domains/photos/records';
+import type { MdtEntry } from '../domains/mdt/records';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -323,6 +324,9 @@ export class AstroHEALTHDatabase extends Dexie {
   problemProgress!: Table<ProblemProgressEntry, string>;
   // Patient-level clinical photographs and lab slips (cloud: patient_photos).
   patientPhotos!: Table<PatientPhoto, string>;
+  // MDT entries: an invited specialist's review, typed or scanned, with the
+  // medication harmonisation and its approval (cloud: mdt_entries).
+  mdtEntries!: Table<MdtEntry, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -606,6 +610,12 @@ export class AstroHEALTHDatabase extends Dexie {
     this.version(99).stores({
       detoxEpisodes: 'id, patientId, hospitalId, assessmentId, status, startedAt, createdAt, updatedAt',
       detoxMonitoringRecords: 'id, assessmentId, patientId, episodeId, recordedBy, recordedAt, createdAt',
+    });
+
+    // v100: MDT entries (an invited specialist's review and the medication
+    // harmonisation). A new store only; every existing store string is unchanged.
+    this.version(100).stores({
+      mdtEntries: 'id, patientId, hospitalId, specialty, reviewedAt, harmonisationStatus, createdAt, updatedAt',
     });
   }
 }

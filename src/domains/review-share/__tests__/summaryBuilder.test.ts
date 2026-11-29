@@ -12,11 +12,11 @@ describe('the snapshot has every section', () => {
 
   it('lists the sections in order, each present even when empty', () => {
     expect(snapshot.sections.map(s => s.id)).toEqual([
-      'problems', 'encounters', 'plans', 'derm_rheum', 'investigations', 'prescriptions', 'surgery', 'wounds',
+      'problems', 'encounters', 'plans', 'mdt', 'derm_rheum', 'investigations', 'prescriptions', 'surgery', 'wounds',
       'admissions', 'appointments', 'vitals', 'treatment_plans', 'substance_use', 'documents', 'other',
     ]);
     const empty = buildReviewSnapshot({ patient: bundle().patient }, NOW).snapshot;
-    expect(empty.sections).toHaveLength(15);
+    expect(empty.sections).toHaveLength(16);
     expect(empty.sections.every(s => Array.isArray(s.items) && s.items.length === 0)).toBe(true);
   });
 

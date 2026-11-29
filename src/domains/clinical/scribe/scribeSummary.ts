@@ -17,6 +17,8 @@ import { buildClinicalFacts, type ClinicalFacts } from './clinicalFacts';
 import { buildFindings, buildScribePlan, type ScribeFinding, type ScribePlan } from './scribePlan';
 import { flattenPlan, itemState } from './planItems';
 import type { ScribePlanAction, ScribeTreatmentPlan } from './records';
+import type { MdtEntry } from '../../mdt/records';
+import { mdtScribeText } from '../../mdt/summary';
 
 export interface WardRoundEntry { date: Date | string; roundType?: string; doctor?: string; diagnosis?: string; notes?: string; orders?: string[] }
 
@@ -33,6 +35,8 @@ export interface ScribeSources {
   problems?: ClinicalProblem[];
   planItems?: ClinicalPlanItem[];
   scribe?: { plans: ScribeTreatmentPlan[]; actions: ScribePlanAction[] } | null;
+  /** MDT reviews by invited specialists (src/domains/mdt). */
+  mdtEntries?: MdtEntry[];
   now?: Date;
 }
 
@@ -65,10 +69,10 @@ const fmt = (d: Date | string | undefined, f: string) => {
   return Number.isNaN(x.getTime()) ? '' : format(x, f);
 };
 
-/** Medicines on current (not cancelled) prescriptions. */
+/** Medicines on current (not cancelled, not superseded by a harmonised prescription) prescriptions. */
 export function currentMedications(prescriptions: Prescription[]): string[] {
   return [...new Set(prescriptions
-    .filter(p => p.status !== 'cancelled')
+    .filter(p => p.status !== 'cancelled' && !p.supersededAt)
     .flatMap(p => p.medications || [])
     .map(m => [m.name || m.genericName, m.dosage, m.route, m.frequency].filter(Boolean).join(' '))
     .filter(Boolean))];
@@ -176,6 +180,9 @@ export function buildScribeSummary(src: ScribeSources): ScribeSummary {
     });
     content += '\n';
   }
+
+  // ── MDT reviews (harmonised into the summary) ──
+  content += mdtScribeText(src.mdtEntries);
 
   // ── Vital signs ──
   const vitalTrends: VitalTrend[] = [];
