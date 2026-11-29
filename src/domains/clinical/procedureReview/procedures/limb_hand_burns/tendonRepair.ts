@@ -22,6 +22,7 @@ import type { PlanContribution, PlanRule, ProcedureModule, ScoreRule } from '../
 import { chosen, hasAny, isOneOf, isYes, numOf } from '../../core/answers';
 import { G, L, P, biteExposureLine, merge } from '../../ruleKit';
 import { HIGH_PRESSURE_LINE } from './shared';
+import { traumaFeeIdsFor } from '../../../../../data/traumaRepairProcedures';
 
 const ID = 'tendon_repair';
 const f = (id: string) => `${ID}.${id}`;
@@ -455,7 +456,7 @@ export const tendonRepair: ProcedureModule = {
     'Budapest criteria for CRPS (Harden 2010); RCP CRPS guideline 2018',
   ],
   catalog: {
-    feeIds: ['hand-001', 'hand-002'],
+    feeIds: ['hand-001', 'hand-002', ...traumaFeeIdsFor('tendon_repair')],
     educationId: null,
     educationNote: 'No tendon-repair record in src/data/patientEducation.ts (HAND-001 is carpal tunnel release); the procedure risks are listed in this ConsentSpec.',
     patientEducationIds: ['hand-surgery', 'reconstructive-hand-surgery'],

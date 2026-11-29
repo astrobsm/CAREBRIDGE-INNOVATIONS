@@ -105,7 +105,7 @@ export const acuteBurnInjuries: EducationCondition = {
       ],
       interventions: [
         'Airway assessment and intubation if needed',
-        'IV access and fluid resuscitation using Parkland formula',
+        'IV access and fluid resuscitation (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA, titrated to urine output)',
         'Urinary catheter to monitor output',
         'Pain management with IV analgesics',
         'Tetanus prophylaxis',

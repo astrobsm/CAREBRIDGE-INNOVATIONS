@@ -15,6 +15,7 @@ import {
   type AcidBaseInput, type ElectrolyteFinding, type WoundMealPlanInput,
 } from './clinicalCalculators';
 import { burnCareService } from './burnCalculators';
+import { ATLS_BURN_FLUID_RULE } from '../../burns/services/atlsBurnFluids';
 import type { RiskResult } from './riskCalculators';
 import type { DayPlan } from '../../../data/nigerianFoods';
 import {
@@ -262,7 +263,7 @@ export function burnsReport(input: {
   if (!(tbsa > 0)) return null;
   const now = input.now ?? new Date();
   const plan = input.weightKg > 0
-    ? burnCareService.calculateParklandFormula(input.weightKg, tbsa, new Date(now.getTime() - input.hoursSince * 3600_000), now, input.ageYears)
+    ? burnCareService.calculateAtlsBurnFluids(input.weightKg, tbsa, new Date(now.getTime() - input.hoursSince * 3600_000), now, input.ageYears)
     : null;
   const baux = input.ageYears > 0 ? burnCareService.calculateRevisedBauxScore(input.ageYears, tbsa, input.inhalation) : null;
   const nutrition = input.weightKg > 0 ? burnCareService.calculateNutritionTargets(input.weightKg, tbsa) : null;
@@ -282,20 +283,23 @@ export function burnsReport(input: {
     ]),
     results: presentFields([
       field('TBSA', tbsa, '%'),
-      field('Parkland 24 h', plan?.totalVolume24h ?? null, 'mL', 0),
+      field('ATLS (2/3 mL) 24 h', plan?.totalVolume24h ?? null, 'mL', 0),
+      field('Child maintenance (in addition)', plan?.maintenanceMlPerHour ?? null, 'mL/hr', 0),
       field('Current rate', plan?.currentRate ?? null, 'mL/hr', 0),
       field('Revised Baux', baux, '', 0),
       field('Energy (Curreri)', nutrition?.caloriesPerDay ?? null, 'kcal/day', 0),
       field('Protein', nutrition?.proteinPerDay ?? null, 'g/day', 0),
       { label: 'Recommended disposition', value: disposition.disposition.replace('_', ' ') },
     ]),
-    notes: input.weightKg > 0 ? [] : ['Enter a weight — Parkland cannot be calculated without it.'],
+    notes: input.weightKg > 0 ? [] : ['Enter a weight — burn fluids cannot be calculated without it.'],
     plan: emptyPlan({
       sections: sections(
         plan ? section('Fluid resuscitation (Hartmann\'s)', [
-          `First 8 h from injury: ${plan.firstHalfVolume} mL; next 16 h: ${plan.secondHalfVolume} mL.`,
+          `${plan.totalVolume24h} mL over 24 h (${plan.mlPerKg} mL/kg/%TBSA). First 8 h from the burn: ${plan.firstHalfVolume} mL; next 16 h: ${plan.secondHalfVolume} mL.`,
           `Current rate ${plan.currentRate} mL/hr.`,
-          `Titrate to urine output ${plan.urineOutputTarget.min}–${plan.urineOutputTarget.max} mL/kg/hr (${Math.round(plan.urineOutputTarget.min * input.weightKg)}–${Math.round(plan.urineOutputTarget.max * input.weightKg)} mL/hr). The formula sets the starting rate; urine output sets the actual rate.`,
+          ...(plan.maintenanceMlPerHour != null ? [`Child: maintenance fluid with dextrose ${plan.maintenanceMlPerHour} mL/hr (Holliday–Segar) IN ADDITION to the resuscitation fluid.`] : []),
+          `Titrate to urine output ${plan.urineOutputTargetText}. The formula sets the starting rate; urine output sets the actual rate.`,
+          ATLS_BURN_FLUID_RULE,
           ...plan.notes.slice(1),
         ]) : null,
         section(`Disposition: ${disposition.disposition.replace('_', ' ')}`, disposition.reasons,

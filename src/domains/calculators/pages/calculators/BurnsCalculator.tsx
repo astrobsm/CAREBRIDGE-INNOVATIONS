@@ -1,10 +1,11 @@
 // Burns Calculator
-// TBSA, Parkland Formula, ABSI Score, and WHO-Adapted Burns Management
+// TBSA, ATLS 10th burn fluids (2/3 mL/kg/%TBSA), ABSI Score, and WHO-Adapted Burns Management
 
 import { useMemo, useState } from 'react';
 import { Flame, Calculator, AlertTriangle, Droplets, Activity } from 'lucide-react';
 import { PatientCalculatorInfo, BurnsResult } from '../../types';
 import { toSex } from '../../engine/calculationEngine';
+import { ATLS_BURN_FLUID_NAME, ATLS_BURN_FLUID_RULE } from '../../../burns/services/atlsBurnFluids';
 import {
   ADULT_RULE_OF_NINES, CHILD_RULE_OF_NINES, EMPTY_BODY_PARTS, burnsReport, clampBodyParts, computeBurns,
   isChildAge, tbsaOf, type BodyParts, type BurnsExtras,
@@ -89,7 +90,7 @@ export default function BurnsCalculator({ patientInfo }: Props) {
           <AlertTriangle className="w-4 h-4 sm:w-5 sm:h-5 text-red-600 mt-0.5 flex-shrink-0" />
           <div className="text-xs sm:text-sm text-gray-700">
             <p className="font-semibold mb-1">Critical Burns - Emergency Management</p>
-            <p>This calculator provides TBSA estimation (Rule of Nines), Parkland fluid resuscitation, and ABSI prognostication. Always prioritize airway management in major burns.</p>
+            <p>This calculator provides TBSA estimation (Rule of Nines), ATLS 10th fluid resuscitation (children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA), and ABSI prognostication. Always prioritize airway management in major burns.</p>
           </div>
         </div>
       </div>
@@ -321,9 +322,9 @@ export default function BurnsCalculator({ patientInfo }: Props) {
               <div className="bg-blue-100 rounded-lg p-4 text-center">
                 <Droplets className="w-6 h-6 mx-auto text-blue-600 mb-1" />
                 <p className="text-2xl font-bold">
-                  {result.parklandFluid?.totalFluid24h?.toLocaleString() ?? '—'}–{result.parklandFluid?.parklandUpperBound24h?.toLocaleString() ?? '—'} mL
+                  {result.parklandFluid?.totalFluid24h?.toLocaleString() ?? '—'} mL
                 </p>
-                <p className="font-semibold text-sm">24-h Fluid Range (ABA → Parkland)</p>
+                <p className="font-semibold text-sm">24-h Fluid from the burn — {ATLS_BURN_FLUID_NAME}</p>
                 <p className="text-xs text-gray-600">Lactated Ringer’s — titrate to UO</p>
               </div>
             </div>
@@ -332,11 +333,11 @@ export default function BurnsCalculator({ patientInfo }: Props) {
             <div className="bg-blue-50 border-l-4 border-blue-600 p-4 mb-4 rounded-r-lg">
               <h4 className="font-bold text-blue-800 mb-2 flex items-center gap-2">
                 <Droplets className="w-5 h-5" />
-                Parkland Fluid Resuscitation
+                Fluid Resuscitation — {ATLS_BURN_FLUID_NAME}{result.parklandFluid?.mlPerKg ? `: ${result.parklandFluid.mlPerKg} mL/kg/%TBSA` : ''}
               </h4>
               <div className="grid md:grid-cols-2 gap-4 text-sm">
                 <div>
-                  <p className="font-semibold">First 8 hours:</p>
+                  <p className="font-semibold">First 8 hours from the burn:</p>
                   <p>{result.parklandFluid?.first8Hours?.toLocaleString() ?? '—'} mL total</p>
                   <p className="text-blue-700 font-medium">
                     Rate: {result.parklandFluid?.hourlyFirst8 ?? '—'} mL/hour
@@ -350,13 +351,18 @@ export default function BurnsCalculator({ patientInfo }: Props) {
                   </p>
                 </div>
               </div>
+              {result.parklandFluid?.maintenanceMlPerHour != null && (
+                <p className="mt-2 text-sm bg-blue-100 p-2 rounded">
+                  CHILD MAINTENANCE (separate, in addition): {result.parklandFluid.maintenanceMlPerHour} mL/h of dextrose-containing fluid (Holliday–Segar)
+                </p>
+              )}
               {result.fluidAdjustment && (
                 <p className="mt-2 text-sm bg-yellow-100 p-2 rounded">
                   TIME ADJUSTMENT: {result.fluidAdjustment}
                 </p>
               )}
               <p className="mt-2 text-xs text-gray-700">
-                <strong>Starting dose shown is ABA-recommended 2 mL/kg/%TBSA</strong> (ISBI 2016, ABA 2016) to mitigate “fluid creep”. Classic Parkland upper bound is {result.parklandFluid?.parklandUpperBound24h?.toLocaleString() ?? '—'} mL/24 h. Titrate hourly rate to maintain urine output 0.5–1 mL/kg/h (adults) or 1–2 mL/kg/h (children &lt;30 kg). For high-voltage electrical injury or rhabdomyolysis: target UO 1–1.5 mL/kg/h.
+                <strong>{ATLS_BURN_FLUID_NAME}</strong> — {ATLS_BURN_FLUID_RULE}
               </p>
             </div>
 

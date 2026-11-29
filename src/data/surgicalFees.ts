@@ -2,6 +2,8 @@
 // All amounts in Nigerian Naira (₦)
 // Surgeon's professional fee only - excludes anaesthesia, theatre, consumables, implants, admission, nursing, drugs, investigations
 
+import { TRAUMA_REPAIR_PROCEDURES } from './traumaRepairProcedures';
+
 export type ProcedureComplexity = 'level1' | 'level2' | 'level3' | 'level4';
 
 export interface SurgicalProcedure {
@@ -16,6 +18,16 @@ export interface SurgicalProcedure {
   defaultFee: number;
   description?: string;
   notes?: string;
+  /** Body region (trauma and wound repair entries): see traumaRepairProcedures.ts TRAUMA_REGIONS. */
+  region?: string;
+  /** Other names clinicians search by ("cut on the eyelid", "fight bite"). */
+  synonyms?: string[];
+  /** The procedure-review module whose consent and plan cover this entry. */
+  reviewModuleId?: string;
+  /** Provisional fee, copied from an existing entry, awaiting the owner's confirmation. */
+  feeToConfirm?: boolean;
+  /** The existing entry whose fees were copied (with feeToConfirm). */
+  feeMirrors?: string;
 }
 
 export interface ProcedureCategory {
@@ -919,6 +931,9 @@ export const surgicalProcedures: SurgicalProcedure[] = [
     description: 'Ligation and stripping of varicose veins (both legs)',
     notes: 'Bilateral procedure, requires longer theatre time',
   },
+
+  // TRAUMA & WOUND REPAIR (every body region; fees provisional, see traumaRepairProcedures.ts)
+  ...TRAUMA_REPAIR_PROCEDURES,
 ];
 
 // Procedure categories for dropdown organization
@@ -929,6 +944,7 @@ export const procedureCategories = [
   { id: 'advanced', name: 'Advanced/Super Major (Level 4)', complexity: 'level4' as ProcedureComplexity },
   { id: 'burns', name: 'Burns Surgery', complexity: 'level2' as ProcedureComplexity },
   { id: 'aesthetic', name: 'Aesthetic/Cosmetic', complexity: 'level3' as ProcedureComplexity },
+  { id: 'trauma', name: 'Trauma & Wound Repair', complexity: 'level1' as ProcedureComplexity },
 ];
 
 // Helper function to get procedure by ID
@@ -943,12 +959,22 @@ export const getProceduresByCategory = (category: string): SurgicalProcedure[] =
 
 // Helper function to search procedures by name
 export const searchProcedures = (query: string): SurgicalProcedure[] => {
-  const lowercaseQuery = query.toLowerCase();
-  return surgicalProcedures.filter(
-    p => p.name.toLowerCase().includes(lowercaseQuery) ||
-         (p.icdCode && p.icdCode.toLowerCase().includes(lowercaseQuery))
-  );
+  return surgicalProcedures.filter(p => procedureMatches(p, query));
 };
+
+/**
+ * Whether a procedure matches a search: its name, ICD code or one of its
+ * synonyms contains the query, or every word of the query starts a word of
+ * the name or a synonym ("lip lac" finds "Lip laceration repair").
+ */
+export function procedureMatches(p: SurgicalProcedure, query: string): boolean {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  const terms = [p.name, ...(p.synonyms ?? [])].map(t => t.toLowerCase());
+  if (terms.some(t => t.includes(q)) || (p.icdCode && p.icdCode.toLowerCase().includes(q))) return true;
+  const words = q.split(/[^a-z0-9]+/).filter(Boolean);
+  return words.length > 1 && terms.some(t => { const tw = t.split(/[^a-z0-9]+/); return words.every(w => tw.some(x => x.startsWith(w))); });
+}
 
 // Helper function to format currency in Naira
 export const formatNaira = (amount: number): string => {

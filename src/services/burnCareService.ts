@@ -4,7 +4,7 @@
  * 
  * Comprehensive burn management service with:
  * - TBSA Calculation (Lund-Browder, Rule of 9s)
- * - Fluid Resuscitation (Parkland, Modified Brooke)
+ * - Fluid Resuscitation (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA)
  * - ABSI Prognostic Scoring
  * - Wound Care Protocols
  * - Nutrition Assessment
@@ -15,6 +15,7 @@ import { db } from '../database';
 import type { BurnAssessment, BurnDepth } from '../types';
 import { curreriKcal } from '../domains/nutrition/engine/energy';
 import { ACTIVE_NUTRITION_CONFIG } from '../domains/nutrition/engine/config';
+import { ATLS_BURN_FLUID_RULE, atlsBurnFluidPlan, burnUrineTargetMlPerKgPerHour } from '../domains/burns/services/atlsBurnFluids';
 
 // ==================== TYPES ====================
 
@@ -27,7 +28,7 @@ export interface BurnBodyArea {
 }
 
 export interface FluidCalculation {
-  formula: 'parkland' | 'modified_brooke' | 'evans' | 'muir_barclay';
+  formula: 'atls';
   totalVolume24h: number;
   first8h: number;
   next16h: number;
@@ -35,6 +36,7 @@ export interface FluidCalculation {
   hourlyRate16h: number;
   crystalloidVolume: number;
   colloidVolume?: number;
+  /** Children only: Holliday–Segar maintenance with dextrose (mL/h), in addition. */
   maintenanceFluids?: number;
   urineOutputTarget: number;
   recommendations: string[];
@@ -213,14 +215,17 @@ class BurnCareService {
   // ==================== FLUID RESUSCITATION ====================
 
   /**
-   * Calculate fluid requirements using Parkland formula
-   * 4 mL x kg x %TBSA, half in first 8 hours from time of burn
+   * Burn fluids by ATLS 10th, from the shared module (domains/burns/services/
+   * atlsBurnFluids): children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA,
+   * half in the first 8 hours from the time of the burn. Children 30 kg or less also get
+   * Holliday–Segar maintenance with dextrose (maintenanceFluids, mL/h),
+   * separately. Parkland, Modified Brooke and Muir–Barclay were removed
+   * (owner decision 2026-11-29).
    */
-  calculateParklandFormula(weight: number, tbsa: number, hoursSinceBurn: number = 0): FluidCalculation {
-    const totalVolume = 4 * weight * tbsa;
-    const first8h = totalVolume / 2;
-    const next16h = totalVolume / 2;
-    
+  calculateAtlsBurnFluids(weight: number, tbsa: number, hoursSinceBurn: number = 0, isChild = false, highVoltageElectrical = false): FluidCalculation {
+    const atls = atlsBurnFluidPlan({ weightKg: weight, tbsa, isChild, highVoltageElectrical });
+    const first8h = atls.first8h;
+
     // Adjust for time already elapsed. The catch-up is capped at twice the
     // scheduled rate: near the 8-hour mark the uncapped arithmetic is a bolus
     // (7.9 h gave 80x the scheduled rate).
@@ -232,80 +237,27 @@ class BurnCareService {
       lateNotes.push(`Presented late: catching up would need ${Math.round(catchUpRate)} mL/h. Rate capped at 2× the scheduled ${Math.round(first8h / 8)} mL/h — titrate to urine output; senior review.`);
     }
     if (hoursSinceBurn >= 24) {
-      lateNotes.push('More than 24 h since the burn — Parkland no longer applies; give maintenance fluid guided by urine output and ongoing losses.');
+      lateNotes.push('More than 24 h since the burn — the ATLS formula no longer applies; give maintenance fluid guided by urine output and ongoing losses.');
     }
 
     return {
-      formula: 'parkland',
-      totalVolume24h: Math.round(totalVolume),
-      first8h: Math.round(first8h),
-      next16h: Math.round(next16h),
+      formula: 'atls',
+      totalVolume24h: atls.total24h,
+      first8h,
+      next16h: atls.next16h,
       hourlyRate8h: Math.round(adjustedFirst8hRate),
-      hourlyRate16h: Math.round(next16h / 16),
-      crystalloidVolume: Math.round(totalVolume), // Lactated Ringer's
-      urineOutputTarget: weight > 30 ? 0.5 : 1, // mL/kg/hr
+      hourlyRate16h: atls.hourlyNext16,
+      crystalloidVolume: atls.total24h, // Lactated Ringer's
+      maintenanceFluids: atls.maintenanceMlPerHour ?? undefined,
+      urineOutputTarget: burnUrineTargetMlPerKgPerHour(isChild, highVoltageElectrical).low, // mL/kg/hr
       recommendations: [
         ...lateNotes,
         'Use Lactated Ringer\'s solution',
-        `Target urine output: ${weight > 30 ? '0.5-1' : '1-2'} mL/kg/hr`,
-        'Monitor and adjust based on clinical response',
+        ATLS_BURN_FLUID_RULE,
+        ...(atls.maintenanceMlPerHour != null ? [`Child 30 kg or less: maintenance fluid with dextrose ${atls.maintenanceMlPerHour} mL/h (Holliday–Segar) IN ADDITION to the resuscitation fluid`] : []),
+        `Target urine output: ${atls.urineTarget}`,
         'Watch for compartment syndrome if edema significant',
         'Consider colloids after 24 hours if needed',
-      ],
-    };
-  }
-
-  /**
-   * Calculate Modified Brooke formula
-   * 2 mL x kg x %TBSA in first 24 hours
-   */
-  calculateModifiedBrooke(weight: number, tbsa: number): FluidCalculation {
-    const totalVolume = 2 * weight * tbsa;
-    const first8h = totalVolume / 2;
-    const next16h = totalVolume / 2;
-
-    return {
-      formula: 'modified_brooke',
-      totalVolume24h: Math.round(totalVolume),
-      first8h: Math.round(first8h),
-      next16h: Math.round(next16h),
-      hourlyRate8h: Math.round(first8h / 8),
-      hourlyRate16h: Math.round(next16h / 16),
-      crystalloidVolume: Math.round(totalVolume),
-      urineOutputTarget: weight > 30 ? 0.5 : 1,
-      recommendations: [
-        'Use Lactated Ringer\'s solution',
-        'More conservative than Parkland formula',
-        'Appropriate for smaller burns or elderly patients',
-        'Monitor urine output closely',
-      ],
-    };
-  }
-
-  /**
-   * Calculate Muir-Barclay formula (UK)
-   * Uses 4-hour periods with colloid
-   */
-  calculateMuirBarclay(weight: number, tbsa: number): FluidCalculation {
-    // %TBSA x weight / 2 = volume per period
-    const volumePerPeriod = (tbsa * weight) / 2;
-    const totalVolume = volumePerPeriod * 6; // 6 periods in 36 hours
-
-    return {
-      formula: 'muir_barclay',
-      totalVolume24h: Math.round(volumePerPeriod * 4), // First 4 periods
-      first8h: Math.round(volumePerPeriod * 2),
-      next16h: Math.round(volumePerPeriod * 2),
-      hourlyRate8h: Math.round(volumePerPeriod / 4),
-      hourlyRate16h: Math.round(volumePerPeriod / 4),
-      crystalloidVolume: 0,
-      colloidVolume: Math.round(totalVolume), // Human Albumin Solution
-      urineOutputTarget: weight > 30 ? 0.5 : 1,
-      recommendations: [
-        'Use Human Albumin Solution (4.5%)',
-        'Give in 6 periods: 4hr, 4hr, 4hr, 6hr, 6hr, 12hr',
-        'Common in UK practice',
-        'Add maintenance crystalloid as needed',
       ],
     };
   }

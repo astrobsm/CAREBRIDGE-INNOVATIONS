@@ -2806,10 +2806,269 @@ export const procedureEducationDatabase: ProcedureEducation[] = [
     ],
     riskOfNotTreating: 'Melanoma is a potentially deadly cancer that can spread to lymph nodes and organs. Early complete excision offers the best chance of cure. Delayed treatment significantly worsens prognosis.',
   },
+
+  // TRAUMA & WOUND REPAIR: LACERATION REPAIR (scalp, neck, trunk, limbs, foot, perineum)
+  {
+    procedureId: 'TRAUMA-001',
+    procedureName: 'Laceration Repair (Cleaning and Stitching of a Cut)',
+    category: 'Trauma & Wound Repair',
+    overview: 'A laceration is a cut or tear in the skin. The wound is numbed, cleaned thoroughly, checked for damage to deeper parts (tendons, nerves, blood vessels, joints) and for anything left inside, and then closed with stitches, staples, skin glue or paper strips. Dirty wounds, bites and late wounds may be cleaned and left open for a few days before closing.',
+    aims: [
+      'Clean the wound to prevent infection',
+      'Find and repair any injured deeper structure',
+      'Close the wound so it heals quickly with a neat scar',
+    ],
+    indications: [
+      'A cut that gapes, is deep or longer than about 1 cm',
+      'A cut over a joint, on the scalp, neck, trunk, limbs, foot or genital area',
+      'A wound with dirt, glass or another foreign body in it',
+    ],
+    anesthesiaTypes: ['local', 'regional', 'general'],
+    preferredAnesthesia: 'local',
+    anesthesiaDescription: 'Most cuts are repaired under local anaesthetic injected around the wound. A nerve block numbs a larger area. Children, and deep or complicated wounds, may need a general anaesthetic.',
+    expectedOutcomes: [
+      'A closed wound that heals in 1 to 2 weeks',
+      'A scar that is red at first and fades over 12 to 18 months',
+    ],
+    successRate: 'Most simple lacerations heal without problems; wound infection occurs in about 1 to 5%',
+    healingTime: '1-2 weeks for the skin; 12-18 months for the scar to mature',
+    hospitalStay: 'Usually outpatient (day case); admission for deep injuries needing an operation',
+    generalComplications: generalSurgicalComplications,
+    specificComplications: [
+      { name: 'Missed deep injury', description: 'An injured tendon, nerve or vessel noticed later as weakness or numbness', likelihood: 'uncommon', percentage: '1-5%', severity: 'moderate' },
+      { name: 'Retained foreign body', description: 'A small piece of glass or dirt left in the wound, causing pain or infection', likelihood: 'uncommon', percentage: '1-5%', severity: 'minor' },
+      { name: 'Hair loss along a scalp scar', description: 'A thin line without hair along a scalp scar', likelihood: 'uncommon', percentage: '1-5%', severity: 'minor' },
+    ],
+    lifestyleChanges: [
+      { category: 'Wound care', recommendation: 'Keep the wound clean and dry for 48 hours, then wash gently and pat dry', duration: 'Until healed', importance: 'essential' },
+      { category: 'Activity', recommendation: 'Avoid stretching or heavy use of the injured part until the stitches are out', duration: '1-2 weeks', importance: 'recommended' },
+      { category: 'Sun protection', recommendation: 'Protect the scar from the sun with clothing or sunscreen', duration: '6-12 months', importance: 'recommended' },
+    ],
+    patientResponsibilities: [
+      { phase: 'immediate_post_op', responsibility: 'Keep the injured part raised to reduce swelling', importance: 'important' },
+      { phase: 'recovery', responsibility: 'Come back on the day given to have the stitches removed', importance: 'critical' },
+      { phase: 'recovery', responsibility: 'Complete the tetanus (and, after a bite, rabies) injections', importance: 'critical' },
+      { phase: 'long_term', responsibility: 'Massage the healed scar and protect it from the sun', importance: 'helpful' },
+    ],
+    followUpSchedule: [
+      '2-3 days: Wound check (and closure of a wound left open)',
+      'Stitch removal: face 5 days, scalp and neck 7-10 days, trunk and limbs 10-14 days, sole of the foot about 14 days',
+      '3 months: Scar review if needed',
+    ],
+    warningSignsToReport: [
+      'Increasing pain, redness, swelling or pus from the wound',
+      'Fever or feeling unwell',
+      'Numbness, weakness, coldness or paleness beyond the wound',
+      'Bleeding that does not stop with firm pressure',
+    ],
+    alternativeTreatments: [
+      'Healing by itself with dressings (slower, wider scar)',
+      'Cleaning now and closing in a few days (delayed primary closure)',
+      'Skin glue or paper strips for small, clean cuts',
+    ],
+    riskOfNotTreating: 'An uncleaned, unrepaired cut is more likely to become infected and heals slowly with a wider scar; an injury to a tendon, nerve or blood vessel underneath may be missed and cause permanent loss of function.',
+  },
+
+  // TRAUMA & WOUND REPAIR: FACIAL LACERATION REPAIR
+  {
+    procedureId: 'TRAUMA-002',
+    procedureName: 'Facial Laceration Repair',
+    category: 'Trauma & Wound Repair',
+    overview: 'A cut on the face (eyelid, nose, lip, ear, cheek, eyebrow, forehead, chin or inside the mouth) is cleaned and repaired carefully in layers with very fine stitches, lining up the edges of the lip, eyelid, nostril and eyebrow exactly. Before the repair the nerves that move the face, the tear duct, the saliva duct and the eye are checked.',
+    aims: [
+      'Restore the normal shape of the face and its landmarks',
+      'Repair any injured nerve, tear duct or saliva duct',
+      'Give the neatest possible scar',
+    ],
+    indications: [
+      'Cuts of the eyelid, nose, lip, ear, cheek, eyebrow, forehead or chin',
+      'Cuts inside the mouth or of the tongue that gape or bleed',
+      'Facial bites',
+    ],
+    anesthesiaTypes: ['local', 'regional', 'general'],
+    preferredAnesthesia: 'local',
+    anesthesiaDescription: 'Most facial cuts are repaired under local anaesthetic or a small nerve block. Young children and complex injuries may need a general anaesthetic.',
+    expectedOutcomes: [
+      'Stitches removed at about 5 days (eyelid margin and ear a little longer)',
+      'A scar that fades and softens over 12 to 18 months',
+    ],
+    successRate: 'Facial wounds heal well because of the good blood supply; infection is uncommon',
+    healingTime: '5-7 days for the skin; 12-18 months for the scar to mature',
+    hospitalStay: 'Usually outpatient; admission for nerve, duct or eye injuries',
+    generalComplications: generalSurgicalComplications,
+    specificComplications: [
+      { name: 'Step or notch at a landmark', description: 'A small step at the lip border, eyelid edge or nostril rim that may need a later correction', likelihood: 'uncommon', percentage: '1-5%', severity: 'minor' },
+      { name: 'Eyelid turning out or watering eye', description: 'After eyelid injuries the lid can pull down or the eye can water', likelihood: 'uncommon', percentage: '1-5%', severity: 'moderate' },
+      { name: 'Cauliflower ear', description: 'Blood collecting under the skin of the ear can cause permanent thickening', likelihood: 'uncommon', percentage: '1-5%', severity: 'moderate' },
+      { name: 'Facial weakness or saliva leak', description: 'After deep cheek injuries, weakness of part of the face or a saliva leak can occur', likelihood: 'rare', percentage: '<1%', severity: 'major' },
+    ],
+    lifestyleChanges: [
+      { category: 'Wound care', recommendation: 'Keep the wound clean and apply a thin layer of the ointment given, twice a day', duration: 'Until the stitches are out', importance: 'essential' },
+      { category: 'Sun protection', recommendation: 'Protect the scar from the sun (hat, sunscreen)', duration: 'At least 6 months', importance: 'essential' },
+      { category: 'Scar care', recommendation: 'Massage the healed scar and use silicone gel if advised', duration: '3-6 months', importance: 'recommended' },
+    ],
+    patientResponsibilities: [
+      { phase: 'immediate_post_op', responsibility: 'Sleep with the head raised for the first nights to reduce swelling', importance: 'helpful' },
+      { phase: 'recovery', responsibility: 'Come back at about 5 days to have the stitches removed', importance: 'critical' },
+      { phase: 'recovery', responsibility: 'Keep the pressure pad on an injured ear until it is checked', importance: 'important' },
+      { phase: 'long_term', responsibility: 'Wait 12 months before deciding on any scar revision', importance: 'helpful' },
+    ],
+    followUpSchedule: [
+      '1-2 days: Check of an ear or nose pad when used',
+      '5 days: Stitch removal',
+      '3 months and 12 months: Scar review',
+    ],
+    warningSignsToReport: [
+      'Increasing pain, redness, swelling or pus from the wound',
+      'Blurred vision, a painful red eye, or an eye that will not close',
+      'Weakness of part of the face, or fluid leaking from a cheek wound when eating',
+      'A swollen, hot or very painful ear',
+    ],
+    alternativeTreatments: [
+      'Skin glue or paper strips for small, clean, low-tension cuts',
+      'Healing by itself (gives a worse scar on the face)',
+    ],
+    riskOfNotTreating: 'An unrepaired facial cut heals with a wider, more visible scar and can distort the eyelid, lip or nose; injuries to the facial nerve, tear duct or saliva duct are best repaired within the first days and are harder to treat later.',
+  },
+
+  // TRAUMA & WOUND REPAIR: HAND, FINGERTIP AND NAIL BED
+  {
+    procedureId: 'TRAUMA-003',
+    procedureName: 'Hand, Fingertip and Nail Bed Repair',
+    category: 'Trauma & Wound Repair',
+    overview: 'Cuts of the hand and fingers are cleaned and every tendon, nerve and blood vessel is checked before closing. A nail bed injury is repaired after removing the nail, which is then put back to protect the repair. A fingertip injury is treated with dressings, a small flap of nearby skin, or by tidying and closing the tip.',
+    aims: [
+      'Keep the hand and fingers moving and feeling normally',
+      'Restore the fingertip and allow a normal nail to grow',
+      'Prevent infection and stiffness',
+    ],
+    indications: [
+      'Cuts of the palm, back of the hand, fingers or thumb',
+      'Nail bed injuries and crushed fingertips',
+      'Fingertip amputations',
+    ],
+    anesthesiaTypes: ['local', 'regional', 'general'],
+    preferredAnesthesia: 'local',
+    anesthesiaDescription: 'A finger (digital) block or a wrist block numbs the hand; local anaesthetic with adrenaline is safe in the fingers. Children may need a general anaesthetic.',
+    expectedOutcomes: [
+      'Stitches out at 10 to 14 days',
+      'A new nail grows over about 6 months after a nail bed repair',
+      'Fingertip sensitivity and cold intolerance usually improve over 1 to 2 years',
+    ],
+    successRate: 'Most hand cuts with intact tendons and nerves heal with full function',
+    healingTime: '2 weeks for the skin; 6 months for a new nail',
+    hospitalStay: 'Usually outpatient (day case)',
+    generalComplications: generalSurgicalComplications,
+    specificComplications: [
+      { name: 'Stiffness', description: 'Fingers can become stiff, especially after a crush; exercises help', likelihood: 'common', percentage: '5-20%', severity: 'moderate' },
+      { name: 'Nail deformity', description: 'The new nail can be split, ridged or curved', likelihood: 'common', percentage: '5-20%', severity: 'minor' },
+      { name: 'Cold intolerance and tender tip', description: 'The fingertip can ache in the cold and feel tender', likelihood: 'common', percentage: '5-20%', severity: 'minor' },
+    ],
+    lifestyleChanges: [
+      { category: 'Elevation', recommendation: 'Keep the hand raised above the heart for 48 hours', duration: '48 hours', importance: 'essential' },
+      { category: 'Movement', recommendation: 'Move the uninjured fingers from the first day', duration: 'Until healed', importance: 'essential' },
+      { category: 'Work', recommendation: 'Avoid heavy or dirty manual work until the wound has healed', duration: '2-3 weeks', importance: 'recommended' },
+    ],
+    patientResponsibilities: [
+      { phase: 'immediate_post_op', responsibility: 'Remove rings from the injured hand', importance: 'critical' },
+      { phase: 'recovery', responsibility: 'Keep the dressing or splint clean and dry', importance: 'important' },
+      { phase: 'recovery', responsibility: 'Come back at 10 to 14 days for stitch removal', importance: 'critical' },
+      { phase: 'long_term', responsibility: 'Do the hand exercises you are given', importance: 'important' },
+    ],
+    followUpSchedule: [
+      '3-5 days: Wound check and start of hand movement',
+      '10-14 days: Stitch removal',
+      '6 weeks and 6 months: Movement, nail growth and scar',
+    ],
+    warningSignsToReport: [
+      'The finger becomes cold, pale or blue',
+      'Increasing pain, swelling, redness or pus',
+      'The finger swells like a sausage and hurts when straightened',
+    ],
+    alternativeTreatments: [
+      'Dressings alone for small fingertip injuries (healing by itself)',
+      'Shortening and closing the fingertip instead of a flap',
+    ],
+    riskOfNotTreating: 'An unrepaired hand wound can become infected and stiff; a missed tendon or nerve injury causes lasting weakness or numbness, and an unrepaired nail bed often leads to a deformed nail.',
+  },
+
+  // TRAUMA & WOUND REPAIR: BITE WOUNDS
+  {
+    procedureId: 'TRAUMA-004',
+    procedureName: 'Bite Wound Management (Animal or Human Bite)',
+    category: 'Trauma & Wound Repair',
+    overview: 'A bite wound is washed with soap and running water for 15 minutes, cleaned, and any dead tissue removed. Bites on the face are usually stitched straight away; bites on the hand or foot, human bites and late bites are often left open for a few days to lower the risk of infection. After an animal bite you need rabies vaccine (and sometimes an immunoglobulin injection into the wound); after a human bite, blood tests may be offered.',
+    aims: [
+      'Prevent infection of the bite',
+      'Prevent rabies after an animal bite',
+      'Close the wound safely to give a good scar',
+    ],
+    indications: [
+      'Dog, cat, monkey, bat or other animal bites',
+      'Human bites, including a knuckle injury from a punch to the teeth',
+    ],
+    anesthesiaTypes: ['local', 'regional', 'general'],
+    preferredAnesthesia: 'local',
+    anesthesiaDescription: 'Most bites are cleaned under local anaesthetic. A knuckle (fight bite) injury or a deep hand bite is washed out in theatre.',
+    expectedOutcomes: [
+      'A clean wound, closed now or a few days later',
+      'Protection against rabies when the full vaccine course is completed',
+    ],
+    successRate: 'Prompt cleaning and antibiotics prevent most bite infections; rabies vaccine is almost always effective when given on time and completed',
+    healingTime: '1-3 weeks',
+    hospitalStay: 'Usually outpatient; admission for hand infections or joint washouts',
+    generalComplications: generalSurgicalComplications,
+    specificComplications: [
+      { name: 'Bite infection', description: 'Bites carry germs from the mouth and become infected more often than other cuts', likelihood: 'common', percentage: '5-20%', severity: 'moderate' },
+      { name: 'Joint or tendon infection', description: 'A bite over a knuckle or finger can infect the joint or tendon sheath and needs an operation', likelihood: 'uncommon', percentage: '1-5%', severity: 'major' },
+    ],
+    lifestyleChanges: [
+      { category: 'Vaccines', recommendation: 'Attend every rabies vaccine appointment on the dates given', duration: 'Until the course is complete', importance: 'essential' },
+      { category: 'Elevation', recommendation: 'Keep a bitten hand or foot raised', duration: '2-3 days', importance: 'essential' },
+    ],
+    patientResponsibilities: [
+      { phase: 'immediate_post_op', responsibility: 'Take every dose of the antibiotic', importance: 'critical' },
+      { phase: 'recovery', responsibility: 'Come back the same day if the bite becomes red, swollen or painful', importance: 'critical' },
+      { phase: 'recovery', responsibility: 'Report the animal and keep it observed for 10 days if possible', importance: 'important' },
+    ],
+    followUpSchedule: [
+      '24-48 hours: Bite check for infection',
+      'Days 3, 7 (and later per schedule): Rabies vaccine doses and wound review',
+      '10-14 days: Stitch removal',
+    ],
+    warningSignsToReport: [
+      'Increasing pain, redness, swelling or pus, or red streaks spreading from the bite',
+      'Fever or feeling unwell',
+      'Tingling at the bite, fever, or fear of water after an animal bite',
+    ],
+    alternativeTreatments: [
+      'Leaving the wound open to heal by itself (larger scar)',
+    ],
+    riskOfNotTreating: 'Uncleaned bites often become infected and the infection can spread to joints, tendons, bone or the blood; without vaccine after an animal bite, rabies — which is fatal — can develop.',
+  },
 ];
 
 // Mapping from surgical fee procedure names to education IDs
 const procedureNameToEducationId: Record<string, string> = {
+  // Trauma & wound repair (first, so "hand laceration" is not matched by "hand")
+  'eyelid laceration': 'TRAUMA-002',
+  'nose laceration': 'TRAUMA-002',
+  'ear laceration': 'TRAUMA-002',
+  'lip laceration': 'TRAUMA-002',
+  'facial laceration': 'TRAUMA-002',
+  'ear haematoma': 'TRAUMA-002',
+  'septal haematoma': 'TRAUMA-002',
+  'nail bed': 'TRAUMA-003',
+  'fingertip': 'TRAUMA-003',
+  'bite wound': 'TRAUMA-004',
+  'fight bite': 'TRAUMA-004',
+  'hand laceration': 'TRAUMA-003',
+  'finger laceration': 'TRAUMA-003',
+  'laceration': 'TRAUMA-001',
+  'wound exploration': 'TRAUMA-001',
+  'foreign body removal': 'TRAUMA-001',
+  'degloving': 'WOUND-001',
+  'traumatic wound debridement': 'WOUND-001',
   // Burns-related
   'split skin graft': 'BURNS-001',
   'skin graft': 'BURNS-001',

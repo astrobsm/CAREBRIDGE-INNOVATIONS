@@ -22,6 +22,13 @@ describe('patient hub links', () => {
     expect(byId.procedure_review).toBe('/patients/P/procedure-review');
   });
 
+  it('the Nutrition plan quick action opens the planner for the patient, the same link as the Nutrition chip', () => {
+    const quick = hubQuickActions('P').find(l => l.id === 'nutrition_plan')!;
+    expect(quick.label).toBe('Nutrition plan');
+    expect(quick.href).toBe('/nutrition?patientId=P');
+    expect(hubModuleLinks('P').find(l => l.id === 'nutrition')!.href).toBe(quick.href);
+  });
+
   it('the hub offers the specialty modules with the patient', () => {
     const ids = hubModuleLinks('P').map(l => l.id);
     expect(ids).toEqual(expect.arrayContaining(['wound-monitor', 'nutrition', 'burns', 'npwt', 'keloid', 'scar']));

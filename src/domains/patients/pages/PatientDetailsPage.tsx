@@ -653,10 +653,11 @@ export default function PatientDetailsPage() {
       substanceAssessments, detoxEpisodes, detoxRecords,
     };
   }, [patientId]);
+  const nutritionPlans = useLiveQuery(() => (patientId ? db.nutritionPlans.where('patientId').equals(patientId).toArray() : []), [patientId]);
 
   const timeline = useMemo(
-    () => (patientId && records ? buildPatientTimeline({ patientId, ...records }) : []),
-    [patientId, records],
+    () => (patientId && records ? buildPatientTimeline({ patientId, ...records, nutritionPlans }) : []),
+    [patientId, records, nutritionPlans],
   );
   const byTab = useMemo(() => {
     const m = new Map<HubTab, TimelineItem[]>();

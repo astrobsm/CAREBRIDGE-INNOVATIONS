@@ -1,7 +1,7 @@
 /**
  * Clinical-safety corrections ported from the UNTH module audit (batch 3):
  * albumin in g/L is understood, a missing Braden subscale is not "no risk",
- * platelets typed per µL are converted, and no Parkland implementation turns
+ * platelets typed per µL are converted, and no burn-fluid implementation turns
  * late presentation into a bolus.
  */
 import { describe, it, expect } from 'vitest';
@@ -60,26 +60,27 @@ describe('pre-operative bleeding risk', () => {
   });
 });
 
-describe('Parkland in the Burns module', () => {
+describe('ATLS burn fluids in the Burns module', () => {
   const HOUR = 3600_000;
 
   it('caps the late-presentation catch-up at twice the scheduled rate', () => {
     const burn = new Date(Date.now() - 7.9 * HOUR);
-    const p = calculateFluidResuscitation(70, 30, burn, 'parkland');
-    const scheduled = (4 * 70 * 30) / 2 / 8;
+    const p = calculateFluidResuscitation(70, 30, burn, false);
+    const scheduled = (2 * 70 * 30) / 2 / 8;
     expect(p.currentInfusionRate).toBeLessThanOrEqual(Math.round(scheduled * 2));
     expect(p.notes!.join(' ')).toMatch(/capped/);
   });
 
   it('stops scheduling after 24 hours', () => {
-    const p = calculateFluidResuscitation(70, 30, new Date(Date.now() - 30 * HOUR), 'parkland');
+    const p = calculateFluidResuscitation(70, 30, new Date(Date.now() - 30 * HOUR), false);
     expect(p.currentInfusionRate).toBe(0);
     expect(p.notes!.join(' ')).toMatch(/More than 24 h/);
   });
 
   it('caps the legacy burn-care service the same way', () => {
-    const p = legacyBurnCareService.calculateParklandFormula(70, 30, 7.9);
-    expect(p.hourlyRate8h).toBeLessThanOrEqual(Math.round(((4 * 70 * 30) / 2 / 8) * 2));
+    const p = legacyBurnCareService.calculateAtlsBurnFluids(70, 30, 7.9);
+    expect(p.totalVolume24h).toBe(4200); // ATLS adult 2 x 70 x 30
+    expect(p.hourlyRate8h).toBeLessThanOrEqual(Math.round(((2 * 70 * 30) / 2 / 8) * 2));
     expect(p.recommendations.join(' ')).toMatch(/capped/);
   });
 });

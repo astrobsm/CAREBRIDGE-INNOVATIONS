@@ -1,5 +1,5 @@
 // Fluid Resuscitation Dashboard Component
-// Implements Parkland/Modified Brooke with hourly titration per WHO/ISBI
+// Implements ATLS 10th burn fluids (2/3 mL/kg/%TBSA, shared atlsBurnFluids module) with hourly titration to urine output
 
 import { useState, useEffect, useMemo } from 'react';
 import { 
@@ -15,7 +15,6 @@ import {
 import { format, differenceInHours, differenceInMinutes, addHours } from 'date-fns';
 import type { 
   FluidResuscitationPlan, 
-  ResuscitationFormula,
   HourlyResuscitationEntry,
   UrineOutput,
   FluidAdjustment,
@@ -24,12 +23,15 @@ import {
   calculateFluidResuscitation, 
   calculateFluidAdjustment 
 } from '../services/burnScoringService';
+import { ATLS_BURN_FLUID_NAME, ATLS_BURN_FLUID_RULE } from '../services/atlsBurnFluids';
 
 interface FluidResuscitationDashboardProps {
   patientWeight: number;
   tbsa: number;
   timeOfBurn: Date;
   isChild?: boolean;
+  /** Electrical burn: ATLS 4 mL/kg/%TBSA and a 1–1.5 mL/kg/h urine target. */
+  electrical?: boolean;
   onPlanUpdate?: (plan: FluidResuscitationPlan) => void;
   urineOutputs?: UrineOutput[];
   initialPlan?: FluidResuscitationPlan;
@@ -40,26 +42,26 @@ export default function FluidResuscitationDashboard({
   tbsa,
   timeOfBurn,
   isChild = false,
+  electrical = false,
   onPlanUpdate,
   urineOutputs = [],
   initialPlan,
 }: FluidResuscitationDashboardProps) {
-  const [formula, setFormula] = useState<ResuscitationFormula>(
-    initialPlan?.formula || 'parkland'
-  );
   const [currentRate, setCurrentRate] = useState<number>(0);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_hourlyEntries, _setHourlyEntries] = useState<HourlyResuscitationEntry[]>([]);
   const [adjustments, setAdjustments] = useState<FluidAdjustment[]>([]);
 
-  // Urine output targets
-  const urineTargetMin = isChild ? 1.0 : 0.5; // mL/kg/hr
-  const urineTargetMax = isChild ? 1.5 : 1.0;
+  // Urine output targets. ATLS 10th target: adult 0.5, child 1 mL/kg/hr
+  // (the lower bound); the upper bound is where the rate is turned down.
+  const urineTargetMin = electrical || isChild ? 1.0 : 0.5; // mL/kg/hr
+  const urineTargetMax = electrical || isChild ? 1.5 : 1.0;
 
-  // Calculate initial plan
+  // Calculate initial plan (ATLS 10th, the shared burn-fluid module)
+  void initialPlan; // a saved plan's formula is not reused: ATLS is the only formula (owner decision 2026-11-29)
   const plan = useMemo(() => {
-    return calculateFluidResuscitation(patientWeight, tbsa, timeOfBurn, formula);
-  }, [patientWeight, tbsa, timeOfBurn, formula]);
+    return calculateFluidResuscitation(patientWeight, tbsa, timeOfBurn, isChild, new Date(), electrical);
+  }, [patientWeight, tbsa, timeOfBurn, isChild, electrical]);
 
   // Calculate time-based status
   const timeStatus = useMemo(() => {
@@ -170,20 +172,14 @@ export default function FluidResuscitationDashboard({
             <Droplets className="h-6 w-6 text-blue-600" />
             <div>
               <h3 className="font-semibold text-blue-900">Fluid Resuscitation</h3>
-              <p className="text-sm text-blue-700">WHO/ISBI Burn Resuscitation Protocol</p>
+              <p className="text-sm text-blue-700">{ATLS_BURN_FLUID_NAME} — {ATLS_BURN_FLUID_RULE}</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
-            <label className="text-sm text-gray-600">Formula:</label>
-            <select
-              value={formula}
-              onChange={(e) => setFormula(e.target.value as ResuscitationFormula)}
-              className="px-3 py-1.5 border rounded-lg text-sm"
-              title="Select resuscitation formula"
-            >
-              <option value="parkland">Parkland (4 mL/kg/%TBSA)</option>
-              <option value="modified_brooke">Modified Brooke (2 mL/kg/%TBSA)</option>
-            </select>
+            <span className="text-sm text-gray-600">Formula:</span>
+            <span className="px-3 py-1.5 border rounded-lg text-sm bg-white font-medium">
+              {ATLS_BURN_FLUID_NAME}: {plan.mlPerKg} mL/kg/%TBSA{electrical ? ' (electrical)' : isChild ? ' (child under 14)' : ' (14 and over)'}
+            </span>
           </div>
         </div>
       </div>
@@ -258,7 +254,7 @@ export default function FluidResuscitationDashboard({
             </p>
           </div>
           <div className="text-center p-3 bg-orange-50 rounded-lg">
-            <p className="text-sm text-gray-600">First 8h (50%)</p>
+            <p className="text-sm text-gray-600">First 8h from burn (50%)</p>
             <p className="text-xl font-bold text-orange-700">
               {plan.firstHalfVolume.toLocaleString()} mL
             </p>
@@ -274,10 +270,15 @@ export default function FluidResuscitationDashboard({
           <div className="text-center p-3 bg-gray-50 rounded-lg">
             <p className="text-sm text-gray-600">Calculation</p>
             <p className="text-sm font-mono text-gray-700">
-              {formula === 'parkland' ? '4' : '2'} × {patientWeight}kg × {tbsa}%
+              {plan.mlPerKg} × {patientWeight}kg × {tbsa}%
             </p>
           </div>
         </div>
+        {plan.maintenanceRate != null && (
+          <p className="mt-3 text-sm bg-blue-50 border border-blue-200 rounded p-2 text-blue-900">
+            <span className="font-semibold">Child ≤ 30 kg maintenance (separate, in addition):</span> {plan.maintenanceRate} mL/hr of dextrose-containing fluid (Holliday–Segar)
+          </p>
+        )}
       </div>
 
       {/* Urine Output Monitoring & Titration */}
@@ -287,7 +288,7 @@ export default function FluidResuscitationDashboard({
           <div className="flex items-center gap-2 text-sm">
             <span className="text-gray-500">Target:</span>
             <span className="font-semibold text-green-600">
-              {urineTargetMin}-{urineTargetMax} mL/kg/hr
+              {urineTargetMin} mL/kg/hr (ATLS 10th; reduce above {urineTargetMax})
             </span>
           </div>
         </div>

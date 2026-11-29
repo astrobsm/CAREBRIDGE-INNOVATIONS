@@ -83,7 +83,7 @@ const calculatorTabs: CalculatorTabConfig[] = [
   { id: 'bnf', label: 'BNF Drugs', icon: Pill, description: 'Drug dosing calculator', category: 'drugs' },
   
   // Wounds & Burns
-  { id: 'burns', label: 'Burns', icon: Flame, description: 'TBSA, Parkland & ABSI', category: 'wounds' },
+  { id: 'burns', label: 'Burns', icon: Flame, description: 'TBSA, ATLS (2/3 mL) fluids & ABSI', category: 'wounds' },
   { id: 'pressuresore', label: 'Pressure Sore', icon: Bed, description: 'Braden Scale assessment', category: 'wounds' },
   { id: 'woundmealplan', label: 'Wound Healing', icon: Soup, description: 'Nutritional support for wounds', category: 'wounds' },
   

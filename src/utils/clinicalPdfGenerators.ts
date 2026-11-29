@@ -1227,10 +1227,10 @@ export function generateBurnsAssessmentPDF(options: BurnsAssessmentPDFOptions): 
 
   yPos += 10;
 
-  // Fluid resuscitation (Parkland Formula)
+  // Fluid resuscitation (ATLS 10th)
   if (fluidRequirement) {
     yPos = checkNewPage(doc, yPos);
-    yPos = addSectionTitle(doc, yPos, 'Fluid Resuscitation (Parkland Formula)', 'info');
+    yPos = addSectionTitle(doc, yPos, 'Fluid Resuscitation (ATLS 2/3 mL)', 'info');
     
     doc.setFillColor(239, 246, 255);
     doc.roundedRect(15, yPos, pageWidth - 30, 30, 2, 2, 'F');
@@ -1238,11 +1238,11 @@ export function generateBurnsAssessmentPDF(options: BurnsAssessmentPDFOptions): 
     doc.setFontSize(11);
     doc.setFont(PDF_FONTS.primary, 'bold');
     doc.setTextColor(...PDF_COLORS.primary);
-    doc.text('4 × Weight × TBSA = Total 24hr Requirement', 20, yPos + 8);
-    
+    doc.text('ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA (24 h from burn)', 20, yPos + 8);
+
     doc.setFontSize(9);
     doc.setTextColor(...PDF_COLORS.dark);
-    doc.text(`4 × ${patientWeight}kg × ${tbsa}% = ${fluidRequirement.total24hr.toLocaleString()} mL`, 20, yPos + 15);
+    doc.text(`Total 24 h: ${fluidRequirement.total24hr.toLocaleString()} mL (${tbsa}% TBSA). Titrate hourly to urine output.`, 20, yPos + 15);
     
     doc.setFont(PDF_FONTS.primary, 'normal');
     doc.text(`First 8 hours: ${fluidRequirement.first8hr.toLocaleString()} mL (${fluidRequirement.hourlyRate.toFixed(0)} mL/hr)`, 20, yPos + 22);

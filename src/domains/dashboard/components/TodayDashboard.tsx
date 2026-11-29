@@ -1,6 +1,8 @@
 /**
  * "Today": the clinic home screen. What is on today, what slipped, what is
- * waiting, and the three things done most often. Selectors live in ../today.
+ * waiting, and the three things done most often. The day's agenda and task
+ * list come first (TodayAgendaPanel, ../todayAgenda); other selectors live in
+ * ../today.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -16,9 +18,10 @@ import { Skeleton, SkeletonRows } from '../../../components/motion';
 import type { Patient } from '../../../types';
 import { formatDate, formatDateTime } from '../../../utils/formatDate';
 import {
-  todaysAppointments, overdueFollowUps, pendingResults, theatreList, recentRegistrations,
+  overdueFollowUps, pendingResults, theatreList, recentRegistrations,
   activePatientCount, appointmentStart,
 } from '../today';
+import TodayAgendaPanel from './TodayAgendaPanel';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
 const fullName = (p?: Patient) => (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Unnamed patient' : 'Unknown patient');
@@ -91,7 +94,6 @@ export default function TodayDashboard() {
   const surgeries = useLiveQuery(() => db.surgeries.toArray(), []);
 
   const byId = useMemo(() => new Map((patients ?? []).map(p => [p.id, p])), [patients]);
-  const today = useMemo(() => todaysAppointments(appointments ?? [], now), [appointments, now]);
   const overdue = useMemo(() => overdueFollowUps(appointments ?? [], now), [appointments, now]);
   const pending = useMemo(() => pendingResults(investigations ?? [], labRequests ?? []), [investigations, labRequests]);
   const theatre = useMemo(() => theatreList(surgeries ?? [], now), [surgeries, now]);
@@ -101,7 +103,6 @@ export default function TodayDashboard() {
 
   const stats = [
     { name: 'Active patients', value: active, to: '/patients', icon: <Users size={18} />, color: 'text-sky-600 bg-sky-50' },
-    { name: "Today's appointments", value: today.length, to: '/appointments', icon: <CalendarDays size={18} />, color: 'text-emerald-600 bg-emerald-50' },
     { name: 'Overdue follow-ups', value: overdue.length, to: '#overdue', icon: <AlertTriangle size={18} />, color: 'text-amber-600 bg-amber-50' },
     { name: 'Pending results', value: pending.length, to: '#pending-results', icon: <TestTube2 size={18} />, color: 'text-violet-600 bg-violet-50' },
   ];
@@ -116,6 +117,8 @@ export default function TodayDashboard() {
           </p>
         </div>
       </div>
+
+      <TodayAgendaPanel now={now} />
 
       {/* Quick actions */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
@@ -134,7 +137,7 @@ export default function TodayDashboard() {
       </div>
 
       {/* Counts */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-4">
+      <div className="grid grid-cols-3 gap-2 sm:gap-4">
         {stats.map(s => {
           const body = (
             <>
@@ -153,25 +156,6 @@ export default function TodayDashboard() {
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
-        <Section
-          title="Today's appointments" icon={<CalendarDays size={18} className="text-emerald-600" />}
-          count={today.length} href="/appointments" empty="No appointments today." loading={loading}
-        >
-          {today.slice(0, LIMIT * 2).map(a => {
-            const p = byId.get(a.patientId);
-            const done = a.status === 'completed' || a.status === 'no_show';
-            return (
-              <Row
-                key={a.id}
-                to={`/patients/${a.patientId}`}
-                primary={<><span className="tabular-nums text-gray-600 mr-2">{a.appointmentTime || '--:--'}</span>{fullName(p)}</>}
-                secondary={[label(a.type), a.reasonForVisit].filter(Boolean).join(' · ')}
-                right={<span className={done ? 'text-gray-400' : a.status === 'checked_in' || a.status === 'in_progress' ? 'text-emerald-600 font-medium' : ''}>{label(a.status)}</span>}
-              />
-            );
-          })}
-        </Section>
-
         <div id="overdue">
           <Section
             title="Overdue follow-ups" icon={<AlertTriangle size={18} className="text-amber-600" />}

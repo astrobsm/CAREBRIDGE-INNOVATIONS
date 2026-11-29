@@ -13,6 +13,7 @@ import { RECONSTRUCTION_MODULES } from './procedures/reconstruction';
 import { ONCOLOGY_MODULES } from './procedures/oncology';
 import { LIMB_HAND_BURNS_MODULES } from './procedures/limb_hand_burns';
 import { AESTHETIC_OTHER_MODULES } from './procedures/aesthetic_other';
+import { TRAUMA_MODULES } from './procedures/trauma';
 
 export const PROCEDURE_MODULES: readonly ProcedureModule[] = [
   ...WOUND_MODULES,
@@ -20,10 +21,12 @@ export const PROCEDURE_MODULES: readonly ProcedureModule[] = [
   ...ONCOLOGY_MODULES,
   ...LIMB_HAND_BURNS_MODULES,
   ...AESTHETIC_OTHER_MODULES,
+  ...TRAUMA_MODULES,
 ];
 
 export const GROUP_LABELS: Record<ProcedureGroup, string> = {
   wound: 'Wounds',
+  trauma: 'Trauma and wound repair (lacerations, bites, degloving)',
   reconstruction: 'Reconstruction (grafts and flaps)',
   oncology: 'Skin and soft-tissue oncology',
   hand: 'Hand surgery',

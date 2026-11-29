@@ -79,6 +79,8 @@ export function hubQuickActions(patientId: string): HubLink[] {
     { id: 'vitals', label: 'Record vitals', href: `${base}/vitals` },
     { id: 'investigations', label: 'Request investigations', href: `${base}/investigations/request` },
     { id: 'summary', label: 'Clinical summary', href: `${base}/clinical-summary` },
+    // Same link as the "Nutrition" module chip: the planner opens on this patient's 7-day meal plan.
+    { id: 'nutrition_plan', label: 'Nutrition plan', href: `/nutrition?patientId=${q(patientId)}` },
   ];
 }
 

@@ -200,7 +200,6 @@ const BATCH_2: Record<string, { sheets: number; rawAllowed?: number; why?: strin
   'src/domains/ward-rounds/pages/WardRoundReviewPage.tsx': { sheets: 1 },
   'src/domains/ward-rounds/pages/WardRoundsPage.tsx': { sheets: 1 },
   'src/domains/nutrition/pages/NutritionPage.tsx': { sheets: 2 },
-  'src/domains/nutrition/pages/NutritionPlannerPage.tsx': { sheets: 2 },
   'src/domains/laboratory/pages/LaboratoryPage.tsx': { sheets: 3 },
   'src/components/common/BulkImportModal.tsx': { sheets: 1 },
   'src/components/common/ScanToText.tsx': { sheets: 1 },

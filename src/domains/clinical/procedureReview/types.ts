@@ -47,7 +47,7 @@ export type ReviewPhase = 'wound_review' | 'pre_op' | 'post_op' | 'follow_up';
  * corresponds to a folder (or a shared folder) under procedures/.
  */
 export type ProcedureGroup =
-  | 'wound' | 'reconstruction' | 'oncology' | 'hand' | 'diabetic_foot'
+  | 'wound' | 'trauma' | 'reconstruction' | 'oncology' | 'hand' | 'diabetic_foot'
   | 'pressure' | 'burns' | 'aesthetic' | 'other';
 
 /**

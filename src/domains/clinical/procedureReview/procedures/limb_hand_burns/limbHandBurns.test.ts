@@ -129,9 +129,9 @@ describe('nerve repair and hand trauma', () => {
 
 describe('burns', () => {
   const B = (x: string) => `burns_excision_grafting.${x}`;
-  it('computes the starting fluid volume with calculateParkland and the revised Baux with calculateBaux', () => {
+  it('computes the starting fluid volume by ATLS 10th (shared atlsBurnFluids) and the revised Baux with calculateBaux', () => {
     const c = contextFor(burns, 'wound_review', { [B('tbsa')]: 30, [B('inhalation')]: 'suspected', 'core.weight_kg': 70 }, adult({ ageYears: 40 }));
-    expect(c.scores['burns_excision_grafting.fluids'].total).toBe(4200); // 2 x 70 x 30
+    expect(c.scores['burns_excision_grafting.fluids'].total).toBe(4200); // ATLS adult 2 x 70 x 30
     expect(c.scores['burns_excision_grafting.baux'].total).toBe(87); // 40 + 30 + 17
     const out = planFor(burns, 'wound_review', { [B('tbsa')]: 30, 'core.weight_kg': 70 }, adult({ ageYears: 40 }));
     expect(out.plan.problems.some(p => p.problem === 'Burn shock — fluid resuscitation')).toBe(true);

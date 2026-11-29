@@ -5,8 +5,9 @@
  * congenital surgery follows the cited reviews; the owner should confirm it
  * matches the practice's own timing.
  */
-import type { ConditionTemplate, TemplateLine } from './types';
+import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
 import { comp, counselAll, CX, daysUntilAgeMonths, exMulti, exSel, followUp, FU, fuAsk, fuCheck, fuMeasure, fuScore, inv, list, monitor, multi, P, problem, proc, refer, sel, YNU } from './kit';
+import { repairLine } from './traumaRepair';
 
 const OMT = 'Goldfarb CA, Ezaki M, Wall LB, Lam WL, Oberg KC. The Oberg-Manske-Tonkin (OMT) classification of congenital upper extremities: update for 2020. J Hand Surg Am. 2020;45(6):542-547.';
 const PREOP_CHILD: TemplateLine[] = [
@@ -503,9 +504,26 @@ export const GANGLION: ConditionTemplate = {
 };
 
 // ── Hand trauma / fingertip injury ─────────────────────────────────────────
+
+/** The divided tendon's catalogue repair by zone (flexor Verdan / Kleinert; extensor Kleinert & Verdan). */
+function handTendonLines(c: ConditionContext): TemplateLine[] {
+  const out: TemplateLine[] = [];
+  const fz = String(c.a('ht_ex_flexor_zone') ?? '');
+  const ez = String(c.a('ht_ex_extensor_zone') ?? '');
+  const flexor = fz.startsWith('Zone I —') ? 'trauma-tendon-001' : fz.startsWith('Zone II') ? 'trauma-tendon-002'
+    : /^Zone (III|IV|V) /.test(fz) ? 'trauma-tendon-003' : fz.startsWith('Thumb') ? 'trauma-tendon-004' : null;
+  const extensor = /^Zones (I–II|III–IV)/.test(ez) ? 'trauma-tendon-005' : /^Zones (V–VI|VII–IX)/.test(ez) || ez.startsWith('Thumb') ? 'trauma-tendon-006' : null;
+  if (flexor) out.push(repairLine('ht_flexor', flexor, `Flexor tendon divided — ${fz}`, { urgency: 'soon', detail: fz.startsWith('Zone II') ? 'multistrand core and epitendinous repair; early active motion; hand therapy within the first week' : undefined }));
+  if (extensor) out.push(repairLine('ht_extensor', extensor, `Extensor tendon divided — ${ez}`, { urgency: 'soon' }));
+  return out;
+}
+
 export const HAND_TRAUMA: ConditionTemplate = {
   id: 'hand_trauma', label: 'Hand trauma / fingertip injury', group: 'Hand', prefix: 'ht_',
-  synonyms: ['hand injury', 'fingertip injury', 'nail bed injury', 'finger amputation', 'tendon injury', 'crushed finger'],
+  synonyms: ['hand injury', 'fingertip injury', 'nail bed injury', 'finger amputation', 'tendon injury', 'crushed finger',
+    'finger laceration', 'finger cut', 'cut finger', 'cut on the finger', 'thumb laceration', 'hand laceration', 'hand cut', 'cut on the hand', 'palm laceration',
+    'nail bed laceration', 'nail bed repair', 'subungual haematoma', 'nail avulsion', 'fingertip amputation', 'flexor tendon injury', 'flexor tendon laceration',
+    'extensor tendon injury', 'cut tendon', 'digital nerve injury', 'jersey finger', 'wrist laceration', 'wrist cut', 'spaghetti wrist'],
   complaintIds: ['hand_injury', 'finger_injury'],
   history: {
     id: 'cond_hand_trauma', title: 'Hand injury details',
@@ -530,6 +548,9 @@ export const HAND_TRAUMA: ConditionTemplate = {
       exSel('ht_ex_nailbed', 'Nail bed', ['Intact', 'Laceration / subungual haematoma over 50%', 'Nail avulsed']),
       exSel('ht_ex_bone', 'Deformity / bone exposed', ['None', 'Deformity / suspected fracture', 'Bone exposed (open fracture)'], { redFlags: ['Bone exposed (open fracture)'] }),
       exSel('ht_ex_contamination', 'Contamination', ['Clean', 'Soil / farm', 'Bite', 'Heavily contaminated']),
+      exSel('ht_ex_flexor_zone', 'Flexor tendon zone (if divided)', ['Zone I — distal to the FDS insertion', 'Zone II — A1 pulley to the FDS insertion', 'Zone III — palm', 'Zone IV — carpal tunnel', 'Zone V — wrist / forearm', 'Thumb T1–T3 (FPL)', 'Not applicable']),
+      exSel('ht_ex_extensor_zone', 'Extensor tendon zone (if divided)', ['Zones I–II — DIP / middle phalanx (mallet)', 'Zones III–IV — PIP / proximal phalanx (central slip)', 'Zones V–VI — knuckle / back of the hand', 'Zones VII–IX — wrist / forearm', 'Thumb TI–TV', 'Not applicable']),
+      exSel('ht_ex_major_nerve', 'Median, ulnar or radial nerve deficit (wrist / forearm wound)', ['None', 'Median', 'Ulnar', 'Radial / superficial radial', 'More than one'], { redFlags: ['More than one'] }),
     ],
   },
   classification: { name: 'Allen classification of fingertip injuries; flexor tendon zones (IFSSH, Verdan)', source: 'Allen MJ. Conservative management of finger tip injuries in adults. Hand. 1980;12(3):257-265.' },
@@ -568,12 +589,31 @@ export const HAND_TRAUMA: ConditionTemplate = {
       refer('ht_therapy', 'Hand therapy: protected mobilisation protocol for tendon / nerve repairs', 'Movement after repair depends on therapy'),
     ];
     if (perf) out.push(proc('ht_revasc', 'Devascularised digit: urgent exploration ± revascularisation / replantation (if part suitable)', 'Pale / congested digit', { urgency: 'urgent', procedureReviewModuleId: 'nerve_repair_hand_trauma' }));
-    if (tendon) out.push(proc('ht_tendon', 'Tendon repair in theatre (core suture + epitendinous), within days', 'Tendon function absent', { procedureReviewModuleId: 'tendon_repair', urgency: 'soon', patient: L.options.repair }));
-    if (nerve) out.push(proc('ht_nerve', 'Digital nerve exploration and microsurgical repair', 'Reduced sensation in a digital nerve distribution', { procedureReviewModuleId: 'nerve_repair_hand_trauma', urgency: 'soon', patient: L.options.repair }));
-    if (tip) out.push(proc('ht_tip', c.is('ht_ex_allen', 'Zone 1 — distal to the bone (pulp only)') ? 'Zone 1 tip: dressings / healing by secondary intention (or composite graft in a child)' : 'Zone 2–4 tip: nail bed repair; local flap (V-Y advancement, cross-finger, thenar, homodigital) or terminalisation; replantation if suitable',
-      'Fingertip amputation by Allen zone', { procedureReviewModuleId: 'local_regional_flap', patient: L.options.tip }));
-    if (c.is('ht_ex_nailbed', 'Laceration / subungual haematoma over 50%', 'Nail avulsed')) out.push(proc('ht_nailbed', 'Nail bed repair (absorbable 6/0 or tissue glue) with the nail or a splint replaced under the fold', 'Nail bed injury'));
-    if (!perf && !tendon && !nerve && !tip && !open) out.push(proc('ht_simple', 'Wound washout and closure under local anaesthetic', 'Simple laceration, structures intact', { patient: L.options.repair }));
+    const wrist = list(c.a('ht_digits')).includes('Wrist');
+    const majorNerve = !!c.a('ht_ex_major_nerve') && !c.is('ht_ex_major_nerve', 'None', 'Not examined');
+    const tendonLines = handTendonLines(c);
+    const tendonAny = tendon || tendonLines.length > 0;
+    if (wrist && (tendonAny || majorNerve)) out.push(repairLine('ht_wrist', 'trauma-ul-003', 'Wrist wound with a tendon or major nerve deficit', { urgency: 'soon' }));
+    else if (tendonLines.length) out.push(...tendonLines);
+    else if (tendon) out.push(proc('ht_tendon', 'Tendon repair in theatre (core suture + epitendinous), within days', 'Tendon function absent', { procedureReviewModuleId: 'tendon_repair', urgency: 'soon', patient: L.options.repair }));
+    if (nerve) out.push(repairLine('ht_nerve', 'trauma-nerve-001', 'Reduced sensation in a digital nerve distribution', { urgency: 'soon', detail: 'exploration and microsurgical repair' }));
+    if (majorNerve && !wrist) out.push(repairLine('ht_major_nerve', 'trauma-nerve-002', `${String(c.a('ht_ex_major_nerve'))} nerve deficit`, { urgency: 'soon' }));
+    if (tip) {
+      const z1 = c.is('ht_ex_allen', 'Zone 1 — distal to the bone (pulp only)');
+      const z4 = c.is('ht_ex_allen', 'Zone 4 — proximal to the nail fold');
+      out.push(z1
+        ? repairLine('ht_tip', 'trauma-hand-004', 'Fingertip amputation, Allen zone 1', { detail: 'dressings / healing by secondary intention (or a composite graft in a child)' })
+        : z4
+          ? repairLine('ht_tip', 'trauma-hand-004', 'Fingertip amputation, Allen zone 4', { detail: 'terminalisation, or replantation if suitable (thumb, several digits, child)', urgency: 'soon' })
+          : repairLine('ht_tip', 'trauma-hand-005', 'Fingertip amputation, Allen zone 2–3', { detail: 'V-Y advancement, cross-finger, thenar or homodigital flap; or terminalisation' }));
+    }
+    if (c.is('ht_ex_nailbed', 'Laceration / subungual haematoma over 50%', 'Nail avulsed')) out.push(repairLine('ht_nailbed', 'trauma-hand-003', 'Nail bed injury', { detail: 'absorbable 6/0 or tissue glue, nail or splint replaced under the fold' }));
+    if (!perf && !tendonAny && !nerve && !tip && !open && !majorNerve) {
+      const digits = list(c.a('ht_digits'));
+      const finger = digits.some(d => ['Thumb', 'Index', 'Middle', 'Ring', 'Little'].includes(d));
+      out.push(repairLine('ht_simple', finger ? 'trauma-hand-002' : 'trauma-hand-001', 'Simple laceration, structures intact', { detail: 'washout and closure under local anaesthetic' }));
+    }
+    if (bite) out.push(repairLine('ht_bite', 'trauma-any-004', 'Bite to the hand: washout, leave open or loosely approximated, review at 24–48 h', { urgency: 'soon' }));
     if (open || bite || dirty) {
       const childDose = c.facts.isChild && w ? `per BNFc for ${w} kg` : null;
       out.push({

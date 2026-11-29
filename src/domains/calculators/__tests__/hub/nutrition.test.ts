@@ -50,7 +50,7 @@ describe('hub Nutrition', () => {
     const input = { ...base, burns: true, burnsTBSA: '20' };
     const out = computeNutritionHub(input);
     if (!('result' in out)) throw new Error('expected result');
-    expect(out.result.fluidNeeds).toBe(4 * 70 * 20 + 30 * 70);
+    expect(out.result.fluidNeeds).toBe(2 * 70 * 20 + 30 * 70); // ATLS 10th adult 2 mL/kg/%TBSA + maintenance
     expect(out.result.fluidCaution).toMatch(/Burns calculator/);
     const r = nutritionHubReport(out.result, input, undefined, []);
     expect(reportProblems(r)).toEqual([]);

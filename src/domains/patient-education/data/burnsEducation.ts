@@ -95,7 +95,7 @@ export const burnsEducationContent: EducationCondition[] = [
           'Stop the burning process',
           'Maintain airway and breathing',
           'Establish IV access for major burns',
-          'Initiate fluid resuscitation (Parkland formula)',
+          'Initiate fluid resuscitation (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA)',
           'Control pain',
           'Prevent hypothermia',
           'Tetanus prophylaxis'
@@ -104,7 +104,7 @@ export const burnsEducationContent: EducationCondition[] = [
           'Cool burn with running water (20°C) for 20 minutes within 3 hours of injury',
           'Remove clothing and jewelry from burned area',
           'Cover with clean, non-adherent dressing',
-          'IV fluid resuscitation: 4ml × weight(kg) × %TBSA in first 24 hours',
+          'IV fluid resuscitation (ATLS 10th): children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA over the first 24 hours from the burn, titrated to urine output; children also receive maintenance fluid',
           'IV morphine for pain control',
           'Urinary catheter for burns >20% TBSA',
           'Nasogastric tube for burns >25% TBSA'
@@ -551,7 +551,7 @@ export const burnsEducationContent: EducationCondition[] = [
         ],
         interventions: [
           'Endotracheal intubation if signs of inhalation injury',
-          'Fluid resuscitation using Parkland formula: 4ml/kg/%TBSA',
+          'Fluid resuscitation (ATLS 10th): children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA, titrated to urine output',
           'Central venous access for large burns',
           'Urinary catheter and hourly output monitoring',
           'Nasogastric tube for burns >25% TBSA',
