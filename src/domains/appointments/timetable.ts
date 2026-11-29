@@ -436,6 +436,23 @@ export interface RescheduleAppointmentInput extends DiaryAppointmentLike {
   duration?: number;
 }
 
+/**
+ * A diary appointment as findNeedsRescheduling reads it: with its hospital's
+ * name (the hospital record, else the location), location type and patient
+ * name. Shared by the diary and the Today screen so both count the same visits.
+ */
+export function rescheduleInputFor<A extends DiaryAppointmentLike & {
+  hospitalId?: string;
+  location?: { type?: string; hospitalName?: string };
+}>(a: A, hospitalNames: Record<string, string> | undefined, patientName?: string): A & RescheduleAppointmentInput {
+  return {
+    ...a,
+    hospitalName: (a.hospitalId && hospitalNames?.[a.hospitalId]) || a.location?.hospitalName,
+    locationType: a.location?.type,
+    patientName,
+  };
+}
+
 export interface RescheduleItem {
   key: string;
   kind: 'online' | 'appointment';

@@ -21,6 +21,7 @@ import type {
 } from '../types';
 import { curreriKcal } from '../../nutrition/engine/energy';
 import { ACTIVE_NUTRITION_CONFIG } from '../../nutrition/engine/config';
+import { atlsBurnFluidPlan, burnUrineTargetMlPerKgPerHour } from './atlsBurnFluids';
 
 // ==========================================
 // TBSA CALCULATION
@@ -429,41 +430,28 @@ export function calculateSOFA(
 // ==========================================
 
 /**
- * Calculate fluid resuscitation requirements
- * Parkland: 4 mL × kg × %TBSA
- * Modified Brooke: 2 mL × kg × %TBSA
+ * Fluid resuscitation requirements — ATLS 10th, from the shared module
+ * (atlsBurnFluids): children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA,
+ * over 24 h from the time of the burn, half in the first 8 h. Children also
+ * get Holliday–Segar maintenance with dextrose (maintenanceRate), separately.
  */
 export function calculateFluidResuscitation(
   weight: number,
   tbsa: number,
   timeOfBurn: Date,
-  formula: ResuscitationFormula = 'parkland'
+  isChild = false,
+  now: Date = new Date(),
+  electrical = false,
 ): FluidResuscitationPlan {
-  // Calculate multiplier based on formula
-  let multiplier: number;
-  switch (formula) {
-    case 'parkland':
-      multiplier = 4;
-      break;
-    case 'modified_brooke':
-      multiplier = 2;
-      break;
-    case 'evans':
-      multiplier = 2; // Modified - traditionally includes colloid
-      break;
-    default:
-      multiplier = 4;
-  }
+  const atls = atlsBurnFluidPlan({ weightKg: weight, tbsa, isChild, highVoltageElectrical: electrical });
+  const formula: ResuscitationFormula = 'atls';
+  const totalFluid24h = atls.total24h;
 
-  // Total 24-hour crystalloid requirement
-  const totalFluid24h = multiplier * weight * tbsa;
-  
   // First half in first 8 hours FROM TIME OF BURN (not admission)
-  const firstHalfVolume = totalFluid24h / 2;
-  const secondHalfVolume = totalFluid24h / 2;
+  const firstHalfVolume = atls.first8h;
+  const secondHalfVolume = atls.next16h;
 
   // Calculate hours since burn
-  const now = new Date();
   const hoursSinceBurn = Math.max(0, (now.getTime() - timeOfBurn.getTime()) / (1000 * 60 * 60));
   
   // Adjust first half window
@@ -485,12 +473,15 @@ export function calculateFluidResuscitation(
   // Second half rate (over 16 hours)
   const secondHalfRate = secondHalfVolume / 16;
   if (hoursSinceBurn >= 24) {
-    notes.push('More than 24 h since the burn — Parkland no longer applies; give maintenance fluid guided by urine output and ongoing losses.');
+    notes.push('More than 24 h since the burn — the ATLS formula no longer applies; give maintenance fluid guided by urine output and ongoing losses.');
+  }
+  if (atls.maintenanceMlPerHour != null) {
+    notes.push(`Child 30 kg or less: maintenance fluid with dextrose ${atls.maintenanceMlPerHour} mL/h (Holliday–Segar) IN ADDITION to the resuscitation fluid.`);
   }
 
-  // Urine output target based on age/weight
-  // Adults: 0.5-1.0 mL/kg/hr, Children: 1-1.5 mL/kg/hr
-  const urineOutputTarget = 0.5; // Default adult
+  // Urine output target (ATLS 10th): adult 0.5, child 1 mL/kg/h
+  // (electrical injury with myoglobinuria 1–1.5 mL/kg/h).
+  const urineOutputTarget = burnUrineTargetMlPerKgPerHour(isChild, electrical).low;
 
   return {
     id: '',
@@ -499,6 +490,8 @@ export function calculateFluidResuscitation(
     tbsa,
     timeOfBurn,
     formula,
+    mlPerKg: atls.mlPerKg,
+    maintenanceRate: atls.maintenanceMlPerHour,
     totalFluid24h: Math.round(totalFluid24h),
     firstHalfVolume: Math.round(firstHalfVolume),
     secondHalfVolume: Math.round(secondHalfVolume),
@@ -520,7 +513,7 @@ export function calculateFluidResuscitation(
 
 /**
  * Adjust fluid rate based on urine output
- * WHO/ISBI recommendation: titrate to UO 0.5-1.0 mL/kg/hr
+ * ATLS 10th: titrate hourly to urine output (adult 0.5, child 1 mL/kg/h)
  */
 export function calculateFluidAdjustment(
   currentRate: number,

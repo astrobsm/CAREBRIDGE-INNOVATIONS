@@ -407,6 +407,14 @@ export function buildDayMenu(ctx: MenuContext, day: number, energyKcal: number, 
   return { menu: { meals, fruitRestricted, rotationRelaxed, notes }, emptyRoles };
 }
 
+/** Count a kept (clinician-locked) day's dishes toward the week's variety limits. */
+export function recordKeptDayUsage(usage: WeekUsage, day: { meals: { mainDish: string | null; items: { componentId: string }[] }[] }): void {
+  for (const m of day.meals) {
+    if (m.mainDish) usage.mainDish.set(m.mainDish, (usage.mainDish.get(m.mainDish) ?? 0) + 1);
+    for (const i of m.items) usage.component.set(i.componentId, (usage.component.get(i.componentId) ?? 0) + 1);
+  }
+}
+
 /** Record a day's menu in the week's usage (call once the day is solved). */
 export function recordUsage(usage: WeekUsage, menu: DayMenu, servedIds: Set<string>): void {
   for (const m of menu.meals) {

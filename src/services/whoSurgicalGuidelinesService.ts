@@ -142,7 +142,7 @@ const CATEGORY_EMPHASIS: Record<string, string[]> = {
     'WHO: Caregiver education on warning signs in local language',
   ],
   burns: [
-    'WHO: Modified Parkland fluid resuscitation; titrate to urine output 0.5–1 mL/kg/h (adults)',
+    'Fluid resuscitation, ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA, from the time of the burn; titrate to urine output (adult 0.5 mL/kg/h, child 1 mL/kg/h)',
     'WHO: Tetanus prophylaxis for all burn wounds',
     'WHO: Early enteral nutrition within 24 h to attenuate hypermetabolism',
   ],

@@ -5,8 +5,8 @@
  * Wound review and pre-operative: mechanism, %TBSA (Lund–Browder, from the
  * Burns module chart), depth, special areas, circumferential burns and
  * escharotomy, inhalation injury, first aid, fluid resuscitation (the
- * calculator engine's calculateParkland: ABA 2 mL/kg/%TBSA starting volume,
- * Parkland 4 mL/kg/%TBSA reference), urine output and fluid creep,
+ * shared ATLS 10th module burns/services/atlsBurnFluids: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA,
+ * timed from the burn), urine output and fluid creep,
  * electrical and chemical specifics, revised Baux (calculateBaux), ABA
  * burn-centre criteria (burnScoringService.checkBurnCenterCriteria), tetanus,
  * safeguarding (NICE CG89 alerting features) and intent. Pre-operative adds
@@ -23,7 +23,9 @@
  * take and donor site in detail are the skin_graft module's.
  */
 import type { EncounterField, EncounterSection } from '../../../data/encounterModel';
-import { calculateBaux, calculateParkland } from '../../../../calculators/engine/calculationEngine';
+import { calculateBaux } from '../../../../calculators/engine/calculationEngine';
+import { ATLS_BURN_FLUID_NAME, atlsBurnFluidPlan, isBurnFluidChild } from '../../../../burns/services/atlsBurnFluids';
+import { isMajorBurnTbsa } from '../../../clerkingPlan/ownerDecisions';
 import { checkBurnCenterCriteria } from '../../../../burns/services/burnScoringService';
 import type { PlanContext, PlanContribution, PlanRule, ProcedureModule, ScoreRule } from '../../types';
 import { chosen, hasAny, isOneOf, numOf } from '../../core/answers';
@@ -33,7 +35,10 @@ const ID = 'burns_excision_grafting';
 const f = (id: string) => `${ID}.${id}`;
 
 const isChild = (c: Pick<PlanContext, 'patient'>) => c.patient.ageYears != null && c.patient.ageYears < 16;
-const majorBurn = (c: Pick<PlanContext, 'patient' | 'answers'>) => (numOf(c.answers, f('tbsa')) ?? 0) >= (isChild(c) ? 10 : 20);
+/** Child for burn fluids (ATLS): under 14 y; age unknown, 30 kg or less. Shared with every burn fluid screen. */
+const isFluidChild = (c: Pick<PlanContext, 'patient' | 'answers'>) => isBurnFluidChild(c.patient.ageYears, numOf(c.answers, 'core.weight_kg'));
+/** Major burn (owner decision 2026-11-27): 15% TBSA or more in adults, 10% in children — formal IV fluid resuscitation. */
+const majorBurn = (c: Pick<PlanContext, 'patient' | 'answers'>) => isMajorBurnTbsa(numOf(c.answers, f('tbsa')) ?? 0, isFluidChild(c));
 
 // ── The burn (carried forward) ──────────────────────────────────────────────
 
@@ -54,7 +59,7 @@ const MECHANISM: EncounterField = {
 const TBSA: EncounterField = {
   id: f('tbsa'), label: 'Total burn %TBSA (partial + full thickness; Lund–Browder)', kind: 'number', unit: '%', min: 0, max: 100, important: true,
   help: 'Exclude simple erythema. Use the Lund–Browder chart in the Burns module.',
-  numericFlags: [{ op: '>=', value: 20, level: 'amber', reason: '20% TBSA or more (10% in children): major burn — formal fluid resuscitation and burns-unit care (ISBI 2016).' }],
+  numericFlags: [{ op: '>=', value: 15, level: 'amber', reason: '15% TBSA or more (10% in children): major burn — formal fluid resuscitation (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA) and burns-unit care.' }],
 };
 const FT: EncounterField = { id: f('ft_pct'), label: 'Full-thickness %TBSA', kind: 'number', unit: '%', min: 0, max: 100 };
 const DEEP: EncounterField = { id: f('deep_pct'), label: 'Deep partial-thickness %TBSA', kind: 'number', unit: '%', min: 0, max: 100 };
@@ -174,7 +179,7 @@ const ACUTE: EncounterSection = {
     },
     {
       id: f('urine_ml_kg_h'), label: 'Urine output (last hours)', kind: 'number', unit: 'mL/kg/h', min: 0, max: 10,
-      help: 'Targets: adults 0.5–1 mL/kg/h; children under 30 kg about 1 mL/kg/h; higher with myoglobinuria.',
+      help: 'Targets (ATLS 10th): adults 0.5 mL/kg/h; children 1 mL/kg/h; electrical injury with myoglobinuria 1–1.5 mL/kg/h.',
       numericFlags: [{ op: '<', value: 0.5, level: 'amber', reason: 'Urine output below 0.5 mL/kg/h: under-resuscitation — increase the infusion and reassess hourly (ISBI 2016; ABA).' }],
     },
     { id: f('fluid_24h_ml'), label: 'Crystalloid given in the first 24 hours', kind: 'number', unit: 'mL', min: 0, max: 60000 },
@@ -386,50 +391,49 @@ export const bauxScore: ScoreRule = ({ phase, answers: a, patient }) => {
   };
 };
 
-/** Starting resuscitation volume, by the calculator engine's calculateParkland. */
+/** Starting resuscitation volume, by the shared ATLS 10th module (atlsBurnFluidPlan). */
 export const parklandScore: ScoreRule = ({ phase, answers: a, patient }) => {
   if (phase !== 'wound_review' && phase !== 'pre_op') return null;
   const tbsa = numOf(a, f('tbsa')), wt = numOf(a, 'core.weight_kg');
   if (tbsa == null || tbsa <= 0) return null;
-  const child = patient.ageYears != null && patient.ageYears < 16;
-  if (tbsa < (child ? 10 : 20)) return null;
-  // The TBSA field's own flag is at 20%; a child is a major burn from 10% (ISBI 2016).
-  const childFlag = child && tbsa < 20
-    ? { level: 'amber' as const, reason: `${tbsa}% TBSA in a child: major burn (10% or more in children) — formal fluid resuscitation and burns-unit care (ISBI 2016).` }
+  const child = isBurnFluidChild(patient.ageYears, wt);
+  if (!isMajorBurnTbsa(tbsa, child)) return null;
+  // The TBSA field's own flag is at 15%; a child is a major burn from 10%.
+  const childFlag = child && tbsa < 15
+    ? { level: 'amber' as const, reason: `${tbsa}% TBSA in a child: major burn (10% or more in children) — formal fluid resuscitation and burns-unit care.` }
     : undefined;
   const hrs = numOf(a, f('hours_since'));
   if (hrs != null && hrs >= 48) return null;
   // A pre-operative review days after the burn is past the resuscitation window.
   const days = numOf(a, f('days_since'));
   if (days != null && days >= 2) return null;
-  const r = wt != null ? calculateParkland(wt, tbsa) : null;
+  const highVoltage = isOneOf(a, f('mechanism'), 'electrical_high');
+  const r = wt != null && wt > 0 ? atlsBurnFluidPlan({ weightKg: wt, tbsa, isChild: child, highVoltageElectrical: highVoltage, hoursSinceBurn: hrs }) : null;
   if (!r || wt == null) {
     return { id: `${ID}.fluids`, name: 'Burn resuscitation volume (first 24 hours)', abbreviation: 'Fluids', total: null, band: null, incomplete: ['Weight'], flag: childFlag,
-      source: 'calculators/engine/calculationEngine.calculateParkland (ABA 2 mL/kg/%TBSA starting; Parkland 4 mL/kg/%TBSA)' };
+      source: 'burns/services/atlsBurnFluids (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA)' };
   }
-  // ABLS 2018 starting volumes: adults 2, children 3, high-voltage electrical
-  // injury 4 mL/kg/%TBSA (calculateParkland gives 2; scaled from it).
-  const highVoltage = isOneOf(a, f('mechanism'), 'electrical_high');
-  const mlPerKg = highVoltage ? 4 : child ? 3 : 2;
-  const scale = (n: number) => Math.round(n * mlPerKg / 2);
-  const total = scale(r.totalFluid24h), first8 = scale(r.first8Hours), next16 = scale(r.next16Hours);
-  // Children under 30 kg also need dextrose-containing maintenance (ABLS 2018), by Holliday–Segar 4-2-1.
-  const maint = child && wt < 30 ? Math.round(wt <= 10 ? 4 * wt : wt <= 20 ? 40 + 2 * (wt - 10) : 60 + (wt - 20)) : null;
+  // ATLS 10th (owner decision 2026-11-29): under 14 y 3, 14 and over 2,
+  // high-voltage electrical 4 mL/kg/%TBSA (urine target 1–1.5 mL/kg/h).
+  const mlPerKg = r.mlPerKg;
+  const total = r.total24h, first8 = r.first8h, next16 = r.next16h;
+  // Children 30 kg or less also need dextrose-containing maintenance (Holliday–Segar), IN ADDITION.
+  const maint = r.maintenanceMlPerHour;
   // The first 8 hours run from the time of the burn, not of arrival.
   const timing = hrs == null
     ? `${first8} mL in the first 8 hours FROM THE TIME OF THE BURN (${Math.round(first8 / 8)} mL/h if started at the time of injury — record the time of the burn), then ${next16} mL over the next 16 hours (${Math.round(next16 / 16)} mL/h)`
     : hrs < 8
-      ? `${first8} mL is due in the first 8 hours from the burn, of which ${Math.round((8 - hrs) * 10) / 10} h remain: give what is still owed of it (${first8} mL minus fluid already given) over those hours — ${Math.round(first8 / (8 - hrs))} mL/h if none has been given — then ${next16} mL over the next 16 hours (${Math.round(next16 / 16)} mL/h)`
+      ? `${first8} mL is due in the first 8 hours from the burn, of which ${Math.round((8 - hrs) * 10) / 10} h remain: give what is still owed of it (${first8} mL minus fluid already given) over those hours — ${r.rateNow} mL/h if none has been given — then ${next16} mL over the next 16 hours (${Math.round(next16 / 16)} mL/h)`
       : hrs < 24
         ? `the first-8-hour window has passed (${hrs} h since the burn): give the rest of the 24-hour volume (${total} mL minus fluid already given) over the remaining ${Math.round((24 - hrs) * 10) / 10} h`
         : `beyond the first 24 hours (${hrs} h since the burn): the formula no longer applies — maintenance plus evaporative losses, with colloid per the unit protocol`;
   return {
     id: `${ID}.fluids`, name: 'Burn resuscitation volume (first 24 hours)', abbreviation: 'Fluids', total,
-    band: { label: `${total} mL starting estimate at ${mlPerKg} mL/kg/%TBSA${highVoltage ? ' (high-voltage injury)' : child ? ' (child)' : ''}; Parkland reference ${r.parklandUpperBound24h} mL`, level: 'moderate',
-      interpretation: `Lactated Ringer's / Hartmann's: ${timing}.${maint != null ? ` Plus maintenance with dextrose (e.g. 5% dextrose in Hartmann's or 0.45% saline) at about ${maint} mL/h (Holliday–Segar), monitoring glucose.` : ''} A starting estimate only: titrate hourly to urine output.` },
+    band: { label: `${total} mL starting estimate, ${ATLS_BURN_FLUID_NAME}: ${mlPerKg} mL/kg/%TBSA${highVoltage ? ' (high-voltage electrical)' : child ? ' (child under 14)' : ' (14 and over)'}`, level: 'moderate',
+      interpretation: `Lactated Ringer's / Hartmann's: ${timing}.${maint != null ? ` Plus, separately, maintenance with dextrose (e.g. 5% dextrose in Hartmann's or 0.45% saline) at about ${maint} mL/h (Holliday–Segar), monitoring glucose.` : ''} A starting estimate only: titrate hourly to urine output (${highVoltage ? '1–1.5 mL/kg/h until the urine clears' : child ? 'child 1 mL/kg/h' : 'adult 0.5 mL/kg/h'}).` },
     incomplete: hrs == null ? ['Hours since the burn'] : [],
     flag: childFlag,
-    source: 'calculators/engine/calculationEngine.calculateParkland, scaled per ABLS 2018 (2 mL/kg/%TBSA adults, 3 children, 4 high-voltage electrical); classic Parkland 4 mL/kg/%TBSA shown as the reference',
+    source: 'burns/services/atlsBurnFluids — ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA, over 24 h from the burn, titrate to urine output; child maintenance by Holliday–Segar',
   };
 };
 
@@ -486,16 +490,16 @@ const acute: PlanRule = ctx => {
   }
   if (fluids?.total != null) {
     parts.push({ problems: [{ problem: 'Burn shock — fluid resuscitation', lines: {
-      treatment: [L(`IV crystalloid: ${fluids.band!.label}. ${fluids.band!.interpretation}`, `${tbsa}% TBSA${wt != null ? `, ${wt} kg` : ''} (ABLS 2018; ISBI 2016)`, 'urgent')],
+      treatment: [L(`IV crystalloid: ${fluids.band!.label}. ${fluids.band!.interpretation}`, `${tbsa}% TBSA${wt != null ? `, ${wt} kg` : ''} (ATLS 10th)`, 'urgent')],
       monitoring: [
-        L(`Urinary catheter; hourly urine output — target ${isChild(ctx) && (wt ?? 99) < 30 ? 'about 1 mL/kg/h' : '0.5–1 mL/kg/h'}${hasAny(a, f('electrical'), 'myoglobinuria') ? ', higher (about 1–1.5 mL/kg/h) until the urine is clear of pigment' : ''}; adjust the rate by 20–30% each hour off target`, 'Resuscitation is titrated to urine output, not the formula (ISBI 2016; ABLS)', 'urgent'),
+        L(`Urinary catheter; hourly urine output — target ${isFluidChild(ctx) ? '1 mL/kg/h (child)' : '0.5 mL/kg/h (adult)'}${hasAny(a, f('electrical'), 'myoglobinuria') ? ', higher (about 1–1.5 mL/kg/h) until the urine is clear of pigment' : ''}; adjust the rate by 20–30% each hour off target`, 'Resuscitation is titrated to urine output, not the formula (ATLS 10th)', 'urgent'),
       ],
     } }] });
   }
-  // Targets: adults 0.5, children under 30 kg about 1 mL/kg/h (ABLS 2018; the field's own help text).
-  const uoFloor = isChild(ctx) && (wt ?? 99) < 30 ? 1 : 0.5;
+  // Targets (ATLS 10th): adults 0.5, children 1 mL/kg/h (the field's own help text).
+  const uoFloor = isFluidChild(ctx) ? 1 : 0.5;
   if (uo != null && uo < uoFloor) {
-    parts.push({ problem: { treatment: [L('Increase the infusion rate (about a quarter) and reassess in an hour; check the catheter; look for bleeding or other injury', `Urine output ${uo} mL/kg/h — below the ${uoFloor} mL/kg/h target${uoFloor === 1 ? ' for a child under 30 kg' : ''}`, 'urgent')] } });
+    parts.push({ problem: { treatment: [L('Increase the infusion rate (about a quarter) and reassess in an hour; check the catheter; look for bleeding or other injury', `Urine output ${uo} mL/kg/h — below the ${uoFloor} mL/kg/h target${uoFloor === 1 ? ' for a child' : ''}`, 'urgent')] } });
   }
   if (given != null && wt != null && given / wt > 250) {
     parts.push({ problem: { monitoring: [L('Fluid creep: measure intra-abdominal (bladder) pressure, watch for abdominal and limb compartment syndromes and pulmonary oedema; consider colloid (albumin) rescue', `${Math.round(given / wt)} mL/kg in 24 hours exceeds the Ivy index of 250 mL/kg (Ivy 2000; WSACS)`, 'urgent')] } });
@@ -541,8 +545,8 @@ const acute: PlanRule = ctx => {
   if (ctx.patient.ageYears == null && ageFree.length) {
     parts.push({ problem: { referrals: [L('Discuss with the burns unit / nearest burns centre now; record the age — a child or older adult meets the referral criteria at a smaller burn', `${ageFree.join(', ')}; age not recorded — refer if child or elderly (ABA burn-centre criteria)`, 'urgent')] } });
   }
-  if (isChild(ctx) && tbsa >= 10 && tbsa < 20) {
-    parts.push({ cautions: [`${tbsa}% TBSA in a child: a major burn (10% or more in children) — formal fluid resuscitation and burns-unit care (ISBI 2016).`] });
+  if (isFluidChild(ctx) && tbsa >= 10 && tbsa < 15) {
+    parts.push({ cautions: [`${tbsa}% TBSA in a child: a major burn (10% or more in children) — formal fluid resuscitation (ATLS 10th: 3 mL/kg/%TBSA plus maintenance) and burns-unit care.`] });
   }
   const cohb = numOf(a, f('cohb'));
   if (cohb != null && cohb > 10) {
@@ -707,7 +711,7 @@ const followUpRule: PlanRule = ctx => {
 export const burnsExcisionGrafting: ProcedureModule = {
   id: ID,
   name: 'Burns: excision and grafting',
-  summary: 'Acute burns and their surgery: %TBSA, depth, inhalation, resuscitation (Parkland / ABA), revised Baux, escharotomy, early excision and grafting, sepsis, safeguarding and scar care.',
+  summary: 'Acute burns and their surgery: %TBSA, depth, inhalation, resuscitation (ATLS 10th: 2/3 mL/kg/%TBSA), revised Baux, escharotomy, early excision and grafting, sepsis, safeguarding and scar care.',
   group: 'burns',
   phases: ['wound_review', 'pre_op', 'post_op', 'follow_up'],
   problemLabel: 'Burn injury',

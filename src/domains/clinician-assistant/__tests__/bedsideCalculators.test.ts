@@ -15,58 +15,67 @@ import {
 
 const HOUR = 3600_000;
 
-describe('Parkland resuscitation', () => {
-  it('gives 4 mL/kg/%TBSA over 24 h, split in half', () => {
-    const p = burnCareService.calculateParklandFormula(70, 30, new Date(0), new Date(0));
-    expect(p.totalVolume24h).toBe(8400); // 4 * 70 * 30
-    expect(p.firstHalfVolume).toBe(4200);
-    expect(p.secondHalfVolume).toBe(4200);
+describe('ATLS 10th burn resuscitation', () => {
+  it('gives an adult 2 mL/kg/%TBSA over 24 h, split in half', () => {
+    const p = burnCareService.calculateAtlsBurnFluids(70, 30, new Date(0), new Date(0), 40);
+    expect(p.protocol).toBe('atls');
+    expect(p.totalVolume24h).toBe(4200); // 2 * 70 * 30
+    expect(p.firstHalfVolume).toBe(2100);
+    expect(p.secondHalfVolume).toBe(2100);
+    expect(p.maintenanceMlPerHour).toBeNull();
+  });
+
+  it('gives a child 3 mL/kg/%TBSA plus separate maintenance', () => {
+    const p = burnCareService.calculateAtlsBurnFluids(20, 15, new Date(0), new Date(0), 6);
+    expect(p.totalVolume24h).toBe(900); // 3 * 20 * 15
+    expect(p.maintenanceMlPerHour).toBe(60); // Holliday–Segar 40 + 2 x 10
   });
 
   it('is anchored to the time of injury, not arrival', () => {
     // Half the volume is due within 8 h of the BURN. A patient presenting 4 h
     // late has 4 h left for it, so the rate must double relative to t=0.
     const burn = new Date(0);
-    const atInjury = burnCareService.calculateParklandFormula(70, 30, burn, new Date(0));
-    const fourHoursLate = burnCareService.calculateParklandFormula(70, 30, burn, new Date(4 * HOUR));
-    expect(atInjury.currentRate).toBe(Math.round(4200 / 8));
-    expect(fourHoursLate.currentRate).toBe(Math.round(4200 / 4));
+    const atInjury = burnCareService.calculateAtlsBurnFluids(70, 30, burn, new Date(0));
+    const fourHoursLate = burnCareService.calculateAtlsBurnFluids(70, 30, burn, new Date(4 * HOUR));
+    expect(atInjury.currentRate).toBe(Math.round(2100 / 8));
+    expect(fourHoursLate.currentRate).toBe(Math.round(2100 / 4));
     expect(fourHoursLate.currentRate).toBeGreaterThan(atInjury.currentRate);
   });
 
   it('switches to the second half after 8 hours', () => {
-    const p = burnCareService.calculateParklandFormula(70, 30, new Date(0), new Date(16 * HOUR));
-    expect(p.currentRate).toBe(Math.round(4200 / 8)); // 8 h remain of the 16 h window
+    const p = burnCareService.calculateAtlsBurnFluids(70, 30, new Date(0), new Date(16 * HOUR));
+    expect(p.currentRate).toBe(Math.round(2100 / 8)); // 8 h remain of the 16 h window
   });
 
   it('stops scheduling once the 24 h window has passed', () => {
-    const p = burnCareService.calculateParklandFormula(70, 30, new Date(0), new Date(30 * HOUR));
+    const p = burnCareService.calculateAtlsBurnFluids(70, 30, new Date(0), new Date(30 * HOUR));
     expect(p.currentRate).toBe(0);
   });
 
-  it('targets 0.5-1.0 mL/kg/h urine output', () => {
-    const p = burnCareService.calculateParklandFormula(70, 30, new Date(0));
-    expect(p.urineOutputTarget).toEqual({ min: 0.5, max: 1.0 });
+  it('targets 0.5 mL/kg/h urine output in adults', () => {
+    const p = burnCareService.calculateAtlsBurnFluids(70, 30, new Date(0));
+    expect(p.urineOutputTarget).toEqual({ min: 0.5, max: 0.5 });
+    expect(p.urineOutputTargetText).toBe('0.5 mL/kg/h (35 mL/h)');
   });
 
   // Ported from the UNTH batch-3 clinical safety audit.
   it('never turns late presentation into a bolus', () => {
     // 7.9 h after the burn the arithmetic catch-up is 80x the scheduled rate.
-    const p = burnCareService.calculateParklandFormula(70, 30, new Date(0), new Date(7.9 * HOUR), 40);
-    const scheduled = (4 * 70 * 30) / 2 / 8;
+    const p = burnCareService.calculateAtlsBurnFluids(70, 30, new Date(0), new Date(7.9 * HOUR), 40);
+    const scheduled = (2 * 70 * 30) / 2 / 8;
     expect(p.currentRate).toBeLessThanOrEqual(Math.round(scheduled * 2));
     expect(p.notes.join(' ')).toMatch(/capped/);
   });
 
-  it('says plainly when Parkland no longer applies', () => {
-    const p = burnCareService.calculateParklandFormula(70, 30, new Date(0), new Date(30 * HOUR), 40);
+  it('says plainly when the formula no longer applies', () => {
+    const p = burnCareService.calculateAtlsBurnFluids(70, 30, new Date(0), new Date(30 * HOUR), 40);
     expect(p.currentRate).toBe(0);
     expect(p.notes.join(' ')).toMatch(/More than 24 h/);
   });
 
-  it('gives children the higher urine-output target and a maintenance-fluid note', () => {
-    const p = burnCareService.calculateParklandFormula(20, 20, new Date(0), new Date(1 * HOUR), 6);
-    expect(p.urineOutputTarget).toEqual({ min: 1.0, max: 1.5 });
+  it('gives children the 1 mL/kg/h urine-output target and a maintenance-fluid note', () => {
+    const p = burnCareService.calculateAtlsBurnFluids(20, 20, new Date(0), new Date(1 * HOUR), 6);
+    expect(p.urineOutputTarget).toEqual({ min: 1, max: 1 });
     expect(p.notes.join(' ')).toMatch(/maintenance fluid/);
   });
 });

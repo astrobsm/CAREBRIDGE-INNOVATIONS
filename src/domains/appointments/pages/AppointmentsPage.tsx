@@ -40,6 +40,7 @@ import {
   hospitalNamesMatch,
   isAwaitingConfirmation,
   mergeDiaryEntries,
+  rescheduleInputFor,
 } from '../timetable';
 import {
   checkInPatient,
@@ -217,12 +218,7 @@ export default function AppointmentsPage() {
   // Future visits still on a Thursday at a clinic that moved to Tuesday.
   const rescheduleItems = useMemo(() => findNeedsRescheduling({
     bookings: onlineBookings || [],
-    appointments: (appointments || []).map(a => ({
-      ...a,
-      hospitalName: hospitalNames?.[a.hospitalId] || a.location?.hospitalName,
-      locationType: a.location?.type,
-      patientName: patientMap?.[a.patientId]?.name,
-    })),
+    appointments: (appointments || []).map(a => rescheduleInputFor(a, hospitalNames, patientMap?.[a.patientId]?.name)),
     today: todayKey,
   }), [onlineBookings, appointments, hospitalNames, patientMap, todayKey]);
 

@@ -1855,7 +1855,7 @@ export const BNF_DRUG_DATABASE: BNFDrug[] = [
       { form: 'IV Infusion 1000ml', strength: 'Compound', route: 'IV' },
     ],
     dosage: {
-      adult: { standard: '500-1000ml over 1-4 hours', min: '500ml', max: '3000ml', frequency: ['prn'], notes: 'Preferred for burns resuscitation (Parkland formula).' },
+      adult: { standard: '500-1000ml over 1-4 hours', min: '500ml', max: '3000ml', frequency: ['prn'], notes: 'Preferred for burns resuscitation (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA; titrate to urine output).' },
     },
     maxDailyDose: 'Guided by clinical assessment',
     contraindications: ['Severe hepatic impairment (cannot metabolize lactate)', 'Hyperkalaemia'],
@@ -1874,7 +1874,7 @@ export const BNF_DRUG_DATABASE: BNFDrug[] = [
       { drug: 'Ceftriaxone', severity: 'major', effect: 'Do NOT mix in same line (calcium-ceftriaxone precipitation risk, especially in neonates)' },
     ],
     precautions: ['Contains potassium - caution in hyperkalaemia', 'Do not mix with blood products', 'Do not infuse with ceftriaxone'],
-    instructions: 'Preferred fluid for burns (Parkland formula: 4ml x %TBSA x weight in first 24h). Half in first 8h.',
+    instructions: 'Preferred fluid for burns (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA over the first 24 h from the burn; half in the first 8 h, half in the next 16 h; titrate hourly to urine output — adult 0.5 mL/kg/h, child 1 mL/kg/h). Children also need dextrose-containing maintenance fluid.',
   },
 
   // ═══════════════════════════════════════════════════════════════════════════

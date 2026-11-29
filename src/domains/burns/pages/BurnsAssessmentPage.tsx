@@ -34,6 +34,7 @@ import type { BurnAssessment, BurnDepth, BurnArea } from '../../../types';
 import TreatmentPlanCard from '../../../components/clinical/TreatmentPlanCard';
 import ScanToText from '../../../components/common/ScanToText';
 import { generateBurnsPDFFromEntity } from '../../../utils/clinicalPdfGenerators';
+import { ATLS_BURN_FLUID_NAME, ATLS_BURN_FLUID_RULE, atlsBurnFluidPlan, isBurnFluidChild } from '../services/atlsBurnFluids';
 import { PatientSelector } from '../../../components/patient';
 import { usePatientMap } from '../../../services/patientHooks';
 import { AIBurnExpert } from '../components';
@@ -174,6 +175,7 @@ export default function BurnsAssessmentPage() {
 
   const patientWeight = watch('patientWeight') || 70;
   const inhalationInjury = watch('inhalationInjury');
+  const burnType = watch('burnType');
 
   // Calculate TBSA
   const tbsaPercentage = useMemo(() => {
@@ -185,22 +187,21 @@ export default function BurnsAssessmentPage() {
     return Object.values(selectedAreas).some(area => area.depth === 'full_thickness');
   }, [selectedAreas]);
 
-  // Calculate Parkland Formula
+  // Burn fluids: ATLS 10th, from the shared module (children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA).
   const parklandCalculation = useMemo(() => {
     if (tbsaPercentage === 0 || patientWeight === 0) return null;
-    
-    const totalFluid = 4 * patientWeight * tbsaPercentage; // mL in 24 hours
-    const firstHalf = totalFluid / 2; // First 8 hours
-    const secondHalf = totalFluid / 2; // Next 16 hours
-    
+    const p = atlsBurnFluidPlan({ weightKg: patientWeight, tbsa: tbsaPercentage, isChild: isBurnFluidChild(patientAge, patientWeight), highVoltageElectrical: burnType === 'electrical' });
     return {
-      total24h: Math.round(totalFluid),
-      first8hTotal: Math.round(firstHalf),
-      first8hRate: Math.round(firstHalf / 8),
-      next16hTotal: Math.round(secondHalf),
-      next16hRate: Math.round(secondHalf / 16),
+      mlPerKg: p.mlPerKg,
+      total24h: p.total24h,
+      first8hTotal: p.first8h,
+      first8hRate: p.hourlyFirst8,
+      next16hTotal: p.next16h,
+      next16hRate: p.hourlyNext16,
+      maintenanceMlPerHour: p.maintenanceMlPerHour,
+      urineTarget: p.urineTarget,
     };
-  }, [tbsaPercentage, patientWeight]);
+  }, [tbsaPercentage, patientWeight, patientAge, burnType]);
 
   // Calculate ABSI
   const absiScore = useMemo(() => {
@@ -306,7 +307,7 @@ export default function BurnsAssessmentPage() {
             Burns Assessment & Management
           </h1>
           <p className="page-subtitle">
-            TBSA calculation, Parkland formula, and burn care protocols
+            TBSA calculation, ATLS (2/3 mL) burn fluids, and burn care protocols
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
@@ -490,7 +491,7 @@ export default function BurnsAssessmentPage() {
 
         {/* Results Panel */}
         <div className="space-y-4">
-          {/* Parkland Formula */}
+          {/* Burn fluids: ATLS 10th */}
           {parklandCalculation && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -500,7 +501,7 @@ export default function BurnsAssessmentPage() {
             >
               <div className="card-header flex items-center gap-3">
                 <Droplets className="w-5 h-5 text-sky-500" />
-                <h3 className="font-semibold text-gray-900">Parkland Formula</h3>
+                <h3 className="font-semibold text-gray-900">Fluid Resuscitation — {ATLS_BURN_FLUID_NAME}: {parklandCalculation.mlPerKg} mL/kg/%TBSA</h3>
               </div>
               <div className="card-body space-y-3">
                 <div className="p-3 bg-sky-50 rounded-lg">
@@ -509,14 +510,21 @@ export default function BurnsAssessmentPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2">
                   <div className="p-3 bg-gray-50 rounded-lg">
-                    <p className="text-xs text-gray-500">First 8 hours</p>
-                    <p className="font-bold text-gray-900">{parklandCalculation.first8hRate} mL/hr</p>
+                    <p className="text-xs text-gray-500">First 8 hours from the burn</p>
+                    <p className="font-bold text-gray-900">{parklandCalculation.first8hTotal.toLocaleString()} mL ({parklandCalculation.first8hRate} mL/hr)</p>
                   </div>
                   <div className="p-3 bg-gray-50 rounded-lg">
                     <p className="text-xs text-gray-500">Next 16 hours</p>
-                    <p className="font-bold text-gray-900">{parklandCalculation.next16hRate} mL/hr</p>
+                    <p className="font-bold text-gray-900">{parklandCalculation.next16hTotal.toLocaleString()} mL ({parklandCalculation.next16hRate} mL/hr)</p>
                   </div>
                 </div>
+                {parklandCalculation.maintenanceMlPerHour != null && (
+                  <div className="p-3 bg-blue-50 rounded-lg">
+                    <p className="text-xs text-blue-600">Child ≤ 30 kg maintenance (separate, in addition)</p>
+                    <p className="font-bold text-blue-900">{parklandCalculation.maintenanceMlPerHour} mL/hr with dextrose (Holliday–Segar)</p>
+                  </div>
+                )}
+                <p className="text-xs text-gray-600">Titrate hourly to urine output {parklandCalculation.urineTarget}. {ATLS_BURN_FLUID_RULE}</p>
                 <div className="flex items-start gap-2 p-2 bg-amber-50 rounded-lg">
                   <Clock className="w-4 h-4 text-amber-500 mt-0.5" />
                   <p className="text-xs text-amber-700">
@@ -1033,11 +1041,11 @@ export default function BurnsAssessmentPage() {
                       </div>
                     </div>
 
-                    {/* Parkland Formula */}
+                    {/* Fluid resuscitation, as saved with the record */}
                     <div className="bg-sky-50 rounded-lg p-4">
                       <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                         <Droplets className="w-4 h-4 text-sky-600" />
-                        Parkland Formula - Fluid Resuscitation
+                        Fluid Resuscitation (as saved with this record)
                       </h4>
                       <div className="grid grid-cols-2 gap-4">
                         <div className="text-center p-3 bg-white rounded-lg">
@@ -1059,7 +1067,7 @@ export default function BurnsAssessmentPage() {
                       </div>
                       <p className="text-xs text-sky-700 mt-3 flex items-center gap-1">
                         <AlertTriangle size={12} />
-                        Use Lactated Ringer's solution. Adjust based on urine output (0.5-1 mL/kg/hr target)
+                        Lactated Ringer's. {ATLS_BURN_FLUID_RULE} Records saved before 29 Nov 2026 used Parkland (4 mL/kg/%TBSA).
                       </p>
                     </div>
 

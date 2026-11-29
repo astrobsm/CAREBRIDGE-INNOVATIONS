@@ -231,7 +231,7 @@ npm run preview      # Preview production build
 
 ### Burns Domain (`src/domains/burns/`)
 - TBSA (Total Body Surface Area) calculation
-- Parkland formula for fluid resuscitation
+- ATLS 10th burn fluids (children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA) — one implementation: src/domains/burns/services/atlsBurnFluids.ts
 - Rule of Nines for burn extent
 
 ### Surgery Domain (`src/domains/surgery/`)

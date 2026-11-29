@@ -53,6 +53,8 @@ import {
   calculateFluidResuscitation,
   calculateBurnNutrition as calculateAdvancedBurnNutrition,
 } from '../services/burnScoringService';
+import { ATLS_BURN_FLUID_NAME, isBurnFluidChild } from '../services/atlsBurnFluids';
+import { isMajorBurnTbsa } from '../../clinical/clerkingPlan/ownerDecisions';
 
 // Import types
 import type {
@@ -150,6 +152,7 @@ export default function EnhancedBurnsAssessmentPage() {
   });
 
   const watchInhalationInjury = watch('inhalationInjury');
+  const watchBurnType = watch('burnType');
 
   // Calculate TBSA from Lund-Browder entries
   const tbsaCalculation = useMemo<TBSACalculation | null>(() => {
@@ -188,14 +191,17 @@ export default function EnhancedBurnsAssessmentPage() {
 
   // Calculate fluid resuscitation plan
   const fluidPlan = useMemo<FluidResuscitationPlan | null>(() => {
-    if (!tbsaCalculation || tbsaCalculation.totalTBSA < 15) return null;
+    const child = isBurnFluidChild(patientAge, patientWeight);
+    if (!tbsaCalculation || !isMajorBurnTbsa(tbsaCalculation.totalTBSA, child)) return null;
     return calculateFluidResuscitation(
       patientWeight,
       tbsaCalculation.totalTBSA,
       new Date(), // time of injury - would come from form
-      'parkland'
+      child,
+      new Date(),
+      watchBurnType === 'electrical',
     );
-  }, [patientWeight, tbsaCalculation]);
+  }, [patientWeight, tbsaCalculation, patientAge, watchBurnType]);
 
   // Nutrition calculation
   const nutritionPlan = useMemo(() => {
@@ -349,9 +355,10 @@ export default function EnhancedBurnsAssessmentPage() {
         burnDepth: burnDepthList,
         affectedAreas,
         parklandFormula: fluidPlan ? {
-          fluidRequirement24h: fluidPlan.totalVolume24h ?? 0,
-          firstHalfRate: Math.round((fluidPlan.phase1Volume ?? 0) / 8),
-          secondHalfRate: Math.round((fluidPlan.phase2Volume ?? 0) / 16),
+          // The plan's own fields (the aliases totalVolume24h / phase1Volume were never set, so 0 was saved).
+          fluidRequirement24h: fluidPlan.totalFluid24h,
+          firstHalfRate: fluidPlan.firstHalfRate,
+          secondHalfRate: fluidPlan.secondHalfRate,
         } : {
           fluidRequirement24h: 0,
           firstHalfRate: 0,
@@ -484,7 +491,7 @@ export default function EnhancedBurnsAssessmentPage() {
             <div className="bg-sky-50 rounded-lg p-4">
               <h4 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                 <Droplets className="w-4 h-4 text-sky-600" />
-                Parkland Formula - Fluid Resuscitation
+                Fluid Resuscitation — {ATLS_BURN_FLUID_NAME}
               </h4>
               <div className="grid grid-cols-3 gap-4">
                 <div className="text-center p-3 bg-white rounded-lg">
@@ -561,7 +568,8 @@ export default function EnhancedBurnsAssessmentPage() {
             patientWeight={patientWeight}
             tbsa={selectedBurn.tbsaPercentage}
             timeOfBurn={new Date(selectedBurn.timeOfInjury)}
-            isChild={patientAge < 14}
+            isChild={isBurnFluidChild(patientAge, patientWeight)}
+            electrical={selectedBurn.burnType === 'electrical'}
             urineOutputs={urineOutputs}
           />
         );
@@ -758,7 +766,7 @@ export default function EnhancedBurnsAssessmentPage() {
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-sm">
                   <div className="p-2 bg-gray-50 rounded text-center">
-                    <p className="text-xs text-gray-500">First 8h</p>
+                    <p className="text-xs text-gray-500">First 8h from burn</p>
                     <p className="font-bold">{Math.round(fluidPlan.firstHalfVolume / 8)} mL/hr</p>
                   </div>
                   <div className="p-2 bg-gray-50 rounded text-center">
@@ -768,8 +776,11 @@ export default function EnhancedBurnsAssessmentPage() {
                 </div>
                 <p className="text-xs text-amber-600 flex items-center gap-1">
                   <AlertTriangle className="w-3 h-3" />
-                  Target UO: {fluidPlan.urineOutputTarget}-1.0 mL/kg/hr
+                  {ATLS_BURN_FLUID_NAME}: {fluidPlan.mlPerKg} mL/kg/%TBSA · titrate to UO {fluidPlan.urineOutputTarget} mL/kg/hr
                 </p>
+                {fluidPlan.maintenanceRate != null && (
+                  <p className="text-xs text-sky-800">Child ≤ 30 kg maintenance (separate, in addition): {fluidPlan.maintenanceRate} mL/hr with dextrose (Holliday–Segar)</p>
+                )}
               </div>
             </motion.div>
           )}

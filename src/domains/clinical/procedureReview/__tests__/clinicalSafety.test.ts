@@ -115,12 +115,13 @@ describe('duplication: burns safeguarding', () => {
 describe('burns resuscitation', () => {
   const line = (a: EncounterAnswers, p: ReviewPatient) => texts('burns_excision_grafting', 'wound_review', a, p).find(x => /IV crystalloid/.test(x)) ?? '';
 
-  it('uses 3 mL/kg/%TBSA plus maintenance for a child, and 4 for high voltage', () => {
+  it('ATLS 10th: 3 mL/kg/%TBSA plus maintenance for a child, and 4 for high voltage', () => {
     const child = line({ 'burns_excision_grafting.tbsa': 30, 'core.weight_kg': 20, 'burns_excision_grafting.hours_since': 2 }, adult({ ageYears: 5 }));
     expect(child).toMatch(/1800 mL/);
     expect(child).toMatch(/maintenance with dextrose/);
     const hv = line({ 'burns_excision_grafting.tbsa': 25, 'core.weight_kg': 70, 'burns_excision_grafting.mechanism': 'electrical_high', 'burns_excision_grafting.hours_since': 1 }, adult());
-    expect(hv).toMatch(/7000 mL/);
+    expect(hv).toMatch(/7000 mL/); // ATLS high-voltage electrical: 4 x 70 x 25
+    expect(hv).toMatch(/1–1\.5 mL\/kg\/h/);
   });
 
   it('allows for the time already elapsed since the burn', () => {
