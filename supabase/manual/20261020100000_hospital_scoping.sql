@@ -205,6 +205,12 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('patient_review_shares',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('patient_review_share_photos',       'parent',        NULL,         NULL,          'share_id',          'patient_review_shares'),
   ('patient_review_share_access_log',   'parent',        NULL,         NULL,          'share_id',          'patient_review_shares'),
+  -- shared ward-round review links (20261130130000): anon reaches them only
+  -- through the app_ward_share_* functions; the log and photos follow their parent
+  ('ward_round_shares',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('ward_round_share_access_log',       'parent',        NULL,         NULL,          'share_id',          'ward_round_shares'),
+  ('ward_round_submissions',            'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('ward_round_submission_photos',      'parent',        NULL,         NULL,          'submission_id',     'ward_round_submissions'),
   ('external_reviews',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('referrals',                         'patient',       'patient_id', 'from_hospital_id', NULL,           NULL),
   ('patient_education_records',         'patient',       'patient_id', 'hospital_id', NULL,                NULL),

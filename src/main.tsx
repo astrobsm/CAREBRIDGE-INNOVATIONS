@@ -15,9 +15,14 @@
 
 import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
 import { isPublicReviewPath } from './domains/review-share/route';
+import { isPublicWardReviewPath } from './domains/ward-share/route';
 
+// /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
+// the same rule, three anonymous RPCs and nothing of the EMR.
 if (isPublicWoundToolPath(window.location.pathname)) {
   void import('./domains/wounds/public-tool/boot');
+} else if (isPublicWardReviewPath(window.location.pathname)) {
+  void import('./domains/ward-share/public/boot');
 } else if (isPublicReviewPath(window.location.pathname)) {
   void import('./domains/review-share/viewer/boot');
 } else {
