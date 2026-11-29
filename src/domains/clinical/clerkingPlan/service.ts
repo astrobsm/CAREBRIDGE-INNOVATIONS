@@ -17,6 +17,9 @@ import type { Investigation, InvestigationResult, Patient, User } from '../../..
 import type { ClerkingData } from '../clerking/types';
 import type { PatientContext } from '../clerking/engine';
 import { actorOf } from '../services/clerkingService';
+import { canSign, ClerkingError } from '../clerking/lifecycle';
+import { logAuditEvent } from '../../../services/auditService';
+import type { PlanChanges } from '../clerking/nurseClerking';
 import { DEFAULT_FOLLOW_UP_TIME } from '../../surgery/journey/followUpPlan';
 import { ANALYTE_BY_KEY } from '../../clinician-assistant/services/engine/referenceRanges';
 import { buildRulesPlan } from './rulesPlan';
@@ -89,8 +92,19 @@ export function finalLinesOf(r: ClerkingPlanRecord): PlanLine[] {
   return buildFinalPlan(r.rulesPlan.lines, [...(r.aiDraft?.lines ?? []), ...(r.interpretation?.ai?.lines ?? []), ...dermRheumLines(r.dermRheum, r.decisions)], r.decisions, r.manualLines);
 }
 
-/** Approve: a new version with the approver, time, final lines and the rules it was checked against. */
-export async function approvePlan(id: string, user: User): Promise<ClerkingPlanRecord> {
+/** Who may approve a plan: the clerking's signers (doctors). A nurse drafts; a doctor approves. */
+export const canApprovePlan = (user?: Pick<User, 'id' | 'role'> | null) => canSign(user ? { id: user.id, role: user.role } : null);
+
+export interface PlanApprovalProvenance {
+  draftedBy?: string;
+  draftedByName?: string;
+  draftedByRole?: string;
+  changes?: PlanChanges;
+}
+
+/** Approve: a new version with the approver, time, final lines and the rules it was checked against. Doctors only; audited. */
+export async function approvePlan(id: string, user: User, provenance: PlanApprovalProvenance = {}): Promise<ClerkingPlanRecord> {
+  if (!canApprovePlan(user)) throw new ClerkingError('Only a doctor can approve the plan. It goes for approval with your clerking.', 403);
   const r = await db.clerkingPlans.get(id);
   if (!r) throw new Error('Plan not found');
   const lines = finalLinesOf(r);
@@ -100,8 +114,13 @@ export async function approvePlan(id: string, user: User): Promise<ClerkingPlanR
     version: r.planVersion + 1, at: now(), by: user.id, byName: actor.name, byRole: user.role,
     lines, hardRules: r.rulesPlan.hardRules, rulesInputsHash: r.rulesPlan.inputsHash, protocolVersion: r.rulesPlan.protocolVersion,
     engineVersion: RULES_ENGINE_VERSION, includesAi: lines.some(l => l.source.kind === 'ai'),
+    ...(provenance.draftedBy ? provenance : {}),
   };
-  return put({ ...r, approvals: [...r.approvals, approval], planVersion: approval.version, status: 'approved' });
+  const next = await put({ ...r, approvals: [...r.approvals, approval], planVersion: approval.version, status: 'approved' });
+  void logAuditEvent(user.id, 'approve', 'clerking_plans', id, {
+    newValue: { version: approval.version, lines: lines.length, includesAi: approval.includesAi, draftedBy: provenance.draftedBy ?? null, changes: provenance.changes ?? null },
+  });
+  return next;
 }
 
 export const latestApproval = (r: Pick<ClerkingPlanRecord, 'approvals'>) => r.approvals[r.approvals.length - 1] as PlanApproval | undefined;
@@ -114,6 +133,9 @@ export const latestApproval = (r: Pick<ClerkingPlanRecord, 'approvals'>) => r.ap
  * them; returns the results with their investigationId.
  */
 export async function saveResultsToInvestigations(r: ClerkingPlanRecord, user: User, patient?: Patient): Promise<ClerkingPlanRecord> {
+  // A nurse's draft plan creates no investigation rows: the results stay on the
+  // plan and are filed when a doctor approves it (approveClerkingAndPlan).
+  if (!latestApproval(r) && !canApprovePlan(user)) return r;
   const rows = plannedRows(finalLinesOf(r));
   const values = [...r.results];
   const t = new Date();

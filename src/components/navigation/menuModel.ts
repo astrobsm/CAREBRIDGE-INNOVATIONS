@@ -70,7 +70,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
     id: 'patients',
     label: 'Patients',
     items: [
-      { name: 'Patients', href: '/patients', icon: 'users', permission: 'view_patients', keywords: 'find search list' },
+      // Clerking (initial / follow-up, and the nurse's clerking) is started from the patient: the filter finds it here.
+      { name: 'Patients', href: '/patients', icon: 'users', permission: 'view_patients', keywords: "find search list clerking nurse's consultation follow-up" },
       { name: 'New patient', href: '/patients/new', icon: 'userPlus', permission: 'view_patients', keywords: 'register registration add' },
     ],
   },

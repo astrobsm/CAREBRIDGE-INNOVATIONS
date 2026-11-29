@@ -53,6 +53,10 @@ export function buildClinicianPlanDocument(i: PlanDocInput): ReviewDocument {
   sections.push({
     kind: 'summary', title: 'About this plan',
     body: `Treatment plan version ${approval.version}, approved by ${approval.byName || 'clinician'} on ${format(new Date(approval.at), 'd MMMM yyyy HH:mm')}. `
+      + (approval.draftedByName || approval.draftedBy
+        ? `Drafted in a ${approval.draftedByRole === 'nurse' ? "nurse's clerking" : 'clerking'} by ${approval.draftedByName || 'a colleague'}${approval.changes && (approval.changes.edited.length + approval.changes.added.length + approval.changes.removed.length)
+          ? `; edited by the approving doctor (${approval.changes.edited.length} changed, ${approval.changes.added.length} added, ${approval.changes.removed.length} left out)` : ''}. `
+        : '')
       + `Conditions: ${record.conditions.map(c => c.label).join('; ') || 'not recorded'}. `
       + `Built by the rules engine v${approval.engineVersion}${approval.protocolVersion ? ` with the ${WP.source}, v${approval.protocolVersion}` : ''}. `
       + (approval.includesAi ? 'Lines marked "AI-drafted" were drafted by Claude (Anthropic) and accepted by the approving clinician.' : 'No AI-drafted lines are included.'),

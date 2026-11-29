@@ -23,8 +23,11 @@ import { appSummary, type SummaryPlanLine } from '../clerking/summary';
 import { followUpReviews } from '../clerking/problemTracking';
 import {
   assertCanEdit, assertCanMarkError, assertCanSubmit, assertTrackedStatus, cleanPayload, encounterStatusFor,
-  proseFromClerking, proseFromFollowUp, reconcileTracking, type Actor,
+  canSign, ClerkingError, proseFromClerking, proseFromFollowUp, reconcileTracking, type Actor,
 } from '../clerking/lifecycle';
+import {
+  editedParts, partFingerprints, provenanceLine, withProvenance, type ClerkingReview, type SentPlanLine,
+} from '../clerking/nurseClerking';
 
 const nowIso = () => new Date().toISOString();
 
@@ -140,14 +143,15 @@ export async function saveClerking(input: SaveClerkingInput, user: User): Promis
       updatedAt: new Date(ts),
       clerking,
     } as ClerkedEncounter;
-    await write(enc);
+    const stampedEnc = stamped(enc);
+    await write(stampedEnc);
     void logAuditEvent(user.id, 'create', 'clinical_encounters', enc.id, { newValue: { kind: input.kind, structured: true } });
-    return enc;
+    return stampedEnc;
   }
 
   const existing = await db.clinicalEncounters.get(input.id);
   const prev = assertCanEdit(existing, input.version, actor);
-  const enc = {
+  const enc = stamped({
     ...existing!,
     ...prose,
     status: encounterStatusFor(prev.status),
@@ -156,16 +160,51 @@ export async function saveClerking(input: SaveClerkingInput, user: User): Promis
       ...prev, data: c.data, suggestions: c.suggestions, summary: c.summary, narrative: c.narrative, version: prev.version + 1,
       proseSummary: input.proseSummary === undefined ? prev.proseSummary : cleanSummary(input.proseSummary),
     },
-  } as ClerkedEncounter;
+  } as ClerkedEncounter);
+  // The author correcting what they sent (still awaiting approval): still their words, not the doctor's edits.
+  const sent = enc.clerking.review?.submitted;
+  if (sent && prev.status === 'pending_review' && String(prev.createdBy) === String(actor.id) && !canSign(actor)) {
+    enc.clerking.review = { ...enc.clerking.review, submitted: { ...sent, parts: partFingerprints(enc.clerking) } };
+  }
   await write(enc);
   return enc;
 }
 
 /**
- * Submit for review, or sign (when the user may sign). On submit the tracked
- * problem list and plan are brought in line with the accepted suggestions.
+ * Nurse's clerking: its provenance line ("Nurse's clerking by … · DRAFT" or
+ * "… · approved by Dr … on …") on top of the note, the summary and the
+ * encounter's own notes, so every reader and every print shows it. Other
+ * clerkings are returned unchanged.
  */
-export async function submitClerking(id: string, version: number | undefined, user: User, sign = false): Promise<ClerkedEncounter> {
+export function stamped(enc: ClerkedEncounter): ClerkedEncounter {
+  const line = provenanceLine(enc.clerking);
+  if (!line) return enc;
+  const c = enc.clerking;
+  const proseSummary = c.proseSummary ? { ...c.proseSummary, text: withProvenance(c.proseSummary.text, line) } : c.proseSummary;
+  const fields = c.kind === 'initial'
+    ? { notes: withProvenance(enc.notes || '', line) }
+    : { historyOfPresentIllness: withProvenance(enc.historyOfPresentIllness || '', line) };
+  return { ...enc, ...fields, clerking: { ...c, narrative: withProvenance(c.narrative, line), proseSummary } };
+}
+
+export interface SubmitOptions {
+  /** Sending for approval: the plan lines as they stand, so the approver's changes can be told. */
+  plan?: { id: string; lines: SentPlanLine[] };
+  /** Approving: the reviewer's section decisions and what they did to the plan. */
+  review?: Partial<ClerkingReview>;
+}
+
+/**
+ * Submit for review, or sign (when the user may sign).
+ *
+ * Signing brings the tracked problem list and plan in line with the accepted
+ * suggestions. Submitting for review (a nurse, or any role that cannot sign)
+ * writes NOTHING to the problem list, the plan items or the progress log:
+ * those writes are deferred to the signing, so nothing an unsigned clerking
+ * proposes is ever active. When a doctor signs someone else's submission the
+ * clerking records who approved it and what they changed.
+ */
+export async function submitClerking(id: string, version: number | undefined, user: User, sign = false, opts: SubmitOptions = {}): Promise<ClerkedEncounter> {
   const actor = actorOf(user);
   const existing = await db.clinicalEncounters.get(id);
   const status = assertCanSubmit(existing, version, actor, sign);
@@ -176,18 +215,40 @@ export async function submitClerking(id: string, version: number | undefined, us
   const proseSummary = prev.proseSummary?.text?.trim()
     ? prev.proseSummary
     : signed ? await appSummaryFor(existing as ClerkedEncounter, actor.name || actor.id, ts) : prev.proseSummary;
-  const enc = {
+  // Approving someone else's submission: who approved it and what they changed.
+  const approving = signed && prev.status === 'pending_review' && String(prev.createdBy) !== String(actor.id);
+  const review: ClerkingReview | undefined = !signed
+    ? {
+      ...prev.review, returnOpen: false,
+      submitted: { at: ts, parts: partFingerprints(prev), planId: opts.plan?.id, planLines: opts.plan?.lines },
+    }
+    : approving
+      ? {
+        ...prev.review, ...opts.review, returnOpen: false,
+        approvedBy: actor.id, approvedByName: actor.name, approvedByRole: actor.role, approvedAt: ts,
+        editedParts: editedParts(prev.review?.submitted?.parts, partFingerprints(prev)),
+      }
+      : prev.review;
+  const enc = stamped({
     ...existing!,
     status: encounterStatusFor(status),
     completedAt: signed ? new Date(ts) : existing!.completedAt,
     updatedAt: new Date(ts),
     clerking: {
       ...prev, status, version: prev.version + 1,
-      submittedAt: prev.submittedAt || ts,
+      submittedAt: signed ? prev.submittedAt || ts : ts,
       signedBy: signed ? actor.id : undefined, signedByName: signed ? actor.name : undefined, signedAt: signed ? ts : undefined,
-      proseSummary,
+      proseSummary, review,
     },
-  } as ClerkedEncounter;
+  } as ClerkedEncounter);
+  if (!enc.clerking.review) delete enc.clerking.review;
+
+  if (!signed) {
+    // Sent for approval: the clerking only. Problems, plan items and reviews wait for the doctor.
+    await write(enc);
+    void logAuditEvent(user.id, 'submit', 'clinical_encounters', id, { newValue: { status, version: enc.clerking.version, authorRole: prev.createdByRole } });
+    return enc;
+  }
 
   const [problems, planItems] = await Promise.all([
     db.clinicalProblems.where('patientId').equals(enc.patientId).toArray(),
@@ -210,7 +271,39 @@ export async function submitClerking(id: string, version: number | undefined, us
   for (const p of changed.problems) await syncRecord('clinicalProblems', p as unknown as Record<string, unknown>);
   for (const p of changed.planItems) await syncRecord('clinicalPlanItems', p as unknown as Record<string, unknown>);
   for (const r of reviews) await syncRecord('problemProgress', r as unknown as Record<string, unknown>);
-  void logAuditEvent(user.id, signed ? 'sign' : 'submit', 'clinical_encounters', id, { newValue: { status, version: enc.clerking.version } });
+  void logAuditEvent(user.id, approving ? 'approve' : 'sign', 'clinical_encounters', id, {
+    newValue: approving
+      ? { status, version: enc.clerking.version, authoredBy: prev.createdBy, authorRole: prev.createdByRole, editedParts: review?.editedParts ?? [], planChanges: review?.planChanges ?? null }
+      : { status, version: enc.clerking.version },
+  });
+  return enc;
+}
+
+/**
+ * Return a clerking sent for approval to its author, with the reviewer's
+ * comments: back to draft, nothing tracked, the comment shown to the author
+ * until they send it again. Doctors (SIGN_ROLES) only; audited.
+ */
+export async function returnClerking(id: string, version: number | undefined, user: User, comment: string): Promise<ClerkedEncounter> {
+  const actor = actorOf(user);
+  const existing = await db.clinicalEncounters.get(id);
+  const prev = existing?.clerking;
+  if (!prev) throw new ClerkingError('Encounter not found', 404);
+  if (!canSign(actor)) throw new ClerkingError('Only a doctor who can sign may return a clerking', 403);
+  if (prev.status !== 'pending_review') throw new ClerkingError('Only a clerking sent for approval can be returned', 409);
+  if (version != null && Number(version) !== prev.version) throw new ClerkingError('The encounter changed since you opened it. Reload first.', 409);
+  const text = String(comment || '').trim();
+  if (text.length < 3) throw new ClerkingError('Write a comment for the author (what to change)', 400);
+  const ts = nowIso();
+  const enc = stamped({
+    ...existing!, status: encounterStatusFor('draft'), updatedAt: new Date(ts),
+    clerking: {
+      ...prev, status: 'draft', version: prev.version + 1,
+      review: { ...prev.review, returnOpen: true, returns: [...(prev.review?.returns ?? []), { at: ts, by: actor.id, byName: actor.name, comment: text.slice(0, 2000) }] },
+    },
+  } as ClerkedEncounter);
+  await write(enc);
+  void logAuditEvent(user.id, 'return_for_changes', 'clinical_encounters', id, { newValue: { status: 'draft', version: enc.clerking.version, authoredBy: prev.createdBy, comment: text.slice(0, 200) } });
   return enc;
 }
 
@@ -246,10 +339,10 @@ export async function saveProseSummary(id: string, summary: ProseSummary | null,
   if (!existing?.clerking) throw new Error('Encounter not found');
   if (existing.clerking.status === 'entered_in_error') throw new Error('This encounter was marked entered in error');
   const ts = nowIso();
-  const enc = {
+  const enc = stamped({
     ...existing, updatedAt: new Date(ts),
     clerking: { ...existing.clerking, proseSummary: cleanSummary(summary), version: existing.clerking.version + 1 },
-  } as ClerkedEncounter;
+  } as ClerkedEncounter);
   await write(enc);
   void logAuditEvent(user.id, 'update', 'clinical_encounters', id, { newValue: { proseSummary: enc.clerking.proseSummary ? enc.clerking.proseSummary.source : null } });
   return enc;
