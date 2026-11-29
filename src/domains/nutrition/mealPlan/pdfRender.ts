@@ -69,6 +69,11 @@ export function renderMealPlanPdf(model: MealPlanPdfModel): jsPDF {
   doc.text(noticeLines, M + 2, y + 1);
   y += noticeLines.length * 3.5 + 7;
 
+  for (const a of model.adjustments) {
+    doc.setFont('helvetica', 'bold'); doc.setTextColor(180, 40, 20);
+    y = para(doc, y, a, 9);
+    doc.setFont('helvetica', 'normal'); doc.setTextColor(0, 0, 0);
+  }
   y = heading(doc, y, 'Patient');
   y = keyValues(doc, y, [...model.patientLines, ['Date', model.dateLine]]);
   y = heading(doc, y, 'Daily targets');

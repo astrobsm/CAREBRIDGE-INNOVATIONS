@@ -12,6 +12,7 @@ import { FOOD_COMPOSITION_ACKNOWLEDGEMENT } from '../data/foodSourceAcknowledgem
 import { round } from '../services/foodRepository';
 import { toPatientPlan } from '../planner/patientPlan';
 import type { PlanItem, WeeklyMealPlan } from '../planner/types';
+import { proteinReductionNote } from './weeklyPlan';
 import { itemFibreG, recipeCards, recipeIngredientsFor, shoppingList, type RecipeCard, type ShoppingLine } from './shopping';
 
 export const DECISION_SUPPORT_NOTE =
@@ -91,6 +92,8 @@ export interface MealPlanPdfModel {
   acknowledgement: string;
   decisionSupport: string;
   draftNotice: string;
+  /** Targets the planner changed (e.g. protein lowered because food alone could not reach it). Printed prominently. */
+  adjustments: string[];
   versions: string;
 }
 
@@ -185,7 +188,7 @@ export function buildMealPlanPdfModel(input: MealPlanPdfInput): MealPlanPdfModel
 
   const targets: [string, string][] = [
     ['Energy', `${t.energyKcal} kcal/day${t.energyByDay ? ' (stepped up day by day: refeeding)' : ''}`],
-    ['Protein', `at least ${t.protein.min} g/day${t.protein.max ? `, at most ${t.protein.max} g` : ''}`],
+    ['Protein', `at least ${t.protein.min} g/day${t.protein.max ? `, at most ${t.protein.max} g` : ''}${proteinReductionNote(plan) ? ' (reduced: see note above)' : ''}`],
     ...(t.fluidMl ? [['Fluid', `${t.fluidMl.low}–${t.fluidMl.high} mL/day (all sources)`] as [string, string]] : []),
     ['Goal', plan.goal.text[0] ?? plan.goal.direction],
     ['Diet', restrictionText.length ? restrictionText.join('; ') : 'no special restrictions'],
@@ -241,6 +244,7 @@ export function buildMealPlanPdfModel(input: MealPlanPdfInput): MealPlanPdfModel
     acknowledgement: FOOD_COMPOSITION_ACKNOWLEDGEMENT,
     decisionSupport: DECISION_SUPPORT_NOTE,
     draftNotice: plan.notice,
+    adjustments: [proteinReductionNote(plan)].filter((x): x is string => !!x),
     versions: `${plan.trace.plannerVersion} · engine ${plan.trace.engineConfigVersion} · data ${plan.trace.datasetVersion} · ${plan.trace.validationStatus}`,
   };
 }

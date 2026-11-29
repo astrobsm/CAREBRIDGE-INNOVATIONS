@@ -7,7 +7,7 @@ import { writeFileSync, mkdirSync } from 'fs';
 import { dirname } from 'path';
 import {
   buildPlannerPrefill, generateWeek, swapItem, toggleDayLock, daySignature, NO_EDITS,
-  shoppingList, recipeCards, recipeIngredientsFor, itemFibreG, buildMealPlanPdfModel, mapAllergies,
+  shoppingList, recipeCards, proteinReductionNote, recipeIngredientsFor, itemFibreG, buildMealPlanPdfModel, mapAllergies,
   type PlannerForm,
 } from '../mealPlan';
 import { FOOD_COMPOSITION_ACKNOWLEDGEMENT } from '../data/foodSourceAcknowledgement';
@@ -87,18 +87,25 @@ describe('7-day generator (engine targets → optimiser)', () => {
 });
 
 describe('engine targets for a major wound', () => {
-  it('without a clinician protein the engine plans the high end; if food cannot reach it the days are explained, with the engine range offered', () => {
-    const r = generateWeek(form({ proteinG: null }));
-    expect(['draft', 'infeasible']).toContain(r.status);
-    if (r.status === 'draft' || r.status === 'infeasible') {
-      expect(r.engineTargets.protein.planned).toBe(140);
-      expect(r.engineTargets.protein.low).toBe(105);
-      expect(r.engineTargets.protein.high).toBe(140);
-    }
-    if (r.status === 'infeasible') {
-      expect(r.conflicts.length).toBeGreaterThan(0);
-      expect(r.conflicts[0].suggestions.length).toBeGreaterThan(0);
-    }
+  const r = generateWeek(form({ proteinG: null }));
+  it('the engine plans the high end (2 g/kg); food alone cannot reach it, so the week is planned at the LOW end and says so', () => {
+    expect(r.status).toBe('draft');
+    if (r.status !== 'draft') return;
+    expect(r.engineTargets.protein).toMatchObject({ planned: 140, low: 105, high: 140 });
+    expect(r.proteinReduced).toMatchObject({ fromG: 140, toG: 105 });
+    expect(r.plan.targets.protein.min).toBe(105);
+    const note = proteinReductionNote(r.plan)!;
+    expect(note).toBe('Protein target reduced to 105 g/day (1.5 g/kg) because food alone cannot reach 140 g/day (2 g/kg) on every day of this plan; consider an oral nutritional supplement.');
+    expect(r.plan.targets.derivation[0]).toBe(note);
+    for (const d of r.plan.days) expect(d.checks.failures).toEqual([]);
+    const model = buildMealPlanPdfModel({ plan: r.plan, startDate: START, patient: { name: 'X' }, practice: { name: 'P' } });
+    expect(model.adjustments).toEqual([note]);
+    expect(model.targets.find(t => t[0] === 'Protein')![1]).toContain('reduced');
+  });
+  it('a protein the clinician set is never lowered', () => {
+    const own = generateWeek(form({ proteinG: 140 }));
+    expect(own.status).toBe('infeasible');
+    if (own.status === 'infeasible') expect(own.conflicts[0].suggestions.length).toBeGreaterThan(0);
   });
 });
 
@@ -189,7 +196,8 @@ describe('shopping list', () => {
 });
 
 describe('PDF model (pure, before jsPDF)', () => {
-  const { plan } = draft(form({ restrictions: { allergies: ['groundnut'] } }));
+  // Engine protein (no clinician value): the sample PDF shows the protein-reduction note.
+  const { plan } = draft(form({ proteinG: null, restrictions: { allergies: ['groundnut'] } }));
   const model = buildMealPlanPdfModel({
     plan, startDate: START, now: new Date(2026, 10, 29),
     patient: { name: 'Ngozi Okafor', hospitalNumber: 'CB-0042', ageYears: 45, sex: 'female', weightKg: 70, heightCm: 172, diagnoses: ['Chronic leg ulcer'], allergies: ['Groundnut'] },

@@ -18,7 +18,7 @@ import type { AllergyTag, PlanItem, PlanRestrictions, ReligiousRestriction, Text
 import { saveDraftMealPlan } from '../../planner/persist';
 import { checkPopulation, REFER_MESSAGE } from '../../engine/guards';
 import { FOOD_COMPOSITION_ACKNOWLEDGEMENT } from '../../data/foodSourceAcknowledgement';
-import { generateWeek, NO_EDITS, swapItem, toggleDayLock, type PlanEdits, type PlannerForm, type WeekResult } from '../../mealPlan/weeklyPlan';
+import { generateWeek, proteinReductionNote, NO_EDITS, swapItem, toggleDayLock, type PlanEdits, type PlannerForm, type WeekResult } from '../../mealPlan/weeklyPlan';
 import { itemFibreG, recipeCards, recipeIngredientsFor, shoppingList } from '../../mealPlan/shopping';
 import { buildMealPlanPdfModel } from '../../mealPlan/pdfModel';
 import type { NutritionPlan } from '../../types';
@@ -230,6 +230,9 @@ export default function MealPlanTab(props: Props) {
         </div>
       )}
 
+      {plan && proteinReductionNote(plan) && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-sm text-amber-900 font-medium">{proteinReductionNote(plan)}</div>
+      )}
       {plan && result?.status === 'draft' && (
         <WeekView plan={plan} edits={edits} day={day} setDay={setDay} igbo={igbo}
           onSwap={it => run(swapItem(edits, it.componentId), plan)}
