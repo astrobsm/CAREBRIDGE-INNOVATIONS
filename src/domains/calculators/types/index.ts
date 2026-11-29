@@ -114,8 +114,11 @@ export interface DVTRiskResult {
 
 // Burns Calculator Types
 export interface ParklandFluid {
-  totalFluid24h: number; // ABA starting dose 2 mL/kg/%TBSA (lower bound)
-  parklandUpperBound24h?: number; // Classic Parkland 4 mL/kg/%TBSA (titration upper bound)
+  /** ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA. */
+  mlPerKg?: number;
+  totalFluid24h: number; // ATLS 10th, over 24 h from the burn
+  /** Children only: Holliday–Segar maintenance (mL/h), in addition. */
+  maintenanceMlPerHour?: number | null;
   first8Hours: number;
   next16Hours: number;
   hourlyFirst8: number;

@@ -9,6 +9,7 @@
  */
 import type { PatientCalculatorInfo } from '../../types';
 import { calculateNutrition, toSex, type Sex } from '../calculationEngine';
+import { ATLS_BURN_FLUID_RULE, isBurnFluidChild } from '../../../burns/services/atlsBurnFluids';
 import type { DayPlan } from '../../../../data/nigerianFoods';
 import { emptyPlan, field, presentFields, section, sections, yesNo } from '../../report/format';
 import { hasComorbidity, patientInfoToReportPatient } from '../../report/hubPatient';
@@ -117,10 +118,10 @@ export function computeNutritionHub(input: NutritionHubInput): NutritionHubOutco
   const stressMultiplier = burnsTBSA ? 1 + burnsTBSA * 0.02 : STRESS_FACTORS[input.stressFactor].factor;
 
   const fluidRationale = burnsTBSA
-    ? `Burns: Parkland 4 mL/kg/%TBSA (first 24 h of resuscitation) + 30 mL/kg maintenance`
+    ? `Burns: ATLS 10th ${isBurnFluidChild(ageYears, weightKg) ? '3 mL/kg/%TBSA (child under 14' : '2 mL/kg/%TBSA (14 and over'}, first 24 h of resuscitation) + ${isBurnFluidChild(ageYears, weightKg) && weightKg <= 30 ? 'Holliday–Segar maintenance with dextrose (30 kg or less)' : '30 mL/kg maintenance'}`
     : 'Standard hydration: 30 mL/kg/day';
   const fluidCaution = burnsTBSA
-    ? 'This is a first-24-hour resuscitation volume using the classic Parkland 4 mL/kg/%TBSA. The Burns calculator sets resuscitation fluids (and may start lower, at 2 mL/kg/%TBSA); use it for the resuscitation, then plan maintenance plus losses. Do not give this figure every day.'
+    ? `This is a first-24-hour resuscitation volume (${ATLS_BURN_FLUID_RULE}) plus maintenance. The Burns calculator sets the resuscitation fluids hour by hour from the time of the burn; use it for the resuscitation, then plan maintenance plus losses. Do not give this figure every day.`
     : null;
 
   const micronutrients: string[] = [];

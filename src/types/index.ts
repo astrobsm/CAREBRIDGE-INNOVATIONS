@@ -786,6 +786,7 @@ export interface BurnAssessment {
   tbsaPercentage: number; // Total Body Surface Area
   burnDepth: BurnDepth[];
   affectedAreas: BurnArea[];
+  /** Burn fluids saved with the record (field name kept for stored data): ATLS 10th since 2026-11-29, Parkland before. */
   parklandFormula: {
     fluidRequirement24h: number; // mL
     firstHalfRate: number; // mL/hr
@@ -3513,9 +3514,9 @@ export interface BurnFluidAdministered {
   percentOfTarget: number;
   
   // Calculation Reference
-  parklandTarget24h: number;
-  brookeTarget24h: number;
-  formula: 'parkland' | 'modified_brooke';
+  /** ATLS 10th 24-h target (children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA). */
+  target24h: number;
+  formula: 'atls';
   currentPhase: 'first_8h' | 'next_16h' | 'day_2' | 'ongoing';
 }
 

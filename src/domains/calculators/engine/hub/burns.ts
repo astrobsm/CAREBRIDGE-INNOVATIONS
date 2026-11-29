@@ -1,8 +1,9 @@
 /**
  * Burns — pure assessment and plan for the /calculators hub.
  *
- * Fluids: calculationEngine.calculateParkland (ABA starting dose 2 mL/kg/%TBSA,
- * with classic Parkland 4 mL/kg/%TBSA as the upper bound).
+ * Fluids: calculationEngine.calculateBurnFluids, i.e. the shared ATLS 10th
+ * module (burns/services/atlsBurnFluids): children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA,
+ * timed from the burn; Holliday–Segar maintenance shown separately (owner decision 2026-11-29).
  * Nutrition: burnCareService.calculateNutritionTargets — the consolidated
  * Curreri (TBSA capped at 50%) and burns protein from the nutrition config,
  * the same figures the Bedside Burns tab shows. The hub used to compute its
@@ -18,7 +19,8 @@
  * review and is not changed here; the score is shown with a warning and the
  * revised Baux score alongside. Owner decision.
  */
-import { calculateABSI, calculateBaux, calculateParkland, toSex } from '../calculationEngine';
+import { calculateABSI, calculateBaux, calculateBurnFluids, toSex } from '../calculationEngine';
+import { ATLS_BURN_FLUID_NAME, ATLS_BURN_FLUID_RULE, burnResuscitation, burnUrineTargetText, isBurnFluidChild } from '../../../burns/services/atlsBurnFluids';
 import { burnCareService } from '../../../clinician-assistant/services/burnCalculators';
 import type { BurnsResult, PatientCalculatorInfo } from '../../types';
 import { emptyPlan, field, finiteOrNull, section, sections, yesNo } from '../../report/format';
@@ -110,7 +112,9 @@ export function computeBurns(input: BurnsInput): { result: BurnsResult; extras: 
 
   const { burnDepth, inhalationInjury } = input;
   const timeSince = time;
-  const parkland = calculateParkland(weightKg, tbsa)!;
+  // Fluids: "child" is ATLS's (under 14 y), not the chart switch (under 10 y).
+  const fluidChild = isBurnFluidChild(ageValue, weightKg);
+  const parkland = calculateBurnFluids(weightKg, tbsa, fluidChild)!;
   const absi = calculateABSI(tbsa, ageValue, toSex(input.gender), burnDepth === 'full', inhalationInjury);
   const { revisedBaux } = calculateBaux(ageValue, tbsa, inhalationInjury);
 
@@ -135,11 +139,12 @@ export function computeBurns(input: BurnsInput): { result: BurnsResult; extras: 
   let fluidTimingNote = '';
   if (timeSince > 0 && timeSince < 8) {
     const remaining = 8 - timeSince;
-    fluidTimingNote = `${timeSince} h since the burn: the first-8-hour volume (${parkland.first8Hours} mL) is due by hour 8. If no fluid has been given yet, give it over the remaining ${remaining} h (about ${Math.round(parkland.first8Hours / remaining)} mL/h); subtract any fluid already given.`;
+    const now = burnResuscitation(weightKg, tbsa, fluidChild, timeSince, null);
+    fluidTimingNote = `${timeSince} h since the burn: the first-8-hour volume (${parkland.first8Hours} mL) is due by hour 8 from the burn. If no fluid has been given yet, give it over the remaining ${remaining} h (about ${now.rateNow} mL/h); subtract any fluid already given.`;
   } else if (timeSince >= 8 && timeSince < 24) {
     fluidTimingNote = `${timeSince} h since the burn: the first-8-hour window has passed. Give whatever of the first-half volume is outstanding plus the second half over the time left to 24 h, with senior input, titrating to urine output.`;
   } else if (timeSince >= 24) {
-    fluidTimingNote = 'More than 24 hours since the burn: the Parkland/ABA calculation covers the first 24 hours only. Plan ongoing fluid on losses, maintenance and urine output.';
+    fluidTimingNote = 'More than 24 hours since the burn: the ATLS calculation covers the first 24 hours only. Plan ongoing fluid on losses, maintenance and urine output.';
   }
 
   const painManagement = burnDepth === 'superficial'
@@ -154,18 +159,16 @@ export function computeBurns(input: BurnsInput): { result: BurnsResult; extras: 
       ? ['Debride loose skin', 'Clean with chlorhexidine 0.5%', 'Apply Silver sulfadiazine 1% or MEBO', 'Apply petrolatum gauze + absorbent layer', 'Change dressing every 2-3 days', 'Consider honey-based dressings if available']
       : ['Early surgical referral required', 'Escharotomy if circumferential', 'Tangential excision and grafting needed', 'Temporary coverage with biological dressings'];
 
-  // Paediatric maintenance: 4-2-1 rule ADDED to resuscitation fluid for children.
-  const isPaediatric = input.isChild || ageValue < 14;
-  const maint421 = weightKg <= 10 ? 4 * weightKg : weightKg <= 20 ? 40 + 2 * (weightKg - 10) : 60 + (weightKg - 20);
+  // Paediatric maintenance (Holliday–Segar, with dextrose; ATLS: 30 kg or less) is IN ADDITION to the resuscitation fluid.
+  const isPaediatric = fluidChild;
   const monitoring = [
-    `Urine output target: ${isPaediatric ? '1-2 mL/kg/h (paediatric)' : '0.5-1 mL/kg/h (adult)'} — titrate fluids to this endpoint`,
-    'For HIGH-VOLTAGE ELECTRICAL injury or rhabdomyolysis (CK >5000): target UO 1-1.5 mL/kg/h; consider sodium bicarbonate to alkalinise urine pH >6.5',
-    isPaediatric ? `Paediatric maintenance fluid (4-2-1 rule) IN ADDITION to resuscitation: ~${maint421.toFixed(0)} mL/h` : 'No additional maintenance for adults during first 24 h',
+    `Urine output target (ATLS 10th): ${burnUrineTargetText(isPaediatric, weightKg)} ${isPaediatric ? '(child)' : '(adult)'} — titrate the fluid rate hourly to this endpoint`,
+    'Electrical injury with myoglobinuria (dark urine) or rhabdomyolysis: target urine output 1–1.5 mL/kg/h until the urine clears; consider sodium bicarbonate to alkalinise urine pH >6.5',
+    parkland.maintenanceMlPerHour != null ? `Paediatric maintenance fluid with dextrose (Holliday–Segar, child 30 kg or less) IN ADDITION to resuscitation: ${parkland.maintenanceMlPerHour} mL/h` : 'No additional maintenance fluid during the first 24 h (ATLS adds it for children 30 kg or less)',
     'Vital signs (HR, BP, RR, SpO2, temp) every 1 h; arterial line if TBSA >20%',
     'Daily weights and strict fluid balance; monitor lactate q4h — falling lactate indicates adequate resuscitation',
     'FBC, U&E, creatinine, CK (if electrical), ABG, lactate every 6-12 h initially',
     'Capillary glucose 4-hourly in burns >20% TBSA (insulin resistance & hypermetabolic state)',
-    `Calculated UO target range: ${Math.round((isPaediatric ? 1 : 0.5) * weightKg)}-${Math.round((isPaediatric ? 2 : 1) * weightKg)} mL/h`,
     'AVOID over-resuscitation ("fluid creep"): reduce hourly rate by 25% if UO consistently >1.5 mL/kg/h (adult) or >2 mL/kg/h (paeds)',
   ];
   if (inhalationInjury) {
@@ -237,10 +240,10 @@ export function burnsReport(
     results: [
       field('TBSA', result.tbsa, '%'),
       { label: 'Severity', value: result.severity },
-      field('24-h fluid, ABA starting dose (2 mL/kg/%TBSA)', p.totalFluid24h, 'mL', 0),
-      field('Classic Parkland upper bound (4 mL/kg/%TBSA)', p.parklandUpperBound24h, 'mL', 0),
-      { label: 'First 8 h', value: `${p.first8Hours} mL (${p.hourlyFirst8} mL/h)` },
+      field(`24-h fluid, ${ATLS_BURN_FLUID_NAME}: ${p.mlPerKg} mL/kg/%TBSA`, p.totalFluid24h, 'mL', 0),
+      { label: 'First 8 h from the burn', value: `${p.first8Hours} mL (${p.hourlyFirst8} mL/h)` },
       { label: 'Next 16 h', value: `${p.next16Hours} mL (${p.hourlyNext16} mL/h)` },
+      ...(p.maintenanceMlPerHour != null ? [{ label: 'Child ≤ 30 kg maintenance (Holliday–Segar, with dextrose), in addition', value: `${p.maintenanceMlPerHour} mL/h` }] : []),
       field('Revised Baux', extras.revisedBaux, '', 0),
       { label: 'ABSI (engine — see caveat)', value: `${result.absiScore} (${result.absiSurvival})` },
       field('Energy', result.nutritionNeeds?.calories ?? null, 'kcal/day', 0),
@@ -250,9 +253,10 @@ export function burnsReport(
     plan: emptyPlan({
       sections: sections(
         section('Fluid resuscitation (Lactated Ringer\'s / Hartmann\'s)', [
-          `Start at ${p.totalFluid24h} mL over 24 h (ABA 2 mL/kg/%TBSA): ${p.first8Hours} mL in the first 8 h from injury, ${p.next16Hours} mL over the next 16 h. Classic Parkland upper bound ${p.parklandUpperBound24h} mL.`,
+          `Start at ${p.totalFluid24h} mL over 24 h (${p.mlPerKg} mL/kg/%TBSA): ${p.first8Hours} mL in the first 8 h from the burn, ${p.next16Hours} mL over the next 16 h.`,
+          ...(p.maintenanceMlPerHour != null ? [`Child: maintenance fluid with dextrose ${p.maintenanceMlPerHour} mL/h (Holliday–Segar) IN ADDITION to the resuscitation fluid.`] : []),
           extras.fluidTimingNote,
-          'Titrate the hourly rate to urine output; the formula sets the starting rate only.',
+          ATLS_BURN_FLUID_RULE,
         ]),
         section('Burns centre referral criteria met', result.referralCriteria ?? [], 'warn'),
         section('Wound care', result.woundCare ?? []),

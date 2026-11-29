@@ -202,7 +202,7 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
   r({ id: 'burn_partial', label: 'Partial-thickness burn',
     supports: [{ key: 'exam.local_burn.burn_depth', any: ['Superficial partial thickness', 'Deep partial thickness', 'Mixed'], weight: 4, reason: 'Partial-thickness depth on examination' }],
     investigations: ['Weight; TBSA (Lund–Browder)', 'FBC, U&E if TBSA > 10–15 %'],
-    management: ['Cool if within 3 h, cover', 'Fluid resuscitation if TBSA ≥ 15 % adults / ≥ 10 % children (Parkland as a starting point, titrate to urine output)', 'Analgesia, tetanus', 'Dressings; reassess depth at 48–72 h'] }),
+    management: ['Cool if within 3 h, cover', 'Fluid resuscitation if TBSA ≥ 15 % adults / ≥ 10 % children (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA, from the time of the burn; titrate to urine output)', 'Analgesia, tetanus', 'Dressings; reassess depth at 48–72 h'] }),
   r({ id: 'burn_full', label: 'Full-thickness burn',
     supports: [{ key: 'exam.local_burn.burn_depth', any: ['Full thickness', 'Deep partial thickness'], weight: 4, reason: 'Deep / full-thickness depth' }],
     investigations: ['TBSA (Lund–Browder)', 'FBC, U&E, group and save'],
