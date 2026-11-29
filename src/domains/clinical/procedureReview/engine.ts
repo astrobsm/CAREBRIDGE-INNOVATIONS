@@ -27,6 +27,7 @@ import { asaClassifications, preoperativeService } from '../../../services/preop
 import { bmiCategory, calculateBMI } from '../../calculators/engine/calculationEngine';
 import { calculateNEWS2 } from '../../soft-tissue-infection/services/scoringService';
 import type { Patient } from '../../../types';
+import { sexFromRecord } from '../../../utils/patientSex';
 import type {
   ComputedScore, CoreSectionId, PriorReview, ProcedureModule, ReviewFlag, ReviewHandoff, ReviewPatient,
   ReviewPhase, ReviewSection, ScoreBand, ScoreMap,
@@ -146,7 +147,7 @@ export function reviewPatientFrom(
   return {
     ageYears: months == null ? null : Math.floor(months / 12),
     ageMonths: months,
-    sex: p?.gender === 'female' ? 'female' : p?.gender === 'male' ? 'male' : null,
+    sex: ((s: string | null) => (s ? (s.toLowerCase() as 'male' | 'female') : null))(sexFromRecord(p as { gender?: unknown } | null | undefined)),
     comorbidities: [...lower(p?.chronicConditions), ...lower(p?.comorbidities?.map(c => c.condition))],
     medications: [...lower(extra.medications), ...lower(p?.comorbidities?.flatMap(c => c.medications ?? []))],
     allergies: lower(p?.allergies),
