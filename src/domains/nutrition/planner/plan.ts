@@ -23,7 +23,7 @@ import { round } from '../services/foodRepository';
 import { ACTIVE_PLANNER_CONFIG, DRAFT_NOTICE, type EnergySplit, type PlannerConfig } from './config';
 import { describeAmount, plannerCatalogue, type PlanComponent } from './catalogue';
 import { exclusionsFor, resolveRestrictions, type ResolvedRestrictions } from './restrictions';
-import { buildDayMenu, newWeekUsage, rankScore, recordUsage, type DayMenu, type EmptyRole, type MenuContext } from './menu';
+import { buildDayMenu, newWeekUsage, rankScore, recordKeptDayUsage, recordUsage, type DayMenu, type EmptyRole, type MenuContext } from './menu';
 import {
   amountsOf, buildDayModel, evaluateDay, roundAmounts, runSolver,
   type Amounts, type BuiltModel, type DayEvaluation, type DayProblem, type Profile,
@@ -183,9 +183,24 @@ export function planWeeklyMeals(req: MealPlanRequest, config: PlannerConfig = AC
   const constraintRecords = new Map<string, ConstraintRecord>();
   const perDayMs: number[] = [];
   let supplementsUsed = false;
+  // Clinician-locked days: kept as they are; their dishes count toward the week's variety limits first.
+  const kept = (d: number) => req.keepDays?.[d] ?? null;
+  for (let d = 0; d < days; d++) { const k = kept(d); if (k) recordKeptDayUsage(usage, k); }
 
   for (let d = 0; d < days; d++) {
     const dayStart = now();
+    const keptDay = kept(d);
+    if (keptDay) {
+      planDays.push({ ...keptDay, day: d + 1, label: req.structure?.dayLabels?.[d] ?? keptDay.label });
+      if (keptDay.meals.some(m => m.slot === 'supplement')) supplementsUsed = true;
+      usage.previous = {
+        lunch: keptDay.meals.find(m => m.slot === 'lunch')?.proteinSource ?? null,
+        dinner: keptDay.meals.find(m => m.slot === 'dinner')?.proteinSource ?? null,
+      };
+      relaxations.push({ day: d + 1, what: 'day kept as locked by the clinician', why: 'not re-solved; its dishes count toward the variety limits' });
+      perDayMs.push(now() - dayStart);
+      continue;
+    }
     const energy = T.energyByDay?.[d] ?? T.energyKcal;
     const protein: Bounds = T.proteinByDay?.[d] ?? T.protein;
     const makeProblem = (menu: DayMenu, withSupp: boolean): DayProblem => ({

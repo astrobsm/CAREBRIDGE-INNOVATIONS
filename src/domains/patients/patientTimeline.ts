@@ -69,6 +69,21 @@ export interface PatientRecords {
   problems?: ClinicalProblem[];
   /** Per-problem progress entries and general progress notes. */
   progress?: ProblemProgressEntry[];
+  /** Nutrition (meal) plans, shown with the treatment plans. */
+  nutritionPlans?: NutritionPlanLike[];
+}
+
+/** The fields of a nutrition plan the timeline shows. */
+export interface NutritionPlanLike {
+  id: string;
+  createdAt?: DateLike;
+  startDate?: DateLike;
+  calorieTarget?: number;
+  proteinTarget?: number;
+  status?: string;
+  approvalStatus?: string;
+  version?: number;
+  optimiser?: unknown;
 }
 
 type DateLike = Date | string | number | null | undefined;
@@ -176,6 +191,16 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
       id: t.id, kind: 'treatment_plan', at: first(t.startDate, (t as { createdAt?: DateLike }).createdAt),
       title: `Treatment plan: ${t.title || 'plan'}`, status: t.status,
       href: `/treatment-planning/${t.id}`,
+    });
+  }
+
+  for (const n of r.nutritionPlans ?? []) {
+    push({
+      id: n.id, kind: 'treatment_plan', at: first(n.createdAt, n.startDate),
+      title: n.optimiser ? 'Nutrition plan: 7-day meal plan' : 'Nutrition plan',
+      detail: join(n.calorieTarget ? `${n.calorieTarget} kcal/day` : null, n.proteinTarget ? `protein ${n.proteinTarget} g` : null,
+        n.version ? `v${n.version}` : null, n.approvalStatus === 'draft' ? 'draft, not approved' : null),
+      status: n.status, href: `/nutrition?patientId=${encodeURIComponent(pid)}`,
     });
   }
 
