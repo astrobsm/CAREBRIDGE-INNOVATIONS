@@ -25,6 +25,9 @@ import { flagOfResult, type Sex } from '../../results/labPanels';
 import { RecommendationList, TrendGrid } from '../../results/components/ResultsInsights';
 import { admissionHeader, lastRoundAt, sameDay, type ProblemReviewInput } from './wardRoundPlan';
 import { saveWardRound } from './wardRoundService';
+import { ProblemTrends, useConditionHistory } from '../../clinical/components/clerking/ConditionTrends';
+import { recentComplicationFlags } from '../../dashboard/todayAgenda';
+import { dayKeyOf } from '../../appointments/timetable';
 import WardRoundSubstancePanel from '../../substance-use/components/WardRoundSubstancePanel';
 import WardSharePanel from '../../ward-share/components/WardSharePanel';
 
@@ -119,6 +122,9 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
   if (ra?.dvtCaprini) risks.push(`VTE (Caprini): ${riskWord(ra.dvtCaprini)}`);
   if (ra?.pressureSore) risks.push(`Pressure injury: ${riskWord(ra.pressureSore)}`);
   if (ra?.nutritional) risks.push(`Nutrition: ${riskWord(ra.nutritional)}`);
+  // Anticipated-complication red flags from the last two days' follow-ups (with the template's action).
+  for (const e of recentComplicationFlags(progress, problems, dayKeyOf(now)!)) risks.push(`${e.complication!.name}${e.complication!.action ? ` — ${e.complication!.action}` : ''}`);
+  const conditionHistory = useConditionHistory(patient.id);
 
   const rounds = useMemo(() => {
     const m = new Map<string, ProblemProgressEntry[]>();
@@ -211,6 +217,7 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
                   </select>
                 </div>
                 <input aria-label={`${p.label} note`} className={field} placeholder="Note for today" value={r.note ?? ''} onChange={e => setReview(p.id, { note: e.target.value })} />
+                <ProblemTrends problem={p} history={conditionHistory} compact />
               </li>
             );
           })}

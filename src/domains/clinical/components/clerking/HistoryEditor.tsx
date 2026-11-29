@@ -4,7 +4,7 @@
  * from a documented negative.
  */
 import React from 'react';
-import type { ClerkingData, Medication, Allergy } from '../../clerking/types';
+import type { ClerkingData, Medication, Allergy, Question } from '../../clerking/types';
 import {
   COMORBIDITIES, PSH_QUESTIONS, FAMILY_QUESTIONS, SOCIAL_QUESTIONS, GYN_QUESTIONS, ROS,
   DRUG_ROUTES, DRUG_FREQUENCIES, DRUG_ADHERENCE, HIGH_RISK_DRUG_CLASSES, COMMON_ALLERGENS, ALLERGY_REACTIONS, ALLERGY_SEVERITY, ALLERGY_CERTAINTY,
@@ -33,7 +33,9 @@ export const HistoryEditor: React.FC<{
   onChange: (next: ClerkingData) => void;
   showGyn: boolean;
   onToggleGyn?: () => void;
-}> = ({ data, onChange, showGyn, onToggleGyn }) => {
+  /** A child under 16: the paediatric add-on's questions (birth, NPI immunisation, growth, development, feeding, informant, safeguarding). */
+  childQuestions?: Question[];
+}> = ({ data, onChange, showGyn, onToggleGyn, childQuestions = [] }) => {
   const h = data.history;
   const setH = (key: string, value: any) => onChange({ ...data, history: { ...h, [key]: value } });
   const pmh = h.pmh || {};
@@ -46,6 +48,12 @@ export const HistoryEditor: React.FC<{
 
   return (
     <div className="space-y-4">
+      {childQuestions.length > 0 && (
+        <Section title="Child: birth, immunisation, growth and development" subtitle="Added for every child under 16. Plot weight on the WHO growth chart; safeguarding prompts stay in the clinical record only."
+          badge={<span className="text-[11px] px-2 py-0.5 rounded-full bg-sky-100 text-sky-800">Child</span>}>
+          <QuestionGrid questions={childQuestions} answers={h.paediatric || {}} onChange={(id, v) => setH('paediatric', { ...(h.paediatric || {}), [id]: v })} />
+        </Section>
+      )}
       <Section title="Source of history">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <QuestionField q={{ id: 'informant', label: 'Informant', type: 'select', options: ['Patient', 'Relative', 'Carer / guardian', 'Referral letter', 'Old records', 'Interpreter'] }}

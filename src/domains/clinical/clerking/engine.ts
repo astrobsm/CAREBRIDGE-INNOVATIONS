@@ -15,6 +15,8 @@ import { COMORBIDITIES, FAMILY_QUESTIONS, GYN_QUESTIONS, PSH_QUESTIONS, ROS, SOC
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from './examination';
 import { DIFFERENTIALS } from './differentials';
 import { substanceScreenSuggestions } from '../../substance-use/services/clerkingScreen';
+import { PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
+import { conditionNarrativeLines, isPaediatricCtx, type ConditionReview, type NextReview } from './conditionFollowUp';
 
 /** ageMonths, when known, is the exact age (an 8-month-old has ageYears 0). */
 export interface PatientContext { ageYears?: number | null; ageMonths?: number | null; sex?: string | null }
@@ -42,11 +44,15 @@ export function questionsForComplaint(entry: Pick<ComplaintEntry, 'complaintId' 
   return [...fixed, ...ai];
 }
 
-/** Examination sections relevant to the chosen complaints (general first). */
-export function examSectionsFor(data: Pick<ClerkingData, 'complaints'>): string[] {
+/** Examination sections relevant to the chosen complaints (general first); the child additions for a child under 16. */
+export function examSectionsFor(data: Pick<ClerkingData, 'complaints'>, ctx?: PatientContext | null): string[] {
   const focused = data.complaints.flatMap(c => COMPLAINT_BY_ID[c.complaintId]?.exams || []);
-  return [...new Set(['general', 'general_extra', 'cvs', 'resp', 'abdo', 'neuro', ...focused])].filter(id => EXAM_SECTIONS[id]);
+  const child = isPaediatricCtx(ctx) ? [PAEDIATRIC_ADDON.exam.id] : [];
+  return [...new Set(['general', 'general_extra', 'cvs', 'resp', 'abdo', 'neuro', ...child, ...focused])].filter(id => EXAM_SECTIONS[id]);
 }
+
+/** The child history questions (paediatric add-on), shown for a child under 16; answers in history.paediatric. */
+export const childHistoryQuestions = (ctx?: PatientContext | null): Question[] => (isPaediatricCtx(ctx) ? PAEDIATRIC_ADDON.history.questions : []);
 
 export function isVisible(q: Question, answers: Record<string, any>): boolean {
   if (!q.showIf) return true;
@@ -257,6 +263,7 @@ export function redFlags(data: ClerkingData, ctx: PatientContext): Flag[] {
   for (const [sid, answers] of Object.entries(data.exam || {})) if (EXAM_SECTIONS[sid]) check(EXAM_SECTIONS[sid].questions, answers, EXAM_SECTIONS[sid].title);
   check(VITALS_CONTEXT, data.vitals as any, 'Vitals');
   if (showGynaecology(ctx)) check(GYN_QUESTIONS, data.history?.gyn, 'Gynaecological history');
+  check(childHistoryQuestions(ctx), data.history?.paediatric, 'Child history');
   const d = derivedFlags(data, ctx);
   if (d.hypotension) flags.push({ text: `Systolic BP ${data.vitals.bp_systolic} mmHg`, where: 'Vitals' });
   if (d.hypoxia) flags.push({ text: `SpO₂ ${data.vitals.spo2} %`, where: 'Vitals' });
@@ -319,9 +326,17 @@ export function completeness(data: ClerkingData, ctx: PatientContext): Completen
   for (const v of ['temperature', 'pulse', 'bp_systolic', 'respiratory_rate', 'spo2']) {
     if (!isAnswered(data.vitals?.[v] as Answer)) out.push({ section: 'Vitals', missing: VITALS.find(x => x.id === v)!.label, essential: true });
   }
-  for (const sid of examSectionsFor(data)) {
+  for (const sid of examSectionsFor(data, ctx)) {
     const answered = Object.values(data.exam?.[sid] || {}).filter(v => isAnswered(v as Answer)).length;
-    if (answered === 0) out.push({ section: 'Examination', missing: `${EXAM_SECTIONS[sid].title} not documented`, essential: sid === 'general' || !['general_extra', 'cvs', 'resp', 'abdo', 'neuro'].includes(sid) });
+    if (answered === 0) out.push({ section: 'Examination', missing: `${EXAM_SECTIONS[sid].title} not documented`, essential: sid === 'general' || !['general_extra', 'cvs', 'resp', 'abdo', 'neuro', PAEDIATRIC_ADDON.exam.id].includes(sid) });
+  }
+  // A child: the add-on's history is prompted (weight first: every dose is by weight).
+  if (isPaediatricCtx(ctx)) {
+    const child = data.history?.paediatric || {};
+    if (!isAnswered(child.paed_weight as Answer) && !isAnswered(data.vitals?.weight as Answer)) out.push({ section: 'Child history', missing: 'Weight today (every dose is by weight)', essential: false });
+    if (!isAnswered(child.paed_imm_status as Answer)) out.push({ section: 'Child history', missing: 'Immunisation status (NPI)', essential: false });
+    const left = PAEDIATRIC_ADDON.history.questions.filter(q => isVisible(q, child) && !isAnswered(child[q.id] as Answer)).length;
+    if (left) out.push({ section: 'Child history', missing: `${left} child history question(s) not answered`, essential: false });
   }
   return out;
 }
@@ -435,13 +450,19 @@ export function generateNarrative({ patientLabel, ctx, data, suggestions = [], a
   const s = answeredLines(SOCIAL_QUESTIONS, h.social);
   L.push(...(s.length ? s : [ND]));
 
+  if (isPaediatricCtx(ctx)) {
+    sec(PAEDIATRIC_ADDON.history.title);
+    const ch = answeredLines(PAEDIATRIC_ADDON.history.questions, h.paediatric);
+    L.push(...(ch.length ? ch : [ND]));
+  }
+
   sec('Examination');
   const vitals = VITALS.filter(v => isAnswered(data.vitals?.[v.id] as Answer)).map(v => `${v.label} ${data.vitals[v.id]}${v.unit ? ` ${v.unit}` : ''}`);
   const vctx = answeredLines(VITALS_CONTEXT, data.vitals as any);
   L.push(`Vitals: ${vitals.length ? [...vitals, ...vctx].join(', ') : ND}`);
   const bmi = bmiOf(data);
   if (bmi) L.push(`BMI: ${bmi.toFixed(1)} kg/m²`);
-  for (const sid of examSectionsFor(data)) {
+  for (const sid of examSectionsFor(data, ctx)) {
     const lines = answeredLines(EXAM_SECTIONS[sid].questions, data.exam?.[sid]);
     if (data.exam?.[sid]?.other_findings) lines.push(`Other: ${data.exam[sid].other_findings}`);
     L.push(`${EXAM_SECTIONS[sid].title}: ${lines.length ? lines.join('; ') : ND}`);
@@ -480,9 +501,15 @@ export interface FollowUpData {
   exam: Record<string, Record<string, any>>;
   symptoms?: string;
   impression?: string;
+  /** When the visit was opened (ISO): the date of this visit's measurements. */
+  visitAt?: string;
+  /** Per active condition: follow-up items, complication screen, discharge criteria (clerking/conditionFollowUp.ts). */
+  conditions?: ConditionReview[];
+  /** The next review, suggested from the conditions' review intervals (editable). */
+  nextReview?: NextReview;
 }
 
-export function generateFollowUpNarrative(fu: FollowUpData, author?: string): string {
+export function generateFollowUpNarrative(fu: FollowUpData, author?: string, at?: string): string {
   const L: string[] = ['FOLLOW-UP ENCOUNTER'];
   L.push('', 'PROBLEM REVIEW');
   if (!fu.problems.length) L.push('No tracked problems.');
@@ -490,6 +517,7 @@ export function generateFollowUpNarrative(fu: FollowUpData, author?: string): st
   L.push('', 'PLAN ITEMS');
   if (!fu.plan.length) L.push('No outstanding plan items.');
   for (const i of fu.plan) L.push(`• ${i.text}: ${i.status === 'not_reviewed' ? 'NOT REVIEWED' : i.status.replace('_', ' ')}${i.note ? ` — ${i.note}` : ''}`);
+  L.push(...conditionNarrativeLines(fu, at));
   L.push('', 'NEW COMPLAINTS');
   if (!fu.newComplaints.length) L.push('None reported.');
   for (const c of fu.newComplaints) {

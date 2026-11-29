@@ -13,7 +13,7 @@
 import type {
   Appointment, AppointmentReminder, PublicClinicBooking, Surgery, TreatmentSession, WardRound,
 } from '../../types';
-import type { ClinicalPlanItem, ClinicalProblem, StructuredClerking } from '../clinical/clerking/records';
+import type { ClinicalPlanItem, ClinicalProblem, ProblemProgressEntry, StructuredClerking } from '../clinical/clerking/records';
 import type { NPWTSession } from '../npwt/types';
 import { isNurseClerking, NURSE_LABEL, openReturn } from '../clinical/clerking/nurseClerking';
 import { WEEKLY_SESSIONS, type WeeklySession } from '../../data/clinicLocations';
@@ -187,7 +187,7 @@ export function agendaCounts(items: AgendaItem[]): AgendaCounts {
 
 export type TaskSource =
   | 'plan_item' | 'clerking_review' | 'clerking_returned' | 'whatsapp_reminder' | 'reschedule' | 'online_confirm'
-  | 'post_op_follow_up' | 'treatment_session' | 'npwt_change'
+  | 'post_op_follow_up' | 'treatment_session' | 'npwt_change' | 'complication_flag' | 'follow_up_due'
   | 'ward_round_due' | 'ward_round_shared';
 
 export type TaskDone =
@@ -264,7 +264,35 @@ export interface TaskInput {
   npwtSessions?: Pick<NPWTSession, 'id' | 'patientId' | 'woundLocation' | 'sessionDate' | 'nextChangeDate'>[];
   /** The daily ward round and shared ward-round reviews (ward-share/wardRoundDue.ts), already built. */
   wardRoundTasks?: TodayTask[];
+  /** Progress entries: red-flag complications from a signed follow-up's complication screen. */
+  complications?: ComplicationEntryInput[];
+  /** Signed follow-ups with a next review date (FollowUpData.nextReview). */
+  followUps?: FollowUpInput[];
 }
+
+type ComplicationEntryInput = Pick<ProblemProgressEntry, 'id' | 'patientId' | 'problemId' | 'at' | 'kind' | 'complication'>;
+type FollowUpInput = {
+  id: string; patientId: string; createdAt?: Date | string;
+  clerking?: { kind?: string; status?: string; signedAt?: string; data?: unknown };
+};
+
+/**
+ * Red-flag complications (urgent / emergency from the complication screen,
+ * or a new severe one) recorded today or yesterday, on problems still open.
+ */
+export function recentComplicationFlags<E extends ComplicationEntryInput>(
+  entries: E[], problems: Pick<ClinicalProblem, 'id' | 'status'>[], today: DayKey,
+): E[] {
+  const closed = new Set(problems.filter(p => CLOSED_PROBLEM.has(p.status)).map(p => p.id));
+  const from = addDaysToKey(today, -1);
+  return entries.filter(e => {
+    if (e.kind !== 'complication' || !(e.complication?.redFlag || e.complication?.severity === 'severe')) return false;
+    const day = dayKeyOf(e.at);
+    return !!day && day >= from && day <= today && !(e.problemId && closed.has(e.problemId));
+  });
+}
+
+const DEAD_VISIT = new Set(['cancelled', 'rescheduled', 'no_show', 'no-show']);
 
 const shortDay = (key: DayKey) => {
   return dateFromDayKey(key).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
@@ -410,6 +438,39 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   }
 
   for (const t of input.wardRoundTasks ?? []) push(t);
+
+  // Anticipated-complication red flags recorded at a follow-up today or yesterday: act on them today.
+  const problemLabel = new Map((input.problems ?? []).map(p => [p.id, p.label]));
+  for (const e of recentComplicationFlags(input.complications ?? [], input.problems ?? [], today)) {
+    const c = e.complication!;
+    const day = dayKeyOf(e.at)!;
+    push({
+      key: `complication:${e.id}`, source: 'complication_flag', title: `⚠ ${c.name}`, patientId: e.patientId,
+      why: `${c.action ? `${c.action} · ` : ''}${e.problemId && problemLabel.get(e.problemId) ? `${problemLabel.get(e.problemId)} · ` : ''}recorded ${day === today ? 'today' : shortDay(day)}`,
+      dueDay: today, href: patientHref(e.patientId, 'visits'),
+    });
+  }
+
+  // Next follow-up due (from the conditions' review interval) with no appointment booked since that follow-up.
+  const latestFu = new Map<string, { at: string; date: string; basis?: string; days?: number; id: string }>();
+  for (const f of input.followUps ?? []) {
+    const c = f.clerking;
+    const next = (c?.data as { nextReview?: { date?: string; basis?: string; days?: number } } | undefined)?.nextReview;
+    if (c?.kind !== 'follow_up' || c.status !== 'signed' || !next?.date || !/^\d{4}-\d{2}-\d{2}$/.test(next.date)) continue;
+    const at = c.signedAt || (f.createdAt ? new Date(f.createdAt).toISOString() : '');
+    const prev = latestFu.get(f.patientId);
+    if (!prev || prev.at < at) latestFu.set(f.patientId, { at, date: next.date, basis: next.basis, days: next.days, id: f.id });
+  }
+  for (const [patientId, n] of latestFu) {
+    const since = dayKeyOf(n.at) ?? n.date;
+    const booked = (input.appointments ?? []).some(a => a.patientId === patientId && !DEAD_VISIT.has(String(a.status)) && (dayKeyOf(a.appointmentDate) ?? '') >= since);
+    if (booked) continue;
+    push({
+      key: `follow-up-due:${n.id}`, source: 'follow_up_due', title: 'Follow-up review due — no appointment booked', patientId,
+      why: `${n.days ? `${n.days}-day ` : ''}review interval${n.basis ? ` · ${n.basis}` : ''} · due ${n.date === today ? 'today' : shortDay(n.date)}`,
+      dueDay: n.date, href: patientHref(patientId, 'visits'),
+    });
+  }
 
   return out.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.title.localeCompare(b.title));
 }
