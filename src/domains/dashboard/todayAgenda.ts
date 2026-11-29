@@ -1,0 +1,388 @@
+/**
+ * The owner's day on the Today screen: one chronological agenda (timetable
+ * sessions, diary appointments and online bookings) and one task list
+ * (everything due today or overdue, from the stores that already exist).
+ *
+ * Pure: no database or DOM. It builds on the diary's own helpers
+ * (appointments/timetable.ts: mergeDiaryEntries, isAwaitingConfirmation,
+ * findNeedsRescheduling), the ward-round helpers (ward-rounds/timetableRounds)
+ * and the surgical recall selector (surgery/journey/recall), so a visit is
+ * counted the same way here as in the diary.
+ */
+
+import type {
+  Appointment, AppointmentReminder, PublicClinicBooking, Surgery, TreatmentSession, WardRound,
+} from '../../types';
+import type { ClinicalPlanItem, ClinicalProblem, StructuredClerking } from '../clinical/clerking/records';
+import type { NPWTSession } from '../npwt/types';
+import { WEEKLY_SESSIONS, type WeeklySession } from '../../data/clinicLocations';
+import {
+  addDaysToKey, dateFromDayKey, dayKeyOf, hospitalMatchesSession, weekdayOfKey, isAwaitingConfirmation, mergeDiaryEntries,
+  type DayKey,
+} from '../appointments/timetable';
+import {
+  admittedPatientsAt, findExistingRound, findSessionHospital, timetableRoundId,
+  type AdmissionLike, type HospitalLike,
+} from '../ward-rounds/timetableRounds';
+import { reminderStillDue } from '../../services/appointmentReminderRules';
+import type { RecallEntry } from '../surgery/journey/recall';
+
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** "HH:mm" of a Date in local time, or '' when it carries no time (local midnight). */
+export function clockOf(value: Date | string | number | null | undefined): string {
+  if (value === null || value === undefined || value === '') return '';
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) return '';
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return '';
+  if (d.getHours() === 0 && d.getMinutes() === 0) return '';
+  return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+// ---------------------------------------------------------------------------
+// Timetable sessions for a day
+// ---------------------------------------------------------------------------
+
+/** Active timetable sessions (clinics, ward rounds, theatre lists) on a day, earliest first. */
+export function sessionsOnDay(day: DayKey, sessions: WeeklySession[] = WEEKLY_SESSIONS): WeeklySession[] {
+  const wd = weekdayOfKey(day);
+  return sessions
+    .filter(s => s.isActive && s.dayOfWeek === wd)
+    .slice()
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
+}
+
+// ---------------------------------------------------------------------------
+// The agenda
+// ---------------------------------------------------------------------------
+
+const DEAD_APPOINTMENT = new Set(['cancelled', 'rescheduled']);
+const DEAD_BOOKING = new Set(['cancelled', 'rescheduled']);
+const THEATRE_LIVE = new Set(['incomplete_preparation', 'ready_for_preanaesthetic_review', 'scheduled', 'in-progress', 'completed']);
+
+type AppointmentInput = Pick<Appointment, 'id' | 'patientId' | 'hospitalId' | 'appointmentDate' | 'appointmentTime' | 'status'>
+  & Partial<Pick<Appointment, 'patientWhatsApp' | 'patientPhone' | 'notes' | 'reasonForVisit' | 'location' | 'type' | 'duration'>>;
+type SurgeryInput = Pick<Surgery, 'id' | 'patientId' | 'hospitalId' | 'procedureName' | 'scheduledDate' | 'status'>;
+type RoundInput = Pick<WardRound, 'id' | 'hospitalId' | 'roundDate' | 'status'> & { patients?: unknown[] };
+
+export type AgendaItem<A extends AppointmentInput = AppointmentInput, S extends SurgeryInput = SurgeryInput> =
+  | { kind: 'clinic'; key: string; time: string; endTime: string; session: WeeklySession; booked: number }
+  | {
+      kind: 'ward_round'; key: string; time: string; endTime: string; session: WeeklySession;
+      hospitalId?: string; admitted: number; round?: RoundInput;
+    }
+  | { kind: 'theatre'; key: string; time: string; endTime: string; session: WeeklySession; surgeries: S[] }
+  | { kind: 'surgery'; key: string; time: string; surgery: S }
+  | { kind: 'appointment'; key: string; time: string; appointment: A }
+  | { kind: 'online'; key: string; time: string; booking: PublicClinicBooking; awaiting: boolean };
+
+export interface AgendaInput<A extends AppointmentInput, S extends SurgeryInput> {
+  day: DayKey;
+  /** The real today, for "awaiting confirmation" (defaults to `day`). */
+  today?: DayKey;
+  appointments: A[];
+  bookings: PublicClinicBooking[];
+  surgeries: S[];
+  hospitals: HospitalLike[];
+  admissions: AdmissionLike[];
+  wardRounds: RoundInput[];
+  sessions?: WeeklySession[];
+}
+
+const SESSION_KINDS = new Set(['clinic', 'ward_round', 'theatre']);
+
+/** The hospital name of a diary appointment (its hospital record, else its location). */
+function appointmentHospitalName(a: AppointmentInput, byId: Map<string, HospitalLike>): string | undefined {
+  return byId.get(a.hospitalId)?.name || a.location?.hospitalName;
+}
+
+/**
+ * Everything on a day in time order: timetable sessions (clinics with their
+ * booked count, ward rounds with the admitted count, theatre lists with the
+ * operations on them), diary appointments and online bookings not already
+ * entered in the diary. At the same time a session comes before the patients
+ * in it; untimed items go last.
+ */
+export function buildAgenda<A extends AppointmentInput, S extends SurgeryInput>(input: AgendaInput<A, S>): AgendaItem<A, S>[] {
+  const { day } = input;
+  const today = input.today ?? day;
+  const sessions = sessionsOnDay(day, input.sessions);
+  const hospitalsById = new Map(input.hospitals.map(h => [h.id, h]));
+
+  // The diary's own merge, against every appointment (a booking entered as an
+  // appointment that was later cancelled must not come back as a booking).
+  const entries = mergeDiaryEntries(input.appointments, input.bookings).filter(e => e.date === day);
+  const appointments = entries.flatMap(e => (e.kind === 'appointment' && !DEAD_APPOINTMENT.has(String(e.appointment.status)) ? [e.appointment] : []));
+  const bookings = entries.flatMap(e => (e.kind === 'online' && !DEAD_BOOKING.has(e.booking.status) ? [e.booking] : []));
+
+  const surgeries = input.surgeries.filter(s => THEATRE_LIVE.has(s.status) && dayKeyOf(s.scheduledDate as Date | string) === day);
+  const claimed = new Set<string>();
+
+  const items: AgendaItem<A, S>[] = [];
+  for (const s of sessions) {
+    const key = `${s.id}@${day}`;
+    if (s.type === 'clinic') {
+      const booked =
+        appointments.filter(a => {
+          if (a.location?.type && a.location.type !== 'hospital') return false;
+          return hospitalMatchesSession(appointmentHospitalName(a, hospitalsById), s);
+        }).length +
+        bookings.filter(b => b.hospitalCode === s.hospitalCode || hospitalMatchesSession(b.hospitalName, s)).length;
+      items.push({ kind: 'clinic', key, time: s.startTime, endTime: s.endTime, session: s, booked });
+    } else if (s.type === 'ward_round') {
+      const hospital = findSessionHospital(input.hospitals, s);
+      const admitted = hospital ? admittedPatientsAt(hospital.id, input.admissions, []).length : 0;
+      const round = hospital
+        ? findExistingRound(input.wardRounds, { id: timetableRoundId(s.hospitalCode, day), hospitalId: hospital.id, date: day })
+        : undefined;
+      items.push({ kind: 'ward_round', key, time: s.startTime, endTime: s.endTime, session: s, hospitalId: hospital?.id, admitted, round });
+    } else {
+      const onList = surgeries.filter(op => !claimed.has(op.id) && hospitalMatchesSession(hospitalsById.get(op.hospitalId)?.name, s));
+      onList.forEach(op => claimed.add(op.id));
+      items.push({ kind: 'theatre', key, time: s.startTime, endTime: s.endTime, session: s, surgeries: onList });
+    }
+  }
+  for (const op of surgeries) {
+    if (claimed.has(op.id)) continue;
+    items.push({ kind: 'surgery', key: `surgery:${op.id}`, time: clockOf(op.scheduledDate as Date), surgery: op });
+  }
+  for (const a of appointments) {
+    items.push({ kind: 'appointment', key: `apt:${a.id}`, time: (a.appointmentTime || '').slice(0, 5), appointment: a });
+  }
+  for (const b of bookings) {
+    items.push({ kind: 'online', key: `online:${b.id}`, time: (b.timeSlot || '').slice(0, 5), booking: b, awaiting: isAwaitingConfirmation(b, today) });
+  }
+
+  const rank = (i: AgendaItem<A, S>) => (SESSION_KINDS.has(i.kind) ? 0 : 1);
+  return items.sort((x, y) => {
+    if (!x.time !== !y.time) return x.time ? -1 : 1;
+    return x.time.localeCompare(y.time) || rank(x) - rank(y);
+  });
+}
+
+export interface AgendaCounts {
+  appointments: number;
+  onlineAwaiting: number;
+  wardRounds: number;
+  operations: number;
+}
+
+/** Header counts. Appointments include online bookings (each visit once). */
+export function agendaCounts(items: AgendaItem[]): AgendaCounts {
+  let appointments = 0, onlineAwaiting = 0, wardRounds = 0, operations = 0;
+  for (const i of items) {
+    if (i.kind === 'appointment') appointments++;
+    else if (i.kind === 'online') { appointments++; if (i.awaiting) onlineAwaiting++; }
+    else if (i.kind === 'ward_round') wardRounds++;
+    else if (i.kind === 'theatre') operations += i.surgeries.length;
+    else if (i.kind === 'surgery') operations++;
+  }
+  return { appointments, onlineAwaiting, wardRounds, operations };
+}
+
+// ---------------------------------------------------------------------------
+// Tasks
+// ---------------------------------------------------------------------------
+
+export type TaskSource =
+  | 'plan_item' | 'clerking_review' | 'whatsapp_reminder' | 'reschedule' | 'online_confirm'
+  | 'post_op_follow_up' | 'treatment_session' | 'npwt_change';
+
+export type TaskDone =
+  | { kind: 'plan_item'; id: string }
+  | { kind: 'whatsapp_reminder'; id: string; appointmentId: string };
+
+export interface TodayTask {
+  key: string;
+  source: TaskSource;
+  /** What to do. */
+  title: string;
+  patientId?: string;
+  /** Name for rows without a registered patient (online bookings, recall entries). */
+  patientName?: string;
+  /** Why it is due. */
+  why: string;
+  dueDay: DayKey;
+  href: string;
+  /** Set only where the record already has a done action. */
+  done?: TaskDone;
+}
+
+export type TaskGroup = 'overdue' | 'today' | 'later';
+
+/** Overdue (due before today), today, or later. */
+export function classifyDue(dueDay: DayKey, today: DayKey): TaskGroup {
+  return dueDay < today ? 'overdue' : dueDay === today ? 'today' : 'later';
+}
+
+/** Whole days between a due day and today (0 when due today or later). */
+export function daysOverdue(dueDay: DayKey, today: DayKey): number {
+  return Math.max(0, Math.round((dateFromDayKey(today).getTime() - dateFromDayKey(dueDay).getTime()) / 86_400_000));
+}
+
+const patientHref = (patientId: string, tab?: string) =>
+  `/patients/${encodeURIComponent(patientId)}${tab ? `?tab=${tab}` : ''}`;
+
+const OPEN_PLAN = new Set(['pending', 'in_progress']);
+const CLOSED_PROBLEM = new Set(['resolved', 'ruled_out', 'withdrawn']);
+const LIVE_SESSION = new Set(['scheduled', 'in_progress']);
+const POST_OP_RECALL = new Set<RecallEntry['kind']>(['template_recall', 'next_due', 'awaiting_booking']);
+
+type EncounterInput = { id: string; patientId: string; updatedAt?: Date | string; clerking?: Pick<StructuredClerking, 'status' | 'kind' | 'submittedAt' | 'createdByName'> };
+
+export interface TaskInput {
+  /** The real today. */
+  today: DayKey;
+  /** Include tasks due up to and including this day (defaults to today). */
+  horizon?: DayKey;
+  planItems?: Pick<ClinicalPlanItem, 'id' | 'patientId' | 'kind' | 'text' | 'status' | 'problemId' | 'createdAt' | 'reason'>[];
+  problems?: Pick<ClinicalProblem, 'id' | 'status' | 'label'>[];
+  /** Only for someone who may sign (the "Awaiting your review" list). */
+  encounters?: EncounterInput[];
+  reminders?: Pick<AppointmentReminder, 'id' | 'appointmentId' | 'patientId' | 'channel' | 'status' | 'scheduledFor'>[];
+  appointments?: (Pick<Appointment, 'id' | 'patientId' | 'appointmentTime' | 'status'> & { appointmentDate: Date | string })[];
+  /** findNeedsRescheduling(...).length */
+  needsRescheduling?: number;
+  /** Online bookings today or later not yet confirmed with the patient (the diary's count). */
+  onlineAwaiting?: number;
+  /** selectRecallList(...) */
+  recall?: RecallEntry[];
+  treatmentSessions?: Pick<TreatmentSession, 'id' | 'treatmentPlanId' | 'patientId' | 'title' | 'category' | 'status' | 'scheduledAt'>[];
+  npwtSessions?: Pick<NPWTSession, 'id' | 'patientId' | 'woundLocation' | 'sessionDate' | 'nextChangeDate'>[];
+}
+
+const shortDay = (key: DayKey) => {
+  return dateFromDayKey(key).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+};
+
+/**
+ * Every task due on or before `horizon`, from the existing stores, earliest
+ * due first. Group them with classifyDue.
+ */
+export function gatherTasks(input: TaskInput): TodayTask[] {
+  const { today } = input;
+  const horizon = input.horizon ?? today;
+  const out: TodayTask[] = [];
+  const push = (t: TodayTask) => { if (t.dueDay <= horizon) out.push(t); };
+
+  // Accepted investigations / treatments still open, for problems still active.
+  const problems = new Map((input.problems ?? []).map(p => [p.id, p]));
+  for (const i of input.planItems ?? []) {
+    if (!OPEN_PLAN.has(i.status)) continue;
+    const problem = i.problemId ? problems.get(i.problemId) : undefined;
+    if (problem && CLOSED_PROBLEM.has(problem.status)) continue;
+    const day = dayKeyOf(i.createdAt);
+    if (!day) continue;
+    const investigation = i.kind === 'investigation';
+    push({
+      key: `plan:${i.id}`, source: 'plan_item', title: i.text, patientId: i.patientId,
+      why: `${investigation ? 'Investigation awaiting result' : i.status === 'in_progress' ? 'Treatment in progress' : 'Treatment pending'}${problem ? ` · ${problem.label}` : ''} · since ${shortDay(day)}`,
+      dueDay: day, href: patientHref(i.patientId, 'visits'), done: { kind: 'plan_item', id: i.id },
+    });
+  }
+
+  // Clerkings submitted for review and not yet signed.
+  for (const e of input.encounters ?? []) {
+    if (e.clerking?.status !== 'pending_review') continue;
+    const day = dayKeyOf(e.clerking.submittedAt || e.updatedAt || null);
+    if (!day) continue;
+    push({
+      key: `clerking:${e.id}`, source: 'clerking_review',
+      title: `Review & sign ${e.clerking.kind === 'follow_up' ? 'follow-up' : 'initial clerking'}`,
+      patientId: e.patientId, why: `Submitted by ${e.clerking.createdByName || 'a colleague'} · ${shortDay(day)}`,
+      dueDay: day, href: patientHref(e.patientId, 'visits'),
+    });
+  }
+
+  // WhatsApp reminders the app cannot send by itself: one row per visit.
+  const appts = new Map((input.appointments ?? []).map(a => [a.id, a]));
+  const latest = new Map<string, NonNullable<TaskInput['reminders']>[number]>();
+  for (const r of input.reminders ?? []) {
+    if (r.channel !== 'whatsapp' || r.status !== 'pending') continue;
+    const at = new Date(r.scheduledFor);
+    const day = dayKeyOf(at);
+    if (!day || day > horizon) continue;
+    if (!reminderStillDue(at, appts.get(r.appointmentId) as Appointment | undefined)) continue;
+    const prev = latest.get(r.appointmentId);
+    if (!prev || new Date(prev.scheduledFor).getTime() < at.getTime()) latest.set(r.appointmentId, r);
+  }
+  for (const r of latest.values()) {
+    const a = appts.get(r.appointmentId)!;
+    const visit = dayKeyOf(a.appointmentDate);
+    push({
+      key: `reminder:${r.appointmentId}`, source: 'whatsapp_reminder', title: 'Send WhatsApp reminder',
+      patientId: r.patientId || a.patientId,
+      why: `Visit ${visit === today ? 'today' : visit ? shortDay(visit) : ''}${a.appointmentTime ? ` at ${a.appointmentTime}` : ''}`,
+      dueDay: dayKeyOf(new Date(r.scheduledFor))!, href: `/appointments?view=${encodeURIComponent(r.appointmentId)}`,
+      done: { kind: 'whatsapp_reminder', id: r.id, appointmentId: r.appointmentId },
+    });
+  }
+
+  if (input.needsRescheduling) {
+    const n = input.needsRescheduling;
+    push({
+      key: 'reschedule', source: 'reschedule', title: `${n} visit${n === 1 ? '' : 's'} need rescheduling`,
+      why: 'Still on a Thursday at a clinic that moved to Tuesday', dueDay: today, href: '/appointments',
+    });
+  }
+  if (input.onlineAwaiting) {
+    const n = input.onlineAwaiting;
+    push({
+      key: 'online-confirm', source: 'online_confirm', title: `Confirm ${n} online booking${n === 1 ? '' : 's'}`,
+      why: 'Booked on the public page, not yet confirmed with the patient', dueDay: today, href: '/appointments?filter=online',
+    });
+  }
+
+  // Post-operative follow-up from the operation's follow-up plan.
+  for (const e of input.recall ?? []) {
+    if (!POST_OP_RECALL.has(e.kind)) continue;
+    const day = e.dueDate || today; // untimed recall: needs a date set now
+    push({
+      key: `recall:${e.id}`, source: 'post_op_follow_up', title: e.title || 'Post-op review',
+      patientId: e.patientId, patientName: e.patientName,
+      why: `${e.kind === 'template_recall' ? 'Post-op visit to confirm' : e.kind === 'next_due' ? 'Next visit in the series' : 'After discharge'}${e.procedureName ? ` · ${e.procedureName}` : ''}${e.dueDate ? '' : ' · date to be set'}`,
+      dueDay: day, href: e.surgeryId ? `/surgery/follow-ups/${encodeURIComponent(e.surgeryId)}?next=/` : '/follow-ups/recall',
+    });
+  }
+
+  // Scheduled treatment sessions (dressings, procedures, reviews).
+  for (const s of input.treatmentSessions ?? []) {
+    if (!LIVE_SESSION.has(s.status)) continue;
+    const day = dayKeyOf(s.scheduledAt);
+    if (!day) continue;
+    const time = clockOf(s.scheduledAt);
+    push({
+      key: `treatment:${s.id}`, source: 'treatment_session', title: s.title || 'Treatment session', patientId: s.patientId,
+      why: `${s.category === 'dressing' ? 'Dressing change' : 'Treatment plan session'}${time ? ` at ${time}` : ''}`,
+      dueDay: day, href: `/treatment-planning/${encodeURIComponent(s.treatmentPlanId)}?session=${encodeURIComponent(s.id)}`,
+    });
+  }
+
+  // NPWT dressing changes: the latest session of each wound says when the next change is due.
+  const lastNpwt = new Map<string, NonNullable<TaskInput['npwtSessions']>[number]>();
+  for (const s of input.npwtSessions ?? []) {
+    const k = `${s.patientId}|${(s.woundLocation || '').trim().toLowerCase()}`;
+    const prev = lastNpwt.get(k);
+    if (!prev || new Date(prev.sessionDate).getTime() < new Date(s.sessionDate).getTime()) lastNpwt.set(k, s);
+  }
+  for (const s of lastNpwt.values()) {
+    const day = dayKeyOf(s.nextChangeDate);
+    if (!day) continue;
+    push({
+      key: `npwt:${s.id}`, source: 'npwt_change', title: `NPWT dressing change${s.woundLocation ? ` · ${s.woundLocation}` : ''}`,
+      patientId: s.patientId, why: `Due ${day === today ? 'today' : shortDay(day)}`,
+      dueDay: day, href: `/npwt?patientId=${encodeURIComponent(s.patientId)}`,
+    });
+  }
+
+  return out.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.title.localeCompare(b.title));
+}
+
+/** Tasks split into Overdue / Today / later (later is the Tomorrow preview). */
+export function groupTasks(tasks: TodayTask[], today: DayKey): Record<TaskGroup, TodayTask[]> {
+  const groups: Record<TaskGroup, TodayTask[]> = { overdue: [], today: [], later: [] };
+  for (const t of tasks) groups[classifyDue(t.dueDay, today)].push(t);
+  return groups;
+}
+
+export const tomorrowOf = (today: DayKey) => addDaysToKey(today, 1);

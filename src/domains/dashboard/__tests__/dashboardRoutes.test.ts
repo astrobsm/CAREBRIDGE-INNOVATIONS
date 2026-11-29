@@ -10,6 +10,8 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { scheduledEventUrl } from '../../../services/notificationUrls';
+import { gatherTasks } from '../todayAgenda';
+import type { RecallEntry } from '../../surgery/journey/recall';
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');
 
@@ -89,12 +91,37 @@ describe('App.tsx route parser', () => {
 describe.each([
   'src/domains/dashboard/components/DoctorDashboard.tsx',
   'src/domains/dashboard/components/NurseDashboard.tsx',
+  'src/domains/dashboard/components/TodayDashboard.tsx',
+  'src/domains/dashboard/components/TodayAgendaPanel.tsx',
   'src/services/scheduledNotificationService.ts',
 ])('%s links', file => {
   const paths = literalPaths(read(file));
   it('has links to check', () => expect(paths.length).toBeGreaterThan(0));
   it('every literal path matches a route in App.tsx', () => {
     expect(paths.filter(p => !matchesRoute(p))).toEqual([]);
+  });
+});
+
+describe('Today task links', () => {
+  it('open real routes for every task source', () => {
+    const today = '2026-11-29';
+    const tasks = gatherTasks({
+      today,
+      planItems: [{ id: 'i', patientId: 'p', kind: 'investigation', text: 'FBC', status: 'pending', createdAt: today }],
+      encounters: [{ id: 'e', patientId: 'p', clerking: { status: 'pending_review', kind: 'initial', submittedAt: today } }],
+      appointments: [{ id: 'a', patientId: 'p', appointmentDate: '2026-11-30', appointmentTime: '10:00', status: 'scheduled' }],
+      reminders: [{ id: 'r', appointmentId: 'a', patientId: 'p', channel: 'whatsapp', status: 'pending', scheduledFor: new Date(2026, 10, 29, 10) }],
+      needsRescheduling: 1,
+      onlineAwaiting: 1,
+      recall: [
+        { id: 'x', kind: 'next_due', patientId: 'p', patientName: 'P', surgeryId: 's', title: 'Review', dueDate: today },
+        { id: 'y', kind: 'awaiting_booking', patientId: 'p', patientName: 'P', title: 'Review', dueDate: today },
+      ] as RecallEntry[],
+      treatmentSessions: [{ id: 't', treatmentPlanId: 'tp', patientId: 'p', title: 'Dressing', status: 'scheduled', scheduledAt: new Date(2026, 10, 29, 9) }],
+      npwtSessions: [{ id: 'n', patientId: 'p', woundLocation: 'Leg', sessionDate: new Date(2026, 10, 27), nextChangeDate: new Date(2026, 10, 29) }],
+    });
+    expect(new Set(tasks.map(t => t.source)).size).toBe(8);
+    expect(tasks.filter(t => !matchesRoute(t.href)).map(t => t.href)).toEqual([]);
   });
 });
 
