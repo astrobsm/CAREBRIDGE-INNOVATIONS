@@ -33,6 +33,10 @@ import type { WardRound } from '../../../types';
 import ClinicSchedulingTab from '../components/ClinicSchedulingTab';
 import StartWardRoundTab from '../components/StartWardRoundTab';
 import { Sheet } from '../../../components/motion';
+import { WEEKLY_SESSIONS, type WeeklySession } from '../../../data/clinicLocations';
+import { dayKeyOf, dateFromDayKey, formatTimeRange, shortHospitalName, upcomingSessions, type DayKey } from '../../appointments/timetable';
+import { findExistingRound, findSessionHospital, timetableRoundId } from '../timetableRounds';
+import { openTimetableRound } from '../timetableRoundService';
 
 // Schemas
 const wardRoundSchema = z.object({
@@ -221,6 +225,42 @@ export default function WardRoundsPage() {
     }
   };
 
+  // Ready-made rounds from the standing timetable (Mon/Wed/Fri 08:00 at
+  // Niger Foundation). Nothing is written until one is opened or started.
+  const timetabledRounds = useMemo(() => {
+    const today = dayKeyOf(new Date())!;
+    return upcomingSessions(s => s.type === 'ward_round', today, 3, WEEKLY_SESSIONS).map(({ session, date }) => {
+      const hospital = hospitals ? findSessionHospital(hospitals, session) : undefined;
+      const record = hospital && wardRounds
+        ? findExistingRound(wardRounds, { id: timetableRoundId(session.hospitalCode, date), hospitalId: hospital.id, date })
+        : undefined;
+      const admittedHere = hospital ? (admissions || []).filter(a => a.hospitalId === hospital.id).length : 0;
+      return { session, date, hospital, record, admittedHere };
+    });
+  }, [hospitals, wardRounds, admissions]);
+  const [openingRound, setOpeningRound] = useState<string | null>(null);
+
+  const handleOpenTimetabledRound = async (session: WeeklySession, date: DayKey, start: boolean) => {
+    if (!user) return;
+    const key = `${session.id}@${date}`;
+    setOpeningRound(key);
+    try {
+      const round = await openTimetableRound({
+        session,
+        date,
+        start,
+        lead: { id: user.id, name: `${user.firstName} ${user.lastName}`.trim() },
+      });
+      toast.success(start
+        ? `Ward round started — ${round.patients.length} patient${round.patients.length === 1 ? '' : 's'}`
+        : `Ward round ready — ${round.patients.length} patient${round.patients.length === 1 ? '' : 's'}`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not open the ward round');
+    } finally {
+      setOpeningRound(null);
+    }
+  };
+
   // Get date label
   const getDateLabel = (date: Date) => {
     const d = new Date(date);
@@ -330,6 +370,72 @@ export default function WardRoundsPage() {
       </div>
 
       {/* Content based on active tab */}
+      {activeTab === 'rounds' && (
+        <div className="card p-4">
+          <h2 className="font-semibold text-gray-900 flex items-center gap-2">
+            <CalendarDays size={18} className="text-sky-500" />
+            Next timetabled rounds
+          </h2>
+          <p className="text-xs text-gray-500 mt-0.5">
+            From the weekly timetable. Opening one prepares it with the patients currently admitted.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {timetabledRounds.map(({ session, date, hospital, record, admittedHere }) => {
+              const key = `${session.id}@${date}`;
+              const busy = openingRound === key;
+              return (
+                <div key={key} className="rounded-lg border border-sky-200 bg-sky-50/60 p-3">
+                  <p className="font-medium text-gray-900">
+                    {['Today', 'Tomorrow'].includes(getDateLabel(dateFromDayKey(date))) ? `${getDateLabel(dateFromDayKey(date))} · ${format(dateFromDayKey(date), 'EEE d MMM')}` : format(dateFromDayKey(date), 'EEE d MMM')}
+                  </p>
+                  <p className="text-sm text-gray-600">
+                    {shortHospitalName(session.hospitalName)} · {formatTimeRange(session.startTime, session.endTime)}
+                  </p>
+                  <p className="text-xs text-gray-500 mt-1">
+                    {!hospital
+                      ? `${session.hospitalName} is not in the hospital list yet`
+                      : record
+                        ? `${record.status.replace('_', ' ')} · ${record.patients.length} patients`
+                        : `${admittedHere} admitted now`}
+                  </p>
+                  <div className="flex gap-2 mt-2">
+                    {record?.status === 'in_progress' ? (
+                      <button onClick={() => handleCompleteRound(record)} className="btn btn-sm btn-success flex-1">
+                        <CheckCircle size={14} />
+                        Complete
+                      </button>
+                    ) : record?.status === 'completed' ? (
+                      <span className="text-xs text-emerald-700 font-medium">Completed</span>
+                    ) : (
+                      <>
+                        {!record && (
+                          <button
+                            onClick={() => handleOpenTimetabledRound(session, date, false)}
+                            disabled={!hospital || busy}
+                            className="btn btn-sm btn-secondary flex-1"
+                          >
+                            <ChevronRight size={14} />
+                            Open
+                          </button>
+                        )}
+                        <button
+                          onClick={() => handleOpenTimetabledRound(session, date, true)}
+                          disabled={!hospital || busy}
+                          className="btn btn-sm btn-primary flex-1"
+                        >
+                          <Play size={14} />
+                          Start
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {activeTab === 'rounds' && (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredRounds.length > 0 ? (

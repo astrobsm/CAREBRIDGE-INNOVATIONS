@@ -28,6 +28,8 @@ import {
   MessageCircle,
   MoreHorizontal,
   Camera,
+  Image as ImageIcon,
+  ClipboardCheck,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -54,6 +56,11 @@ import { hubQuickActions, hubModuleLinks } from '../patientHubLinks';
 import StartConsultationSheet from '../components/StartConsultationSheet';
 import ReviewShareSheets, { type ReviewShareMode } from '../../review-share/components/ReviewShareSheets';
 import { Sheet, Skeleton, SkeletonGroup, SkeletonRows } from '../../../components/motion';
+import PhotoGallery from '../../photos/components/PhotoGallery';
+import ResultsInsights from '../../results/components/ResultsInsights';
+import { WOUND_WORDS } from '../../results/interpret';
+import WardRoundTab from '../wardRound/WardRoundTab';
+import type { TimelinePhoto } from '../patientTimeline';
 
 // Blood groups and genotypes for select options
 const bloodGroups: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -471,6 +478,7 @@ function EditPatientModal({ patient, onClose, onSave }: EditPatientModalProps) {
 const HUB_TABS: { id: HubTab; label: string }[] = [
   { id: 'timeline', label: 'Timeline' },
   { id: 'visits', label: 'Visits' },
+  { id: 'ward_round', label: 'Ward round' },
   { id: 'surgery', label: 'Surgery' },
   { id: 'wounds', label: 'Wounds & photos' },
   { id: 'results', label: 'Results' },
@@ -497,6 +505,9 @@ const KIND_ICON: Record<TimelineKind, ReactNode> = {
   education: <BookOpen size={16} className="text-sky-500" />,
   problem: <AlertTriangle size={16} className="text-blue-600" />,
   progress: <Activity size={16} className="text-sky-600" />,
+  result: <TestTube2 size={16} className="text-violet-700" />,
+  photo: <ImageIcon size={16} className="text-rose-500" />,
+  ward_round: <ClipboardCheck size={16} className="text-emerald-700" />,
 };
 
 const isTab = (t: string | null): t is HubTab => !!t && HUB_TABS.some(x => x.id === t);
@@ -514,6 +525,11 @@ function TimelineList({ items, empty }: { items: TimelineItem[]; empty: string }
               <span className="block text-sm font-medium text-gray-900">{i.title}</span>
               {i.detail && <span className="block text-sm text-gray-600 truncate">{i.detail}</span>}
               {i.summary && <span className="block text-xs text-gray-600 mt-0.5 line-clamp-3 whitespace-pre-line">{i.summary}</span>}
+              {i.thumbs && i.thumbs.length > 0 && (
+                <span className="mt-1 flex gap-1" aria-hidden="true">
+                  {i.thumbs.map((t, n) => <img key={n} src={t} alt="" loading="lazy" className="h-10 w-10 rounded object-cover border" />)}
+                </span>
+              )}
               <span className="block text-xs text-gray-500 mt-0.5">
                 {formatDateTime(i.at)}
                 {i.upcoming && <span className="ml-2 text-emerald-700 font-medium">Upcoming</span>}
@@ -598,7 +614,7 @@ export default function PatientDetailsPage() {
     const [
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
-      educationRecords, vitals, clerkingPlans, problems, planItems, progress,
+      educationRecords, vitals, clerkingPlans, problems, planItems, progress, photoRows,
     ] = await Promise.all([
       db.clinicalEncounters.where('patientId').equals(pid).toArray(),
       db.surgeries.where('patientId').equals(pid).toArray(),
@@ -619,11 +635,16 @@ export default function PatientDetailsPage() {
       db.clinicalProblems.where('patientId').equals(pid).toArray(),
       db.clinicalPlanItems.where('patientId').equals(pid).toArray(),
       db.problemProgress.where('patientId').equals(pid).toArray(),
+      db.patientPhotos.where('patientId').equals(pid).toArray(),
     ]);
+    // The hub keeps only thumbnails; the gallery reads the full images itself.
+    const photos: TimelinePhoto[] = photoRows.map(({ id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption }) => ({
+      id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption,
+    }));
     return {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
-      educationRecords, vitals, clerkingPlans, problems, planItems, progress,
+      educationRecords, vitals, clerkingPlans, problems, planItems, progress, photos,
     };
   }, [patientId]);
 
@@ -641,6 +662,10 @@ export default function PatientDetailsPage() {
   }, [timeline]);
 
   const activeAdmission = records?.admissions.find(a => a.status === 'active');
+  // The Ward round tab: while admitted, or once a ward round has been recorded.
+  const showWardRound = !!activeAdmission || (records?.progress ?? []).some(e => e.roundId);
+  const woundPatient = (records?.monitoredWounds.length ?? 0) > 0 || (records?.woundAssessments.length ?? 0) > 0
+    || (records?.problems ?? []).some(p => WOUND_WORDS.test(p.label));
   const vitals = useMemo(
     () => [...(records?.vitals ?? [])]
       .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())
@@ -869,7 +894,7 @@ export default function PatientDetailsPage() {
           {/* Tabs */}
           <div className="card card-compact">
             <div role="tablist" aria-label="Patient record" className="flex overflow-x-auto scrollbar-thin border-b border-gray-200">
-              {HUB_TABS.map(t => (
+              {HUB_TABS.filter(t => t.id !== 'ward_round' || showWardRound || tab === 'ward_round').map(t => (
                 <button
                   key={t.id}
                   role="tab"
@@ -979,6 +1004,20 @@ export default function PatientDetailsPage() {
                 </div>
               )}
 
+              {tab === 'ward_round' && records && (
+                <WardRoundTab
+                  patient={patient}
+                  admissions={records.admissions}
+                  surgeries={records.surgeries}
+                  vitals={records.vitals}
+                  problems={records.problems}
+                  planItems={records.planItems}
+                  investigations={records.investigations}
+                  progress={records.progress}
+                  photos={records.photos}
+                />
+              )}
+
               {tab === 'surgery' && (
                 <>
                   <div className="px-4 pt-3 flex flex-wrap gap-2">
@@ -1005,6 +1044,13 @@ export default function PatientDetailsPage() {
                       ))}
                     </ul>
                   )}
+                  <PhotoGallery
+                    patientId={patient.id}
+                    hospitalId={patient.hospitalId || patient.registeredHospitalId}
+                    problems={records?.problems ?? []}
+                    woundAssessments={records?.woundAssessments}
+                    monitoredWounds={records?.monitoredWounds}
+                  />
                   <div className="rounded-xl border border-gray-200">
                     <TimelineList items={tabItems('wounds')} empty="No wound assessments yet." />
                   </div>
@@ -1022,6 +1068,18 @@ export default function PatientDetailsPage() {
                     <Link to={`/patients/${patient.id}/investigations/request`} className="btn btn-primary text-sm"><TestTube2 size={16} /> Request investigations</Link>
                     <Link to={`/patients/${patient.id}/vitals`} className="btn btn-secondary text-sm"><Activity size={16} /> Vitals</Link>
                   </div>
+                  {records && (
+                    <div className="px-4 pt-3">
+                      <ResultsInsights
+                        patient={patient}
+                        investigations={records.investigations}
+                        problems={records.problems}
+                        planItems={records.planItems}
+                        woundPatient={woundPatient}
+                        admissionId={activeAdmission?.id}
+                      />
+                    </div>
+                  )}
                   <TimelineList items={tabItems('results')} empty="No investigations requested." />
                   <div className="border-t border-gray-100">
                     <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Recent vital signs</p>

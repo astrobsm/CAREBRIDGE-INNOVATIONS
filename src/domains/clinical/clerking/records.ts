@@ -143,8 +143,12 @@ export interface ProblemProgressEntry {
   /** The problem's status after this entry (changes the problem when set). */
   status?: ProblemStatus;
   note?: string;
-  /** Stage B: clinical photographs attached to the entry. */
+  /** Stage B: clinical photographs attached to the entry (patientPhotos ids). */
   photoIds?: string[];
+  /** Stage B: the patient-page ward round that wrote this entry (one id per save). */
+  roundId?: string;
+  /** Stage B: the ward round's tasks for the day (on its general note entry). */
+  tasks?: string[];
   authorId: string;
   authorName?: string;
   authorRole?: string;

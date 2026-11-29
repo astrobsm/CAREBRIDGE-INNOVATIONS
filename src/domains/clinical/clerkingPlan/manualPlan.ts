@@ -385,9 +385,16 @@ export function procedureLine(p: SurgicalProcedure, timingId: string, id: string
 const field = (id: string) => WOUND_DRESSING.fields.find(f => f.id === id)!;
 const PLAIN_DRESSING: Record<string, string> = { NPWT: 'a wound pump dressing (negative pressure)', 'saline gauze': 'a gauze dressing soaked in salt water' };
 
-/** Dressing types: the pressure-injury dressing guide's primary dressings, then the wound review's examples (saline gauze, honey, NPWT). */
+/** Products the practice stocks, offered first by name (owner, 29 Nov 2026). */
+export const STOCKED_DRESSINGS: { id: string; label: string; plain: string; whenUsed?: string }[] = [
+  { id: 'wound_care_honey_gauze', label: 'Wound-Care Honey Gauze', plain: 'a honey gauze dressing (Wound-Care Honey Gauze)' },
+  { id: 'hera_wound_gel', label: 'Hera Wound Gel', plain: 'Hera wound gel' },
+];
+
+/** Dressing types: the practice's stocked products, the pressure-injury dressing guide's primary dressings, then the wound review's examples (saline gauze, honey, NPWT). */
 export function dressingOptions(): { id: string; label: string; plain: string; whenUsed?: string }[] {
   const out = new Map<string, { id: string; label: string; plain: string; whenUsed?: string }>();
+  for (const s of STOCKED_DRESSINGS) out.set(s.label.toLowerCase(), s);
   for (const d of DRESSING_SELECTION) {
     for (const part of d.primary.split(/\s+or\s+/i)) {
       const label = noBrackets(part).replace(/\s+for autolytic debridement$/i, '').trim();
@@ -409,7 +416,7 @@ export const DRESSING_FREQUENCIES = opts('core.dressing_frequency');
 export const DRESSING_CLEANSING = opts('core.cleansing');
 export const WHO_DRESSES = opts('core.who_dresses');
 const FREQ_PLAIN: Record<string, string> = { daily: 'every day', alternate: 'every other day', twice_weekly: 'twice a week', weekly: 'once a week', npwt: 'every 2 to 3 days' };
-const CLEANSE_PLAIN: Record<string, string> = { saline: 'clean salt water (saline)', potable_water: 'clean tap water', antiseptic: 'an antiseptic wash' };
+const CLEANSE_PLAIN: Record<string, string> = { saline: 'clean salt water (saline)', potable_water: 'clean tap water', antiseptic: 'an antiseptic wash', wound_clex: 'Wound-Clex spray' };
 const WHO_PLAIN: Record<string, string> = { clinic: 'at the clinic', phc: 'at your nearest health centre', carer: 'by your carer at home', self: 'by you at home' };
 
 export interface WoundCareChoice { dressing: string; frequency: string; cleansing?: string; who?: string; note?: string }

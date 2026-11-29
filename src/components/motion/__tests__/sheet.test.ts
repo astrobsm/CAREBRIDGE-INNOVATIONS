@@ -151,7 +151,7 @@ const BATCH_1: Record<string, { sheets: number; rawAllowed?: number; why?: strin
   'src/domains/clinical/pages/FollowUpEncounterPage.tsx': { sheets: 1 },
   'src/domains/appointments/components/AppointmentBookingForm.tsx': { sheets: 1 },
   'src/domains/appointments/components/AppointmentDetailModal.tsx': { sheets: 3 },
-  'src/domains/appointments/pages/ClinicBookingsManagementPage.tsx': { sheets: 1 },
+  'src/domains/appointments/components/OnlineBookingSheet.tsx': { sheets: 1 },
   'src/domains/surgery/pages/SurgeryListPage.tsx': { sheets: 4 },
   'src/domains/surgery/pages/SurgicalWorkflowPage.tsx': { sheets: 1 },
   'src/domains/surgery/components/DayCaseDischargeModal.tsx': { sheets: 1 },

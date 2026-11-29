@@ -744,7 +744,7 @@ const timers: PlanRule = ctx => {
   }
   if (hasAny(a, 'core.wound_periwound', 'macerated', 'excoriated')) wc.push(L('Protect the surrounding skin (barrier film or zinc paste); increase absorbency or change frequency', 'Macerated / excoriated surrounding skin'));
   const cleanse = a['core.cleansing'];
-  if (cleanse) wc.push(L(`Cleanse with ${cleanse === 'potable_water' ? 'clean (potable) water' : cleanse === 'saline' ? 'normal saline' : 'an antiseptic solution'} at each change`, 'Cleansing agent chosen at review'));
+  if (cleanse) wc.push(L(`Cleanse with ${cleanse === 'potable_water' ? 'clean (potable) water' : cleanse === 'saline' ? 'normal saline' : cleanse === 'wound_clex' ? 'Wound-Clex spray' : 'an antiseptic solution'} at each change`, 'Cleansing agent chosen at review'));
   // E
   if (isOneOf(a, 'core.wound_edge', 'raised_irregular')) {
     parts.push({ problem: { investigations: [L('Biopsy the edge and the base (several sites) to exclude malignancy (Marjolin ulcer); refer to the Tumour Board if positive', 'Raised, everted or irregular edge', 'urgent')] } });

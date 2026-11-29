@@ -2323,6 +2323,12 @@ export interface Investigation {
   interpretation?: string;
   notes?: string;
   clinicalInfo?: string;
+  /** The tracked problem (clinicalProblems) these results are for, when linked. */
+  problemId?: string;
+  /** The accepted plan item (clinicalPlanItems) these results answer, when linked. */
+  planItemId?: string;
+  /** How the results were entered on the patient page (typed, or read from a slip by Claude). */
+  entryMode?: 'typed' | 'scan';
   createdAt: Date;
   updatedAt: Date;
 }
