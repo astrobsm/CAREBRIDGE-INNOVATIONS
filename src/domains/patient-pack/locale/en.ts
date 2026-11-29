@@ -85,6 +85,37 @@ export const en = {
     missed: (patient: string, date: string, clinic: string) =>
       `Dear ${patient}, this is ${clinic}. We missed you at your appointment on ${date}. Please reply or call us to book a new date. Thank you.`,
   },
+  /** The pre-operative package (surgery/preop): counselling before and after the operation. */
+  preop: {
+    packSections: {
+      before: 'Getting ready: what we discussed with you',
+      after: 'After your operation: what to expect',
+    },
+    talk: [
+      'Your surgeon will explain the operation, why it is recommended, the risks that matter for you, and the other choices, including not having it.',
+      'You can take your time, ask questions, bring a family member, ask for a second opinion, or change your mind at any time before the operation.',
+    ],
+    benefit: (t: string) => `What the operation aims to do: ${t}`,
+    risk: (t: string) => `A possible risk: ${t}`,
+    yourRisk: (t: string) => `For you in particular: ${t}`,
+    alternative: (t: string) => `Another choice: ${t}`,
+    notTreating: (t: string) => `If you decide not to have the operation: ${t}`,
+    anaesthesia: (t: string) => `The anaesthetic planned: ${t}.`,
+    smoking: 'Stop smoking and all nicotine at least 4 weeks before your operation if you can, and stay stopped while you heal. Smoking starves the healing wound of blood.',
+    alcohol: 'Cut down on alcohol before your operation, and tell the team honestly how much you drink, so that withdrawal can be prevented in hospital.',
+    healing: (t: string) => `Healing usually takes ${t}.`,
+    stay: (t: string) => `Time in hospital: ${t}.`,
+    returnToWork: (t: string) => `Going back to work: ${t}`,
+    activities: (t: string) => `Getting back to normal activities: ${t}`,
+    stitches: (day: number, date?: string) => `Your stitches come out at about day ${day} after the operation${date ? ` (around ${date})` : ''}.`,
+    visit: (when: string, purpose: string, date?: string) => `${when}${date ? ` (around ${date})` : ''}: ${purpose}`,
+    recovery: [
+      'You may feel tired and sore for the first few days; this is normal and improves day by day.',
+      'Take your pain medicine regularly for the first days, as prescribed, rather than waiting for the pain to become bad.',
+      'Get up and walk as soon as you are allowed: it helps prevent clots in the legs and chest infections.',
+      'Eat and drink normally once you are allowed; protein (beans, eggs, fish, meat) helps the wound heal.',
+    ],
+  },
   /** The clerking treatment plan's patient copy (stage 5): en.plan.ts. */
   plan: planEn,
 } as const;

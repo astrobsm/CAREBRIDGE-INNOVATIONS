@@ -144,10 +144,10 @@ export function buildConsentDraft(
   const spec = ctx.module.consent;
   if (!spec || !consentApplies(ctx)) return null;
   const edu = educationRecord(ctx.module.catalog.educationId);
-  const known = new Set((edu?.specificComplications ?? []).map(c => c.name.toLowerCase()));
-  const procedureRisks = spec.risks
-    .filter(r => !known.has(r.name.toLowerCase()))
-    .map(r => `${r.name}: ${r.description}${r.frequency ? ` (${frequencyText(r.frequency)})` : ''}`);
+  // The module's wording is primary; buildSurgicalDocument adds an education-
+  // record risk only when the module has not stated it, carrying its
+  // frequency across (mergeRisks).
+  const procedureRisks = spec.risks.map(r => `${r.name}: ${r.description}${r.frequency ? ` (${frequencyText(r.frequency)})` : ''}`);
   const risks = patientRisks(ctx);
   const planned = ctx.answers['core.anaesthesia_planned'];
   const anaesthesia = typeof planned === 'string'

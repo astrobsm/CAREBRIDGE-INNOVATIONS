@@ -22,6 +22,13 @@ export type SurgeryAttachmentKind = 'consent' | 'payment';
 /** extractedFields key that marks a document as a surgery attachment. */
 export const SURGERY_ATTACHMENT_FIELD = 'surgeryAttachment';
 
+/**
+ * extractedFields key on a consent attachment that is a signed e-consent: the
+ * SignedConsentRecord id (surgery.preopPackage.consents). An uploaded paper
+ * consent has none.
+ */
+export const E_CONSENT_FIELD = 'eConsentRecordId';
+
 const KIND_META: Record<SurgeryAttachmentKind, { documentType: ScannedDocument['documentType']; label: string }> = {
   consent: { documentType: 'consent_form', label: 'Signed consent' },
   payment: { documentType: 'other', label: 'Payment evidence' },
@@ -112,6 +119,17 @@ export function withdrawnAttachment(d: ScannedDocument, now: Date): ScannedDocum
     title: `${d.title} [withdrawn]`,
     extractedFields: (d.extractedFields ?? []).map(f =>
       f.key === SURGERY_ATTACHMENT_FIELD ? { ...f, value: `${f.value}_withdrawn` } : f),
+    updatedAt: now,
+  };
+}
+
+/** An earlier e-consent version once a new one is signed: kept in the record, re-labelled, no longer counted. */
+export function supersededAttachment(d: ScannedDocument, now: Date): ScannedDocument {
+  return {
+    ...d,
+    title: `${d.title} [superseded]`,
+    extractedFields: (d.extractedFields ?? []).map(f =>
+      f.key === SURGERY_ATTACHMENT_FIELD ? { ...f, value: `${f.value}_superseded` } : f),
     updatedAt: now,
   };
 }
