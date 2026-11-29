@@ -1,13 +1,61 @@
 /**
  * Face, breast, limb and genital conditions.
  */
-import type { ConditionTemplate, TemplateLine } from './types';
+import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
 import { comp, counselAll, CX, exMulti, exSel, followUp, FU, fuAsk, fuCheck, fuMeasure, inv, list, monitor, multi, numQ, P, problem, proc, refer, sel, YNU } from './kit';
+import { isLayered, repairLine } from './traumaRepair';
 
 // ── Facial laceration ───────────────────────────────────────────────────────
+
+/**
+ * The catalogue repair for a facial laceration, by site and depth: lip
+ * crossing the vermilion → vermilion alignment; through-and-through →
+ * three-layer; eyelid margin → grey-line repair; nose or ear cartilage →
+ * layered cartilage repair; haematomas → drainage; stellate / tissue loss →
+ * complex facial repair; a child's intraoral / tongue / eyelid repair under GA.
+ */
+function facialRepairLines(c: ConditionContext): TemplateLine[] {
+  const out: TemplateLine[] = [];
+  const through = c.is('fl_ex_depth', 'Through and through (lip / cheek)');
+  const cartilage = c.is('fl_ex_cartilage', 'Yes — cartilage exposed or divided');
+  const len = c.num('fl_ex_length');
+  const site = String(c.a('fl_ex_site') ?? '');
+  const why = `${site}${len != null ? `, ${len} cm` : ''}`;
+  let fee: string | null = null;
+  if (c.is('fl_ex_depth', 'Tissue loss', 'Several / stellate wounds')) fee = 'trauma-face-006';
+  else if (c.is('fl_ex_site', 'Forehead / brow')) fee = 'trauma-face-001';
+  else if (c.is('fl_ex_site', 'Eyebrow')) fee = 'trauma-face-002';
+  else if (c.is('fl_ex_site', 'Eyelid')) fee = c.is('fl_ex_lid_margin', 'Involved') ? 'trauma-eyelid-002' : 'trauma-eyelid-001';
+  else if (c.is('fl_ex_site', 'Nose')) fee = cartilage || through ? 'trauma-nose-002' : 'trauma-nose-001';
+  else if (c.is('fl_ex_site', 'Cheek')) fee = 'trauma-face-003';
+  else if (c.is('fl_ex_site', 'Lip (crossing the vermilion border)', 'Lip (not crossing)')) fee = through ? 'trauma-lip-002' : 'trauma-lip-001';
+  else if (c.is('fl_ex_site', 'Corner of the mouth (commissure)')) fee = 'trauma-lip-003';
+  else if (c.is('fl_ex_site', 'Inside the mouth / gum')) fee = 'trauma-oral-001';
+  else if (c.is('fl_ex_site', 'Tongue')) fee = 'trauma-oral-002';
+  else if (c.is('fl_ex_site', 'Ear')) fee = cartilage || through ? 'trauma-ear-002' : 'trauma-ear-001';
+  else if (c.is('fl_ex_site', 'Earlobe')) fee = 'trauma-ear-004';
+  else if (c.is('fl_ex_site', 'Chin')) fee = 'trauma-face-005';
+  else if (c.is('fl_ex_site', 'Scalp')) fee = isLayered(len, !c.is('fl_ex_depth', 'Skin only')) ? 'trauma-scalp-002' : 'trauma-scalp-001';
+  if (fee) {
+    const detail = c.is('fl_ex_site', 'Lip (crossing the vermilion border)') ? 'mark the white roll before local anaesthetic; first suture at the vermilion border' : undefined;
+    out.push(repairLine('fl_region_repair', fee, why || 'Facial laceration', { detail }));
+  }
+  if (c.is('fl_ex_haematoma', 'Ear (auricular) haematoma')) out.push(repairLine('fl_ear_haematoma', 'trauma-ear-003', 'Auricular haematoma: drain within days to prevent a cauliflower ear', { urgency: 'soon' }));
+  if (c.is('fl_ex_haematoma', 'Nasal septal haematoma')) out.push(repairLine('fl_septal_haematoma', 'trauma-nose-003', 'Septal haematoma: drain today to save the septal cartilage', { urgency: 'urgent' }));
+  if (c.facts.ageYears != null && c.facts.ageYears < 12 && (c.is('fl_ex_site', 'Tongue', 'Inside the mouth / gum', 'Eyelid') || through || c.is('fl_ex_lid_margin', 'Involved'))) {
+    out.push(repairLine('fl_child_ga', 'trauma-any-009', `Child aged ${Math.floor(c.facts.ageYears)}: facial landmark, eyelid or intraoral repair needs a still patient`));
+  }
+  return out;
+}
+
 export const FACIAL_LACERATION: ConditionTemplate = {
   id: 'facial_laceration', label: 'Facial laceration', group: 'Face', prefix: 'fl_',
-  synonyms: ['facial laceration', 'face cut', 'lip laceration', 'eyelid laceration', 'cheek laceration', 'dog bite face'],
+  synonyms: ['facial laceration', 'face cut', 'lip laceration', 'eyelid laceration', 'cheek laceration', 'dog bite face',
+    'face laceration', 'facial wound', 'cut on the face', 'cut on the eyelid', 'eyelid cut', 'lid laceration', 'cut eyelid', 'eyebrow laceration', 'eyebrow cut',
+    'brow laceration', 'forehead laceration', 'forehead cut', 'nose laceration', 'nasal laceration', 'nose cut', 'cut on the nose', 'lip cut', 'cut lip', 'split lip',
+    'cut on the lip', 'vermilion', 'mouth laceration', 'intraoral laceration', 'tongue laceration', 'tongue cut', 'bitten tongue', 'chin laceration', 'chin cut',
+    'ear laceration', 'ear cut', 'torn ear', 'cut on the ear', 'torn earlobe', 'split earlobe', 'ear haematoma', 'ear hematoma', 'cauliflower ear',
+    'septal haematoma', 'parotid duct injury', 'canalicular laceration', 'facial dog bite'],
   complaintIds: ['facial_injury'],
   history: {
     id: 'cond_facial_laceration', title: 'Facial laceration details',
@@ -24,9 +72,12 @@ export const FACIAL_LACERATION: ConditionTemplate = {
   exam: {
     id: 'cond_facial_laceration_exam', title: 'Facial laceration examination',
     questions: [
-      exSel('fl_ex_site', 'Site', ['Forehead / brow', 'Eyelid', 'Nose', 'Cheek', 'Lip (crossing the vermilion border)', 'Lip (not crossing)', 'Ear', 'Chin', 'Scalp']),
+      exSel('fl_ex_site', 'Site', ['Forehead / brow', 'Eyelid', 'Nose', 'Cheek', 'Lip (crossing the vermilion border)', 'Lip (not crossing)', 'Ear', 'Chin', 'Scalp',
+        'Eyebrow', 'Corner of the mouth (commissure)', 'Inside the mouth / gum', 'Tongue', 'Earlobe']),
       numQ('fl_ex_length', 'Length', 'cm'),
-      exSel('fl_ex_depth', 'Depth', ['Skin only', 'Into muscle', 'Through and through (lip / cheek)', 'Tissue loss']),
+      exSel('fl_ex_depth', 'Depth', ['Skin only', 'Into muscle', 'Through and through (lip / cheek)', 'Tissue loss', 'Several / stellate wounds']),
+      exSel('fl_ex_cartilage', 'Cartilage involved (nose / ear)', ['No', 'Yes — cartilage exposed or divided']),
+      exSel('fl_ex_haematoma', 'Haematoma needing drainage', ['None', 'Ear (auricular) haematoma', 'Nasal septal haematoma'], { redFlags: ['Nasal septal haematoma'] }),
       exSel('fl_ex_facial_nerve', 'Facial nerve (raise brows, close eyes tightly, smile, show teeth)', ['All branches intact', 'Weakness of a branch'], { redFlags: ['Weakness of a branch'] }),
       exSel('fl_ex_parotid', 'Parotid duct (cheek wound on the tragus–mid upper lip line)', ['Not at risk', 'At risk / saliva in the wound'], { redFlags: ['At risk / saliva in the wound'] }),
       exSel('fl_ex_lacrimal', 'Lacrimal canaliculus (medial eyelid wound)', ['Not involved', 'Involved / suspected'], { redFlags: ['Involved / suspected'] }),
@@ -58,14 +109,16 @@ export const FACIAL_LACERATION: ConditionTemplate = {
     const lac = c.is('fl_ex_lacrimal', 'Involved / suspected');
     const out: TemplateLine[] = [
       problem('fl', `Facial laceration: ${[c.a('fl_ex_site'), c.num('fl_ex_length') != null ? `${c.num('fl_ex_length')} cm` : null, c.a('fl_ex_depth'), c.a('fl_mechanism')].filter(Boolean).join(' · ') || 'not described'}`, { patient: L.name, urgency: nerve || duct || lac ? 'urgent' : 'soon' }),
-      proc('fl_repair', 'Irrigation, minimal debridement and layered primary closure (6/0 non-absorbable or fast-absorbing to skin); align landmarks first (vermilion border, brow, lid margin)', 'Facial wounds close primarily, even when delayed, given the blood supply', { procedureReviewModuleId: 'local_regional_flap', patient: L.options.repair }),
+      proc('fl_repair', 'Irrigation, minimal debridement and layered primary closure (6/0 non-absorbable or fast-absorbing to skin); align landmarks first (vermilion border, brow, lid margin)', 'Facial wounds close primarily, even when delayed, given the blood supply', { procedureReviewModuleId: 'facial_laceration_repair', patient: L.options.repair }),
       monitor('fl_scar', 'Scar review: massage, silicone and sun protection; consider revision only after 12 months'),
       followUp('fl_sutures', 'At day 5', 'Suture removal and wound check', 5, { patient: 'Removal of stitches' }),
       followUp('fl_scar_review', 'At 3 months', 'Scar review', 90, { patient: 'A check of the scar' }),
       ...counselAll('fl', L.counselling),
     ];
-    if (nerve) out.push(proc('fl_nerve', 'Facial nerve branch injury (lateral to the lateral canthus): exploration and microsurgical repair within 72 h', 'Weakness of a branch', { urgency: 'urgent' }));
-    if (duct) out.push(proc('fl_duct', 'Parotid duct exploration, repair over a stent', 'Duct at risk', { urgency: 'urgent' }));
+    if (nerve) out.push(repairLine('fl_nerve', 'trauma-face-004', 'Weakness of a branch', { urgency: 'urgent', detail: 'facial nerve branch lateral to the lateral canthus — exploration and microsurgical repair within 72 h' }));
+    if (duct) out.push(repairLine('fl_duct', 'trauma-face-004', 'Duct at risk', { urgency: 'urgent', detail: 'parotid duct exploration and repair over a stent' }));
+    if (lac) out.push(repairLine('fl_canalicular', 'trauma-eyelid-003', 'Medial eyelid wound involving the canaliculus', { urgency: 'urgent' }));
+    out.push(...facialRepairLines(c));
     if (lac) out.push(refer('fl_lacrimal', 'Oculoplastic / ophthalmology: canalicular repair with stent within 24–48 h', 'Medial eyelid wound', { urgency: 'urgent' }));
     if (c.is('fl_vision', 'Yes') || c.is('fl_ex_site', 'Eyelid')) out.push(refer('fl_eye', 'Ophthalmology: globe examination', 'Eyelid wound or visual symptoms', { urgency: 'urgent' }));
     if (c.is('fl_ex_bone', 'Present — facial fracture suspected')) out.push(inv('fl_ct', 'Facial X-rays / CT face', 'Suspected facial fracture', { testId: 'xray', urgency: 'soon' }));

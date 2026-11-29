@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import ScanToText from '../../../components/common/ScanToText';
 import { db } from '../../../database';
-import { surgicalProcedures, complexityLevels } from '../../../data/surgicalFees';
+import { surgicalProcedures, complexityLevels, procedureMatches } from '../../../data/surgicalFees';
 import { surgicalConsumables } from '../../../data/surgicalConsumables';
 import { numberToWords } from '../../../utils/pdfUtils';
 import type { Patient } from '../../../types';
@@ -129,7 +129,7 @@ export default function SurgicalEstimatePage() {
     if (!procedureSearch.trim()) return surgicalProcedures.slice(0, 20);
     const search = procedureSearch.toLowerCase();
     return surgicalProcedures.filter(p => 
-      p.name.toLowerCase().includes(search) ||
+      procedureMatches(p, search) ||
       p.category.toLowerCase().includes(search) ||
       p.description?.toLowerCase().includes(search)
     ).slice(0, 20);

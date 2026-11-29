@@ -42,12 +42,17 @@ export function conditionComplaints(): Complaint[] {
   }));
 }
 
-/** Existing complaints, with the refining templates' modules and exams added. */
+/**
+ * Existing complaints, with the refining templates' modules and exams added,
+ * and the templates' synonyms, so the complaint search finds "Facial injury"
+ * for "lip laceration" and "Finger injury" for "nail bed laceration".
+ */
 export function withConditionFields(complaints: Complaint[]): Complaint[] {
   return complaints.map(c => {
     const ts = CONDITIONS.filter(t => t.complaintIds.includes(c.id));
     if (!ts.length) return c;
-    return { ...c, modules: [...c.modules, ...ts.map(t => t.history.id)], exams: [...ts.map(t => t.exam.id), ...c.exams] };
+    const synonyms = [...new Set([...(c.synonyms ?? []), ...ts.flatMap(t => t.synonyms)])];
+    return { ...c, modules: [...c.modules, ...ts.map(t => t.history.id)], exams: [...ts.map(t => t.exam.id), ...c.exams], synonyms };
   });
 }
 

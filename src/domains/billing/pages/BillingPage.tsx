@@ -45,7 +45,7 @@ import {
   formatNaira,
   discountPresets,
 } from '../../../data/nonTheaterServices';
-import { surgicalProcedures, calculateSurgicalFeeEstimate } from '../../../data/surgicalFees';
+import { surgicalProcedures, calculateSurgicalFeeEstimate, procedureMatches } from '../../../data/surgicalFees';
 import { billableActivities, type BillableActivity, type BillingCategory } from '../../../data/billingActivities';
 import { surgicalConsumables, type SurgicalConsumable } from '../../../data/surgicalConsumables';
 import { PatientSelector } from '../../../components/patient';
@@ -304,12 +304,12 @@ export default function BillingPage() {
       let procedures = surgicalProcedures;
       if (serviceSearchQuery) {
         procedures = procedures.filter(p => 
-          p.name.toLowerCase().includes(serviceSearchQuery.toLowerCase()) ||
+          procedureMatches(p, serviceSearchQuery) ||
           p.category.toLowerCase().includes(serviceSearchQuery.toLowerCase()) ||
           (p.icdCode && p.icdCode.toLowerCase().includes(serviceSearchQuery.toLowerCase()))
         );
       }
-      return procedures.slice(0, 100).map(p => {
+      return procedures.slice(0, 200).map(p => {
         const estimate = calculateSurgicalFeeEstimate(p);
         const discountedFee = estimate.surgeonFee * (1 - globalDiscount / 100);
         return {

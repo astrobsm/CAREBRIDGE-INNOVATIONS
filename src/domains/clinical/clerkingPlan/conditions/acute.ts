@@ -9,6 +9,7 @@ import type { ConditionContext, ConditionTemplate, TemplateLine } from './types'
 import { CX, FU, P, YNU, comp, counselAll, exMulti, exSel, fuCheck, fuMeasure, followUp, inv, list, monitor, multi, numQ, problem, proc, refer, sel } from './kit';
 import { weightDose, doseText } from '../dosing';
 import { MAJOR_BURN_TBSA_OWNER_DECISION, isMajorBurnTbsa } from '../ownerDecisions';
+import { isLayered, repairLine } from './traumaRepair';
 import { maintenanceMlPerHour, burnFluidMlPerKgPerPercent, burnResuscitation, isBurnFluidChild, needsBurnMaintenance } from '../../../burns/services/atlsBurnFluids';
 
 const TETANUS_STATUS = ['Up to date (3+ doses, last under 10 years)', 'Incomplete / last dose over 10 years ago', 'Never immunised', 'Unknown'];
@@ -225,9 +226,85 @@ export const ACUTE_BURN: ConditionTemplate = {
 };
 
 // ── Laceration (non-facial) ────────────────────────────────────────────────
+
+/** Site → catalogue entry: [simple (up to 5 cm, skin only), intermediate / layered]. */
+const LAC_SITE_FEE: Record<string, [string, string]> = {
+  'Scalp': ['trauma-scalp-001', 'trauma-scalp-002'],
+  'Neck': ['trauma-neck-001', 'trauma-neck-001'],
+  'Trunk': ['trauma-trunk-001', 'trauma-trunk-002'],
+  'Breast': ['trauma-trunk-003', 'trauma-trunk-003'],
+  'Forearm / arm': ['trauma-ul-001', 'trauma-ul-002'],
+  'Hand / wrist': ['trauma-hand-001', 'trauma-hand-001'],
+  'Leg / knee': ['trauma-ll-001', 'trauma-ll-002'],
+  'Pretibial (thin skin over the shin)': ['trauma-ll-003', 'trauma-ll-003'],
+  'Foot': ['trauma-ll-004', 'trauma-ll-004'],
+  'Sole of the foot': ['trauma-ll-005', 'trauma-ll-005'],
+  'Toe': ['trauma-ll-006', 'trauma-ll-006'],
+  'Genital / perineum': ['trauma-perineum-001', 'trauma-perineum-001'],
+  'Scrotum': ['trauma-genital-001', 'trauma-genital-001'],
+  'Penis': ['trauma-genital-002', 'trauma-genital-002'],
+  'Vulva': ['trauma-genital-003', 'trauma-genital-003'],
+};
+
+/**
+ * The catalogue repair(s) for a non-facial laceration: the site and depth
+ * pick the entry; bites, degloving, foreign bodies, vessels, nerves, delayed
+ * closure and a child's general anaesthetic add their own.
+ */
+function lacerationRepairLines(c: ConditionContext, w: { bite: boolean; human: boolean; delayed: boolean; tissueLoss: boolean; tendon: boolean; nerve: boolean; vessel: boolean; fb: boolean; dirty: boolean; late: boolean }): TemplateLine[] {
+  const out: TemplateLine[] = [];
+  const site = String(c.a('lac_ex_site') ?? '');
+  const len = c.num('lac_ex_length');
+  const deep = c.is('lac_ex_depth', 'Into fat', 'Through fascia / into muscle', 'Down to bone or joint') || c.is('lac_ex_deep', 'Muscle belly divided');
+  const layered = isLayered(len, deep);
+  const degloving = c.is('lac_ex_tissue', 'Degloving') || c.is('lac_mechanism', 'Degloving / avulsion');
+  const ragged = c.is('lac_ex_tissue', 'Ragged / crushed edges');
+  const at = site ? site.toLowerCase() : 'site not recorded';
+  const handFoot = c.is('lac_ex_site', 'Hand / wrist', 'Foot', 'Toe', 'Sole of the foot');
+  if (w.bite) {
+    out.push(w.human && c.is('lac_ex_site', 'Hand / wrist', 'Over a joint')
+      ? repairLine('lac_fight_bite', 'trauma-any-005', 'Human bite over the hand / knuckle: a penetrating joint injury until proven otherwise', { urgency: 'urgent' })
+      : repairLine('lac_bite_repair', 'trauma-any-004', `Bite wound (${at})`, { urgency: 'soon' }));
+  } else if (degloving && site === 'Scalp') {
+    out.push(repairLine('lac_repair', 'trauma-scalp-003', 'Scalp avulsion / degloving', { urgency: 'urgent' }));
+  } else if (degloving) {
+    out.push(repairLine('lac_repair', 'trauma-any-003', `Degloving (${at})`, { urgency: 'urgent' }));
+  } else if (c.is('lac_ex_deep', 'Platysma breached (neck)')) {
+    out.push(repairLine('lac_repair', 'trauma-neck-002', 'Platysma breached: penetrating neck injury (ATLS)', { urgency: 'urgent' }));
+  } else if (!w.delayed && !w.tissueLoss) {
+    const pair = LAC_SITE_FEE[site];
+    if (ragged && layered && site !== 'Scalp') out.push(repairLine('lac_repair', 'trauma-any-007', `Ragged, ${len != null ? `${len} cm, ` : ''}multilayer wound (${at})`));
+    else if (pair) {
+      const scalpComplex = site === 'Scalp' && c.is('lac_ex_deep', 'Galea breached (scalp)');
+      const fee = layered || scalpComplex ? pair[1] : pair[0];
+      out.push(repairLine('lac_repair', fee, `${site}${len != null ? `, ${len} cm` : ''}${layered || scalpComplex ? ' — over 5 cm or deeper than the skin: layered repair' : ' — up to 5 cm, skin only: simple repair'}`));
+    }
+  }
+  if (w.delayed || w.tissueLoss || (w.dirty && w.late)) out.push(repairLine('lac_debride', 'trauma-any-001', w.tissueLoss ? 'Tissue loss / devitalised tissue' : 'Contaminated, late or bitten wound left open', { urgency: 'soon' }));
+  if (w.delayed) out.push(repairLine('lac_dpc', 'trauma-any-002', 'Wound left open after washout: close at 3–5 days once clean'));
+  if (w.fb) out.push(repairLine('lac_fb_removal', 'trauma-any-006', 'Foreign body seen, felt or suspected'));
+  if (w.vessel) out.push(repairLine('lac_vessel', 'trauma-vessel-001', 'Vascular injury: repair (or vein graft) where the territory depends on the vessel; ligation where collateral flow is adequate', { urgency: 'urgent' }));
+  if (c.is('lac_ex_site', 'Hand / wrist') && (w.tendon || w.nerve)) out.push(repairLine('lac_wrist', 'trauma-ul-003', 'Hand / wrist wound with a tendon or nerve deficit', { urgency: 'soon' }));
+  else if (w.nerve) out.push(repairLine('lac_nerve', 'trauma-nerve-002', 'Numbness or weakness beyond the wound: peripheral nerve injury', { urgency: 'soon' }));
+  const genital = c.is('lac_ex_site', 'Genital / perineum', 'Scrotum', 'Penis', 'Vulva');
+  if (c.facts.ageYears != null && c.facts.ageYears < 12 && (layered || genital || w.tendon || w.nerve || (handFoot && deep))) {
+    out.push(repairLine('lac_child_ga', 'trauma-any-009', `Child aged ${Math.floor(c.facts.ageYears)}: a deep, long or genital wound is repaired under general anaesthesia`));
+  }
+  if (c.is('lac_ex_deep', 'Penetrates beyond the fascia (chest / abdomen / back)')) out.push(refer('lac_cavity', 'General / cardiothoracic surgery before closure: chest X-ray, FAST; ATLS primary survey', 'Wound penetrates beyond the fascia of the chest, abdomen or back', { urgency: 'urgent' }));
+  if (c.is('lac_ex_deep', 'Urethra / corpora (blood at the meatus)', 'Testis / tunica')) out.push(refer('lac_urology', 'Urology now: no blind catheterisation; urethrogram or scrotal ultrasound; exploration', 'Possible urethral, corporal or testicular injury', { urgency: 'urgent' }));
+  if (c.is('lac_ex_deep', 'Anal sphincter / rectum')) out.push(refer('lac_sphincter', 'Examination under anaesthesia with colorectal / general surgery; sphincter repair', 'Possible sphincter or rectal injury', { urgency: 'urgent' }));
+  if (genital && c.facts.isChild) out.push(refer('lac_child_genital', 'Child with a genital or perineal injury: record the history in the words given; follow the local safeguarding (child protection) procedure', 'Genital / perineal injury in a child'));
+  return out;
+}
+
 export const LACERATION: ConditionTemplate = {
   id: 'laceration', label: 'Laceration / bite wound (non-facial)', group: 'Wounds', prefix: 'lac_',
-  synonyms: ['laceration', 'cut', 'gash', 'machete cut', 'glass cut', 'stab wound', 'bite wound', 'dog bite', 'human bite', 'fight bite', 'animal bite', 'traumatic wound'],
+  synonyms: ['laceration', 'cut', 'gash', 'machete cut', 'glass cut', 'stab wound', 'bite wound', 'dog bite', 'human bite', 'fight bite', 'animal bite', 'traumatic wound',
+    'scalp laceration', 'scalp cut', 'scalp wound', 'head laceration', 'head cut', 'neck laceration', 'neck cut', 'chest laceration', 'abdominal laceration', 'back laceration',
+    'breast laceration', 'arm laceration', 'arm cut', 'forearm laceration', 'forearm cut', 'elbow laceration', 'thigh laceration', 'knee laceration', 'leg laceration', 'leg cut',
+    'shin laceration', 'pretibial laceration', 'ankle laceration', 'foot laceration', 'foot cut', 'heel laceration', 'sole laceration', 'cut on the sole', 'toe laceration',
+    'perineal laceration', 'scrotal laceration', 'penile laceration', 'vulval laceration', 'degloving', 'degloving injury', 'avulsion injury', 'foreign body in wound',
+    'glass in wound', 'cat bite', 'monkey bite', 'wound debridement'],
   complaintIds: ['acute_wound', 'animal_bite'],
   history: {
     id: 'cond_laceration', title: 'Laceration / bite details',
@@ -246,7 +323,8 @@ export const LACERATION: ConditionTemplate = {
   exam: {
     id: 'cond_laceration_exam', title: 'Laceration examination',
     questions: [
-      exSel('lac_ex_site', 'Site', ['Hand / wrist', 'Forearm / arm', 'Leg / knee', 'Foot', 'Trunk', 'Scalp', 'Over a joint', 'Genital / perineum']),
+      exSel('lac_ex_site', 'Site', ['Hand / wrist', 'Forearm / arm', 'Leg / knee', 'Foot', 'Trunk', 'Scalp', 'Over a joint', 'Genital / perineum',
+        'Neck', 'Breast', 'Pretibial (thin skin over the shin)', 'Sole of the foot', 'Toe', 'Scrotum', 'Penis', 'Vulva']),
       numQ('lac_ex_length', 'Length', 'cm'),
       exSel('lac_ex_depth', 'Depth', ['Skin only', 'Into fat', 'Through fascia / into muscle', 'Down to bone or joint']),
       exSel('lac_ex_tissue', 'Skin and tissue', ['Clean edges', 'Ragged / crushed edges', 'Flap, viable', 'Flap non-viable / tissue loss', 'Degloving']),
@@ -255,6 +333,9 @@ export const LACERATION: ConditionTemplate = {
       exSel('lac_ex_vessel', 'Distal perfusion / pulses', ['Normal', 'Reduced / absent pulse', 'Expanding haematoma / bruit / pulsatile bleeding'], { redFlags: ['Reduced / absent pulse', 'Expanding haematoma / bruit / pulsatile bleeding'] }),
       exSel('lac_ex_joint', 'Joint capsule breached (wound over a joint)', ['No', 'Suspected / yes'], { redFlags: ['Suspected / yes'] }),
       exSel('lac_ex_fb', 'Foreign body seen or felt', ['None', 'Present']),
+      exMulti('lac_ex_deep', 'Region-specific deep structures', ['None', 'Galea breached (scalp)', 'Platysma breached (neck)', 'Penetrates beyond the fascia (chest / abdomen / back)',
+        'Muscle belly divided', 'Urethra / corpora (blood at the meatus)', 'Testis / tunica', 'Anal sphincter / rectum'],
+        { redFlags: ['Platysma breached (neck)', 'Penetrates beyond the fascia (chest / abdomen / back)', 'Urethra / corpora (blood at the meatus)', 'Testis / tunica', 'Anal sphincter / rectum'] }),
     ],
   },
   sources: [
@@ -324,6 +405,7 @@ export const LACERATION: ConditionTemplate = {
     const tet = tetanusLine('lac', c, 'lac_tetanus', prone);
     if (tet) out.push(tet);
     if (c.is('lac_ex_site', 'Hand / wrist')) out.push(refer('lac_hand', 'Use the Hand trauma template for hand wounds (tendon zones, digital nerves, fingertip)', 'Hand wound'));
+    out.push(...lacerationRepairLines(c, { bite, human, delayed, tissueLoss, tendon, nerve, vessel, fb: c.is('lac_ex_fb', 'Present') || c.is('lac_fb', 'Yes'), dirty, late }));
     return out;
   },
   anticipatedComplications: [
@@ -435,6 +517,8 @@ export const FRACTURE: ConditionTemplate = {
         patient: P.medicines.dripAntibiotic() });
       out.push(proc('fx_open_care', `Open fracture: photograph, remove gross contamination, saline-soaked dressing, splint; debridement in theatre by senior orthopaedic and plastic surgeons ${gross || pulseless || compartment ? 'IMMEDIATELY (gross contamination / vascular injury / compartment syndrome)' : highEnergy ? 'within 12 h (high-energy)' : 'within 24 h'}; stabilisation; definitive soft-tissue cover within 72 h ("fix and flap")`,
         'BOAST 4 / BOA–BAPRAS standards', { urgency: 'urgent', procedureReviewModuleId: gType === 'IIIB' ? 'free_flap' : 'local_regional_flap', patient: L.options.openFracture }));
+      out.push(repairLine('fx_wound', 'trauma-any-001', 'Open fracture wound: formal debridement and washout (BOAST 4)', { urgency: 'urgent' }));
+      if (gType?.startsWith('III') || gross) out.push(repairLine('fx_dpc', 'trauma-any-002', `Open fracture${gType ? ` (Gustilo–Anderson ${gType})` : ''}${gross ? ', gross contamination' : ''}: closure or cover once clean, within 72 h`));
       if (gType === 'IIIB' || gType === 'IIIC') out.push(proc('fx_cover', 'Plan soft-tissue reconstruction (local / free flap) with the fixation; NPWT only as a short bridge (not a substitute for cover)', `Gustilo–Anderson ${gType}`, { urgency: 'urgent', procedureReviewModuleId: 'free_flap' }));
     }
     if (pulseless) out.push(refer('fx_vascular', 'Emergency vascular exploration / shunt after realignment; on-table angiography if needed', 'Absent / reduced distal pulse after realignment', { urgency: 'urgent' }));
