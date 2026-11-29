@@ -25,6 +25,7 @@ import { flagOfResult, type Sex } from '../../results/labPanels';
 import { RecommendationList, TrendGrid } from '../../results/components/ResultsInsights';
 import { admissionHeader, lastRoundAt, sameDay, type ProblemReviewInput } from './wardRoundPlan';
 import { saveWardRound } from './wardRoundService';
+import WardRoundSubstancePanel from '../../substance-use/components/WardRoundSubstancePanel';
 
 const words = (s?: string) => (s || '').replace(/_/g, ' ');
 const fmtDT = (d: Date | string | number) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -182,6 +183,8 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
           </div>
         ) : <p className="text-xs text-gray-500">No vitals recorded.</p>}
       </section>
+
+      <WardRoundSubstancePanel patientId={patient.id} />
 
       <section className={card} aria-label="Problems">
         <h4 className={h}>Active problems <span className="font-normal text-xs text-gray-500">· today's status and response</span></h4>

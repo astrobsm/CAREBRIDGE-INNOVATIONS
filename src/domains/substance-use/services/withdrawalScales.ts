@@ -138,15 +138,30 @@ export function scoreItems(type: ScaleType, answers: Record<string, number | und
   return interpretScale(type, total, complete);
 }
 
-export interface VitalsForEscalation { heartRate?: number; systolic?: number; temperature?: number; respiratoryRate?: number; oxygenSaturation?: number }
+export interface VitalsForEscalation { heartRate?: number; systolic?: number; diastolic?: number; temperature?: number; respiratoryRate?: number; oxygenSaturation?: number }
+
+export interface VitalRedFlag {
+  id: 'tachycardia' | 'severe_hypertension' | 'fever' | 'respiratory_rate' | 'hypoxia';
+  label: string;
+}
+
+/**
+ * Vital-sign red flags in withdrawal, structured (any one proposes escalation).
+ * HR > 120; SBP >= 180 or DBP >= 110; temperature >= 38.5 C; RR >= 25 or <= 8;
+ * SpO2 < 92 %.
+ */
+export function vitalRedFlagDetails(v: VitalsForEscalation): VitalRedFlag[] {
+  const out: VitalRedFlag[] = [];
+  if (v.heartRate != null && v.heartRate > 120) out.push({ id: 'tachycardia', label: `HR ${v.heartRate}` });
+  if (v.systolic != null && v.systolic >= 180) out.push({ id: 'severe_hypertension', label: `SBP ${v.systolic}` });
+  else if (v.diastolic != null && v.diastolic >= 110) out.push({ id: 'severe_hypertension', label: `DBP ${v.diastolic}` });
+  if (v.temperature != null && v.temperature >= 38.5) out.push({ id: 'fever', label: `Temp ${v.temperature} °C` });
+  if (v.respiratoryRate != null && (v.respiratoryRate >= 25 || v.respiratoryRate <= 8)) out.push({ id: 'respiratory_rate', label: `RR ${v.respiratoryRate}` });
+  if (v.oxygenSaturation != null && v.oxygenSaturation < 92) out.push({ id: 'hypoxia', label: `SpO₂ ${v.oxygenSaturation}%` });
+  return out;
+}
 
 /** Vital-sign red flags in withdrawal (any one proposes escalation). */
 export function vitalRedFlags(v: VitalsForEscalation): string[] {
-  const out: string[] = [];
-  if (v.heartRate != null && v.heartRate > 120) out.push(`HR ${v.heartRate}`);
-  if (v.systolic != null && v.systolic >= 180) out.push(`SBP ${v.systolic}`);
-  if (v.temperature != null && v.temperature >= 38.5) out.push(`Temp ${v.temperature} °C`);
-  if (v.respiratoryRate != null && (v.respiratoryRate >= 25 || v.respiratoryRate <= 8)) out.push(`RR ${v.respiratoryRate}`);
-  if (v.oxygenSaturation != null && v.oxygenSaturation < 92) out.push(`SpO₂ ${v.oxygenSaturation}%`);
-  return out;
+  return vitalRedFlagDetails(v).map(f => f.label);
 }

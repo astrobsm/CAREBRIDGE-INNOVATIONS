@@ -24,6 +24,7 @@ import type { ClerkingPlanRecord } from '../clinical/clerkingPlan/records';
 import { PLAN_SECTIONS } from '../clinical/clerkingPlan/types';
 import { REVIEW_PHASES } from '../clinical/procedureReview/phases';
 import { appointmentStart } from '../dashboard/today';
+import { substanceUseSnapshotItems, SUBSTANCE_SNAPSHOT_TABLES } from '../substance-use/services/snapshot';
 import { SNAPSHOT_VERSION, type ReviewSnapshot, type SnapField, type SnapItem, type SnapSection } from './snapshotTypes';
 
 type Rec = Record<string, unknown>;
@@ -640,10 +641,21 @@ function documentsSection(b: PatientRecordBundle): SnapSection {
   };
 }
 
+/** Substance-use assessments and withdrawal monitoring, summarised (sensitive). */
+function substanceUseSection(b: PatientRecordBundle): SnapSection {
+  const rows = (t: string) => b.other?.find(x => x.table === t)?.rows ?? [];
+  const items = substanceUseSnapshotItems(rows('substanceUseAssessments'), rows('detoxEpisodes'), rows('detoxMonitoringRecords'));
+  return {
+    id: 'substance_use', title: 'Substance use and withdrawal monitoring', items,
+    note: items.length ? 'Sensitive information: share only with clinicians involved in this patient’s care.' : undefined,
+  };
+}
+
 function otherSection(b: PatientRecordBundle): SnapSection {
   const items: SnapItem[] = [];
   let hidden = 0;
   for (const t of b.other ?? []) {
+    if (SUBSTANCE_SNAPSHOT_TABLES.includes(t.table)) continue;
     const rows = [...t.rows].sort(byDateDesc(r => r.updatedAt ?? r.createdAt ?? r.recordedAt ?? r.assessedAt ?? r.date));
     hidden += Math.max(0, rows.length - MAX_ROWS_PER_TABLE);
     for (const r of rows.slice(0, MAX_ROWS_PER_TABLE)) {
@@ -730,6 +742,7 @@ export function buildReviewSnapshot(b: PatientRecordBundle, now: Date = new Date
     appointmentsSection(b, now),
     vitalsSection(b),
     treatmentPlansSection(b),
+    substanceUseSection(b),
     documentsSection(b),
     otherSection(b),
   ];

@@ -8,22 +8,35 @@ import { db } from '../../../database';
 import type { Surgery } from '../../../types';
 import { surgicalReadiness, type Readiness, type ReadinessStage } from './readiness';
 import { preOpReviewFor } from './procedureLink';
+import { periopSubstanceRisks } from '../../substance-use/services/periopRisk';
+import type { ClerkingData } from '../../clinical/clerking/types';
+import type { ClinicalEncounter } from '../../../types';
+
+/** Social history from the patient's latest initial clerking (not entered in error). */
+function latestSocial(encounters: ClinicalEncounter[], patientId: string): Record<string, unknown> | null {
+  const e = encounters
+    .filter(x => x.patientId === patientId && x.clerking?.kind === 'initial' && x.clerking.status !== 'entered_in_error')
+    .sort((a, b) => new Date(b.createdAt as unknown as string).getTime() - new Date(a.createdAt as unknown as string).getTime())[0];
+  return ((e?.clerking?.data as ClerkingData | undefined)?.history?.social as Record<string, unknown> | undefined) ?? null;
+}
 
 async function inputsFor(patientIds: string[]) {
   const ids = [...new Set(patientIds)];
-  const [encounters, investigations, preAnaesthetic] = await Promise.all([
+  const [encounters, investigations, preAnaesthetic, substanceAssessments, detoxEpisodes] = await Promise.all([
     db.clinicalEncounters.where('patientId').anyOf(ids).toArray(),
     db.investigations.where('patientId').anyOf(ids).toArray(),
     db.preoperativeAssessments.where('patientId').anyOf(ids).toArray(),
+    db.substanceUseAssessments.where('patientId').anyOf(ids).toArray(),
+    db.detoxEpisodes.where('patientId').anyOf(ids).toArray(),
   ]);
-  return { encounters, investigations, preAnaesthetic };
+  return { encounters, investigations, preAnaesthetic, substanceAssessments, detoxEpisodes };
 }
 
 /** Readiness for several surgeries at once (one query per table). */
 export async function loadReadinessMap(surgeries: Surgery[], stage: ReadinessStage = 'theatre'): Promise<Map<string, Readiness>> {
   const out = new Map<string, Readiness>();
   if (!surgeries.length) return out;
-  const { encounters, investigations, preAnaesthetic } = await inputsFor(surgeries.map(s => s.patientId));
+  const { encounters, investigations, preAnaesthetic, substanceAssessments, detoxEpisodes } = await inputsFor(surgeries.map(s => s.patientId));
   const documents = await db.scannedDocuments.where('encounterId').anyOf(surgeries.map(s => s.id)).toArray();
   for (const surgery of surgeries) {
     const rev = preOpReviewFor(surgery, encounters);
@@ -33,6 +46,11 @@ export async function loadReadinessMap(surgeries: Surgery[], stage: ReadinessSta
       investigations: investigations.filter(i => i.patientId === surgery.patientId),
       documents: documents.filter(d => d.encounterId === surgery.id),
       preAnaesthetic: preAnaesthetic.filter(a => a.surgeryId === surgery.id),
+      substanceRisks: periopSubstanceRisks({
+        assessments: substanceAssessments.filter(a => a.patientId === surgery.patientId),
+        episodes: detoxEpisodes.filter(e => e.patientId === surgery.patientId),
+        social: latestSocial(encounters, surgery.patientId),
+      }),
       stage,
     }));
   }

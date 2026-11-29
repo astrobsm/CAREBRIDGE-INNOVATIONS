@@ -60,6 +60,7 @@ import PhotoGallery from '../../photos/components/PhotoGallery';
 import ResultsInsights from '../../results/components/ResultsInsights';
 import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
+import PatientSubstanceUseCard from '../../substance-use/components/PatientSubstanceUseCard';
 import type { TimelinePhoto } from '../patientTimeline';
 
 // Blood groups and genotypes for select options
@@ -615,6 +616,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photoRows,
+      substanceAssessments, detoxEpisodes, detoxRecords,
     ] = await Promise.all([
       db.clinicalEncounters.where('patientId').equals(pid).toArray(),
       db.surgeries.where('patientId').equals(pid).toArray(),
@@ -636,6 +638,9 @@ export default function PatientDetailsPage() {
       db.clinicalPlanItems.where('patientId').equals(pid).toArray(),
       db.problemProgress.where('patientId').equals(pid).toArray(),
       db.patientPhotos.where('patientId').equals(pid).toArray(),
+      db.substanceUseAssessments.where('patientId').equals(pid).toArray(),
+      db.detoxEpisodes.where('patientId').equals(pid).toArray(),
+      db.detoxMonitoringRecords.where('patientId').equals(pid).toArray(),
     ]);
     // The hub keeps only thumbnails; the gallery reads the full images itself.
     const photos: TimelinePhoto[] = photoRows.map(({ id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption }) => ({
@@ -645,6 +650,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photos,
+      substanceAssessments, detoxEpisodes, detoxRecords,
     };
   }, [patientId]);
   const nutritionPlans = useLiveQuery(() => (patientId ? db.nutritionPlans.where('patientId').equals(patientId).toArray() : []), [patientId]);
@@ -1157,7 +1163,7 @@ export default function PatientDetailsPage() {
           </div>
         </div>
 
-        <div className="space-y-4">{quickActionsCard}</div>
+        <div className="space-y-4">{quickActionsCard}<PatientSubstanceUseCard patientId={patient.id} /></div>
       </div>
 
       {/* Phone: the primary action stays in reach. */}
