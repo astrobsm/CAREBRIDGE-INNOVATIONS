@@ -63,10 +63,10 @@ export function progressEntryProblem(e: Partial<ProblemProgressEntry>): string |
   if (e.kind === 'intervention' && !e.intervention?.trim()) return 'Describe the intervention';
   if (e.kind === 'response' && !e.response) return 'Choose the response';
   if (e.kind === 'complication' && !e.complication?.name?.trim()) return 'Name the complication';
-  if (e.kind === 'note' && !e.note?.trim()) return 'Write the note';
+  if (e.kind === 'note' && !e.note?.trim() && !e.photoIds?.length) return 'Write the note';
   if (e.status && !PROGRESS_STATUSES.includes(e.status)) return 'Unknown status';
   if (e.status && !e.problemId) return 'A status needs a problem';
-  if (!e.intervention?.trim() && !e.response && !e.complication?.name?.trim() && !e.status && !e.note?.trim()) return 'Nothing to record';
+  if (!e.intervention?.trim() && !e.response && !e.complication?.name?.trim() && !e.status && !e.note?.trim() && !e.photoIds?.length) return 'Nothing to record';
   return null;
 }
 
