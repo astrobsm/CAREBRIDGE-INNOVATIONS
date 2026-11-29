@@ -21,6 +21,7 @@ import type { PlanContribution, PlanRule, ProcedureModule } from '../../types';
 import { chosen, hasAny, isOneOf, numOf } from '../../core/answers';
 import { G, L, P, biteExposureLine, merge } from '../../ruleKit';
 import { HIGH_PRESSURE_LINE } from './shared';
+import { traumaFeeIdsFor } from '../../../../../data/traumaRepairProcedures';
 
 const ID = 'nerve_repair_hand_trauma';
 const f = (id: string) => `${ID}.${id}`;
@@ -432,7 +433,7 @@ export const nerveRepairHandTrauma: ProcedureModule = {
     'Replantation indications and ischaemia tolerances: Green\'s Operative Hand Surgery (8th ed.); Urbaniak',
   ],
   catalog: {
-    feeIds: ['hand-003', 'hand-004', 'advanced-005'],
+    feeIds: ['hand-003', 'hand-004', 'advanced-005', ...traumaFeeIdsFor('nerve_repair_hand_trauma')],
     educationId: null,
     educationNote: 'No nerve-repair or replantation record in src/data/patientEducation.ts; the procedure risks are listed in this ConsentSpec.',
     patientEducationIds: ['recon-nerve-repair', 'hand-surgery'],

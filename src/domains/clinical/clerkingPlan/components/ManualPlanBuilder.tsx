@@ -9,7 +9,7 @@
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { getFrequencyLabel, getRouteLabel, type BNFDrug, type DrugCategory, type DrugRoute } from '../../../../data/bnfDrugDatabase';
-import type { SurgicalProcedure } from '../../../../data/surgicalFees';
+import { procedureMatches, type SurgicalProcedure } from '../../../../data/surgicalFees';
 import {
   counsellingLine, counsellingTopics, dressingOptions, drugCategories, duplicatesOf, followUpLine, freeTextLine, investigationCategories,
   investigationLine, investigationPanels, medicationLine, medicationOptions, newManualIds, procedureCategories, procedureLine, referralLine,
@@ -284,7 +284,11 @@ function ProceduresTab({ existing, busy, add, idsFor }: TabProps) {
   const [procId, setProcId] = useState('');
   const [timing, setTiming] = useState('next_list');
   const [note, setNote] = useState('');
-  const pool: SurgicalProcedure[] = (cat ? cats.filter(c => c.id === cat) : cats).flatMap(c => c.procedures).filter(p => searchable(p.name, q));
+  // Grouped by category (trauma by body region); the search also matches synonyms ("cut on the eyelid", "fight bite").
+  const groups = (cat ? cats.filter(c => c.id === cat) : cats)
+    .map(c => ({ ...c, procedures: c.procedures.filter(p => procedureMatches(p, q)) }))
+    .filter(c => c.procedures.length);
+  const pool: SurgicalProcedure[] = groups.flatMap(c => c.procedures);
   const proc = cats.flatMap(c => c.procedures).find(p => p.id === procId);
   const candidate = proc ? procedureLine(proc, timing, idsFor('procedures', 1)[0], note) : null;
   const dups = candidate ? duplicatesOf(candidate, existing) : [];
@@ -292,9 +296,9 @@ function ProceduresTab({ existing, busy, add, idsFor }: TabProps) {
     <div className="space-y-3">
       <div className="grid gap-2 sm:grid-cols-2">
         <Label text="Category"><select className={inputCls} value={cat} onChange={e => setCat(e.target.value)} data-testid="manual-proc-category"><option value="">All categories</option>{cats.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}</select></Label>
-        <Label text="Search procedures"><input className={inputCls} value={q} onChange={e => setQ(e.target.value)} placeholder="e.g. graft, flap, debridement" data-testid="manual-proc-search" /></Label>
+        <Label text="Search procedures"><input className={inputCls} value={q} onChange={e => setQ(e.target.value)} placeholder="e.g. graft, flap, lip laceration, nail bed" data-testid="manual-proc-search" /></Label>
       </div>
-      <Label text={`Procedure (${pool.length})`}><select className={inputCls} value={procId} onChange={e => setProcId(e.target.value)} data-testid="manual-proc"><option value="">Choose a procedure…</option>{pool.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></Label>
+      <Label text={`Procedure (${pool.length})`}><select className={inputCls} value={procId} onChange={e => setProcId(e.target.value)} data-testid="manual-proc"><option value="">Choose a procedure…</option>{groups.map(g => <optgroup key={g.id} label={g.label}>{g.procedures.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</optgroup>)}</select></Label>
       <div className="grid gap-2 sm:grid-cols-2">
         <Label text="Timing"><select className={inputCls} value={timing} onChange={e => setTiming(e.target.value)} data-testid="manual-proc-timing">{PROCEDURE_TIMINGS.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}</select></Label>
         <Label text="Note (optional)"><input className={inputCls} value={note} onChange={e => setNote(e.target.value)} placeholder="Side, site, anaesthesia" /></Label>

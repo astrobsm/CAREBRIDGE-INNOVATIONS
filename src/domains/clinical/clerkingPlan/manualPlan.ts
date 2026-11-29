@@ -28,6 +28,8 @@ import {
 import { MEDICATIONS_DATABASE, getRenalDosingCategory } from '../../../services/gfrDosingService';
 import { INVESTIGATION_CATALOG, calculateEGFR } from '../../../services/investigationRequestService';
 import { surgicalProcedures, type SurgicalProcedure } from '../../../data/surgicalFees';
+import { TRAUMA_REGIONS } from '../../../data/traumaRepairProcedures';
+import { traumaPatientText } from './conditions/traumaRepair';
 import { DRESSING_SELECTION } from '../../pressure-sore/data/clinicalProtocol';
 import { buildEducationCategories } from '../../patient-education/categoryConditions';
 import { patientText } from '../../patient-pack/locale/en';
@@ -353,10 +355,22 @@ export function medicationLine(c: MedicationChoice, ctx: BuilderContext, id: str
 
 const PROCEDURE_CATEGORY_LABEL: Record<string, string> = {
   minor: 'Minor (local anaesthetic / day case)', intermediate: 'Intermediate', major: 'Major', advanced: 'Super major / microsurgery', aesthetic: 'Aesthetic', burns: 'Burns',
+  trauma: 'Trauma & wound repair',
 };
+/**
+ * The catalogue's categories, for the Procedures tab. Trauma and wound repair
+ * is listed by body region ("Trauma & wound repair — Eyelid"), so its 66
+ * entries are found by where the wound is.
+ */
 export function procedureCategories(): { id: string; label: string; procedures: SurgicalProcedure[] }[] {
   const ids = [...new Set(surgicalProcedures.map(p => p.category))];
-  return ids.map(id => ({ id, label: PROCEDURE_CATEGORY_LABEL[id] ?? id, procedures: surgicalProcedures.filter(p => p.category === id) }));
+  return ids.flatMap(id => {
+    const procedures = surgicalProcedures.filter(p => p.category === id);
+    if (id !== 'trauma') return [{ id, label: PROCEDURE_CATEGORY_LABEL[id] ?? id, procedures }];
+    return TRAUMA_REGIONS
+      .map(r => ({ id: `trauma:${r.id}`, label: `${PROCEDURE_CATEGORY_LABEL.trauma} — ${r.label}`, procedures: procedures.filter(p => p.region === r.id) }))
+      .filter(g => g.procedures.length);
+  });
 }
 
 /** When the procedure is planned (clinical judgement: the usual planning horizons). */
@@ -376,7 +390,8 @@ export function procedureLine(p: SurgicalProcedure, timingId: string, id: string
   const module = modulesForFeeId(p.id)[0];
   return line(id, 'procedures', `${p.name} — ${t.label.toLowerCase()}${note.trim() ? `. ${note.trim()}` : ''}`, {
     why: p.description, urgency: t.urgency, procedureReviewModuleId: module?.id,
-    patient: `${noBrackets(p.name)}: an operation, planned ${t.plain}.`,
+    // A trauma repair says what it is and when the stitches come out ("an operation" overstates a stitched cut).
+    patient: (p.category === 'trauma' ? traumaPatientText(p.id, t.plain) : undefined) ?? `${noBrackets(p.name)}: an operation, planned ${t.plain}.`,
   });
 }
 
