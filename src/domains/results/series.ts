@@ -59,6 +59,7 @@ export const withResults = (invs: Investigation[]) => invs.filter(i => i.status 
 /** All numeric series for a patient, grouped by panel, components in dictionary order. */
 export function buildSeries(investigations: Investigation[], opts: { sex?: Sex } = {}): PanelSeries[] {
   const byKey = new Map<string, Series>();
+  const rangeAt = new Map<string, number>();
   for (const inv of withResults(investigations)) {
     for (const r of inv.results ?? []) {
       const name = r.parameterId || r.parameter || r.parameterName || '';
@@ -88,6 +89,16 @@ export function buildSeries(investigations: Investigation[], opts: { sex?: Sex }
         byKey.set(key, s);
       }
       s.points.push({ t, at: new Date(t).toISOString(), value, flag, comparator: parsed.comparator, investigationId: inv.id });
+      // The shaded band follows the range printed on the most recent result
+      // (the same range the alerts use), on the chart's scale; the app's own
+      // range is the fallback.
+      const printed = parseRange(r.referenceRange);
+      if (printed && t >= (rangeAt.get(key) ?? -Infinity)) {
+        const f = def ? unitFactor(def, r.unit || parsed.unit) ?? 1 : 1;
+        const scale = (n?: number) => (n == null ? undefined : Math.round(n * f * 1000) / 1000);
+        s.range = { low: scale(printed.low), high: scale(printed.high) };
+        rangeAt.set(key, t);
+      }
     }
   }
   const order = Object.keys(ANALYTE_BY_KEY);

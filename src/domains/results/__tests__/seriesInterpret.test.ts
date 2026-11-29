@@ -163,3 +163,13 @@ describe('Interpret with Claude', () => {
     expect(() => parseInterpretReply('{}')).toThrow(/empty/);
   });
 });
+
+describe('the shaded band follows the printed range', () => {
+  it('uses the latest printed range, scaled to the chart unit, over the app range', () => {
+    const panels = buildSeries([
+      inv('p1', d(20), [{ parameter: 'Haemoglobin', value: 10, unit: 'g/dL', referenceRange: '11-15' }]),
+      inv('p2', d(22), [{ parameter: 'Haemoglobin', value: 95, unit: 'g/L', referenceRange: '120 - 160' }]),
+    ], { sex: 'female' });
+    expect(allSeries(panels).find(s => s.key === 'hb')!.range).toEqual({ low: 12, high: 16 });
+  });
+});
