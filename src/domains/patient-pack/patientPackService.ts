@@ -15,6 +15,11 @@ import { updateSurgery } from '../surgery/journey/surgeryWrite';
 import { buildBeforeSurgery, medicinesFromReviewAnswers } from './beforeSurgery';
 import { buildPatientPack, packContents, renderPatientPack, type PatientPackInput } from './patientPack';
 
+const packageFasting = (s: Surgery): string | undefined => {
+  const lines = (s.preopPackage?.sections.find(x => x.id === 'fasting')?.items ?? []).filter(x => !x.removed).map(x => x.text);
+  return lines.length ? lines.join('\n') : undefined;
+};
+
 export async function loadPatientPackInput(surgeryId: string, fastingText?: string): Promise<PatientPackInput | null> {
   const surgery = await db.surgeries.get(surgeryId);
   if (!surgery) return null;
@@ -45,7 +50,11 @@ export async function loadPatientPackInput(surgeryId: string, fastingText?: stri
     review: rev && revModule ? { module: revModule, stored: rev.procedureReview } : null,
     education: educationId ? getProcedureEducation(educationId) ?? null : null,
     bom,
-    before: buildBeforeSurgery({ anaesthesiaType: surgery.anaesthesiaType, ageYears: age, medicines, fastingText: fastingText ?? surgery.patientPack?.fastingText }),
+    before: buildBeforeSurgery({
+      anaesthesiaType: surgery.anaesthesiaType, ageYears: age, medicines,
+      // The pack's own edit, else the pre-op package's fasting lines (as the clinician left them).
+      fastingText: fastingText ?? surgery.patientPack?.fastingText ?? packageFasting(surgery),
+    }),
     appointments: appointments.filter(a => a.relatedSurgeryId === surgery.id || !a.relatedSurgeryId && new Date(a.appointmentDate) >= new Date()),
     now: new Date(),
   };

@@ -4,7 +4,10 @@
  * A surgery is booked by name from the fee catalogue; a procedure review is a
  * clinical encounter carrying a module id. The two meet through the module's
  * catalogue links (feeIds) or, failing that, through the patient's newest
- * pre-operative review before the operation. Pure.
+ * pre-operative review before the operation. A STORED link on the surgery
+ * (procedureReviewModuleId / reviewEncounterId, written when the pre-op
+ * package is built or the operation is booked from a clerking plan line)
+ * wins over both. Pure.
  */
 import type { ClinicalEncounter, Surgery } from '../../../types';
 import type { ProcedureModule, StoredProcedureReview } from '../../clinical/procedureReview/types';
@@ -34,8 +37,16 @@ export function modulesForSurgeryName(procedureName: string): ProcedureModule[] 
  * day after it), preferring one whose module is linked to the procedure.
  */
 export function preOpReviewFor(surgery: Surgery, encounters: ReviewEncounter[]): (ReviewEncounter & { procedureReview: StoredProcedureReview }) | null {
+  // The stored link wins: the review the operation was planned from.
+  const stored = surgery.reviewEncounterId ? encounters.find(e => e.id === surgery.reviewEncounterId) : undefined;
+  if (stored?.procedureReview && stored.patientId === surgery.patientId && stored.procedureReview.status !== 'entered_in_error') {
+    return stored as ReviewEncounter & { procedureReview: StoredProcedureReview };
+  }
   const op = operationDate(surgery).getTime();
-  const linked = new Set(modulesForSurgeryName(surgery.procedureName).map(m => m.id));
+  const linked = new Set([
+    ...(surgery.procedureReviewModuleId ? [surgery.procedureReviewModuleId] : []),
+    ...modulesForSurgeryName(surgery.procedureName).map(m => m.id),
+  ]);
   const candidates = encounters
     .filter((e): e is ReviewEncounter & { procedureReview: StoredProcedureReview } =>
       e.patientId === surgery.patientId && !!e.procedureReview
@@ -45,8 +56,10 @@ export function preOpReviewFor(surgery: Surgery, encounters: ReviewEncounter[]):
   return candidates.find(e => linked.has(e.procedureReview.moduleId)) ?? candidates[0] ?? null;
 }
 
-/** The procedure module for a surgery: from its pre-op review, else from the fee catalogue. */
+/** The procedure module for a surgery: its stored link, else its pre-op review, else the fee catalogue. */
 export function moduleForSurgery(surgery: Surgery, encounters: ReviewEncounter[]): ProcedureModule | null {
+  const stored = surgery.procedureReviewModuleId ? getModule(surgery.procedureReviewModuleId) : undefined;
+  if (stored) return stored;
   const review = preOpReviewFor(surgery, encounters);
   const fromReview = review ? getModule(review.procedureReview.moduleId) : undefined;
   return fromReview ?? modulesForSurgeryName(surgery.procedureName)[0] ?? null;
