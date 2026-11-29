@@ -238,3 +238,14 @@ describe('manual plan builder: histopathology and genotype (owner request 2026-1
     expect(pick('histo_punch').patient).toMatch(/small piece of tissue/);
   });
 });
+
+import { dressingOptions as _dressings, DRESSING_CLEANSING as _cleansing, woundCareLine as _woundCareLine } from '../manualPlan';
+describe('stocked wound products', () => {
+  it('offers Wound-Care Honey Gauze and Hera Wound Gel first, and Wound-Clex spray for cleansing', () => {
+    expect(_dressings().slice(0, 2).map(d => d.label)).toEqual(['Wound-Care Honey Gauze', 'Hera Wound Gel']);
+    expect(_cleansing.some(c => c.value === 'wound_clex' && c.label === 'Wound-Clex spray')).toBe(true);
+    const l = _woundCareLine({ dressing: 'hera_wound_gel', frequency: 'daily', cleansing: 'wound_clex' }, 'p1');
+    expect(l.text).toContain('Hera Wound Gel');
+    expect(l.text.toLowerCase()).toContain('wound-clex spray');
+  });
+});
