@@ -117,6 +117,8 @@ const PublicWoundToolApp = lazy(() => import('./domains/wounds/public-tool/Wound
 // /review/<token> starts the viewer on its own (src/main.tsx); this route only
 // covers an in-app navigation to a link.
 const PublicReviewViewerApp = lazy(() => import('./domains/review-share/viewer/ReviewViewerApp'));
+// Shared ward-round links (/ward-review/<token>): same arrangement.
+const PublicWardReviewApp = lazy(() => import('./domains/ward-share/public/WardReviewApp'));
 import ChildLoginPage from './domains/family/pages/child/ChildLoginPage';
 import ChildShell from './domains/family/pages/child/ChildShell';
 import ChildHome from './domains/family/pages/child/ChildHome';
@@ -210,6 +212,9 @@ function App() {
 
       {/* Public view-only patient review link - No Login Required, anon RPC only */}
       <Route path="/review/*" element={<Suspense fallback={null}><PublicReviewViewerApp /></Suspense>} />
+
+      {/* Public shared ward-round link - No Login Required, anon RPC only */}
+      <Route path="/ward-review/*" element={<Suspense fallback={null}><PublicWardReviewApp /></Suspense>} />
 
       {/* Family child self-service portal - No AstroHEALTH login required */}
       <Route path="/family/me/login" element={<ChildLoginPage />} />

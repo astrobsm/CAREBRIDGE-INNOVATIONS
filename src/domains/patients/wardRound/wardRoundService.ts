@@ -22,9 +22,11 @@ export async function saveWardRound(
   input: Omit<WardRoundInput, 'roundId'>,
   ctx: { patient: Pick<Patient, 'id' | 'firstName' | 'lastName' | 'hospitalNumber'>; wardName?: string; bedNumber?: string; admissionId?: string; diagnosis?: string },
   user: User,
+  /** roundId: a fixed id (an approved shared review, so applying it twice is detectable). */
+  opts: { roundId?: string } = {},
 ): Promise<SaveWardRoundResult> {
   const actor = actorOf(user);
-  const roundId = uuidv4();
+  const roundId = opts.roundId || uuidv4();
   const ts = new Date().toISOString();
   const problems = await db.clinicalProblems.where('patientId').equals(input.patientId).toArray();
   const payload = buildWardRoundPayload({ ...input, roundId }, problems);

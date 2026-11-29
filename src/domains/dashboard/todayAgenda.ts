@@ -190,7 +190,8 @@ export function agendaCounts(items: AgendaItem[]): AgendaCounts {
 export type TaskSource =
   | 'plan_item' | 'clerking_review' | 'clerking_returned' | 'whatsapp_reminder' | 'reschedule' | 'online_confirm'
   | 'post_op_follow_up' | 'treatment_session' | 'npwt_change' | 'complication_flag' | 'follow_up_due'
-  | 'mdt_recommendations' | 'mdt_harmonisation';
+  | 'mdt_recommendations' | 'mdt_harmonisation'
+  | 'ward_round_due' | 'ward_round_shared';
 
 export type TaskDone =
   | { kind: 'plan_item'; id: string }
@@ -210,6 +211,10 @@ export interface TodayTask {
   href: string;
   /** Set only where the record already has a done action. */
   done?: TaskDone;
+  /** Overdue although due today (the daily ward round after 2 pm). */
+  overdue?: boolean;
+  /** The daily ward round: which admission, for "Share link". */
+  wardRound?: { admissionId: string; hospitalId?: string };
 }
 
 export type TaskGroup = 'overdue' | 'today' | 'later';
@@ -260,6 +265,8 @@ export interface TaskInput {
   recall?: RecallEntry[];
   treatmentSessions?: Pick<TreatmentSession, 'id' | 'treatmentPlanId' | 'patientId' | 'title' | 'category' | 'status' | 'scheduledAt'>[];
   npwtSessions?: Pick<NPWTSession, 'id' | 'patientId' | 'woundLocation' | 'sessionDate' | 'nextChangeDate'>[];
+  /** The daily ward round and shared ward-round reviews (ward-share/wardRoundDue.ts), already built. */
+  wardRoundTasks?: TodayTask[];
   /** Progress entries: red-flag complications from a signed follow-up's complication screen. */
   complications?: ComplicationEntryInput[];
   /** Signed follow-ups with a next review date (FollowUpData.nextReview). */
@@ -435,6 +442,8 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
     });
   }
 
+  for (const t of input.wardRoundTasks ?? []) push(t);
+
   // Anticipated-complication red flags recorded at a follow-up today or yesterday: act on them today.
   const problemLabel = new Map((input.problems ?? []).map(p => [p.id, p.label]));
   for (const e of recentComplicationFlags(input.complications ?? [], input.problems ?? [], today)) {
@@ -477,7 +486,10 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
 /** Tasks split into Overdue / Today / later (later is the Tomorrow preview). */
 export function groupTasks(tasks: TodayTask[], today: DayKey): Record<TaskGroup, TodayTask[]> {
   const groups: Record<TaskGroup, TodayTask[]> = { overdue: [], today: [], later: [] };
-  for (const t of tasks) groups[classifyDue(t.dueDay, today)].push(t);
+  for (const t of tasks) {
+    const g = classifyDue(t.dueDay, today);
+    groups[t.overdue && g === 'today' ? 'overdue' : g].push(t);
+  }
   return groups;
 }
 
