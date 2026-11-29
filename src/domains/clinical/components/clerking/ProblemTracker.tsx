@@ -28,6 +28,7 @@ import { addProgressEntry, assignPlanItem, listProgressForPatient } from '../../
 import { finalLinesOf, latestApproval } from '../../clerkingPlan/service';
 import { ConsentCheckbox, PhotoPickerField } from '../../../photos/components/PhotoCapture';
 import { photoRows, savePhotos, type CapturedPhoto } from '../../../photos/photoService';
+import { ComplicationHistory, ProblemTrends, useConditionHistory } from './ConditionTrends';
 
 const STATUS_STYLE: Record<string, string> = {
   active: 'bg-blue-100 text-blue-800', improving: 'bg-green-100 text-green-800', worsening: 'bg-red-100 text-red-800', resolved: 'bg-emerald-100 text-emerald-800', ruled_out: 'bg-slate-100 text-slate-700',
@@ -43,7 +44,7 @@ export function progressLine(e: ProblemProgressEntry): string {
   const parts = [
     e.intervention,
     e.response && `response: ${words(e.response)}`,
-    e.complication?.name && `${e.complication.anticipated ? 'anticipated' : 'unexpected'} ${e.complication.severity} complication — ${e.complication.name}`,
+    e.complication?.name && `${e.complication.redFlag ? '⚠ RED FLAG: ' : ''}${e.complication.anticipated ? 'anticipated' : 'unexpected'} ${e.complication.severity} complication — ${e.complication.name}`,
     e.status && `status → ${words(e.status)}`,
     e.note,
   ].filter(Boolean);
@@ -69,6 +70,8 @@ export const ProblemTracker: React.FC<TrackerProps> = ({ patientId, hospitalId, 
     return new Map(rows.map(r => [r.id, r.thumbDataUrl]));
   }, [patientId]);
   const [sheet, setSheet] = useState<{ problemId?: string } | null>(null);
+  // Follow-up measurements over time, per problem (signed follow-ups + the initial clerking's baseline).
+  const conditionHistory = useConditionHistory(patientId);
 
   const planResults = useMemo(() => plans.map(p => ({
     encounterId: p.encounterId, lines: latestApproval(p)?.lines ?? finalLinesOf(p), results: p.results || [],
@@ -158,6 +161,8 @@ export const ProblemTracker: React.FC<TrackerProps> = ({ patientId, hospitalId, 
                   <ul className="divide-y divide-gray-50">{items.map(itemRow)}</ul>
                 </div>
               )}
+              <ProblemTrends problem={p} history={conditionHistory} />
+              <ComplicationHistory entries={entriesFor(progress, p.id)} />
               {log(entriesFor(progress, p.id))}
             </li>
           );

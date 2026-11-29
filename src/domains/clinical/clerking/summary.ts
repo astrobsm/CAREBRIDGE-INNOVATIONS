@@ -16,7 +16,8 @@
  */
 import type { ClerkingData, Question, Suggestion } from './types';
 import type { FollowUpData, PatientContext } from './engine';
-import { bmiOf, formatDuration, isVisible, questionsForComplaint, redFlags, showGynaecology } from './engine';
+import { bmiOf, childHistoryQuestions, formatDuration, isVisible, questionsForComplaint, redFlags, showGynaecology } from './engine';
+import { complicationFlags, conditionChangeLines, positiveComplications } from './conditionFollowUp';
 import { COMORBIDITIES, FAMILY_QUESTIONS, GYN_QUESTIONS, PSH_QUESTIONS, SOCIAL_QUESTIONS } from './history';
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from './examination';
 import type { ProseSummary, StructuredClerking } from './records';
@@ -95,6 +96,8 @@ export interface ClerkingFacts {
   gynaecological: string[];
   family: string[];
   social: string[];
+  /** A child under 16: birth, immunisation, growth, development, feeding (paediatric add-on). */
+  child?: string[];
   vitals: string[];
   examination: Array<{ section: string; findings: string[] }>;
   redFlags: string[];
@@ -200,6 +203,7 @@ export function clerkingFacts({ ctx, data, suggestions = [], planLines }: Clerki
     gynaecological: showGynaecology(ctx) ? answerLines(GYN_QUESTIONS, h.gyn) : [],
     family: answerLines(FAMILY_QUESTIONS, h.family),
     social: answerLines(SOCIAL_QUESTIONS, h.social),
+    child: answerLines(childHistoryQuestions(ctx), h.paediatric),
     vitals: [...vitalsFacts(data.vitals), ...(bmi ? [`BMI ${bmi.toFixed(1)} kg/m²`] : [])],
     examination: examFacts(data.exam),
     redFlags: redFlags(data, ctx).map(f => clean(f.text)),
@@ -272,6 +276,7 @@ export function renderClerkingFacts(f: ClerkingFacts): string {
   if (f.gynaecological.length) p2.push(`Gynaecological history — ${f.gynaecological.join('; ')}.`);
   if (f.family.length) p2.push(`Family history — ${f.family.join('; ')}.`);
   if (f.social.length) p2.push(`Social history — ${f.social.join('; ')}.`);
+  if (f.child?.length) p2.push(`Child history — ${f.child.join('; ')}.`);
   paras.push(p2.join(' '));
 
   // 3 — examination
@@ -306,6 +311,10 @@ export interface FollowUpFacts {
   vitals: string[];
   examination: Array<{ section: string; findings: string[] }>;
   planChanges: Array<{ item: string; status: string; note: string | null }>;
+  /** Per condition: the measurements with their change, and complications found. */
+  conditions?: Array<{ condition: string; changes: string[]; complications: string[] }>;
+  redFlags?: string[];
+  nextReview?: string | null;
   newProblems: string[];
   impression: string | null;
   plan: ClerkingFacts['plan'];
@@ -337,6 +346,16 @@ export function followUpFacts({ ctx, data, suggestions = [], planLines }: Follow
     vitals: vitalsFacts(data.vitals),
     examination: examFacts(data.exam),
     planChanges: (data.plan || []).filter(p => PLAN_PHRASE[p.status]).map(p => ({ item: clean(p.text), status: p.status, note: clean(p.note) || null })),
+    conditions: (data.conditions || []).map(r => ({
+      condition: clean(r.label),
+      changes: conditionChangeLines(r, data.visitAt || new Date().toISOString()),
+      complications: [
+        ...positiveComplications(r).map(p => `${lcFirst(p.complication.name)} (${p.signs.map(lcFirst).join('; ')})`),
+        ...(r.newComplications || []).filter(n => clean(n.name)).map(n => `${lcFirst(clean(n.name))} (${n.severity}, not anticipated)`),
+      ],
+    })).filter(c => c.changes.length || c.complications.length),
+    redFlags: complicationFlags(data).map(f => clean(f.text)),
+    nextReview: data.nextReview ? `in ${data.nextReview.days} days (${data.nextReview.date})` : null,
     newProblems: acceptedOf(suggestions, 'differential'),
     impression: clean(data.impression) || null,
     plan: planFacts(suggestions, planLines),
@@ -358,7 +377,15 @@ export function renderFollowUpFacts(f: FollowUpFacts): string {
   if (f.notReviewed.length) p2.push(`Not reviewed at this visit: ${listJoin(f.notReviewed)}.`);
   paras.push(p2.join(' '));
 
-  paras.push(examParagraph(f.vitals, f.examination, []));
+  paras.push(examParagraph(f.vitals, f.examination, f.redFlags ?? []));
+
+  const p3: string[] = [];
+  for (const c of f.conditions ?? []) {
+    if (c.changes.length) p3.push(`${ucFirst(c.condition)}: ${c.changes.join('; ')}.`);
+    if (c.complications.length) p3.push(`Complications found: ${c.complications.join('; ')}.`);
+  }
+  if (f.nextReview) p3.push(`Next review ${f.nextReview}.`);
+  paras.push(p3.join(' '));
 
   const p4: string[] = [];
   if (f.planChanges.length) p4.push(`Plan progress: ${f.planChanges.map(c => `${c.item} — ${PLAN_PHRASE[c.status]}${c.note ? ` (${c.note.replace(/\.$/, '')})` : ''}`).join('; ')}.`);

@@ -7,7 +7,7 @@
  * section the clinician never opens is reported as not examined.
  */
 import type { ExamSection, Question } from './types';
-import { CONDITION_EXAMS } from '../clerkingPlan/conditions';
+import { CONDITION_EXAMS, PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
 
 const NE = 'Not examined';
 const sel = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
@@ -231,5 +231,9 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
   ] },
 };
 
-/** The sections above plus every condition template's examination section (clerkingPlan/conditions). */
-export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...CONDITION_EXAMS };
+/**
+ * The sections above plus every condition template's examination section
+ * (clerkingPlan/conditions) and the paediatric add-on's (shown for a child
+ * under 16 only: engine.examSectionsFor).
+ */
+export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...CONDITION_EXAMS, [PAEDIATRIC_ADDON.exam.id]: PAEDIATRIC_ADDON.exam };

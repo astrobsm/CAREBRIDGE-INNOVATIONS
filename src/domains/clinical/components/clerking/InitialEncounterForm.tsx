@@ -20,7 +20,7 @@ import toast from 'react-hot-toast';
 import type { ClerkingData, Suggestion } from '../../clerking/types';
 import { COMPLAINT_BY_ID } from '../../clerking/complaints';
 import {
-  aiPayload, completeness, emptyClerking, examSectionsFor, generateNarrative, mergeSuggestions, redFlags, riskFactors, ruleSuggestions, showGynaecology,
+  aiPayload, childHistoryQuestions, completeness, emptyClerking, examSectionsFor, generateNarrative, mergeSuggestions, redFlags, riskFactors, ruleSuggestions, showGynaecology,
   type PatientContext,
 } from '../../clerking/engine';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -155,7 +155,10 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
   // "Clerked by" stays the author when a doctor reviews someone else's clerking.
   const author = existing?.clerking.createdByName || userName;
   const narrative = useMemo(() => generateNarrative({ patientLabel, ctx: effCtx, data, suggestions, author }), [data, suggestions, patientLabel, author, gynOverride]); // eslint-disable-line react-hooks/exhaustive-deps
-  const focusedExams = useMemo(() => [...new Set(data.complaints.flatMap(c => COMPLAINT_BY_ID[c.complaintId]?.exams || []))], [data.complaints]);
+  // A child under 16: the paediatric add-on's history and examination additions, automatically.
+  const childQuestions = useMemo(() => childHistoryQuestions(ctx), [ctx]);
+  const examIds = useMemo(() => examSectionsFor(data, ctx), [data, ctx]);
+  const focusedExams = useMemo(() => [...new Set([...data.complaints.flatMap(c => COMPLAINT_BY_ID[c.complaintId]?.exams || []), ...examIds.filter(id => id === 'addon_paediatric_exam')])], [data.complaints, examIds]);
   const status = encounter?.clerking.status;
   const readOnly = status === 'signed' || status === 'entered_in_error';
 
@@ -288,13 +291,13 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
                 <ComplaintsEditor complaints={data.complaints} onChange={complaints => setData(d => ({ ...d, complaints }))} aiDraft={{ ctx: effCtx, identifiers, userName }} />
               </Section>
             )}
-            {step === 1 && <HistoryEditor data={data} onChange={setData} showGyn={gyn} onToggleGyn={(ctx.sex || '').toLowerCase().startsWith('f') || !ctx.sex ? () => setGynOverride(true) : undefined} />}
+            {step === 1 && <HistoryEditor data={data} onChange={setData} showGyn={gyn} childQuestions={childQuestions} onToggleGyn={(ctx.sex || '').toLowerCase().startsWith('f') || !ctx.sex ? () => setGynOverride(true) : undefined} />}
             {step === 2 && (
               <>
                 <Section title="Vital signs">
                   <VitalsEditor vitals={data.vitals} onChange={vitals => setData(d => ({ ...d, vitals }))} />
                 </Section>
-                <ExamEditor sectionIds={examSectionsFor(data)} focusedIds={focusedExams} exam={data.exam} onChange={exam => setData(d => ({ ...d, exam }))} />
+                <ExamEditor sectionIds={examIds} focusedIds={focusedExams} exam={data.exam} onChange={exam => setData(d => ({ ...d, exam }))} />
               </>
             )}
             {step === 3 && (
