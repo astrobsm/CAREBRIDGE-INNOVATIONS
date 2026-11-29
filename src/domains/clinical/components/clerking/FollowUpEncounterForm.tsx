@@ -26,8 +26,14 @@ import { ComplaintsEditor, ExamEditor, VitalsEditor } from './sections';
 import { SuggestionReview } from './SuggestionReview';
 import { Section } from './fields';
 import { ClerkingPlanPanel } from '../../clerkingPlan/components/ClerkingPlanPanel';
-import { savePlanDraft } from '../../clerkingPlan/service';
+import { savePlanDraft, updatePlan } from '../../clerkingPlan/service';
 import { formTitle, ReturnedNotice, ReviewBanner, useClerkingReview } from './NurseReview';
+import type { ComplaintEntry } from '../../clerking/types';
+import {
+  activeConditions, complicationFlags, conditionPanels, lastValues, suggestNextReview, valueHistory,
+  type ConditionReview, type DatedFollowUp,
+} from '../../clerking/conditionFollowUp';
+import { ConditionFollowUpSection } from './ConditionFollowUpSection';
 
 /** The parts a reviewing doctor accepts or rejects. */
 const REVIEW_STEPS = ['Problem and plan review', 'Interval history and new complaints', 'Vitals and examination', 'Suggestions, plan and impression'];
@@ -132,12 +138,72 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     return [...new Set(['general', ...fromInitial, ...fromNew])];
   }, [initialData, data.newComplaints]);
 
+  // ── Condition review: the patient's active conditions, their items, complications and next review ──
+  // Earlier signed follow-ups (values over time, complaints added then) and the plans' chosen templates.
+  const [history, setHistory] = useState<{ followUps: DatedFollowUp[]; planIds: string[]; later: ComplaintEntry[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([
+      db.clinicalEncounters.where('patientId').equals(patientId).toArray(),
+      db.clerkingPlans.where('patientId').equals(patientId).toArray(),
+    ]).then(([encs, plans]) => {
+      if (!live) return;
+      const followUps = encs
+        .filter(e => e.clerking?.kind === 'follow_up' && e.clerking.status === 'signed' && e.id !== existing?.id)
+        .map(e => ({ at: e.clerking!.signedAt || new Date(e.createdAt).toISOString(), data: e.clerking!.data as FollowUpData, encounterId: e.id }));
+      setHistory({ followUps, planIds: [...new Set(plans.flatMap(p => p.conditionIds || []))], later: followUps.flatMap(f => f.data.newComplaints || []) });
+    }).catch(() => { if (live) setHistory({ followUps: [], planIds: [], later: [] }); });
+    return () => { live = false; };
+  }, [patientId, existing?.id]);
+  const active = useMemo(() => (history ? activeConditions({
+    initial: initialData, laterComplaints: [...history.later, ...data.newComplaints], planConditionIds: history.planIds, problems, ctx,
+  }) : null), [history, initialData, data.newComplaints, problems, ctx]);
+  const last = useMemo(() => (history ? lastValues(valueHistory(history.followUps, initialData?.version && initial ? { at: new Date(initial.createdAt).toISOString(), data: initialData } : null)) : {}), [history, initialData, initial]);
+  const statusNow = encounter?.clerking.status;
+  // Add a review for every active condition not yet in the follow-up (never remove one), with the last values.
+  useEffect(() => {
+    if (!active || statusNow === 'signed' || statusNow === 'entered_in_error') return;
+    // A doctor reviewing someone else's submission sees it as sent (an added review would read as the doctor's edit).
+    if (existing?.clerking.status === 'pending_review' && String(existing.clerking.createdBy) !== String(user?.id)) return;
+    setData(d => {
+      const have = new Set((d.conditions || []).map(c => c.conditionId));
+      const add = active.filter(a => !have.has(a.id));
+      if (!add.length && d.conditions && d.visitAt) return d;
+      const ids = [...(d.conditions || []).map(c => c.conditionId), ...add.map(a => a.id)];
+      const panels = conditionPanels(ids);
+      const fresh: ConditionReview[] = add.map(a => {
+        const items = panels.find(p => p.conditionId === a.id)?.items ?? [];
+        return { conditionId: a.id, label: a.label, problemId: a.problemId, values: {}, previous: Object.fromEntries(items.filter(i => last[i.id]).map(i => [i.id, last[i.id]])), screen: {}, discharge: {} };
+      });
+      const visitAt = d.visitAt || new Date().toISOString();
+      const conditions = [...(d.conditions || []), ...fresh];
+      return { ...d, visitAt, conditions, nextReview: d.nextReview ?? suggestNextReview(ids, new Date(visitAt)) ?? undefined };
+    });
+  }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
+  const conditionIds = useMemo(() => (data.conditions || []).map(c => c.conditionId), [data.conditions]);
+  const panels = useMemo(() => conditionPanels(conditionIds), [conditionIds]);
+  const suggestedReview = useMemo(() => suggestNextReview(conditionIds, new Date(data.visitAt || Date.now())), [conditionIds, data.visitAt]);
+  const conditionFlags = useMemo(() => complicationFlags(data), [data]);
+  const addReviewToPlan = planId && data.nextReview ? async () => {
+    const r = await db.clerkingPlans.get(planId);
+    const n = data.nextReview;
+    if (!r || !n) return;
+    const id = `manual:follow_up:review_${n.date}`;
+    if (r.manualLines.some(l => l.id === id)) { toast('Already in the plan'); return; }
+    const purpose = `Review: ${(data.conditions || []).map(c => c.label).join(', ') || 'follow-up'}`;
+    await updatePlan(planId, { manualLines: [...r.manualLines, {
+      id, section: 'follow_up', text: `In ${n.days} days (${n.date}): ${purpose}`, source: { kind: 'clinician', label: 'Follow-up encounter (review interval)' },
+      followUp: { when: `In ${n.days} days`, purpose, days: n.days },
+    }] });
+    toast.success('Added to the plan: booked when the plan is approved');
+  } : undefined;
+
   const flags = useMemo(() => redFlags(pseudo, ctx), [pseudo, ctx]);
   const narrative = useMemo(() => {
     const accepted = suggestions.filter(s => s.decision === 'accepted');
     const extra = accepted.length ? `\n\nNEW ITEMS ACCEPTED\n${accepted.map(s => `• [${s.kind}] ${s.edited || s.text}`).join('\n')}` : '';
     // "Reviewed by" stays the author when a doctor reviews someone else's follow-up.
-    return `${patientLabel}\n${generateFollowUpNarrative(data, existing?.clerking.createdByName || userName)}${extra}`;
+    return `${patientLabel}\n${generateFollowUpNarrative(data, existing?.clerking.createdByName || userName, data.visitAt)}${extra}`;
   }, [data, suggestions, patientLabel, userName, existing?.clerking.createdByName]);
 
   const unreviewed = data.problems.filter(p => p.status === 'not_reviewed').length + data.plan.filter(p => p.status === 'not_reviewed').length;
@@ -155,7 +221,9 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
           problems: data.problems.map(p => ({ label: p.label, status: p.status })),
           plan: data.plan.map(p => ({ text: p.text, status: p.status })),
           new_complaints: data.newComplaints.map(c => c.label),
-          red_flags: flags.map(f => f.text),
+          red_flags: [...flags.map(f => f.text), ...conditionFlags.map(f => f.text)],
+          conditions: (data.conditions || []).map(c => c.label),
+          next_review: data.nextReview?.date || null,
           impression: data.impression || null,
         },
       }, user);
@@ -276,6 +344,10 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             ))}
           </Section>
 
+          <ConditionFollowUpSection reviews={data.conditions || []} panels={panels} problems={problems.filter(p => open(p.status))} at={data.visitAt || new Date().toISOString()}
+            onChange={conditions => setData(d => ({ ...d, conditions }))} nextReview={data.nextReview} suggested={suggestedReview}
+            onNextReview={nextReview => setData(d => ({ ...d, nextReview }))} onAddToPlan={readOnly ? undefined : addReviewToPlan} readOnly={readOnly} />
+
           <Section title="Interval history and new complaints">
             <textarea rows={2} className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" placeholder="How the patient feels since the last review, pain, sleep, appetite, mobility…"
               value={data.symptoms || ''} onChange={e => setData(d => ({ ...d, symptoms: e.target.value || undefined }))} />
@@ -290,10 +362,13 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
           <Section title="Vital signs"><VitalsEditor vitals={data.vitals} onChange={vitals => setData(d => ({ ...d, vitals }))} /></Section>
           <ExamEditor sectionIds={examIds} focusedIds={examIds.filter(x => x !== 'general')} exam={data.exam} onChange={exam => setData(d => ({ ...d, exam }))} />
 
-          {flags.length > 0 && (
+          {(flags.length > 0 || conditionFlags.length > 0) && (
             <div className="rounded-xl border border-red-300 bg-red-50 p-3">
               <h4 className="text-sm font-semibold text-red-800 mb-1">⚠ Red flags</h4>
-              <ul className="text-sm text-red-800 list-disc pl-5">{flags.map((f, i) => <li key={i}>{f.text}</li>)}</ul>
+              <ul className="text-sm text-red-800 list-disc pl-5">
+                {flags.map((f, i) => <li key={i}>{f.text}</li>)}
+                {conditionFlags.map((f, i) => <li key={`c${i}`}>{f.text} <span className="text-xs">({f.where})</span>{f.action && <span className="block text-xs font-medium">Action: {f.action}</span>}</li>)}
+              </ul>
             </div>
           )}
 

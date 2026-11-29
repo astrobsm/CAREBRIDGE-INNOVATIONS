@@ -146,7 +146,15 @@ export interface ProblemProgressEntry {
   /** The tracked plan item the intervention carried out, when there is one. */
   interventionPlanItemId?: string;
   response?: ProgressResponse;
-  complication?: { name: string; anticipated: boolean; severity: ComplicationSeverity };
+  /**
+   * From a follow-up's complication screen (clerking/conditionFollowUp.ts)
+   * also the template complication id, its condition, whether it is a red
+   * flag and the template's action (inside the complication JSONB: no migration).
+   */
+  complication?: {
+    name: string; anticipated: boolean; severity: ComplicationSeverity;
+    templateId?: string; conditionId?: string; redFlag?: boolean; action?: string;
+  };
   /** The problem's status after this entry (changes the problem when set). */
   status?: ProblemStatus;
   note?: string;

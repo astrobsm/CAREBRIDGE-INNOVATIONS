@@ -12,6 +12,7 @@ import type { FollowUpData } from './engine';
 import type { ClinicalPlanItem, ClinicalProblem, ProblemProgressEntry, ProblemStatus, ProgressKind, ProgressResponse } from './records';
 import type { ResultValue } from '../clerkingPlan/results';
 import type { PlanLine } from '../clerkingPlan/types';
+import { conditionProgressEntries, measureNotesByProblem } from './conditionFollowUp';
 
 // ── Plan item → problem ────────────────────────────────────────────────────
 
@@ -104,16 +105,35 @@ export function followUpReviews(
 ): ProblemProgressEntry[] {
   const byId = new Map(problems.map(p => [String(p.id), p]));
   const out: ProblemProgressEntry[] = [];
+  // The condition review's measurements join the problem's review note ("Wound area 12.4 → 9.8 cm² …").
+  const measures = measureNotesByProblem(enc.data, now);
+  const withMeasures = (note: string | undefined, id: string) => {
+    const m = measures.get(id);
+    measures.delete(id);
+    return [note, m?.join('; ')].filter(Boolean).join(' · ') || undefined;
+  };
   for (const r of enc.data.problems || []) {
     const status = REVIEW_STATUS[r.status];
     const p = byId.get(String(r.problemId));
     if (!status || !p || p.patientId !== enc.patientId) continue;
     out.push({
       id: `${enc.id}|review|${p.id}`, patientId: enc.patientId, hospitalId: enc.hospitalId || p.hospitalId, problemId: p.id, encounterId: enc.id,
-      at: now, kind: 'review', response: REVIEW_RESPONSE[r.status], status, note: r.note?.trim() || undefined,
+      at: now, kind: 'review', response: REVIEW_RESPONSE[r.status], status, note: withMeasures(r.note?.trim() || undefined, String(p.id)),
       authorId: author.id, authorName: author.name, authorRole: author.role, createdAt: now, updatedAt: now,
     });
   }
+  // Measured but the problem's status was not reviewed: a review entry with the measurements only.
+  for (const [id, lines] of measures) {
+    const p = byId.get(id);
+    if (!p || p.patientId !== enc.patientId || p.status === 'withdrawn') continue;
+    out.push({
+      id: `${enc.id}|review|${p.id}`, patientId: enc.patientId, hospitalId: enc.hospitalId || p.hospitalId, problemId: p.id, encounterId: enc.id,
+      at: now, kind: 'review', note: lines.join('; '),
+      authorId: author.id, authorName: author.name, authorRole: author.role, createdAt: now, updatedAt: now,
+    });
+  }
+  // The complication screen: anticipated (and new) complications, on the condition's problem.
+  out.push(...conditionProgressEntries(enc, problems, author, now));
   return out;
 }
 

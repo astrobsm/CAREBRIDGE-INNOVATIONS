@@ -86,6 +86,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   );
   const treatmentSessions = useLiveQuery(() => db.treatmentSessions.where('status').anyOf('scheduled', 'in_progress').toArray(), []);
   const npwtSessions = useLiveQuery(() => db.npwtSessions.toArray(), []);
+  // Red-flag complications from follow-ups (the last two days), and signed follow-ups with a next review date.
+  const complications = useLiveQuery(() => db.problemProgress.where('kind').equals('complication').toArray(), []);
+  const followUps = useLiveQuery(
+    () => db.clinicalEncounters.filter(e => e.clerking?.kind === 'follow_up' && e.clerking.status === 'signed' && !!(e.clerking.data as { nextReview?: unknown })?.nextReview).toArray(), [],
+  );
 
   const byId = useMemo(() => new Map((patients ?? []).map(p => [p.id, p])), [patients]);
   const hospitalNames = useMemo(
@@ -124,9 +129,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       recall: appointments && surgeries && patients ? selectRecallList({ appointments, surgeries, patients, now }) : [],
       treatmentSessions: treatmentSessions ?? [],
       npwtSessions: npwtSessions ?? [],
+      complications: complications ?? [],
+      followUps: followUps ?? [],
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
-    reminders, treatmentSessions, npwtSessions, hospitalNames, byId]);
+    reminders, treatmentSessions, npwtSessions, complications, followUps, hospitalNames, byId]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 

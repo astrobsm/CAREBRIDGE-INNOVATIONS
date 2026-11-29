@@ -22,7 +22,8 @@ import type { ClerkingData } from '../clerking/types';
 import type { PatientContext } from '../clerking/engine';
 import { woundNutritionTargets } from '../../nutrition/engine';
 import { patientText } from '../../patient-pack/locale/en';
-import { CONDITION_BY_ID, conditionsIn, type ConditionTemplate } from './conditions';
+import { CONDITION_BY_ID, PAEDIATRIC_ADDON, conditionsIn, type ConditionTemplate } from './conditions';
+import { isPaediatricCtx } from '../clerking/conditionFollowUp';
 import type { ConditionContext, TemplateLine, WoundSignals } from './conditions/types';
 import { patientFacts, type PatientFacts } from './facts';
 import { doseText, weightDose } from './dosing';
@@ -65,11 +66,12 @@ export interface PlanInput {
 type Ans = string | string[] | number | undefined;
 const asList = (v: Ans): string[] => (v === undefined || v === null || v === '' ? [] : Array.isArray(v) ? v.map(String) : [String(v)]);
 
-/** All answers in one map: complaint histories, then examination sections. */
+/** All answers in one map: complaint histories, then examination sections, then the child history (paed_ ids). */
 export function mergedAnswers(data: ClerkingData): Record<string, Ans> {
   const out: Record<string, Ans> = {};
   for (const c of data.complaints) for (const [k, v] of Object.entries(c.answers || {})) if (out[k] === undefined) out[k] = v as Ans;
   for (const sec of Object.values(data.exam || {})) for (const [k, v] of Object.entries(sec || {})) if (out[k] === undefined) out[k] = v as Ans;
+  for (const [k, v] of Object.entries(data.history?.paediatric || {})) if (out[k] === undefined) out[k] = v as Ans;
   return out;
 }
 
@@ -424,6 +426,13 @@ export function buildRulesPlan(input: PlanInput): RulesPlan {
     for (const l of t.plan(c)) push(l, src);
     hard.push(...(t.hardRules?.(c) ?? []));
   }
+  // A child under 16, whatever the condition: the paediatric add-on's plan lines and hard rules.
+  const child = isPaediatricCtx(ctx);
+  if (child) {
+    const src: PlanSource = { kind: 'template', label: PAEDIATRIC_ADDON.label };
+    for (const l of PAEDIATRIC_ADDON.plan(c)) push(l, src);
+    hard.push(...PAEDIATRIC_ADDON.hardRules(c));
+  }
 
   const woundByComplaint = data.complaints.some(x => WOUND_COMPLAINTS.has(x.complaintId) && !ACUTE_ONLY.has(x.complaintId));
   const applyWound = input.woundProtocol ?? (templates.some(t => t.woundProtocol) || woundByComplaint);
@@ -438,7 +447,8 @@ export function buildRulesPlan(input: PlanInput): RulesPlan {
   const hasProcedure = raw.some(l => l.section === 'procedures');
   if (painNoted(c) || hasProcedure || applyWound) for (const l of analgesiaLines(facts)) push(l, BNF_SRC);
   if (facts.penicillinAllergy) hard.push('Penicillin allergy recorded: no penicillin-class antibiotic (including co-amoxiclav and flucloxacillin).');
-  if (facts.isChild && !facts.isNeonate && !applyWound) hard.push('Children: dose by weight, never above the adult dose.');
+  // (Under 16 the add-on's own weight rule above says the same.)
+  if (facts.isChild && !facts.isNeonate && !applyWound && !child) hard.push('Children: dose by weight, never above the adult dose.');
 
   // Derm & rheum hard rules from every template's answers, not only the
   // atypical-ulcer screen: a chronic wound with a purple undermined edge
