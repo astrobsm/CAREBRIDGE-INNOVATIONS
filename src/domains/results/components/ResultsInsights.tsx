@@ -1,0 +1,171 @@
+/**
+ * The Results tab's own content: entering results (type / scan), the
+ * rule-based interpretation (always), the optional Claude draft, and the
+ * per-component trend charts grouped by panel (small multiples).
+ */
+import React, { useMemo, useState } from 'react';
+import toast from 'react-hot-toast';
+import { AlertTriangle, Keyboard, Sparkles } from 'lucide-react';
+import { useAuth } from '../../../contexts/AuthContext';
+import { AsyncButton, useActionStatus } from '../../../components/motion';
+import { aiFailureReason } from '../../../services/aiProxy';
+import type { Investigation, Patient } from '../../../types';
+import type { ClinicalPlanItem, ClinicalProblem } from '../../clinical/clerking/records';
+import { deidentifyText } from '../../clinical/clerking/aiSuggestions';
+import { patientIdentifiers } from '../../clinical/services/clerkingService';
+import { addProgressEntry } from '../../clinical/services/problemProgressService';
+import { ageInYears } from '../../../utils/safeDate';
+import { allSeries, buildSeries, type Series } from '../series';
+import { buildInterpretPayload, interpretSeries, interpretationNote, type AiInterpretation, type Recommendation } from '../interpret';
+import { interpretWithClaude } from '../resultsService';
+import type { Sex } from '../labPanels';
+import { TrendChart } from './TrendChart';
+import { ResultsEntrySheet } from './ResultsEntrySheet';
+
+const SEVERITY_STYLE: Record<Recommendation['severity'], string> = {
+  critical: 'border-red-300 bg-red-50 text-red-900', warning: 'border-amber-300 bg-amber-50 text-amber-900', info: 'border-sky-200 bg-sky-50 text-sky-900',
+};
+const SEVERITY_WORD: Record<Recommendation['severity'], string> = { critical: 'Critical', warning: 'Abnormal', info: 'Note' };
+
+/** The rule-based recommendations as cards (also used on the ward round). */
+export const RecommendationList: React.FC<{ recs: Recommendation[] }> = ({ recs }) => (
+  <ul className="space-y-1.5">
+    {recs.map(r => (
+      <li key={r.id} className={`rounded-lg border px-3 py-2 text-sm ${SEVERITY_STYLE[r.severity]}`}>
+        <p className="font-semibold flex items-center gap-1.5"><AlertTriangle size={14} aria-hidden="true" /><span className="text-[10px] uppercase tracking-wide">{SEVERITY_WORD[r.severity]}</span> {r.title}</p>
+        <p className="text-xs mt-0.5">{r.text}</p>
+      </li>
+    ))}
+  </ul>
+);
+
+/** Small multiples of every series, grouped by panel. */
+export const TrendGrid: React.FC<{ series: Series[]; compact?: boolean }> = ({ series, compact }) => {
+  const panels = new Map<string, Series[]>();
+  for (const s of series) panels.set(s.panelLabel, [...(panels.get(s.panelLabel) ?? []), s]);
+  return (
+    <div className="space-y-3">
+      {[...panels].map(([label, list]) => (
+        <section key={label} aria-label={label}>
+          <h5 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-1.5">{label}</h5>
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2">
+            {list.map(s => <TrendChart key={s.key} series={s} height={compact ? 120 : 160} compact={compact} />)}
+          </div>
+        </section>
+      ))}
+    </div>
+  );
+};
+
+interface Props {
+  patient: Patient;
+  investigations: Investigation[];
+  problems: ClinicalProblem[];
+  planItems: ClinicalPlanItem[];
+  woundPatient: boolean;
+  admissionId?: string;
+}
+
+export const ResultsInsights: React.FC<Props> = ({ patient, investigations, problems, planItems, woundPatient, admissionId }) => {
+  const { user } = useAuth();
+  const sex: Sex = patient.gender === 'male' || patient.gender === 'female' ? patient.gender : 'unspecified';
+  const [entry, setEntry] = useState<'type' | 'scan' | null>(null);
+  const panels = useMemo(() => buildSeries(investigations, { sex }), [investigations, sex]);
+  const series = useMemo(() => allSeries(panels), [panels]);
+  const interp = useMemo(() => interpretSeries(series, { woundPatient }), [series, woundPatient]);
+  const abnormal = interp.readings.filter(r => r.latest.flag && r.latest.flag !== 'normal');
+  const [draft, setDraft] = useState<AiInterpretation | null>(null);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [asking, setAsking] = useState(false);
+  const [acceptProblem, setAcceptProblem] = useState('');
+  const fx = useActionStatus();
+  const active = problems.filter(p => ['active', 'improving', 'worsening'].includes(p.status));
+
+  const ask = async () => {
+    setAsking(true); setAiError(null); setDraft(null);
+    try {
+      const ids = patientIdentifiers(patient);
+      const payload = buildInterpretPayload({
+        ageYears: ageInYears(patient.dateOfBirth), sex: patient.gender,
+        problems: active.map(p => deidentifyText(p.label, ids)), series,
+      });
+      setDraft(await interpretWithClaude(payload));
+    } catch (e) {
+      setAiError(aiFailureReason(e));
+    } finally {
+      setAsking(false);
+    }
+  };
+
+  const accept = async () => {
+    if (!user || !draft) return;
+    fx.start();
+    try {
+      await addProgressEntry({ patientId: patient.id, hospitalId: patient.hospitalId || patient.registeredHospitalId, problemId: acceptProblem || undefined, at: new Date().toISOString(), kind: 'note', note: interpretationNote(draft) }, user);
+      fx.done();
+      toast.success('Interpretation saved as a progress note');
+      setDraft(null);
+    } catch (e) {
+      fx.error();
+      toast.error(e instanceof Error ? e.message : 'Could not save');
+    }
+  };
+
+  return (
+    <div className="space-y-4" data-testid="results-insights">
+      <div className="flex flex-wrap gap-2">
+        <button type="button" onClick={() => setEntry('type')} className="btn btn-primary text-sm"><Keyboard size={16} /> Type results</button>
+        <button type="button" onClick={() => setEntry('scan')} className="btn btn-secondary text-sm"><Sparkles size={16} /> Scan with Claude</button>
+      </div>
+
+      {series.length > 0 && (
+        <section className="rounded-xl border border-gray-200 p-3 space-y-2" aria-label="Interpretation">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h4 className="text-sm font-semibold text-gray-900">Interpretation <span className="font-normal text-xs text-gray-500">· rules, advisory</span></h4>
+            <AsyncButton type="button" status={asking ? 'working' : 'idle'} workingLabel="Claude is reading…" onClick={ask} disabled={asking}
+              className="px-3 py-1.5 text-xs rounded-lg border border-indigo-600 text-indigo-700 inline-flex items-center gap-1"><Sparkles size={14} /> Interpret with Claude</AsyncButton>
+          </div>
+          {interp.recommendations.length > 0 ? <RecommendationList recs={interp.recommendations} /> : <p className="text-xs text-gray-600">No rule-based alerts on the latest values.</p>}
+          {abnormal.length > 0 && (
+            <ul className="text-xs text-gray-700 space-y-0.5">
+              {abnormal.map(r => <li key={r.key}>{r.text}</li>)}
+            </ul>
+          )}
+          <details className="text-xs text-gray-600">
+            <summary className="cursor-pointer">All latest values ({interp.readings.length})</summary>
+            <ul className="mt-1 space-y-0.5">{interp.readings.map(r => <li key={r.key}>{r.text}</li>)}</ul>
+          </details>
+          {aiError && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">{aiError} The rule-based interpretation above still applies.</p>}
+          {draft && (
+            <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 space-y-2 text-sm" data-testid="claude-interpretation-draft">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-800">Claude draft: check before accepting{draft.urgent ? ' · flagged urgent' : ''}</p>
+              {draft.summary && <p>{draft.summary}</p>}
+              {draft.findings.length > 0 && <div><p className="text-xs font-semibold">Findings</p><ul className="list-disc pl-5 text-xs">{draft.findings.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
+              {draft.recommendations.length > 0 && <div><p className="text-xs font-semibold">Recommendations</p><ul className="list-disc pl-5 text-xs">{draft.recommendations.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
+              {draft.limitations.length > 0 && <p className="text-xs text-gray-600">Limitations: {draft.limitations.join('; ')}</p>}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <select aria-label="Save on problem" className="text-xs rounded border border-gray-300 px-2 py-1" value={acceptProblem} onChange={e => setAcceptProblem(e.target.value)}>
+                  <option value="">As a general progress note</option>
+                  {active.map(p => <option key={p.id} value={p.id}>On: {p.label}</option>)}
+                </select>
+                <AsyncButton type="button" status={fx.status} workingLabel="Saving…" doneLabel="Saved" onClick={accept} className="px-3 py-1.5 text-xs rounded-lg bg-indigo-700 text-white">Accept</AsyncButton>
+                <button type="button" onClick={() => setDraft(null)} className="px-3 py-1.5 text-xs rounded-lg border">Discard</button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {series.length > 0
+        ? <TrendGrid series={series} />
+        : <p className="text-sm text-gray-500">No numeric results yet. Type them in or scan a lab slip to see trends here.</p>}
+
+      {entry && (
+        <ResultsEntrySheet patient={patient} problems={problems} planItems={planItems} investigations={investigations}
+          admissionId={admissionId} initialMode={entry} onClose={() => setEntry(null)} />
+      )}
+    </div>
+  );
+};
+
+export default ResultsInsights;

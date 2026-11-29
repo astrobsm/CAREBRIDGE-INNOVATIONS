@@ -1,0 +1,51 @@
+/**
+ * Patient-level clinical photographs (Dexie `patientPhotos`, Supabase
+ * `patient_photos`). One row per photograph: a clinical or wound photo, a
+ * photographed lab slip, a document, or anything else worth keeping on the
+ * record. A photo may belong to a tracked problem, a progress entry (its
+ * photoIds list it) or an investigation (the slip its results were read from).
+ *
+ * Wound-monitor and skin-graft photos stay where they are (woundAssessments,
+ * graftPhotoAssessments): the gallery reads them, it never copies them here.
+ */
+
+export const PHOTO_KINDS = ['clinical', 'wound', 'lab_slip', 'document', 'other'] as const;
+export type PhotoKind = typeof PHOTO_KINDS[number];
+
+export const PHOTO_KIND_LABEL: Record<PhotoKind, string> = {
+  clinical: 'Clinical', wound: 'Wound', lab_slip: 'Lab slip', document: 'Document', other: 'Other',
+};
+
+/** Kinds that show the patient, so consent for photography must be recorded. */
+export const CONSENT_KINDS: readonly PhotoKind[] = ['clinical', 'wound'];
+
+export const PHOTO_VIEWS = ['anterior', 'posterior', 'left lateral', 'right lateral', 'oblique', 'close-up', 'intra-operative'] as const;
+
+export interface PatientPhoto {
+  id: string;
+  patientId: string;
+  hospitalId?: string;
+  /** When the photograph was taken (not when it was saved). */
+  takenAt: string;
+  kind: PhotoKind;
+  bodySite?: string;
+  view?: string;
+  problemId?: string;
+  progressEntryId?: string;
+  investigationId?: string;
+  caption?: string;
+  /** The patient (or guardian) consented to clinical photography. */
+  consentForPhotography: boolean;
+  /** Compressed JPEG data URL (long edge ≤ 1600 px, ≤ ~600 KB). */
+  dataUrl: string;
+  /** Thumbnail JPEG data URL (long edge ~320 px). */
+  thumbDataUrl: string;
+  width?: number;
+  height?: number;
+  bytes?: number;
+  authorId: string;
+  authorName?: string;
+  authorRole?: string;
+  createdAt: string;
+  updatedAt: string;
+}
