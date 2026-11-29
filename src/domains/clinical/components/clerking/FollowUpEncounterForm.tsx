@@ -26,6 +26,11 @@ import { ComplaintsEditor, ExamEditor, VitalsEditor } from './sections';
 import { SuggestionReview } from './SuggestionReview';
 import { Section } from './fields';
 import { ClerkingPlanPanel } from '../../clerkingPlan/components/ClerkingPlanPanel';
+import { savePlanDraft } from '../../clerkingPlan/service';
+import { formTitle, ReturnedNotice, ReviewBanner, useClerkingReview } from './NurseReview';
+
+/** The parts a reviewing doctor accepts or rejects. */
+const REVIEW_STEPS = ['Problem and plan review', 'Interval history and new complaints', 'Vitals and examination', 'Suggestions, plan and impression'];
 
 const PROBLEM_OPTIONS: Array<[string, string, string]> = [
   ['improved', 'Improved', 'bg-green-600'], ['unchanged', 'Unchanged', 'bg-gray-600'], ['worse', 'Worse', 'bg-red-600'],
@@ -115,6 +120,11 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     exam: { ...(initialData?.exam || {}), ...data.exam },
   }), [pseudo, initialData, data.newComplaints, data.vitals, data.exam]);
   const [planId, setPlanId] = useState<string | null>(null);
+  // Reopening a saved follow-up (a doctor reviewing it): its plan.
+  useEffect(() => {
+    if (planId || !existing) return;
+    db.clerkingPlans.where('encounterId').equals(existing.id).first().then(r => { if (r) setPlanId(r.id); }).catch(() => undefined);
+  }, [existing?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const examIds = useMemo(() => {
     const fromInitial = (initialData?.complaints || []).flatMap(c => COMPLAINT_BY_ID[c.complaintId]?.exams || []);
@@ -126,8 +136,9 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
   const narrative = useMemo(() => {
     const accepted = suggestions.filter(s => s.decision === 'accepted');
     const extra = accepted.length ? `\n\nNEW ITEMS ACCEPTED\n${accepted.map(s => `• [${s.kind}] ${s.edited || s.text}`).join('\n')}` : '';
-    return `${patientLabel}\n${generateFollowUpNarrative(data, userName)}${extra}`;
-  }, [data, suggestions, patientLabel, userName]);
+    // "Reviewed by" stays the author when a doctor reviews someone else's follow-up.
+    return `${patientLabel}\n${generateFollowUpNarrative(data, existing?.clerking.createdByName || userName)}${extra}`;
+  }, [data, suggestions, patientLabel, userName, existing?.clerking.createdByName]);
 
   const unreviewed = data.problems.filter(p => p.status === 'not_reviewed').length + data.plan.filter(p => p.status === 'not_reviewed').length;
   const status = encounter?.clerking.status;
@@ -159,6 +170,14 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     }
   };
 
+  const savePlan = async (saved: ClerkedEncounter) => {
+    if (!planId || !user) return planId;
+    await savePlanDraft({ id: planId, patientId, hospitalId, encounterId: saved.id, source: 'follow_up', clerking: planData, ctx }, user);
+    return planId;
+  };
+  const clearLocal = (saved: ClerkedEncounter) => { localDraft.clear(patientId, `followup-${saved.id}`); localDraft.clear(patientId, 'followup'); };
+  const review = useClerkingReview({ encounter, save, savePlan, clearLocal, onDone: () => { onSaved(); onClose(); } });
+
   const submit = async () => {
     if (unreviewed && !window.confirm(`${unreviewed} problem(s) / plan item(s) are not reviewed and will stay as they are. Submit anyway?`)) return;
     if (hasNew === null && !window.confirm('You have not recorded whether there are new complaints. Submit anyway?')) return;
@@ -167,10 +186,10 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     if (!saved) { signFx.error(); return; }
     setSaving(true);
     try {
-      const r = await submitClerking(saved.id, saved.clerking.version, user!, canSign);
-      localDraft.clear(patientId, `followup-${saved.id}`);
-      localDraft.clear(patientId, 'followup');
-      toast.success(r.clerking.status === 'signed' ? 'Follow-up signed — progress recorded' : 'Follow-up submitted for review');
+      // A doctor signs; anyone else (a nurse) sends it, with the draft plan, for a doctor's approval.
+      const r = canSign ? await submitClerking(saved.id, saved.clerking.version, user!, true) : await review.sendForApproval(saved);
+      clearLocal(saved);
+      toast.success(r.clerking.status === 'signed' ? 'Follow-up signed — progress recorded' : 'Sent to a doctor for approval — nothing is actioned until they approve');
       signFx.done();
       onSaved();
       onClose();
@@ -207,7 +226,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
       <div className="flex flex-col min-h-0 flex-1">
         <div className="bg-white border-b px-4 py-3 sm:rounded-t-2xl flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="text-lg font-bold text-gray-900">Follow-up Encounter</h2>
+            <h2 className="text-lg font-bold text-gray-900">{formTitle('Follow-up Encounter', encounter?.clerking, user?.role)}</h2>
             <p className="text-xs text-gray-500 truncate">{patientLabel}{status && <> · <span className="font-medium">{status.replace('_', ' ')}</span></>}
 </p>
           </div>
@@ -215,6 +234,14 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
         </div>
 
         <fieldset disabled={readOnly} className="flex-1 overflow-y-auto px-3 sm:px-5 py-4 space-y-4 min-w-0">
+          <ReturnedNotice clerking={encounter?.clerking} />
+          {review.reviewing && encounter && (
+            <ReviewBanner clerking={encounter.clerking} steps={REVIEW_STEPS} sections={review.sections} onSection={review.onSection}
+              current={{ data, suggestions, proseSummary: proseSummary ?? undefined }} />
+          )}
+          {!canSign && status === 'pending_review' && (
+            <p className="text-sm bg-amber-50 border border-amber-200 rounded-lg p-2 text-amber-900">Sent to a doctor for approval. Nothing in it is actioned until they approve; you can still correct it until then.</p>
+          )}
           {riskFactorsFromInitial.length > 0 && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
               <strong>Known risk factors:</strong> {riskFactorsFromInitial.join(' · ')}
@@ -307,8 +334,17 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             <div className="flex gap-2">
               <AsyncButton type="button" busy={saving && signFx.status !== 'working'} status={draftFx.status} workingLabel="Saving…" doneLabel="Draft saved"
                 disabled={saving} onClick={async () => { if (await save()) { toast.success('Draft saved'); draftFx.done(); } else draftFx.error(); }} className="px-3 py-2 text-sm rounded-lg border">Save draft</AsyncButton>
-              <AsyncButton type="button" status={signFx.status} workingLabel={canSign ? 'Signing…' : 'Submitting…'} doneLabel={canSign ? 'Signed' : 'Submitted'}
-                disabled={saving} onClick={submit} className="px-4 py-2 text-sm rounded-lg bg-green-600 text-white disabled:opacity-50">{canSign ? 'Sign follow-up' : 'Submit for review'}</AsyncButton>
+              {review.reviewing ? (
+                <>
+                  <AsyncButton type="button" status={review.returnFx.status} workingLabel="Returning…" doneLabel="Returned" disabled={saving} onClick={review.giveBack}
+                    className="px-3 py-2 text-sm rounded-lg border border-orange-500 text-orange-700" data-testid="return-clerking">Return with comments</AsyncButton>
+                  <AsyncButton type="button" status={review.approveFx.status} workingLabel="Approving…" doneLabel="Approved" disabled={saving} onClick={review.approve}
+                    className="px-4 py-2 text-sm rounded-lg bg-green-600 text-white disabled:opacity-50" data-testid="approve-clerking">Approve follow-up and plan</AsyncButton>
+                </>
+              ) : (
+                <AsyncButton type="button" status={signFx.status} workingLabel={canSign ? 'Signing…' : 'Sending…'} doneLabel={canSign ? 'Signed' : 'Sent'}
+                  disabled={saving} onClick={submit} className="px-4 py-2 text-sm rounded-lg bg-green-600 text-white disabled:opacity-50">{canSign ? 'Sign follow-up' : 'Send to a doctor for approval'}</AsyncButton>
+              )}
             </div>
           </div>
         )}

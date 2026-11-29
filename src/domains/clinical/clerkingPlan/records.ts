@@ -11,6 +11,7 @@
  * encounterId, with a snapshot of the clerking it was built from.
  */
 import type { ClerkingData } from '../clerking/types';
+import type { PlanChanges } from '../clerking/nurseClerking';
 import type { PatientContext } from '../clerking/engine';
 import type { AiPlanDraft } from './aiPlan';
 import type { AiInterpretation } from './aiInterpret';
@@ -35,6 +36,15 @@ export interface PlanApproval {
   engineVersion: string;
   /** The approved plan included Claude-drafted lines. */
   includesAi: boolean;
+  /**
+   * Drafted by someone who cannot approve (a nurse's clerking): who drafted
+   * it, and what the approving doctor changed (line ids). Inside the
+   * approvals JSONB, so no migration.
+   */
+  draftedBy?: string;
+  draftedByName?: string;
+  draftedByRole?: string;
+  changes?: PlanChanges;
 }
 
 export interface PlanShare {

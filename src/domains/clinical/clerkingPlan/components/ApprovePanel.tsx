@@ -11,7 +11,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../../../database';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { AsyncButton, useActionStatus, type ActionStatusApi } from '../../../../components/motion';
-import { approvePlan, appointmentProposals, bookPlanAppointments, downloadClinicianPdf, latestApproval, shareWithPatient, type AppointmentProposal } from '../service';
+import { approvePlan, appointmentProposals, bookPlanAppointments, canApprovePlan, downloadClinicianPdf, latestApproval, shareWithPatient, type AppointmentProposal } from '../service';
 import type { ClerkingPlanRecord } from '../records';
 import { PLAN_SECTIONS, type PlanLine, type RulesPlan } from '../types';
 
@@ -26,6 +26,8 @@ const sig = (lines: PlanLine[]) => lines.map(l => `${l.id}:${l.text}`).sort().jo
 
 export const ApprovePanel: React.FC<Props> = ({ record, finalLines, rules, ensure }) => {
   const { user } = useAuth();
+  // A nurse drafts the plan; only a doctor approves it (and only then is anything shared or booked).
+  const mayApprove = canApprovePlan(user);
   const [busy, setBusy] = useState<string | null>(null);
   const patient = useLiveQuery(() => (record ? db.patients.get(record.patientId) : undefined), [record?.patientId]);
   const approval = record ? latestApproval(record) : undefined;
@@ -68,11 +70,15 @@ export const ApprovePanel: React.FC<Props> = ({ record, finalLines, rules, ensur
         <p className="text-gray-600">{PLAN_SECTIONS.map(s => `${s.label} ${finalLines.filter(l => l.section === s.id).length}`).join(' · ')}</p>
         {finalLines.some(l => l.source.kind === 'ai') && <p className="text-purple-800 mt-1">Includes {finalLines.filter(l => l.source.kind === 'ai').length} AI-drafted line(s), labelled in the PDF.</p>}
         {rules.missing.length > 0 && <p className="text-amber-800 mt-1">Still not documented: {rules.missing.join('; ')}</p>}
-        {approval && <p className="text-green-800 mt-1" data-testid="approved-line">Version {approval.version} approved by {approval.byName || 'clinician'} on {format(new Date(approval.at), 'd MMM yyyy HH:mm')}{changed ? ' — the plan has changed since' : ''}</p>}
-        <AsyncButton type="button" busy={busy === 'approve'} status={approveFx.status} workingLabel="Approving…" doneLabel="Approved" errorLabel="Plan not approved"
+        {approval && <p className="text-green-800 mt-1" data-testid="approved-line">Version {approval.version} approved by {approval.byName || 'clinician'} on {format(new Date(approval.at), 'd MMM yyyy HH:mm')}{approval.draftedByName ? ` (drafted by ${approval.draftedByName})` : ''}{changed ? ' — the plan has changed since' : ''}</p>}
+        {!mayApprove ? (
+          <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-900" data-testid="plan-awaits-doctor">
+            Draft plan. A doctor approves it when they approve your clerking: until then nothing is sent to the patient, booked or requested.
+          </p>
+        ) : <AsyncButton type="button" busy={busy === 'approve'} status={approveFx.status} workingLabel="Approving…" doneLabel="Approved" errorLabel="Plan not approved"
           disabled={!!busy || (!!approval && !changed)} onClick={approve} className="mt-2 w-full py-2 rounded-lg bg-green-700 text-white font-semibold disabled:opacity-50" data-testid="approve-plan">
           {approval ? (changed ? `Approve changes (version ${approval.version + 1})` : 'Approved') : 'Approve plan'}
-        </AsyncButton>
+        </AsyncButton>}
       </div>
 
       {!approval && <p className="text-gray-600 bg-gray-50 rounded p-2">Nothing is sent to the patient and no appointment is booked until the plan is approved.</p>}

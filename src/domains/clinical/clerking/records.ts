@@ -16,6 +16,7 @@
  */
 import type { ClerkingData, Suggestion } from './types';
 import type { FollowUpData } from './engine';
+import type { ClerkingReview } from './nurseClerking';
 
 export type ClerkingKind = 'initial' | 'follow_up';
 export type ClerkingStatus = 'draft' | 'pending_review' | 'signed' | 'entered_in_error';
@@ -46,6 +47,12 @@ export interface StructuredClerking {
    * signing creates the app one when it is missing.
    */
   proseSummary?: ProseSummary;
+  /**
+   * The doctor's review of a clerking written by someone who cannot sign
+   * (nurse's clerking, clerking/nurseClerking.ts): what was sent, returns
+   * with comments, who approved it and what they changed.
+   */
+  review?: ClerkingReview;
 }
 
 export interface ProseSummary {

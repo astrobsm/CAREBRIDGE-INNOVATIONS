@@ -79,7 +79,7 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   const planItems = useLiveQuery(() => db.clinicalPlanItems.where('status').anyOf('pending', 'in_progress').toArray(), []);
   const problems = useLiveQuery(() => db.clinicalProblems.toArray(), []);
   const reviewable = useLiveQuery(
-    () => db.clinicalEncounters.filter(e => e.clerking?.status === 'pending_review').toArray(), [],
+    () => db.clinicalEncounters.filter(e => e.clerking?.status === 'pending_review' || (e.clerking?.status === 'draft' && !!e.clerking.review?.returnOpen)).toArray(), [],
   );
   const reminders = useLiveQuery(
     () => db.appointmentReminders.where('status').equals('pending').and(r => r.channel === 'whatsapp').toArray(), [],
@@ -109,7 +109,10 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       horizon: day,
       planItems: planItems ?? [],
       problems: problems ?? [],
-      encounters: mayReview ? reviewable ?? [] : [],
+      // Doctors: clerkings awaiting approval. Others (a nurse): their own clerkings returned with comments.
+      encounters: (reviewable ?? []).filter(e => (mayReview
+        ? e.clerking?.status === 'pending_review'
+        : e.clerking?.status === 'draft' && String(e.clerking.createdBy) === String(user?.id))),
       reminders: reminders ?? [],
       appointments: appts,
       needsRescheduling: findNeedsRescheduling({
