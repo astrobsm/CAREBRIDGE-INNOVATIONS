@@ -341,7 +341,7 @@ The canonical engine gains `adjustedBodyWeightFromIbw`, which
   - `WeightGain`/`WeightLoss` calculators;
   - `clinician-assistant/components/BedsideCalculators.tsx`;
   - `NutritionPlannerPage.tsx` (IBW × 1.2 check inline).
-- **Canonical `calculateNutrition`** (`calculationEngine.ts`): its burns stress factor (+2% per %TBSA) and fluid (Parkland 4 mL/kg/%TBSA + 30 mL/kg as *daily* fluid) should be reviewed against the engine before UI callers move onto it.
+- **Canonical `calculateNutrition`** (`calculationEngine.ts`): its burns stress factor (+2% per %TBSA) and fluid (ATLS 10th 2/3 mL/kg/%TBSA resuscitation + maintenance as *daily* fluid) should be reviewed against the engine before UI callers move onto it.
 
 ## Safety fixes in stage 1
 

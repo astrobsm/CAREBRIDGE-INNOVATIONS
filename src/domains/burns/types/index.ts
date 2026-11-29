@@ -95,7 +95,7 @@ export interface UrineOutput {
   timestamp: Date;
   volumeML: number;
   hourlyRate: number; // mL/hr
-  ratePerKg: number; // mL/kg/hr - Target: 0.5-1.0 adults, 1-1.5 children
+  ratePerKg: number; // mL/kg/hr - Target (ATLS 10th): 0.5 adults, 1 children
   color?: 'clear' | 'yellow' | 'dark_yellow' | 'amber' | 'cola' | 'bloody';
   recordedBy: string;
 }
@@ -278,7 +278,12 @@ export interface SOFAScore {
 // FLUID RESUSCITATION
 // ==========================================
 
-export type ResuscitationFormula = 'parkland' | 'modified_brooke' | 'evans' | 'custom';
+/**
+ * 'atls' (ATLS 10th, 2/3 mL/kg/%TBSA) is the only formula the app calculates
+ * (owner decision 2026-11-29). The others remain only so plans saved before
+ * then still type-check; nothing calculates them.
+ */
+export type ResuscitationFormula = 'atls' | 'parkland' | 'modified_brooke' | 'evans' | 'custom';
 
 export interface FluidResuscitationPlan {
   id: string;
@@ -291,6 +296,10 @@ export interface FluidResuscitationPlan {
   
   // Formula selection
   formula: ResuscitationFormula;
+  /** ATLS 10th: 2 (adult) or 3 (child) mL/kg/%TBSA. */
+  mlPerKg?: number;
+  /** Children only: Holliday–Segar maintenance with dextrose (mL/hr), IN ADDITION. */
+  maintenanceRate?: number | null;
   
   // Calculated requirements (24hr)
   totalFluid24h: number; // mL

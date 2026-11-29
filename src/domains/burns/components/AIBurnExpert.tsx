@@ -32,6 +32,8 @@ import toast from 'react-hot-toast';
 import * as tf from '@tensorflow/tfjs';
 import type { BurnDepthType } from '../types';
 import { LUND_BROWDER_CHART } from '../types';
+import { ATLS_BURN_FLUID_NAME, atlsBurnFluidPlan, isBurnFluidChild } from '../services/atlsBurnFluids';
+import { isMajorBurnTbsa } from '../../clinical/clerkingPlan/ownerDecisions';
 import { Sheet } from '../../../components/motion';
 
 // ==========================================
@@ -468,9 +470,13 @@ export default function AIBurnExpert({
     const { totalTBSA, fullThicknessTBSA, severityLevel } = calculations;
 
     // Fluid resuscitation
-    if (totalTBSA >= 15) {
-      const parklandFluid = 4 * patientWeight * totalTBSA;
-      recommendations.push(`Initiate Parkland Formula: ${Math.round(parklandFluid)} mL LR in first 24h (half in first 8h from injury)`);
+    const fluidChild = isBurnFluidChild(patientAge, patientWeight);
+    if (isMajorBurnTbsa(totalTBSA, fluidChild) && patientWeight > 0) {
+      const f = atlsBurnFluidPlan({ weightKg: patientWeight, tbsa: totalTBSA, isChild: fluidChild });
+      recommendations.push(`Start burn fluids, ${ATLS_BURN_FLUID_NAME} (ATLS 10th, ${f.mlPerKg} mL/kg/%TBSA ${fluidChild ? 'child under 14' : '14 and over'}): ${f.total24h} mL Ringer's lactate over 24 h from the time of the burn — ${f.first8h} mL in the first 8 h, ${f.next16h} mL over the next 16 h; titrate hourly to urine output ${f.urineTarget}`);
+      if (f.maintenanceMlPerHour != null) {
+        recommendations.push(`Child 30 kg or less: maintenance fluid with dextrose ${f.maintenanceMlPerHour} mL/h (Holliday–Segar) IN ADDITION to the resuscitation fluid`);
+      }
     }
 
     // Transfer criteria
@@ -504,7 +510,7 @@ export default function AIBurnExpert({
     }
 
     return recommendations;
-  }, [calculations, patientWeight]);
+  }, [calculations, patientWeight, patientAge]);
 
   // Generate warnings
   const generateWarnings = useCallback((): string[] => {

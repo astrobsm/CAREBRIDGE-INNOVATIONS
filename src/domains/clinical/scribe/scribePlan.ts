@@ -108,7 +108,7 @@ const PROBLEM_TEMPLATES: { match: RegExp; build: Template }[] = [
     build: () => ({
       goals: [L('Resuscitation and wound healing; prevention of infection and contracture')],
       investigations: [L('TBSA (Lund & Browder) and depth assessment', undefined, 'urgent'), L('FBC, U&E, glucose, group & save; carboxyhaemoglobin if inhalation suspected', undefined, 'urgent')],
-      treatment: [L('Fluid resuscitation per Parkland formula if TBSA ≥ 15% adult (Burns module)', undefined, 'urgent'), L('Analgesia; tetanus status'), L('Wound care — cleaning, de-roofing blisters, appropriate dressings; early excision and grafting of deep burns')],
+      treatment: [L('Fluid resuscitation if TBSA ≥ 15% adult / ≥ 10% child — ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA, from the time of the burn; titrate to urine output (Burns module)', undefined, 'urgent'), L('Analgesia; tetanus status'), L('Wound care — cleaning, de-roofing blisters, appropriate dressings; early excision and grafting of deep burns')],
       monitoring: [L('Hourly urine output (target 0.5 mL/kg/h adult)'), L('Circumferential burns — escharotomy watch')],
       referrals: [L('Dietitian (hypermetabolism)'), L('Physiotherapy / splinting')],
     }),

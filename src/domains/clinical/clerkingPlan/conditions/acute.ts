@@ -9,6 +9,7 @@ import type { ConditionContext, ConditionTemplate, TemplateLine } from './types'
 import { CX, FU, P, YNU, comp, counselAll, exMulti, exSel, fuCheck, fuMeasure, followUp, inv, list, monitor, multi, numQ, problem, proc, refer, sel } from './kit';
 import { weightDose, doseText } from '../dosing';
 import { MAJOR_BURN_TBSA_OWNER_DECISION, isMajorBurnTbsa } from '../ownerDecisions';
+import { maintenanceMlPerHour, burnFluidMlPerKgPerPercent, burnResuscitation, isBurnFluidChild, needsBurnMaintenance } from '../../../burns/services/atlsBurnFluids';
 
 const TETANUS_STATUS = ['Up to date (3+ doses, last under 10 years)', 'Incomplete / last dose over 10 years ago', 'Never immunised', 'Unknown'];
 
@@ -63,26 +64,9 @@ export function lundBrowderTbsa(regionPercent: Partial<Record<LundBrowderRegion,
   return any ? Math.round(total * 10) / 10 : null;
 }
 
-/** Holliday–Segar maintenance (mL/h): 4 / 2 / 1 mL/kg/h for the first 10 kg / next 10 kg / each kg above 20. */
-export const maintenanceMlPerHour = (kg: number) => Math.round(kg <= 10 ? 4 * kg : kg <= 20 ? 40 + 2 * (kg - 10) : 60 + (kg - 20));
-
-/**
- * Burn resuscitation fluid, ATLS 10th edition (owner decision 2026-11-29):
- * 2 mL/kg/%TBSA in adults, 3 mL/kg/%TBSA in children, over 24 h from the
- * time of the burn, half in the first 8 h; a starting estimate titrated
- * hourly to urine output. Children also get maintenance fluid (separately).
- */
-export const burnFluidMlPerKgPerPercent = (isChild: boolean) => (isChild ? 3 : 2);
-
-export function burnResuscitation(weightKg: number, tbsa: number, isChild: boolean, hoursSinceBurn: number | null, givenMl: number | null) {
-  const mlPerKg = burnFluidMlPerKgPerPercent(isChild);
-  const total = Math.round(mlPerKg * weightKg * tbsa);
-  const firstHalf = Math.round(total / 2);
-  let rateNow: number | null = null;
-  if (hoursSinceBurn != null && hoursSinceBurn < 8) rateNow = Math.max(0, Math.round((firstHalf - (givenMl ?? 0)) / (8 - hoursSinceBurn)));
-  else if (hoursSinceBurn != null && hoursSinceBurn < 24) rateNow = Math.round(firstHalf / 16);
-  return { mlPerKg, total, firstHalf, secondHalfRate: Math.round(firstHalf / 16), rateNow };
-}
+// Burn fluids (ATLS 10th) and Holliday–Segar maintenance live in the shared
+// module every burn screen uses (burns/services/atlsBurnFluids); re-exported here.
+export { maintenanceMlPerHour, burnFluidMlPerKgPerPercent, burnResuscitation };
 
 const burnTbsa = (c: ConditionContext) => {
   const regions: Partial<Record<LundBrowderRegion, number | null>> = {};
@@ -146,7 +130,7 @@ export const ACUTE_BURN: ConditionTemplate = {
     if (c.is('ab_ex_circumferential', 'Limb / digit, perfusion falling (needs escharotomy)', 'Chest / abdomen, ventilation restricted (needs escharotomy)') || c.is('burn_circumferential_perfusion', 'Compromised'))
       out.push('Circumferential deep burn with falling perfusion or restricted ventilation: escharotomy without delay.');
     const { tbsa } = burnTbsa(c);
-    if (tbsa != null && isMajorBurnTbsa(tbsa, c.facts.isChild)) out.push('Burn fluids (ATLS 10th: adult 2, child 3 mL/kg/%TBSA) are a starting estimate timed from the burn: titrate hourly to urine output (adult 0.5 mL/kg/h, child 1 mL/kg/h); avoid over-resuscitation.');
+    if (tbsa != null && isMajorBurnTbsa(tbsa, c.facts.isChild)) out.push('Burn fluids (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA) are a starting estimate timed from the burn: titrate hourly to urine output (adult 0.5 mL/kg/h, child 1 mL/kg/h); avoid over-resuscitation.');
     return out;
   },
   plan: c => {
@@ -181,14 +165,16 @@ export const ACUTE_BURN: ConditionTemplate = {
     if (major) {
       out.push(proc('ab_resus', 'Admit; ATLS / EMSB primary survey; two large-bore IV cannulas (through unburned skin if possible), urinary catheter, nasogastric tube for large burns; early enteral feeding (within 24 h)', `Major burn (≥ ${threshold}% TBSA, owner decision)`, { urgency: 'urgent', patient: L.options.fluids }));
       if (w) {
-        const pk = burnResuscitation(w, tbsa, child, hours, c.num('ab_fluid_given'));
+        // Fluids use the ATLS child (under 14 y; 30 kg or less if the age is unknown), not the template's under-18.
+        const fluidChild = isBurnFluidChild(c.facts.ageYears, w);
+        const pk = burnResuscitation(w, tbsa, fluidChild, hours, c.num('ab_fluid_given'), highVoltage);
         out.push({ id: 'med:ab_fluids', section: 'medications', urgency: 'urgent',
           text: `Burn resuscitation (ATLS 10th): Ringer's lactate (Hartmann's) ${pk.total} mL in the first 24 h from the burn — ${pk.firstHalf} mL in the first 8 h, then ${pk.firstHalf} mL over 16 h (${pk.secondHalfRate} mL/h)${pk.rateNow != null ? `; rate now about ${pk.rateNow} mL/h` : ''}`,
-          why: `${pk.mlPerKg} mL × ${w} kg × ${tbsa}% TBSA (ATLS 10th: ${child ? 'child 3' : 'adult 2'} mL/kg/%TBSA; owner decision 2026-11-29)`,
+          why: `${pk.mlPerKg} mL × ${w} kg × ${tbsa}% TBSA (ATLS 10th: ${highVoltage ? 'high-voltage electrical 4' : fluidChild ? 'child under 14: 3' : '14 and over: 2'} mL/kg/%TBSA; owner decision 2026-11-29)`,
           medication: { drug: "Ringer's lactate (Hartmann's solution)", dose: `${pk.total} mL / 24 h`, route: 'IV', frequency: `${pk.firstHalf} mL in the first 8 h from the burn, then ${pk.secondHalfRate} mL/h for 16 h`, duration: '24 h, then reassess', weightBasis: `${pk.mlPerKg} mL/kg/%TBSA × ${w} kg × ${tbsa}%`,
-            cautions: [`Titrate hourly to urine output: ${child ? '1 mL/kg/h' : '0.5 mL/kg/h'}${electrical ? ' (1–1.5 mL/kg/h until the urine is clear if myoglobinuria)' : ''}.`, 'Time from the burn, not arrival: subtract fluid already given.', 'Watch for over-resuscitation (fluid creep): rising urine output above target, oedema, abdominal compartment syndrome.'] } });
-        if (child) out.push({ id: 'med:ab_maintenance', section: 'medications', urgency: 'urgent',
-          text: `Children: maintenance fluid WITH glucose in addition to the resuscitation fluid — ${maintenanceMlPerHour(w)} mL/h (Holliday–Segar), e.g. 0.45% saline with 5% dextrose per local guideline`,
+            cautions: [`Titrate hourly to urine output: ${highVoltage ? '1–1.5 mL/kg/h until the urine clears (myoglobinuria)' : `${fluidChild ? '1 mL/kg/h' : '0.5 mL/kg/h'}${electrical ? ' (1–1.5 mL/kg/h until the urine is clear if myoglobinuria)' : ''}`}.`, 'Time from the burn, not arrival: subtract fluid already given.', 'Watch for over-resuscitation (fluid creep): rising urine output above target, oedema, abdominal compartment syndrome.'] } });
+        if (needsBurnMaintenance(fluidChild, w)) out.push({ id: 'med:ab_maintenance', section: 'medications', urgency: 'urgent',
+          text: `Children 30 kg or less (ATLS): maintenance fluid WITH glucose in addition to the resuscitation fluid — ${maintenanceMlPerHour(w)} mL/h (Holliday–Segar), e.g. 0.45% saline with 5% dextrose per local guideline`,
           why: 'Children have small glycogen stores and higher maintenance needs (ISBI 2016)',
           medication: { drug: 'Maintenance IV fluid with dextrose (per local paediatric guideline)', dose: `${maintenanceMlPerHour(w)} mL/h`, route: 'IV', frequency: 'continuous', duration: 'until enteral intake is adequate', weightBasis: `Holliday–Segar 4/2/1 mL/kg/h × ${w} kg`, cautions: ['Check glucose and sodium at least 6-hourly.', 'Stop or reduce as feeds are established.'] } });
       } else out.push(monitor('ab_weight', 'WEIGH the patient now: resuscitation fluids and every dose depend on weight', { urgency: 'urgent' }));

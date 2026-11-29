@@ -135,7 +135,7 @@ After deployment, use these credentials:
 - ✅ Clinical encounters & documentation
 - ✅ Surgical planning with fee estimation
 - ✅ Wound care management with AI measurement
-- ✅ Burns assessment (TBSA, Parkland formula)
+- ✅ Burns assessment (TBSA, ATLS 10th burn fluids: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA)
 - ✅ Laboratory requests & results
 - ✅ Pharmacy & prescriptions (BNF-adapted)
 - ✅ Nutrition assessment (MUST, meal planning)

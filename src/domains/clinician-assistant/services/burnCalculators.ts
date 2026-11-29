@@ -4,8 +4,9 @@
  * WHY THIS IS SEPARATE FROM src/services/burnCareService.ts
  * AstroHEALTH already has a burnCareService, but its API diverged from the one
  * these panels were written against: it has no revised Baux, no Curreri
- * nutrition targets and no ABA disposition helper, and its Parkland takes
- * `hoursSinceBurn` rather than a burn timestamp. Rewiring the existing service
+ * nutrition targets and no ABA disposition helper, and its fluid calculation
+ * takes `hoursSinceBurn` rather than a burn timestamp. Both now get their
+ * volumes from the one ATLS 10th module, burns/services/atlsBurnFluids. Rewiring the existing service
  * to match would change behaviour for the Burns domain that already depends on
  * it. These are pure functions with no persistence, so keeping a second, small,
  * self-contained copy here is the safer trade — the Burns module is untouched
@@ -16,12 +17,15 @@
 
 import { curreriKcal } from '../../nutrition/engine/energy';
 import { ACTIVE_NUTRITION_CONFIG } from '../../nutrition/engine/config';
+import { ATLS_BURN_FLUID_NAME, atlsBurnFluidPlan, burnUrineTargetMlPerKgPerHour, burnUrineTargetText, isBurnFluidChild } from '../../burns/services/atlsBurnFluids';
 
 export type BurnMechanism = 'flame' | 'scald' | 'contact' | 'electrical' | 'chemical' | 'radiation';
 
 export interface ResuscitationPlan {
-  protocol: 'parkland';
+  protocol: 'atls';
   fluidType: 'lactated_ringers';
+  /** ATLS 10th: 2 (adult) or 3 (child) mL/kg/%TBSA. */
+  mlPerKg: number;
   /** Total crystalloid for the first 24 h from the time of injury (mL). */
   totalVolume24h: number;
   /** First half, due within 8 h of INJURY — not of arrival. */
@@ -30,10 +34,14 @@ export interface ResuscitationPlan {
   secondHalfVolume: number;
   /** Rate needed right now to stay on schedule (mL/h). */
   currentRate: number;
+  /** Children only: Holliday–Segar maintenance with dextrose (mL/h), IN ADDITION to the resuscitation fluid. */
+  maintenanceMlPerHour: number | null;
   resuscitationStartTime: Date;
   firstHalfEndTime: Date;
   resuscitationEndTime: Date;
   urineOutputTarget: { min: number; max: number };
+  /** e.g. "0.5 mL/kg/h (35 mL/h)". */
+  urineOutputTargetText: string;
   /** Safety notes on the plan (late presentation, rate capped, paediatrics). */
   notes: string[];
 }
@@ -50,8 +58,10 @@ const round = (n: number): number => Math.round(n);
 
 export const burnCareService = {
   /**
-   * Parkland formula: 4 mL x weight(kg) x %TBSA over 24 h, half in the first
-   * 8 hours.
+   * Burn resuscitation fluid by ATLS 10th, from the shared module
+   * (burns/services/atlsBurnFluids): children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA;
+   * over 24 h, half in the first 8 h. Children 30 kg or less also get
+   * Holliday–Segar maintenance with dextrose, returned separately.
    *
    * Anchored to the time of INJURY, not presentation. A patient arriving 5
    * hours after a burn has only 3 hours left to receive the first half, so the
@@ -62,19 +72,22 @@ export const burnCareService = {
    * The catch-up is capped, though. Giving the whole remaining half in the
    * time left becomes a huge bolus near the 8-hour mark (7.9 h gave 80x the
    * scheduled rate), so the rate is held at twice the scheduled rate and the
-   * plan says so; beyond 24 h Parkland no longer applies at all.
+   * plan says so; beyond 24 h the formula no longer applies at all.
    */
-  calculateParklandFormula(
+  calculateAtlsBurnFluids(
     weightKg: number,
     tbsa: number,
     timeOfBurn: Date,
     currentTime: Date = new Date(),
     ageYears?: number | null,
+    highVoltageElectrical = false,
   ): ResuscitationPlan {
-    const notes: string[] = ['Parkland is a starting estimate — titrate hourly to urine output (ABA / ATLS).'];
-    const totalVolume24h = 4 * weightKg * tbsa;
-    const firstHalfVolume = totalVolume24h / 2;
-    const secondHalfVolume = totalVolume24h / 2;
+    const notes: string[] = [`${ATLS_BURN_FLUID_NAME} is a starting estimate — titrate hourly to urine output (ATLS 10th).`];
+    const child = isBurnFluidChild(ageYears, weightKg);
+    const atls = atlsBurnFluidPlan({ weightKg, tbsa, isChild: child, highVoltageElectrical });
+    const totalVolume24h = atls.total24h;
+    const firstHalfVolume = atls.first8h;
+    const secondHalfVolume = atls.next16h;
 
     const burnTime = new Date(timeOfBurn);
     const firstHalfEndTime = new Date(burnTime.getTime() + 8 * 60 * 60 * 1000);
@@ -99,27 +112,29 @@ export const burnCareService = {
     } else if (hoursElapsed < 24) {
       currentRate = capAt(secondHalfVolume / (24 - hoursElapsed), secondHalfVolume / 16, 'second 16 hours');
     } else {
-      notes.push('More than 24 h since the burn — Parkland no longer applies; give maintenance fluid guided by urine output and ongoing losses.');
+      notes.push('More than 24 h since the burn — the ATLS formula no longer applies; give maintenance fluid guided by urine output and ongoing losses.');
     }
 
-    // Children: higher urine-output target, and resuscitation fluid is given
-    // on top of dextrose-containing maintenance fluid.
-    const child = (ageYears != null && ageYears < 14) || weightKg < 30;
-    if (child) {
-      notes.push('Child: add maintenance fluid (Holliday–Segar, with dextrose) to the resuscitation volume; target urine output 1.0–1.5 mL/kg/h.');
+    if (atls.maintenanceMlPerHour != null) {
+      notes.push(`Child 30 kg or less: give maintenance fluid with dextrose IN ADDITION to the resuscitation volume — ${atls.maintenanceMlPerHour} mL/h (Holliday–Segar); target urine output 1 mL/kg/h.`);
     }
+    notes.push('Electrical injury with myoglobinuria: target urine output 1–1.5 mL/kg/h until the urine clears.');
 
+    const uo = burnUrineTargetMlPerKgPerHour(child, highVoltageElectrical);
     return {
-      protocol: 'parkland',
+      protocol: 'atls',
       fluidType: 'lactated_ringers',
-      totalVolume24h: round(totalVolume24h),
-      firstHalfVolume: round(firstHalfVolume),
-      secondHalfVolume: round(secondHalfVolume),
+      mlPerKg: atls.mlPerKg,
+      totalVolume24h,
+      firstHalfVolume,
+      secondHalfVolume,
       currentRate: round(currentRate),
+      maintenanceMlPerHour: atls.maintenanceMlPerHour,
       resuscitationStartTime: burnTime,
       firstHalfEndTime,
       resuscitationEndTime,
-      urineOutputTarget: child ? { min: 1.0, max: 1.5 } : { min: 0.5, max: 1.0 },
+      urineOutputTarget: { min: uo.low, max: uo.high },
+      urineOutputTargetText: burnUrineTargetText(child, weightKg, highVoltageElectrical),
       notes,
     };
   },

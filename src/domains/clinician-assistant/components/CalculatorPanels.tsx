@@ -23,6 +23,7 @@ import type { Sex } from '../services/calculators';
 import { generateMealPlan, type DayPlan } from '../../../data/nigerianFoods';
 import { FOOD_COMPOSITION_ACKNOWLEDGEMENT } from '../../nutrition/data/foodSourceAcknowledgement';
 import { burnCareService } from '../services/burnCalculators';
+import { ATLS_BURN_FLUID_RULE } from '../../burns/services/atlsBurnFluids';
 import { riskAssessmentService, type BradenSubscores } from '../services/riskCalculators';
 import DeterministicPlanView from '../../calculators/report/components/DeterministicPlanView';
 import { correctionPlanToReportPlan } from '../../calculators/report/format';
@@ -352,10 +353,10 @@ export function BurnsPanel({ weightKg, ageYears, patient }: { weightKg: number; 
     if (!weightKg || !tbsa) return null;
     // The service works from a burn time; derive it from hours elapsed so the
     // current rate reflects time already lost before presentation — which is
-    // the whole reason Parkland is anchored to injury, not to arrival.
+    // the whole reason the ATLS volume is anchored to injury, not to arrival.
     const now = new Date();
     const burnTime = new Date(now.getTime() - elapsed * 3600_000);
-    return burnCareService.calculateParklandFormula(weightKg, tbsa, burnTime, now, ageYears);
+    return burnCareService.calculateAtlsBurnFluids(weightKg, tbsa, burnTime, now, ageYears);
   }, [weightKg, tbsa, elapsed, ageYears]);
 
   const baux = useMemo(
@@ -419,7 +420,7 @@ export function BurnsPanel({ weightKg, ageYears, patient }: { weightKg: number; 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <Stat label="TBSA" value={tbsa ? tbsa.toFixed(1) : '—'} unit="%"
           tone={tbsa >= 20 ? 'bg-red-50 border-red-300' : tbsa >= 10 ? 'bg-amber-50 border-amber-300' : undefined} />
-        <Stat label="Parkland 24 h" value={plan?.totalVolume24h?.toLocaleString() ?? '—'} unit="mL" />
+        <Stat label="ATLS (2/3 mL) 24 h" value={plan?.totalVolume24h?.toLocaleString() ?? '—'} unit="mL" />
         <Stat label="Current rate" value={plan?.currentRate?.toLocaleString() ?? '—'} unit="mL/hr" />
         <Stat label="Revised Baux" value={baux ?? '—'}
           tone={baux != null && baux >= 100 ? 'bg-red-50 border-red-300' : undefined} />
@@ -432,9 +433,16 @@ export function BurnsPanel({ weightKg, ageYears, patient }: { weightKg: number; 
             {' '}<span className="font-medium">next 16 h:</span> {plan.secondHalfVolume.toLocaleString()} mL, Hartmann's.
           </p>
           <p>
-            <span className="font-medium">Titrate to urine output</span> {plan.urineOutputTarget.min}–{plan.urineOutputTarget.max} mL/kg/hr
-            {weightKg > 0 && ` (${Math.round(plan.urineOutputTarget.min * weightKg)}–${Math.round(plan.urineOutputTarget.max * weightKg)} mL/hr)`}.
-            The formula sets the starting rate; urine output sets the actual rate.
+            <span className="font-medium">Titrate to urine output</span> {plan.urineOutputTargetText}.
+            The formula ({plan.mlPerKg} mL/kg/%TBSA, ATLS 10th) sets the starting rate; urine output sets the actual rate.
+          </p>
+          {plan.maintenanceMlPerHour != null && (
+            <p className="font-medium text-blue-800">
+              Child maintenance (separate, in addition): {plan.maintenanceMlPerHour} mL/hr of dextrose-containing fluid (Holliday–Segar).
+            </p>
+          )}
+          <p className="text-xs text-gray-600">
+            {ATLS_BURN_FLUID_RULE}
           </p>
           {elapsed > 0 && (
             <p className="text-amber-700">
@@ -466,9 +474,9 @@ export function BurnsPanel({ weightKg, ageYears, patient }: { weightKg: number; 
         </Note>
       )}
 
-      {!weightKg && <p className="text-xs text-amber-700">Enter a weight — Parkland cannot be calculated without it.</p>}
+      {!weightKg && <p className="text-xs text-amber-700">Enter a weight — burn fluids cannot be calculated without it.</p>}
       {!tbsa && <p className="text-sm text-gray-600">Enter the burned area by region to calculate TBSA and fluids.</p>}
-      {elapsed > 24 && <p className="text-xs text-amber-700">More than 24 hours since the burn — Parkland covers the first 24 hours only; plan ongoing fluids on losses and urine output.</p>}
+      {elapsed > 24 && <p className="text-xs text-amber-700">More than 24 hours since the burn — the ATLS formula covers the first 24 hours only; plan ongoing fluids on losses and urine output.</p>}
 
       <CalculatorReportActions report={report} />
 

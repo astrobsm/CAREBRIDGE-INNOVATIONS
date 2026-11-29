@@ -12,6 +12,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
+import { atlsBurnFluidPlan } from '../domains/burns/services/atlsBurnFluids';
 import type {
   EmergencyCDSInput,
   EmergencyCDSAssessment,
@@ -1348,16 +1349,20 @@ export function estimateFluidDeficit(weight: number, dehydrationPercent: number)
   return weight * 10 * dehydrationPercent; // mL
 }
 
-export function calculateParklandFluid(weight: number, tbsa: number): {
+/** Burn fluids: ATLS 10th (children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA), from the shared burns module. */
+export function calculateAtlsBurnFluid(weight: number, tbsa: number, isChild = false, highVoltageElectrical = false): {
   total24h: number;
   first8hRate: number;
   next16hRate: number;
+  /** Children 30 kg or less: Holliday–Segar maintenance (mL/h), in addition. */
+  maintenanceMlPerHour: number | null;
 } {
-  const total24h = 4 * weight * tbsa;
+  const p = atlsBurnFluidPlan({ weightKg: weight, tbsa, isChild, highVoltageElectrical });
   return {
-    total24h,
-    first8hRate: Math.round(total24h / 2 / 8),
-    next16hRate: Math.round(total24h / 2 / 16),
+    total24h: p.total24h,
+    first8hRate: p.hourlyFirst8,
+    next16hRate: p.hourlyNext16,
+    maintenanceMlPerHour: p.maintenanceMlPerHour,
   };
 }
 

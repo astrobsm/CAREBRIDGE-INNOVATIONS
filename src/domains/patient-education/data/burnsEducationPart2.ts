@@ -386,7 +386,7 @@ export const burnsEducationPart2: EducationCondition[] = [
         interventions: [
           'CPR if cardiac arrest (common in electrical injuries)',
           'Continuous ECG monitoring for 24-48 hours',
-          'Fluid resuscitation - often need more than Parkland formula due to hidden muscle damage',
+          'Fluid resuscitation - often need more than the ATLS estimate due to hidden muscle damage; urine output target 1–1.5 mL/kg/h if the urine is dark (myoglobinuria)',
           'Fasciotomy for compartment syndrome',
           'Tetanus prophylaxis',
           'Pain management'

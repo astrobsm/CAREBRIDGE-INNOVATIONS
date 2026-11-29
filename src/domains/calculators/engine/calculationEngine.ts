@@ -10,6 +10,8 @@
 // engine incrementally to eliminate duplicate logic.
 // ---------------------------------------------------------------------------
 
+import { atlsBurnFluidPlan, isBurnFluidChild } from '../../burns/services/atlsBurnFluids';
+
 export type Sex = 'male' | 'female';
 export type CalcGender = 'male' | 'female' | 'elderly-male' | 'elderly-female';
 
@@ -278,7 +280,10 @@ export function calculateNutrition(input: NutritionInput): NutritionResult {
 
   let fluidMlPerDay = Math.round(30 * weightKg);
   if (input.burnsTBSA && input.burnsTBSA > 0) {
-    fluidMlPerDay = Math.round(4 * weightKg * input.burnsTBSA + weightKg * 30);
+    // ATLS 10th resuscitation volume for the first 24 h, plus maintenance:
+    // Holliday–Segar for children 30 kg or less (ATLS), otherwise 30 mL/kg/day (as before).
+    const p = atlsBurnFluidPlan({ weightKg, tbsa: input.burnsTBSA, isChild: isBurnFluidChild(ageYears, weightKg) });
+    fluidMlPerDay = Math.round(p.total24h + (p.maintenanceMlPerHour != null ? p.maintenanceMlPerHour * 24 : weightKg * 30));
   }
 
   const proteinCalories = proteinGramsPerDay * 4;
@@ -380,31 +385,32 @@ export function calculateGFR(input: GFRInput): GFRResult | null {
 }
 
 // ===========================================================================
-// Burns: TBSA, Parkland fluids, ABSI, Baux / Revised Baux
+// Burns: TBSA, ATLS fluids, ABSI, Baux / Revised Baux
 // ===========================================================================
 
-export interface ParklandResult {
-  totalFluid24h: number; // ABA starting dose 2 mL/kg/%TBSA
-  parklandUpperBound24h: number; // classic Parkland 4 mL/kg/%TBSA
+/** ATLS 10th burn fluids (children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA), from the shared burns module. */
+export interface BurnFluidResult {
+  mlPerKg: number;
+  totalFluid24h: number;
   first8Hours: number;
   next16Hours: number;
   hourlyFirst8: number;
   hourlyNext16: number;
+  /** Children 30 kg or less: Holliday–Segar maintenance (mL/h) IN ADDITION to the resuscitation volume. */
+  maintenanceMlPerHour: number | null;
 }
 
-export function calculateParkland(weightKg: number, tbsa: number): ParklandResult | null {
+export function calculateBurnFluids(weightKg: number, tbsa: number, isChild: boolean, highVoltageElectrical = false): BurnFluidResult | null {
   if (!weightKg || !tbsa) return null;
-  const startingTotal = 2 * weightKg * tbsa;
-  const parklandTotal = 4 * weightKg * tbsa;
-  const first8Hours = startingTotal / 2;
-  const next16Hours = startingTotal / 2;
+  const p = atlsBurnFluidPlan({ weightKg, tbsa, isChild, highVoltageElectrical });
   return {
-    totalFluid24h: Math.round(startingTotal),
-    parklandUpperBound24h: Math.round(parklandTotal),
-    first8Hours: Math.round(first8Hours),
-    next16Hours: Math.round(next16Hours),
-    hourlyFirst8: Math.round(first8Hours / 8),
-    hourlyNext16: Math.round(next16Hours / 16),
+    mlPerKg: p.mlPerKg,
+    totalFluid24h: p.total24h,
+    first8Hours: p.first8h,
+    next16Hours: p.next16h,
+    hourlyFirst8: p.hourlyFirst8,
+    hourlyNext16: p.hourlyNext16,
+    maintenanceMlPerHour: p.maintenanceMlPerHour,
   };
 }
 
