@@ -80,10 +80,9 @@ export const PRACTICE_MENU: MenuGroup[] = [
     items: [
       {
         name: 'Appointments', href: '/appointments', icon: 'calendar', permission: 'view_patients',
-        keywords: 'book booking schedule clinic',
+        keywords: 'book booking schedule clinic online public requests',
         children: [
           { name: 'Appointments', href: '/appointments' },
-          { name: 'Clinic bookings', href: '/appointments/clinic-bookings', keywords: 'online public requests' },
           { name: 'Booking link', href: '/appointments/share-booking', keywords: 'share public' },
         ],
       },

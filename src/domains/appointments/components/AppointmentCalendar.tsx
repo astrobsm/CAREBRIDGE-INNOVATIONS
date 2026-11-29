@@ -33,10 +33,20 @@ import {
   XCircle,
   UserX,
   MapPin,
+  Globe,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { db } from '../../../database';
-import type { Appointment, AppointmentStatus, AppointmentType } from '../../../types';
+import type { Appointment, AppointmentStatus, AppointmentType, PublicClinicBooking } from '../../../types';
+import { formatTime12Hour } from '../../../data/clinicLocations';
+import {
+  blocksInHour,
+  dayKeyOf,
+  isAwaitingConfirmation,
+  minutesOf,
+  timetableBlocksBetween,
+  type TimetableBlock,
+} from '../timetable';
 
 type ViewMode = 'day' | 'week' | 'month';
 
@@ -45,7 +55,19 @@ interface AppointmentCalendarProps {
   clinicianId?: string;
   onAppointmentClick?: (appointment: Appointment) => void;
   onQuickAction?: (action: string, appointment: Appointment) => void;
+  /** Online (public page) bookings to show alongside, already de-duplicated. */
+  onlineBookings?: PublicClinicBooking[];
+  onBookingClick?: (booking: PublicClinicBooking) => void;
+  /** False shows the online bookings only. */
+  showAppointments?: boolean;
 }
+
+const BLOCK_STYLE: Record<TimetableBlock['type'], string> = {
+  ward_round: 'bg-sky-100/80 text-sky-800 border-sky-300',
+  theatre: 'bg-slate-200/80 text-slate-700 border-slate-400',
+};
+/** Diagonal hatching marks the hours a ward round / theatre list covers. */
+const HATCH = 'bg-[repeating-linear-gradient(135deg,rgba(148,163,184,0.18)_0_6px,transparent_6px_12px)]';
 
 const statusColors: Record<AppointmentStatus, { bg: string; text: string; border: string }> = {
   scheduled: { bg: 'bg-blue-100', text: 'text-blue-700', border: 'border-blue-300' },
@@ -78,6 +100,9 @@ export default function AppointmentCalendar({
   clinicianId,
   onAppointmentClick,
   onQuickAction,
+  onlineBookings,
+  onBookingClick,
+  showAppointments = true,
 }: AppointmentCalendarProps) {
   // Phones open on a single day; the seven-column week does not fit 390px.
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
@@ -160,9 +185,33 @@ export default function AppointmentCalendar({
     return slots;
   }, []);
 
+  // Ward rounds and theatre lists from the weekly timetable (not bookable).
+  const blocks = useMemo(() => {
+    if (calendarDays.length === 0) return [] as TimetableBlock[];
+    return timetableBlocksBetween(dayKeyOf(calendarDays[0])!, dayKeyOf(calendarDays[calendarDays.length - 1])!);
+  }, [calendarDays]);
+
+  const todayKey = dayKeyOf(new Date())!;
+
+  // Online bookings by day, earliest first.
+  const bookingsByDate = useMemo(() => {
+    const grouped: Record<string, PublicClinicBooking[]> = {};
+    onlineBookings?.forEach(b => {
+      const key = dayKeyOf(b.appointmentDate);
+      if (!key) return;
+      (grouped[key] ||= []).push(b);
+    });
+    Object.values(grouped).forEach(list => list.sort((a, b) => a.timeSlot.localeCompare(b.timeSlot)));
+    return grouped;
+  }, [onlineBookings]);
+
+  const bookingsInHour = (dateKey: string, time: string) =>
+    (bookingsByDate[dateKey] || []).filter(b => b.timeSlot.startsWith(time.split(':')[0]));
+
   // Group appointments by date
   const appointmentsByDate = useMemo(() => {
     const grouped: Record<string, Appointment[]> = {};
+    if (!showAppointments) return grouped;
     appointments?.forEach(apt => {
       const dateKey = format(new Date(apt.appointmentDate), 'yyyy-MM-dd');
       if (!grouped[dateKey]) grouped[dateKey] = [];
@@ -173,7 +222,7 @@ export default function AppointmentCalendar({
       dayApts.sort((a, b) => a.appointmentTime.localeCompare(b.appointmentTime));
     });
     return grouped;
-  }, [appointments]);
+  }, [appointments, showAppointments]);
 
   // Navigation handlers
   const navigate = (direction: 'prev' | 'next') => {
@@ -369,6 +418,53 @@ export default function AppointmentCalendar({
     );
   };
 
+  const renderBookingCard = (booking: PublicClinicBooking, compact = false) => {
+    const awaiting = isAwaitingConfirmation(booking, todayKey);
+    const dim = ['cancelled', 'no_show'].includes(booking.status) ? 'opacity-60' : '';
+    return (
+      <div
+        key={`online-${booking.id}`}
+        className={`bg-indigo-50 border-indigo-300 border ${awaiting ? 'border-dashed' : ''} rounded-lg ${compact ? 'p-2 text-xs' : 'p-3'} cursor-pointer hover:shadow-md transition-all ${dim}`}
+        onClick={() => onBookingClick?.(booking)}
+        title={`Online booking ${booking.bookingNumber}`}
+      >
+        <div className="flex flex-wrap items-center gap-1">
+          <Globe className={compact ? 'w-3 h-3 text-indigo-600' : 'w-4 h-4 text-indigo-600'} />
+          <span className="font-medium text-indigo-700">{booking.timeSlot}</span>
+          <span className="px-1.5 rounded-full bg-indigo-600 text-white text-[10px] font-semibold uppercase">Online</span>
+          {awaiting && (
+            <span className="px-1.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
+              {compact ? 'Awaiting' : 'Awaiting confirmation'}
+            </span>
+          )}
+        </div>
+        <p className="truncate font-medium mt-0.5">{booking.fullName}</p>
+        {!compact && (
+          <p className="text-xs text-gray-500 truncate">
+            {booking.hospitalName} · {formatTime12Hour(booking.timeSlot)}–{formatTime12Hour(booking.slotEndTime)} · {booking.status.replace('_', ' ')}
+          </p>
+        )}
+      </div>
+    );
+  };
+
+  /** Label chips for blocks starting in this hour row (shaded, not clickable). */
+  const renderBlockLabels = (dateKey: string, hour: number, compact = false) =>
+    blocksInHour(blocks, dateKey, hour)
+      .filter(b => Math.floor(minutesOf(b.startTime)! / 60) === hour)
+      .map(b => (
+        <div
+          key={b.id}
+          className={`border rounded-md ${compact ? 'px-1 py-0.5 text-[10px] leading-tight' : 'px-2 py-1 text-xs'} font-medium ${BLOCK_STYLE[b.type]}`}
+          title={`${b.label} (not bookable)`}
+          aria-label={`${b.label}, not bookable`}
+        >
+          {b.label}
+        </div>
+      ));
+
+  const blockedCell = (dateKey: string, hour: number) => (blocksInHour(blocks, dateKey, hour).length > 0 ? HATCH : '');
+
   // Render Day View
   const renderDayView = () => (
     <div className="flex flex-col h-full">
@@ -398,8 +494,10 @@ export default function AppointmentCalendar({
               <div className="p-2 text-right pr-4 border-r bg-gray-50 text-sm text-gray-500">
                 {time}
               </div>
-              <div className="p-2 space-y-2">
+              <div className={`p-2 space-y-2 ${blockedCell(dateKey, Number(time.slice(0, 2)))}`}>
+                {renderBlockLabels(dateKey, Number(time.slice(0, 2)))}
                 {slotAppointments.map(apt => renderAppointmentCard(apt))}
+                {bookingsInHour(dateKey, time).map(b => renderBookingCard(b))}
               </div>
             </div>
           );
@@ -443,8 +541,10 @@ export default function AppointmentCalendar({
               ) || [];
 
               return (
-                <div key={day.toISOString()} className="p-1 border-r space-y-1 min-h-full">
+                <div key={day.toISOString()} className={`p-1 border-r space-y-1 min-h-full ${blockedCell(dateKey, Number(time.slice(0, 2)))}`}>
+                  {renderBlockLabels(dateKey, Number(time.slice(0, 2)), true)}
                   {slotAppointments.map(apt => renderAppointmentCard(apt, true))}
+                  {bookingsInHour(dateKey, time).map(b => renderBookingCard(b, true))}
                 </div>
               );
             })}
@@ -469,6 +569,8 @@ export default function AppointmentCalendar({
         {calendarDays.map(day => {
           const dateKey = format(day, 'yyyy-MM-dd');
           const dayAppointments = appointmentsByDate[dateKey] || [];
+          const dayBookings = bookingsByDate[dateKey] || [];
+          const dayBlocks = blocks.filter(b => b.date === dateKey);
           const isCurrentMonth = isSameMonth(day, currentDate);
 
           return (
@@ -485,11 +587,21 @@ export default function AppointmentCalendar({
               }`}>
                 {format(day, 'd')}
               </div>
+              {dayBlocks.map(b => (
+                <div
+                  key={b.id}
+                  className={`mb-1 truncate rounded border px-1 text-[10px] leading-4 ${BLOCK_STYLE[b.type]}`}
+                  title={`${b.label} (not bookable)`}
+                >
+                  {b.label}
+                </div>
+              ))}
               <div className="space-y-1 overflow-y-auto max-h-[80px]">
                 {dayAppointments.slice(0, 3).map(apt => renderAppointmentCard(apt, true))}
-                {dayAppointments.length > 3 && (
+                {dayBookings.slice(0, Math.max(0, 3 - dayAppointments.length)).map(b => renderBookingCard(b, true))}
+                {dayAppointments.length + dayBookings.length > 3 && (
                   <div className="text-xs text-gray-500 text-center">
-                    +{dayAppointments.length - 3} more
+                    +{dayAppointments.length + dayBookings.length - 3} more
                   </div>
                 )}
               </div>
@@ -569,6 +681,9 @@ export default function AppointmentCalendar({
             {status.replace('_', ' ')}
           </span>
         ))}
+        <span className="px-2 py-0.5 rounded-full text-xs bg-indigo-50 text-indigo-700 border border-indigo-300">online</span>
+        <span className={`px-2 py-0.5 rounded-full text-xs border ${BLOCK_STYLE.ward_round}`}>ward round</span>
+        <span className={`px-2 py-0.5 rounded-full text-xs border ${BLOCK_STYLE.theatre}`}>theatre</span>
       </div>
     </div>
   );

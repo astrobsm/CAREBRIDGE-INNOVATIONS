@@ -21,7 +21,7 @@ import {
   ChevronDown,
   UserX,
   QrCode,
-  ExternalLink,
+  Globe,
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
@@ -30,6 +30,17 @@ import { useAuth } from '../../../contexts/AuthContext';
 import AppointmentBookingForm from '../components/AppointmentBookingForm';
 import AppointmentCalendar from '../components/AppointmentCalendar';
 import AppointmentDetailModal from '../components/AppointmentDetailModal';
+import OnlineBookingSheet, { onlineStatusLabel } from '../components/OnlineBookingSheet';
+import NeedsReschedulingPanel from '../components/NeedsReschedulingPanel';
+import { ONLINE_STATUS_COLORS, onlineReminderUrl } from '../onlineBookingActions';
+import {
+  dateFromDayKey,
+  dayKeyOf,
+  findNeedsRescheduling,
+  hospitalNamesMatch,
+  isAwaitingConfirmation,
+  mergeDiaryEntries,
+} from '../timetable';
 import {
   checkInPatient,
   completeAppointment,
@@ -37,9 +48,11 @@ import {
   generateWhatsAppUrl,
   generateWhatsAppMessage,
 } from '../../../services/appointmentService';
-import type { Appointment, AppointmentStatus, AppointmentType } from '../../../types';
+import type { Appointment, AppointmentStatus, AppointmentType, PublicClinicBooking } from '../../../types';
 
 type ViewMode = 'calendar' | 'list';
+/** 'online' shows only bookings made on the public booking page. */
+type FilterSource = 'all' | 'online';
 type FilterStatus = 'all' | AppointmentStatus;
 type FilterType = 'all' | AppointmentType;
 
@@ -91,7 +104,11 @@ export default function AppointmentsPage() {
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [filterHospital, setFilterHospital] = useState<string>('all');
   const [showFilters, setShowFilters] = useState(false);
-  const [dateRange, setDateRange] = useState<'today' | 'week' | 'month' | 'all'>('week');
+  // /appointments?filter=online (and the old /appointments/clinic-bookings
+  // link, which redirects here) opens on the online bookings.
+  const [filterSource, setFilterSource] = useState<FilterSource>(() => (searchParams.get('filter') === 'online' ? 'online' : 'all'));
+  const [dateRange, setDateRange] = useState<'today' | 'week' | 'month' | 'all'>(() => (searchParams.get('filter') === 'online' ? 'all' : 'week'));
+  const [selectedBookingId, setSelectedBookingId] = useState<string | null>(null);
   // /appointments/new?patientId=… (from the patient hub / Today) opens the
   // booking form with that patient already chosen.
   const [bookingPatientId, setBookingPatientId] = useState<string | undefined>(
@@ -104,14 +121,32 @@ export default function AppointmentsPage() {
     }
   }, [location.pathname]);
 
+  useEffect(() => {
+    if (searchParams.get('filter') === 'online') setFilterSource('online');
+  }, [searchParams]);
+
   // Fetch all hospitals
   const hospitals = useLiveQuery(() => db.hospitals.filter(h => h.isActive === true).toArray(), []);
+
+  // Every hospital's name (inactive too), for matching visits to the timetable.
+  const hospitalNames = useLiveQuery(async () => {
+    const map: Record<string, string> = {};
+    (await db.hospitals.toArray()).forEach(h => { map[h.id] = h.name; });
+    return map;
+  }, []);
 
   // Fetch appointments
   const appointments = useLiveQuery(async () => {
     let query = db.appointments.orderBy('appointmentDate');
     return query.toArray();
   }, []);
+
+  // Bookings made by patients on the public booking page (/book-appointment).
+  const onlineBookings = useLiveQuery(() => db.publicClinicBookings.toArray(), []);
+  const selectedBooking = useMemo(
+    () => onlineBookings?.find(b => b.id === selectedBookingId) ?? null,
+    [onlineBookings, selectedBookingId],
+  );
 
   // Handle query param to auto-open appointment detail modal (from notification clicks)
   useEffect(() => {
@@ -140,55 +175,88 @@ export default function AppointmentsPage() {
     return map;
   }, []);
 
-  // Filter and search appointments
-  const filteredAppointments = useMemo(() => {
-    if (!appointments) return [];
+  const todayKey = dayKeyOf(new Date())!;
 
-    let filtered = [...appointments];
+  // One diary: appointments plus online bookings not already entered as one.
+  const diaryEntries = useMemo(
+    () => mergeDiaryEntries(appointments || [], onlineBookings || []),
+    [appointments, onlineBookings],
+  );
 
-    // Date range filter
-    const now = new Date();
-    switch (dateRange) {
-      case 'today':
-        filtered = filtered.filter(a => isToday(new Date(a.appointmentDate)));
-        break;
-      case 'week':
-        const weekStart = startOfWeek(now, { weekStartsOn: 1 });
-        const weekEnd = endOfWeek(now, { weekStartsOn: 1 });
-        filtered = filtered.filter(a => {
-          const date = new Date(a.appointmentDate);
-          return date >= weekStart && date <= weekEnd;
-        });
-        break;
-      case 'month':
-        const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-        const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
-        filtered = filtered.filter(a => {
-          const date = new Date(a.appointmentDate);
-          return date >= monthStart && date <= monthEnd;
-        });
-        break;
-    }
+  const filterHospitalName = filterHospital !== 'all'
+    ? (hospitals?.find(h => h.id === filterHospital)?.name || hospitalNames?.[filterHospital])
+    : undefined;
 
-    // Status filter
-    if (filterStatus !== 'all') {
-      filtered = filtered.filter(a => a.status === filterStatus);
-    }
-
-    // Type filter
-    if (filterType !== 'all') {
-      filtered = filtered.filter(a => a.type === filterType);
-    }
-
-    // Hospital filter
-    if (filterHospital !== 'all') {
-      filtered = filtered.filter(a => a.hospitalId === filterHospital);
-    }
-
-    // Search
+  // Online bookings that pass the hospital / status / type / search filters.
+  const bookingPasses = useMemo(() => (b: PublicClinicBooking) => {
+    if (filterHospital !== 'all' && !hospitalNamesMatch(filterHospitalName, b.hospitalName)) return false;
+    if (filterStatus !== 'all' && b.status !== filterStatus) return false;
+    if (filterType !== 'all') return false;
     if (searchQuery) {
-      const query = searchQuery.toLowerCase();
-      filtered = filtered.filter(a => {
+      const q = searchQuery.toLowerCase();
+      return (
+        (b.fullName || '').toLowerCase().includes(q) ||
+        (b.phoneNumber || '').includes(searchQuery) ||
+        (b.bookingNumber || '').toLowerCase().includes(q)
+      );
+    }
+    return true;
+  }, [filterHospital, filterHospitalName, filterStatus, filterType, searchQuery]);
+
+  // For the calendar (it pages through dates itself).
+  const calendarBookings = useMemo(
+    () => diaryEntries.flatMap(e => (e.kind === 'online' && bookingPasses(e.booking) ? [e.booking] : [])),
+    [diaryEntries, bookingPasses],
+  );
+
+  const awaitingCount = useMemo(
+    () => diaryEntries.filter(e => e.kind === 'online' && isAwaitingConfirmation(e.booking, todayKey)).length,
+    [diaryEntries, todayKey],
+  );
+
+  // Future visits still on a Thursday at a clinic that moved to Tuesday.
+  const rescheduleItems = useMemo(() => findNeedsRescheduling({
+    bookings: onlineBookings || [],
+    appointments: (appointments || []).map(a => ({
+      ...a,
+      hospitalName: hospitalNames?.[a.hospitalId] || a.location?.hospitalName,
+      locationType: a.location?.type,
+      patientName: patientMap?.[a.patientId]?.name,
+    })),
+    today: todayKey,
+  }), [onlineBookings, appointments, hospitalNames, patientMap, todayKey]);
+
+  // Filter and search the list
+  const filteredEntries = useMemo(() => {
+    const now = new Date();
+    const inRange = (date: Date) => {
+      switch (dateRange) {
+        case 'today':
+          return isToday(date);
+        case 'week':
+          return date >= startOfWeek(now, { weekStartsOn: 1 }) && date <= endOfWeek(now, { weekStartsOn: 1 });
+        case 'month': {
+          const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+          const monthEnd = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+          return date >= monthStart && date <= monthEnd;
+        }
+        default:
+          return true;
+      }
+    };
+
+    return diaryEntries.filter(entry => {
+      if (entry.kind === 'online') {
+        return inRange(dateFromDayKey(entry.date)) && bookingPasses(entry.booking);
+      }
+      if (filterSource === 'online') return false;
+      const a = entry.appointment;
+      if (!inRange(new Date(a.appointmentDate))) return false;
+      if (filterStatus !== 'all' && a.status !== filterStatus) return false;
+      if (filterType !== 'all' && a.type !== filterType) return false;
+      if (filterHospital !== 'all' && a.hospitalId !== filterHospital) return false;
+      if (searchQuery) {
+        const query = searchQuery.toLowerCase();
         const patient = patientMap?.[a.patientId];
         return (
           (a.appointmentNumber || '').toLowerCase().includes(query) ||
@@ -196,16 +264,75 @@ export default function AppointmentsPage() {
           (patient?.hospitalNumber || '').toLowerCase().includes(query) ||
           (a.reasonForVisit || '').toLowerCase().includes(query)
         );
-      });
-    }
-
-    // Sort by date and time
-    return filtered.sort((a, b) => {
-      const dateCompare = new Date(a.appointmentDate).getTime() - new Date(b.appointmentDate).getTime();
-      if (dateCompare !== 0) return dateCompare;
-      return a.appointmentTime.localeCompare(b.appointmentTime);
+      }
+      return true;
     });
-  }, [appointments, dateRange, filterStatus, filterType, filterHospital, searchQuery, patientMap]);
+  }, [diaryEntries, dateRange, filterSource, filterStatus, filterType, filterHospital, searchQuery, patientMap, bookingPasses]);
+
+  const renderOnlineRow = (b: PublicClinicBooking) => {
+    const d = dateFromDayKey(b.appointmentDate);
+    const awaiting = isAwaitingConfirmation(b, todayKey);
+    return (
+      <motion.div
+        key={`online-${b.id}`}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-4 py-3 md:grid md:grid-cols-12 md:gap-4 md:px-6 md:py-4 hover:bg-gray-50 cursor-pointer bg-indigo-50/40"
+        onClick={() => setSelectedBookingId(b.id)}
+      >
+        <div className="w-full min-w-0 md:w-auto md:col-span-3">
+          <p className="font-medium text-gray-900">{b.fullName}</p>
+          <p className="text-sm text-gray-500">{b.phoneNumber}</p>
+        </div>
+        <div className="md:col-span-2">
+          <p className="font-medium">
+            {isToday(d) ? <span className="text-emerald-600">Today</span> : isTomorrow(d) ? <span className="text-blue-600">Tomorrow</span> : format(d, 'MMM d, yyyy')}
+          </p>
+          <p className="text-sm text-gray-500 flex items-center gap-1">
+            <Clock className="w-3.5 h-3.5" />
+            {b.timeSlot}
+          </p>
+        </div>
+        <div className="md:col-span-2">
+          <span className="flex items-center gap-2 text-sm">
+            <Globe className="w-4 h-4 text-indigo-600" />
+            Online booking
+          </span>
+          <span className="text-xs font-mono text-gray-500">{b.bookingNumber}</span>
+        </div>
+        <div className="min-w-0 md:col-span-2">
+          <div className="flex items-center gap-2 text-sm">
+            <Building2 className="w-4 h-4" />
+            <span className="truncate">{b.hospitalName}</span>
+          </div>
+        </div>
+        <div className="md:col-span-2 flex flex-wrap gap-1">
+          <span className="px-2 py-1 rounded-full text-xs font-semibold bg-indigo-600 text-white">Online</span>
+          {awaiting ? (
+            <span className="px-2 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-800">Awaiting confirmation</span>
+          ) : (
+            <span className={`px-2 py-1 rounded-full text-xs font-medium ${ONLINE_STATUS_COLORS[b.status]}`}>{onlineStatusLabel(b)}</span>
+          )}
+        </div>
+        <div className="ml-auto md:ml-0 md:col-span-1 flex items-center gap-2">
+          <button
+            onClick={(e) => { e.stopPropagation(); window.open(onlineReminderUrl(b), '_blank'); }}
+            className="p-2 text-green-600 hover:bg-green-50 rounded-lg transition-colors"
+            title="Send WhatsApp reminder"
+          >
+            <MessageCircle className="w-4 h-4" />
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); window.location.href = `tel:${b.phoneNumber}`; }}
+            className="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+            title="Call Patient"
+          >
+            <Phone className="w-4 h-4" />
+          </button>
+        </div>
+      </motion.div>
+    );
+  };
 
   // Calculate statistics
   const stats = useMemo(() => {
@@ -308,13 +435,6 @@ export default function AppointmentsPage() {
         </div>
         <div className="flex flex-col sm:flex-row gap-2 sm:gap-3 w-full sm:w-auto">
           <Link
-            to="/appointments/clinic-bookings"
-            className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-colors"
-          >
-            <ExternalLink className="w-5 h-5" />
-            Clinic Bookings
-          </Link>
-          <Link
             to="/appointments/share-booking"
             className="flex items-center justify-center gap-2 px-4 py-2.5 bg-white border border-gray-300 text-gray-700 rounded-xl font-medium hover:bg-gray-50 transition-colors"
           >
@@ -332,6 +452,9 @@ export default function AppointmentsPage() {
           </motion.button>
         </div>
       </div>
+
+      {/* Thursday visits left behind when the clinic circuit moved to Tuesday */}
+      <NeedsReschedulingPanel items={rescheduleItems} userId={user?.id} />
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -461,6 +584,25 @@ export default function AppointmentsPage() {
             ))}
           </div>
 
+          {/* Online bookings filter */}
+          <button
+            onClick={() => setFilterSource(s => (s === 'online' ? 'all' : 'online'))}
+            aria-pressed={filterSource === 'online'}
+            className={`flex items-center justify-center gap-2 px-4 py-2.5 border rounded-xl font-medium transition-colors ${
+              filterSource === 'online'
+                ? 'border-indigo-500 bg-indigo-50 text-indigo-700'
+                : 'border-gray-300 hover:bg-gray-50'
+            }`}
+          >
+            <Globe className="w-4 h-4" />
+            Online bookings
+            {awaitingCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs" title="Awaiting confirmation">
+                {awaitingCount}
+              </span>
+            )}
+          </button>
+
           {/* Filters Button */}
           <button
             onClick={() => setShowFilters(!showFilters)}
@@ -569,6 +711,9 @@ export default function AppointmentsPage() {
             hospitalId={filterHospital !== 'all' ? filterHospital : undefined}
             onAppointmentClick={setSelectedAppointment}
             onQuickAction={handleQuickAction}
+            onlineBookings={calendarBookings}
+            onBookingClick={b => setSelectedBookingId(b.id)}
+            showAppointments={filterSource !== 'online'}
           />
         ) : (
           <div className="divide-y">
@@ -583,10 +728,10 @@ export default function AppointmentsPage() {
             </div>
 
             {/* List Items */}
-            {filteredAppointments.length === 0 ? (
+            {filteredEntries.length === 0 ? (
               <div className="px-6 py-12 text-center">
                 <Calendar className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                <p className="text-gray-500">No appointments found</p>
+                <p className="text-gray-500">{filterSource === 'online' ? 'No online bookings found' : 'No appointments found'}</p>
                 <button
                   onClick={() => setShowBookingForm(true)}
                   className="mt-3 text-emerald-600 font-medium hover:text-emerald-700"
@@ -595,7 +740,9 @@ export default function AppointmentsPage() {
                 </button>
               </div>
             ) : (
-              filteredAppointments.map(appointment => {
+              filteredEntries.map(entry => {
+                if (entry.kind === 'online') return renderOnlineRow(entry.booking);
+                const appointment = entry.appointment;
                 const patient = patientMap?.[appointment.patientId];
                 const hospital = hospitals?.find(h => h.id === appointment.hospitalId);
                 const aptDate = new Date(appointment.appointmentDate);
@@ -732,6 +879,9 @@ export default function AppointmentsPage() {
           />
         )}
       </AnimatePresence>
+
+      {/* Online booking (public page) details and actions */}
+      <OnlineBookingSheet booking={selectedBooking} onClose={() => setSelectedBookingId(null)} />
 
       {/* Appointment Detail Modal */}
       <AnimatePresence>

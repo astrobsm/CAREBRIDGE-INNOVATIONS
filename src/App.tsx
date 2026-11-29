@@ -129,7 +129,6 @@ import FamilyComplianceDashboard from './domains/family/pages/FamilyComplianceDa
 import FamilyApprovals from './domains/family/pages/FamilyApprovals';
 import FamilyRadio from './domains/family/pages/FamilyRadio';
 import BookingSharePage from './domains/appointments/pages/public/BookingSharePage';
-import ClinicBookingsManagementPage from './domains/appointments/pages/ClinicBookingsManagementPage';
 import NotFoundPage from './pages/NotFoundPage';
 import LoadingScreen from './components/common/LoadingScreen';
 import InstallPrompt from './components/pwa/InstallPrompt';
@@ -277,7 +276,8 @@ function App() {
         {/* Clinical Modules */}
         <Route path="appointments" element={<AppointmentsPage />} />
         <Route path="appointments/new" element={<AppointmentsPage />} />
-        <Route path="appointments/clinic-bookings" element={<ClinicBookingsManagementPage />} />
+        {/* Online bookings now live in the diary; old links keep working. */}
+        <Route path="appointments/clinic-bookings" element={<Navigate to="/appointments?filter=online" replace />} />
         <Route path="appointments/share-booking" element={<BookingSharePage />} />
         <Route path="adt" element={<PatientFlowPage />} />
         <Route path="adt-legacy" element={<ADTPage />} />

@@ -45,6 +45,7 @@ import {
   type BookingClash,
   type BookingSlot,
 } from '../bookingRules';
+import { overlappingBlocks } from '../timetable';
 import type { AppointmentType, AppointmentPriority, AppointmentLocation, Patient } from '../../../types';
 
 // Form validation schema
@@ -196,6 +197,10 @@ export default function AppointmentBookingForm({
   const watchedDate = watch('appointmentDate');
   const watchedClinicianId = watch('clinicianId');
   const watchedHospitalId = watch('hospitalId');
+  const watchedTime = watch('appointmentTime');
+  const watchedDuration = watch('duration');
+  // Ward rounds and theatre lists in the weekly timetable that this time overlaps.
+  const timetableOverlaps = overlappingBlocks(watchedDate, watchedTime, Number(watchedDuration) || 30);
 
   // Auto-switch location type based on appointment type
   useEffect(() => {
@@ -714,6 +719,21 @@ export default function AppointmentBookingForm({
                       )}
                     </div>
                   </div>
+
+                  {/* Timetable warning: the time falls in a ward round or theatre list */}
+                  {timetableOverlaps.length > 0 && (
+                    <div className="p-3 rounded-xl border border-sky-300 bg-sky-50 text-sm text-sky-900" role="alert">
+                      <p className="font-semibold flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4" /> This time overlaps the timetable
+                      </p>
+                      <ul className="mt-1 list-disc pl-5">
+                        {timetableOverlaps.map(b => (
+                          <li key={b.id}>{b.label}</li>
+                        ))}
+                      </ul>
+                      <p className="mt-1 text-xs text-sky-800">You can still book it, but you will be on the ward round or in theatre.</p>
+                    </div>
+                  )}
 
                   {/* Duration */}
                   <div>
