@@ -4,6 +4,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import { REMINDER_PLAN } from '../domains/appointments/bookingRules';
 import { format, subHours, startOfDay, endOfDay, isBefore, isAfter } from 'date-fns';
+import { appointmentMoved, appointmentStart, reminderStillDue } from './appointmentReminderRules';
+export { appointmentMoved, appointmentStart, reminderStillDue };
 import { db } from '../database';
 import { syncRecord } from './cloudSyncService';
 import type {
@@ -133,7 +135,17 @@ export async function updateAppointment(
     updatedAt: new Date(),
   };
 
+  // A new date or time moves the reminders with it: otherwise the patient
+  // would be reminded about the old day.
+  const moved = appointmentMoved(existing, updated);
+  if (moved) {
+    updated.reminderSchedule = updated.reminderEnabled
+      ? buildReminderSchedule(new Date(updated.appointmentDate), updated.appointmentTime)
+      : [];
+  }
+
   await db.appointments.put(updated);
+  if (moved) await retimeReminderRecords(updated);
   
   // Sync to cloud immediately
   await syncRecord('appointments', updated as unknown as Record<string, unknown>);
@@ -361,6 +373,40 @@ function buildReminderSchedule(appointmentDate: Date, appointmentTime: string): 
 }
 
 /**
+ * After a move: each still-pending reminder record is re-timed to the new
+ * schedule (same channel and template); new ones are added where needed.
+ * Records are synced, so none is deleted: one with no place in the new
+ * schedule (its time has already passed) is parked at the appointment's
+ * start, which getPendingReminders never sends.
+ */
+async function retimeReminderRecords(appointment: Appointment): Promise<void> {
+  const pending = (await db.appointmentReminders.where('appointmentId').equals(appointment.id).toArray())
+    .filter(r => r.status === 'pending');
+  const used = new Set<string>();
+  const now = new Date();
+  const fresh: Appointment = { ...appointment, reminderSchedule: [] };
+  for (const sched of appointment.reminderSchedule) {
+    const template = getMessageTemplate(sched.channel, sched.offsetHours);
+    const match = pending.find(r => !used.has(r.id) && r.channel === sched.channel && r.messageTemplate === template);
+    if (match) {
+      used.add(match.id);
+      await db.appointmentReminders.update(match.id, {
+        scheduledFor: sched.scheduledFor,
+        whatsAppNumber: sched.channel === 'whatsapp' ? appointment.patientWhatsApp : undefined,
+        updatedAt: now,
+      });
+    } else {
+      fresh.reminderSchedule.push(sched);
+    }
+  }
+  if (fresh.reminderSchedule.length > 0) await createAppointmentReminders(fresh);
+  const start = appointmentStart(appointment);
+  for (const r of pending) {
+    if (!used.has(r.id)) await db.appointmentReminders.update(r.id, { scheduledFor: start, updatedAt: now });
+  }
+}
+
+/**
  * Creates reminder records for an appointment
  */
 async function createAppointmentReminders(appointment: Appointment): Promise<void> {
@@ -408,10 +454,15 @@ export async function getPendingReminders(): Promise<AppointmentReminder[]> {
     .equals('pending')
     .toArray();
 
-  return reminders.filter(r => 
+  const due = reminders.filter(r => 
     isBefore(new Date(r.scheduledFor), now) || 
     new Date(r.scheduledFor).getTime() - now.getTime() < 60000 // Within 1 minute
   );
+  if (due.length === 0) return due;
+  // Never remind about a visit that has moved past this reminder, or is off.
+  const appts = await db.appointments.bulkGet([...new Set(due.map(r => r.appointmentId))]);
+  const byId = new Map(appts.filter(Boolean).map(a => [a!.id, a!]));
+  return due.filter(r => reminderStillDue(new Date(r.scheduledFor), byId.get(r.appointmentId)));
 }
 
 /**
