@@ -12,7 +12,7 @@ import { NUTRIENT_KEYS, type CostTier, type FoodAvailability, type NutrientKey }
 import { CORE_FOOD_TABLE } from '../data/foods';
 import {
   ADDED_SUGAR_FROM_G, INGREDIENT_TAGS, PLANNER_COMPONENTS, TEXTURE_ORDER,
-  type DietTag, type PlanComponentSpec, type PlanRole, type PlanSlotKind, type ProteinSource,
+  type DietTag, type PlanComponentSpec, type PlanRole, type PlanSlotKind, type ProteinSource, type SnackTier,
 } from '../data/plannerCatalogue';
 import { MEASURES_BY_ID } from '../data/householdMeasures';
 import { foodNutrients, getRecipe, isCookedForm, recipeNutrients, round } from '../services/foodRepository';
@@ -46,6 +46,8 @@ export interface PlanComponent {
   lean: boolean;
   energyDense: boolean;
   needsStaple: boolean;
+  /** Ranking tier in a snack slot (data/plannerCatalogue.ts SnackTier). */
+  snackTier: SnackTier;
   preparationNote?: string;
   measureId?: string;
   pendingVerification: boolean;
@@ -53,6 +55,13 @@ export interface PlanComponent {
 }
 
 const DEFAULT_AVAILABILITY: FoodAvailability[] = ['hospital_kitchen', 'home', 'market'];
+
+/** The spec's snack tier, else: fried or sugar-sweetened = treat; fruit and dairy = preferred; the rest = other. */
+function snackTierOf(spec: PlanComponentSpec, tags: ReadonlySet<DietTag>): SnackTier {
+  if (spec.snackTier) return spec.snackTier;
+  if (tags.has('fried') || tags.has('added_sugar') || tags.has('sugary_drink')) return 'treat';
+  return spec.role === 'fruit' || spec.role === 'dairy' ? 'preferred' : 'other';
+}
 
 function profileOf(values: Record<NutrientKey, number | null>, factor: number): { per: Record<NutrientKey, number>; unknown: NutrientKey[] } {
   const per = {} as Record<NutrientKey, number>;
@@ -101,7 +110,7 @@ function build(spec: PlanComponentSpec): PlanComponent {
     return {
       ...common, name: spec.name ?? food.name, igboName: spec.igboName ?? food.igboName ?? '',
       perVar: per, unknown, rawGramsPerVar: raw, cookedGramsPerVar: gramsPerVar, weightNote: note,
-      tags, costTier: spec.costTier ?? food.costTier ?? 'medium', availability: spec.availability ?? food.availability ?? DEFAULT_AVAILABILITY,
+      tags, snackTier: snackTierOf(spec, tags), costTier: spec.costTier ?? food.costTier ?? 'medium', availability: spec.availability ?? food.availability ?? DEFAULT_AVAILABILITY,
       pendingVerification: false, source: { kind: 'food', ref: code },
     };
   }
@@ -124,7 +133,7 @@ function build(spec: PlanComponentSpec): PlanComponent {
       : isDrink
         ? 'Raw ingredient weight including the water, about the weight of the drink served; cooked weight not measured.'
         : 'Raw ingredient weight (all ingredients of the portion); cooked weight not known: the recipe yield has not been measured yet.',
-    tags, costTier: spec.costTier ?? recipe.costTier ?? 'medium', availability: spec.availability ?? recipe.availability ?? DEFAULT_AVAILABILITY,
+    tags, snackTier: snackTierOf(spec, tags), costTier: spec.costTier ?? recipe.costTier ?? 'medium', availability: spec.availability ?? recipe.availability ?? DEFAULT_AVAILABILITY,
     pendingVerification: recipe.verificationStatus !== 'verified', source: { kind: 'recipe', ref: recipe.id },
   };
 }

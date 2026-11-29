@@ -31,6 +31,14 @@ export interface PlannerConfig {
   ckdDefaults: Sourced<{ potassiumMgMax: number; phosphorusMgMax: number }>;
   /** Weight loss: swallow cap per meal (portions) and whether oil may be added. */
   weightLoss: Sourced<{ swallowMaxPortionsPerMeal: number; oilAdditions: boolean }>;
+  /**
+   * Fried or sugar-sweetened snacks (SnackTier 'treat'): offered only as an
+   * optional extra in a snack slot, served at most maxPerDay times a day and
+   * only when the day cannot reach its energy band without one (the solver's
+   * cost of serving one is `penalty`, far above any in-band saving); never
+   * in a diabetic plan.
+   */
+  snackTreats: Sourced<{ maxPerDay: number; penalty: number }>;
   /** Weight gain and refeeding: snacks per day (frequent small meals). */
   frequentMeals: Sourced<{ snacksPerDay: 3 }>;
   /** During a refeeding advance, the day's protein target follows the day's energy fraction. */
@@ -44,7 +52,8 @@ export interface PlannerConfig {
   mealTimes: Record<'breakfast' | 'mid_morning' | 'lunch' | 'afternoon' | 'dinner' | 'evening' | 'supplement', string>;
 }
 
-export const PLANNER_CONFIG_V1: PlannerConfig = {
+/** Version 1.0.0 as published (before the snack-treat rule); kept for the record. */
+export const PLANNER_CONFIG_V1: Omit<PlannerConfig, 'snackTreats'> = {
   version: 'planner-1.0.0',
   effectiveDate: '2026-11-13',
   validationStatus: 'pending_clinical_validation',
@@ -69,7 +78,17 @@ export const PLANNER_CONFIG_V1: PlannerConfig = {
   mealTimes: { breakfast: '07:30', mid_morning: '10:30', lunch: '13:00', afternoon: '16:00', dinner: '19:00', evening: '21:00', supplement: 'as prescribed' },
 };
 
-export const ACTIVE_PLANNER_CONFIG = PLANNER_CONFIG_V1;
+export const PLANNER_CONFIG_V1_1: PlannerConfig = {
+  ...PLANNER_CONFIG_V1,
+  version: 'planner-1.1.0',
+  effectiveDate: '2026-11-29',
+  changelog: [...PLANNER_CONFIG_V1.changelog,
+    '1.1.0: healthier snacks: fruit, nuts, egg, moi moi and dairy ranked first in snack slots; fried and sugar-sweetened snacks only when the energy target needs one, at most once a day, never for diabetes.'],
+  snackTreats: { value: { maxPerDay: 1, penalty: 1000 }, sourceId: 'localPolicy',
+    note: 'Owner decision (healthier snacks, especially for wound healing). Akara counts as a protein-rich snack, ranked after the unfried options, not as a treat.' },
+};
+
+export const ACTIVE_PLANNER_CONFIG = PLANNER_CONFIG_V1_1;
 
 /** Citations for the planner's own source ids (the rest come from the engine config). */
 export const PLANNER_SOURCES: Record<string, string> = {

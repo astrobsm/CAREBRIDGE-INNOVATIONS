@@ -10,7 +10,7 @@
  */
 
 export * from './types';
-export { ACTIVE_PLANNER_CONFIG, PLANNER_CONFIG_V1, PLANNER_SOURCES, DRAFT_NOTICE, type PlannerConfig } from './config';
+export { ACTIVE_PLANNER_CONFIG, PLANNER_CONFIG_V1, PLANNER_CONFIG_V1_1, PLANNER_SOURCES, DRAFT_NOTICE, type PlannerConfig } from './config';
 export { buildPlanTargets, type TargetsInput, type TargetsResult } from './targets';
 export { planWeeklyMeals, relevantNutrients } from './plan';
 export { checkVariety, type VarietyReport } from './variety';
