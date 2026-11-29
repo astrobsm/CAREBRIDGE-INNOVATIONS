@@ -19,12 +19,16 @@
  *   fat_g_max, sodium_max, potassium_max, phosphorus_max, fluid_max
  *   oral_fraction     food kcal ≤ fraction × T (rest from ONS/enteral)
  *   portion_min / portion_max   per-food limits
+ *   snack_treat_cap   optional fried / sugar-sweetened snacks served ≤ the
+ *                     day's allowance (less any the menu had to plan)
  * Soft (penalised in the objective, never infeasible):
  *   energy_target     |Σ kcal − T|                 weight 1 per kcal
  *   meal_<slot>       |meal kcal − share × T|      weight 0.25 per kcal
  *   carb/fat_pct_min  shortfall below the lower % limit
  * plus a small cost per kcal of each item from its ranking (cost tier, goal,
  * restriction densities), so cheaper and better-fitting foods carry the plan.
+ * Serving an optional treat costs `treatPenalty`, far more than any in-band
+ * energy saving, so one is served only when the band cannot be met without it.
  */
 
 import solver from 'javascript-lp-solver';
@@ -51,6 +55,9 @@ export interface DayProblem {
   score: (c: PlanComponent) => number;
   /** Weight gain: penalise volume (grams) so energy-dense foods carry the surplus. */
   volumePenalty: boolean;
+  /** Fried or sugar-sweetened snacks allowed a day, and the objective cost of serving an optional one. */
+  treatsPerDay: number;
+  treatPenalty: number;
 }
 
 export type SolveMode = 'mixed' | 'grid';
@@ -114,10 +121,11 @@ export const HARD_GROUP_LABEL: Record<string, string> = {
   oral_fraction: 'oral intake limited to a fraction of the target',
   portion_min: 'minimum portion sizes',
   portion_max: 'maximum portion sizes',
+  snack_treat_cap: 'fried or sugar-sweetened snacks at most once a day',
 };
 
 /** Order the infeasibility search tests groups in: portion limits first, so a clinical limit is named when one is involved. */
-export const GROUP_SEARCH_ORDER = ['portion_max', 'portion_min', 'diabetic_meal_carb', 'carb_pct_max', 'fat_pct_max', 'oral_fraction',
+export const GROUP_SEARCH_ORDER = ['snack_treat_cap', 'portion_max', 'portion_min', 'diabetic_meal_carb', 'carb_pct_max', 'fat_pct_max', 'oral_fraction',
   'fluid_max', 'fat_g_max', 'sodium_max', 'phosphorus_max', 'potassium_max', 'diabetic_carb_pct', 'protein_max', 'protein_min', 'energy_band'];
 
 const N = (c: PlanComponent, k: NutrientKey) => c.perVar[k];
@@ -160,7 +168,7 @@ export function buildDayModel(p: DayProblem, o: BuildOptions): BuiltModel {
     let cost = c.perVar.energyKcal * scale * 0.01 * (2 + p.score(c));
     if (p.volumePenalty && c.unitKind === 'g') cost += 0.004 * scale;
     setCost(name, cost);
-    if (info.binary) setCost(info.binary, 0.5);
+    if (info.binary) setCost(info.binary, it.treat ? p.treatPenalty : 0.5);
   }));
   if (p.ons) { vars.push({ name: 'ons', kind: 'ons', integer: true, scale: 1 }); setCost('ons', p.ons.kcalPerUnit * p.supplementCostPerKcal); }
   if (p.enteral) { vars.push({ name: 'ent', kind: 'enteral', integer: false, scale: 1 }); setCost('ent', p.enteral.kcalPerMl * p.supplementCostPerKcal); }
@@ -181,7 +189,7 @@ export function buildDayModel(p: DayProblem, o: BuildOptions): BuiltModel {
     }
     if (group) {
       (groups.get(group) ?? groups.set(group, []).get(group)!).push(name);
-      const isElastic = elastic.has(group) || (o.bestEffort && group !== 'portion_min' && group !== 'portion_max' && group !== 'fixed');
+      const isElastic = elastic.has(group) || (o.bestEffort && group !== 'portion_min' && group !== 'portion_max' && group !== 'snack_treat_cap' && group !== 'fixed');
       if (isElastic && bound.equal === undefined) {
         const s = `s${slackN++}`;
         v(s)[name] = bound.min !== undefined ? 1 : -1;
@@ -274,6 +282,15 @@ export function buildDayModel(p: DayProblem, o: BuildOptions): BuiltModel {
   }
   rec('portion_min', 'hard', 'each served item at least its minimum portion');
   rec('portion_max', 'hard', 'each item at most its maximum portion');
+
+  // Fried / sugar-sweetened snacks: the optional ones fill only what the planned ones leave of the day's allowance.
+  const treats = vars.filter(vi => vi.item?.treat);
+  const optionalTreats = treats.filter(vi => vi.binary);
+  if (optionalTreats.length) {
+    const cap = Math.max(0, p.treatsPerDay - (treats.length - optionalTreats.length));
+    add('snack_treat_cap', 'snack_treat_cap', { max: cap }, optionalTreats.map(vi => [vi.binary!, 1]));
+    rec('snack_treat_cap', 'hard', `fried or sugar-sweetened snacks ≤ ${p.treatsPerDay} a day, only when the energy target needs one`);
+  }
 
   // Fixed values (repair)
   for (const [name, val] of o.fixed ?? []) add('fixed', `fix_${name}`, { equal: val }, [[name, 1]]);
@@ -457,6 +474,10 @@ export function evaluateDay(p: DayProblem, built: BuiltModel, amounts: Amounts, 
   capCheck('fluid', day.water, rr.fluidMlMax, 'mL');
   if (p.oralFraction < 1 && foodKcal > p.oralFraction * T + eps) failures.push(`food ${Math.round(foodKcal)} kcal is above the oral-intake limit of ${Math.round(p.oralFraction * T)} kcal`);
   const restrictionsOk = failures.length === before;
+  const treatVars = built.vars.filter(vi => vi.item?.treat);
+  const servedTreats = treatVars.filter(vi => (amounts.get(vi.name) ?? 0) > 1e-9).length;
+  const plannedTreats = treatVars.filter(vi => !vi.item!.optional).length;
+  if (servedTreats > Math.max(p.treatsPerDay, plannedTreats)) failures.push(`${servedTreats} fried or sugar-sweetened snacks served (limit ${p.treatsPerDay} a day)`);
   return { day, meals, supplement, failures, energyPercent, proteinPercent, portionsOk, restrictionsOk };
 }
 

@@ -167,6 +167,7 @@ export function planWeeklyMeals(req: MealPlanRequest, config: PlannerConfig = AC
     energyAdditions: direction === 'gain' || !!refeeding || (!!rr.raw.ckd && T.protein.max != null), lowProtein: T.protein.max != null, proteinMax: T.protein.max ?? null,
     swallowMaxPortions: direction === 'loss' ? config.weightLoss.value.swallowMaxPortionsPerMeal : null,
     snacks, split,
+    treatsPerDay: rr.diabetes ? 0 : config.snackTreats.value.maxPerDay,
   };
   const supp = req.supplements ?? {};
   const mode = supp.mode ?? 'never';
@@ -208,6 +209,7 @@ export function planWeeklyMeals(req: MealPlanRequest, config: PlannerConfig = AC
       ons: withSupp ? supp.ons ?? null : null, enteral: withSupp ? supp.enteral ?? null : null,
       supplementCostPerKcal: mode === 'always' ? 0.002 : 0.05,
       score: (c: PlanComponent) => rankScore(c, ctx), volumePenalty: direction === 'gain' || !!refeeding,
+      treatsPerDay: ctx.treatsPerDay, treatPenalty: config.snackTreats.value.penalty,
     });
 
     let solved: SolvedDay | null = null;

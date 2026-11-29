@@ -78,6 +78,7 @@ const SUGGEST: Record<string, (amount: number | null) => string> = {
   oral_fraction: () => 'Food alone may provide only part of the target: prescribe ONS or an enteral feed for the rest (give the product).',
   portion_min: () => 'The smallest practical portions already exceed what the limits allow: fewer snacks/components per meal, or ONS/enteral feed for the early days.',
   portion_max: () => 'Even the largest practical portions do not reach the target: add snacks, an ONS or an enteral feed.',
+  snack_treat_cap: () => 'The energy target needs more than one fried or sugar-sweetened snack a day: larger meals, an ONS or an enteral feed would close it instead.',
 };
 
 export function explainSolverConflict(p: DayProblem, tolerance: number, supplements: SupplementOptions): ConflictExplanation {

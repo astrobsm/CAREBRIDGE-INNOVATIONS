@@ -9,6 +9,14 @@
  *   - a vegetable every day (lunch, and dinner too for weight loss);
  *   - fruit at least once a day unless the restrictions leave none.
  *
+ * Snacks rank by their snack tier (data/plannerCatalogue.ts SnackTier):
+ * fruit, nuts, egg, moi moi and dairy first, akara next, then the rest. A
+ * fried or sugar-sweetened snack ('treat') is never the planned snack while
+ * anything else is allowed; it is added to each snack slot as an OPTIONAL
+ * extra, which the solver serves only when the energy band cannot be reached
+ * without it, at most `treatsPerDay` a day (solve.ts snack_treat_cap). A
+ * diabetic plan gets none.
+ *
  * Candidates are ranked for the patient (CKD: low protein, potassium and
  * phosphate per kcal; weight loss: lean, vegetable-rich, not fried; weight
  * gain: energy-dense; diabetes: less carbohydrate per kcal; plus cost and
@@ -17,7 +25,7 @@
  * cannot fit gets a genuinely different menu.
  */
 
-import type { PlanRole, PlanSlotKind, ProteinSource } from '../data/plannerCatalogue';
+import type { PlanRole, PlanSlotKind, ProteinSource, SnackTier } from '../data/plannerCatalogue';
 import type { PlanComponent } from './catalogue';
 import type { ResolvedRestrictions } from './restrictions';
 import type { EnergySplit, MealSlot } from './types';
@@ -29,6 +37,8 @@ export interface MenuItem {
   optional: boolean;
   minVar: number;
   maxVar: number;
+  /** A fried or sugar-sweetened snack (SnackTier 'treat'): counts toward the daily cap. */
+  treat?: boolean;
 }
 
 export interface MenuMeal {
@@ -63,6 +73,8 @@ export interface MenuContext {
   swallowMaxPortions: number | null;
   snacks: 2 | 3;
   split: EnergySplit;
+  /** Fried or sugar-sweetened snacks allowed a day (config snackTreats; 0 for diabetes). */
+  treatsPerDay: number;
 }
 
 export interface WeekUsage {
@@ -135,7 +147,10 @@ export function daySlots(snacks: 2 | 3, split: EnergySplit): { slot: MealSlot; k
   ];
 }
 
-interface PickOpts { avoidSources?: Set<ProteinSource>; mainLimit?: boolean; exclude?: Set<string>; filter?: (c: PlanComponent) => boolean }
+interface PickOpts { avoidSources?: Set<ProteinSource>; mainLimit?: boolean; exclude?: Set<string>; filter?: (c: PlanComponent) => boolean; bias?: (c: PlanComponent) => number }
+
+/** Added to a snack candidate's ranking (lower is better) by its snack tier; treats are offered separately. */
+export const SNACK_TIER_BIAS: Record<SnackTier, number> = { preferred: 0, fried_protein: 0.3, other: 0.6, treat: 0.6 };
 
 const kcalAtMin = (c: PlanComponent) => c.perVar.energyKcal * c.minVar;
 
@@ -147,23 +162,25 @@ export function buildDayMenu(ctx: MenuContext, day: number, energyKcal: number, 
   const dayMainUse = new Map<string, number>();
   const usedToday = new Set<string>();
   let ignoreMainLimit = false;
+  /** Treats served as the planned snack because the restrictions left nothing else. */
+  let treatsToday = 0;
 
   const candidates = (role: PlanRole | PlanRole[], kind: PlanSlotKind): PlanComponent[] => {
     const roles = Array.isArray(role) ? role : [role];
     return ctx.allowed.filter(c => roles.includes(c.role) && c.slots.includes(kind));
   };
   const mainCount = (key: string) => (ignoreMainLimit ? 0 : (usage.mainDish.get(key) ?? 0) + (dayMainUse.get(key) ?? 0));
-  const order = (list: PlanComponent[]): PlanComponent[] => {
+  const order = (list: PlanComponent[], bias?: (c: PlanComponent) => number): PlanComponent[] => {
     const jitter = attempt === 0 ? 0 : 0.4 + 0.2 * attempt;
     return [...list].map(c => ({
       c,
-      k: (usage.component.get(c.id) ?? 0) * 0.35 + (usedToday.has(c.id) ? 1 : 0) + rankScore(c, ctx) + jitter * hash01(`${salt}|${c.id}`),
+      k: (usage.component.get(c.id) ?? 0) * 0.35 + (usedToday.has(c.id) ? 1 : 0) + rankScore(c, ctx) + (bias?.(c) ?? 0) + jitter * hash01(`${salt}|${c.id}`),
     })).sort((a, b) => a.k - b.k || a.c.id.localeCompare(b.c.id)).map(x => x.c);
   };
   const pick = (list: PlanComponent[], o: PickOpts = {}): PlanComponent | null => {
     let pool = list.filter(c => !(o.exclude?.has(c.id)) && (!o.filter || o.filter(c)));
     if (o.mainLimit) pool = pool.filter(c => mainCount(c.id) < MAX_MAIN_DISH_PER_WEEK);
-    const ordered = order(pool);
+    const ordered = order(pool, o.bias);
     if (o.avoidSources?.size) return ordered.find(c => !c.proteinSource || !o.avoidSources!.has(c.proteinSource)) ?? null;
     return ordered[0] ?? null;
   };
@@ -253,13 +270,20 @@ export function buildDayMenu(ctx: MenuContext, day: number, energyKcal: number, 
       const required = items.find(i => i.component.role === 'protein' && !i.optional);
       return finish(p, main.id, main.proteinSource ?? required?.component.proteinSource ?? null, items);
     };
-    const buildSnack = (): MenuMeal | null => {
+    const buildSnack = (treatMain: boolean): MenuMeal | null => {
       const items: MenuItem[] = [];
       const pool = candidates(['snack', 'drink', 'dairy', 'fruit', 'breakfast_main', 'protein', 'staple'], 'snack');
-      const main = pick(pool, { exclude: usedToday, filter: c => !strict || kcalAtMin(c) <= Math.max(target * 1.6, target + 120) });
+      const size = (c: PlanComponent) => !strict || kcalAtMin(c) <= Math.max(target * 1.6, target + 120);
+      const isTreat = (c: PlanComponent) => c.snackTier === 'treat';
+      const main = pick(pool, { exclude: usedToday, filter: c => isTreat(c) === treatMain && size(c), bias: c => SNACK_TIER_BIAS[c.snackTier] });
       if (!main) return null;
       // A snack is served (the plan has 2–3 snacks) unless the day is so small that it may be skipped.
-      items.push(item(main, s.slot, target < 75));
+      items.push({ ...item(main, s.slot, target < 75), ...(treatMain ? { treat: true } : {}) });
+      // The optional treat: served only if the solver cannot reach the energy band without it (solve.ts).
+      if (!treatMain && treatsToday < ctx.treatsPerDay) {
+        const extra = pick(pool, { exclude: usedToday, filter: c => isTreat(c) && size(c) });
+        if (extra) items.push({ ...item(extra, s.slot, true), treat: true });
+      }
       return finish('snack', null, main.proteinSource, items);
     };
     const buildMain = (p: string, av: Set<ProteinSource>): MenuMeal | null => {
@@ -352,8 +376,17 @@ export function buildDayMenu(ctx: MenuContext, day: number, energyKcal: number, 
         if (meal) break;
       }
     } else if (s.kind === 'snack') {
-      meal = fits(buildSnack());
-      if (!meal) { strict = false; meal = buildSnack(); }
+      // Anything but a treat first; a treat is the planned snack only when the restrictions leave nothing else.
+      for (const treatMain of ctx.treatsPerDay > 0 ? [false, true] : [false]) {
+        strict = true;
+        meal = fits(buildSnack(treatMain));
+        if (!meal) { strict = false; meal = buildSnack(treatMain); }
+        if (meal) break;
+      }
+      if (meal?.items.some(i => i.treat && !i.optional)) {
+        treatsToday++;
+        if (treatsToday > ctx.treatsPerDay) notes.push(`Day ${day + 1} ${s.slot}: only fried or sugar-sweetened snacks are allowed by the restrictions, so more than ${ctx.treatsPerDay} is served today.`);
+      }
     } else {
       const patterns = ['swallow_soup', 'one_pot', 'staple_legume', 'pepper_soup', 'staple_protein', 'legume_dish', ...(lowProtein ? ['staple_veg'] : [])];
       const rot = (day * 2 + (s.slot === 'dinner' ? 1 : 0) + attempt) % patterns.length;

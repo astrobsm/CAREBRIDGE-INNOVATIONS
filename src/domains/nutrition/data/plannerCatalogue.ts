@@ -44,6 +44,27 @@ export type DietTag =
 
 export type ProteinSource = 'beef' | 'goat' | 'poultry' | 'fish' | 'egg' | 'legume' | 'dairy' | 'offal' | 'pork';
 
+/**
+ * How a component ranks when it is served AS A SNACK (mid-morning, afternoon,
+ * evening); it has no effect on breakfast, lunch or dinner.
+ *   - 'preferred'      fruit, nuts, boiled egg, moi moi, milk, yoghurt, tiger
+ *                      nuts, coconut: ranked first;
+ *   - 'fried_protein'  akara: fried but protein-rich, ranked after the unfried
+ *                      options and otherwise served like them;
+ *   - 'other'          pap, bread, abacha, suya and the like;
+ *   - 'treat'          fried or sugar-sweetened snacks and drinks (puff puff,
+ *                      chin chin, buns, meat pie, sausage roll, zobo, kunu):
+ *                      never the planned snack while anything else is allowed;
+ *                      offered only as an optional extra that the optimiser
+ *                      serves when the energy target cannot be met without it,
+ *                      at most once a day, and never in a diabetic plan
+ *                      (planner/menu.ts, planner/solve.ts, config snackTreats).
+ * Default (planner/catalogue.ts): 'treat' for anything tagged fried,
+ * added_sugar or sugary_drink; 'preferred' for fruit and dairy; 'other' for
+ * the rest. Working estimate pending dietitian review.
+ */
+export type SnackTier = 'preferred' | 'fried_protein' | 'other' | 'treat';
+
 export type PlanUnitSpec =
   | { kind: 'g'; step?: number }
   | { kind: 'piece'; grams: number; singular: string; plural: string }
@@ -76,6 +97,8 @@ export interface PlanComponentSpec {
   energyDense?: boolean;
   /** Eaten with a staple (pepper soup with yam). */
   needsStaple?: boolean;
+  /** Snack-slot ranking tier; derived from the tags and role when not given (see SnackTier). */
+  snackTier?: SnackTier;
 }
 
 /**
@@ -126,8 +149,8 @@ export const PLANNER_COMPONENTS: PlanComponentSpec[] = [
   food('pap-plain', '01_100', { name: 'Pap (akamu), plain', igboName: 'Akamu', role: 'breakfast_main', slots: ['breakfast', 'snack'], unit: g(), min: 200, max: 500,
     measureId: 'cup-pap', texture: 'pureed', costTier: 'low', availability: ALL }),
   dish('okpa', { role: 'breakfast_main', slots: ['breakfast'], unit: whole, min: 1, max: 2, texture: 'soft', proteinSource: 'legume' }),
-  dish('moi-moi', { role: 'breakfast_main', slots: ['breakfast', 'lunch', 'dinner', 'snack'], unit: whole, min: 1, max: 2, texture: 'soft', proteinSource: 'legume', lean: true }),
-  dish('akara', { role: 'breakfast_main', slots: ['breakfast', 'snack'], unit: whole, min: 1, max: 2, texture: 'regular', tags: ['fried'], proteinSource: 'legume' }),
+  dish('moi-moi', { role: 'breakfast_main', slots: ['breakfast', 'lunch', 'dinner', 'snack'], unit: whole, min: 1, max: 2, texture: 'soft', proteinSource: 'legume', lean: true, snackTier: 'preferred' }),
+  dish('akara', { role: 'breakfast_main', slots: ['breakfast', 'snack'], unit: whole, min: 1, max: 2, texture: 'regular', tags: ['fried'], proteinSource: 'legume', snackTier: 'fried_protein' }),
   food('oat-porridge', '01_133', { name: 'Oat porridge', role: 'breakfast_main', slots: ['breakfast'], unit: g(), min: 150, max: 400,
     measureId: 'cup-liquid', texture: 'pureed', costTier: 'medium', availability: ALL }),
 
@@ -175,7 +198,7 @@ export const PLANNER_COMPONENTS: PlanComponentSpec[] = [
 
   // ── Protein sides (whole pieces) ───────────────────────────────────────
   food('egg-boiled', '08_002', { name: 'Boiled egg', igboName: 'Akwa', role: 'protein', slots: ['breakfast', 'lunch', 'dinner', 'snack'], unit: piece(50, 'egg', 'eggs'), min: 1, max: 3,
-    measureId: 'egg', texture: 'soft', preparationNote: 'mash for a minced diet', proteinSource: 'egg', lean: true, energyDense: true, costTier: 'low', availability: ALL }),
+    measureId: 'egg', texture: 'soft', preparationNote: 'mash for a minced diet', proteinSource: 'egg', lean: true, energyDense: true, costTier: 'low', availability: ALL, snackTier: 'preferred' }),
   food('tilapia-grilled', '09_043', { name: 'Grilled tilapia', igboName: 'Azu', role: 'protein', slots: MAIN, unit: piece(60, 'piece', 'pieces'), min: 1, max: 3,
     measureId: 'piece-fish', texture: 'soft', preparationNote: 'flake, bones removed', proteinSource: 'fish', lean: true, costTier: 'medium', availability: ALL }),
   food('catfish-grilled', '09_081', { name: 'Grilled catfish', igboName: 'Azu', role: 'protein', slots: MAIN, unit: piece(60, 'piece', 'pieces'), min: 1, max: 3,
@@ -229,14 +252,18 @@ export const PLANNER_COMPONENTS: PlanComponentSpec[] = [
 
   // ── Snacks, drinks ─────────────────────────────────────────────────────
   food('groundnut', '06_010', { name: 'Groundnuts', igboName: 'Ahuekere', role: 'snack', slots: ['snack'], unit: g(), min: 15, max: 60,
-    measureId: 'handful-groundnut', texture: 'regular', energyDense: true, costTier: 'low', availability: ALL }),
+    measureId: 'handful-groundnut', texture: 'regular', energyDense: true, costTier: 'low', availability: ALL, snackTier: 'preferred' }),
   food('cashew', '06_001', { name: 'Cashew nuts', role: 'snack', slots: ['snack'], unit: g(), min: 15, max: 50,
-    texture: 'regular', energyDense: true, costTier: 'high', availability: HOME }),
+    texture: 'regular', energyDense: true, costTier: 'high', availability: HOME, snackTier: 'preferred' }),
+  food('tiger-nut', '02_024', { name: 'Tiger nuts (fresh)', role: 'snack', slots: ['snack'], unit: g(), min: 20, max: 60,
+    texture: 'regular', energyDense: true, costTier: 'low', availability: HOME, snackTier: 'preferred' }),
+  food('coconut', '06_002', { name: 'Fresh coconut', role: 'snack', slots: ['snack'], unit: g(), min: 20, max: 60,
+    texture: 'regular', energyDense: true, costTier: 'low', availability: HOME, snackTier: 'preferred' }),
   dish('puff-puff', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', tags: ['fried'] }),
   dish('chin-chin', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', tags: ['fried'] }),
   dish('buns', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', tags: ['fried'] }),
-  dish('meat-pie', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef' }),
-  dish('sausage-roll', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef' }),
+  dish('meat-pie', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef', snackTier: 'treat' }),
+  dish('sausage-roll', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef', snackTier: 'treat' }),
   dish('zobo', { role: 'drink', slots: ['snack'], unit: whole, min: 1, max: 1, measureId: 'cup-zobo', texture: 'liquid', tags: ['sugary_drink'] }),
   dish('kunu', { role: 'drink', slots: ['snack'], unit: whole, min: 1, max: 2, measureId: 'cup-kunu', texture: 'liquid', tags: ['sugary_drink'] }),
   dish('tiger-nut-milk', { role: 'drink', slots: ['snack'], unit: whole, min: 1, max: 2, measureId: 'cup-tiger-nut-milk', texture: 'liquid', tags: ['sugary_drink'], energyDense: true }),
