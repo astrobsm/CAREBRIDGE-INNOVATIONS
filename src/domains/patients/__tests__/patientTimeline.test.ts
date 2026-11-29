@@ -155,3 +155,67 @@ describe('nutrition plans on the timeline', () => {
     expect(TAB_OF_KIND[items[0].kind]).toBe('plans');
   });
 });
+
+describe('results, photos and ward rounds on the timeline', () => {
+  const T = 'data:image/jpeg;base64,T';
+  const r: PatientRecords = {
+    patientId: 'P1',
+    problems: any([{ id: 'p1', label: 'Burn wound', status: 'improving', dangerous: false, createdAt: d(1).toISOString(), updatedAt: d(1).toISOString() }]),
+    investigations: any([
+      { id: 'r1', typeName: 'E/U/Cr', status: 'completed', requestedAt: d(10), completedAt: d(10, 11), entryMode: 'scan', results: [
+        { parameter: 'Sodium', value: 131, unit: 'mmol/L', flag: 'L' },
+        { parameter: 'Potassium', value: 6.3, unit: 'mmol/L', flag: 'HH' },
+        { parameter: 'Urea', value: 5, unit: 'mmol/L', flag: 'normal' },
+        { parameter: 'Creatinine', value: 90, unit: 'µmol/L', flag: 'normal' },
+      ] },
+      { id: 'r2', typeName: 'FBC', status: 'completed', requestedAt: d(11), completedAt: d(11), results: [{ parameter: 'Haemoglobin', value: 12, flag: 'normal' }] },
+      { id: 'r3', typeName: 'FBC', status: 'requested', requestedAt: d(12), priority: 'routine' },
+    ]),
+    progress: any([
+      { id: 'w1', patientId: 'P1', problemId: 'p1', at: d(14).toISOString(), createdAt: d(14).toISOString(), kind: 'review', response: 'improved', status: 'improving', roundId: 'R1', authorName: 'Dr A' },
+      { id: 'w2', patientId: 'P1', at: d(14).toISOString(), createdAt: d(14).toISOString(), kind: 'note', note: "Today's plan: dressings", tasks: ['Repeat FBC'], photoIds: ['ph3'], roundId: 'R1', authorName: 'Dr A' },
+      { id: 'g1', patientId: 'P1', problemId: 'p1', at: d(13).toISOString(), createdAt: d(13).toISOString(), kind: 'note', note: 'Photo of wound', photoIds: ['ph1', 'missing'] },
+    ]),
+    photos: [
+      { id: 'ph1', takenAt: d(13).toISOString(), kind: 'clinical', thumbDataUrl: `${T}1`, progressEntryId: 'g1' },
+      { id: 'ph2', takenAt: d(10, 12).toISOString(), kind: 'lab_slip', thumbDataUrl: `${T}2`, investigationId: 'r1' },
+      { id: 'ph3', takenAt: d(14).toISOString(), kind: 'wound', thumbDataUrl: `${T}3` },
+      { id: 'ph4', takenAt: d(15, 8).toISOString(), kind: 'clinical', thumbDataUrl: `${T}4`, caption: 'Donor site' },
+      { id: 'ph5', takenAt: d(15, 16).toISOString(), kind: 'document', thumbDataUrl: `${T}5` },
+    ],
+  };
+  const items = buildPatientTimeline(r, NOW);
+  const by = Object.fromEntries(items.map(i => [i.id, i]));
+
+  it('one result entry per investigation, abnormal components named, on the Results tab', () => {
+    expect(items.filter(i => i.kind === 'result').map(i => i.id)).toEqual(['r2', 'r1']);
+    expect(by.r1).toMatchObject({ title: 'Result: E/U/Cr', status: 'critical', href: '/patients/P1?tab=results', thumbs: [`${T}2`] });
+    expect(by.r1.detail).toBe('Sodium 131 mmol/L (L), Potassium 6.3 mmol/L (HH) · read from slip');
+    expect(by.r2.detail).toBe('1 component, all within range');
+    expect(by.r3).toMatchObject({ kind: 'investigation', title: 'Requested: FBC' });
+    expect(TAB_OF_KIND.result).toBe('results');
+  });
+
+  it("a ward round's entries are one item on the Ward round tab", () => {
+    expect(items.filter(i => i.kind === 'ward_round')).toHaveLength(1);
+    expect(by.R1).toMatchObject({ title: 'Ward round', href: '/patients/P1?tab=ward_round', summary: "Today's plan: dressings", thumbs: [`${T}3`] });
+    expect(by.R1.detail).toBe('1 problem reviewed · Burn wound → improving · 1 task · by Dr A');
+    expect(by.w1).toBeUndefined();
+    expect(by.w2).toBeUndefined();
+    expect(TAB_OF_KIND.ward_round).toBe('ward_round');
+  });
+
+  it("progress entries show their photos' thumbnails", () => {
+    expect(by.g1.thumbs).toEqual([`${T}1`]);
+  });
+
+  it('photos not shown elsewhere are grouped per day on the Wounds & photos tab', () => {
+    const photos = items.filter(i => i.kind === 'photo');
+    expect(photos).toHaveLength(1);
+    expect(photos[0]).toMatchObject({ title: '2 photos', detail: '1 clinical, 1 document', href: '/patients/P1?tab=wounds', thumbs: [`${T}4`, `${T}5`] });
+    expect(photos[0].at).toEqual(d(15, 16));
+    const one = buildPatientTimeline({ patientId: 'P1', photos: [r.photos![3]] }, NOW);
+    expect(one[0]).toMatchObject({ title: 'Photo: Clinical', detail: 'Donor site' });
+    expect(TAB_OF_KIND.photo).toBe('wounds');
+  });
+});

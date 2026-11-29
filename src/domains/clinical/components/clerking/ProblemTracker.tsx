@@ -26,6 +26,8 @@ import { fieldsForKind, entriesFor, planItemResults, progressEntryProblem, PROGR
 import { messageOf } from '../../clerking/lifecycle';
 import { addProgressEntry, assignPlanItem, listProgressForPatient } from '../../services/problemProgressService';
 import { finalLinesOf, latestApproval } from '../../clerkingPlan/service';
+import { ConsentCheckbox, PhotoPickerField } from '../../../photos/components/PhotoCapture';
+import { photoRows, savePhotos, type CapturedPhoto } from '../../../photos/photoService';
 
 const STATUS_STYLE: Record<string, string> = {
   active: 'bg-blue-100 text-blue-800', improving: 'bg-green-100 text-green-800', worsening: 'bg-red-100 text-red-800', resolved: 'bg-emerald-100 text-emerald-800', ruled_out: 'bg-slate-100 text-slate-700',
@@ -61,6 +63,11 @@ export const ProblemTracker: React.FC<TrackerProps> = ({ patientId, hospitalId, 
   const { user } = useAuth();
   const progress = useLiveQuery(() => listProgressForPatient(patientId), [patientId]) || [];
   const plans = useLiveQuery(() => db.clerkingPlans.where('patientId').equals(patientId).toArray(), [patientId]) || [];
+  // Thumbnails of the photos progress entries carry (the full image stays in the gallery).
+  const thumbs = useLiveQuery(async () => {
+    const rows = await db.patientPhotos.where('patientId').equals(patientId).toArray();
+    return new Map(rows.map(r => [r.id, r.thumbDataUrl]));
+  }, [patientId]);
   const [sheet, setSheet] = useState<{ problemId?: string } | null>(null);
 
   const planResults = useMemo(() => plans.map(p => ({
@@ -107,7 +114,14 @@ export const ProblemTracker: React.FC<TrackerProps> = ({ patientId, hospitalId, 
       {entries.map(e => (
         <li key={e.id} className="text-xs text-gray-700">
           <span className="text-gray-500">{fmtDay(e.at)} · {KIND_LABEL[e.kind]}{e.authorName ? ` · ${e.authorName}` : ''}</span>
-          <span className="block">{progressLine(e) || '—'}</span>
+          <span className="block">{progressLine(e) || (e.photoIds?.length ? '' : '—')}</span>
+          {!!e.photoIds?.length && (
+            <span className="mt-1 flex flex-wrap gap-1" aria-label="Photos">
+              {e.photoIds.map(id => thumbs?.get(id)
+                ? <img key={id} src={thumbs.get(id)} alt="Progress photo" className="h-12 w-12 rounded object-cover border" />
+                : <span key={id} className="h-12 w-12 rounded border border-dashed text-[9px] text-gray-400 flex items-center justify-center">photo</span>)}
+            </span>
+          )}
         </li>
       ))}
     </ol>
@@ -201,6 +215,8 @@ export const ProgressSheet: React.FC<SheetProps> = ({ patientId, hospitalId, pro
   const [severity, setSeverity] = useState<ComplicationSeverity>('mild');
   const [status, setStatus] = useState<ProblemStatus | ''>('');
   const [note, setNote] = useState('');
+  const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
+  const [consent, setConsent] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const items = planItems.filter(i => i.status !== 'withdrawn' && (!problemId || i.problemId === problemId || !i.problemId));
@@ -221,6 +237,7 @@ export const ProgressSheet: React.FC<SheetProps> = ({ patientId, hospitalId, pro
     response: (shows.response && response) || undefined,
     complication: shows.complication && compName.trim() ? { name: compName.trim(), anticipated, severity } : undefined,
     status: (problemId && status) || undefined, note: note.trim() || undefined,
+    photoIds: photos.length ? photos.map(p => p.id) : undefined,
   });
 
   const save = async (close: () => void) => {
@@ -228,9 +245,16 @@ export const ProgressSheet: React.FC<SheetProps> = ({ patientId, hospitalId, pro
     const e = entry();
     const problemText = progressEntryProblem({ ...e, at: Number.isNaN(new Date(at).getTime()) ? '' : e.at });
     if (problemText) { setError(problemText); fx.error(); return; }
+    if (photos.length && !consent) { setError("Record the patient's consent for clinical photography, or remove the photos"); fx.error(); return; }
     fx.start();
     try {
-      await addProgressEntry(e, user);
+      const { entry: saved } = await addProgressEntry(e, user);
+      if (photos.length) {
+        await savePhotos(photoRows(photos, {
+          patientId, hospitalId: saved.hospitalId, kind: 'clinical', takenAt: saved.at, consentForPhotography: consent,
+          problemId: saved.problemId, progressEntryId: saved.id, caption: saved.note?.slice(0, 120),
+        }, user), user);
+      }
       fx.done();
       toast.success(e.status ? `Recorded — problem now ${words(e.status)}` : 'Progress recorded');
       close();
@@ -306,6 +330,11 @@ export const ProgressSheet: React.FC<SheetProps> = ({ patientId, hospitalId, pro
           <label className="block text-xs font-medium text-gray-600">Note
             <textarea rows={3} className={field} value={note} onChange={e => setNote(e.target.value)} />
           </label>
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-gray-600">Photos (optional)</p>
+            <PhotoPickerField value={photos} onChange={setPhotos} />
+            {photos.length > 0 && <ConsentCheckbox checked={consent} onChange={setConsent} />}
+          </div>
           {error && <p className="text-xs text-red-700">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">
             <button type="button" onClick={close} className="px-3 py-2 text-sm rounded-lg border">Cancel</button>
