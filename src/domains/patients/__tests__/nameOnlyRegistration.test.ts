@@ -33,8 +33,11 @@ describe('slim registration form', () => {
     expect(schema).not.toMatch(/\.min\(7/);
   });
   it('stores no hospital as none, never an empty id', () => {
-    expect(src).toMatch(/const hospitalId = data\.hospitalId\?\.trim\(\) \|\| undefined;/);
-    expect(src).toMatch(/registeredHospitalId: hospitalId,/);
+    // The record is built by the shared draft builder (registrationDraft.test.ts).
+    const draft = read('src/domains/patients/services/registrationDraft.ts');
+    expect(src).toMatch(/registerNewPatient\(data, user\)/);
+    expect(draft).toMatch(/const hospitalId = input\.hospitalId\?\.trim\(\) \|\| undefined;/);
+    expect(draft).toMatch(/registeredHospitalId: hospitalId,/);
   });
   it('only the name labels are starred', () => {
     expect((src.match(/ \*<\/label>/g) ?? []).length).toBe(2);

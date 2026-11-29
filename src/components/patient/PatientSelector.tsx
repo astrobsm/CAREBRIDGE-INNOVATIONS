@@ -24,11 +24,13 @@ import { toast } from 'react-hot-toast';
 import { patientService } from '../../services/patientService';
 import { usePatientById } from '../../services/patientHooks';
 import { db } from '../../database/db';
-import { fullSync } from '../../services/cloudSyncService';
 import { EncounterHospitalField } from '../hospital/EncounterHospitalField';
 import type { Hospital, Patient } from '../../types';
 import { HospitalNumberField, numberCheckBlocks, type NumberCheck } from '../../domains/patients/components/HospitalNumberField';
-import { registerPatient, isDuplicateHospitalNumberError } from '../../domains/patients/services/patientDedupeService';
+import { isDuplicateHospitalNumberError } from '../../domains/patients/services/patientDedupeService';
+import { registerNewPatient } from '../../domains/patients/services/registration';
+import { useRegistrationHospital } from '../../domains/patients/components/useRegistrationHospital';
+import { maskDdMmYyyy, resolveOptionalDateOfBirth, formatDdMmYyyy, ageFromDob, type DobMode } from '../../domains/patients/registration';
 
 // ============================================================
 // QUICK ADD PATIENT FORM
@@ -39,8 +41,12 @@ interface QuickAddPatientFormData {
   lastName: string;
   phone: string;
   address: string;
-  gender: 'male' | 'female';
+  /** Optional, no preselection: an untouched field never records Male. */
+  gender: '' | 'male' | 'female';
+  dobMode: DobMode;
+  /** dd/mm/yyyy */
   dateOfBirth: string;
+  ageYears: string;
   hospitalNumber: string;
 }
 
@@ -61,10 +67,15 @@ function QuickAddPatientForm({
     lastName: initialName?.split(' ').slice(1).join(' ') || '',
     phone: '',
     address: '',
-    gender: 'male',
+    gender: '',
+    dobMode: 'dob',
     dateOfBirth: '',
+    ageYears: '',
     hospitalNumber: '',
   });
+  // The selector's hospital, else the New Patient page's default.
+  const { user, hospitalId: registeringAt, hospitalName: registeringName } = useRegistrationHospital(hospitalId);
+  const dobPreview = resolveOptionalDateOfBirth({ mode: formData.dobMode, dobText: formData.dateOfBirth, ageText: formData.ageYears });
   const [saving, setSaving] = useState(false);
   const [numberCheck, setNumberCheck] = useState<NumberCheck>({ state: 'empty' });
 
@@ -87,61 +98,34 @@ function QuickAddPatientForm({
       return;
     }
 
-    if (!formData.phone.trim()) {
-      toast.error('Phone number is required');
-      return;
-    }
-
     if (numberCheckBlocks(numberCheck)) {
-      toast.error('This hospital number is already registered - use the existing patient.');
+      toast.error(numberCheck.state === 'checking'
+        ? 'Still checking the hospital number - try again in a moment.'
+        : 'This hospital number is already registered - use the existing patient.');
       return;
     }
 
     setSaving(true);
     try {
-      // The folder number when known; otherwise a quick-add number that
-      // cannot repeat (time + random).
-      const timestamp = Date.now().toString(36).toUpperCase();
-      const random = Math.random().toString(36).substring(2, 6).toUpperCase();
-      const hospitalNumber = formData.hospitalNumber.trim() || `QP-${timestamp}-${random}`;
-
-      const draft: Patient = {
-        id: crypto.randomUUID(),
-        hospitalNumber,
-        firstName: formData.firstName.trim(),
-        lastName: formData.lastName.trim(),
-        dateOfBirth: formData.dateOfBirth ? new Date(formData.dateOfBirth) : new Date('1990-01-01'),
+      // The same save as the New Patient page (fields, auto-number, date of
+      // birth, hospital, cloud sync): see registerNewPatient.
+      const { patient: newPatient, message } = await registerNewPatient({
+        firstName: formData.firstName,
+        lastName: formData.lastName,
         gender: formData.gender,
-        phone: formData.phone.trim(),
-        address: formData.address.trim() || 'Not provided',
-        city: '',
-        state: '',
-        maritalStatus: 'single',
-        nextOfKin: {
-          name: '',
-          relationship: '',
-          phone: '',
-          address: '',
-        },
-        allergies: [],
-        chronicConditions: [],
-        registeredHospitalId: hospitalId || '',
-        isActive: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      };
-
-      // Save to local IndexedDB (refused if the number is already registered)
-      const newPatient = await registerPatient(draft);
-
-      // Trigger cloud sync
-      fullSync().catch(err => console.warn('Sync failed:', err));
-
-      toast.success(`Patient ${newPatient.firstName} ${newPatient.lastName} added successfully`);
+        phone: formData.phone,
+        address: formData.address,
+        dobMode: formData.dobMode,
+        dateOfBirth: formData.dateOfBirth,
+        ageYears: formData.ageYears,
+        folderNumber: formData.hospitalNumber,
+        hospitalId: registeringAt,
+      }, user);
+      toast.success(message);
       onSave(newPatient);
     } catch (error) {
       console.error('Failed to add patient:', error);
-      toast.error(isDuplicateHospitalNumberError(error) ? error.message : 'Failed to add patient');
+      toast.error(isDuplicateHospitalNumberError(error) || error instanceof Error ? error.message : 'Failed to register patient');
     } finally {
       setSaving(false);
     }
@@ -186,39 +170,75 @@ function QuickAddPatientForm({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Phone *</label>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Sex</label>
+            <select
+              value={formData.gender}
+              onChange={(e) => setFormData({ ...formData, gender: e.target.value as QuickAddPatientFormData['gender'] })}
+              title="Patient sex (optional)"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+            >
+              <option value="">Choose…</option>
+              <option value="male">Male</option>
+              <option value="female">Female</option>
+            </select>
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-gray-700 mb-1">Phone</label>
             <input
               type="tel"
+              inputMode="tel"
               value={formData.phone}
               onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
               className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
               placeholder="08012345678"
             />
           </div>
-          <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Gender *</label>
-            <select
-              value={formData.gender}
-              onChange={(e) => setFormData({ ...formData, gender: e.target.value as 'male' | 'female' })}
-              title="Select patient gender"
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-            >
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-            </select>
-          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>
-            <label className="block text-xs font-medium text-gray-700 mb-1">Date of Birth</label>
-            <input
-              type="date"
-              value={formData.dateOfBirth}
-              onChange={(e) => setFormData({ ...formData, dateOfBirth: e.target.value })}
-              title="Select date of birth"
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
-            />
+            <div className="flex items-center justify-between mb-1">
+              <span className="block text-xs font-medium text-gray-700">
+                {formData.dobMode === 'dob' ? 'Date of birth' : 'Age (years)'}
+              </span>
+              <button
+                type="button"
+                onClick={() => setFormData({ ...formData, dobMode: formData.dobMode === 'dob' ? 'age' : 'dob' })}
+                className="text-xs font-medium text-sky-700 hover:underline"
+              >
+                {formData.dobMode === 'dob' ? 'Age only' : 'Date of birth'}
+              </button>
+            </div>
+            {formData.dobMode === 'dob' ? (
+              <input
+                aria-label="Date of birth (dd/mm/yyyy)"
+                inputMode="numeric"
+                placeholder="dd/mm/yyyy"
+                value={formData.dateOfBirth}
+                onChange={(e) => setFormData({ ...formData, dateOfBirth: maskDdMmYyyy(e.target.value) })}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                autoComplete="off"
+              />
+            ) : (
+              <input
+                aria-label="Age in years"
+                inputMode="numeric"
+                placeholder="e.g. 45"
+                value={formData.ageYears}
+                onChange={(e) => setFormData({ ...formData, ageYears: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
+                autoComplete="off"
+              />
+            )}
+            {!dobPreview.ok ? (
+              <p className="text-xs text-red-600 mt-1">{dobPreview.error}</p>
+            ) : dobPreview.dateOfBirth && (
+              <p className="text-xs text-gray-600 mt-1">
+                {dobPreview.dobEstimated
+                  ? <>Date of birth {formatDdMmYyyy(dobPreview.dateOfBirth)} <span className="font-semibold text-amber-700">(estimated)</span></>
+                  : <>Age {ageFromDob(dobPreview.dateOfBirth)} years</>}
+              </p>
+            )}
           </div>
           <div>
             <label className="block text-xs font-medium text-gray-700 mb-1">Address</label>
@@ -235,13 +255,17 @@ function QuickAddPatientForm({
         <HospitalNumberField
           value={formData.hospitalNumber}
           onChange={(v) => setFormData({ ...formData, hospitalNumber: v })}
-          hospitalId={hospitalId}
+          hospitalId={registeringAt}
           onCheck={setNumberCheck}
           onUseExisting={(m) => { void pickExisting(m.id); }}
-          hint="Folder number, if known (optional)"
+          hint="Optional - leave blank to auto-generate (CB + YY + 5 digits)"
           labelClassName="block text-xs font-medium text-gray-700 mb-1"
           inputClassName="w-full px-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-sky-500"
         />
+
+        {registeringName && (
+          <p className="text-xs text-gray-500">Registering at {registeringName}.</p>
+        )}
 
         <div className="flex gap-2 pt-2">
           <button

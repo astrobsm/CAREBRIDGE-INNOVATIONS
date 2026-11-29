@@ -5,8 +5,8 @@
  */
 
 import type {
-  Admission, Appointment, ClinicalEncounter, DischargeSummary, Investigation, LabRequest,
-  PatientEducationRecord, PostOperativeNote, Prescription, ScannedDocument, Surgery, TreatmentPlan,
+  Admission, Appointment, ClinicalEncounter, DetoxMonitoringRecord, DischargeSummary, Investigation, LabRequest,
+  PatientEducationRecord, PostOperativeNote, Prescription, ScannedDocument, SubstanceUseAssessment, Surgery, TreatmentPlan,
 } from '../../types';
 import type { WoundAssessment } from '../wounds/monitorTypes';
 import { toValidDate } from '../../utils/safeDate';
@@ -14,6 +14,8 @@ import { appointmentStart } from '../dashboard/today';
 import { REVIEW_PHASES } from '../clinical/procedureReview/phases';
 import type { ClerkingPlanRecord } from '../clinical/clerkingPlan/records';
 import type { ClinicalProblem, ProblemProgressEntry } from '../clinical/clerking/records';
+import type { DetoxEpisode } from '../substance-use/episodeTypes';
+import { substanceTimelineItems } from '../substance-use/services/timeline';
 import type { PatientPhoto } from '../photos/records';
 import { PHOTO_KIND_LABEL } from '../photos/records';
 import { flagOfResult } from '../results/labPanels';
@@ -76,6 +78,10 @@ export interface PatientRecords {
   problems?: ClinicalProblem[];
   /** Per-problem progress entries and general progress notes. */
   progress?: ProblemProgressEntry[];
+  /** Substance-use assessments, withdrawal monitoring episodes and their observations / doses. */
+  substanceAssessments?: SubstanceUseAssessment[];
+  detoxEpisodes?: DetoxEpisode[];
+  detoxRecords?: DetoxMonitoringRecord[];
   /** Nutrition (meal) plans, shown with the treatment plans. */
   nutritionPlans?: NutritionPlanLike[];
   /** Patient photos (the hub passes them without the full image). */
@@ -401,6 +407,8 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
       thumbs: list.map(p => p.thumbDataUrl).filter(Boolean).slice(0, MAX_THUMBS),
     });
   }
+
+  for (const item of substanceTimelineItems(pid, r.substanceAssessments, r.detoxEpisodes, r.detoxRecords)) push(item);
 
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || a.kind.localeCompare(b.kind));
 }

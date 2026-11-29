@@ -14,6 +14,7 @@ import type { Investigation, PreoperativeAssessment, ScannedDocument, Surgery } 
 import type { StoredProcedureReview } from '../../clinical/procedureReview/types';
 import { counsellingGaps } from '../../clinical/procedureReview/consent';
 import { findSurgeryAttachment } from '../services/surgeryAttachments';
+import type { PeriopSubstanceRisk } from '../../substance-use/services/periopRisk';
 
 export type ReadinessStatus = 'done' | 'missing' | 'warning';
 export type ReadinessStage = 'booking' | 'theatre';
@@ -33,7 +34,7 @@ export interface ReadinessItem {
 
 export type ReadinessItemId =
   | 'review' | 'consent_decision' | 'counselling' | 'red_flags' | 'investigations'
-  | 'consent_form' | 'payment' | 'estimate' | 'booking' | 'preanaesthetic' | 'conference';
+  | 'consent_form' | 'payment' | 'estimate' | 'booking' | 'preanaesthetic' | 'conference' | 'substance_use';
 
 export interface Readiness {
   ready: boolean;
@@ -52,6 +53,8 @@ export interface ReadinessInput {
   documents: ScannedDocument[];
   /** Pre-anaesthetic reviews for this surgery (newest wins). */
   preAnaesthetic: PreoperativeAssessment[];
+  /** Substance use as a peri-operative risk (substance-use/services/periopRisk). Never blocks. */
+  substanceRisks?: PeriopSubstanceRisk[];
   stage?: ReadinessStage;
 }
 
@@ -139,6 +142,16 @@ export function surgicalReadiness(input: ReadinessInput): Readiness {
       status: pending.length ? 'missing' : bad.length ? 'warning' : 'done',
       detail: pending.length ? `Awaiting ${pending.length} of ${invs.length}: ${pending.map(nameOf).join(', ')}`
         : bad.length ? `All back; abnormal: ${bad.map(nameOf).join(', ')}` : `All ${invs.length} back`,
+    });
+  }
+
+  // ── Substance use (a warning, never a block) ─────────────────────────────
+  const sub = input.substanceRisks ?? [];
+  if (sub.length) {
+    add({
+      id: 'substance_use', label: 'Substance use: peri-operative risk', status: 'warning',
+      detail: sub.map(r => `${r.label}. ${r.detail}`).join(' · '), values: sub.map(r => r.label),
+      link: `/substance-use?patientId=${encodeURIComponent(surgery.patientId)}`,
     });
   }
 

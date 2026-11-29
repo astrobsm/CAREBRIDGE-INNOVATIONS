@@ -32,6 +32,14 @@ function sourceFiles(dir: string): string[] {
 /** The one sanctioned local create of a patient. */
 const REGISTER = 'src/domains/patients/services/patientDedupeService.ts';
 
+/** The shared registration save the New Patient page, Quick Add and the wound monitor use. */
+const SHARED_REGISTRATION = 'src/domains/patients/services/registration.ts';
+const SHARED_FORMS = [
+  'src/domains/patients/pages/SlimNewPatientPage.tsx',
+  'src/components/patient/PatientSelector.tsx',
+  'src/domains/wounds/pages/WoundProgressMonitorPage.tsx',
+];
+
 /** Every route that registers a patient, and must do it through registerPatient. */
 const CREATE_PATHS = [
   'src/domains/patients/pages/SlimNewPatientPage.tsx',
@@ -52,7 +60,21 @@ describe('patient create paths', () => {
   }, 60_000); // reads every source file
 
   it('every known create path goes through registerPatient', () => {
-    for (const f of CREATE_PATHS) expect(read(f), f).toMatch(/registerPatient\(/);
+    expect(read(SHARED_REGISTRATION)).toMatch(/registerPatient\(/);
+    for (const f of CREATE_PATHS) {
+      const via = SHARED_FORMS.includes(f) ? /registerNewPatient\(/ : /registerPatient\(/;
+      expect(read(f), f).toMatch(via);
+    }
+  });
+
+  it('the quick registrations save exactly like the New Patient page', () => {
+    for (const f of SHARED_FORMS) {
+      const src = read(f);
+      expect(src, f).toMatch(/registerNewPatient\(/);
+      // No form builds its own record or invents a number or date of birth.
+      expect(src, f).not.toMatch(/\bregisterPatient\(/);
+      expect(src, f).not.toMatch(/QP-\$\{|new Date\('1990-01-01'\)|\|\| 'global'/);
+    }
   });
 
   it('the registration forms check the number as it is typed', () => {
