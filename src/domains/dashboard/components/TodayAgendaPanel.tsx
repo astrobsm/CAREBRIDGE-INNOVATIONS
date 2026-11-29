@@ -33,6 +33,9 @@ import {
   agendaCounts, buildAgenda, daysOverdue, gatherTasks, groupTasks, tomorrowOf,
   type AgendaItem, type TodayTask,
 } from '../todayAgenda';
+import { sharedReviewTasks, wardRoundDueTasks } from '../../ward-share/wardRoundDue';
+import { useWardSubmissions } from '../../ward-share/useWardSubmissions';
+import WardShareSheet from '../../ward-share/components/WardShareSheet';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
 const fullName = (p?: Pick<Patient, 'firstName' | 'lastName'>) =>
@@ -64,6 +67,7 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   const { user } = useAuth();
   const [view, setView] = useState<'today' | 'tomorrow'>('today');
   const [busy, setBusy] = useState<string | null>(null);
+  const [shareFor, setShareFor] = useState<TodayTask | null>(null);
 
   const today = dayKeyOf(now)!;
   const tomorrow = tomorrowOf(today);
@@ -86,6 +90,10 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   );
   const treatmentSessions = useLiveQuery(() => db.treatmentSessions.where('status').anyOf('scheduled', 'in_progress').toArray(), []);
   const npwtSessions = useLiveQuery(() => db.npwtSessions.toArray(), []);
+  // The daily ward round: today's own saves (progress entries with a roundId) and shared reviews.
+  const roundEntries = useLiveQuery(
+    () => db.problemProgress.where('at').aboveOrEqual(new Date(Date.now() - 36 * 3_600_000).toISOString()).filter(e => !!e.roundId).toArray(), [],
+  );
 
   const byId = useMemo(() => new Map((patients ?? []).map(p => [p.id, p])), [patients]);
   const hospitalNames = useMemo(
@@ -101,6 +109,12 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   const counts = agendaCounts(agenda);
 
   const mayReview = canSign(user ? actorOf(user) : null);
+  // Shared ward-round reviews live in the cloud; offline this is simply empty.
+  const shared = useWardSubmissions({ enabled: mayReview });
+  const wardRoundTasks = useMemo(() => (mayReview ? [
+    ...wardRoundDueTasks({ now, today, admissions: admissions ?? [], entries: roundEntries ?? [], submissions: shared.rows }),
+    ...sharedReviewTasks(shared.rows),
+  ] : []), [mayReview, now, today, admissions, roundEntries, shared.rows]);
   const tasks = useMemo(() => {
     const appts = appointments ?? [];
     const diary = mergeDiaryEntries(appts, bookings ?? []);
@@ -124,9 +138,10 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       recall: appointments && surgeries && patients ? selectRecallList({ appointments, surgeries, patients, now }) : [],
       treatmentSessions: treatmentSessions ?? [],
       npwtSessions: npwtSessions ?? [],
+      wardRoundTasks,
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
-    reminders, treatmentSessions, npwtSessions, hospitalNames, byId]);
+    reminders, treatmentSessions, npwtSessions, hospitalNames, byId, wardRoundTasks]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 
@@ -256,7 +271,7 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
     const who = t.patientId ? fullName(byId.get(t.patientId)) : t.patientName;
     return (
       <li key={t.key} className="flex items-center gap-2 pr-3">
-        <Link to={t.href} className={`${ROW} flex-1 min-w-0 ${overdue ? 'border-l-4 border-red-300' : ''}`}>
+        <Link to={t.href} className={`${ROW} flex-1 min-w-0 ${overdue || t.overdue ? 'border-l-4 border-red-300' : ''}`}>
           <div className="flex-1 min-w-0">
             <p className="font-medium text-gray-900 truncate">{t.title}</p>
             <p className="text-sm text-gray-500 truncate">{[who, t.why].filter(Boolean).join(' · ')}</p>
@@ -266,7 +281,18 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
               {overdue === 1 ? '1 day overdue' : `${overdue} days overdue`}
             </span>
           )}
+          {!overdue && t.overdue && <span className="text-xs rounded-full px-2 py-0.5 bg-red-100 text-red-700 whitespace-nowrap">After 2 pm</span>}
         </Link>
+        {t.source === 'ward_round_due' && (
+          <span className="flex flex-col sm:flex-row gap-1">
+            <Link to={t.href} className="pressable text-xs px-2.5 py-1.5 rounded-lg bg-sky-700 text-white text-center whitespace-nowrap">Start review</Link>
+            <button type="button" onClick={() => setShareFor(t)}
+              className="pressable text-xs px-2.5 py-1.5 rounded-lg border border-teal-700 text-teal-800 whitespace-nowrap">Share link</button>
+          </span>
+        )}
+        {t.source === 'ward_round_shared' && (
+          <Link to={t.href} className="pressable text-xs px-2.5 py-1.5 rounded-lg border border-amber-500 text-amber-800 whitespace-nowrap">Review</Link>
+        )}
         {t.done && (
           <button type="button" onClick={() => markDone(t)} disabled={busy === t.key}
             className="pressable flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50 disabled:opacity-50 whitespace-nowrap"
@@ -355,6 +381,13 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
               ))}
         </section>
       </div>
+
+      {shareFor?.patientId && (
+        <WardShareSheet open patientId={shareFor.patientId} patientName={fullName(byId.get(shareFor.patientId))}
+          admissionId={shareFor.wardRound?.admissionId}
+          where={(a => [a?.wardName, a?.bedNumber && `Bed ${a.bedNumber}`].filter(Boolean).join(' · '))((admissions ?? []).find(a => a.id === shareFor.wardRound?.admissionId))}
+          onClose={() => setShareFor(null)} />
+      )}
     </div>
   );
 }

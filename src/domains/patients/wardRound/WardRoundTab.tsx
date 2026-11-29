@@ -26,6 +26,7 @@ import { RecommendationList, TrendGrid } from '../../results/components/ResultsI
 import { admissionHeader, lastRoundAt, sameDay, type ProblemReviewInput } from './wardRoundPlan';
 import { saveWardRound } from './wardRoundService';
 import WardRoundSubstancePanel from '../../substance-use/components/WardRoundSubstancePanel';
+import WardSharePanel from '../../ward-share/components/WardSharePanel';
 
 const words = (s?: string) => (s || '').replace(/_/g, ' ');
 const fmtDT = (d: Date | string | number) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -170,6 +171,9 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
           </div>
         ) : <p className="text-sm text-emerald-900">No admission recorded. The review is saved on the patient's record.</p>}
       </section>
+
+      {/* Shared ward round: share a link when the owner cannot see the patient; approve what comes back. */}
+      <WardSharePanel patient={patient} admission={admission?.status === 'active' ? admission : null} problems={problems} />
 
       <section className={card} aria-label="Vitals">
         <h4 className={h}>Vitals {latestV && <span className="font-normal text-xs text-gray-500">· latest {fmtDT(latestV.recordedAt)}{sameDay(new Date(latestV.recordedAt), now) ? '' : ' (not today)'}</span>}</h4>
