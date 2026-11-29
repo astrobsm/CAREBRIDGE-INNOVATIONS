@@ -3,7 +3,6 @@ import { useNavigate } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { v4 as uuidv4 } from 'uuid';
 import { motion } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, Save, User, ChevronDown, Info } from 'lucide-react';
@@ -11,11 +10,9 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, useActionStatus } from '../../../components/motion';
 import { db } from '../../../database/db';
-import { syncRecord } from '../../../services/cloudSyncService';
 import { HospitalSelector } from '../../../components/hospital';
-import type { Patient } from '../../../types';
 import { HospitalNumberField, numberCheckBlocks, type NumberCheck } from '../components/HospitalNumberField';
-import { registerPatient, isDuplicateHospitalNumberError } from '../services/patientDedupeService';
+import { registerNewPatient } from '../services/registration';
 import { registrationScopeProblem } from '../services/registrationScope';
 import {
   resolveOptionalDateOfBirth,
@@ -119,75 +116,12 @@ export default function SlimNewPatientPage() {
       saveFx.error();
       return;
     }
-    const dob = resolveOptionalDateOfBirth({ mode: data.dobMode, dobText: data.dateOfBirth, ageText: data.ageYears });
-    if (!dob.ok) {
-      toast.error(dob.error);
-      saveFx.error();
-      return;
-    }
-    const hospitalId = data.hospitalId?.trim() || undefined;
     setIsLoading(true);
     try {
-      const draft: Patient = {
-        id: uuidv4(),
-        // Blank: registerPatient issues an auto-number (CB + YY + 5 digits).
-        hospitalNumber: data.folderNumber?.trim() || '',
-        firstName: data.firstName.trim(),
-        lastName: data.lastName.trim(),
-        middleName: data.middleName?.trim() || undefined,
-        dateOfBirth: dob.dateOfBirth,
-        dobEstimated: dob.dateOfBirth ? dob.dobEstimated : undefined,
-        gender: data.gender || undefined,
-        // Optional now: left unset rather than guessed.
-        maritalStatus: data.maritalStatus || undefined,
-        phone: data.phone?.trim() || '',
-        email: data.email?.trim() || undefined,
-        address: data.address?.trim() || '',
-        city: '',
-        state: '',
-        occupation: data.occupation?.trim() || undefined,
-        allergies: [],
-        chronicConditions: [],
-        nextOfKin: {
-          name: data.nextOfKinName?.trim() || '',
-          relationship: '',
-          phone: data.nextOfKinPhone?.trim() || '',
-          address: '',
-        },
-        careType: 'hospital',
-        // Null in the cloud when there is no hospital (one older schema
-        // types registered_hospital_id as a UUID, which '' would fail).
-        hospitalId,
-        hospitalName: hospitalId ? (await db.hospitals.get(hospitalId))?.name : undefined,
-        registeredHospitalId: hospitalId,
-        isActive: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      } as Patient;
-
-      let patient: Patient;
-      try {
-        patient = await registerPatient(draft);
-      } catch (dbError) {
-        if (isDuplicateHospitalNumberError(dbError)) throw dbError;
-        console.error('[SlimPatientRegistration] DB error:', dbError);
-        throw new Error('Failed to save patient locally');
-      }
-      const hospitalNumber = patient.hospitalNumber;
-
-      try {
-        if (navigator.onLine) {
-          await syncRecord('patients', patient as unknown as Record<string, unknown>);
-        }
-      } catch (syncError) {
-        console.warn('[SlimPatientRegistration] Cloud sync deferred:', syncError);
-      }
-
-      toast.success(
-        navigator.onLine
-          ? `Patient registered — ${hospitalNumber}`
-          : `Patient registered (offline) — will sync when online`
-      );
+      // The shared save path: the patient selector's Quick Add and the wound
+      // monitor register through the same function, so all save alike.
+      const { patient, message } = await registerNewPatient(data, user);
+      toast.success(message);
       saveFx.done();
       navigate(`/patients/${patient.id}`);
     } catch (error) {
