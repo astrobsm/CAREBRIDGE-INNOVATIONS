@@ -20,6 +20,7 @@ import {
   actorOf, appSummaryFor, listForPatient, localDraft, markEncounterInError, planLinesForSummary, saveProseSummary, updateTracked, type ClerkedEncounter,
 } from '../../services/clerkingService';
 import { canSign as roleCanSign, messageOf } from '../../clerking/lifecycle';
+import { isNurseClerking, NURSE_LABEL, openReturn, provenanceLine } from '../../clerking/nurseClerking';
 import type { ProseSummary } from '../../clerking/records';
 import { factsForClerking, noteWithSummary } from '../../clerking/summary';
 import { requestClaudeSummary } from '../../clerking/summaryAi';
@@ -36,6 +37,10 @@ const STATUS_STYLE: Record<string, string> = {
 };
 const label = (s: string) => s.replace(/_/g, ' ');
 const Badge: React.FC<{ s: string }> = ({ s }) => <span className={`text-[11px] px-2 py-0.5 rounded-full capitalize ${STATUS_STYLE[s] || 'bg-gray-100'}`}>{label(s)}</span>;
+/** "Initial clerking" / "Follow-up", or "Nurse's clerking (initial)" when a nurse wrote it. */
+const kindLabel = (c: ClerkedEncounter['clerking']) => (isNurseClerking(c)
+  ? `${NURSE_LABEL} (${c.kind === 'initial' ? 'initial' : 'follow-up'})`
+  : c.kind === 'initial' ? 'Initial clerking' : 'Follow-up');
 const fmt = (d?: string | Date | null) => (d ? new Date(d).toLocaleString(undefined, { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
 
 /** The patient's structured encounters, problems and plan, live. */
@@ -70,6 +75,8 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
   const myDraft = all.find(e => e.clerking.status === 'draft' && String(e.clerking.createdBy) === String(user?.id));
   const localInitial = localDraft.load<unknown>(patientId, 'initial');
   const pending = all.filter(e => e.clerking.status === 'pending_review');
+  // What clerkings awaiting approval propose: nothing of it is tracked until a doctor approves.
+  const proposed = pending.reduce((n, e) => n + (e.clerking.suggestions || []).filter(s => s.decision === 'accepted').length, 0);
   const problems = state?.problems || [];
   const planItems = state?.planItems || [];
   const canSign = roleCanSign(user ? actorOf(user) : null);
@@ -97,7 +104,7 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
       <div className="bg-gradient-to-r from-green-50 to-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-bold text-gray-900">🩺 Initial Patient Encounter <span className="text-xs font-normal text-gray-500">· structured clerking</span></h3>
-          <p className="text-xs text-gray-600">Detailed review by the house officer / junior registrar, with rule-based and AI-assisted differentials for your approval.</p>
+          <p className="text-xs text-gray-600">Detailed review by the nurse, house officer or junior registrar, with rule-based and AI-assisted differentials for a doctor's approval.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {myDraft ? (
@@ -124,11 +131,19 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
             <p className="text-sm font-semibold text-amber-900 mb-2">Awaiting your review</p>
             {pending.map(e => (
               <div key={e.id} className="flex flex-wrap items-center justify-between gap-2 text-sm py-1">
-                <span>{e.clerking.kind === 'initial' ? 'Initial clerking' : 'Follow-up'} by {e.clerking.createdByName || 'unknown'} · {fmt(e.clerking.submittedAt || e.updatedAt)}</span>
-                <button type="button" onClick={() => openExisting(e)} className="px-3 py-1 text-xs rounded bg-amber-600 text-white">Review & sign</button>
+                <span>{kindLabel(e.clerking)} by {e.clerking.createdByName || 'unknown'} · {fmt(e.clerking.submittedAt || e.updatedAt)}</span>
+                <button type="button" onClick={() => openExisting(e)} className="px-3 py-1 text-xs rounded bg-amber-600 text-white">
+                  {isNurseClerking(e.clerking) ? 'Review & approve' : 'Review & sign'}
+                </button>
               </div>
             ))}
           </div>
+        )}
+
+        {proposed > 0 && (
+          <p className="text-xs rounded-lg border border-dashed border-amber-300 bg-amber-50/60 p-2 text-amber-900" data-testid="proposed-note">
+            {proposed} item(s) proposed in {pending.length} clerking(s) awaiting a doctor's approval are not tracked yet: they join the problem list and plan when approved.
+          </p>
         )}
 
         {state && (problems.length > 0 || planItems.length > 0) && (
@@ -144,11 +159,15 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
                 <li key={e.id} className="p-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="text-sm">
-                      <span className="font-medium">{e.clerking.kind === 'initial' ? 'Initial clerking' : 'Follow-up'}</span>{' '}
+                      <span className="font-medium">{kindLabel(e.clerking)}</span>{' '}
                       <Badge s={e.clerking.status} />
+                      {openReturn(e.clerking) && <span className="ml-1 text-[11px] px-2 py-0.5 rounded-full bg-orange-100 text-orange-800">returned with comments</span>}
                       <span className="block text-[11px] text-gray-500">
-                        {fmt(e.createdAt)} · {e.clerking.createdByName || 'unknown'}{e.clerking.signedByName ? ` · signed by ${e.clerking.signedByName} ${fmt(e.clerking.signedAt)}` : ''}
+                        {isNurseClerking(e.clerking)
+                          ? `${fmt(e.createdAt)} · ${provenanceLine(e.clerking)}`
+                          : `${fmt(e.createdAt)} · ${e.clerking.createdByName || 'unknown'}${e.clerking.signedByName ? ` · signed by ${e.clerking.signedByName} ${fmt(e.clerking.signedAt)}` : ''}`}
                       </span>
+                      {openReturn(e.clerking) && <span className="block text-xs text-orange-800">{openReturn(e.clerking)!.byName || 'Doctor'}: {openReturn(e.clerking)!.comment}</span>}
                       {e.clerking.summary?.complaints?.length > 0 && <span className="block text-xs text-gray-600">{e.clerking.summary.complaints.map((c: { label: string }) => c.label).join(' · ')}</span>}
                     </div>
                     <div className="flex gap-1">

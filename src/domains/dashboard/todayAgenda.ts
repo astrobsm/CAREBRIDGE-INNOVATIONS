@@ -15,6 +15,7 @@ import type {
 } from '../../types';
 import type { ClinicalPlanItem, ClinicalProblem, StructuredClerking } from '../clinical/clerking/records';
 import type { NPWTSession } from '../npwt/types';
+import { isNurseClerking, NURSE_LABEL, openReturn } from '../clinical/clerking/nurseClerking';
 import { WEEKLY_SESSIONS, type WeeklySession } from '../../data/clinicLocations';
 import {
   addDaysToKey, dateFromDayKey, dayKeyOf, hospitalMatchesSession, weekdayOfKey, isAwaitingConfirmation, mergeDiaryEntries,
@@ -185,7 +186,7 @@ export function agendaCounts(items: AgendaItem[]): AgendaCounts {
 // ---------------------------------------------------------------------------
 
 export type TaskSource =
-  | 'plan_item' | 'clerking_review' | 'whatsapp_reminder' | 'reschedule' | 'online_confirm'
+  | 'plan_item' | 'clerking_review' | 'clerking_returned' | 'whatsapp_reminder' | 'reschedule' | 'online_confirm'
   | 'post_op_follow_up' | 'treatment_session' | 'npwt_change';
 
 export type TaskDone =
@@ -228,7 +229,10 @@ const CLOSED_PROBLEM = new Set(['resolved', 'ruled_out', 'withdrawn']);
 const LIVE_SESSION = new Set(['scheduled', 'in_progress']);
 const POST_OP_RECALL = new Set<RecallEntry['kind']>(['template_recall', 'next_due', 'awaiting_booking']);
 
-type EncounterInput = { id: string; patientId: string; updatedAt?: Date | string; clerking?: Pick<StructuredClerking, 'status' | 'kind' | 'submittedAt' | 'createdByName'> };
+type EncounterInput = {
+  id: string; patientId: string; updatedAt?: Date | string;
+  clerking?: Pick<StructuredClerking, 'status' | 'kind' | 'submittedAt' | 'createdByName'> & Partial<Pick<StructuredClerking, 'createdByRole' | 'review'>>;
+};
 
 export interface TaskInput {
   /** The real today. */
@@ -237,7 +241,11 @@ export interface TaskInput {
   horizon?: DayKey;
   planItems?: Pick<ClinicalPlanItem, 'id' | 'patientId' | 'kind' | 'text' | 'status' | 'problemId' | 'createdAt' | 'reason'>[];
   problems?: Pick<ClinicalProblem, 'id' | 'status' | 'label'>[];
-  /** Only for someone who may sign (the "Awaiting your review" list). */
+  /**
+   * For someone who may sign: clerkings awaiting review (the "Awaiting your
+   * review" list). For an author who cannot sign: their own clerkings
+   * returned with comments.
+   */
   encounters?: EncounterInput[];
   reminders?: Pick<AppointmentReminder, 'id' | 'appointmentId' | 'patientId' | 'channel' | 'status' | 'scheduledFor'>[];
   appointments?: (Pick<Appointment, 'id' | 'patientId' | 'appointmentTime' | 'status'> & { appointmentDate: Date | string })[];
@@ -282,14 +290,33 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   }
 
   // Clerkings submitted for review and not yet signed.
+  // A nurse's clerking says so: the doctor approves the clerking and its plan.
   for (const e of input.encounters ?? []) {
-    if (e.clerking?.status !== 'pending_review') continue;
-    const day = dayKeyOf(e.clerking.submittedAt || e.updatedAt || null);
+    const c = e.clerking;
+    const kind = c?.kind === 'follow_up' ? 'follow-up' : 'initial clerking';
+    const returned = c?.status === 'draft' ? openReturn(c) : null;
+    if (returned) {
+      const day = dayKeyOf(returned.at);
+      if (!day) continue;
+      push({
+        key: `clerking-returned:${e.id}`, source: 'clerking_returned',
+        title: `Returned to you: ${isNurseClerking(c) ? `${NURSE_LABEL} (${kind})` : kind}`,
+        patientId: e.patientId, why: `${returned.byName || 'The doctor'}: ${returned.comment.slice(0, 120)} · ${shortDay(day)}`,
+        dueDay: day, href: patientHref(e.patientId, 'visits'),
+      });
+      continue;
+    }
+    if (c?.status !== 'pending_review') continue;
+    const day = dayKeyOf(c.submittedAt || e.updatedAt || null);
     if (!day) continue;
+    const nurse = isNurseClerking(c);
     push({
       key: `clerking:${e.id}`, source: 'clerking_review',
-      title: `Review & sign ${e.clerking.kind === 'follow_up' ? 'follow-up' : 'initial clerking'}`,
-      patientId: e.patientId, why: `Submitted by ${e.clerking.createdByName || 'a colleague'} · ${shortDay(day)}`,
+      title: nurse ? `Approve ${NURSE_LABEL.toLowerCase()} (${kind}) and plan` : `Review & sign ${kind}`,
+      patientId: e.patientId,
+      why: nurse
+        ? `${NURSE_LABEL} by ${c.createdByName || 'a nurse'} · sent for approval ${shortDay(day)} · nothing is actioned until you approve`
+        : `Submitted by ${c.createdByName || 'a colleague'} · ${shortDay(day)}`,
       dueDay: day, href: patientHref(e.patientId, 'visits'),
     });
   }

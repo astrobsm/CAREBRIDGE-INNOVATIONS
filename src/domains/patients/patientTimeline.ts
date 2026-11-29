@@ -14,6 +14,7 @@ import { appointmentStart } from '../dashboard/today';
 import { REVIEW_PHASES } from '../clinical/procedureReview/phases';
 import type { ClerkingPlanRecord } from '../clinical/clerkingPlan/records';
 import type { ClinicalProblem, ProblemProgressEntry } from '../clinical/clerking/records';
+import { isNurseClerking, NURSE_LABEL, provenanceLine } from '../clinical/clerking/nurseClerking';
 import type { DetoxEpisode } from '../substance-use/episodeTypes';
 import { substanceTimelineItems } from '../substance-use/services/timeline';
 import type { PatientPhoto } from '../photos/records';
@@ -138,10 +139,13 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
     } else if (e.clerking) {
       const c = e.clerking;
       if (c.status === 'entered_in_error') continue;
+      const nurse = isNurseClerking(c);
       push({
         id: e.id, kind: 'clerking', at: first(e.createdAt),
-        title: c.kind === 'initial' ? 'Initial clerking' : 'Follow-up visit',
-        detail: e.chiefComplaint || undefined, status: c.status,
+        title: nurse ? `${NURSE_LABEL} (${c.kind === 'initial' ? 'initial' : 'follow-up'})` : c.kind === 'initial' ? 'Initial clerking' : 'Follow-up visit',
+        // A nurse's clerking: who wrote it and whether a doctor has approved it (nothing is actioned before).
+        detail: (nurse ? join(c.status === 'pending_review' ? 'awaiting a doctor\'s approval' : provenanceLine(c)?.replace(/^[^·]*· /, ''), e.chiefComplaint) : e.chiefComplaint) || undefined,
+        status: c.status,
         summary: c.proseSummary?.text?.trim() || undefined,
         href: hubHref(pid, 'visits'),
       });

@@ -109,6 +109,11 @@ describe('menu filter box', () => {
     expect(names('zzz')).toEqual([]);
   });
 
+  it('a nurse finds the clerking (started from the patient) in her menu', () => {
+    const nurse = ctx('nurse', ['view_patients', 'record_vitals', 'view_labs', 'manage_wounds', 'view_prescriptions', 'administer_medications', 'create_notes']);
+    expect(filterMenu(visibleMenu(nurse), 'clerking').flatMap(g => g.items.map(i => i.name))).toContain('Patients');
+  });
+
   it('an empty query changes nothing', () => {
     expect(filterMenu(menu, '  ')).toBe(menu);
   });
