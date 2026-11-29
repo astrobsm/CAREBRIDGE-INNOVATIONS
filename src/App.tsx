@@ -43,7 +43,8 @@ import DermRheumPage from './domains/derm-rheum/pages/DermRheumPage';
 import BurnsAssessmentPage from './domains/burns/pages/BurnsAssessmentPage';
 import LaboratoryPage from './domains/laboratory/pages/LaboratoryPage';
 import PharmacyPage from './domains/pharmacy/pages/PharmacyPage';
-import NutritionPlannerPage from './domains/nutrition/pages/NutritionPlannerPage';
+// The nutrition planner (meal-plan optimiser UI, PDF renderer) is its own chunk, loaded on the route.
+const NutritionPlannerPage = lazy(() => import('./domains/nutrition/pages/NutritionPlannerPage'));
 import BillingPage from './domains/billing/pages/BillingPage';
 import PayrollDashboardPage from './domains/billing/pages/PayrollDashboardPage';
 import SurgicalEstimatePage from './domains/billing/pages/SurgicalEstimatePage';
@@ -328,7 +329,7 @@ function App() {
         <Route path="patient-education/:conditionId" element={<PatientEducationDetailPage />} />
         <Route path="laboratory" element={<LaboratoryPage />} />
         <Route path="pharmacy" element={<PharmacyPage />} />
-        <Route path="nutrition" element={<NutritionPlannerPage />} />
+        <Route path="nutrition" element={<Suspense fallback={<p className="p-6 text-sm text-gray-500">Loading the nutrition planner…</p>}><NutritionPlannerPage /></Suspense>} />
         <Route path="billing" element={<BillingPage />} />
         <Route path="billing/payroll" element={<PayrollDashboardPage />} />
         <Route path="billing/surgical-estimate" element={<SurgicalEstimatePage />} />

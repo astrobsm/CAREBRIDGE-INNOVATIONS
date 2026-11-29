@@ -129,6 +129,12 @@ export interface MealPlanRequest {
    * protein made elastic, clearly flagged). For legacy calculators only.
    */
   bestEffort?: boolean;
+  /**
+   * Days the clinician locked, from an earlier run (index = day number - 1).
+   * They are kept exactly as they are; their dishes count toward the variety
+   * rules, and only the other days are re-solved.
+   */
+  keepDays?: (PlanDay | null | undefined)[];
 }
 
 // ── Result ──────────────────────────────────────────────────────────────────

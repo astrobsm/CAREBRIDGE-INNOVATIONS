@@ -144,6 +144,18 @@ describe('problems and progress on the timeline', () => {
   });
 });
 
+describe('nutrition plans on the timeline', () => {
+  it('a saved meal plan shows with the treatment plans and opens the planner for the patient', () => {
+    const items = buildPatientTimeline({ patientId: 'P 1', nutritionPlans: [
+      { id: 'np1', createdAt: d(20), calorieTarget: 2075, proteinTarget: 105, status: 'draft', approvalStatus: 'draft', version: 2, optimiser: {} },
+    ] }, NOW);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ id: 'np1', kind: 'treatment_plan', title: 'Nutrition plan: 7-day meal plan', status: 'draft',
+      detail: '2075 kcal/day · protein 105 g · v2 · draft, not approved', href: '/nutrition?patientId=P%201' });
+    expect(TAB_OF_KIND[items[0].kind]).toBe('plans');
+  });
+});
+
 describe('results, photos and ward rounds on the timeline', () => {
   const T = 'data:image/jpeg;base64,T';
   const r: PatientRecords = {

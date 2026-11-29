@@ -761,7 +761,7 @@ planner catalogue, since the WAFCT rows are generated.
 **UI-level generators still to rewire (stage 5):**
 
 - `admissions/components/MealPlanGenerator.tsx` (`generateDayMeals`: random picks from `mealGeneratorFoods`);
-- `nutrition/pages/NutritionPlannerPage.tsx` (calls `createMealPlan`, which returns empty meal slots);
+- ~~`nutrition/pages/NutritionPlannerPage.tsx`~~: rewired (see "Stage 5/6: the planner page and the PDF" below);
 - `calculators/pages/calculators/NutritionCalculator.tsx` (`generateAfricanMealPlan`, a fixed day);
 - `calculators/pages/calculators/WoundMealPlanCalculator.tsx` (a hard-coded `weeklyMealPlan`);
 - `calculators/pages/calculators/WeightGainCalculator.tsx` and `WeightLossCalculator.tsx` (meal plans written inline for the PDF);
@@ -773,3 +773,15 @@ planner catalogue, since the WAFCT rows are generated.
 2. The new household measures.
 3. Planner config: the diabetic 45% cap and 35% per meal, the CKD defaults, fat ≤ 35%, the weight-loss swallow cap, protein following energy during refeeding.
 4. The Igbo names.
+
+## Stage 5/6: the planner page and the PDF
+
+Route `/nutrition` (lazy chunk). Code: `src/domains/nutrition/mealPlan/` (pure) and `pages/planner/` (UI).
+
+- **Opened for a patient** (`?patientId=`): the patient hub's Quick actions "Nutrition plan" and the "Nutrition" chip both link to `/nutrition?patientId=<id>`; the page opens on Meal Plans. `buildPlannerPrefill` fills age and sex (record), the latest weight and height (nutrition measurements and vital signs, through `buildAssessmentInput`), diabetes / CKD / dialysis / burns (TBSA, post-burn day) / wounds / sepsis / pregnancy from chronic conditions, active problems, burn assessments and active monitored wounds, food allergies mapped to the optimiser's tags (drug allergies set aside, unmatched entries shown), and the latest saved assessment. Every value is listed with its source and editable.
+- **Assessment** runs `assessNutrition` through `buildAssessmentRecord` / `runAndSaveAssessment`. **Food Database** is the whole WAFCT 2019 table (lazy chunk) plus the recipes, with Igbo names where certain and household measures. **Calculators** shows the engine's energy / protein / fluid estimates and the plan-target derivation. The page's old 34-food list, MUST calculator and empty `createMealPlan` call are gone (the service stays for its other callers and tests).
+- **7-day plan**: `generateWeek(form, edits, previous)` = `buildPlanTargets` then `planWeeklyMeals`. Refer populations return the engine's `REFER_MESSAGE` and no plan (the tab shows the referral before any plan is offered). Infeasible weeks show the conflict explanation and offer the low end of the engine's protein range. Clinician edits: **swap** an item (its component goes into `restrictions.avoid`, the week is re-solved), **lock** a day (new request field `keepDays`: kept as it was; its dishes count toward the variety limits first; recorded in `trace.relaxations`), **new menu** (next seed). Saved with `saveDraftMealPlan`; nutrition plans now appear on the patient timeline with the treatment plans.
+- **Preparation and shopping** (`mealPlan/shopping.ts`): recipe ingredients scaled to the portions served, item fibre from the catalogue's per-unit values, the week's shopping list (edible raw grams, recipe ingredients summed, pieces counted, derica / mudu for raw rice, beans and gari; tap water left out).
+- **PDF** (`mealPlan/pdfModel.ts` builds the data, `pdfRender.ts` lays it out with `createSafePDF`, the branded header/footer and autotable): notice, patient, targets, week at a glance, one table per day (meal → food → amount → raw/cooked grams → household measure → kcal, protein, carbohydrate, fat, fibre; meal and day totals; % of target), shopping list, recipes per portion, preparation notes, tips, warning signs, review date, sign-off lines, the WAFCT acknowledgement (also on every page footer) and the decision-support note. Download, or share through `sharePDFOnWhatsApp`.
+
+Owner / dietitian to confirm: the warning-sign wording, the review interval (default: the day after the plan ends), and that the engine's high-end wound protein (2 g/kg) is wanted by default: for a 70 kg patient food alone could not reach 140 g on every day in testing, so the planner offers the range's low end (1.5 g/kg planned feasibly; a 300 kcal / 20 g ONS up to twice a day did not close the gap on the last days).
