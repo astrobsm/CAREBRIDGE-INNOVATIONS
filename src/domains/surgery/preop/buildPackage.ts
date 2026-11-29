@@ -42,7 +42,8 @@ import { generateInvestigationList } from '../../preoperative-planning/data/prot
 import type { ComorbidityCategory, InvestigationType } from '../../preoperative-planning/types';
 import { toProcedureCategory, toProtocolAnaesthesia } from '../data/preopProtocolBridge';
 import { defaultFastingLines, medicineLines, medicinesFromReviewAnswers } from '../../patient-pack/beforeSurgery';
-import { educationConditionById, riskKey } from '../utils/surgicalDocumentGenerator';
+import { educationConditionById } from '../utils/surgicalDocumentGenerator';
+import { britishSpelling, dedupeNear, mergeRiskLines, stripLead } from '../utils/textDedupe';
 import type { PeriopSubstanceRisk } from '../../substance-use/services/periopRisk';
 import { patientText } from '../../patient-pack/locale/en';
 import { hashOf, sha256Hex } from './sha256';
@@ -73,7 +74,9 @@ export interface PackageInput {
 const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
 export const itemId = (section: PackageSectionId, text: string, group = '') => `${section}:${sha256Hex(`${group}|${norm(text)}`).slice(0, 12)}`;
 
-function item(section: PackageSectionId, text: string, extra: Partial<PackageItem> = {}): PackageItem {
+/** A template line, in British spelling (the education records are American). */
+function item(section: PackageSectionId, raw: string, extra: Partial<PackageItem> = {}): PackageItem {
+  const text = britishSpelling(raw);
   return { id: itemId(section, text, extra.group), text, templateText: text, source: 'template', ...extra };
 }
 
@@ -247,13 +250,17 @@ function preopCounselling(i: PackageInput, ctx: PlanContext, consent: ConsentDra
   const spec = ctx.module.consent;
   const edu = educationRecord(ctx.module.catalog.educationId);
   const out: PackageItem[] = T.talk.map(t => item(S, t, { why: 'Consent as a dialogue (Montgomery 2015; GMC 2020)' }));
-  for (const b of [...(spec?.intendedBenefits ?? []), ...(edu?.aims ?? [])]) out.push(item(S, T.benefit(b), { group: 'Benefits', why: 'Procedure consent specification' }));
-  for (const r of edu?.specificComplications ?? []) {
-    out.push(item(S, T.risk(`${r.name}: ${r.description}${r.percentage ? ` (${frequencyText(r.percentage)})` : ''}`), { group: 'Risks', why: 'Procedure education record' }));
+  // The module's wording is primary; an education-record line is added only
+  // when it makes a point the module has not (its frequency carried across).
+  const specBenefits = spec?.intendedBenefits ?? [];
+  for (const b of dedupeNear([...specBenefits, ...(edu?.aims ?? []).map(britishSpelling)])) {
+    out.push(item(S, T.benefit(b), { group: 'Benefits', why: specBenefits.includes(b) ? 'Procedure consent specification' : 'Procedure education record' }));
   }
-  const eduKinds = new Set((edu?.specificComplications ?? []).map(r => riskKey(r.name)));
-  for (const r of (spec?.risks ?? []).filter(r => !eduKinds.has(riskKey(r.name)))) {
-    out.push(item(S, T.risk(`${r.name}: ${r.description}${r.frequency ? ` (${frequencyText(r.frequency)})` : ''}`), { group: 'Risks', why: 'Procedure consent specification' }));
+  const specRisks = (spec?.risks ?? []).map(r => `${r.name}: ${r.description}${r.frequency ? ` (${frequencyText(r.frequency)})` : ''}`);
+  const eduRisks = (edu?.specificComplications ?? []).map(r => britishSpelling(`${r.name}: ${r.description}${r.percentage ? ` (${frequencyText(r.percentage)})` : ''}`));
+  const specNames = new Set((spec?.risks ?? []).map(r => r.name));
+  for (const r of mergeRiskLines(specRisks, eduRisks)) {
+    out.push(item(S, T.risk(r), { group: 'Risks', why: specNames.has(r.split(':')[0]) ? 'Procedure consent specification' : 'Procedure education record' }));
   }
   for (const r of consent?.patientRisks ?? patientRisks(ctx)) out.push(item(S, T.yourRisk(r.text), { group: 'Risks for this patient', why: r.why }));
   for (const a of spec?.alternatives ?? []) out.push(item(S, T.alternative(a), { group: 'Alternatives', why: 'Reasonable alternatives, including no treatment' }));
@@ -268,7 +275,9 @@ function preopCounselling(i: PackageInput, ctx: PlanContext, consent: ConsentDra
   const drinks = sub.has('alcohol_withdrawal') || ['above', 'dependent'].includes(String(ctx.answers['core.alcohol'] ?? ''));
   if (smokes) out.push(item(S, T.smoking, { group: 'Getting fit for the operation', why: 'Tobacco / nicotine use recorded (WHO 2020)' }));
   if (drinks) out.push(item(S, T.alcohol, { group: 'Getting fit for the operation', why: 'Alcohol use above low-risk levels recorded' }));
-  return dedupe(out);
+  // One point once across the whole list, compared without the lead-in label
+  // ("A possible risk:", "Smoking:"): the earlier (primary) line is kept.
+  return dedupeNear(dedupe(out), x => stripLead(x.text));
 }
 
 function postopCare(i: PackageInput, vtePlan: ScribePlan | null, post: ScribePlan | null, module: ProcedureModule): PackageItem[] {
@@ -331,7 +340,13 @@ function postopCounselling(i: PackageInput, module: ProcedureModule, counselling
   }
   const warnings = edu?.warningSignsToReport?.length ? edu.warningSignsToReport : patientText.pack.warningGeneric;
   for (const w of warnings) out.push(item(S, w, { group: 'Get help straight away if', why: edu ? 'Procedure education record' : 'General warning signs' }));
-  return dedupe(out);
+  // One point once within each group (dated visits are already one per day).
+  const lines = dedupe(out);
+  const groups = [...new Set(lines.map(x => x.group ?? ''))];
+  return groups.flatMap(g => {
+    const mine = lines.filter(x => (x.group ?? '') === g);
+    return g === 'Follow-up visits' ? mine : dedupeNear(mine, x => stripLead(x.text));
+  });
 }
 
 // ── The template ────────────────────────────────────────────────────────────

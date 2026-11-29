@@ -30,6 +30,7 @@ import educationData from '../../patient-education/data';
 import { getProtocolForComorbidity } from '../../preoperative-planning/data/protocols';
 import type { ComorbidityCategory } from '../../preoperative-planning/types';
 import type { ProcedureEducation } from '../../../data/patientEducation';
+import { britishSpelling, dedupeNear, mergeRiskLines, sameRisk } from './textDedupe';
 
 // ── Matching a procedure to its education content ───────────────────────────
 
@@ -239,23 +240,25 @@ export function riskKey(r: string): string {
 /**
  * General risks then procedure risks, one line per kind of risk. A procedure-
  * specific line replaces the general line of its kind (it is more specific and
- * carries the frequency); further lines of the same kind are joined to it, so
- * nothing is lost and nothing is said twice. When blood transfusion is likely,
- * the general "may rarely require a transfusion" line is not used.
+ * carries the frequency). A later line on a risk already stated (same kind, or
+ * a name making the same point: "Donor Site Problems" / "Donor-site problems")
+ * is dropped — the first, primary wording is kept, and the dropped line's
+ * frequency is carried onto it when it has none. When blood transfusion is
+ * likely, the general "may rarely require a transfusion" line is not used.
  */
 export function mergeRisks(procedureRisks: string[], bloodProducts?: 'unlikely' | 'possible' | 'likely'): string[] {
   const general = GENERAL_RISKS.map(r => (bloodProducts === 'likely' && riskKey(r) === 'bleeding'
     ? 'Bleeding: a blood transfusion is likely to be needed' : r));
-  const groups = new Map<string, { main: string; also: string[]; general: boolean }>();
-  for (const r of general) groups.set(riskKey(r), { main: r, also: [], general: true });
+  const groups = new Map<string, { main: string; general: boolean }>();
+  for (const r of general) groups.set(riskKey(r), { main: r, general: true });
   for (const r of procedureRisks) {
     const k = riskKey(r);
-    const g = groups.get(k);
-    if (!g) { groups.set(k, { main: r, also: [], general: false }); continue; }
+    const g = groups.get(k) ?? [...groups.values()].find(x => !x.general && sameRisk(x.main, r));
+    if (!g) { groups.set(k, { main: r, general: false }); continue; }
     if (g.general) { g.main = r; g.general = false; continue; }
-    if (g.main.toLowerCase() !== r.toLowerCase() && !g.also.some(x => x.toLowerCase() === r.toLowerCase())) g.also.push(r);
+    g.main = mergeRiskLines([g.main], [r])[0];
   }
-  return [...groups.values()].map(g => (g.also.length ? `${g.main}; also — ${g.also.join('; ')}` : g.main));
+  return [...groups.values()].map(g => g.main);
 }
 
 /** Compose the document's sections from the case and the education library. */
@@ -301,9 +304,10 @@ export function buildSurgicalDocument(input: SurgicalDocumentInput): DocumentSec
   // 4. Risks — general, then procedure-specific, then comorbidity-driven
   const fromRecord = (input.procedureEducation?.specificComplications || []).map(c =>
     `${c.name}: ${c.description}${c.percentage ? ` (about ${c.percentage})` : ''}`);
+  // The caller's (procedure module's) wording first: it is primary.
   const procedureRisks = [
-    ...fromRecord,
     ...(input.procedureRisks || []),
+    ...fromRecord,
     ...toLines(edu?.intraoperativeInfo?.possibleComplications, 8),
     ...toLines(edu?.expectedOutcomes?.possibleComplications, 8),
     ...toLines(edu?.overview?.complications, 6),
@@ -417,7 +421,24 @@ export function buildSurgicalDocument(input: SurgicalDocumentInput): DocumentSec
     sections.push({ title: 'Additional information discussed', body: input.additionalNotes.trim() });
   }
 
-  return sections;
+  return tidySections(sections);
+}
+
+/**
+ * British spelling throughout (the education records are American), and no
+ * point made twice in a list: the first (primary) wording is kept. The risk
+ * list is already merged risk by risk (mergeRisks).
+ */
+function tidySections(sections: DocumentSection[]): DocumentSection[] {
+  return sections.map(s => ({
+    ...s,
+    ...(s.body !== undefined ? { body: britishSpelling(s.body) } : {}),
+    ...(s.bullets ? {
+      bullets: s.title === 'Risks and possible complications'
+        ? s.bullets.map(britishSpelling)
+        : dedupeNear(s.bullets.map(britishSpelling)),
+    } : {}),
+  }));
 }
 
 // ── Rendering ───────────────────────────────────────────────────────────────

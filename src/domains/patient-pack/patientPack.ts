@@ -32,6 +32,7 @@ import {
 import { formatNaira } from '../../data/surgicalFees';
 import type { BeforeSurgerySheet } from './beforeSurgery';
 import { patientText } from './locale/en';
+import { britishSpelling, dedupeNear, nearDuplicate, stripLead } from '../surgery/utils/textDedupe';
 
 const L = patientText.pack;
 
@@ -108,33 +109,40 @@ export function buildPatientPack(i: PatientPackInput): ReviewDocument {
   const pkg = surgery.preopPackage;
   const live = (id: 'preop_counselling' | 'postop_counselling') =>
     (pkg?.sections.find(s => s.id === id)?.items ?? []).filter(x => !x.removed);
-  const discussed = live('preop_counselling').map(x => x.text);
-  if (discussed.length) sections.push({ kind: 'counselling', title: patientText.preop.packSections.before, bullets: [...new Set(discussed)] });
+  // What was discussed, without repeating a point the review's copy above already makes.
+  const shown = sections.flatMap(s => s.bullets ?? []);
+  const discussed = live('preop_counselling').map(x => x.text)
+    .filter(t => !shown.some(s => nearDuplicate(stripLead(s), stripLead(t))));
+  if (discussed.length) sections.push({ kind: 'counselling', title: patientText.preop.packSections.before, bullets: discussed });
 
   // 5. After the operation: the procedure's own content first.
   const edu = i.education;
+  // The package's post-op counselling (as the clinician edited it) is primary:
+  // an education line it already covers is not repeated above it.
+  const postop = live('postop_counselling');
+  const expect = postop.filter(x => x.group !== 'Get help straight away if').map(x => x.text);
+  const covered = (t: string) => expect.some(e => nearDuplicate(stripLead(e), stripLead(t)));
   const after = [
     ...(surgery.postOperativeInstructions ? surgery.postOperativeInstructions.split('\n').map(s => s.trim()) : []),
     ...(edu?.patientResponsibilities ?? []).filter(r => r.phase === 'immediate_post_op' || r.phase === 'recovery').map(r => r.responsibility),
     ...(edu?.lifestyleChanges ?? []).filter(l => l.importance === 'essential').map(l => `${l.recommendation}${l.duration ? ` (${l.duration})` : ''}`),
-  ].filter(safe);
+  ].map(britishSpelling).filter(safe).filter(t => !covered(t));
+  const healing = edu?.healingTime && !expect.some(e => /^Healing usually takes/.test(e)) ? `Healing usually takes ${britishSpelling(edu.healingTime)}.` : undefined;
   sections.push({
     kind: 'plan', title: L.sections.afterSurgery,
-    body: edu?.healingTime ? `Healing usually takes ${edu.healingTime}.` : undefined,
-    bullets: after.length ? [...new Set(after)] : [...L.afterGeneric],
+    body: healing,
+    bullets: after.length ? after : expect.length ? [] : [...L.afterGeneric],
   });
-  const postop = live('postop_counselling');
-  const expect = postop.filter(x => x.group !== 'Get help straight away if').map(x => x.text);
-  if (expect.length) sections.push({ kind: 'plan', title: patientText.preop.packSections.after, bullets: [...new Set(expect)] });
+  if (expect.length) sections.push({ kind: 'plan', title: patientText.preop.packSections.after, bullets: expect });
 
   // 6. Warning signs
   const warnings = [
     ...copyWarnings, ...(edu?.warningSignsToReport ?? []),
     ...postop.filter(x => x.group === 'Get help straight away if').map(x => x.text),
-  ].filter(safe);
+  ].map(britishSpelling).filter(safe);
   sections.push({
     kind: 'warning_signs', title: L.sections.warningSigns,
-    bullets: [...new Set(warnings.length ? warnings : [...L.warningGeneric])],
+    bullets: warnings.length ? warnings : [...L.warningGeneric],
     body: `${L.contactLine}${i.clinicPhone ? ` (${i.clinicPhone})` : ''}`,
   });
 
@@ -151,11 +159,17 @@ export function buildPatientPack(i: PatientPackInput): ReviewDocument {
   });
 
   // Final guard: nothing a patient must not see.
-  const clean = sections.map(s => ({
-    ...s,
-    body: s.body && safe(s.body) ? s.body : undefined,
-    bullets: s.bullets?.filter(safe),
-  })).filter(s => s.body || s.bullets?.length || s.table);
+  // British spelling, and no point made twice within a section (follow-up
+  // dates and the cost lines are lists of distinct facts and are left alone).
+  const clean = sections.map(s => {
+    const lists = s.kind !== 'follow_up' && s.title !== L.sections.cost;
+    const bullets = s.bullets?.map(britishSpelling).filter(safe);
+    return {
+      ...s,
+      body: s.body && safe(s.body) ? britishSpelling(s.body) : undefined,
+      bullets: bullets && lists ? dedupeNear(bullets, stripLead) : bullets,
+    };
+  }).filter(s => s.body || s.bullets?.length || s.table);
 
   const safeName = (i.patient.name || 'patient').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
   const date = format(i.now, 'yyyy-MM-dd');
