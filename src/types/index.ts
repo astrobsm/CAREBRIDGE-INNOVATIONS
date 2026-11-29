@@ -501,6 +501,12 @@ export interface Surgery {
   followUpPlan?: SurgeryFollowUpPlan;
   /** The patient pack: last fasting text used, and a log of each pack given. */
   patientPack?: SurgeryPatientPack;
+  /** The procedure-review module this operation is for (stored link; else matched by fee name). */
+  procedureReviewModuleId?: string;
+  /** The pre-op procedure review (clinical encounter id) this operation was planned from. */
+  reviewEncounterId?: string;
+  /** Pre-op package: investigations, counselling, post-op care, expectations and the signed consent versions. */
+  preopPackage?: import('../domains/surgery/preop/types').PreopPackage;
   /** Discharge without an admission (day case), or the admission's discharge. */
   dischargedAt?: Date;
   dischargeType?: 'day_case' | 'admission';

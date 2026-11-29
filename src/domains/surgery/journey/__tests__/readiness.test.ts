@@ -63,7 +63,7 @@ describe('surgicalReadiness', () => {
     const r = surgicalReadiness({ surgery: surgery({ surgeonFee: 0 }), review: null, investigations: [], documents: [], preAnaesthetic: [] });
     expect(r.ready).toBe(false);
     expect(r.missing).toEqual(expect.arrayContaining([
-      'Pre-operative procedure review', 'Signed consent form uploaded', 'Payment evidence uploaded', 'Cost estimate',
+      'Pre-operative procedure review', 'Signed consent (on screen or paper)', 'Payment evidence uploaded', 'Cost estimate',
       'Booking approved', 'Pre-anaesthetic review: fit',
     ]));
     expect(item(r, 'investigations')!.status).toBe('warning');
@@ -154,7 +154,8 @@ describe('surgicalReadiness', () => {
 
   it('links every workflow item to its section', () => {
     const r = surgicalReadiness(complete({ documents: [] }));
-    expect(item(r, 'consent_form')!.link).toBe('/surgery/workflow/p1?edit=s1&tab=uploads');
+    // Signed on screen in the pre-op package (section 5), or the paper copy uploaded.
+    expect(item(r, 'consent_form')!.link).toBe('/surgery/workflow/p1?edit=s1&tab=documents');
     expect(item(r, 'review')!.link).toContain('/patients/p1/procedure-review');
   });
 });

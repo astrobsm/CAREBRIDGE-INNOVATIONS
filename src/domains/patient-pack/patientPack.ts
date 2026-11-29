@@ -7,7 +7,9 @@
  *   2. What to buy — the operation's consumables list
  *   3. Your cost estimate
  *   4. Before your operation — fasting and the patient's own medicines
- *      (beforeSurgery.ts), "confirm with your surgeon or anaesthetist"
+ *      (beforeSurgery.ts), "confirm with your surgeon or anaesthetist";
+ *      then, when the operation has a pre-op package (surgery/preop), what
+ *      was discussed before it, as the clinician edited it
  *   5. After your operation — from the procedure's education record and the
  *      clinician's instructions (never "standard instructions apply")
  *   6. Get help straight away if — the review's and the procedure's warning signs
@@ -102,6 +104,13 @@ export function buildPatientPack(i: PatientPackInput): ReviewDocument {
   sections.push({ kind: 'plan', title: i.before.medsHeading, body: i.before.medsIntro, bullets: i.before.meds });
   sections.push({ kind: 'plan', title: 'Please note', body: i.before.confirm });
 
+  // The pre-op package's counselling (surgery/preop), as the clinician edited it.
+  const pkg = surgery.preopPackage;
+  const live = (id: 'preop_counselling' | 'postop_counselling') =>
+    (pkg?.sections.find(s => s.id === id)?.items ?? []).filter(x => !x.removed);
+  const discussed = live('preop_counselling').map(x => x.text);
+  if (discussed.length) sections.push({ kind: 'counselling', title: patientText.preop.packSections.before, bullets: [...new Set(discussed)] });
+
   // 5. After the operation: the procedure's own content first.
   const edu = i.education;
   const after = [
@@ -114,9 +123,15 @@ export function buildPatientPack(i: PatientPackInput): ReviewDocument {
     body: edu?.healingTime ? `Healing usually takes ${edu.healingTime}.` : undefined,
     bullets: after.length ? [...new Set(after)] : [...L.afterGeneric],
   });
+  const postop = live('postop_counselling');
+  const expect = postop.filter(x => x.group !== 'Get help straight away if').map(x => x.text);
+  if (expect.length) sections.push({ kind: 'plan', title: patientText.preop.packSections.after, bullets: [...new Set(expect)] });
 
   // 6. Warning signs
-  const warnings = [...copyWarnings, ...(edu?.warningSignsToReport ?? [])].filter(safe);
+  const warnings = [
+    ...copyWarnings, ...(edu?.warningSignsToReport ?? []),
+    ...postop.filter(x => x.group === 'Get help straight away if').map(x => x.text),
+  ].filter(safe);
   sections.push({
     kind: 'warning_signs', title: L.sections.warningSigns,
     bullets: [...new Set(warnings.length ? warnings : [...L.warningGeneric])],

@@ -8,19 +8,18 @@
  * operation is, what it is for, or what could go wrong is not informed consent.
  *
  * This module composes both from what the case already knows — the procedure,
- * the patient, the recorded comorbidities and the anaesthetic planned — and
- * renders one document: the explanation the patient keeps, followed by the
- * declaration they sign.
+ * the patient, the recorded comorbidities and the anaesthetic planned — as a
+ * section model (buildSurgicalDocument), which the procedure review's consent
+ * builder (clinical/procedureReview/consent.ts) extends. The document itself
+ * is drawn by surgery/preop/consentPdf.ts: the pre-op package's ONE consent,
+ * printed blank for paper signing or signed on screen and frozen.
  *
- * Everything renders through `createSafePDF`, so characters outside jsPDF's
- * WinAnsi set (arrows, bullets, ≥, °, emoji) can never reach the page as
- * spaced-out garbage.
+ * The paragraph, bullet and signature helpers render through `createSafePDF`,
+ * so characters outside jsPDF's WinAnsi set (arrows, bullets, ≥, °, emoji) can
+ * never reach the page as spaced-out garbage.
  */
 
 import {
-  addBrandedHeader,
-  addPatientInfoBox,
-  addSectionTitle,
   checkNewPage,
   type PDFPatientInfo,
 } from '../../../utils/pdfUtils';
@@ -497,47 +496,6 @@ export function bullets(doc: ReturnType<typeof createSafePDF>, items: string[], 
   return yy;
 }
 
-/**
- * Render the combined education + consent document and hand it to the browser.
- *
- * The education comes first and the declaration last, so the patient reads what
- * they are agreeing to before the signature block, not after it.
- */
-export function generateSurgicalConsentPDF(input: SurgicalDocumentInput): void {
-  const doc = createSafePDF('p', 'mm', 'a4');
-  const pageWidth = doc.internal.pageSize.getWidth();
-  const width = pageWidth - PDF_MARGINS.left * 2;
-
-  let y = addBrandedHeader(doc, {
-    title: 'INFORMATION AND CONSENT FOR SURGERY',
-    subtitle: input.procedureName || 'Surgical procedure',
-    hospitalName: input.hospitalName || 'AstroHEALTH',
-  });
-
-  y = addPatientInfoBox(doc, y, input.patient, {
-    ...(input.surgeonName ? { Surgeon: input.surgeonName } : {}),
-    ...(input.scheduledDate ? { 'Planned date': input.scheduledDate } : {}),
-  });
-  y += 4;
-
-  for (const section of buildSurgicalDocument(input)) {
-    y = checkNewPage(doc, y, 24);
-    y = addSectionTitle(doc, y, section.title.toUpperCase());
-    y += 2;
-    if (section.body) y = paragraph(doc, section.body, y, width);
-    if (section.bullets?.length) y = bullets(doc, section.bullets, y, width);
-    y += 4;
-  }
-
-  // ── Declaration ──
-  y = checkNewPage(doc, y, 90);
-  y = addSectionTitle(doc, y, 'PATIENT DECLARATION');
-  y += 2;
-  y = paragraph(doc, PATIENT_DECLARATION, y, width);
-  y += 8;
-
-  for (const label of SIGNATURE_LABELS) y = signatureBlock(doc, label, y);
-
-  const safeName = (input.patient.name || 'patient').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-  doc.save(`consent-${safeName}-${new Date().toISOString().slice(0, 10)}.pdf`);
-}
+// The printable and signed consent is drawn by surgery/preop/consentPdf.ts
+// (renderConsentPdf), from the pre-op package's consent: the workflow's own
+// consent PDF was retired so that there is ONE consent per operation.
