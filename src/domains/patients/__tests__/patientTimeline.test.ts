@@ -108,3 +108,38 @@ describe('whatsappNumber', () => {
     expect(whatsappNumber('123')).toBeNull();
   });
 });
+
+describe('problems and progress on the timeline', () => {
+  const r: PatientRecords = {
+    patientId: 'P1',
+    encounters: any([{ id: 'e1', createdAt: d(1), chiefComplaint: 'Burn', clerking: { kind: 'initial', status: 'signed', proseSummary: { text: 'A 2-year-old male presented with burn for 1 day.' } } }]),
+    problems: any([
+      { id: 'p1', label: 'Scald', status: 'resolved', dangerous: false, createdAt: d(1).toISOString(), updatedAt: d(9).toISOString(), lastReview: { at: d(8).toISOString(), note: 'Healed' } },
+      { id: 'p2', label: 'Sepsis', status: 'active', dangerous: true, createdAt: d(1).toISOString(), updatedAt: d(1).toISOString() },
+      { id: 'p3', label: 'Withdrawn one', status: 'withdrawn', createdAt: d(1).toISOString(), updatedAt: d(1).toISOString() },
+    ]),
+    progress: any([
+      { id: 'g1', patientId: 'P1', problemId: 'p1', at: d(4).toISOString(), createdAt: d(4).toISOString(), kind: 'complication', complication: { name: 'Graft loss', anticipated: false, severity: 'moderate' }, status: 'worsening', authorName: 'Dr A' },
+      { id: 'g2', patientId: 'P1', at: d(5).toISOString(), createdAt: d(5).toISOString(), kind: 'note', note: 'Family counselled' },
+    ]),
+  };
+  const items = buildPatientTimeline(r, NOW);
+  const by = Object.fromEntries(items.map(i => [i.id, i]));
+
+  it('shows problems identified and resolved, and every progress entry, on the Visits tab', () => {
+    expect(by.p1).toMatchObject({ kind: 'problem', title: 'Problem identified: Scald', href: '/patients/P1?tab=visits' });
+    expect(by['p1:closed']).toMatchObject({ kind: 'problem', title: 'Problem resolved: Scald', detail: 'Healed', status: 'resolved', at: d(8) });
+    expect(by.p2).toMatchObject({ title: 'Problem identified: Sepsis', detail: "Can't-miss diagnosis", status: 'active' });
+    expect(by.p3).toBeUndefined();
+    expect(by.g1).toMatchObject({ kind: 'progress', title: 'Complication: Scald', status: 'worsening', at: d(4) });
+    expect(by.g1.detail).toBe('unexpected moderate complication: Graft loss · by Dr A');
+    expect(by.g2).toMatchObject({ kind: 'progress', title: 'Progress note: General progress note', detail: 'Family counselled' });
+    expect(TAB_OF_KIND.problem).toBe('visits');
+    expect(TAB_OF_KIND.progress).toBe('visits');
+  });
+
+  it("shows the clerking's prose summary when there is one", () => {
+    expect(by.e1.summary).toBe('A 2-year-old male presented with burn for 1 day.');
+    expect(buildPatientTimeline({ patientId: 'P1', encounters: any([{ id: 'x', createdAt: d(1), clerking: { kind: 'initial', status: 'signed' } }]) })[0].summary).toBeUndefined();
+  });
+});

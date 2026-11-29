@@ -13,6 +13,8 @@ import type { ClinicalEncounter, Diagnosis, PhysicalExamination, UserRole } from
 import type { ClerkingData, Suggestion } from './types';
 import type { FollowUpData } from './engine';
 import { EXAM_SECTIONS } from './examination';
+import { formatDuration } from './engine';
+import { linkPlanItems } from './problemTracking';
 import {
   PLAN_STATUSES, PROBLEM_STATUSES,
   type ClinicalPlanItem, type ClinicalProblem, type ClerkingStatus, type StructuredClerking,
@@ -205,6 +207,14 @@ export function reconcileTracking(
   for (const p of problems.values()) if (p.encounterId === enc.id && !keep.has(p.suggestionId) && p.status !== 'withdrawn') setP({ ...p, status: 'withdrawn', updatedAt: now });
   for (const i of planItems.values()) if (i.encounterId === enc.id && !keep.has(i.suggestionId) && i.status !== 'withdrawn') setI({ ...i, status: 'withdrawn', updatedAt: now });
 
+  // Which problem each of this encounter's plan items is for (problemTracking.linkPlanItems).
+  const original = new Map(accepted.map(s => [String(s.id), String(s.text || '')]));
+  const encProblems = [...problems.values()].filter(p => p.encounterId === enc.id && p.status !== 'withdrawn')
+    .map(p => ({ id: p.id, labels: [p.label, original.get(p.suggestionId) || ''] }));
+  const encItems = [...planItems.values()].filter(i => i.encounterId === enc.id && i.status !== 'withdrawn');
+  const links = linkPlanItems(encProblems, encItems);
+  for (const i of encItems) if (links[i.id]) setI({ ...i, problemId: links[i.id], updatedAt: now });
+
   if (enc.clerking.kind === 'follow_up') {
     const fu = enc.clerking.data as FollowUpData;
     const review = { encounterId: enc.id, at: now };
@@ -291,7 +301,7 @@ export function proseFromClerking(narrative: string, data: ClerkingData, suggest
   const accepted = (k: Suggestion['kind']) => suggestions.filter(x => x.kind === k && x.decision === 'accepted').map(x => `• ${x.edited || x.text}`);
   const plan = [...accepted('investigation'), ...accepted('treatment')];
   return {
-    chiefComplaint: data.complaints.map(c => `${c.label}${c.duration?.value ? ` — ${c.duration.value} ${c.duration.unit}` : ''}`).join('; '),
+    chiefComplaint: data.complaints.map(c => `${c.label}${formatDuration(c.duration) ? ` — ${formatDuration(c.duration)}` : ''}`).join('; '),
     historyOfPresentIllness: [s['HISTORY OF PRESENTING COMPLAINTS'], s['REVIEW OF SYSTEMS'] && `Review of systems: ${s['REVIEW OF SYSTEMS']}`].filter(Boolean).join('\n\n'),
     pastMedicalHistory: s['PAST MEDICAL HISTORY'],
     pastSurgicalHistory: s['PAST SURGICAL HISTORY'],

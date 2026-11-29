@@ -16,10 +16,18 @@ import toast from 'react-hot-toast';
 import { useAuth } from '../../../../contexts/AuthContext';
 import type { PatientContext } from '../../clerking/engine';
 import type { ClinicalPlanItem, ClinicalProblem } from '../../clerking/records';
-import { actorOf, listForPatient, localDraft, markEncounterInError, updateTracked, type ClerkedEncounter } from '../../services/clerkingService';
+import {
+  actorOf, appSummaryFor, listForPatient, localDraft, markEncounterInError, planLinesForSummary, saveProseSummary, updateTracked, type ClerkedEncounter,
+} from '../../services/clerkingService';
 import { canSign as roleCanSign, messageOf } from '../../clerking/lifecycle';
+import type { ProseSummary } from '../../clerking/records';
+import { factsForClerking, noteWithSummary } from '../../clerking/summary';
+import { requestClaudeSummary } from '../../clerking/summaryAi';
+import { AsyncButton, useActionStatus } from '../../../../components/motion';
 import InitialEncounterForm from './InitialEncounterForm';
 import FollowUpEncounterForm from './FollowUpEncounterForm';
+import { ProseSummaryBlock } from './ProseSummaryBlock';
+import { ProblemTracker } from './ProblemTracker';
 
 const STATUS_STYLE: Record<string, string> = {
   draft: 'bg-gray-100 text-gray-700', pending_review: 'bg-amber-100 text-amber-800', signed: 'bg-green-100 text-green-800', entered_in_error: 'bg-red-100 text-red-700 line-through',
@@ -124,12 +132,8 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
         )}
 
         {state && (problems.length > 0 || planItems.length > 0) && (
-          <div className="grid md:grid-cols-2 gap-4">
-            <TrackedList title="Problem list" items={problems} statuses={['active', 'improving', 'worsening', 'resolved', 'ruled_out']}
-              text={p => (p as ClinicalProblem).label} danger={p => (p as ClinicalProblem).dangerous} onStatus={(id, s) => changeStatus('problem', id, s)} />
-            <TrackedList title="Plan (investigations & treatment)" items={planItems} statuses={['pending', 'in_progress', 'done', 'not_done', 'stopped']}
-              text={p => `${(p as ClinicalPlanItem).kind === 'investigation' ? '🔬' : '💊'} ${(p as ClinicalPlanItem).text}`} onStatus={(id, s) => changeStatus('plan', id, s)} />
-          </div>
+          <ProblemTracker patientId={patientId} hospitalId={hospitalId} problems={problems} planItems={planItems}
+            onProblemStatus={(id, s) => changeStatus('problem', id, s)} onPlanStatus={(id, s) => changeStatus('plan', id, s)} />
         )}
 
         {state && encounters.length > 0 && (
@@ -157,9 +161,7 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
                       )}
                     </div>
                   </div>
-                  {viewing === e.id && (
-                    <pre className="mt-2 whitespace-pre-wrap text-xs bg-gray-50 border rounded p-3 max-h-96 overflow-auto font-sans">{e.clerking.narrative || 'No note generated.'}{e.clerking.errorReason ? `\n\nENTERED IN ERROR: ${e.clerking.errorReason}` : ''}</pre>
-                  )}
+                  {viewing === e.id && <EncounterNoteView encounter={e} ctx={ctx} identifiers={identifiers} patientLabel={patientLabel} />}
                 </li>
               ))}
             </ul>
@@ -175,33 +177,57 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
   );
 };
 
-const TrackedList: React.FC<{
-  title: string;
-  items: Array<ClinicalProblem | ClinicalPlanItem>;
-  statuses: string[];
-  text: (i: ClinicalProblem | ClinicalPlanItem) => string;
-  danger?: (i: ClinicalProblem | ClinicalPlanItem) => boolean;
-  onStatus: (id: string, status: string) => void;
-}> = ({ title, items, statuses, text, danger, onStatus }) => (
-  <div className="rounded-lg border border-gray-200">
-    <h4 className="text-sm font-semibold text-gray-700 px-3 py-2 border-b bg-gray-50">{title} <span className="font-normal text-gray-500">· {items.length}</span></h4>
-    <ul className="divide-y divide-gray-100 max-h-72 overflow-auto">
-      {items.length === 0 && <li className="px-3 py-2 text-xs text-gray-500">None</li>}
-      {items.map(i => (
-        <li key={i.id} className="px-3 py-2 flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="text-sm text-gray-900">{danger?.(i) && <span title="Can't-miss diagnosis" className="text-red-600">⚠ </span>}{text(i)}</p>
-            {i.lastReview?.note && <p className="text-[11px] text-gray-500">Last: {i.lastReview.note}</p>}
-          </div>
-          <select aria-label="Status" value={i.status} onChange={e => onStatus(i.id, e.target.value)}
-            className={`text-[11px] rounded-full px-2 py-0.5 border-0 capitalize ${STATUS_STYLE[i.status] || 'bg-gray-100'}`}>
-            {statuses.map(s => <option key={s} value={s}>{label(s)}</option>)}
-          </select>
-        </li>
-      ))}
-    </ul>
-  </div>
-);
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
+
+/** Print a plain-text note in its own window. */
+function printNote(title: string, text: string) {
+  const w = window.open('', '_blank');
+  if (!w) { toast.error('Allow pop-ups to print'); return; }
+  w.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(title)}</title><style>body{font:12px/1.5 system-ui,sans-serif;margin:24px}pre{white-space:pre-wrap;font:inherit}</style></head><body><pre>${escapeHtml(text)}</pre></body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
+
+/**
+ * A stored clerking's note, with its summary block on top: written by the app
+ * or by Claude (the clinician chooses each time), editable, saved on the
+ * clerking even after signing; copied and printed with the summary first.
+ */
+const EncounterNoteView: React.FC<{ encounter: ClerkedEncounter; ctx: PatientContext; identifiers?: string[]; patientLabel: string }> = ({ encounter: e, ctx, identifiers = [], patientLabel }) => {
+  const { user } = useAuth();
+  const fx = useActionStatus();
+  const stored = e.clerking.proseSummary ?? null;
+  const [draft, setDraft] = useState<ProseSummary | null>(stored);
+  const dirty = (draft?.text || '') !== (stored?.text || '');
+  const voided = e.clerking.status === 'entered_in_error';
+  const note = `${noteWithSummary(e.clerking.narrative || 'No note generated.', voided ? stored : draft)}${e.clerking.errorReason ? `\n\nENTERED IN ERROR: ${e.clerking.errorReason}` : ''}`;
+  const userName = user ? actorOf(user).name || 'Clinician' : undefined;
+
+  const save = async () => {
+    if (!user) return;
+    fx.start();
+    try { await saveProseSummary(e.id, draft, user); fx.done(); toast.success('Summary saved'); }
+    catch (err) { fx.error(); toast.error(messageOf(err, 'Could not save the summary')); }
+  };
+
+  return (
+    <div className="mt-2 space-y-2">
+      <ProseSummaryBlock value={draft} onChange={setDraft} userName={userName} readOnly={voided}
+        writeWithApp={async () => (await appSummaryFor(e, userName)).text}
+        writeWithClaude={async () => requestClaudeSummary(factsForClerking(e.clerking, ctx, await planLinesForSummary(e.id)), identifiers)}
+        actions={dirty && (
+          <AsyncButton type="button" status={fx.status} workingLabel="Saving…" doneLabel="Saved" onClick={save}
+            className="px-3 py-1.5 text-xs rounded-lg border border-green-600 text-green-700">Save summary</AsyncButton>
+        )} />
+      <div className="flex justify-end gap-3">
+        <button type="button" className="text-xs underline" onClick={() => { navigator.clipboard?.writeText(note); toast.success('Copied'); }}>Copy</button>
+        <button type="button" className="text-xs underline" onClick={() => printNote(`${e.clerking.kind === 'initial' ? 'Clerking' : 'Follow-up'} — ${patientLabel}`, `${patientLabel}\n\n${note}`)}>Print</button>
+      </div>
+      <pre className="whitespace-pre-wrap text-xs bg-gray-50 border rounded p-3 max-h-96 overflow-auto font-sans">{e.clerking.narrative || 'No note generated.'}{e.clerking.errorReason ? `\n\nENTERED IN ERROR: ${e.clerking.errorReason}` : ''}</pre>
+    </div>
+  );
+};
 
 /** Outcomes of the structured encounters, for the clinical summary. */
 export const ClinicalOutcomesSummary: React.FC<{ patientId: string }> = ({ patientId }) => {

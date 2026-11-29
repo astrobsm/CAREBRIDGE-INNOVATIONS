@@ -6,9 +6,7 @@
  * matches the practice's own timing.
  */
 import type { ConditionTemplate, TemplateLine } from './types';
-import {
-  P, YNU, counselAll, daysUntilAgeMonths, exMulti, exSel, followUp, inv, list, monitor, multi, problem, proc, refer, sel,
-} from './kit';
+import { comp, counselAll, CX, daysUntilAgeMonths, exMulti, exSel, followUp, FU, fuAsk, fuCheck, fuMeasure, fuScore, inv, list, monitor, multi, P, problem, proc, refer, sel, YNU } from './kit';
 
 const OMT = 'Goldfarb CA, Ezaki M, Wall LB, Lam WL, Oberg KC. The Oberg-Manske-Tonkin (OMT) classification of congenital upper extremities: update for 2020. J Hand Surg Am. 2020;45(6):542-547.';
 const PREOP_CHILD: TemplateLine[] = [
@@ -52,6 +50,19 @@ export const SYNDACTYLY: ConditionTemplate = {
   },
   classification: { name: 'Simple / complex / complicated; complete / incomplete (with the OMT classification of congenital hand differences)', source: 'Dao KD, Shin AY, Billings A, Oberg KC, Wood VE. Surgical treatment of congenital syndactyly of the hand. J Am Acad Orthop Surg. 2004;12(1):39-48.' },
   sources: ['Dao KD, Shin AY, Billings A, Oberg KC, Wood VE. Surgical treatment of congenital syndactyly of the hand. J Am Acad Orthop Surg. 2004;12(1):39-48.', OMT],
+  anticipatedComplications: [
+    CX.digitIschaemia,
+    comp('graft_loss', 'Skin graft loss', 'urgent', 'first 2 weeks', ['Dusky, white or lifted graft at the first dressing', 'Offensive or wet dressing', 'Fever'], 'Early dressing change; treat infection; regraft if tendon or neurovascular bundle exposed'),
+    comp('dressing_slipped', 'Cast / bulky dressing slipped (young child)', 'urgent', 'first 2–3 weeks', ['Cast loose, off or chewed', 'Dressing wet or soiled'], 'Reapply the same day (sedation / anaesthetic if needed): an unprotected graft shears off'),
+    CX.woundInfection,
+    comp('web_creep', 'Web creep', 'routine', 'months to years (with growth)', ['Web edge advancing distally', 'Narrowing of the new web space'], 'Web deepening revision (local flaps ± graft)'),
+    comp('digit_deviation', 'Scar contracture / angular deviation of the digit', 'routine', 'months 3–24', ['Digit drifting towards the released side', 'Loss of extension'], 'Scar therapy and splinting; Z-plasty or release when it limits function'),
+  ],
+  followUp: {
+    items: [FU.neurovascular, FU.graftTake, fuCheck('syn_web_level', 'Web position compared with the normal side', ['Normal', 'Creep (distal)', 'Not assessable']), fuCheck('syn_alignment', 'Digit alignment', ['Straight', 'Angulated / rotated']), FU.rom, FU.scarQuality],
+    reviewIntervalDays: 90,
+    dischargeCriteria: ['Healed web and scar at about 1 year with no creep or deviation', 'Complex / complicated syndactyly: annual review until skeletal maturity'],
+  },
   plan: c => {
     const L = P.conditions.syndactyly;
     const webs = list(c.a('syn_webs'));
@@ -121,6 +132,17 @@ export const POLYDACTYLY: ConditionTemplate = {
   },
   classification: { name: 'Wassel (thumb duplication); Temtamy–McKusick type A / B (postaxial)', source: 'Wassel HD. The results of surgery for polydactyly of the thumb. Clin Orthop Relat Res. 1969;64:175-193. Temtamy SA, McKusick VA. The genetics of hand malformations. Birth Defects Orig Artic Ser. 1978;14(3):i-xviii,1-619.' },
   sources: ['Wassel HD. Clin Orthop Relat Res. 1969;64:175-193.', 'Temtamy SA, McKusick VA. Birth Defects Orig Artic Ser. 1978;14(3).', OMT],
+  anticipatedComplications: [
+    CX.woundInfection,
+    comp('poly_remnant', 'Residual nubbin / tender neuroma', 'routine', 'months', ['Bump or tender lump at the excision site', 'Painful on pressure'], 'Formal excision of the remnant with the digital nerve stump buried'),
+    comp('poly_instability', 'Instability or angulation of the reconstructed thumb / digit', 'routine', 'months to years', ['Angular deviation', 'Lateral instability of the MCP / IP joint', 'Z-deformity'], 'Splint; revision (ligament reconstruction, osteotomy) when it limits function'),
+    CX.stiffness,
+  ],
+  followUp: {
+    items: [fuMeasure('poly_angulation', 'Angulation of the remaining digit', '°'), fuCheck('poly_stability', 'Joint stability (collateral ligaments)', ['Stable', 'Unstable']), FU.rom, FU.scarQuality, fuAsk('poly_function', 'Pinch and grasp in play / school', ['Normal', 'Limited'])],
+    reviewIntervalDays: 90,
+    dischargeCriteria: ['Healed and stable digit at 6–12 months (simple post-axial)', 'Reconstructed thumb: review through growth'],
+  },
   plan: c => {
     const L = P.conditions.polydactyly;
     const pre = c.is('poly_side_digit', 'Thumb side (preaxial / radial)') || (!!c.a('poly_ex_wassel') && !c.is('poly_ex_wassel', 'Not applicable', 'Not examined'));
@@ -184,6 +206,17 @@ export const CONGENITAL_HAND_OTHER: ConditionTemplate = {
   },
   classification: { name: 'Oberg–Manske–Tonkin (OMT) classification; Manske–Halikis first-web classification for cleft hand', source: `${OMT} Manske PR, Halikis MN. Surgical classification of central deficiency according to the thumb web. J Hand Surg Am. 1995;20(4):687-697.` },
   sources: [OMT, 'Manske PR, Halikis MN. J Hand Surg Am. 1995;20(4):687-697.'],
+  anticipatedComplications: [
+    CX.woundInfection,
+    comp('chd_recurrence', 'Recurrence of the deformity with growth', 'routine', 'years', ['Narrowing of a widened web / cleft', 'Progressive angulation'], 'Revision surgery timed to growth and function'),
+    CX.stiffness,
+    comp('chd_function', 'Unmet functional need at school / play', 'routine', 'school entry and adolescence', ['Difficulty writing, dressing or with grasp', 'Avoiding using the hand'], 'Occupational therapy, adaptive devices, review the surgical plan'),
+  ],
+  followUp: {
+    items: [fuCheck('chd_grasp', 'Grasp and pinch', ['Normal', 'Adapted', 'Limited']), FU.rom, FU.scarQuality, fuAsk('chd_school', 'Coping at school / play', ['Yes', 'With help', 'No']), fuMeasure('chd_hand_length', 'Hand length compared with the other side', 'cm')],
+    reviewIntervalDays: 180,
+    dischargeCriteria: ['Reconstruction complete, function stable', 'Reviewed through growth to skeletal maturity where growth can change the deformity'],
+  },
   plan: c => {
     const L = P.conditions.congenital_hand;
     const radial = c.is('chd_type', 'Thumb hypoplasia / absent thumb', 'Radial longitudinal deficiency (radial club hand)');
@@ -236,6 +269,19 @@ export const TRIGGER_FINGER: ConditionTemplate = {
   },
   classification: { name: 'Quinnell grading as modified by Green (I–IV)', source: 'Quinnell RC. Conservative management of trigger finger. Practitioner. 1980;224(1340):187-190 (as modified by Green).' },
   sources: ['Quinnell RC. Practitioner. 1980;224:187-190.', 'Makkouk AH, Oetgen ME, Swigart CR, Dodds SD. Trigger finger: etiology, evaluation, and treatment. Curr Rev Musculoskelet Med. 2008;1(2):92-96.'],
+  anticipatedComplications: [
+    comp('tf_recurrence', 'Recurrent triggering', 'routine', 'weeks to months', ['Catching or locking returns', 'Tender nodule at the A1 pulley'], 'Second steroid injection, or surgical A1 pulley release'),
+    comp('steroid_hyperglycaemia', 'Raised glucose after steroid injection (diabetes)', 'urgent', 'days 1–5', ['Capillary glucose above the usual range', 'Thirst, polyuria'], 'Check glucose more often for 5 days; adjust diabetes treatment with the medical team'),
+    comp('steroid_skin_atrophy', 'Skin / fat atrophy or depigmentation after steroid', 'routine', 'weeks 2–12', ['Pale, thin skin or a dip at the injection site (more visible on dark skin)'], 'Counsel; usually improves over months; avoid repeated injections at the same site'),
+    comp('tf_nerve', 'Digital nerve injury after release (especially the thumb)', 'urgent', 'immediately after surgery', ['Numbness of one side of the digit'], 'Explore and repair if a divided nerve is suspected'),
+    CX.stiffness,
+    CX.woundInfection,
+  ],
+  followUp: {
+    items: [fuCheck('tf_grade', 'Triggering (Green grade)', ['None', 'Pain / tender, no catching', 'Catching, actively corrects', 'Locking, passively corrects', 'Fixed / cannot correct']), fuMeasure('tf_pip_deficit', 'PIP extension deficit', '°'), FU.pain, FU.glucose],
+    reviewIntervalDays: 42,
+    dischargeCriteria: ['No triggering and full range of motion 6 weeks after injection or release'],
+  },
   plan: c => {
     const L = P.conditions.trigger_finger;
     const grade = String(c.a('tf_ex_grade') ?? '');
@@ -293,6 +339,19 @@ export const DUPUYTREN: ConditionTemplate = {
   },
   classification: { name: 'Tubiana staging', source: "Tubiana R, Michon J, Thomine JM. Scheme for the assessment of deformities in Dupuytren's disease. Surg Clin North Am. 1968;48(5):979-984." },
   sources: ["Tubiana R, Michon J, Thomine JM. Surg Clin North Am. 1968;48(5):979-984.", "NICE Interventional procedures guidance IPG43: Needle fasciotomy for Dupuytren's contracture (2004)."],
+  anticipatedComplications: [
+    comp('dup_nerve', 'Digital nerve or artery injury', 'emergency', 'at surgery / first 24 h', ['Numb digit', 'Pale or poorly perfused digit after release'], 'Explore and repair; if the digit is white after release, flex it and return to theatre if not recovering'),
+    comp('dup_skin_tear', 'Skin tear (needle fasciotomy) / flap or graft necrosis', 'urgent', 'first 2 weeks', ['Open split in the palm', 'Dark skin flap edge'], 'Dressings; most heal by secondary intention'),
+    CX.haematoma,
+    CX.crps,
+    comp('dup_recurrence', 'Recurrence or extension of the disease', 'routine', 'months to years', ['New nodules or cords', 'Extension deficit returning'], 'Repeat needle fasciotomy, fasciectomy or dermofasciectomy'),
+    CX.stiffness,
+  ],
+  followUp: {
+    items: [fuMeasure('dup_mcp_deficit', 'MCP extension deficit', '°'), fuMeasure('dup_pip_deficit', 'PIP extension deficit', '°'), fuCheck('dup_tabletop', 'Tabletop test', ['Hand flat', 'Cannot put hand flat']), FU.neurovascular, fuCheck('dup_splint', 'Night extension splint worn', ['Yes', 'Partly', 'No']), FU.scarQuality],
+    reviewIntervalDays: 28,
+    dischargeCriteria: ['Healed, range of motion plateaued (usually by 3 months)', 'Patient knows to return if the tabletop test becomes positive again'],
+  },
   plan: c => {
     const L = P.conditions.dupuytren;
     const indicated = c.is('dup_tabletop', 'No') || c.is('dup_ex_mcp', '30° or more') || c.is('dup_ex_pip', 'Present (any)');
@@ -350,6 +409,18 @@ export const CARPAL_TUNNEL: ConditionTemplate = {
   },
   classification: { name: 'Clinical severity (mild / moderate / severe); Bland neurophysiological grade when nerve studies are done', source: 'Bland JD. A neurophysiological grading scale for carpal tunnel syndrome. Muscle Nerve. 2000;23(8):1280-1283.' },
   sources: ['American Academy of Orthopaedic Surgeons. Management of Carpal Tunnel Syndrome Evidence-Based Clinical Practice Guideline (2016).', 'Bland JD. Muscle Nerve. 2000;23(8):1280-1283.'],
+  anticipatedComplications: [
+    comp('cts_persistent', 'Persistent or recurrent symptoms (incomplete release)', 'routine', 'weeks to months', ['Night numbness continuing beyond 6 weeks', 'Worsening thenar wasting'], 'Nerve conduction studies; consider revision release'),
+    comp('cts_pillar_pain', 'Pillar pain / scar tenderness', 'routine', 'weeks 2–12', ['Pain on pressure either side of the scar', 'Weak grip from pain'], 'Massage, desensitisation; usually resolves by 3–6 months'),
+    comp('cts_nerve_injury', 'Palmar cutaneous / recurrent motor branch injury', 'urgent', 'immediately after surgery', ['New numbness of the palm', 'Loss of thumb opposition'], 'Early exploration if a new deficit after surgery'),
+    CX.crps,
+    CX.woundInfection,
+  ],
+  followUp: {
+    items: [fuAsk('cts_night', 'Night waking with numbness', ['None', 'Less than before', 'Same / worse']), fuMeasure('cts_2pd', 'Two-point discrimination (index pulp)', 'mm'), fuCheck('cts_thenar', 'Thenar wasting / weakness of abduction', ['None', 'Present']), fuMeasure('grip_strength', 'Grip strength', 'kg'), fuScore('cts_bctq', 'Boston Carpal Tunnel Questionnaire symptom severity (1–5)'), FU.scarQuality],
+    reviewIntervalDays: 42,
+    dischargeCriteria: ['Symptoms resolved or improving and wound healed at 6 weeks', 'Severe preoperative disease: review until recovery plateaus'],
+  },
   plan: c => {
     const L = P.conditions.carpal_tunnel;
     const severe = c.is('cts_ex_wasting', 'Present') || c.is('cts_constant', 'Yes') || c.is('cts_ex_abd', 'Weak (< 5/5)') || c.is('cts_ex_sensation', 'Two-point discrimination over 6 mm');
@@ -400,6 +471,18 @@ export const GANGLION: ConditionTemplate = {
     ],
   },
   sources: ['Gude W, Morelli V. Ganglion cysts of the wrist: pathophysiology, clinical picture, and management. Curr Rev Musculoskelet Med. 2008;1(3-4):205-211.'],
+  anticipatedComplications: [
+    comp('gan_recurrence', 'Recurrence', 'routine', 'months', ['Lump returns at the same site'], 'Observe if painless; re-excision with the stalk / capsule if symptomatic'),
+    comp('gan_radial_artery', 'Radial artery injury (volar wrist ganglion)', 'emergency', 'at surgery', ['Pulsatile bleeding', 'Pale cold thumb'], 'Direct pressure and vascular repair'),
+    comp('gan_nerve', 'Superficial radial nerve neuroma / numbness', 'routine', 'weeks', ['Numb or tingling patch on the back of the thumb', 'Tender point at the scar'], 'Desensitisation; explore if a painful neuroma persists'),
+    CX.stiffness,
+    CX.woundInfection,
+  ],
+  followUp: {
+    items: [fuCheck('gan_present', 'Lump present', ['No', 'Yes — smaller', 'Yes — same / larger']), FU.rom, FU.pain, FU.scarQuality],
+    reviewIntervalDays: 42,
+    dischargeCriteria: ['Healed, no recurrence, full movement at 6 weeks', 'Untreated, painless ganglion: discharge with advice'],
+  },
   plan: c => {
     const L = P.conditions.ganglion;
     const atypical = c.is('gan_ex_feel', 'Hard / bony', 'Pulsatile', 'Soft and compressible') || c.is('gan_ex_trans', 'Does not transilluminate') || c.is('gan_size_change', 'Steadily growing');
@@ -451,6 +534,20 @@ export const HAND_TRAUMA: ConditionTemplate = {
   },
   classification: { name: 'Allen classification of fingertip injuries; flexor tendon zones (IFSSH, Verdan)', source: 'Allen MJ. Conservative management of finger tip injuries in adults. Hand. 1980;12(3):257-265.' },
   sources: ['Allen MJ. Hand. 1980;12(3):257-265.', 'British Society for Surgery of the Hand (BSSH). Standards of care in hand trauma.', 'WHO. Tetanus vaccines: WHO position paper, 2017.'],
+  anticipatedComplications: [
+    CX.digitIschaemia,
+    CX.woundInfection,
+    comp('tendon_rupture', 'Tendon repair rupture', 'urgent', 'weeks 1–6', ['Sudden loss of active flexion / extension', 'Felt a snap during use'], 'Re-explore and re-repair early (within days); review the therapy protocol'),
+    comp('tendon_adhesions', 'Tendon adhesions / joint stiffness', 'routine', 'weeks 3–12', ['Passive range better than active', 'Fixed flexion'], 'Hand therapy; tenolysis after 3–6 months if it plateaus'),
+    CX.crps,
+    comp('neuroma', 'Painful neuroma / cold intolerance', 'routine', 'months', ['Tender point with tingling (Tinel)', 'Pain in the cold'], 'Desensitisation; neuroma excision / burial if persistent'),
+    comp('ht_nail', 'Nail deformity (split, hook nail)', 'routine', 'months 3–6', ['Split or ridged nail regrowth', 'Nail curving over the tip'], 'Nail bed revision / reconstruction if troublesome'),
+  ],
+  followUp: {
+    items: [FU.neurovascular, fuCheck('tendon_function', 'Tendon function of the repaired digit', ['Intact', 'Weak', 'Absent']), fuMeasure('ht_tam', 'Total active motion of the injured digit', '°'), FU.sutures, FU.splint, FU.pain, FU.scarQuality, FU.returnToFunction],
+    reviewIntervalDays: 7,
+    dischargeCriteria: ['Healed, therapy complete and range of motion plateaued (usually 12 weeks after tendon repair)', 'Back to work or school'],
+  },
   plan: c => {
     const L = P.conditions.hand_trauma;
     const perf = c.is('ht_ex_perfusion', 'Pale / white or refill delayed', 'Congested / blue');

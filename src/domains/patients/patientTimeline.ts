@@ -13,18 +13,19 @@ import { toValidDate } from '../../utils/safeDate';
 import { appointmentStart } from '../dashboard/today';
 import { REVIEW_PHASES } from '../clinical/procedureReview/phases';
 import type { ClerkingPlanRecord } from '../clinical/clerkingPlan/records';
+import type { ClinicalProblem, ProblemProgressEntry } from '../clinical/clerking/records';
 
 export type TimelineKind =
   | 'visit' | 'clerking' | 'procedure_review' | 'surgery' | 'post_op_note' | 'investigation'
   | 'lab_request' | 'wound_assessment' | 'treatment_plan' | 'appointment' | 'admission'
-  | 'discharge' | 'prescription' | 'document' | 'education';
+  | 'discharge' | 'prescription' | 'document' | 'education' | 'problem' | 'progress';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
 export type HubTab = 'timeline' | 'visits' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents';
 
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
   visit: 'visits', clerking: 'visits', procedure_review: 'visits', prescription: 'visits',
-  admission: 'visits', discharge: 'visits',
+  admission: 'visits', discharge: 'visits', problem: 'visits', progress: 'visits',
   surgery: 'surgery', post_op_note: 'surgery',
   wound_assessment: 'wounds',
   investigation: 'results', lab_request: 'results',
@@ -39,6 +40,8 @@ export interface TimelineItem {
   at: Date;
   title: string;
   detail?: string;
+  /** A few lines of prose shown under the title (a clerking's summary). */
+  summary?: string;
   status?: string;
   href: string;
   /** Scheduled in the future (appointments, operations). */
@@ -62,6 +65,10 @@ export interface PatientRecords {
   prescriptions?: Prescription[];
   scannedDocuments?: ScannedDocument[];
   educationRecords?: PatientEducationRecord[];
+  /** Tracked problems (identified, and resolved / ruled out). */
+  problems?: ClinicalProblem[];
+  /** Per-problem progress entries and general progress notes. */
+  progress?: ProblemProgressEntry[];
 }
 
 type DateLike = Date | string | number | null | undefined;
@@ -100,6 +107,7 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
         id: e.id, kind: 'clerking', at: first(e.createdAt),
         title: c.kind === 'initial' ? 'Initial clerking' : 'Follow-up visit',
         detail: e.chiefComplaint || undefined, status: c.status,
+        summary: c.proseSummary?.text?.trim() || undefined,
         href: hubHref(pid, 'visits'),
       });
     } else {
@@ -239,8 +247,46 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
     });
   }
 
+  const problemLabel = new Map<string, string>();
+  for (const p of r.problems ?? []) {
+    problemLabel.set(p.id, p.label);
+    if (p.status === 'withdrawn') continue;
+    push({
+      id: p.id, kind: 'problem', at: first(p.createdAt),
+      title: `Problem identified: ${p.label}`,
+      detail: p.dangerous ? "Can't-miss diagnosis" : undefined, status: p.status === 'resolved' || p.status === 'ruled_out' ? undefined : p.status,
+      href: hubHref(pid, 'visits'),
+    });
+    if (p.status === 'resolved' || p.status === 'ruled_out') {
+      push({
+        id: `${p.id}:closed`, kind: 'problem', at: first(p.lastReview?.at, p.updatedAt),
+        title: `Problem ${p.status === 'resolved' ? 'resolved' : 'ruled out'}: ${p.label}`,
+        detail: p.lastReview?.note || undefined, status: p.status,
+        href: hubHref(pid, 'visits'),
+      });
+    }
+  }
+
+  for (const e of r.progress ?? []) {
+    const about = e.problemId ? problemLabel.get(e.problemId) || 'problem' : 'General progress note';
+    const comp = e.complication?.name
+      ? `${e.complication.anticipated ? 'anticipated' : 'unexpected'} ${e.complication.severity} complication: ${e.complication.name}`
+      : null;
+    push({
+      id: e.id, kind: 'progress', at: first(e.at, e.createdAt),
+      title: `${PROGRESS_TITLE[e.kind] || 'Progress'}: ${about}`,
+      detail: join(e.intervention, e.response && `response ${words(e.response)}`, comp, e.note, e.authorName && `by ${e.authorName}`),
+      status: e.status,
+      href: hubHref(pid, 'visits'),
+    });
+  }
+
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || a.kind.localeCompare(b.kind));
 }
+
+const PROGRESS_TITLE: Record<string, string> = {
+  intervention: 'Intervention', response: 'Response', complication: 'Complication', review: 'Review', note: 'Progress note',
+};
 
 /** Address parts joined without empty commas ("5 Ogui Road, Enugu"). */
 export function joinAddress(...parts: (string | null | undefined)[]): string {

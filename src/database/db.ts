@@ -122,6 +122,7 @@ import type { LymphedemaAssessment, LymphedemaMonitoringRecord, PostOpLymphedema
 import type { PostOpCarePlan, PostOpObservation } from '../domains/post-op-care/types';
 import type { SurgicalOutcome } from '../types';
 import type { ClerkingPlanRecord } from '../domains/clinical/clerkingPlan/records';
+import type { ProblemProgressEntry } from '../domains/clinical/clerking/records';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -313,6 +314,9 @@ export class AstroHEALTHDatabase extends Dexie {
   // The clerking treatment plan (stage 5): rules plan snapshot, Claude draft,
   // final plan, approvals, results, shares and booked follow-up.
   clerkingPlans!: Table<ClerkingPlanRecord, string>;
+  // Per-problem progress (interventions, responses, complications, reviews,
+  // notes) and general progress notes, accumulating (cloud: problem_progress).
+  problemProgress!: Table<ProblemProgressEntry, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -575,6 +579,13 @@ export class AstroHEALTHDatabase extends Dexie {
     // it is not a field on the signed encounter).
     this.version(96).stores({
       clerkingPlans: 'id, patientId, hospitalId, encounterId, status, createdAt, updatedAt',
+    });
+
+    // v97: per-problem progress tracking (stage A). A new store only; every
+    // existing store string is unchanged. clinicalPlanItems.problemId is an
+    // unindexed field and needs no schema change.
+    this.version(97).stores({
+      problemProgress: 'id, patientId, hospitalId, problemId, encounterId, at, kind, createdAt, updatedAt',
     });
   }
 }
