@@ -157,6 +157,8 @@ export const TABLES = {
   clerkingPlans: 'clerking_plans',
   // Per-problem progress (20261129120000)
   problemProgress: 'problem_progress',
+  // Patient-level clinical photographs and lab slips (20261129130000)
+  patientPhotos: 'patient_photos',
   // Withdrawal monitoring episodes (20261129150000)
   detoxEpisodes: 'detox_episodes',
   
@@ -339,6 +341,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   clerkingPlans: 'clerking_plans',
   // Per-problem progress (20261129120000)
   problemProgress: 'problem_progress',
+  // Patient-level clinical photographs and lab slips (20261129130000)
+  patientPhotos: 'patient_photos',
   // Withdrawal monitoring episodes (20261129150000)
   detoxEpisodes: 'detox_episodes',
   // Preoperative Assessments

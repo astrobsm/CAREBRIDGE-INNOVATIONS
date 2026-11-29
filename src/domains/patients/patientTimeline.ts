@@ -16,21 +16,26 @@ import type { ClerkingPlanRecord } from '../clinical/clerkingPlan/records';
 import type { ClinicalProblem, ProblemProgressEntry } from '../clinical/clerking/records';
 import type { DetoxEpisode } from '../substance-use/episodeTypes';
 import { substanceTimelineItems } from '../substance-use/services/timeline';
+import type { PatientPhoto } from '../photos/records';
+import { PHOTO_KIND_LABEL } from '../photos/records';
+import { flagOfResult } from '../results/labPanels';
 
 export type TimelineKind =
   | 'visit' | 'clerking' | 'procedure_review' | 'surgery' | 'post_op_note' | 'investigation'
   | 'lab_request' | 'wound_assessment' | 'treatment_plan' | 'appointment' | 'admission'
-  | 'discharge' | 'prescription' | 'document' | 'education' | 'problem' | 'progress';
+  | 'discharge' | 'prescription' | 'document' | 'education' | 'problem' | 'progress'
+  | 'result' | 'photo' | 'ward_round';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
-export type HubTab = 'timeline' | 'visits' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents';
+export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents';
 
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
   visit: 'visits', clerking: 'visits', procedure_review: 'visits', prescription: 'visits',
   admission: 'visits', discharge: 'visits', problem: 'visits', progress: 'visits',
   surgery: 'surgery', post_op_note: 'surgery',
-  wound_assessment: 'wounds',
-  investigation: 'results', lab_request: 'results',
+  wound_assessment: 'wounds', photo: 'wounds',
+  investigation: 'results', lab_request: 'results', result: 'results',
+  ward_round: 'ward_round',
   treatment_plan: 'plans',
   appointment: 'appointments',
   document: 'documents', education: 'documents',
@@ -48,6 +53,8 @@ export interface TimelineItem {
   href: string;
   /** Scheduled in the future (appointments, operations). */
   upcoming?: boolean;
+  /** Small images shown with the item (photos, a progress entry's photos, a result's lab slip). */
+  thumbs?: string[];
 }
 
 export interface PatientRecords {
@@ -75,7 +82,14 @@ export interface PatientRecords {
   substanceAssessments?: SubstanceUseAssessment[];
   detoxEpisodes?: DetoxEpisode[];
   detoxRecords?: DetoxMonitoringRecord[];
+  /** Patient photos (the hub passes them without the full image). */
+  photos?: TimelinePhoto[];
 }
+
+/** What the timeline needs of a photo: never the full image. */
+export type TimelinePhoto = Pick<PatientPhoto, 'id' | 'takenAt' | 'kind' | 'thumbDataUrl' | 'progressEntryId' | 'investigationId' | 'problemId' | 'caption'>;
+
+const MAX_THUMBS = 4;
 
 type DateLike = Date | string | number | null | undefined;
 const words = (s?: string) => (s || '').replace(/[_-]+/g, ' ').trim();
@@ -146,8 +160,33 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
     });
   }
 
+  const photosByInvestigation = new Map<string, string[]>();
+  for (const p of r.photos ?? []) {
+    if (p.investigationId && p.thumbDataUrl) photosByInvestigation.set(p.investigationId, [...(photosByInvestigation.get(p.investigationId) ?? []), p.thumbDataUrl]);
+  }
+
   for (const i of r.investigations ?? []) {
     const done = i.status === 'completed';
+    const results = (i.results ?? []).filter(x => x && x.value !== undefined && x.value !== '');
+    if (results.length && i.status !== 'cancelled') {
+      // One entry per investigation, however many components it has.
+      const abnormal = results.filter(x => { const f = flagOfResult(x); return (f && f !== 'normal') || x.isAbnormal; });
+      const critical = abnormal.some(x => flagOfResult(x)?.startsWith('critical'));
+      const name = (x: typeof results[number]) => x.parameter || x.parameterName || 'result';
+      const shown = abnormal.slice(0, 3).map(x => `${name(x)} ${x.value}${x.unit ? ` ${x.unit}` : ''}${flagTag(x)}`);
+      push({
+        id: i.id, kind: 'result', at: first(i.completedAt, results[0]?.resultDate, i.updatedAt, i.requestedAt),
+        title: `Result: ${i.typeName || i.name || cap(String(i.type || 'investigation'))}`,
+        detail: join(
+          abnormal.length ? `${shown.join(', ')}${abnormal.length > 3 ? ` +${abnormal.length - 3} more abnormal` : ''}` : `${results.length} component${results.length === 1 ? '' : 's'}, all within range`,
+          i.entryMode === 'scan' && 'read from slip',
+        ),
+        status: critical ? 'critical' : abnormal.length ? 'abnormal' : undefined,
+        href: hubHref(pid, 'results'),
+        thumbs: photosByInvestigation.get(i.id)?.slice(0, 1),
+      });
+      continue;
+    }
     push({
       id: i.id, kind: 'investigation', at: first(done ? i.completedAt : null, i.requestedAt),
       title: `${done ? 'Result' : 'Requested'}: ${i.typeName || i.name || cap(String(i.type || 'investigation'))}`,
@@ -273,7 +312,40 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
     }
   }
 
+  const thumbsOf = new Map<string, string>();
+  for (const p of r.photos ?? []) if (p.thumbDataUrl) thumbsOf.set(p.id, p.thumbDataUrl);
+  const entryThumbs = (ids?: string[]) => {
+    const t = (ids ?? []).map(id => thumbsOf.get(id)).filter((x): x is string => !!x).slice(0, MAX_THUMBS);
+    return t.length ? t : undefined;
+  };
+
+  // A ward round's entries (one save, one roundId) are one timeline item.
+  const rounds = new Map<string, ProblemProgressEntry[]>();
   for (const e of r.progress ?? []) {
+    if (!e.roundId) continue;
+    rounds.set(e.roundId, [...(rounds.get(e.roundId) ?? []), e]);
+  }
+  for (const [roundId, list] of rounds) {
+    const reviewed = list.filter(e => e.problemId);
+    const general = list.find(e => !e.problemId);
+    const changes = reviewed.filter(e => e.status).map(e => `${problemLabel.get(e.problemId!) || 'problem'} → ${words(e.status)}`);
+    push({
+      id: roundId, kind: 'ward_round', at: first(list[0].at, list[0].createdAt),
+      title: 'Ward round',
+      detail: join(
+        reviewed.length ? `${reviewed.length} problem${reviewed.length === 1 ? '' : 's'} reviewed` : null,
+        changes.slice(0, 2).join(', '),
+        general?.tasks?.length ? `${general.tasks.length} task${general.tasks.length === 1 ? '' : 's'}` : null,
+        list[0].authorName && `by ${list[0].authorName}`,
+      ),
+      summary: general?.note?.trim() || undefined,
+      href: hubHref(pid, 'ward_round'),
+      thumbs: entryThumbs(list.flatMap(e => e.photoIds ?? [])),
+    });
+  }
+
+  for (const e of r.progress ?? []) {
+    if (e.roundId) continue;
     const about = e.problemId ? problemLabel.get(e.problemId) || 'problem' : 'General progress note';
     const comp = e.complication?.name
       ? `${e.complication.anticipated ? 'anticipated' : 'unexpected'} ${e.complication.severity} complication: ${e.complication.name}`
@@ -284,6 +356,30 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
       detail: join(e.intervention, e.response && `response ${words(e.response)}`, comp, e.note, e.authorName && `by ${e.authorName}`),
       status: e.status,
       href: hubHref(pid, 'visits'),
+      thumbs: entryThumbs(e.photoIds),
+    });
+  }
+
+  // Photos not already shown with a progress entry or a result: one item per day.
+  const shownWithEntry = new Set((r.progress ?? []).flatMap(e => e.photoIds ?? []));
+  const days = new Map<string, TimelinePhoto[]>();
+  for (const p of r.photos ?? []) {
+    if (shownWithEntry.has(p.id) || p.investigationId) continue;
+    const at = first(p.takenAt);
+    if (!at) continue;
+    const k = `${at.getFullYear()}-${at.getMonth() + 1}-${at.getDate()}`;
+    days.set(k, [...(days.get(k) ?? []), p]);
+  }
+  for (const [k, list] of days) {
+    const kinds = new Map<string, number>();
+    for (const p of list) kinds.set(p.kind, (kinds.get(p.kind) ?? 0) + 1);
+    const latest = list.reduce((a, b) => (new Date(b.takenAt) > new Date(a.takenAt) ? b : a));
+    push({
+      id: `photos:${k}`, kind: 'photo', at: first(latest.takenAt),
+      title: list.length === 1 ? `Photo: ${PHOTO_KIND_LABEL[list[0].kind] || 'clinical'}` : `${list.length} photos`,
+      detail: join(list.length > 1 ? [...kinds].map(([kind, n]) => `${n} ${(PHOTO_KIND_LABEL[kind as PatientPhoto['kind']] || kind).toLowerCase()}`).join(', ') : null, list.length === 1 ? list[0].caption : null),
+      href: hubHref(pid, 'wounds'),
+      thumbs: list.map(p => p.thumbDataUrl).filter(Boolean).slice(0, MAX_THUMBS),
     });
   }
 
@@ -291,6 +387,11 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
 
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || a.kind.localeCompare(b.kind));
 }
+
+const flagTag = (x: { flag?: string; abnormalityType?: string; status?: string }) => {
+  const f = flagOfResult(x as Parameters<typeof flagOfResult>[0]);
+  return f === 'critical_high' ? ' (HH)' : f === 'critical_low' ? ' (LL)' : f === 'high' ? ' (H)' : f === 'low' ? ' (L)' : '';
+};
 
 const PROGRESS_TITLE: Record<string, string> = {
   intervention: 'Intervention', response: 'Response', complication: 'Complication', review: 'Review', note: 'Progress note',

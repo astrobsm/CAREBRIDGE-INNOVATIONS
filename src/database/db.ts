@@ -124,6 +124,7 @@ import type { SurgicalOutcome } from '../types';
 import type { ClerkingPlanRecord } from '../domains/clinical/clerkingPlan/records';
 import type { ProblemProgressEntry } from '../domains/clinical/clerking/records';
 import type { DetoxEpisode } from '../domains/substance-use/episodeTypes';
+import type { PatientPhoto } from '../domains/photos/records';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -320,6 +321,8 @@ export class AstroHEALTHDatabase extends Dexie {
   // Per-problem progress (interventions, responses, complications, reviews,
   // notes) and general progress notes, accumulating (cloud: problem_progress).
   problemProgress!: Table<ProblemProgressEntry, string>;
+  // Patient-level clinical photographs and lab slips (cloud: patient_photos).
+  patientPhotos!: Table<PatientPhoto, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -591,10 +594,16 @@ export class AstroHEALTHDatabase extends Dexie {
       problemProgress: 'id, patientId, hospitalId, problemId, encounterId, at, kind, createdAt, updatedAt',
     });
 
-    // v98: withdrawal monitoring (substance use). Episodes get their own store;
+    // v98: patient-level clinical photographs and photographed lab slips
+    // (stage B). A new store only; every existing store string is unchanged.
+    this.version(98).stores({
+      patientPhotos: 'id, patientId, hospitalId, takenAt, kind, problemId, progressEntryId, investigationId, createdAt, updatedAt',
+    });
+
+    // v99: withdrawal monitoring (substance use). Episodes get their own store;
     // detoxMonitoringRecords gains an episodeId index (observations and doses
     // given are rows of it). Every other store string is unchanged.
-    this.version(98).stores({
+    this.version(99).stores({
       detoxEpisodes: 'id, patientId, hospitalId, assessmentId, status, startedAt, createdAt, updatedAt',
       detoxMonitoringRecords: 'id, assessmentId, patientId, episodeId, recordedBy, recordedAt, createdAt',
     });
