@@ -27,7 +27,7 @@ import { useSearchParams } from 'react-router-dom';
 import { db } from '../../../database';
 import { Sheet } from '../../../components/motion';
 import { useAuth } from '../../../contexts/AuthContext';
-import { syncRecord } from '../../../services/cloudSyncService';
+import toast from 'react-hot-toast';
 import type { Patient } from '../../../types';
 import { aiWoundMeasurement, type WoundProgressEntry, type AiWoundAssessment } from '../services/aiWoundMeasurement';
 import { analyzeWoundWithAI } from '../services/aiWoundVision';
@@ -66,7 +66,8 @@ import {
   type HealingAnalytics,
 } from '../services/woundMonitorService';
 import { HospitalNumberField, type NumberCheck } from '../../patients/components/HospitalNumberField';
-import { registerPatient } from '../../patients/services/patientDedupeService';
+import { registerNewPatient } from '../../patients/services/registration';
+import { useRegistrationHospital } from '../../patients/components/useRegistrationHospital';
 
 import { StoredWoundImage, pickImageSrc } from '../components/StoredWoundImage';
 
@@ -1119,18 +1120,18 @@ const PatientPickerModal: React.FC<{ onClose: () => void; onPick: (p: Patient) =
 };
 
 /**
- * Minimal patient registration: name, folder number, gender.
+ * Minimal patient registration: name, folder number, sex (optional).
  *
- * Everything else on the Patient record is optional here and completed later
- * from the patient's profile. The record is marked so it is obvious downstream
- * that the profile is still a stub rather than a fully registered patient.
+ * Saved exactly as the New Patient page saves (registerNewPatient); everything
+ * else on the Patient record is completed later from the patient's profile.
  */
 const QuickRegisterPatient: React.FC<{
   initialName: string;
   hospitalId?: string;
   onCancel: () => void;
   onCreated: (p: Patient) => void;
-}> = ({ initialName, hospitalId, onCancel, onCreated }) => {
+}> = ({ initialName, hospitalId: contextHospitalId, onCancel, onCreated }) => {
+  const { user, hospitalId } = useRegistrationHospital(contextHospitalId);
   // A typed search term is usually "SURNAME Firstname" or just a name; seed the
   // first field with it so nothing is retyped.
   const seeded = initialName.trim();
@@ -1144,8 +1145,7 @@ const QuickRegisterPatient: React.FC<{
 
   const save = async () => {
     if (saving) return;
-    if (!firstName.trim() && !lastName.trim()) { setError('Enter the patient’s name.'); return; }
-    if (!gender) { setError('Select a gender.'); return; }
+    if (!firstName.trim() || !lastName.trim()) { setError('Enter the patient’s first name and surname.'); return; }
 
     setSaving(true);
     setError('');
@@ -1156,40 +1156,17 @@ const QuickRegisterPatient: React.FC<{
         return;
       }
 
-      const now = new Date();
-      const draft = {
-        id: crypto.randomUUID(),
-        // Blank: registerPatient issues a CB + YY + 5 digit number not already taken.
-        hospitalNumber: hospitalNumber.trim(),
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        gender,
-        // Unknown for now. Recorded as-is rather than invented, so nothing
-        // downstream mistakes a placeholder for a real date of birth.
-        dateOfBirth: undefined,
-        maritalStatus: undefined,
-        phone: '',
-        address: '',
-        city: '',
-        state: '',
-        allergies: [],
-        chronicConditions: [],
-        nextOfKin: { name: '', relationship: '', phone: '', address: '' },
-        careType: 'hospital',
-        hospitalId,
-        registeredHospitalId: hospitalId || 'global',
-        isActive: true,
-        // Flags the record as a stub so the profile can be completed later.
-        registrationComplete: false,
-        createdAt: now,
-        updatedAt: now,
-      } as unknown as Patient;
-
       // A folder number is how staff find the patient, so a duplicate would
       // create two records that look identical on every list in the app.
-      // registerPatient refuses one (this device, and the cloud when online).
-      const patient = await registerPatient(draft);
-      syncRecord('patients', patient as unknown as Record<string, unknown>);
+      // registerPatient (inside registerNewPatient) refuses one.
+      const { patient, message } = await registerNewPatient({
+        firstName,
+        lastName,
+        gender,
+        folderNumber: hospitalNumber,
+        hospitalId,
+      }, user);
+      toast.success(message);
       onCreated(patient);
     } catch (e: any) {
       console.error('[WoundMonitor] Quick registration failed:', e);
@@ -1237,11 +1214,11 @@ const QuickRegisterPatient: React.FC<{
       />
 
       <div className="mt-3">
-        <span className="text-xs font-medium text-gray-600 mb-1.5 block">Gender</span>
+        <span className="text-xs font-medium text-gray-600 mb-1.5 block">Sex (optional)</span>
         <div className="flex gap-2">
           {(['female', 'male'] as const).map(g => (
             <button
-              key={g} type="button" onClick={() => setGender(g)}
+              key={g} type="button" aria-pressed={gender === g} onClick={() => setGender(gender === g ? '' : g)}
               className={`flex-1 py-2 rounded-lg text-sm font-medium border capitalize transition-colors ${
                 gender === g
                   ? 'bg-teal-600 text-white border-teal-600'
