@@ -14,6 +14,13 @@
  *       d.<flag>                derived from vitals / demographics (see
  *                               derivedFlags in engine.ts)
  *       complaint.<id>, ros.<symptom>, hx.drug_high_risk  (see differentialsMore.ts)
+ *       lab.<analyteKey>        the patient's entered results, latest within
+ *                               the analyte's window, canonical units
+ *                               (labs.ts); numeric (>=N, <N…) or flag (high,
+ *                               low, critical_high, critical_low)
+ *
+ * A support's optional `group` makes the same fact from two sources (the
+ * history answer and the entered result) count once.
  *
  * Content reflects standard surgical teaching (e.g. Bailey & Love, ATLS,
  * IWGDF diabetic-foot, NPIAP pressure-injury, ISBI burns guidance). It is
@@ -28,6 +35,7 @@ import { ORTHO_TRAUMA_DIFFERENTIALS } from './differentialsOrtho';
 import { GENSURG_DIFFERENTIALS } from './differentialsGenSurg';
 import { MEDICINE_DIFFERENTIALS } from './differentialsMedicine';
 import { SPECIALTY_DIFFERENTIALS, withSpecialtyRuleExtensions } from './differentialsSpecialties';
+import { lab } from './labs';
 
 const r = (rule: DifferentialRule) => rule;
 
@@ -599,7 +607,9 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = withSpecialtyRule
       { key: 'd.altered_mentation', any: ['yes'], weight: 2, reason: 'Altered mentation' },
       { key: 'exam.acute_med.cc_news2', any: ['>4'], weight: 2, reason: 'NEWS2 5 or more' },
       { key: 'exam.acute_med.cc_qsofa', any: ['>1'], weight: 2, reason: 'qSOFA 2 or more' },
-      { key: 'exam.acute_med.cc_lactate', any: ['>1.9'], weight: 2, reason: 'Lactate 2 mmol/L or more' },
+      { key: 'exam.acute_med.cc_lactate', any: ['>1.9'], weight: 2, reason: 'Lactate 2 mmol/L or more', group: 'sepsis_lactate' },
+      lab('lactate', '>=2', 2, 'Lactate 2 mmol/L or more', 'sepsis_lactate'),
+      lab('lactate', '>=4', 1, 'Lactate 4 mmol/L or more (high risk)'),
       { key: 'c.fv_focus', any: ['Chest', 'Urine', 'Abdomen', 'Skin / wound', 'Bone / joint', 'Line / catheter', 'Recent procedure / delivery / abortion'], weight: 1, reason: 'Source of infection on history' },
       { key: 'c.fv_immune', any: ['HIV', 'Diabetes', 'Sickle cell disease / no spleen', 'Steroids / chemotherapy'], weight: 1, reason: 'Immunocompromise / asplenia' },
     ],
@@ -610,23 +620,28 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = withSpecialtyRule
     supports: [
       { key: 'c.fever_pattern', any: ['With chills / rigors', 'Intermittent'], weight: 2, reason: 'Fever with chills' },
       { key: 'd.fever', any: ['yes'], weight: 1, reason: 'Fever' },
-      { key: 'c.fv_malaria_test', any: ['Positive'], weight: 4, reason: 'Malaria test positive' },
-      { key: 'exam.infect_exam.ifx_malaria_test', any: ['Positive — falciparum', 'Positive — non-falciparum'], weight: 4, reason: 'Malaria RDT / film positive' },
+      { key: 'c.fv_malaria_test', any: ['Positive'], weight: 4, reason: 'Malaria test positive', group: 'malaria_pos' },
+      { key: 'exam.infect_exam.ifx_malaria_test', any: ['Positive — falciparum', 'Positive — non-falciparum'], weight: 4, reason: 'Malaria RDT / film positive', group: 'malaria_pos' },
+      lab('malaria', 'positive', 4, 'Malaria RDT / film positive', 'malaria_pos'),
       { key: 'c.fv_duration', any: ['Under 3 days', '3–7 days'], weight: 1, reason: 'Short febrile illness' },
       { key: 'c.fever_source', any: ['Malaria exposure'], weight: 1, reason: 'Malaria exposure' },
       { key: 'c.fv_antimalarial', any: ['Chloroquine / SP / herbal only', 'ACT — incomplete'], weight: 1, reason: 'Inadequate antimalarial treatment so far' },
     ],
     against: [
-      { key: 'exam.infect_exam.ifx_malaria_test', any: ['Negative'], weight: 3, reason: 'Malaria test negative — look for another cause (do not treat without a test)' },
-      { key: 'c.fv_malaria_test', any: ['Negative'], weight: 2, reason: 'Malaria test negative' },
+      { key: 'exam.infect_exam.ifx_malaria_test', any: ['Negative'], weight: 3, reason: 'Malaria test negative — look for another cause (do not treat without a test)', group: 'malaria_neg' },
+      lab('malaria', 'negative', 3, 'Malaria test negative — look for another cause (do not treat without a test)', 'malaria_neg'),
+      { key: 'c.fv_malaria_test', any: ['Negative'], weight: 2, reason: 'Malaria test negative', group: 'malaria_neg' },
     ],
     investigations: ['Malaria RDT or microscopy BEFORE treatment (test, treat, track); repeat if negative and suspicion persists', 'If any danger sign: FBC, glucose, U&E, creatinine — treat as severe malaria'],
     management: ['Artemisinin-based combination therapy: artemether–lumefantrine twice daily for 3 days (6 doses) with fatty food, or artesunate–amodiaquine (WHO 2023; Nigeria national guideline)', 'Any WHO danger sign (prostration, impaired consciousness, convulsions, vomiting everything, deep breathing, dark urine, jaundice, bleeding, shock): IV artesunate — see severe malaria', 'Paracetamol for fever; return at once if worse or not improving in 48 hours; insecticide-treated nets'] }),
   // Anaemia strengthened in the specialty audit (batch 4a): the causes seen in Nigeria and when to transfuse (NICE NG24 restrictive thresholds).
-  r({ id: 'anaemia', label: 'Anaemia',
+  r({ id: 'anaemia', label: 'Anaemia', labDiagnostic: true,
     supports: [
       { key: 'exam.general.pallor', any: ['Moderate', 'Severe'], weight: 4, reason: 'Pallor' },
-      { key: 'exam.haem_exam.hmx_hb', any: ['<10'], weight: 3, reason: 'Hb under 10 g/dL' },
+      { key: 'exam.haem_exam.hmx_hb', any: ['<10'], weight: 3, reason: 'Hb under 10 g/dL', group: 'hb10' },
+      lab('hb', '<10', 3, 'Hb under 10 g/dL', 'hb10'),
+      // Below the WHO threshold for age and sex (13 men, 12 women, 11 in pregnancy and under 5…).
+      lab('hb_who', 'yes', 2, 'Hb below the WHO anaemia threshold for age and sex'),
       { key: 'c.hm_anaemia_sx', any: ['Tiredness', 'Breathless on exertion', 'Palpitations', 'Dizziness / fainting', 'Chest pain on exertion'], weight: 1, reason: 'Anaemia symptoms' },
     ],
     investigations: ['FBC with MCV and reticulocytes, blood film, ferritin, haemoglobin genotype, malaria test; stool for ova / occult blood; B12 / folate if macrocytic; renal function'],

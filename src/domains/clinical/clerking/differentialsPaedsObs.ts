@@ -45,6 +45,7 @@ import {
   OB_BLEED_PAIN, OEDEMA_GRADE, PREG_VOMITING,
 } from './modulesSpecialties';
 import { ABE_SIGNS, KAWASAKI_SIGNS, PET_LABS, TSB_CHART } from './examinationSpecialties';
+import { grp, lab } from './labs';
 
 type Sup = DifferentialRule['supports'][number];
 const s = (key: string, any: string | string[], weight: number, reason: string): Sup => ({ key, any: Array.isArray(any) ? any : [any], weight, reason });
@@ -225,7 +226,9 @@ export const PAEDIATRIC_DIFFERENTIALS: DifferentialRule[] = [
     s(`${NNX}.nnx_tsb_chart`, [TSB_CHART[1], TSB_CHART[2]], 5, 'Bilirubin at or above the treatment threshold'),
     s(`${NNX}.nnx_abe`, ABE_SIGNS.slice(1), 5, 'Signs of acute bilirubin encephalopathy'),
     s(`${NNX}.nnx_kramer`, ['Arms and legs below the knees', 'Palms and soles'], 3, 'Jaundice to the legs / palms and soles'),
-    s(`${NNX}.nnx_tsb`, '>249', 2, 'Bilirubin 250 µmol/L or more'),
+    grp(s(`${NNX}.nnx_tsb`, '>249', 2, 'Bilirubin 250 µmol/L or more'), 'nn_tsb'),
+    // An entered serum bilirubin (µmol/L only); the NICE CG98 threshold itself depends on the age in hours — plot it.
+    lab('bilirubin', '>249', 2, 'Bilirubin 250 µmol/L or more', 'nn_tsb'),
     s('c.nn_haemolysis', NN_HAEMOLYSIS_RISK.slice(1), 2, 'Haemolysis risk (rhesus / ABO, G6PD, naphthalene, bruising)'),
     s(`${NNX}.nnx_dat`, 'Positive', 2, 'DAT (Coombs) positive'),
     s(`${NNX}.nnx_g6pd`, 'Deficient', 2, 'G6PD deficient'),
@@ -313,7 +316,12 @@ export const OBGYN_DIFFERENTIALS: DifferentialRule[] = [
     s('c.oa_pet', 'Sudden swelling of face, hands or feet', 1, 'Sudden swelling'),
     s(`${OBX}.obx_reflexes`, 'Clonus (3 beats or more)', 2, 'Clonus'),
     s(`${OBX}.obx_epigastric`, 'Yes', 2, 'Epigastric / RUQ tenderness'),
-    s(`${OBX}.obx_labs`, PET_LABS.slice(1), 3, 'Low platelets, raised liver enzymes or creatinine, haemolysis or low PlGF'),
+    grp(s(`${OBX}.obx_labs`, PET_LABS.slice(1), 3, 'Low platelets, raised liver enzymes or creatinine, haemolysis or low PlGF'), 'pet_labs'),
+    // The same maternal organ-dysfunction criteria from entered results (NICE NG133 thresholds), counted once with the answer.
+    lab('plt', '<150', 3, 'Platelets under 150 × 10⁹/L', 'pet_labs'),
+    lab('alt', '>70', 3, 'ALT over 70 IU/L', 'pet_labs'),
+    lab('creatinine', '>=90', 3, 'Creatinine 90 µmol/L or more', 'pet_labs'),
+    lab('plt', '<100', 1, 'Platelets under 100 × 10⁹/L (severe features / HELLP)'),
     s('c.ob_risk', ['Chronic hypertension', 'Chronic kidney disease', 'SLE / antiphospholipid syndrome', 'Diabetes (pre-existing)', 'Twin pregnancy'], 1, 'High-risk factor'),
     s('c.ob_previous', 'Previous pre-eclampsia / eclampsia', 1, 'Previous pre-eclampsia'),
   ], ['Repeat BP; urine PCR (or dipstick); FBC (platelets), ALT / AST, creatinine, LDH / film; PlGF-based test at 20–35 weeks where available', 'Fetal assessment: growth scan, liquor, umbilical artery Doppler, CTG', 'Severe features (BP 160/110, symptoms, clonus, platelets under 100, rising creatinine or ALT, HELLP): admit'],

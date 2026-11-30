@@ -45,6 +45,7 @@ import { RiskAssessmentsBlock } from '../../../riskScores/components/RiskAssessm
 import { useRiskContext } from '../../../riskScores/components/useRiskContext';
 import { clerkingVteFacts, riskNarrative, riskSummary } from '../../../riskScores/clerkingRisk';
 import { bradenPrefill, capriniPrefill } from '../../../riskScores/scoring';
+import { usePatientLabs, withLabs } from './usePatientLabs';
 
 const STEPS = ['Complaints & HPC', 'History', 'Examination', 'Assessment & plan'];
 
@@ -113,6 +114,10 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
 
   const gyn = showGynaecology(ctx) || gynOverride;
   const effCtx: PatientContext = useMemo(() => (gynOverride ? { ...ctx, ageYears: ctx.ageYears != null ? Math.min(Math.max(ctx.ageYears, 10), 55) : null, sex: ctx.sex || 'Female' } : ctx), [gynOverride, ctx]);
+  // The patient's entered results (Results tab) for the rules, the note and Claude — at the signing time
+  // for a signed note, else now. Kept out of effCtx, which is stored with the plan.
+  const labs = usePatientLabs(patientId, ctx.sex, existing?.clerking.status === 'signed' ? existing.clerking.signedAt : undefined);
+  const ruleCtx = useMemo(() => withLabs(effCtx, labs), [effCtx, labs]);
 
   // Continuous autosave on this device.
   useEffect(() => {
@@ -125,16 +130,16 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
 
   // Rule suggestions follow the data as it is entered.
   useEffect(() => {
-    if (step === 3) setSuggestions(prev => refreshRules(prev, data, effCtx));
+    if (step === 3) setSuggestions(prev => refreshRules(prev, data, ruleCtx));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step, data]);
+  }, [step, data, ruleCtx]);
 
   const runAi = useCallback(async () => {
     if (!data.complaints.length) { toast.error('Add a presenting complaint first'); return; }
     if (!navigator.onLine) { setAi({ state: 'error', message: 'Offline — rule-based suggestions are shown. Try AI when back online.' }); return; }
     setAi({ state: 'loading' });
     try {
-      const r = await requestAiSuggestions(aiPayload(data, effCtx), identifiers);
+      const r = await requestAiSuggestions(aiPayload(data, ruleCtx), identifiers);
       setSuggestions(prev => {
         const prevAi = new Map(prev.filter(s => s.source === 'ai').map(s => [s.id, s]));
         const fresh = r.suggestions.map(s => { const p = prevAi.get(s.id); return p && p.decision !== 'pending' ? { ...s, decision: p.decision, edited: p.edited } : s; });
@@ -147,7 +152,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
       setAi({ state: 'error', message: messageOf(e, 'AI unavailable') });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, patientId]);
+  }, [data, patientId, ruleCtx]);
 
   useEffect(() => {
     if (step === 3 && !aiTried.current && data.complaints.length && navigator.onLine) { aiTried.current = true; runAi(); }
@@ -165,7 +170,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
     allergies: data.allergies.map(a => a.substance), reactions: data.adverseReactions, inpatient: !!riskCtx.activeAdmission,
   }), [data, effCtx, riskCtx.activeAdmission]);
   const riskPrefill = useMemo(() => ({ caprini: capriniPrefill(data, effCtx, riskCtx.planned), braden: bradenPrefill(data) }), [data, effCtx, riskCtx.planned]);
-  const narrative = useMemo(() => generateNarrative({ patientLabel, ctx: effCtx, data, suggestions, author }) + riskNarrative(riskSum), [data, suggestions, patientLabel, author, gynOverride, riskSum]); // eslint-disable-line react-hooks/exhaustive-deps
+  const narrative = useMemo(() => generateNarrative({ patientLabel, ctx: ruleCtx, data, suggestions, author }) + riskNarrative(riskSum), [data, suggestions, patientLabel, author, ruleCtx, riskSum]); // eslint-disable-line react-hooks/exhaustive-deps
   // A child under 16: the paediatric add-on's history and examination additions, automatically.
   const childQuestions = useMemo(() => childHistoryQuestions(ctx), [ctx]);
   const examIds = useMemo(() => examSectionsFor(data, ctx), [data, ctx]);

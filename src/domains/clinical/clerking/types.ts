@@ -99,8 +99,19 @@ export interface DifferentialRule {
   /** Can't-miss diagnosis: shown with a warning whenever considered. */
   dangerous?: boolean;
   /** Feature → weight; key is "<scope>.<questionId>" with matching answers. */
-  supports: Array<{ key: string; any: string[]; weight: number; reason: string }>;
-  against?: Array<{ key: string; any: string[]; weight: number; reason: string }>;
+  /**
+   * Answers that record the same fact (a CRP ticked in the history and a CRP
+   * entered in Results) share a `group`: the group scores once.
+   */
+  supports: Array<{ key: string; any: string[]; weight: number; reason: string; group?: string }>;
+  against?: Array<{ key: string; any: string[]; weight: number; reason: string; group?: string }>;
+  /**
+   * Entered results (`lab.*` keys) are diagnostic on their own for this rule
+   * (hyperkalaemia, DKA, AKI…), so they may bring it in for any complaint.
+   * Otherwise a lab adds weight but never, by itself, pulls in a diagnosis
+   * unrelated to the chosen complaints (a high CRP is not septic arthritis).
+   */
+  labDiagnostic?: boolean;
   investigations: string[];
   management: string[];
   /** Only for this sex (e.g. testicular torsion: male). Never suggested for the other sex; when the sex is not recorded, only if linked to a chosen complaint. */

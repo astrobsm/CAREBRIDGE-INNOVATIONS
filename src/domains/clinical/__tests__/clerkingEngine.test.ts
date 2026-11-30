@@ -11,13 +11,17 @@ import type { ClerkingData, Question } from '../clerking/types';
 import { normaliseAiSuggestions, AI_SYSTEM_PROMPT, deidentifyText } from '../clerking/aiSuggestions';
 import { PRIOR_KEY_OPTIONS } from '../stagedCare/priorTreatment';
 import { PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
+import { LAB_WINDOWS } from '../clerking/labs';
 
 const DERIVED = ['fever', 'tachycardia', 'hypotension', 'tachypnoea', 'hypoxia', 'hyperglycaemia', 'very_high_glucose', 'hypoglycaemia', 'bradycardia',
   'severe_hypertension', 'altered_mentation', 'female_reproductive', 'age_over_40', 'age_under_16', 'age_under_40', 'age_over_50', 'age_over_60', 'male', 'female',
   // Specialty audit batch 4b.
   'age_under_5', 'age_under_1', 'bp_140_90', 'bp_160_110'];
 
-function questionForKey(key: string): Question | 'derived' | undefined {
+const LAB_KEYS = [...Object.keys(LAB_WINDOWS), 'creatinine_ratio', 'calcium_adj', 'hb_drop', 'hb_who'];
+const LAB_VALUE = /^((>=|<=|[<>])\d+(\.\d+)?|high|low|critical_high|critical_low|normal|positive|negative|yes)$/;
+
+function questionForKey(key: string): Question | 'derived' | 'lab' | undefined {
   const [scope, a, b] = key.split('.');
   if (scope === 'd') return DERIVED.includes(a) ? 'derived' : undefined;
   if (scope === 'c') return Object.values(MODULES).flatMap(m => m.questions).find(q => q.id === a);
@@ -32,6 +36,8 @@ function questionForKey(key: string): Question | 'derived' | undefined {
   if (scope === 'prior') return PRIOR_KEY_OPTIONS[a] ? { id: a, label: a, type: 'multiselect', options: [...PRIOR_KEY_OPTIONS[a]] } : undefined;
   if (scope === 'hx' && a === 'drug_high_risk') return { id: a, label: a, type: 'multiselect', options: [...HIGH_RISK_DRUG_CLASSES, 'None of these'] };
   if (scope === 'paed') return PAEDIATRIC_ADDON.history.questions.find(q => q.id === a);
+  // Entered results (clerking/labs.ts): a numeric threshold or a flag; malaria positive / negative; hb_who yes.
+  if (scope === 'lab') return LAB_KEYS.includes(a) ? 'lab' : undefined;
   return undefined;
 }
 
@@ -43,6 +49,7 @@ describe('clerking knowledge base integrity', () => {
         const q = questionForKey(s.key);
         if (!q) { problems.push(`${rule.id}: unknown key ${s.key}`); continue; }
         if (q === 'derived') continue;
+        if (q === 'lab') { for (const v of s.any) if (!LAB_VALUE.test(v)) problems.push(`${rule.id}: ${s.key} has no value form "${v}"`); continue; }
         if (q.type === 'number') { if (!s.any.every(v => /^[<>]\d/.test(v))) problems.push(`${rule.id}: ${s.key} numeric needs >N/<N`); continue; }
         for (const v of s.any) if (!q.options?.includes(v)) problems.push(`${rule.id}: ${s.key} has no option "${v}"`);
       }
