@@ -3,6 +3,7 @@
 // Surgeon's professional fee only - excludes anaesthesia, theatre, consumables, implants, admission, nursing, drugs, investigations
 
 import { TRAUMA_REPAIR_PROCEDURES } from './traumaRepairProcedures';
+import { PLASTIC_HAND_PROCEDURES } from './plasticHandProcedures';
 
 export type ProcedureComplexity = 'level1' | 'level2' | 'level3' | 'level4';
 
@@ -934,6 +935,8 @@ export const surgicalProcedures: SurgicalProcedure[] = [
 
   // TRAUMA & WOUND REPAIR (every body region; fees provisional, see traumaRepairProcedures.ts)
   ...TRAUMA_REPAIR_PROCEDURES,
+  // PLASTIC & HAND SURGERY (specialty audit 2026-11-30; fees provisional, see plasticHandProcedures.ts)
+  ...PLASTIC_HAND_PROCEDURES,
 ];
 
 // Procedure categories for dropdown organization
@@ -945,6 +948,7 @@ export const procedureCategories = [
   { id: 'burns', name: 'Burns Surgery', complexity: 'level2' as ProcedureComplexity },
   { id: 'aesthetic', name: 'Aesthetic/Cosmetic', complexity: 'level3' as ProcedureComplexity },
   { id: 'trauma', name: 'Trauma & Wound Repair', complexity: 'level1' as ProcedureComplexity },
+  { id: 'plastic_hand', name: 'Plastic & Hand Surgery', complexity: 'level2' as ProcedureComplexity },
 ];
 
 // Helper function to get procedure by ID

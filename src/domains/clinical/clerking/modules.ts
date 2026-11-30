@@ -114,7 +114,8 @@ const BASE_MODULES: Record<string, QuestionModule> = {
     id: 'injury',
     title: 'Injury / trauma',
     questions: [
-      { id: 'injury_mechanism', label: 'Mechanism', type: 'select', options: ['Road traffic — motorcycle', 'Road traffic — car occupant', 'Road traffic — pedestrian', 'Fall from height', 'Fall on outstretched hand', 'Assault — blunt', 'Assault — machete / sharp', 'Gunshot', 'Glass cut', 'Knife / kitchen injury', 'Machine / industrial', 'Crush', 'Human bite', 'Dog bite', 'Snake bite', 'Sports', 'Blast', 'Unknown', 'Other'] },
+      { id: 'injury_mechanism', label: 'Mechanism', type: 'select', options: ['Road traffic — motorcycle', 'Road traffic — car occupant', 'Road traffic — pedestrian', 'Fall from height', 'Fall on outstretched hand', 'Assault — blunt', 'Assault — machete / sharp', 'Gunshot', 'Glass cut', 'Knife / kitchen injury', 'Machine / industrial', 'Crush', 'Human bite', 'Dog bite', 'Snake bite', 'Sports', 'Blast',
+        'Punch — tooth wound over a knuckle (fight bite)', 'High-pressure injection (paint / grease / hydraulic)', 'Fingertip jammed / struck end-on (closed)', 'Ring / rope avulsion', 'Unknown', 'Other'] },
       { id: 'injury_time', label: 'Time since injury', type: 'select', options: ['< 6 hours', '6–24 hours', '1–3 days', '4–7 days', '1–4 weeks', '> 1 month', 'Unknown'] },
       { id: 'injury_contamination', label: 'Wound contamination', type: 'select', options: ['Clean', 'Soil / farm', 'Road / gravel', 'Water / sewage', 'Bite (saliva)', 'Foreign body suspected', 'Unknown'] },
       { id: 'injury_bleeding', label: 'Bleeding', type: 'select', options: ['None', 'Stopped', 'Ongoing — controlled', 'Pulsatile / uncontrolled', 'Unknown'], redFlags: ['Pulsatile / uncontrolled'] },
@@ -139,6 +140,65 @@ const BASE_MODULES: Record<string, QuestionModule> = {
       { id: 'lesion_albinism', label: 'Albinism', type: 'select', options: YNU, redFlags: ['Yes'] },
       { id: 'lesion_family', label: 'Family history of skin cancer', type: 'select', options: YNU },
       { id: 'lesion_acral', label: 'On the sole, palm or under a nail', type: 'select', options: YNU, redFlags: ['Yes'] },
+      // Consultant additions (NICE NG12 weighted checklist; BAD BCC 2021 / cSCC 2020 risk factors).
+      { id: 'lesion_duration', label: 'How long present', type: 'select', options: ['Under 3 months', '3–12 months', '1–5 years', 'Over 5 years', 'Since birth', 'Unknown'] },
+      { id: 'lesion_new_adult', label: 'New lesion appearing in adulthood (not a long-standing mole)', type: 'select', options: YNU },
+      { id: 'lesion_nail_streak', label: 'Dark streak in a nail, widening or with pigment spreading onto the nail fold', type: 'select', options: ['No', 'Yes — streak only', 'Yes — widening, or pigment on the nail fold (Hutchinson sign)', 'Unknown'], redFlags: ['Yes — widening, or pigment on the nail fold (Hutchinson sign)'] },
+      { id: 'lesion_immunosuppressed', label: 'Immunosuppression (HIV, transplant, long-term steroids / methotrexate)', type: 'select', options: ['No', 'HIV', 'Organ transplant', 'Immunosuppressive drugs', 'Unknown'] },
+      { id: 'lesion_previous_skin_cancer', label: 'Previous skin cancer', type: 'select', options: ['No', 'Melanoma', 'BCC', 'SCC', 'Other / type unknown', 'Unknown'] },
+      { id: 'lesion_previous_treatment', label: 'Previous treatment of this lesion', type: 'select', options: ['None', 'Excised — histology known', 'Excised — no histology', 'Shaved / cauterised / burnt off', 'Caustic / herbal application', 'Cryotherapy', 'Recurred after treatment', 'Unknown'], redFlags: ['Recurred after treatment'] },
+    ],
+  },
+
+  hand: {
+    id: 'hand',
+    title: 'Hand history',
+    questions: [
+      { id: 'hand_dominance', label: 'Dominant hand', type: 'select', options: ['Right', 'Left', 'Ambidextrous', 'Not yet established (young child)'] },
+      { id: 'hand_demands', label: 'Hand demands of work / daily life', type: 'select', options: ['Heavy manual / labourer', 'Artisan (mechanic, tailor, hairdresser, carpenter)', 'Fine skills (musician, surgeon, typist, artist)', 'Office / light work', 'Farmer', 'Student / child', 'Not working', 'Other'] },
+      { id: 'hand_previous', label: 'Previous injury or surgery to this hand', type: 'select', options: ['None', 'Injury', 'Surgery', 'Both', 'Unknown'] },
+      { id: 'hand_numb_distribution', label: 'Numbness / tingling distribution', type: 'select', options: ['None', 'Thumb, index, middle and half of ring (median)', 'Little and half of ring finger (ulnar)', 'Back of the thumb / first web (superficial radial)', 'Whole hand / glove', 'Follows a neck root (dermatomal)', 'Unknown'] },
+      { id: 'hand_night', label: 'Woken at night by tingling, shakes the hand for relief', type: 'select', options: YNU },
+      { id: 'hand_clumsy', label: 'Dropping things, weak pinch or grip, difficulty with buttons', type: 'select', options: YNU },
+      { id: 'hand_triggering', label: 'A finger or thumb clicks, catches or locks', type: 'select', options: YNU },
+      { id: 'hand_radial_wrist', label: 'Pain at the thumb side of the wrist on gripping or lifting (e.g. a baby)', type: 'select', options: YNU },
+      { id: 'hand_thumb_base', label: 'Pain at the base of the thumb on pinching, opening jars or turning keys', type: 'select', options: YNU },
+      { id: 'hand_elbow', label: 'Elbow / forearm symptoms', type: 'select', options: ['None', 'Tingling worse with the elbow bent (phone, sleep)', 'Aching outer forearm, worse with wrist / finger extension', 'Pain at the outer elbow on gripping', 'Unknown'] },
+      { id: 'hand_penetrating', label: 'Recent puncture, thorn, splinter, bite or cut to the affected finger / hand', type: 'select', options: YNU },
+      { id: 'hand_cold_colour', label: 'Fingers turn white or blue in the cold (Raynaud)', type: 'select', options: YNU },
+      { id: 'hand_neck', label: 'Neck pain radiating down the arm', type: 'select', options: YNU },
+    ],
+  },
+
+  aesthetic: {
+    id: 'aesthetic',
+    title: 'Aesthetic / body-contouring consultation',
+    // Patient selection: ASPS / BAAPS consultation standards; BDD screen (Dey JK et al. JAMA Facial Plast Surg 2015;17:137-143, BDDQ-AS).
+    questions: [
+      { id: 'aes_area', label: 'Area of concern', type: 'multiselect', options: ['Face / eyelids', 'Nose', 'Ears', 'Breasts', 'Abdomen', 'Flanks / back', 'Arms', 'Thighs', 'Buttocks', 'Genital area', 'Skin / scars / pigmentation', 'Other'] },
+      { id: 'aes_goal', label: "Patient's goal in their own terms is specific and achievable", type: 'select', options: ['Yes — specific, realistic', 'Vague / unrealistic expectations', 'Unsure'], redFlags: ['Vague / unrealistic expectations'] },
+      { id: 'aes_preoccupation', label: 'Preoccupied with the feature (hours a day), avoids social situations, or distress out of proportion to what is seen', type: 'select', options: YNU, redFlags: ['Yes'] },
+      { id: 'aes_previous', label: 'Previous cosmetic procedures', type: 'multiselect', options: ['None', 'Liposuction / BBL', 'Abdominoplasty', 'Breast surgery', 'Fillers (hyaluronic acid)', 'Injected industrial silicone / unknown substance', 'Botulinum toxin', 'Abroad / non-registered practitioner', 'Unknown'], redFlags: ['Injected industrial silicone / unknown substance'] },
+      { id: 'aes_weight_stable', label: 'Weight stable for at least 6 months', type: 'select', options: ['Yes', 'No — still losing', 'No — gaining', 'After bariatric surgery / massive weight loss', 'Unknown'] },
+      { id: 'aes_skin_lightening', label: 'Skin-lightening (bleaching) creams used', type: 'select', options: ['Never', 'In the past', 'Currently', 'Unknown'] },
+      { id: 'aes_pregnancy_plans', label: 'Plans for future pregnancy', type: 'select', options: ['Yes', 'No', 'Undecided', 'Not applicable'] },
+      { id: 'aes_vte', label: 'Previous clot, on oestrogen pill / HRT, or long flight planned around surgery', type: 'select', options: YNU, redFlags: ['Yes'] },
+    ],
+  },
+
+  breast_aesthetic: {
+    id: 'breast_aesthetic',
+    title: 'Breast reconstruction / aesthetic breast history',
+    questions: [
+      { id: 'bra_concern', label: 'Main concern', type: 'select', options: ['Asymmetry', 'Small / underdeveloped breasts', 'Tubular / constricted breast', 'Drooping (ptosis)', 'Problem with breast implants', 'Reconstruction after mastectomy', 'Other'] },
+      { id: 'bra_previous_surgery', label: 'Previous breast surgery', type: 'multiselect', options: ['None', 'Augmentation (implants)', 'Reduction / uplift', 'Lumpectomy', 'Mastectomy', 'Axillary surgery', 'Unknown'] },
+      { id: 'bra_radiotherapy', label: 'Radiotherapy to the chest / breast', type: 'select', options: ['No', 'Yes — completed', 'Planned', 'Unknown'] },
+      { id: 'bra_implant_years', label: 'Implant age (years since insertion)', type: 'select', options: ['Not applicable', 'Under 1', '1–10', 'Over 10', 'Unknown'] },
+      { id: 'bra_implant_surface', label: 'Implant surface', type: 'select', options: ['Not applicable', 'Smooth', 'Textured', 'Unknown'] },
+      { id: 'bra_implant_symptoms', label: 'Implant symptoms', type: 'multiselect', options: ['None', 'Hardening / tightness', 'Change in shape', 'Pain', 'Late swelling of the breast (over 1 year after surgery)', 'Lump in the breast or armpit', 'Implant visible / exposed', 'Redness / discharge'],
+        redFlags: ['Late swelling of the breast (over 1 year after surgery)', 'Lump in the breast or armpit', 'Implant visible / exposed', 'Redness / discharge'] },
+      { id: 'bra_imaging', label: 'Last breast imaging', type: 'select', options: ['Never', 'Within 12 months — normal', 'Within 12 months — abnormal', 'Over 12 months ago', 'Unknown'] },
+      { id: 'bra_cancer_status', label: 'Breast cancer treatment status (if relevant)', type: 'select', options: ['Not applicable', 'On treatment', 'Treatment completed, no evidence of disease', 'Unknown'] },
     ],
   },
 
@@ -153,6 +213,11 @@ const BASE_MODULES: Record<string, QuestionModule> = {
       { id: 'scar_recurrence', label: 'Recurred after previous excision', type: 'select', options: ['Not applicable', 'No', 'Yes', 'Unknown'] },
       { id: 'scar_family', label: 'Family history of keloids', type: 'select', options: YNU },
       { id: 'scar_contracture', label: 'Limits joint movement (contracture)', type: 'select', options: YNU },
+      // Keloid consultation (international keloid consensus: Ogawa R. Int J Mol Sci 2017;18:606; Gold MH et al. Dermatol Surg 2014;40:817-824).
+      { id: 'scar_steroid_courses', label: 'Number of steroid injections already had', type: 'select', options: ['None', '1–2', '3–5', 'More than 5', 'Unknown'] },
+      { id: 'scar_radiotherapy', label: 'Radiotherapy to this scar before', type: 'select', options: YNU },
+      { id: 'scar_multiple', label: 'Keloids at several sites', type: 'select', options: YNU },
+      { id: 'scar_maturity', label: 'Scar age', type: 'select', options: ['Under 6 months (immature)', '6–18 months', 'Over 18 months (mature)', 'Unknown'] },
     ],
   },
 

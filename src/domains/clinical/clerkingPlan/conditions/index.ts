@@ -19,9 +19,10 @@ import { OTHER_TEMPLATES } from './other';
 import { DERM_RHEUM_TEMPLATES } from './dermRheum';
 import { ACUTE_TEMPLATES } from './acute';
 import { VASCULAR_TUMOUR_TEMPLATES } from './vascularTumour';
+import { PLASTIC_HAND_TEMPLATES } from './plasticHand';
 import { PAEDIATRIC_ADDON } from './paediatric';
 
-export const CONDITIONS: readonly ConditionTemplate[] = [...HAND_TEMPLATES, ...SKIN_TEMPLATES, ...WOUND_TEMPLATES, ...OTHER_TEMPLATES, ...DERM_RHEUM_TEMPLATES, ...ACUTE_TEMPLATES, ...VASCULAR_TUMOUR_TEMPLATES];
+export const CONDITIONS: readonly ConditionTemplate[] = [...HAND_TEMPLATES, ...SKIN_TEMPLATES, ...WOUND_TEMPLATES, ...OTHER_TEMPLATES, ...DERM_RHEUM_TEMPLATES, ...ACUTE_TEMPLATES, ...VASCULAR_TUMOUR_TEMPLATES, ...PLASTIC_HAND_TEMPLATES];
 export const CONDITION_BY_ID: Record<string, ConditionTemplate> = Object.fromEntries(CONDITIONS.map(t => [t.id, t]));
 
 export const CONDITION_SYSTEM = 'Plastic surgery conditions';
