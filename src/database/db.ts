@@ -126,6 +126,7 @@ import type { ProblemProgressEntry } from '../domains/clinical/clerking/records'
 import type { DetoxEpisode } from '../domains/substance-use/episodeTypes';
 import type { PatientPhoto } from '../domains/photos/records';
 import type { MdtEntry } from '../domains/mdt/records';
+import type { PatientImplantRecord } from '../domains/clinical/stagedCare/implants';
 import type { AdverseEvent } from '../domains/riskScores/records';
 import type { FluidBalanceEntry } from '../domains/fluids/types';
 import type {
@@ -329,6 +330,9 @@ export class AstroHEALTHDatabase extends Dexie {
   // MDT entries: an invited specialist's review, typed or scanned, with the
   // medication harmonisation and its approval (cloud: mdt_entries).
   mdtEntries!: Table<MdtEntry, string>;
+  // Implant register corrections and additions (cloud: patient_implants); the
+  // register itself is derived from the treatment histories and operations.
+  patientImplants!: Table<PatientImplantRecord, string>;
   // Side effects and reactions to medicines and interventions (cloud: adverse_events).
   adverseEvents!: Table<AdverseEvent, string>;
   // The fluid balance chart: intake, output and a doctor's daily target (cloud: fluid_balance_entries).
@@ -636,6 +640,14 @@ export class AstroHEALTHDatabase extends Dexie {
     // existing store string is unchanged.
     this.version(102).stores({
       fluidBalanceEntries: 'id, patientId, hospitalId, admissionId, direction, category, at, infusionStatus, createdAt, updatedAt',
+    });
+
+    // v103: the implant
+    // register's corrections and additions. A new store only; every existing
+    // store string is unchanged. Staged pathways ride on clinicalProblems
+    // (an unindexed `pathway` field), so that store is unchanged too.
+    this.version(103).stores({
+      patientImplants: 'id, patientId, hospitalId, derivedKey, status, createdAt, updatedAt',
     });
   }
 }

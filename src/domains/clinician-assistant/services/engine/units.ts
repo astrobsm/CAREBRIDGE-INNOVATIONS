@@ -28,6 +28,8 @@ export function normaliseUnitToken(raw: string): string {
     .replace(/percent/g, '%')
     .replace(/litre|liter/g, 'l')
     .replace(/\/cumm|\/mm3|\/mm³/g, '/mm3')
+    // "mm/h", "mm/hr", "mm/hour", "mm/1st hr" (ESR) are one unit.
+    .replace(/\/(1st)?(hours?|hrs?|h)$/, '/h')
     .replace(/[.,]$/g, '');
 }
 

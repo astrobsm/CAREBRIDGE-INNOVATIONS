@@ -276,6 +276,7 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
   R('tendon_adhesion', 'Tendon adhesion / joint stiffness after injury or surgery', [
     s('c.def_onset', ['After injury', 'After surgery', 'After a burn'], 3, 'After injury / surgery'),
     s('exam.msk.msk_move', ['Reduced active', 'Fixed contracture'], 2, 'Active < passive range'),
+    s('prior.outcome', ['Tendon adhesion / stiffness', 'Joint stiffness'], 4, 'Adhesions / stiffness after the previous repair'),
   ], ['Range-of-motion measurement'], ['Hand therapy; tenolysis / capsulotomy after ≥ 3–6 months of therapy']),
   R('syndactyly', 'Syndactyly', [cx('congenital_hand', 1, 'Congenital hand difference'), s('c.def_onset', 'Birth', 2, 'Since birth'), s('c.def_family', 'Yes', 1, 'Family history')],
     ['X-ray (bony fusion)', 'Look for associated syndromes (Apert, Poland)'], ['Separation with flaps and grafts, usually 12–18 months (earlier for border digits)']),
@@ -649,6 +650,8 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.def_onset', 'After injury', 3, 'After injury'),
     s('c.treatment_so_far', 'Traditional bone setter', 3, 'Treated by a traditional bone setter'),
     s('exam.msk.msk_look', 'Deformity', 2, 'Deformity'),
+    s('prior.outcome', 'Malunion', 5, 'Malunion recorded in the treatment history'),
+    s('prior.type', 'Traditional bone-setter treatment', 2, 'Traditional bone-setter treatment in the history'),
   ], ['X-rays (long-leg views for lower limb)'], ['Corrective osteotomy if functional deficit']),
 
   // ── Abdomen / GI ──────────────────────────────────────────────────────────

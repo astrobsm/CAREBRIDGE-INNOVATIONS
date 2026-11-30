@@ -36,6 +36,7 @@ import { dermHardRules } from '../../derm-rheum/hardRules';
 import type { PlanLine, PlanSource, RulesPlan } from './types';
 import { clerkingVteFacts, riskSummary } from '../../riskScores/clerkingRisk';
 import { reactionIsContraindication, reactionWarningText, sameMedicine } from '../../riskScores/adverseEvents';
+import { plannedFromComplaints, stagedCarePlanLines } from '../stagedCare/pathwayEngine';
 
 export const RULES_ENGINE_VERSION = '1.0.0';
 const P = patientText.plan;
@@ -471,6 +472,12 @@ export function buildRulesPlan(input: PlanInput): RulesPlan {
   // Confirmed adverse reactions (riskScores/adverseEvents.ts): a hard rule each;
   // a matching medicine line is withheld (severe / life-threatening) or cautioned.
   for (const r of reactions) hard.push(reactionWarningText(r));
+
+  // Staged care (stagedCare/pathwayEngine.ts): the next stage's actions when the
+  // gates are met, the gate investigations when not. The follow-up passes the
+  // evaluated pathways; the initial clerking, the pathways proposed on complaints.
+  const staged = data.stagedCare?.length ? data.stagedCare : plannedFromComplaints(data.complaints);
+  for (const l of stagedCarePlanLines(staged)) push(l, { kind: 'guideline', label: l.sourceLabel });
 
   // De-duplicate by id (first wins) and by investigation test id across sources.
   const seen = new Set<string>();

@@ -9,6 +9,7 @@ import {
 } from '../clerking/engine';
 import type { ClerkingData, Question } from '../clerking/types';
 import { normaliseAiSuggestions, AI_SYSTEM_PROMPT, deidentifyText } from '../clerking/aiSuggestions';
+import { PRIOR_KEY_OPTIONS } from '../stagedCare/priorTreatment';
 
 const DERIVED = ['fever', 'tachycardia', 'hypotension', 'tachypnoea', 'hypoxia', 'hyperglycaemia', 'very_high_glucose', 'hypoglycaemia', 'bradycardia',
   'severe_hypertension', 'altered_mentation', 'female_reproductive', 'age_over_40', 'age_under_16', 'age_under_40', 'age_over_50', 'age_over_60', 'male', 'female'];
@@ -24,6 +25,7 @@ function questionForKey(key: string): Question | 'derived' | undefined {
   if (scope === 'psh') return PSH_QUESTIONS.find(q => q.id === a);
   if (scope === 'complaint') return COMPLAINT_BY_ID[a] ? { id: a, label: a, type: 'select', options: ['yes'] } : undefined;
   if (scope === 'ros') return ROS.some(r => r.symptoms.includes(a)) ? { id: a, label: a, type: 'select', options: ['present', 'absent'] } : undefined;
+  if (scope === 'prior') return PRIOR_KEY_OPTIONS[a] ? { id: a, label: a, type: 'multiselect', options: [...PRIOR_KEY_OPTIONS[a]] } : undefined;
   if (scope === 'hx' && a === 'drug_high_risk') return { id: a, label: a, type: 'multiselect', options: [...HIGH_RISK_DRUG_CLASSES, 'None of these'] };
   return undefined;
 }

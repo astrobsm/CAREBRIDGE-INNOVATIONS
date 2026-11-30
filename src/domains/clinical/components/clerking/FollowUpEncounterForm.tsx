@@ -39,6 +39,9 @@ import { useRiskContext } from '../../../riskScores/components/useRiskContext';
 import { clerkingVteFacts, prefillFromLast, riskNarrative, riskSummary } from '../../../riskScores/clerkingRisk';
 import { changeFromLast, type RiskPoint } from '../../../riskScores/riskAssessments';
 import { bandOf, bradenPrefill, capriniPrefill, scoreBradenScores, scoreCapriniTicks } from '../../../riskScores/scoring';
+import { StagedCareFollowUpSection, seedPathwayReviews } from '../stagedCare/StagedCareFollowUpSection';
+import { usePatientGateInput, usePatientImplants } from '../stagedCare/useStagedCare';
+import { followUpPlanInputs, reviewEvaluation } from '../../stagedCare/pathwayEngine';
 
 /** The parts a reviewing doctor accepts or rejects. */
 const REVIEW_STEPS = ['Problem and plan review', 'Interval history and new complaints', 'Vitals and examination', 'Suggestions, plan and impression'];
@@ -122,6 +125,10 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     });
   }, [pseudo]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Staged care: the gates read the patient's investigations; the implant register is the patient's.
+  const gateInput = usePatientGateInput(patientId);
+  const implants = usePatientImplants(patientId);
+
   // The plan reads the whole picture: the initial clerking's complaints and
   // history, today's vitals and examination over it, and any new complaints.
   const riskCtx = useRiskContext(patientId);
@@ -133,7 +140,9 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     // The re-scored risk block and confirmed reactions: the plan's VTE / pressure-injury lines and warnings.
     riskScores: data.riskScores,
     adverseReactions: riskCtx.reactions.length ? riskCtx.reactions : undefined,
-  }), [pseudo, initialData, data.newComplaints, data.vitals, data.exam, data.riskScores, riskCtx.reactions]);
+    // Staged pathways: next-stage actions when the gates are met, gate investigations when not.
+    stagedCare: data.pathways?.length ? followUpPlanInputs(problems, data.pathways, gateInput ?? {}, data.visitAt || new Date().toISOString()) : undefined,
+  }), [pseudo, initialData, data.newComplaints, data.vitals, data.exam, data.riskScores, riskCtx.reactions, data.pathways, gateInput, problems, data.visitAt]);
   const riskChange = (type: 'caprini' | 'braden') => {
     const prev = data.riskScores?.previous?.[type];
     const rs = data.riskScores;
@@ -230,6 +239,21 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
   const unreviewed = data.problems.filter(p => p.status === 'not_reviewed').length + data.plan.filter(p => p.status === 'not_reviewed').length;
   const status = encounter?.clerking.status;
   const readOnly = status === 'signed' || status === 'entered_in_error';
+
+  // Staged care: a review for every open problem on an active pathway (never removes one) …
+  useEffect(() => {
+    if (readOnly) return;
+    if (existing?.clerking.status === 'pending_review' && String(existing.clerking.createdBy) !== String(user?.id)) return;
+    const openProblems = problems.filter(p => open(p.status));
+    if (seedPathwayReviews(openProblems, data.pathways)) setData(d => ({ ...d, pathways: seedPathwayReviews(openProblems, d.pathways) ?? d.pathways }));
+  }, [problems, readOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  // … and the gate snapshot the note keeps (what the record showed at this visit).
+  useEffect(() => {
+    if (readOnly || !gateInput || !data.pathways?.length) return;
+    const at = data.visitAt || new Date().toISOString();
+    const next = data.pathways.map(r => { const pw = problems.find(x => String(x.id) === r.problemId)?.pathway; return pw ? { ...r, snapshot: reviewEvaluation(pw, r, gateInput, at).snapshot } : r; });
+    if (JSON.stringify(next) !== JSON.stringify(data.pathways)) setData(d => ({ ...d, pathways: next }));
+  }, [gateInput, data.pathways, problems, readOnly, data.visitAt]);
 
   // Re-score from the last stored assessment (prefilled, with the change shown); none yet: from the clerking.
   useEffect(() => {
@@ -381,6 +405,10 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             onChange={conditions => setData(d => ({ ...d, conditions }))} nextReview={data.nextReview} suggested={suggestedReview}
             onNextReview={nextReview => setData(d => ({ ...d, nextReview }))} onAddToPlan={readOnly ? undefined : addReviewToPlan} readOnly={readOnly} />
 
+          <StagedCareFollowUpSection reviews={data.pathways || []} onChange={pathways => setData(d => ({ ...d, pathways }))}
+            problems={problems.filter(p => open(p.status))} complaints={[...(initialData?.complaints || []), ...(history?.later || []), ...data.newComplaints]}
+            implants={implants} gateInput={gateInput} canSign={canSign} readOnly={readOnly} at={data.visitAt || new Date().toISOString()} />
+
           <Section title="Interval history and new complaints">
             <textarea rows={2} className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" placeholder="How the patient feels since the last review, pain, sleep, appetite, mobility…"
               value={data.symptoms || ''} onChange={e => setData(d => ({ ...d, symptoms: e.target.value || undefined }))} />
@@ -389,7 +417,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
               <button type="button" onClick={() => setHasNew(true)} className={`px-3 py-1 text-xs rounded border ${hasNew === true ? 'bg-amber-600 text-white' : ''}`}>Yes</button>
               <button type="button" onClick={() => { setHasNew(false); setData(d => ({ ...d, newComplaints: [] })); }} className={`px-3 py-1 text-xs rounded border ${hasNew === false ? 'bg-green-600 text-white' : ''}`}>No</button>
             </div>
-            {hasNew && <ComplaintsEditor complaints={data.newComplaints} onChange={newComplaints => setData(d => ({ ...d, newComplaints }))} pickerPlaceholder="Type the new complaint…" />}
+            {hasNew && <ComplaintsEditor complaints={data.newComplaints} onChange={newComplaints => setData(d => ({ ...d, newComplaints }))} pickerPlaceholder="Type the new complaint…" patient={{ id: patientId, hospitalId }} />}
           </Section>
 
           <Section title="Vital signs"><VitalsEditor vitals={data.vitals} onChange={vitals => setData(d => ({ ...d, vitals }))} /></Section>

@@ -22,6 +22,7 @@ import { COMORBIDITIES, FAMILY_QUESTIONS, GYN_QUESTIONS, PSH_QUESTIONS, SOCIAL_Q
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from './examination';
 import type { ProseSummary, StructuredClerking } from './records';
 import { riskSummary } from '../../riskScores/clerkingRisk';
+import { priorTreatmentLines } from '../stagedCare/priorTreatment';
 
 /** A line of the clerking treatment plan (clerkingPlan PlanLine, reduced). */
 export interface SummaryPlanLine { section: string; text: string }
@@ -182,6 +183,8 @@ export function clerkingFacts({ ctx, data, suggestions = [], planLines }: Clerki
     complaints: (data.complaints || []).map(c => {
       const features = questionsForComplaint(c).flatMap(m => answerLines(m.questions, c.answers));
       if (answered(c.answers?.free_text as Answer)) features.push(`in the patient's words: "${clean(c.answers.free_text)}"`);
+      // Treatment so far (who operated is left out: these facts may go to Claude).
+      features.push(...priorTreatmentLines(c.priorTreatment, { withBy: false }).map(lcFirst));
       return { complaint: clean(c.label), duration: formatDuration(c.duration), features: dedupe(features) };
     }),
     systemsReview: {

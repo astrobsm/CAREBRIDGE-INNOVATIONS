@@ -219,3 +219,12 @@ describe('results, photos and ward rounds on the timeline', () => {
     expect(TAB_OF_KIND.photo).toBe('wounds');
   });
 });
+
+describe('result flags when the slip stored none', () => {
+  it('grades against the printed range, so a raised CRP is not "all within range"', () => {
+    const at = new Date('2026-11-20T09:00:00Z');
+    const items = buildPatientTimeline({ investigations: [{ id: 'q1', patientId: 'P1', hospitalId: 'H', type: 'esr_crp', name: 'CRP and ESR', category: 'laboratory', priority: 'routine', status: 'completed', requestedBy: 'u', requestedAt: at, completedAt: at, createdAt: at, updatedAt: at,
+      results: [{ parameter: 'crp', parameterName: 'CRP', value: 86, unit: 'mg/L', referenceRange: '<10', resultDate: at }, { parameter: 'esr', parameterName: 'ESR', value: 12, unit: 'mm/h', referenceRange: '<20', resultDate: at }] }] } as unknown as PatientRecords, NOW);
+    expect(items.find(i => i.id === 'q1')?.detail).toBe('crp 86 mg/L (H)');
+  });
+});

@@ -76,6 +76,12 @@ export interface ComplaintEntry {
     approvedAt?: string;
     source: string;
   };
+  /**
+   * Treatment so far for this complaint (stagedCare/priorTreatment.ts): treated
+   * here / elsewhere, each previous intervention with its implants and outcome,
+   * where things stand, and a proposed staged pathway. Inside the clerking JSONB.
+   */
+  priorTreatment?: PriorTreatment;
 }
 
 export type FindingStatus = 'present' | 'absent' | 'not_assessed' | 'unable';
@@ -106,6 +112,8 @@ export interface DifferentialRule {
 
 import type { ClerkingRiskScores } from '../../riskScores/clerkingRisk';
 import type { ConfirmedReaction } from '../../riskScores/records';
+import type { PriorTreatment } from '../stagedCare/priorTreatment';
+import type { StagedCarePlanInput } from '../stagedCare/pathwayEngine';
 
 export interface Medication { name: string; dose?: string; route?: string; frequency?: string; indication?: string; adherence?: string }
 export interface Allergy { substance: string; reaction?: string; severity?: string; certainty?: string }
@@ -126,6 +134,13 @@ export interface ClerkingData {
   riskScores?: ClerkingRiskScores;
   /** Confirmed adverse reactions known when the clerking was written (riskScores/adverseEvents.ts): the plan reads them. */
   adverseReactions?: ConfirmedReaction[];
+  /**
+   * The patient's staged pathways with their gate state, put here by the
+   * follow-up form for the plan (stagedCare/pathwayEngine.ts
+   * stagedCarePlanLines): next-stage actions when the gates are met, gate
+   * investigations when not. Not stored by the initial clerking.
+   */
+  stagedCare?: StagedCarePlanInput[];
 }
 
 /** A suggestion awaiting the clinician's decision. */

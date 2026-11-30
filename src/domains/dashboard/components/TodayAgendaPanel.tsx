@@ -36,6 +36,7 @@ import {
 import { sharedReviewTasks, wardRoundDueTasks } from '../../ward-share/wardRoundDue';
 import { medicationOverdueTasks, medicationReviewTasks } from '../../medications/tasks';
 import { useWardSubmissions } from '../../ward-share/useWardSubmissions';
+import { useStagedCareTasks } from '../../clinical/components/stagedCare/useStagedCare';
 import WardShareSheet from '../../ward-share/components/WardShareSheet';
 import { useFluidAlertTasks } from '../../fluids/useFluidPicture';
 
@@ -138,6 +139,8 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
     ...medicationOverdueTasks({ admissions: admissions ?? [], prescriptions: admittedRx ?? [], charts: admittedCharts ?? [], now, today }),
     ...(mayReview ? medicationReviewTasks(heldRx ?? []) : []),
   ], [admissions, admittedRx, admittedCharts, heldRx, now, today, mayReview]);
+  // Staged care (doctors): pathways whose gates appear met, and stage reviews due.
+  const stagedCareTasks = useStagedCareTasks({ enabled: mayReview, problems, today, now });
   const tasks = useMemo(() => {
     const appts = appointments ?? [];
     const diary = mergeDiaryEntries(appts, bookings ?? []);
@@ -172,10 +175,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       adverseEvents: mayReview ? adverseEvents ?? [] : [],
       medicationTasks,
       fluidTasks,
+      stagedCareTasks,
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
     reminders, treatmentSessions, npwtSessions, complications, followUps, mdtEntries, hospitalNames, byId, wardRoundTasks,
-    riskRows, admissions, adverseEvents, medicationTasks, fluidTasks]);
+    riskRows, admissions, adverseEvents, medicationTasks, fluidTasks, stagedCareTasks]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 

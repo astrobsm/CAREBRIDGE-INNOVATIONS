@@ -22,6 +22,7 @@
  */
 import type { DifferentialRule } from './types';
 import { MORE_DIFFERENTIALS } from './differentialsMore';
+import { PRIOR_DIFFERENTIALS } from './differentialsPrior';
 
 const r = (rule: DifferentialRule) => rule;
 
@@ -190,11 +191,15 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'c.wound_start', any: ['After surgery (wound breakdown)'], weight: 3, reason: 'Arose in a surgical wound' },
       { key: 'c.wound_discharge', any: ['Purulent (pus)', 'Seropurulent'], weight: 3, reason: 'Purulent discharge' },
       { key: 'd.fever', any: ['yes'], weight: 1, reason: 'Fever' },
+      { key: 'prior.outcome', any: ['Infection — superficial'], weight: 3, reason: 'Wound infection after the previous operation' },
     ],
     investigations: ['Wound swab / pus culture', 'FBC, CRP', 'Ultrasound for collection'],
     management: ['Open / drain collection', 'Antibiotics if cellulitis or systemic, per guideline', 'Dressings'] }),
   r({ id: 'wound_dehiscence', label: 'Wound dehiscence',
-    supports: [{ key: 'c.wound_start', any: ['After surgery (wound breakdown)'], weight: 3, reason: 'Breakdown of a surgical wound' }],
+    supports: [
+      { key: 'c.wound_start', any: ['After surgery (wound breakdown)'], weight: 3, reason: 'Breakdown of a surgical wound' },
+      { key: 'prior.outcome', any: ['Wound dehiscence'], weight: 4, reason: 'Dehiscence after the previous operation' },
+    ],
     investigations: ['FBC, albumin, glucose', 'Swab if infected'],
     management: ['Assess depth (fascial dehiscence is an emergency)', 'Treat infection, optimise nutrition', 'Secondary closure / NPWT'] }),
 
@@ -501,8 +506,12 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
     investigations: ['Hand-held Doppler', 'Check for haematoma, tight dressings, pedicle kinking'],
     management: ['URGENT surgeon review — return to theatre for salvage'] }),
   r({ id: 'graft_failure', label: 'Skin graft failure',
-    supports: [{ key: 'c.wound_discharge', any: ['Purulent (pus)', 'Foul-smelling'], weight: 2, reason: 'Infection under the graft' }],
+    supports: [
+      { key: 'c.wound_discharge', any: ['Purulent (pus)', 'Foul-smelling'], weight: 2, reason: 'Infection under the graft' },
+      { key: 'prior.outcome', any: ['Graft loss'], weight: 4, reason: 'Graft loss after previous grafting' },
+    ],
     investigations: ['Swab', 'Assess bed for haematoma / seroma / shear'],
     management: ['Treat cause; regraft when bed healthy'] }),
   ...MORE_DIFFERENTIALS,
+  ...PRIOR_DIFFERENTIALS,
 ].map(rule => [rule.id, rule]));

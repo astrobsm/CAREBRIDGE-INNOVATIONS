@@ -167,6 +167,8 @@ export const TABLES = {
   adverseEvents: 'adverse_events',
   // Fluid balance chart (20261130171500)
   fluidBalanceEntries: 'fluid_balance_entries',
+  // Implant register corrections and additions (20261201100000)
+  patientImplants: 'patient_implants',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -357,6 +359,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   adverseEvents: 'adverse_events',
   // Fluid balance chart (20261130171500)
   fluidBalanceEntries: 'fluid_balance_entries',
+  // Implant register corrections and additions (20261201100000)
+  patientImplants: 'patient_implants',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)
