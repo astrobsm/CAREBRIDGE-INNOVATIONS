@@ -9,7 +9,7 @@ import toast from 'react-hot-toast';
 import type { ClerkingData, Suggestion } from '../../clerking/types';
 import { COMPLAINT_BY_ID } from '../../clerking/complaints';
 import {
-  aiPayload, emptyFollowUp, generateFollowUpNarrative, mergeSuggestions, redFlags, ruleSuggestions, type FollowUpData, type PatientContext,
+  aiPayload, emptyFollowUp, generateFollowUpNarrative, labsUsedByRules, mergeSuggestions, redFlags, ruleSuggestions, type FollowUpData, type PatientContext,
 } from '../../clerking/engine';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { AsyncButton, Sheet, useActionStatus } from '../../../../components/motion';
@@ -39,6 +39,7 @@ import { useRiskContext } from '../../../riskScores/components/useRiskContext';
 import { clerkingVteFacts, prefillFromLast, riskNarrative, riskSummary } from '../../../riskScores/clerkingRisk';
 import { changeFromLast, type RiskPoint } from '../../../riskScores/riskAssessments';
 import { bandOf, bradenPrefill, capriniPrefill, scoreBradenScores, scoreCapriniTicks } from '../../../riskScores/scoring';
+import { usePatientLabs, withLabs } from './usePatientLabs';
 import { StagedCareFollowUpSection, seedPathwayReviews } from '../stagedCare/StagedCareFollowUpSection';
 import { usePatientGateInput, usePatientImplants } from '../stagedCare/useStagedCare';
 import { followUpPlanInputs, reviewEvaluation } from '../../stagedCare/pathwayEngine';
@@ -117,13 +118,17 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
     return { ...base, complaints: data.newComplaints, vitals: data.vitals, exam: data.exam };
   }, [initialData, data.newComplaints, data.vitals, data.exam]);
 
+  // The patient's entered results (Results tab) for the rules and Claude: at the signing time for a signed note, else now.
+  const labs = usePatientLabs(patientId, ctx.sex, existing?.clerking.status === 'signed' ? existing.clerking.signedAt : undefined);
+  const ruleCtx = useMemo(() => withLabs(ctx, labs), [ctx, labs]);
+
   useEffect(() => {
     if (!data.newComplaints.length) return;
     setSuggestions(prev => {
       const isRule = (s: Suggestion) => s.source === 'rules' && !s.id.startsWith('manual:');
-      return [...mergeSuggestions(prev.filter(isRule), ruleSuggestions(pseudo, ctx)), ...prev.filter(s => !isRule(s))];
+      return [...mergeSuggestions(prev.filter(isRule), ruleSuggestions(pseudo, ruleCtx)), ...prev.filter(s => !isRule(s))];
     });
-  }, [pseudo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [pseudo, ruleCtx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Staged care: the gates read the patient's investigations; the implant register is the patient's.
   const gateInput = usePatientGateInput(patientId);
@@ -231,10 +236,12 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
   const flags = useMemo(() => redFlags(pseudo, ctx), [pseudo, ctx]);
   const narrative = useMemo(() => {
     const accepted = suggestions.filter(s => s.decision === 'accepted');
-    const extra = accepted.length ? `\n\nNEW ITEMS ACCEPTED\n${accepted.map(s => `• [${s.kind}] ${s.edited || s.text}`).join('\n')}` : '';
+    const used = labsUsedByRules(ruleCtx);
+    const extra = (accepted.length ? `\n\nNEW ITEMS ACCEPTED\n${accepted.map(s => `• [${s.kind}] ${s.edited || s.text}`).join('\n')}` : '')
+      + (used.length ? `\n\nRECENT RESULTS READ BY THE RULES (RESULTS TAB)\n${used.join('; ')}` : '');
     // "Reviewed by" stays the author when a doctor reviews someone else's follow-up.
     return `${patientLabel}\n${generateFollowUpNarrative(data, existing?.clerking.createdByName || userName, data.visitAt)}${riskNarrative(riskSum)}${extra}`;
-  }, [data, suggestions, patientLabel, userName, existing?.clerking.createdByName, riskSum]);
+  }, [data, suggestions, patientLabel, userName, existing?.clerking.createdByName, riskSum, ruleCtx]);
 
   const unreviewed = data.problems.filter(p => p.status === 'not_reviewed').length + data.plan.filter(p => p.status === 'not_reviewed').length;
   const status = encounter?.clerking.status;
@@ -329,7 +336,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
   const runAi = async () => {
     setAiState('Asking AI…');
     try {
-      const r = await requestAiSuggestions({ ...aiPayload(pseudo, ctx), context: 'Follow-up encounter: suggest only for the new complaints', known_problems: problems.filter(p => open(p.status)).map(p => p.label) }, identifiers);
+      const r = await requestAiSuggestions({ ...aiPayload(pseudo, ruleCtx), context: 'Follow-up encounter: suggest only for the new complaints', known_problems: problems.filter(p => open(p.status)).map(p => p.label) }, identifiers);
       setSuggestions(prev => [...prev.filter(s => s.source !== 'ai' || s.decision !== 'pending'), ...r.suggestions.filter(s => !prev.some(p => p.id === s.id))]);
       setAiState('');
     } catch (e) {

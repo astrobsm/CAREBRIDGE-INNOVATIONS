@@ -47,6 +47,7 @@
  * 2012 paracetamol / SNAP; EULAR/ACR SLE 2019; Nigeria STG 2022.
  */
 import type { DifferentialRule } from './types';
+import { grp, lab } from './labs';
 
 type Sup = DifferentialRule['supports'][number];
 const s = (key: string, any: string | string[], weight: number, reason: string): Sup => ({ key, any: Array.isArray(any) ? any : [any], weight, reason });
@@ -55,7 +56,7 @@ const ros = (symptom: string, weight: number, reason = symptom) => s(`ros.${symp
 const d = (flag: string, weight: number, reason: string) => s(`d.${flag}`, 'yes', weight, reason);
 const R = (
   id: string, label: string, supports: Sup[], investigations: string[], management: string[],
-  opts: { icd10?: string; dangerous?: boolean; against?: Sup[]; sex?: 'male' | 'female'; minAgeYears?: number; maxAgeYears?: number } = {},
+  opts: { icd10?: string; dangerous?: boolean; against?: Sup[]; sex?: 'male' | 'female'; minAgeYears?: number; maxAgeYears?: number; labDiagnostic?: boolean } = {},
 ): DifferentialRule => ({ id, label, supports, investigations, management, ...opts });
 
 const CVM = 'exam.cvs_med';
@@ -343,7 +344,8 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
   ['Treat the precipitant (infection, bleeding, constipation, low potassium, sedatives, diuretics); lactulose to 2–3 soft stools a day (enemas if unable to swallow), add rifaximin for recurrence; protect the airway at grade 3–4; avoid benzodiazepines'],
   { icd10: 'K72.9', dangerous: true }),
   R('acute_liver_failure', 'Acute liver failure', [
-    s(`${ABM}.abm_inr`, '>1.4', 4, 'INR 1.5 or more'),
+    grp(s(`${ABM}.abm_inr`, '>1.4', 4, 'INR 1.5 or more'), 'alf_inr'),
+    lab('inr', '>1.4', 4, 'INR 1.5 or more (not on warfarin?)', 'alf_inr'),
     s(`${ABM}.abm_encephalopathy`, ['Grade 1 (sleep reversal, mild confusion)', ...ENCEPH_2_4], 3, 'Encephalopathy'),
     d('altered_mentation', 2, 'Altered consciousness'),
     s('c.hp_risk', ['Paracetamol overdose / high doses', 'Herbal / traditional medicines', 'TB treatment / other new drugs'], 2, 'Paracetamol / herbal / drug exposure'),
@@ -417,7 +419,9 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
   ], ['eGFR (CKD-EPI) and urine ACR — CKD needs abnormality over 3 months, so repeat to tell it from AKI; urinalysis, renal ultrasound (size, obstruction), FBC, potassium, bicarbonate, calcium, phosphate, PTH, HbA1c, lipids, HIV, hepatitis B and C; KDIGO G and A stage'],
   ['BP control (KDIGO 2021 / NICE NG203), ACE inhibitor or ARB if ACR 30 mg/mmol or more (3 or more with diabetes), SGLT2 inhibitor (dapagliflozin) where available, statin', 'Avoid NSAIDs, herbal remedies and other nephrotoxins; dose every drug for renal function', 'Treat anaemia, acidosis and hyperkalaemia; nephrology if eGFR under 30, ACR 70 or more, rapid decline, or for dialysis / fistula planning; hepatitis B vaccine before dialysis']),
   R('hyperkalaemia', 'Hyperkalaemia', [
-    s(`${CC}.cc_potassium`, '>5.9', 6, 'Potassium 6.0 mmol/L or more'),
+    grp(s(`${CC}.cc_potassium`, '>5.9', 6, 'Potassium 6.0 mmol/L or more'), 'k6'),
+    lab('k', '>=6', 6, 'Potassium 6.0 mmol/L or more', 'k6'),
+    lab('k', '>=6.5', 2, 'Potassium 6.5 mmol/L or more (severe)'),
     s(`${CVM}.cvx_ecg`, 'Peaked T, wide QRS (hyperkalaemia)', 5, 'Hyperkalaemic ECG'),
     s('c.rn_output', ['Very little (under 400 mL)', 'None'], 2, 'Oliguria / anuria'),
     s('hx.drug_high_risk', 'ACE inhibitor / ARB / diuretic', 1, 'ACE inhibitor / ARB / spironolactone'),
@@ -425,15 +429,19 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
     d('bradycardia', 1, 'Bradycardia'),
   ], ['Repeat on a non-haemolysed sample (but treat at once if the ECG is abnormal); 12-lead ECG; U&E, glucose, venous gas, CK'],
   ['Potassium 6.5 or more or ECG changes: IV calcium gluconate 10% 30 mL over 10 minutes (repeat until the ECG improves); insulin 10 units soluble with glucose 25 g IV and glucose monitoring for 6 h; nebulised salbutamol 10–20 mg (UK Kidney Association 2023)', 'Stop potassium-raising drugs, treat the cause, potassium binder; dialysis if refractory or anuric'],
-  { icd10: 'E87.5', dangerous: true }),
+  { icd10: 'E87.5', dangerous: true, labDiagnostic: true }),
   R('hyponatraemia', 'Hyponatraemia', [
-    s(`${CC}.cc_sodium`, '<130', 4, 'Sodium under 130 mmol/L'),
-    s(`${CC}.cc_sodium`, '<120', 2, 'Sodium under 120 mmol/L (severe)'),
+    grp(s(`${CC}.cc_sodium`, '<130', 4, 'Sodium under 130 mmol/L'), 'na130'),
+    lab('na', '<130', 4, 'Sodium under 130 mmol/L', 'na130'),
+    grp(s(`${CC}.cc_sodium`, '<120', 2, 'Sodium under 120 mmol/L (severe)'), 'na120'),
+    lab('na', '<120', 2, 'Sodium under 120 mmol/L (severe)', 'na120'),
+    lab('na', '<135', 1, 'Sodium under 135 mmol/L'),
+    lab('na', '<125', 1, 'Sodium under 125 mmol/L'),
     s('hx.drug_high_risk', ['ACE inhibitor / ARB / diuretic', 'Antiseizure medicine'], 1, 'Thiazide / carbamazepine'),
     d('altered_mentation', 1, 'Confusion'),
   ], ['Serum and urine osmolality, urine sodium, glucose, TFT, morning cortisol, U&E; volume status; drugs (thiazides, SSRIs, carbamazepine)'],
   ['Severe symptoms (fits, coma, vomiting): 150 mL 3% saline over 20 minutes, repeat to raise sodium by 5 mmol/L (European guideline 2014)', 'Correct by no more than 10 mmol/L in 24 h (8 if alcohol, malnutrition or low potassium) — osmotic demyelination', 'Treat the cause: hypovolaemic — 0.9% saline; SIADH — fluid restriction; stop thiazides'],
-  { icd10: 'E87.1', dangerous: true }),
+  { icd10: 'E87.1', dangerous: true, labDiagnostic: true }),
   R('glomerulonephritis', 'Glomerulonephritis (nephritic syndrome)', [
     s('c.rn_urine', 'Red / cola (blood or pigment)', 2, 'Red / cola urine'),
     s('c.rn_swelling', 'Face in the morning (nephrotic / nephritic)', 3, 'Facial swelling in the morning'),
@@ -446,15 +454,20 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
 
   // ── Endocrine ─────────────────────────────────────────────────────────────
   R('hhs', 'Hyperosmolar hyperglycaemic state (HHS)', [
-    d('very_high_glucose', 2, 'Glucose 14 mmol/L or more'),
-    s(`${CC}.cc_osmolality`, '>319', 4, 'Osmolality 320 mOsm/kg or more'),
+    grp(d('very_high_glucose', 2, 'Glucose 14 mmol/L or more'), 'hhs_glucose'),
+    lab('glucose', '>=14', 2, 'Glucose 14 mmol/L or more', 'hhs_glucose'),
+    lab('glucose', '>=30', 2, 'Glucose 30 mmol/L or more'),
+    // Measured osmolality, else calculated (2 Na + glucose + urea) from the same window.
+    grp(s(`${CC}.cc_osmolality`, '>319', 4, 'Osmolality 320 mOsm/kg or more'), 'hhs_osm'),
+    lab('osmolality', '>=320', 4, 'Osmolality 320 mOsm/kg or more', 'hhs_osm'),
     s('exam.general.hydration', 'Severe dehydration', 2, 'Severe dehydration'),
     s('c.en_dka_features', 'Very dry, dizzy on standing', 2, 'Profound dehydration'),
     d('altered_mentation', 2, 'Altered consciousness'),
     s('c.en_osmotic', ['Days', 'Weeks'], 1, 'Thirst and polyuria over days'),
   ], ['Glucose (often over 30), osmolality, ketones (under 3), venous gas (pH 7.3 or more), U&E (corrected sodium), CK, cultures, ECG, troponin'],
   ['0.9% saline 1 L over the first hour, then aim for a positive balance of 3–6 L by 12 h; glucose to fall 4–6 mmol/L an hour and osmolality 3–8 mOsm/kg an hour (JBDS 2022, ADA 2024)', 'Low-dose insulin (0.05 unit/kg/h) only once glucose stops falling with fluids alone (or ketones over 1); potassium replacement; prophylactic LMWH; protect the heels; find the trigger'],
-  { icd10: 'E11.0', dangerous: true, against: [s(`${CC}.cc_ketones`, '>2.9', 3, 'Ketones 3 or more — DKA'), s(`${CC}.cc_kussmaul`, 'Deep, sighing (Kussmaul — acidosis)', 2, 'Kussmaul breathing — DKA')] }),
+  { icd10: 'E11.0', dangerous: true, labDiagnostic: true, against: [grp(s(`${CC}.cc_ketones`, '>2.9', 3, 'Ketones 3 or more — DKA'), 'hhs_ketones'), lab('ketones', '>=3', 3, 'Ketones 3 or more — DKA', 'hhs_ketones'),
+    s(`${CC}.cc_kussmaul`, 'Deep, sighing (Kussmaul — acidosis)', 2, 'Kussmaul breathing — DKA')] }),
   R('thyroid_storm', 'Thyroid storm', [
     s('c.th_storm', 'Yes', 5, 'Fever, confusion, very fast heart or vomiting with known overactive thyroid'),
     s(`${ENX}.enx_burch`, '>44', 5, 'Burch–Wartofsky 45 or more'),
@@ -582,6 +595,7 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
   R('splenic_sequestration', 'Acute splenic sequestration (sickle cell disease)', [
     s('c.sk_crisis_type', 'Left upper abdominal swelling (spleen)', 4, 'Spleen swelling in a crisis'),
     s(`${ABM}.abm_spleen`, 'Rapidly enlarging with falling Hb (sequestration?)', 6, 'Rapidly enlarging spleen with falling Hb'),
+    lab('hb_drop', '>=2', 3, 'Hb 2 g/dL or more below the recorded steady state'),
     s('c.sk_crisis_type', 'Sudden severe pallor / tiredness', 2, 'Sudden pallor'),
     s('pmh.sickle_cell', 'Yes', 2, 'Sickle cell disease'),
     s('exam.general.pallor', 'Severe', 2, 'Severe pallor'),
@@ -591,6 +605,7 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
   { icd10: 'D57.0', dangerous: true }),
   R('aplastic_crisis', 'Aplastic crisis (parvovirus B19, sickle cell disease)', [
     s(`${HMX}.hmx_retic`, 'Low (aplastic crisis / marrow failure)', 5, 'Very low reticulocytes'),
+    lab('hb_drop', '>=2', 3, 'Hb 2 g/dL or more below the recorded steady state'),
     s('c.sk_crisis_type', 'Sudden severe pallor / tiredness', 3, 'Sudden severe pallor'),
     s('exam.general.pallor', 'Severe', 2, 'Severe pallor'),
     s('pmh.sickle_cell', 'Yes', 2, 'Sickle cell disease'),
@@ -601,10 +616,13 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
   R('thrombocytopenia', 'Thrombocytopenia (ITP, drugs, HIV, sepsis / DIC, marrow failure)', [
     s('c.hm_bleeding_pattern', ['Pinpoint spots (petechiae)', 'Gum / nose bleeding'], 3, 'Petechiae / mucosal bleeding'),
     s(`${HMX}.hmx_bleeding`, ['Petechiae', 'Purpura / ecchymoses', 'Gum / mucosal bleeding'], 3, 'Petechiae / purpura on examination'),
-    s(`${HMX}.hmx_platelets`, '<50', 5, 'Platelets under 50'),
+    grp(s(`${HMX}.hmx_platelets`, '<50', 5, 'Platelets under 50'), 'plt50'),
+    lab('plt', '<50', 5, 'Platelets under 50 × 10⁹/L', 'plt50'),
+    lab('plt', '<100', 2, 'Platelets under 100 × 10⁹/L'),
     ros('Easy bruising', 1),
   ], ['FBC and film (confirm; exclude clumping, blasts, fragments), clotting, LFT, HIV, hepatitis C, malaria, B12 / folate, pregnancy test; bone marrow if other lines are abnormal or over 60'],
-  ['Platelets under 20 or mucosal bleeding: admit, haematology; ITP: prednisolone or IV immunoglobulin if bleeding (ASH 2019); no NSAIDs or IM injections', 'Platelet transfusion only for life-threatening bleeding or procedures — never in TTP; treat the cause']),
+  ['Platelets under 20 or mucosal bleeding: admit, haematology; ITP: prednisolone or IV immunoglobulin if bleeding (ASH 2019); no NSAIDs or IM injections', 'Platelet transfusion only for life-threatening bleeding or procedures — never in TTP; treat the cause'],
+  { labDiagnostic: true }),
   R('dic', 'Disseminated intravascular coagulation', [
     s(`${HMX}.hmx_coag`, 'DIC pattern (prolonged PT and APTT, low fibrinogen, low platelets)', 6, 'DIC pattern on clotting'),
     s(`${HMX}.hmx_bleeding`, 'Oozing from cannula / injection sites', 4, 'Oozing from puncture sites'),
@@ -630,8 +648,12 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
   R('severe_malaria', 'Severe malaria (WHO criteria)', [
     s(`${IFX}.ifx_severe_malaria`, SEVERE_MALARIA_EXAM, 5, 'WHO severe malaria criterion'),
     s('c.fv_severe', DANGER_SIGNS, 3, 'Danger sign'),
-    s(`${IFX}.ifx_malaria_test`, MALARIA_POS, 3, 'Malaria test positive'),
+    grp(s(`${IFX}.ifx_malaria_test`, MALARIA_POS, 3, 'Malaria test positive'), 'malaria_pos'),
+    lab('malaria', 'positive', 3, 'Malaria RDT / film positive', 'malaria_pos'),
     s('c.fv_malaria_test', 'Positive', 2, 'Malaria test positive'),
+    // WHO severe-malaria laboratory criteria from entered results.
+    lab('creatinine', '>265', 2, 'Creatinine over 265 µmol/L (WHO severe malaria)'),
+    lab('lactate', '>=5', 2, 'Lactate 5 mmol/L or more (WHO severe malaria)'),
     s('c.fever_pattern', 'With chills / rigors', 2, 'Fever with rigors'),
     s('c.fever_confusion', 'Yes', 2, 'Confusion / drowsiness / reduced urine with fever'),
     d('altered_mentation', 3, 'Impaired consciousness'),
@@ -662,8 +684,10 @@ export const MEDICINE_DIFFERENTIALS: DifferentialRule[] = [
   R('septic_shock', 'Septic shock', [
     d('hypotension', 4, 'Systolic BP under 90'),
     s(`${CC}.cc_shock`, 'Septic / distributive', 5, 'Septic / distributive shock'),
-    s(`${CC}.cc_lactate`, '>3.9', 3, 'Lactate 4 mmol/L or more'),
-    s(`${CC}.cc_lactate`, '>1.9', 1, 'Lactate 2 mmol/L or more'),
+    grp(s(`${CC}.cc_lactate`, '>3.9', 3, 'Lactate 4 mmol/L or more'), 'shock_lactate4'),
+    lab('lactate', '>=4', 3, 'Lactate 4 mmol/L or more', 'shock_lactate4'),
+    grp(s(`${CC}.cc_lactate`, '>1.9', 1, 'Lactate 2 mmol/L or more'), 'shock_lactate2'),
+    lab('lactate', '>=2', 1, 'Lactate 2 mmol/L or more', 'shock_lactate2'),
     s(`${CC}.cc_qsofa`, '>1', 2, 'qSOFA 2 or more'),
     s(`${CC}.cc_news2`, '>6', 2, 'NEWS2 7 or more'),
     s(`${CC}.cc_urine_ml_kg_h`, '<0.5', 1, 'Urine under 0.5 mL/kg/h'),

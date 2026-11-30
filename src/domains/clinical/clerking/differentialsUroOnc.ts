@@ -24,6 +24,7 @@
  */
 import type { DifferentialRule } from './types';
 import { ONC_EMERGENCY } from './modulesSpecialties';
+import { grp, lab } from './labs';
 
 type Sup = DifferentialRule['supports'][number];
 const s = (key: string, any: string | string[], weight: number, reason: string): Sup => ({ key, any: Array.isArray(any) ? any : [any], weight, reason });
@@ -147,14 +148,18 @@ export const ONCOLOGY_DIFFERENTIALS: DifferentialRule[] = [
   R('neutropenic_sepsis', 'Neutropenic sepsis (fever within 6 weeks of chemotherapy)', [
     s('c.oc_emergency', 'Fever or feeling unwell within 6 weeks of chemotherapy', 5, 'Fever / unwell after chemotherapy'),
     s('c.oc_last_chemo', '<43', 2, 'Chemotherapy in the last 6 weeks'),
-    s(`${OX}.ocx_neutrophils`, '<0.51', 4, 'Neutrophils 0.5 or less'),
+    grp(s(`${OX}.ocx_neutrophils`, '<0.51', 4, 'Neutrophils 0.5 or less'), 'neut05'),
+    lab('neut', '<=0.5', 4, 'Neutrophils 0.5 × 10⁹/L or less', 'neut05'),
+    lab('neut', '<1', 2, 'Neutrophils under 1.0 × 10⁹/L'),
     d('fever', 2, 'Fever'), d('tachycardia', 1, 'Tachycardia'), d('hypotension', 2, 'Hypotension'),
   ], ['Do not wait for the count: blood cultures (peripheral and line), FBC, U&E, LFT, CRP, lactate; urine; chest X-ray if chest signs; malaria test'],
   ['Empirical IV piperacillin-tazobactam within 1 hour of arrival (NICE NG151) — or per local policy; fluids; reassess at 24–48 h', 'Inform the treating oncologist; delay further chemotherapy; G-CSF per oncology'],
   { icd10: 'D70.1', dangerous: true }),
   R('hypercalcaemia_malignancy', 'Hypercalcaemia of malignancy', [
     s('c.oc_emergency', 'Thirst, confusion, constipation, vomiting', 4, 'Thirst, confusion, constipation, vomiting'),
-    s(`${OX}.ocx_calcium`, '>2.6', 4, 'Corrected calcium over 2.6 mmol/L'),
+    grp(s(`${OX}.ocx_calcium`, '>2.6', 4, 'Corrected calcium over 2.6 mmol/L'), 'ca26'),
+    // Corrected for albumin when an albumin is on file, else total calcium.
+    lab('calcium_adj', '>2.6', 4, 'Corrected calcium over 2.6 mmol/L', 'ca26'),
     s('c.oc_site', ['Breast', 'Lung', 'Lymphoma / leukaemia / myeloma', 'Bladder / kidney', 'Head and neck'], 1, 'Cancer commonly causing hypercalcaemia'),
     d('altered_mentation', 1, 'Confusion'),
   ], ['Corrected calcium, U&E, phosphate, magnesium, ALP; PTH (low in malignancy); ECG (short QT)'],

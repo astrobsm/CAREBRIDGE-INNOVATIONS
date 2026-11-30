@@ -15,6 +15,7 @@
  * (Bailey & Love, ATLS, NICE, WHO, ESC, IWGDF, ACR/EULAR, GINA).
  */
 import type { DifferentialRule } from './types';
+import { grp, lab } from './labs';
 
 type Sup = DifferentialRule['supports'][number];
 const s = (key: string, any: string | string[], weight: number, reason: string): Sup => ({ key, any: Array.isArray(any) ? any : [any], weight, reason });
@@ -23,7 +24,7 @@ const ros = (symptom: string, weight: number, reason = symptom) => s(`ros.${symp
 const d = (flag: string, weight: number, reason: string) => s(`d.${flag}`, 'yes', weight, reason);
 const R = (
   id: string, label: string, supports: Sup[], investigations: string[], management: string[],
-  opts: { icd10?: string; dangerous?: boolean; against?: Sup[]; sex?: 'male' | 'female'; minAgeYears?: number; maxAgeYears?: number } = {},
+  opts: { icd10?: string; dangerous?: boolean; against?: Sup[]; sex?: 'male' | 'female'; minAgeYears?: number; maxAgeYears?: number; labDiagnostic?: boolean } = {},
 ): DifferentialRule => ({ id, label, supports, investigations, management, ...opts });
 
 const SITE_HAND = ['Hand (palm)', 'Hand (dorsum)', 'Finger(s) / thumb', 'Wrist'];
@@ -682,8 +683,11 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.cvs_med.cvx_wells_pe', '>4', 3, 'Wells PE score over 4 (PE likely)'),
     s('exam.cvs_med.cvx_ecg', 'Right heart strain (S1Q3T3, RBBB)', 2, 'Right heart strain on ECG'),
     s('exam.cvs_med.cvx_echo', 'Dilated right ventricle', 2, 'Dilated right ventricle'),
+    // D-dimer is a rule-out test: raised adds little (sepsis, surgery, pregnancy and age raise it too); normal argues against.
+    lab('ddimer', 'high', 1, 'D-dimer raised (non-specific)'),
   ], ['Two-level Wells score (NICE NG158): over 4 — CTPA now (interim anticoagulation if delayed); 4 or less — D-dimer, CTPA if positive; PERC rule-out only when pre-test probability is low', 'ECG, chest X-ray, arterial gas, troponin / BNP and echo for risk stratification; V/Q if contrast is contraindicated'],
-  ['Anticoagulate while awaiting imaging if PE is likely (check bleeding risk); confirmed: a DOAC (apixaban / rivaroxaban) for most, at least 3 months', 'Haemodynamically unstable (massive PE): systemic thrombolysis — senior / critical care', 'Unprovoked PE: review for cancer by history and examination'], { dangerous: true, against: [s('exam.cvs_med.cvx_perc', 'All 8 negative (PE excluded if pre-test probability low)', 3, 'PERC negative')] }),
+  ['Anticoagulate while awaiting imaging if PE is likely (check bleeding risk); confirmed: a DOAC (apixaban / rivaroxaban) for most, at least 3 months', 'Haemodynamically unstable (massive PE): systemic thrombolysis — senior / critical care', 'Unprovoked PE: review for cancer by history and examination'], { dangerous: true, against: [s('exam.cvs_med.cvx_perc', 'All 8 negative (PE excluded if pre-test probability low)', 3, 'PERC negative'),
+    lab('ddimer', 'normal', 2, 'D-dimer normal (excludes PE only when the Wells score is 4 or less)')] }),
   R('lung_cancer', 'Lung cancer', [
     s('c.resp_sputum', 'Blood-stained', 2, 'Haemoptysis'),
     s('social.smoking', ['Current smoker', 'Ex-smoker'], 2, 'Smoking'),
@@ -712,7 +716,9 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.hrt_pain_duration', 'Over 20 minutes at rest', 3, 'Pain at rest for over 20 minutes'),
     s('exam.cvs_med.cvx_ecg', 'ST elevation / new LBBB (STEMI)', 6, 'ST elevation / new LBBB'),
     s('exam.cvs_med.cvx_ecg', 'ST depression / T inversion (ischaemia)', 3, 'Ischaemic ECG changes'),
-    s('exam.cvs_med.cvx_troponin', ['Raised', 'Raised and rising'], 4, 'Raised troponin'),
+    grp(s('exam.cvs_med.cvx_troponin', ['Raised', 'Raised and rising'], 4, 'Raised troponin'), 'acs_troponin'),
+    // Above the assay's 99th-centile upper reference limit (the printed range, else the dictionary's).
+    lab('troponin', 'high', 4, 'Troponin above the 99th centile', 'acs_troponin'),
     s('exam.cvs_med.cvx_heart_score', '>3', 2, 'HEART score 4 or more'),
     s('c.hrt_risk', ['Previous MI / stent / bypass', 'Diabetes', 'Family history of premature heart disease (under 55 M / 65 F)'], 1, 'Coronary risk / previous MI'),
   ], ['12-lead ECG within 10 minutes of arrival (repeat with ongoing pain)', 'High-sensitivity troponin at 0 and 1–3 hours (ESC 2023 / NICE DG40); HEART score; U&E, glucose, lipids, FBC; chest X-ray'],
@@ -742,13 +748,14 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.acute_med.cc_shock', 'Hypovolaemic', 4, 'Hypovolaemic shock'),
   ], ['U&E, FBC, lactate, glucose; fluid balance chart and hourly urine output'], ['IV crystalloid bolus (500 mL over 15 minutes in an adult, reassess; NICE CG174) — Ringer\'s lactate / Hartmann\'s for large volumes; find and treat the cause (bleeding, diarrhoea, vomiting, burns, DKA)']),
   R('hypoglycaemia', 'Hypoglycaemia', [
-    d('hypoglycaemia', 5, 'Glucose < 4 mmol/L'),
+    grp(d('hypoglycaemia', 5, 'Glucose < 4 mmol/L'), 'hypo_glucose'),
+    lab('glucose', '<4', 5, 'Laboratory glucose under 4 mmol/L', 'hypo_glucose'),
     s('hx.drug_high_risk', 'Insulin', 2, 'On insulin'),
     s('pmh.diabetes', 'Yes', 1, 'Diabetes'),
     s('hx.drug_high_risk', 'Sulfonylurea (glibenclamide, gliclazide)', 2, 'On a sulfonylurea (prolonged hypoglycaemia)'),
     s('c.en_hypo', ['Frequent', 'Unaware of hypos', 'Severe (needed help) in the last year'], 2, 'Frequent / unaware / severe hypos'),
   ], ['Capillary glucose now; repeat 10–15 minutes after treatment; laboratory glucose if unexpected', 'Not on diabetes drugs: think sepsis, severe malaria (and quinine), liver failure, adrenal crisis, alcohol, insulinoma'],
-  ['Alert: 15–20 g fast-acting glucose, recheck at 15 minutes, then a long-acting carbohydrate; drowsy or unable to swallow: IV glucose 10% 150–200 mL (or glucagon 1 mg IM) (JBDS 2023)', 'Sulfonylurea hypoglycaemia: admit — it recurs; review the regimen and the cause'], { dangerous: true }),
+  ['Alert: 15–20 g fast-acting glucose, recheck at 15 minutes, then a long-acting carbohydrate; drowsy or unable to swallow: IV glucose 10% 150–200 mL (or glucagon 1 mg IM) (JBDS 2023)', 'Sulfonylurea hypoglycaemia: admit — it recurs; review the regimen and the cause'], { dangerous: true, labDiagnostic: true }),
   // Meningitis strengthened: NICE NG240 (2024), ESCMID 2016, WHO meningitis guidance; the northern Nigerian meningitis belt (dry season).
   R('meningitis', 'Meningitis / encephalitis', [
     s('exam.neuro.meningism', 'Present', 4, 'Neck stiffness'),
@@ -830,7 +837,11 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.hip_exam.hip_posture', 'Held flexed and externally rotated (effusion — septic hip / synovitis)', 1, 'Hip held flexed and externally rotated'),
     s('c.cm_presentation', ['Refuses to bear weight', 'Not using an arm (pseudoparalysis)'], 2, 'Refuses to bear weight / use the limb (Kocher)'),
     s('c.cm_fever', '38.5 °C or more', 2, 'Fever 38.5 °C or more (Kocher)'),
-    s('c.cm_kocher_labs', ['ESR over 40 mm/h', 'WBC over 12 × 10⁹/L', 'CRP over 20 mg/L'], 3, 'Raised ESR / WBC / CRP (Kocher / Caird)'),
+    grp(s('c.cm_kocher_labs', ['ESR over 40 mm/h', 'WBC over 12 × 10⁹/L', 'CRP over 20 mg/L'], 3, 'Raised ESR / WBC / CRP (Kocher / Caird)'), 'kocher_labs'),
+    // The same Kocher / Caird criteria from entered results: one group with the history answer, so they count once.
+    lab('wbc', '>12', 3, 'WBC over 12 × 10⁹/L (Kocher)', 'kocher_labs'),
+    lab('esr', '>40', 3, 'ESR over 40 mm/h (Kocher)', 'kocher_labs'),
+    lab('crp', '>20', 3, 'CRP over 20 mg/L (Caird)', 'kocher_labs'),
     s('c.jt_septic_risk', ['Joint replacement in this joint', 'Recent joint injection or surgery', 'Diabetes / immunosuppression / HIV', 'Sickle cell disease', 'Skin wound or infection over the joint', 'Recent urethritis / sexually transmitted infection', 'Injecting drug use'], 1, 'Septic arthritis risk factor'),
   ], ['Joint aspiration BEFORE antibiotics (Gram stain, culture, crystals; ultrasound-guided for the hip)', 'FBC, CRP, ESR, blood cultures; X-ray', 'Child: hip ultrasound; Kocher criteria (non-weight-bearing, fever ≥ 38.5 °C, ESR > 40, WBC > 12; CRP > 20 — Caird): 3–4 criteria make sepsis very likely'],
   ['Urgent orthopaedic washout (arthroscopic or open); hip in a child: arthrotomy the same day', 'IV antibiotics after aspiration and blood cultures, per guideline (anti-staphylococcal; Kingella cover under 4; gonococcal cover if sexually active; Salmonella in sickle cell)', 'Joint replacement in the joint: do not aspirate in clinic — periprosthetic joint infection pathway'], { dangerous: true }),
@@ -1073,9 +1084,12 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.rn_output', ['Very little (under 400 mL)', 'None'], 3, 'Oliguria / anuria'),
     s('c.rn_causes', ['Vomiting / diarrhoea / bleeding', 'Sepsis', 'Severe malaria / blackwater', 'NSAIDs', 'Herbal / traditional medicine', 'Contrast / aminoglycoside / other nephrotoxin', 'ACE inhibitor / ARB / diuretic', 'Snakebite', 'Crush / rhabdomyolysis', 'Poor urine stream / prostate / pelvic mass'], 2, 'AKI cause present'),
     s('exam.acute_med.cc_urine_ml_kg_h', '<0.5', 2, 'Urine under 0.5 mL/kg/h'),
-    s('exam.acute_med.cc_creatinine', '>150', 2, 'Raised creatinine'),
+    grp(s('exam.acute_med.cc_creatinine', '>150', 2, 'Raised creatinine'), 'aki_creatinine'),
+    lab('creatinine', '>150', 2, 'Raised creatinine', 'aki_creatinine'),
+    // KDIGO: a rise to 1.5× the lowest value in the 90 days before (only when an earlier result is on file).
+    lab('creatinine_ratio', '>=1.5', 3, 'Creatinine 1.5× baseline or more (KDIGO AKI)'),
   ], ['U&E and potassium now — compare with a baseline (KDIGO stage: creatinine 1.5× / 2× / 3× or 354 µmol/L, or urine under 0.5 mL/kg/h for 6 h); urinalysis BEFORE a catheter (blood and protein suggest intrinsic disease); bladder scan; renal ultrasound within 24 h if obstruction is possible', 'Malaria test, CK, blood gas, FBC and film; cultures if septic'],
-  ['STOP AKI: treat Sepsis, stop Toxins (NSAIDs, herbs, aminoglycosides, contrast), Optimise BP and volume (fluid challenge if dry, not if overloaded), Prevent harm — hold ACE inhibitor / ARB / diuretic / metformin / SGLT2 inhibitor; dose drugs for renal function (NICE NG148)', 'Hourly urine output and daily weight; treat hyperkalaemia; relieve obstruction', 'Urgent nephrology / dialysis for refractory potassium (6.5 or more), acidosis, fluid overload, uraemic pericarditis or encephalopathy'], { dangerous: true }),
+  ['STOP AKI: treat Sepsis, stop Toxins (NSAIDs, herbs, aminoglycosides, contrast), Optimise BP and volume (fluid challenge if dry, not if overloaded), Prevent harm — hold ACE inhibitor / ARB / diuretic / metformin / SGLT2 inhibitor; dose drugs for renal function (NICE NG148)', 'Hourly urine output and daily weight; treat hyperkalaemia; relieve obstruction', 'Urgent nephrology / dialysis for refractory potassium (6.5 or more), acidosis, fluid overload, uraemic pericarditis or encephalopathy'], { dangerous: true, labDiagnostic: true }),
   R('testicular_torsion', 'Testicular torsion', [
     s('exam.genital.gen_testes', 'High-riding / horizontal lie', 4, 'High-riding testis'),
     s('c.onset', 'Sudden (seconds–minutes)', 3, 'Sudden pain'),
@@ -1135,7 +1149,8 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
   // ── Endocrine ─────────────────────────────────────────────────────────────
   // DKA strengthened in the specialty audit (batch 4a): JBDS DKA 2023, ADA 2024 hyperglycaemic crises consensus; HHS has its own rule (differentialsMedicine.ts). Label and id kept (saved clerkings).
   R('dka', 'Diabetic ketoacidosis / hyperosmolar state', [
-    d('very_high_glucose', 3, 'Glucose ≥ 14 mmol/L'),
+    grp(d('very_high_glucose', 3, 'Glucose ≥ 14 mmol/L'), 'dka_glucose'),
+    lab('glucose', '>=14', 3, 'Glucose 14 mmol/L or more', 'dka_glucose'),
     s('c.gi_vomiting', 'Food', 1, 'Vomiting'),
     d('tachypnoea', 1, 'Deep, rapid breathing'),
     s('exam.general.hydration', ['Moderate dehydration', 'Severe dehydration'], 2, 'Dehydration'),
@@ -1146,12 +1161,15 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.en_osmotic', ['Days', 'Weeks'], 1, 'Thirst and polyuria'),
     ros('Passing a lot of urine', 1, 'Polyuria'),
     s('c.en_ketones', 'Blood 3.0 or more / urine +++ or more', 4, 'Ketones 3 mmol/L or more'),
-    s('exam.acute_med.cc_ketones', '>2.9', 4, 'Capillary ketones 3 mmol/L or more'),
+    grp(s('exam.acute_med.cc_ketones', '>2.9', 4, 'Capillary ketones 3 mmol/L or more'), 'dka_ketones'),
+    lab('ketones', '>=3', 4, 'Blood ketones 3 mmol/L or more', 'dka_ketones'),
     s('exam.acute_med.cc_kussmaul', 'Deep, sighing (Kussmaul — acidosis)', 3, 'Kussmaul breathing'),
-    s('exam.acute_med.cc_ph', '<7.3', 2, 'pH under 7.3'),
-    s('exam.acute_med.cc_bicarb', '<15', 2, 'Bicarbonate under 15'),
+    grp(s('exam.acute_med.cc_ph', '<7.3', 2, 'pH under 7.3'), 'dka_ph'),
+    lab('ph', '<7.3', 2, 'pH under 7.3', 'dka_ph'),
+    grp(s('exam.acute_med.cc_bicarb', '<15', 2, 'Bicarbonate under 15'), 'dka_bicarb'),
+    lab('hco3', '<15', 2, 'Bicarbonate under 15 mmol/L', 'dka_bicarb'),
     s('c.en_trigger', ['Missed insulin / ran out', 'Infection (foot, chest, urine, wound)', 'New diagnosis', 'SGLT2 inhibitor'], 1, 'DKA trigger'),
   ], ['Capillary ketones and venous gas (DKA: ketones 3 mmol/L or more / urine ++, pH under 7.3 or bicarbonate under 15, glucose over 11 or known diabetes); U&E, potassium, osmolality, FBC, lactate, cultures, ECG; pregnancy test in women', 'SGLT2 inhibitor: DKA may occur with near-normal glucose (euglycaemic)'],
-  ['DKA (JBDS 2023): 0.9% saline 1 L over 1 hour, then by protocol; fixed-rate IV insulin 0.1 unit/kg/h; continue the usual basal insulin; potassium in the fluids by level (none over 5.5; 40 mmol/L at 3.5–5.5; senior review under 3.5); add 10% glucose when glucose falls under 14 mmol/L', 'Hourly glucose and ketones, venous gas and potassium at 1, 2 and 4 hours; resolution: pH over 7.3 and ketones under 0.6 — then subcutaneous insulin with a meal, stopping the infusion 30–60 minutes later', 'Find and treat the trigger (often infection / foot or wound); VTE prophylaxis; diabetes team before discharge'], { dangerous: true }),
+  ['DKA (JBDS 2023): 0.9% saline 1 L over 1 hour, then by protocol; fixed-rate IV insulin 0.1 unit/kg/h; continue the usual basal insulin; potassium in the fluids by level (none over 5.5; 40 mmol/L at 3.5–5.5; senior review under 3.5); add 10% glucose when glucose falls under 14 mmol/L', 'Hourly glucose and ketones, venous gas and potassium at 1, 2 and 4 hours; resolution: pH over 7.3 and ketones under 0.6 — then subcutaneous insulin with a meal, stopping the infusion 30–60 minutes later', 'Find and treat the trigger (often infection / foot or wound); VTE prophylaxis; diabetes team before discharge'], { dangerous: true, labDiagnostic: true }),
 ];
 

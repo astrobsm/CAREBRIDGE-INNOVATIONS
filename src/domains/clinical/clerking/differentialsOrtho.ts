@@ -36,6 +36,7 @@
  *    disease (Salmonella osteomyelitis).
  */
 import type { DifferentialRule } from './types';
+import { lab } from './labs';
 
 type Sup = DifferentialRule['supports'][number];
 const s = (key: string, any: string | string[], weight: number, reason: string): Sup => ({ key, any: Array.isArray(any) ? any : [any], weight, reason });
@@ -543,7 +544,10 @@ export const ORTHO_TRAUMA_DIFFERENTIALS: DifferentialRule[] = [
   { icd10: 'M67.3', maxAgeYears: 12, against: [
     s('c.cm_fever', '38.5 °C or more', 2, 'Fever 38.5 °C or more (septic arthritis)'),
     s('c.cm_presentation', 'Refuses to bear weight', 2, 'Refuses to bear weight'),
-    s('c.cm_kocher_labs', KOCHER_LABS, 3, 'Raised inflammatory markers'),
+    { ...s('c.cm_kocher_labs', KOCHER_LABS, 3, 'Raised inflammatory markers'), group: 'ts_kocher' },
+    lab('wbc', '>12', 3, 'WBC over 12 × 10⁹/L (Kocher)', 'ts_kocher'),
+    lab('esr', '>40', 3, 'ESR over 40 mm/h (Kocher)', 'ts_kocher'),
+    lab('crp', '>20', 3, 'CRP over 20 mg/L (Caird)', 'ts_kocher'),
   ] }),
   R('perthes', 'Perthes disease', [
     s('c.cm_limp_duration', ['1–6 weeks', 'Over 6 weeks'], 2, 'Limp for weeks'),
@@ -609,6 +613,9 @@ export const ORTHO_TRAUMA_DIFFERENTIALS: DifferentialRule[] = [
   // ── Bone and joint infection, sickle cell, tumours ──────────────────────
   R('acute_haematogenous_osteomyelitis', 'Acute haematogenous osteomyelitis', [
     s(`${MSK}.msk_bone_signs`, 'Bony tenderness at one point', 3, 'Point bony tenderness'),
+    // Raised inflammatory markers support (never diagnose) bone infection; one group so CRP and ESR count once.
+    lab('crp', '>20', 1, 'CRP raised', 'aho_inflam'),
+    lab('esr', '>40', 1, 'ESR raised', 'aho_inflam'),
     s('c.cm_presentation', ['Refuses to bear weight', 'Not using an arm (pseudoparalysis)'], 2, 'Refuses to use the limb'),
     s('c.cm_fever', '38.5 °C or more', 2, 'Fever 38.5 °C or more'),
     d('fever', 1, 'Fever'),

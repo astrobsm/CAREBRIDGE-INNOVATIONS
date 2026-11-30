@@ -5,6 +5,8 @@ import { DIFFERENTIALS } from '../clerking/differentials';
 import { emptyClerking, isGenericKey, rankDifferentials, ruleFitsPatient, ruleSuggestions } from '../clerking/engine';
 import { AI_SYSTEM_PROMPT } from '../clerking/aiSuggestions';
 import type { ClerkingData } from '../clerking/types';
+import { labsFromInvestigations } from '../clerking/labs';
+import type { Investigation } from '../../../types';
 
 // Owner report (30 Nov 2026): a child clerked for a facial laceration was offered
 // testicular torsion — "sudden onset" (3) + "age under 40" (1) reached the
@@ -48,6 +50,29 @@ describe('differentials stay relevant to the presenting complaint', () => {
         const d = emptyClerking();
         d.complaints = [{ uid: '1', complaintId: c.id, label: c.label, duration: { value: 1, unit: 'days' }, answers: { ...general } }];
         for (const r of rankDifferentials(d, ctx)) if (!r.forComplaints.length) leaks.push(`${c.id} (${ctx.sex} ${ctx.ageYears}): ${r.rule.id}`);
+      }
+    }
+    expect(leaks).toEqual([]);
+  });
+
+  it('the same, with a full set of NORMAL entered results: normal labs pull in nothing', () => {
+    const general = Object.fromEntries((MODULES.general?.questions ?? []).map(q => [q.id, q.type === 'multiselect' ? [q.options?.[0] ?? ''] : q.options?.[0] ?? ''])) as Record<string, string | string[]>;
+    const at = new Date(2026, 10, 24, 12);
+    const taken = new Date(2026, 10, 24, 8);
+    const normal = [
+      ['Haemoglobin', 14.2], ['WBC', 6.8], ['Neutrophils', 4.1], ['Platelets', 260], ['INR', 1.0], ['D-dimer', 0.3], ['Creatinine', 78], ['Urea', 4.5],
+      ['Sodium', 139], ['Potassium', 4.2], ['Bicarbonate', 25], ['Calcium', 2.35], ['Glucose', 5.4], ['HbA1c', 5.2], ['ALT', 22], ['Albumin', 42],
+      ['pH', 7.4], ['Lactate', 1.1], ['CRP', 3], ['ESR', 8], ['Troponin', 4], ['Osmolality', 290], ['Blood ketones', 0.2], ['Malaria RDT', 'Negative'],
+    ].map(([parameter, value]) => ({ parameter, value }));
+    const investigations = [{ id: 'n', patientId: 'P', hospitalId: 'H', status: 'completed', completedAt: taken, requestedAt: taken, createdAt: taken, updatedAt: taken, results: normal }] as unknown as Investigation[];
+    const leaks: string[] = [];
+    for (const c of COMPLAINTS) {
+      for (const base of [{ ageYears: 6, sex: 'Male' }, { ageYears: 30, sex: 'Female' }, { ageYears: 70, sex: 'Male' }]) {
+        const ctx = { ...base, labs: labsFromInvestigations(investigations, { at, sex: base.sex }) };
+        expect(Object.keys(ctx.labs).length).toBeGreaterThan(20);
+        const d = emptyClerking();
+        d.complaints = [{ uid: '1', complaintId: c.id, label: c.label, duration: { value: 1, unit: 'days' }, answers: { ...general } }];
+        for (const r of rankDifferentials(d, ctx)) if (!r.forComplaints.length) leaks.push(`${c.id} (${base.sex} ${base.ageYears}): ${r.rule.id}`);
       }
     }
     expect(leaks).toEqual([]);

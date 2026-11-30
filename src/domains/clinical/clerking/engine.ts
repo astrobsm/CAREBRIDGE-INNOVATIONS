@@ -21,9 +21,18 @@ import type { ClerkingRiskScores } from '../../riskScores/clerkingRisk';
 import { hasPriorTreatment, inSituText, priorKeyValues, priorSuggestionId, priorTreatmentLines, problemLabel } from '../stagedCare/priorTreatment';
 import { pathwayNarrativeLines } from '../stagedCare/pathwayNarrative';
 import type { PathwayReview } from '../stagedCare/pathwayEngine';
+import { labText, labValues, steadyHbLower, whoAnaemiaHb, type PatientLabs } from './labs';
 
 /** ageMonths, when known, is the exact age (an 8-month-old has ageYears 0). */
-export interface PatientContext { ageYears?: number | null; ageMonths?: number | null; sex?: string | null }
+export interface PatientContext {
+  ageYears?: number | null; ageMonths?: number | null; sex?: string | null;
+  /**
+   * The patient's entered results at the clerking time (clerking/labs.ts
+   * labsFromInvestigations), read by the rules through `lab.<analyteKey>`.
+   * Only for the rules and the note: never stored with a plan or encounter.
+   */
+  labs?: PatientLabs;
+}
 
 type Answer = string | string[] | number | undefined | null;
 
@@ -133,11 +142,49 @@ export function derivedFlags(data: ClerkingData, ctx: PatientContext): Record<st
   };
 }
 
-/** Value(s) recorded for a rule key. */
-export function valuesForKey(key: string, data: ClerkingData, flags: Record<string, boolean>): string[] {
+/** Derived lab keys and the result they are read from (for the reason text). */
+const LAB_SOURCE: Record<string, string> = { hb_drop: 'hb', hb_who: 'hb' };
+/** The entered result a `lab.` key shows in a reason, if any. */
+export function labDetail(key: string, ctx?: PatientContext | null): string {
+  if (!key.startsWith('lab.')) return '';
+  const name = key.slice(4);
+  const src = LAB_SOURCE[name] ?? name;
+  return labText(src, ctx?.labs?.[src]);
+}
+
+/**
+ * Entered results (`lab.<analyteKey>`), latest in the analyte's window
+ * (clerking/labs.ts). Two derived keys need the clerking as well:
+ * hb_drop — g/dL below the recorded steady-state band's lower limit (sickle
+ * cell disease); hb_who — "yes" when Hb is under the WHO anaemia threshold for
+ * age and sex (11 g/dL in pregnancy).
+ */
+function labKeyValues(name: string, data: ClerkingData, ctx?: PatientContext | null): string[] {
+  const labs = ctx?.labs;
+  if (!labs) return [];
+  if (name === 'hb_drop') {
+    const hb = labs.hb;
+    const band = data.history?.pmh?.sickle_cell?.steady_hb ?? data.complaints.map(c => c.answers?.sk_steady_hb).find(Boolean);
+    const lower = steadyHbLower(band);
+    return hb && lower != null ? [String(Math.round((lower - hb.value) * 10) / 10)] : [];
+  }
+  if (name === 'hb_who') {
+    const hb = labs.hb;
+    if (!hb || !ctx) return [];
+    const pregnant = asList(data.history?.gyn?.pregnancy_possible as Answer).includes('Pregnancy confirmed');
+    const limit = pregnant ? 11 : whoAnaemiaHb(ctx.ageYears, ctx.ageMonths, ctx.sex);
+    return limit != null && hb.value < limit ? ['yes'] : [];
+  }
+  return labValues(name, labs[name]);
+}
+
+/** Value(s) recorded for a rule key. `ctx` is needed only for entered results (`lab.*`). */
+export function valuesForKey(key: string, data: ClerkingData, flags: Record<string, boolean>, ctx?: PatientContext | null): string[] {
   const [scope, ...rest] = key.split('.');
   const h = data.history || {};
   switch (scope) {
+    // The patient's entered results (Results tab), in canonical units: objective, specific findings.
+    case 'lab': return labKeyValues(rest.join('.'), data, ctx);
     case 'c': return data.complaints.flatMap(c => asList(c.answers?.[rest[0]] as Answer));
     case 'exam': return asList(data.exam?.[rest[0]]?.[rest[1]] as Answer);
     case 'pmh': return asList(h.pmh?.[rest[0]]?.status);
@@ -151,7 +198,8 @@ export function valuesForKey(key: string, data: ClerkingData, flags: Record<stri
     case 'ros': return asList(h.ros?.[rest.join('.')]);
     case 'hx': return asList(h[rest[0]]);
     // The child add-on's history (birth, immunisation, growth, safeguarding) for a child under 16 (specialty audit batch 4b): background.
-    case 'paed': return asList(h.paediatric?.[rest[0]]);
+    // Read only while the patient is a child (an adult's record never uses answers kept from childhood).
+    case 'paed': return ctx && !isPaediatricCtx(ctx) ? [] : asList(h.paediatric?.[rest[0]]);
     // The complaint's own treatment history (stagedCare/priorTreatment.ts): site-specific evidence.
     case 'prior': return priorKeyValues(data.complaints.map(c => c.priorTreatment), rest[0]);
     default: return [];
@@ -160,10 +208,14 @@ export function valuesForKey(key: string, data: ClerkingData, flags: Record<stri
 
 function matches(values: string[], any: string[]): boolean {
   return any.some(want => {
-    const m = /^([<>])(\d+(?:\.\d+)?)$/.exec(want);
+    const m = /^(>=|<=|[<>])(\d+(?:\.\d+)?)$/.exec(want);
     if (m) {
       const limit = parseFloat(m[2]);
-      return values.some(v => { const n = num(v); return n != null && (m[1] === '>' ? n > limit : n < limit); });
+      return values.some(v => {
+        const n = num(v);
+        if (n == null) return false;
+        return m[1] === '>' ? n > limit : m[1] === '<' ? n < limit : m[1] === '>=' ? n >= limit : n <= limit;
+      });
     }
     return values.includes(want);
   });
@@ -230,13 +282,33 @@ export function rankDifferentials(data: ClerkingData, ctx: PatientContext): Rank
     if (!ruleFitsPatient(rule, ctx, forComplaints.length > 0)) continue;
     let score = 0, specific = 0;
     const reasons: string[] = [], against: string[] = [], undocumented: string[] = [];
-    for (const s of rule.supports) {
-      const vals = valuesForKey(s.key, data, flags);
-      if (matches(vals, s.any)) { score += s.weight; if (!isGenericKey(s.key)) specific += s.weight; if (!reasons.includes(s.reason)) reasons.push(s.reason); }
-      else if (vals.length === 0 && !/^(d|complaint)\./.test(s.key) && !undocumented.includes(s.reason)) undocumented.push(s.reason);
+    // An entered result is specific evidence; for a rule where labs are not diagnostic on their own it
+    // counts only towards the score, so a high CRP alone never brings in an unrelated diagnosis.
+    const isSpecific = (key: string) => !isGenericKey(key) && (!key.startsWith('lab.') || !!rule.labDiagnostic || forComplaints.length > 0);
+    const evaluated = rule.supports.map(s => { const vals = valuesForKey(s.key, data, flags, ctx); return { s, vals, hit: matches(vals, s.any) }; });
+    // Supports sharing a group (the same fact from the history and from Results) score once: the best of them.
+    const groupBest = new Map<string, { weight: number; specific: boolean }>();
+    const satisfied = new Set(evaluated.filter(e => e.hit && e.s.group).map(e => e.s.group as string));
+    for (const { s, vals, hit } of evaluated) {
+      if (hit) {
+        if (s.group) {
+          const prev = groupBest.get(s.group);
+          if (!prev || s.weight > prev.weight || (s.weight === prev.weight && isSpecific(s.key) && !prev.specific)) groupBest.set(s.group, { weight: s.weight, specific: isSpecific(s.key) });
+        } else { score += s.weight; if (isSpecific(s.key)) specific += s.weight; }
+        const detail = labDetail(s.key, ctx);
+        const reason = detail ? `${s.reason} — ${detail}` : s.reason;
+        if (!reasons.includes(reason)) reasons.push(reason);
+      } else if (vals.length === 0 && !/^(d|complaint|lab)\./.test(s.key) && !(s.group && satisfied.has(s.group)) && !undocumented.includes(s.reason)) undocumented.push(s.reason);
     }
+    for (const g of groupBest.values()) { score += g.weight; if (g.specific) specific += g.weight; }
+    const againstGroups = new Set<string>();
     for (const a of rule.against || []) {
-      if (matches(valuesForKey(a.key, data, flags), a.any)) { score -= a.weight; against.push(a.reason); }
+      if (!matches(valuesForKey(a.key, data, flags, ctx), a.any)) continue;
+      const detail = labDetail(a.key, ctx);
+      const reason = detail ? `${a.reason} — ${detail}` : a.reason;
+      if (a.group && againstGroups.has(a.group)) { if (!against.includes(reason)) against.push(reason); continue; }
+      if (a.group) againstGroups.add(a.group);
+      score -= a.weight; if (!against.includes(reason)) against.push(reason);
     }
     const include = forComplaints.length > 0 || (score >= UNLINKED_MIN_SCORE && specific >= UNLINKED_MIN_SPECIFIC);
     if (include) out.push({ rule, score, reasons, against, undocumented, forComplaints });
@@ -555,6 +627,8 @@ export function generateNarrative({ patientLabel, ctx, data, suggestions = [], a
   const dx = accepted('differential');
   L.push(...(dx.length ? dx.map((d, i) => `${i + 1}. ${d.edited || d.text}${d.reasons.length ? ` — ${d.reasons.join('; ')}` : ''}`) : ['None accepted yet']));
   sec('Investigations (clinician-accepted)');
+  const used = labsUsedByRules(ctx);
+  if (used.length) L.push(`Recent results read by the rules (Results tab): ${used.join('; ')}`);
   const inv = accepted('investigation');
   L.push(...(inv.length ? inv.map(x => `• ${x.edited || x.text}`) : ['None accepted yet']));
   sec('Management plan (clinician-accepted)');
@@ -630,6 +704,30 @@ export function emptyFollowUp(): FollowUpData {
 }
 
 /** Compact, de-identified payload for the AI suggestion request. */
+let RULE_LAB_KEYS: string[] | null = null;
+/** The entered results the differential rules read, as "CRP 86 mg/L (24 Nov)", in a fixed order. */
+export function labsUsedByRules(ctx?: PatientContext | null): string[] {
+  if (!ctx?.labs) return [];
+  if (!RULE_LAB_KEYS) {
+    const keys = new Set<string>();
+    for (const r of Object.values(DIFFERENTIALS)) for (const s of [...r.supports, ...(r.against || [])]) if (s.key.startsWith('lab.')) { const n = s.key.slice(4); keys.add(LAB_SOURCE[n] ?? n); }
+    RULE_LAB_KEYS = [...keys].sort();
+  }
+  return RULE_LAB_KEYS.filter(k => ctx.labs?.[k]).map(k => labText(k, ctx.labs![k]));
+}
+
+/** The child add-on's answers for Claude: labelled, answered, safeguarding (paed_sg_*) left out. */
+function childPayload(answers?: Record<string, any>): Record<string, unknown> | undefined {
+  if (!answers) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const q of PAEDIATRIC_ADDON.history.questions) {
+    if (q.id.startsWith('paed_sg_') || q.type === 'text' || q.type === 'textarea') continue;
+    const v = answers[q.id] as Answer;
+    if (isAnswered(v) && isVisible(q, answers)) out[q.label] = q.unit && !Array.isArray(v) ? `${v} ${q.unit}` : v;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 export function aiPayload(data: ClerkingData, ctx: PatientContext) {
   const strip = (o: Record<string, any> = {}) => Object.fromEntries(Object.entries(o).filter(([, v]) => isAnswered(v)));
   return {
@@ -643,6 +741,11 @@ export function aiPayload(data: ClerkingData, ctx: PatientContext) {
     comorbidities: Object.fromEntries(Object.entries(data.history?.pmh || {}).filter(([, v]: any) => v?.status).map(([k, v]: any) => [k, v.status])),
     social: strip(data.history?.social),
     gyn: showGynaecology(ctx) ? strip(data.history?.gyn) : undefined,
+    // The child add-on (under 16): structured choices and numbers only, no free text. The safeguarding
+    // answers stay in the clinical record and are not sent.
+    child: isPaediatricCtx(ctx) ? childPayload(data.history?.paediatric) : undefined,
+    // Entered results the rules read (value, unit, date): no names or numbers that identify the patient.
+    recent_results: ctx.labs && Object.keys(ctx.labs).length ? Object.fromEntries(Object.entries(ctx.labs).map(([k, v]) => [k, labText(k, v)])) : undefined,
     medications: data.medications.map(m => m.name),
     allergyStatus: data.allergyStatus || 'not_asked',
     allergies: data.allergies.map(a => a.substance.trim()).filter(Boolean),
