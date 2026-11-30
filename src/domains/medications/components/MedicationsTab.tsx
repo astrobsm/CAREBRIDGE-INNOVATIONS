@@ -1,0 +1,326 @@
+/**
+ * The patient's Medications tab: doses due and overdue now (admitted
+ * patients), today's doses, the current medicines (withdraw / change dose /
+ * resume for doctors), a new prescription, side effects and reactions, and
+ * the withdrawn and completed history. A patient who is not admitted sees the
+ * current medicines and "Record a dose given here", without overdue reminders.
+ *
+ * The logic is in the pure modules beside this folder (lines, chart, doses,
+ * withdrawal, prescribe, reactionScreen); writes go through ../service.
+ */
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { format } from 'date-fns';
+import toast from 'react-hot-toast';
+import { v4 as uuidv4 } from 'uuid';
+import { Pill, Plus, Clock, CheckCircle2, XCircle, AlertTriangle, PauseCircle } from 'lucide-react';
+import { db } from '../../../database';
+import { useAuth } from '../../../contexts/AuthContext';
+import { Sheet } from '../../../components/motion';
+import type { Admission, MedicationRoute, Patient, Prescription } from '../../../types';
+import type { ScheduledMedication } from '../../medication-chart/types';
+import { ageInYears } from '../../../utils/safeDate';
+import { categoryLabel, categoryOfDrug } from '../../../data/prescribingCatalogue';
+import { canSign } from '../../clinical/clerking/lifecycle';
+import { actorOf } from '../../clinical/services/clerkingService';
+import { confirmedReactions } from '../../riskScores/adverseEvents';
+import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
+import { patientLines, lineText, type RxLine } from '../lines';
+import { pickDayChart } from '../chart';
+import { chartDoses, type DoseSlot, type SlotStatus } from '../doses';
+import { DOSE_CHANGED, heldText, isHeld, withdrawnText } from '../withdrawal';
+import { draftFromLine, emptyDraft, overrideText, type DraftLine } from '../prescribe';
+import { relatedReactionWarnings } from '../reactionAlerts';
+import { resumeMedication, syncDayChart, withdrawMedication } from '../service';
+import AdministerDoseForm, { type PrescribeRequest } from './AdministerDoseForm';
+import PrescribeForm from './PrescribeForm';
+
+interface Props {
+  patient: Patient;
+  prescriptions: Prescription[];
+  admissions: Admission[];
+}
+
+type Mode =
+  | { kind: 'administer'; chartId: string; row: ScheduledMedication; time?: string }
+  | { kind: 'prescribe'; initial?: DraftLine[]; replaces?: { name: string; text: string }; note?: string }
+  | { kind: 'withdraw'; line: RxLine; changeDose: boolean }
+  | null;
+
+const WITHDRAW_REASONS = ['Side effect or reaction', 'No longer needed', 'Course changed', 'Wrong prescription', 'Patient declined', DOSE_CHANGED];
+
+const SLOT_STYLE: Record<SlotStatus, string> = {
+  given: 'bg-green-100 text-green-800 border-green-200',
+  not_given: 'bg-gray-100 text-gray-700 border-gray-300',
+  due: 'bg-amber-100 text-amber-900 border-amber-300 font-semibold',
+  overdue: 'bg-red-100 text-red-800 border-red-300 font-semibold',
+  upcoming: 'bg-white text-gray-700 border-gray-200',
+  held: 'bg-purple-50 text-purple-800 border-purple-200',
+};
+const SLOT_LABEL: Record<SlotStatus, string> = { given: 'Given', not_given: 'Not given', due: 'Due', overdue: 'Overdue', upcoming: 'Upcoming', held: 'On hold' };
+const SLOT_ICON = (s: SlotStatus) => (s === 'given' ? <CheckCircle2 size={12} /> : s === 'not_given' ? <XCircle size={12} /> : s === 'overdue' ? <AlertTriangle size={12} /> : s === 'held' ? <PauseCircle size={12} /> : <Clock size={12} />);
+
+const fmt = (d: Date) => format(d, 'd MMM yyyy');
+
+function WithdrawForm({ line, changeDose, onDone, onCancel }: { line: RxLine; changeDose: boolean; onDone: (withdrawn: boolean) => void; onCancel: () => void }) {
+  const { user } = useAuth();
+  const [pick, setPick] = useState(changeDose ? DOSE_CHANGED : '');
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const reason = [pick, text.trim()].filter(Boolean).join(': ');
+  const go = async () => {
+    if (!user || !reason) return;
+    setBusy(true);
+    try {
+      await withdrawMedication(line.prescription.id, line.med.id || `name:${(line.med.name || '').trim().toLowerCase()}`, reason, user);
+      toast.success(`${line.med.name} withdrawn`);
+      onDone(true);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'The medicine could not be withdrawn');
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="p-4 sm:p-6 space-y-4">
+      <h2 className="text-lg font-bold text-gray-900">{changeDose ? 'Change dose' : 'Withdraw medicine'}</h2>
+      <p className="text-sm text-gray-700">{lineText(line.med)}{line.med.duration ? ` for ${line.med.duration}` : ''}</p>
+      {changeDose && <p className="text-xs text-gray-600">The current line is withdrawn ("{DOSE_CHANGED}") and a new prescription opens, filled in, for the new dose.</p>}
+      <div>
+        <p className="label">Reason *</p>
+        <div className="flex flex-wrap gap-2">
+          {WITHDRAW_REASONS.map(r => (
+            <button key={r} type="button" onClick={() => setPick(r)} className={`px-3 py-1.5 rounded-full border text-sm ${pick === r ? 'border-sky-600 bg-sky-50 text-sky-800' : 'border-gray-200'}`}>{r}</button>
+          ))}
+        </div>
+        <input value={text} onChange={e => setText(e.target.value)} className="input mt-2" placeholder="Details (optional, or the reason if none above fits)" />
+      </div>
+      <div className="flex justify-end gap-2">
+        <button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button>
+        <button type="button" onClick={go} disabled={busy || !reason} className="btn btn-danger">{changeDose ? 'Withdraw and prescribe the new dose' : 'Withdraw'}</button>
+      </div>
+    </div>
+  );
+}
+
+export default function MedicationsTab({ patient, prescriptions, admissions }: Props) {
+  const { user } = useAuth();
+  const doctor = canSign(user ? actorOf(user) : null);
+  const [now, setNow] = useState(() => new Date());
+  const [mode, setMode] = useState<Mode>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(t); }, []);
+
+  const admission = admissions.find(a => a.status === 'active');
+  const charts = useLiveQuery(() => db.medicationCharts.where('patientId').equals(patient.id).toArray(), [patient.id]);
+  const users = useLiveQuery(() => db.users.toArray(), []);
+  const events = useLiveQuery(() => db.adverseEvents.where('patientId').equals(patient.id).toArray(), [patient.id]);
+  const reactions = useMemo(() => confirmedReactions(events ?? []), [events]);
+  const nameOf = (id: string) => { const u = (users ?? []).find(x => x.id === id); return u ? `${u.firstName} ${u.lastName}`.trim() : ''; };
+  const ageYears = ageInYears(patient.dateOfBirth);
+
+  const lines = useMemo(() => patientLines(prescriptions, now), [prescriptions, now]);
+  const chart = useMemo(() => (charts ? pickDayChart(charts, patient.id, now) : null), [charts, patient.id, now]);
+  const doses = useMemo(() => chartDoses(chart, now), [chart, now]);
+
+  // Keep today's chart in step with the prescriptions (admitted patients).
+  const rxSig = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).join('|');
+  const dayKey = format(now, 'yyyy-MM-dd');
+  useEffect(() => {
+    if (!admission && !chart) return;
+    void syncDayChart(patient.id, user ?? null).catch(e => console.error('Medication chart reconciliation failed:', e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patient.id, !!admission, rxSig, dayKey]);
+
+  // ?prescribe=1&rxDrug=… (from the MAR page's Stop now): open the prescribe sheet prefilled.
+  useEffect(() => {
+    if (searchParams.get('prescribe') !== '1') return;
+    const drug = searchParams.get('rxDrug') || '';
+    const d: DraftLine = { ...emptyDraft(uuidv4(), categoryOfDrug(drug) ?? ''), name: drug, dosage: searchParams.get('rxDose') || '', route: (searchParams.get('rxRoute') as MedicationRoute) || 'oral', frequency: searchParams.get('rxFreq') || '', instructions: searchParams.get('rxNote') || '' };
+    setMode({ kind: 'prescribe', initial: drug ? [d] : undefined, note: searchParams.get('rxNote') || undefined });
+    const next = new URLSearchParams(searchParams);
+    ['prescribe', 'rxDrug', 'rxDose', 'rxRoute', 'rxFreq', 'rxNote'].forEach(k => next.delete(k));
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams]);
+
+  const administer = (row: ScheduledMedication, time?: string) => chart && setMode({ kind: 'administer', chartId: chart.id, row, time });
+  const prescribeFrom = (r: PrescribeRequest) => {
+    const s = r.suggestion;
+    const d: DraftLine = s
+      ? { ...emptyDraft(uuidv4(), categoryOfDrug(s.drug) ?? ''), name: s.drug, dosage: s.dosage, route: s.route, frequency: s.frequency, instructions: s.note }
+      : emptyDraft(uuidv4());
+    setMode({ kind: 'prescribe', initial: [d], note: r.note });
+  };
+
+  /** A dose given outside the ward schedule (the clinic): make today's chart, then record. */
+  const doseHere = async (l: RxLine) => {
+    try {
+      const c = await syncDayChart(patient.id, user ?? null, { create: true });
+      const row = c?.scheduledMedications.find(r => r.prescriptionId === l.prescription.id && (r.medicationId ? r.medicationId === l.med.id : r.medicationName === l.med.name) && !r.endDate);
+      if (!c || !row) { toast.error('This medicine is not on today\'s chart (a stat or weekly dose not due today).'); return; }
+      setMode({ kind: 'administer', chartId: c.id, row });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'The chart could not be opened');
+    }
+  };
+
+  const resume = async (l: RxLine) => {
+    if (!user) return;
+    try { await resumeMedication(l.prescription.id, l.med.id || `name:${(l.med.name || '').trim().toLowerCase()}`, user); toast.success(`${l.med.name} resumed`); }
+    catch (e) { toast.error(e instanceof Error ? e.message : 'Could not resume'); }
+  };
+
+  const nowList: DoseSlot[] = admission ? [...doses.overdue, ...doses.due] : [];
+  const rowsToday = doses.rows.filter(r => r.live || r.records.length || r.slots.some(s => s.status !== 'upcoming'));
+  const history = [...lines.withdrawn, ...lines.completed, ...lines.stopped].sort((a, b) => (b.endedAt?.getTime() ?? 0) - (a.endedAt?.getTime() ?? 0));
+
+  return (
+    <div className="p-3 sm:p-4 space-y-4">
+      {/* (d) New prescription */}
+      <div className="flex flex-wrap items-center gap-2">
+        {doctor
+          ? <button type="button" onClick={() => setMode({ kind: 'prescribe' })} className="btn btn-primary text-sm"><Plus size={16} /> New prescription</button>
+          : <p className="text-sm text-gray-600">Prescriptions are written by a doctor. You can record doses and side effects here.</p>}
+        {!admission && <span className="text-xs text-gray-500">Not admitted: no dose reminders. Use "Record a dose given here" for a clinic dose.</span>}
+      </div>
+
+      {/* (a) Due and overdue now */}
+      {admission && (
+        <section className="rounded-xl border border-gray-200" aria-label="Due and overdue now">
+          <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Due and overdue now</p>
+          {nowList.length === 0
+            ? <p className="px-4 py-3 text-sm text-gray-500">Nothing due right now.</p>
+            : (
+              <ul className="divide-y divide-gray-100">
+                {nowList.map(s => (
+                  <li key={`${s.row.id}-${s.time}`} className="px-4 py-3 flex items-center gap-3">
+                    <span className={`text-xs px-2 py-0.5 rounded-full border ${SLOT_STYLE[s.status]}`}>{SLOT_LABEL[s.status]} {s.time}</span>
+                    <span className="flex-1 min-w-0 text-sm"><span className="font-medium text-gray-900">{s.row.medicationName}</span> <span className="text-gray-600">{s.row.dosage} · {s.row.route.toUpperCase()}</span></span>
+                    <button type="button" onClick={() => administer(s.row, s.time)} className="btn btn-primary text-sm">Administer</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+        </section>
+      )}
+
+      {/* (b) Today's doses */}
+      {chart && rowsToday.length > 0 && (
+        <section className="rounded-xl border border-gray-200" aria-label="Today's doses">
+          <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Today's doses <span className="font-normal text-gray-500">· {format(now, 'EEE d MMM')}</span></p>
+          <ul className="divide-y divide-gray-100">
+            {rowsToday.map(r => (
+              <li key={r.row.id} className={`px-4 py-3 space-y-2 ${r.live ? '' : 'opacity-60'}`}>
+                <p className="text-sm"><span className="font-medium text-gray-900">{r.row.medicationName}</span> <span className="text-gray-600">{r.row.dosage} · {r.row.route.toUpperCase()}</span>
+                  {!r.live && <span className="ml-2 text-xs text-gray-500">ended</span>}
+                  {r.held && <span className="ml-2 text-xs rounded-full px-2 py-0.5 bg-purple-100 text-purple-800">On hold</span>}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {r.slots.map(s => (
+                    <button key={s.time} type="button" disabled={!r.live || s.status === 'held'}
+                      onClick={() => administer(r.row, s.time)}
+                      title={s.administration ? `${SLOT_LABEL[s.status]} at ${s.administration.actualTime} by ${s.administration.administeredByName}` : SLOT_LABEL[s.status]}
+                      className={`inline-flex items-center gap-1 text-xs px-2 py-1 rounded-lg border ${admission || s.administration ? SLOT_STYLE[s.status] : SLOT_STYLE.upcoming} disabled:cursor-not-allowed`}>
+                      {SLOT_ICON(admission || s.administration ? s.status : 'upcoming')} {s.time}{s.administration ? ` · ${s.administration.actualTime}` : ''}
+                    </button>
+                  ))}
+                  {r.prn && r.live && !r.held && (
+                    <button type="button" onClick={() => administer(r.row)} className="text-xs px-2 py-1 rounded-lg border border-sky-300 text-sky-800 bg-sky-50">
+                      Give a dose{r.lastGiven ? ` · last ${r.lastGiven.actualTime}` : ''}
+                    </button>
+                  )}
+                  {r.records.filter(a => a.unscheduled).map(a => (
+                    <span key={a.id} className="text-xs px-2 py-1 rounded-lg border border-gray-200 text-gray-700">{a.status === 'given' ? 'Given' : 'Not given'} {a.actualTime}</span>
+                  ))}
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {/* (c) Current medicines */}
+      <section className="rounded-xl border border-gray-200" aria-label="Current medications">
+        <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Current medications <span className="font-normal text-gray-500">({lines.active.length})</span></p>
+        {lines.active.length === 0 ? <p className="px-4 py-3 text-sm text-gray-500">No current prescribed medicines.</p> : (
+          <ul className="divide-y divide-gray-100">
+            {lines.active.map(l => {
+              const held = isHeld(l.med);
+              return (
+                <li key={l.key} className="px-4 py-3 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-medium text-gray-900">{l.med.name}</p>
+                    <span className="text-sm text-gray-700">{[l.med.dosage, l.med.route, l.med.frequency].filter(Boolean).join(' · ')}</span>
+                    {(l.med.category || categoryOfDrug(l.med.name)) && <span className="text-xs rounded-full px-2 py-0.5 bg-gray-100 text-gray-700">{categoryLabel(l.med.category || categoryOfDrug(l.med.name))}</span>}
+                    <span className={`text-xs rounded-full px-2 py-0.5 ${l.med.isDispensed ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{l.med.isDispensed ? 'Dispensed' : 'Awaiting pharmacy'}</span>
+                    {held && <span className="text-xs rounded-full px-2 py-0.5 bg-purple-100 text-purple-800">{l.med.heldKind === 'stop_requested' ? 'Stopped by nurse — awaiting doctor' : 'Held — awaiting senior review'}</span>}
+                  </div>
+                  <p className="text-xs text-gray-600">
+                    Started {fmt(l.startedAt)} · {l.courseAssumed ? `no fixed course (reviewed by ${fmt(l.courseEndsAt)})` : `course ends ${fmt(l.courseEndsAt)}${l.daysLeft != null ? ` (${l.daysLeft} day${l.daysLeft === 1 ? '' : 's'} left)` : ''}`}
+                    {nameOf(l.prescription.prescribedBy) && ` · ${nameOf(l.prescription.prescribedBy)}`}
+                  </p>
+                  {l.med.instructions && <p className="text-xs text-gray-600">{l.med.instructions}</p>}
+                  {held && <p className="text-xs text-purple-800">{heldText(l.med)}{l.med.heldAdvice ? ` · Suggested: ${l.med.heldAdvice}` : ''}</p>}
+                  {relatedReactionWarnings(l.med.name, { allergies: patient.allergies ?? [], events: events ?? [] }).map(w => (
+                    <p key={w.key} className={`text-xs ${w.source === 'reported' ? 'text-amber-800' : 'text-red-700'}`}>⚠ {w.text}</p>
+                  ))}
+                  {(l.med.safetyOverrides ?? []).map(o => <p key={o.flagId} className="text-xs text-orange-800">{overrideText(o)}</p>)}
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {!admission && !held && <button type="button" onClick={() => doseHere(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Record a dose given here</button>}
+                    {doctor && held && <button type="button" onClick={() => resume(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Resume</button>}
+                    {doctor && <button type="button" onClick={() => setMode({ kind: 'withdraw', line: l, changeDose: true })} className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700">Change dose</button>}
+                    {doctor && <button type="button" onClick={() => setMode({ kind: 'withdraw', line: l, changeDose: false })} className="text-xs px-2.5 py-1.5 rounded-lg border border-red-300 text-red-700">Withdraw</button>}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+
+      {/* (e) Side effects and reactions */}
+      <AdverseEventsPanel patient={patient} mode="patient" />
+
+      {/* (f) History */}
+      <details className="rounded-xl border border-gray-200">
+        <summary className="px-4 py-3 text-sm font-semibold text-gray-900 cursor-pointer">Withdrawn and completed ({history.length})</summary>
+        {history.length === 0 ? <p className="px-4 pb-3 text-sm text-gray-500">None.</p> : (
+          <ul className="divide-y divide-gray-100">
+            {history.map(l => (
+              <li key={l.key} className="px-4 py-2 text-sm">
+                <span className={l.state === 'withdrawn' ? 'line-through text-gray-500' : 'text-gray-800'}>{lineText(l.med)}</span>
+                <span className="block text-xs text-gray-600">
+                  {l.state === 'withdrawn' ? withdrawnText(l.med)
+                    : l.state === 'completed' ? `Course completed ${l.endedAt ? fmt(l.endedAt) : ''}`
+                      : l.state === 'superseded' ? 'Replaced by the MDT harmonised prescription' : 'Prescription cancelled'}
+                  {` · started ${fmt(l.startedAt)}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </details>
+
+      <Sheet open={!!mode} onClose={() => setMode(null)} label={mode?.kind === 'prescribe' ? 'New prescription' : mode?.kind === 'withdraw' ? 'Withdraw medicine' : 'Record a dose'}
+        size={mode?.kind === 'prescribe' ? '3xl' : 'md'} scroll="content" closeOnBackdrop={false}>
+        {() => (
+          <>
+            {mode?.kind === 'administer' && (
+              <AdministerDoseForm chartId={mode.chartId} patientId={patient.id} row={mode.row} scheduledTime={mode.time} reactions={reactions} ageYears={ageYears}
+                onDone={() => setMode(null)} onCancel={() => setMode(null)} onPrescribe={r => setTimeout(() => prescribeFrom(r), 0)} />
+            )}
+            {mode?.kind === 'prescribe' && (
+              <PrescribeForm patient={patient} active={lines.active} initial={mode.initial} replaces={mode.replaces} note={mode.note}
+                onDone={() => setMode(null)} onCancel={() => setMode(null)} />
+            )}
+            {mode?.kind === 'withdraw' && (
+              <WithdrawForm line={mode.line} changeDose={mode.changeDose} onCancel={() => setMode(null)}
+                onDone={() => {
+                  if (mode.changeDose) setMode({ kind: 'prescribe', initial: [draftFromLine(mode.line, uuidv4())], replaces: { name: mode.line.med.name, text: lineText(mode.line.med) } });
+                  else setMode(null);
+                }} />
+            )}
+          </>
+        )}
+      </Sheet>
+    </div>
+  );
+}

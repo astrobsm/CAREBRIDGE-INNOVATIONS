@@ -347,7 +347,7 @@ export default function PatientClinicalSummaryPage() {
         doc.setFontSize(10);
         // Flatten all medications from all prescriptions
         const allMedications = prescriptions.flatMap(rx => 
-          rx.medications.map(med => ({ ...med, prescribedAt: rx.prescribedAt, status: rx.status }))
+          rx.medications.filter(med => !med.withdrawnAt).map(med => ({ ...med, prescribedAt: rx.prescribedAt, status: rx.status }))
         );
         allMedications.filter(m => !m.isDispensed).forEach(med => {
           doc.text(`• ${med.name} - ${med.dosage} - ${med.frequency}`, margin, y);
@@ -712,7 +712,7 @@ export default function PatientClinicalSummaryPage() {
           <div className="card-body">
             <div className="grid gap-3">
               {prescriptions.flatMap(rx => 
-                rx.medications.map(med => (
+                rx.medications.filter(med => !med.withdrawnAt).map(med => (
                   <div key={med.id} className="flex items-center gap-3 p-3 bg-gray-50 rounded-lg">
                     <Syringe className="w-4 h-4 text-gray-400" />
                     <div className="flex-1">

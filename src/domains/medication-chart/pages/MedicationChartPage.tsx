@@ -7,11 +7,9 @@
  */
 
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { motion, AnimatePresence } from 'framer-motion';
 import { format } from 'date-fns';
-import { v4 as uuidv4 } from 'uuid';
 import {
   Pill,
   Plus,
@@ -24,29 +22,29 @@ import {
   AlertTriangle,
   Activity,
   Users,
-  X,
   Minus,
+  PauseCircle,
 } from 'lucide-react';
-import toast from 'react-hot-toast';
 import { db } from '../../../database';
-import ScanToText from '../../../components/common/ScanToText';
-import { syncRecord } from '../../../services/cloudSyncService';
-import { chartSchedule } from '../../mdt/prescription';
-import { recordMedicationEntryEarning } from '../../../services/staffEarningsService';
 import { useAuth } from '../../../contexts/AuthContext';
-import type { Patient, Admission, Prescription } from '../../../types';
-import type { 
+import type { Patient, Admission } from '../../../types';
+import type {
   DailyMedicationChart,
   MedicationAdministration,
   ScheduledMedication,
   AdministrationStatus,
-  AdministrationRoute,
 } from '../types';
 import { ADMINISTRATION_STATUSES } from '../types';
 import { Sheet } from '../../../components/motion';
-import { AdverseEventFields, emptyAeFields, type AeFieldsValue } from '../../riskScores/components/AdverseEventFields';
-import { commonEffectsFor, confirmedReactions, effectsText, reactionWarningsFor } from '../../riskScores/adverseEvents';
-import { recordAdverseEvent } from '../../riskScores/service';
+import { confirmedReactions } from '../../riskScores/adverseEvents';
+import { ageInYears } from '../../../utils/safeDate';
+// The chart is kept in step with the prescriptions, and doses are recorded, by the shared medication module
+// (src/domains/medications): the same engine as the patient's Medications tab.
+import { syncDayChart } from '../../medications/service';
+import { pickDayChart } from '../../medications/chart';
+import { chartDoses } from '../../medications/doses';
+import AdministerDoseForm from '../../medications/components/AdministerDoseForm';
+import ReactionBanner from '../../medications/components/ReactionBanner';
 
 // Standard medication times
 const MEDICATION_TIMES = [
@@ -64,25 +62,14 @@ const MEDICATION_TIMES = [
 export default function MedicationChartPage() {
   const { user } = useAuth();
   const [selectedPatient, setSelectedPatient] = useState<(Patient & { admission?: Admission }) | null>(null);
-  const [currentChart, setCurrentChart] = useState<DailyMedicationChart | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDate, setSelectedDate] = useState(format(new Date(), 'yyyy-MM-dd'));
   const [showAdminModal, setShowAdminModal] = useState(false);
   const [selectedMedication, setSelectedMedication] = useState<ScheduledMedication | null>(null);
   const [selectedTime, setSelectedTime] = useState<string>('');
-
-  // Administration form state
-  const [adminStatus, setAdminStatus] = useState<AdministrationStatus>('given');
-  const [actualTime, setActualTime] = useState(format(new Date(), 'HH:mm'));
-  const [adminNotes, setAdminNotes] = useState('');
-  const [reasonNotGiven, setReasonNotGiven] = useState('');
-  // Side effect / reaction seen with this dose (riskScores adverse events).
-  const [aeOpen, setAeOpen] = useState(false);
-  const [aeFields, setAeFields] = useState<AeFieldsValue>(emptyAeFields);
-  const chartPatientId = currentChart?.patientId;
-  const chartReactions = confirmedReactions(useLiveQuery(
-    () => (chartPatientId ? db.adverseEvents.where('patientId').equals(chartPatientId).toArray() : []), [chartPatientId],
-  ) ?? []);
+  const navigate = useNavigate();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(t); }, []);
 
   // Use useLiveQuery for reactive data - admitted patients
   const activeAdmissions = useLiveQuery(
@@ -135,190 +122,44 @@ export default function MedicationChartPage() {
     else setLinkedNotAdmitted(true);
   }, [linkedPatientId, isLoading, admittedPatients]);
 
-  // Fetch prescriptions when patient is selected
+  // The selected day's chart, kept in step with the prescriptions by the shared medication module: a
+  // medicine prescribed later in the day appears, a withdrawn or replaced one is ended (never deleted).
+  const selectedDay = useMemo(() => { const [y, m, d] = selectedDate.split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1); }, [selectedDate]);
+  const currentChart: DailyMedicationChart | null = useMemo(
+    () => (selectedPatient && medicationCharts ? pickDayChart(medicationCharts, selectedPatient.id, selectedDay) : null),
+    [selectedPatient, medicationCharts, selectedDay],
+  );
+  const selectedPatientId = selectedPatient?.id;
+  const rxSig = useLiveQuery(
+    async () => (selectedPatientId ? (await db.prescriptions.where('patientId').equals(selectedPatientId).toArray())
+      .map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).join('|') : ''),
+    [selectedPatientId],
+  );
   useEffect(() => {
-    if (selectedPatient && medicationCharts) {
-      fetchPatientPrescriptions(selectedPatient.id);
-    }
-  }, [selectedPatient, medicationCharts]);
+    if (!selectedPatientId || rxSig === undefined) return;
+    void syncDayChart(selectedPatientId, user ?? null, { day: selectedDay }).catch(error => console.error('Error preparing the medication chart:', error));
+  }, [selectedPatientId, rxSig, selectedDay, user]);
 
-  const fetchPatientPrescriptions = async (patientId: string) => {
-    if (!medicationCharts) return;
-    
-    try {
-      const patientPrescriptions = await db.prescriptions
-        // A prescription replaced by an MDT harmonised prescription no longer feeds the chart.
-        .filter(p => p.patientId === patientId && p.status !== 'cancelled' && !p.supersededAt)
-        .toArray();
+  const chartPatientId = currentChart?.patientId;
+  const chartReactions = confirmedReactions(useLiveQuery(
+    () => (chartPatientId ? db.adverseEvents.where('patientId').equals(chartPatientId).toArray() : []), [chartPatientId],
+  ) ?? []);
+  const doses = useMemo(() => chartDoses(currentChart, now), [currentChart, now]);
+  // The grid's columns: the standard times and any other time on the chart (a stat dose, 00:00 / 02:00).
+  const columns = useMemo(() => {
+    const extra = (currentChart?.scheduledMedications ?? []).flatMap(m => m.scheduledTimes ?? []);
+    const order = (t: string) => (t === '00:00' ? '24:00' : t);
+    return [...new Set([...MEDICATION_TIMES.map(t => t.label), ...extra])].sort((a, b) => order(a).localeCompare(order(b)));
+  }, [currentChart]);
+  const slotOf = (medicationId: string, time: string) => doses.rows.find(r => r.row.id === medicationId)?.slots.find(s => s.time === time);
 
-      // Check if chart exists for today
-      const existingChart = medicationCharts.find(
-        c => c.patientId === patientId && 
-        format(new Date(c.chartDate), 'yyyy-MM-dd') === selectedDate
-      );
-
-      if (existingChart) {
-        setCurrentChart(existingChart);
-      } else {
-        // Create new chart for today
-        await createDailyChart(patientId, patientPrescriptions);
-      }
-    } catch (error) {
-      console.error('Error fetching prescriptions:', error);
-    }
-  };
-
-  // Create daily medication chart
-  const createDailyChart = async (patientId: string, patientPrescriptions: Prescription[]) => {
-    const scheduledMedications: ScheduledMedication[] = patientPrescriptions.flatMap(prescription =>
-      prescription.medications.map((med: { name: string; genericName?: string; dosage: string; route: string; frequency?: string; instructions?: string }) => ({
-        id: uuidv4(),
-        prescriptionId: prescription.id,
-        medicationName: med.name,
-        genericName: med.genericName,
-        dosage: med.dosage,
-        route: med.route as AdministrationRoute,
-        // The prescribed frequency ("bd", "8 hourly", "qds"…); three times daily only when it cannot be read.
-        ...chartSchedule(med.frequency),
-        startDate: new Date(prescription.prescribedAt),
-        specialInstructions: med.instructions,
-        prescribedBy: prescription.prescribedBy,
-        prescribedByName: '', // Would be looked up
-      }))
-    );
-
-    const newChart: DailyMedicationChart = {
-      id: uuidv4(),
-      patientId,
-      hospitalId: user?.hospitalId || 'hospital-1',
-      admissionId: admittedPatients.find(p => p.id === patientId)?.admission?.id || '',
-      chartDate: new Date(selectedDate),
-      shiftType: 'morning',
-      assignedNurseId: user?.id || '',
-      assignedNurseName: user ? `${user.firstName} ${user.lastName}` : 'Unknown',
-      scheduledMedications,
-      administrations: [],
-      totalScheduled: scheduledMedications.reduce((sum, m) => sum + m.scheduledTimes.length, 0),
-      totalAdministered: 0,
-      complianceRate: 0,
-      isCompleted: false,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      syncStatus: 'pending',
-    };
-
-    try {
-      await db.medicationCharts.add(newChart);
-      syncRecord('medicationCharts', newChart as unknown as Record<string, unknown>);
-      setCurrentChart(newChart);
-      // useLiveQuery automatically updates medicationCharts when db changes
-    } catch (error) {
-      console.error('Error creating chart:', error);
-    }
-  };
-
-  // Record medication administration
-  const recordAdministration = async () => {
-    if (!selectedMedication || !currentChart) return;
-    if (aeOpen && !aeFields.effects.length && !aeFields.description.trim()) { toast.error('Describe the side effect or reaction, or untick it'); return; }
-
-    const userName = user ? `${user.firstName} ${user.lastName}` : 'Unknown';
-
-    const administration: MedicationAdministration = {
-      id: uuidv4(),
-      chartId: currentChart.id,
-      scheduledMedicationId: selectedMedication.id,
-      medicationName: selectedMedication.medicationName,
-      dosage: selectedMedication.dosage,
-      route: selectedMedication.route,
-      scheduledTime: selectedTime,
-      actualTime,
-      status: adminStatus,
-      reasonNotGiven: adminStatus !== 'given' ? reasonNotGiven : undefined,
-      administeredBy: user?.id || '',
-      administeredByName: userName,
-      notes: adminNotes || undefined,
-      ...(aeOpen ? { adverseReaction: true, adverseReactionDetails: `${effectsText({ effects: aeFields.effects, description: aeFields.description })} (${aeFields.severity.replace('_', '-')})` } : {}),
-      createdAt: new Date(),
-    };
-
-    try {
-      const updatedAdministrations = [...currentChart.administrations, administration];
-      const totalAdministered = updatedAdministrations.filter(a => a.status === 'given').length;
-      const complianceRate = currentChart.totalScheduled > 0 
-        ? Math.round((totalAdministered / currentChart.totalScheduled) * 100) 
-        : 0;
-
-      const updatedChart: DailyMedicationChart = {
-        ...currentChart,
-        administrations: updatedAdministrations,
-        totalAdministered,
-        complianceRate,
-        updatedAt: new Date(),
-      };
-
-      await db.medicationCharts.put(updatedChart);
-      syncRecord('medicationCharts', updatedChart as unknown as Record<string, unknown>);
-      setCurrentChart(updatedChart);
-      // useLiveQuery automatically updates medicationCharts when db changes
-
-      // The side effect / reaction, linked to this administration (the adverse events log).
-      if (aeOpen && user) {
-        try {
-          await recordAdverseEvent({
-            patientId: currentChart.patientId, hospitalId: currentChart.hospitalId, admissionId: currentChart.admissionId,
-            kind: 'medication', drug: selectedMedication.genericName || selectedMedication.medicationName, dose: selectedMedication.dosage, route: selectedMedication.route,
-            chartId: currentChart.id, administrationId: administration.id, scheduledMedicationId: selectedMedication.id, prescriptionId: selectedMedication.prescriptionId,
-            effects: aeFields.effects, description: aeFields.description, severity: aeFields.severity, action: aeFields.action, treatment: aeFields.treatment,
-            onsetAt: new Date(aeFields.onsetLocal).toISOString(),
-          }, user);
-          if (aeFields.severity === 'severe' || aeFields.severity === 'life_threatening') toast.error('Severe reaction recorded: inform the doctor now', { duration: 8000 });
-        } catch (aeError) {
-          console.error('Error recording the reaction:', aeError);
-          toast.error('The dose was recorded but the reaction was not: record it again from the ward round');
-        }
-      }
-
-      // Record medication entry earning (₦500 per entry) for the administering staff
-      try {
-        if (user && adminStatus === 'given') {
-          await recordMedicationEntryEarning(
-            administration.id,
-            currentChart.patientId,
-            user.id,
-            userName,
-            user.role,
-            user.hospitalId || '',
-            selectedMedication.medicationName
-          );
-        }
-      } catch (earningsError) {
-        console.error('Error recording medication earnings:', earningsError);
-        // Don't fail the main operation for earnings tracking
-      }
-
-      toast.success('Medication administration recorded');
-      closeAdminModal();
-    } catch (error) {
-      console.error('Error recording administration:', error);
-      toast.error('Failed to record administration');
-    }
-  };
-
-  // Open administration modal
+  // Open the dose sheet (time empty: a dose outside the schedule, e.g. when needed)
   const openAdminModal = (medication: ScheduledMedication, time: string) => {
     setSelectedMedication(medication);
     setSelectedTime(time);
-    setActualTime(format(new Date(), 'HH:mm'));
-    setAdminStatus('given');
-    setAdminNotes('');
-    setReasonNotGiven('');
-    setAeOpen(false);
-    setAeFields(emptyAeFields());
     setShowAdminModal(true);
   };
 
-  // Close administration modal
   const closeAdminModal = () => {
     setShowAdminModal(false);
     setSelectedMedication(null);
@@ -328,7 +169,7 @@ export default function MedicationChartPage() {
   // Get administration status for a medication at a specific time
   const getAdministrationStatus = (medicationId: string, time: string): MedicationAdministration | undefined => {
     return currentChart?.administrations.find(
-      a => a.scheduledMedicationId === medicationId && a.scheduledTime === time
+      a => a.scheduledMedicationId === medicationId && a.scheduledTime === time && !a.unscheduled
     );
   };
 
@@ -555,6 +396,8 @@ export default function MedicationChartPage() {
                     <p className="text-sm text-gray-500">
                       {selectedPatient.hospitalNumber} • {format(new Date(selectedDate), 'MMMM d, yyyy')}
                     </p>
+                    {/* Allergies and drug reactions, before any dose is given. */}
+                    <ReactionBanner patient={selectedPatient} compact className="mt-1" />
                   </div>
                   <div className="flex items-center gap-4">
                     <div className="text-right">
@@ -579,9 +422,9 @@ export default function MedicationChartPage() {
                       <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Medication
                       </th>
-                      {MEDICATION_TIMES.map(time => (
-                        <th key={time.label} className="px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                          {time.label}
+                      {columns.map(time => (
+                        <th key={time} className="px-2 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                          {time}
                         </th>
                       ))}
                     </tr>
@@ -593,37 +436,50 @@ export default function MedicationChartPage() {
                           <div>
                             <p className="font-medium text-gray-900 text-sm">{medication.medicationName}</p>
                             <p className="text-xs text-gray-500">{medication.dosage} - {medication.route.toUpperCase()}</p>
+                            {medication.endDate && new Date(medication.endDate).getTime() <= now.getTime() && (
+                              <p className="text-xs text-gray-500">Ended {format(new Date(medication.endDate), 'HH:mm')}</p>
+                            )}
+                            {medication.heldAt && <p className="text-xs text-purple-700">On hold — awaiting senior review</p>}
+                            {(medication.frequency === 'as_needed' || !medication.scheduledTimes.length) && !medication.heldAt
+                              && (!medication.endDate || new Date(medication.endDate).getTime() > now.getTime()) && (
+                              <button type="button" onClick={() => openAdminModal(medication, '')} className="mt-1 text-xs px-2 py-0.5 rounded border border-sky-300 text-sky-800 bg-sky-50">
+                                Give a dose{(() => { const last = doses.rows.find(r => r.row.id === medication.id)?.lastGiven; return last ? ` · last ${last.actualTime}` : ''; })()}
+                              </button>
+                            )}
                           </div>
                         </td>
-                        {MEDICATION_TIMES.map(time => {
-                          const isScheduled = medication.scheduledTimes.includes(time.label);
-                          const administration = getAdministrationStatus(medication.id, time.label);
+                        {columns.map(label => {
+                          const isScheduled = medication.scheduledTimes.includes(label);
+                          const administration = getAdministrationStatus(medication.id, label);
+                          const slot = slotOf(medication.id, label);
 
-                          if (!isScheduled) {
+                          if (!isScheduled || (!slot && !administration)) {
                             return (
-                              <td key={time.label} className="px-2 py-3 text-center">
+                              <td key={label} className="px-2 py-3 text-center">
                                 <span className="text-gray-300">—</span>
                               </td>
                             );
                           }
 
                           return (
-                            <td key={time.label} className="px-2 py-3 text-center">
+                            <td key={label} className="px-2 py-3 text-center">
                               {administration ? (
                                 <button
-                                  onClick={() => openAdminModal(medication, time.label)}
+                                  onClick={() => openAdminModal(medication, label)}
                                   className="p-1 rounded hover:bg-gray-100"
                                   title={`${administration.status} at ${administration.actualTime}`}
                                 >
                                   {getStatusIcon(administration.status)}
                                 </button>
+                              ) : slot?.status === 'held' ? (
+                                <span className="inline-flex p-1" title="On hold: awaiting senior review"><PauseCircle className="w-5 h-5 text-purple-500" /></span>
                               ) : (
                                 <button
-                                  onClick={() => openAdminModal(medication, time.label)}
-                                  className="p-2 border-2 border-dashed border-gray-300 rounded-lg hover:border-emerald-400 hover:bg-emerald-50 transition-colors"
-                                  title="Record administration"
+                                  onClick={() => openAdminModal(medication, label)}
+                                  className={`p-2 border-2 border-dashed rounded-lg transition-colors ${slot?.status === 'overdue' ? 'border-red-400 bg-red-50' : slot?.status === 'due' ? 'border-amber-400 bg-amber-50' : 'border-gray-300 hover:border-emerald-400 hover:bg-emerald-50'}`}
+                                  title={slot?.status === 'overdue' ? 'Overdue: record the dose' : slot?.status === 'due' ? 'Due now: record the dose' : 'Record administration'}
                                 >
-                                  <Plus className="w-4 h-4 text-gray-400" />
+                                  <Plus className={`w-4 h-4 ${slot?.status === 'overdue' ? 'text-red-500' : 'text-gray-400'}`} />
                                 </button>
                               )}
                             </td>
@@ -671,127 +527,24 @@ export default function MedicationChartPage() {
 
       {/* Administration Modal */}
       <Sheet open={!!(showAdminModal && selectedMedication)} onClose={closeAdminModal} label="Record administration" size="md" scroll="content">
-        {() => showAdminModal && selectedMedication && (
-            <div className="flex flex-col min-h-0 flex-1" onClick={(e) => e.stopPropagation()}>
-              <div className="p-6 border-b border-gray-200 flex-shrink-0">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-lg font-bold text-gray-900">Record Administration</h2>
-                  <button onClick={closeAdminModal} className="p-2 hover:bg-gray-100 rounded-lg" title="Close">
-                    <X size={20} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="p-6 space-y-4 overflow-y-auto flex-1">
-                {/* Medication Info */}
-                <div className="p-4 bg-emerald-50 rounded-lg">
-                  <p className="font-semibold text-emerald-800">{selectedMedication.medicationName}</p>
-                  <p className="text-sm text-emerald-600">
-                    {selectedMedication.dosage} - {selectedMedication.route.toUpperCase()}
-                  </p>
-                  <p className="text-xs text-emerald-500 mt-1">
-                    Scheduled: {selectedTime}
-                  </p>
-                </div>
-
-                {/* Status Selection */}
-                <div>
-                  <label className="label">Administration Status *</label>
-                  <div className="grid grid-cols-2 gap-2">
-                    {ADMINISTRATION_STATUSES.map(status => (
-                      <button
-                        key={status.value}
-                        type="button"
-                        onClick={() => setAdminStatus(status.value)}
-                        className={`p-3 rounded-lg border-2 transition-colors flex items-center gap-2 ${
-                          adminStatus === status.value
-                            ? 'border-emerald-500 bg-emerald-50'
-                            : 'border-gray-200 hover:border-gray-300'
-                        }`}
-                      >
-                        {getStatusIcon(status.value)}
-                        <span className="text-sm">{status.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Actual Time */}
-                <div>
-                  <label className="label">Actual Time Given *</label>
-                  <input
-                    type="time"
-                    value={actualTime}
-                    onChange={(e) => setActualTime(e.target.value)}
-                    className="input"
-                    title="Actual time given"
-                  />
-                </div>
-
-                {/* Reason if not given */}
-                {adminStatus !== 'given' && (
-                  <div>
-                    <div className="flex items-center justify-between">
-                      <label className="label">Reason *</label>
-                      <ScanToText onTextRecognized={(t) => setReasonNotGiven(prev => prev ? prev + '\n' + t : t)} iconOnly size="sm" />
-                    </div>
-                    <textarea
-                      value={reasonNotGiven}
-                      onChange={(e) => setReasonNotGiven(e.target.value)}
-                      rows={2}
-                      className="input"
-                      placeholder="Explain why medication was not given..."
-                    />
-                  </div>
-                )}
-
-                {/* Confirmed reactions to this medicine */}
-                {reactionWarningsFor(chartReactions, [selectedMedication.genericName || '', selectedMedication.medicationName].filter(Boolean)).slice(0, 2).map(w => (
-                  <p key={w.reaction.eventId} className={`text-xs rounded-lg px-3 py-2 ${w.contraindicated ? 'bg-red-50 text-red-800 border border-red-200' : 'bg-amber-50 text-amber-900'}`}>⚠ {w.text}</p>
-                ))}
-
-                {/* Notes */}
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="label">Notes (Optional)</label>
-                    <ScanToText onTextRecognized={(t) => setAdminNotes(prev => prev ? prev + '\n' + t : t)} iconOnly size="sm" />
-                  </div>
-                  <textarea
-                    value={adminNotes}
-                    onChange={(e) => setAdminNotes(e.target.value)}
-                    rows={2}
-                    className="input"
-                    placeholder="Any observations or patient response..."
-                  />
-                </div>
-
-                {/* Side effect / reaction (optional) */}
-                <div className="rounded-lg border border-amber-200 p-3 space-y-2">
-                  <label className="flex items-center gap-2 text-sm font-medium text-gray-800">
-                    <input type="checkbox" checked={aeOpen} onChange={(e) => setAeOpen(e.target.checked)} />
-                    Side effect / reaction seen
-                  </label>
-                  {aeOpen && (() => {
-                    const fx = commonEffectsFor(selectedMedication.genericName || selectedMedication.medicationName);
-                    return <AdverseEventFields value={aeFields} onChange={setAeFields} common={fx.common} serious={fx.serious} />;
-                  })()}
-                </div>
-              </div>
-
-              <div className="p-6 border-t border-gray-200 flex justify-end gap-3 flex-shrink-0">
-                <button onClick={closeAdminModal} className="btn btn-ghost">
-                  Cancel
-                </button>
-                <button
-                  onClick={recordAdministration}
-                  className="btn btn-primary flex items-center gap-2"
-                  disabled={adminStatus !== 'given' && !reasonNotGiven}
-                >
-                  <CheckCircle2 size={18} />
-                  Record
-                </button>
-              </div>
-            </div>
+        {() => showAdminModal && selectedMedication && currentChart && (
+          <AdministerDoseForm
+            chartId={currentChart.id}
+            patientId={currentChart.patientId}
+            row={selectedMedication}
+            scheduledTime={selectedTime || undefined}
+            reactions={chartReactions}
+            ageYears={selectedPatient ? ageInYears(selectedPatient.dateOfBirth) : null}
+            onDone={closeAdminModal}
+            onCancel={closeAdminModal}
+            // A doctor's Stop now / a remedy: prescribe from the patient's Medications tab, prefilled.
+            onPrescribe={r => {
+              const q = new URLSearchParams({ tab: 'medications', prescribe: '1' });
+              if (r.suggestion) { q.set('rxDrug', r.suggestion.drug); q.set('rxDose', r.suggestion.dosage); q.set('rxRoute', r.suggestion.route); q.set('rxFreq', r.suggestion.frequency); }
+              if (r.note) q.set('rxNote', r.note);
+              navigate(`/patients/${encodeURIComponent(currentChart.patientId)}?${q.toString()}`);
+            }}
+          />
         )}
       </Sheet>
     </div>

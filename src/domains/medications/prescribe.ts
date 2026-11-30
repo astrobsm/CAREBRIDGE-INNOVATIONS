@@ -1,0 +1,211 @@
+/**
+ * A new prescription from the patient's Medications tab. Pure.
+ *
+ *   draftProblems     what a line still needs (drug, dose, frequency, route, duration)
+ *   prescribeSafety   the MDT safety checks (reconcile.checkSafety: interactions,
+ *                     class duplication, allergies with cross-reactivity, confirmed
+ *                     reactions, kidney / liver, children's weight-based doses) over
+ *                     the medicines already running plus the new lines, keeping
+ *                     only the flags about a new line; and the SAME medicine
+ *                     already running or entered twice (a major flag)
+ *   buildPrescription the Prescription row (status pending: the pharmacy
+ *                     dispenses it), with the acknowledged flags written into
+ *                     its notes, and each overridden warning on its line
+ *                     (safetyOverrides: the reason, who, when)
+ * Only doctors prescribe (canSign). A warning is never an outright refusal:
+ * major / contraindicated flags and any allergy or reaction flag need a typed
+ * reason (needsOverride, MIN_REASON characters), tracked to the prescriber.
+ */
+import type { Medication, MedicationRoute, Prescription, SafetyOverride } from '../../types';
+import { calculateQuantity } from '../../data/prescribingCatalogue';
+import { canSign, type Actor } from '../clinical/clerking/lifecycle';
+import { checkSafety, MUST_ACKNOWLEDGE, sortFlags, type CheckLine } from '../mdt/reconcile';
+import { resolveDrug } from '../mdt/drugLexicon';
+import type { Harmonisation, SafetyFlag } from '../mdt/records';
+import { lineText, normName, type RxLine } from './lines';
+import { DOSE_CHANGED } from './withdrawal';
+
+export const canPrescribe = (u?: Actor | null) => canSign(u);
+
+export interface DraftLine {
+  id: string;
+  category: string;
+  name: string;
+  genericName?: string;
+  dosage: string;
+  frequency: string;
+  route: MedicationRoute;
+  duration: string;
+  quantity: number;
+  /** The quantity was typed (not recalculated when frequency / duration change). */
+  quantityEdited?: boolean;
+  instructions?: string;
+}
+
+export const emptyDraft = (id: string, category = ''): DraftLine => ({
+  id, category, name: '', dosage: '', frequency: '', route: 'oral', duration: '', quantity: 0, instructions: '',
+});
+
+/** The quantity for a frequency and duration (doses a day x days), or the typed one. */
+export function draftQuantity(d: Pick<DraftLine, 'frequency' | 'duration' | 'quantity' | 'quantityEdited'>): number {
+  if (d.quantityEdited) return d.quantity;
+  const q = calculateQuantity(d.frequency || '', d.duration || '');
+  return q > 0 ? q : d.quantity;
+}
+
+export function draftProblems(lines: DraftLine[]): string[] {
+  const out: string[] = [];
+  if (!lines.length) out.push('Add at least one medicine');
+  lines.forEach((l, n) => {
+    const who = l.name.trim() || `Medicine ${n + 1}`;
+    if (!l.name.trim()) out.push(`Medicine ${n + 1}: choose the drug`);
+    if (!l.dosage.trim()) out.push(`${who}: enter the dose`);
+    if (!l.frequency.trim()) out.push(`${who}: enter how often`);
+    if (!l.route) out.push(`${who}: choose the route`);
+    if (!l.duration.trim()) out.push(`${who}: enter the duration`);
+  });
+  return out;
+}
+
+const keyOf = (name: string) => { const r = resolveDrug(name); return r.known ? r.key : `name:${normName(name)}`; };
+const NEW = (d: DraftLine) => `new:${d.id}`;
+const CUR = (l: RxLine) => `cur:${l.key}`;
+
+/**
+ * Safety flags for the new lines against the medicines already running.
+ * `basis` is loadMedContext's (allergies, weight, age, eGFR, liver, confirmed reactions).
+ */
+export function prescribeSafety(drafts: DraftLine[], active: RxLine[], basis: Harmonisation['basis']): SafetyFlag[] {
+  const named = drafts.filter(d => d.name.trim());
+  if (!named.length) return [];
+  const lines: CheckLine[] = [
+    ...active.map((l): CheckLine => ({ id: CUR(l), action: 'continue', drug: l.med.name || l.med.genericName || '', dose: l.med.dosage, route: l.med.route, frequency: l.med.frequency })),
+    ...named.map((d): CheckLine => ({ id: NEW(d), action: 'start', drug: d.name, dose: d.dosage, route: d.route, frequency: d.frequency })),
+  ];
+  const newIds = new Set(named.map(NEW));
+  const flags = checkSafety(lines, basis).filter(f => f.lineIds.some(id => newIds.has(id)));
+
+  // The same medicine already running, or entered twice on this prescription.
+  for (const d of named) {
+    const k = keyOf(d.name);
+    for (const l of active) {
+      if (keyOf(l.med.name || l.med.genericName || '') !== k) continue;
+      flags.push({
+        id: `duplicate_drug:${NEW(d)}:${CUR(l)}`, kind: 'duplicate_drug', severity: 'major', lineIds: [NEW(d), CUR(l)], newWithMdt: true,
+        message: `${d.name} is already prescribed: ${lineText(l.med)} since ${l.startedAt.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}.`,
+        action: 'Withdraw the running prescription first (Change dose does both), or give the reason for giving both.',
+      });
+    }
+  }
+  for (let i = 0; i < named.length; i++) for (let j = i + 1; j < named.length; j++) {
+    if (keyOf(named[i].name) !== keyOf(named[j].name)) continue;
+    flags.push({
+      id: `duplicate_drug:${NEW(named[i])}:${NEW(named[j])}`, kind: 'duplicate_drug', severity: 'major', lineIds: [NEW(named[i]), NEW(named[j])], newWithMdt: true,
+      message: `${named[i].name} is entered twice on this prescription.`, action: 'Remove one line, or give the reason for keeping both.',
+    });
+  }
+  return sortFlags(flags);
+}
+
+export const MUST_ACK = MUST_ACKNOWLEDGE;
+export const mustAcknowledge = (flags: SafetyFlag[]) => flags.filter(MUST_ACKNOWLEDGE);
+
+/**
+ * A warning that is never an outright refusal but needs the prescriber's TYPED
+ * reason (a tick is not enough): any major / contraindicated flag, and any
+ * allergy or drug-reaction flag whatever its severity. Owner rule 2026-11-30.
+ */
+export const needsOverride = (f: SafetyFlag) => MUST_ACKNOWLEDGE(f) || f.kind === 'allergy' || f.kind === 'adverse_reaction';
+export const MIN_REASON = 10;
+export const reasonOk = (r?: string) => (r || '').trim().length >= MIN_REASON;
+
+/** Flags still waiting for a reason. */
+export const missingReasons = (flags: SafetyFlag[], reasons: Record<string, string>) => flags.filter(needsOverride).filter(f => !reasonOk(reasons[f.id]));
+
+/** @deprecated kept for the tick-only callers: flags that still need a tick. */
+export const unacknowledged = (flags: SafetyFlag[], acknowledged: string[]) => mustAcknowledge(flags).filter(f => !acknowledged.includes(f.id));
+
+const OVERRIDE_KIND = (f: SafetyFlag) => (f.kind === 'adverse_reaction' ? 'reaction' : f.kind);
+
+/** The override records for one line (new:<draftId>) from the flags and the reasons typed. */
+export function overridesFor(lineId: string, flags: SafetyFlag[], reasons: Record<string, string>, by: Actor, now: Date): SafetyOverride[] {
+  return flags.filter(needsOverride).filter(f => f.lineIds.includes(lineId) && reasonOk(reasons[f.id])).map(f => ({
+    flagId: f.id, kind: OVERRIDE_KIND(f), severity: f.severity, message: f.message, reason: reasons[f.id].trim(),
+    byId: by.id, ...(by.name ? { byName: by.name } : {}), ...(by.role ? { byRole: String(by.role) } : {}), at: now.toISOString(),
+  }));
+}
+
+/** "Prescribed despite: Allergy recorded to penicillin — reason — Dr A, 30 Nov 2026". */
+export function overrideText(o: SafetyOverride): string {
+  const d = new Date(o.at);
+  const when = Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return `Prescribed despite: ${o.message} — "${o.reason}" — ${[o.byName, when].filter(Boolean).join(', ')}`;
+}
+
+export interface BuildInput {
+  drafts: DraftLine[];
+  patientId: string;
+  hospitalId: string;
+  encounterId?: string;
+  prescriber: Actor;
+  flags: SafetyFlag[];
+  /** The typed reason for each overridden flag (flag id → reason). */
+  reasons: Record<string, string>;
+  notes?: string;
+  /** A dose change: the line withdrawn for it. */
+  replaces?: { name: string; text: string };
+  now: Date;
+  newId: () => string;
+}
+
+export class PrescribeError extends Error {}
+
+export function buildPrescription(i: BuildInput): Prescription {
+  if (!canPrescribe(i.prescriber)) throw new PrescribeError('Only a doctor can prescribe.');
+  const problems = draftProblems(i.drafts);
+  if (problems.length) throw new PrescribeError(problems[0]);
+  const missing = missingReasons(i.flags, i.reasons);
+  if (missing.length) throw new PrescribeError(`Type the reason for prescribing despite: ${missing[0].message}`);
+  const medications: Medication[] = i.drafts.map(d => {
+    const safetyOverrides = overridesFor(NEW(d), i.flags, i.reasons, i.prescriber, i.now);
+    return {
+      id: d.id,
+      name: d.name.trim(),
+      genericName: d.genericName?.trim() || undefined,
+      dosage: d.dosage.trim(),
+      frequency: d.frequency.trim(),
+      route: d.route,
+      duration: d.duration.trim(),
+      quantity: Math.max(0, Math.round(draftQuantity(d) || 0)),
+      instructions: d.instructions?.trim() || undefined,
+      isDispensed: false,
+      ...(d.category ? { category: d.category } : {}),
+      ...(safetyOverrides.length ? { safetyOverrides } : {}),
+    };
+  });
+  const overridden = medications.flatMap(m => (m.safetyOverrides ?? []).map(o => `${m.name}: ${o.message} Reason: ${o.reason}`));
+  const notes = [
+    (i.notes || '').trim(),
+    i.replaces ? `${DOSE_CHANGED}: replaces ${i.replaces.text}.` : '',
+    overridden.length ? `Prescribed despite safety warnings (${i.prescriber.name || 'the prescriber'}): ${overridden.join(' | ')}` : '',
+  ].filter(Boolean).join('\n');
+  return {
+    id: i.newId(),
+    patientId: i.patientId,
+    hospitalId: i.hospitalId,
+    ...(i.encounterId ? { encounterId: i.encounterId } : {}),
+    medications,
+    status: 'pending',
+    prescribedBy: i.prescriber.id,
+    prescribedAt: i.now,
+    ...(notes ? { notes } : {}),
+  };
+}
+
+/** A draft prefilled from a running line (Change dose). */
+export function draftFromLine(l: RxLine, id: string): DraftLine {
+  return {
+    id, category: l.med.category || '', name: l.med.name, genericName: l.med.genericName, dosage: l.med.dosage, frequency: l.med.frequency,
+    route: l.med.route, duration: l.med.duration, quantity: l.med.quantity || 0, instructions: l.med.instructions || '',
+  };
+}

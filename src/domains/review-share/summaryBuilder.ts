@@ -227,14 +227,16 @@ function alertsBlock(b: PatientRecordBundle): ReviewSnapshot['alerts'] {
   const latestRx = [...(b.prescriptions ?? [])].filter(r => r.status !== 'cancelled').sort(byDateDesc(r => r.prescribedAt))[0];
   const medicines = [
     ...(p.comorbidities ?? []).flatMap(c => (c.medications ?? []).map(m => `${m} (for ${c.condition})`)),
-    ...(latestRx?.medications ?? []).map(m => `${medicationLine(m)} — prescribed ${fmtDate(latestRx.prescribedAt, false)}`),
+    // A withdrawn medicine is not a current one.
+    ...(latestRx?.medications ?? []).filter(m => !m.withdrawnAt).map(m => `${medicationLine(m)} — prescribed ${fmtDate(latestRx.prescribedAt, false)}`),
   ];
   return { allergies: uniq(p.allergies ?? []), conditions: uniq(conditions), medicines: uniq(medicines) };
 }
 
 function medicationLine(m: Prescription['medications'][number] | Rec): string {
   const r = m as Rec;
-  return [r.name || r.drug || r.genericName, r.dosage || r.dose, r.route, r.frequency, r.duration && `for ${r.duration}`, r.instructions && `— ${r.instructions}`]
+  return [r.name || r.drug || r.genericName, r.dosage || r.dose, r.route, r.frequency, r.duration && `for ${r.duration}`, r.instructions && `— ${r.instructions}`,
+    r.withdrawnAt && `(withdrawn ${fmtDate(r.withdrawnAt as string, false)}${r.withdrawnReason ? `: ${r.withdrawnReason}` : ''})`]
     .map(x => (x === undefined || x === null ? '' : String(x).trim())).filter(Boolean).join(' ');
 }
 

@@ -34,6 +34,7 @@ import {
   type AgendaItem, type TodayTask,
 } from '../todayAgenda';
 import { sharedReviewTasks, wardRoundDueTasks } from '../../ward-share/wardRoundDue';
+import { medicationOverdueTasks, medicationReviewTasks } from '../../medications/tasks';
 import { useWardSubmissions } from '../../ward-share/useWardSubmissions';
 import WardShareSheet from '../../ward-share/components/WardShareSheet';
 
@@ -101,6 +102,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   // Risk assessments (Braden / Caprini reassessments due) and reactions awaiting a doctor.
   const riskRows = useLiveQuery(() => db.calculatorResults.where('calculatorType').anyOf('caprini', 'braden').toArray(), []);
   const adverseEvents = useLiveQuery(() => db.adverseEvents.where('status').equals('reported').toArray(), []);
+  // Medicines of admitted patients (doses overdue) and medicines held for senior review after a reaction.
+  const admittedIds = useMemo(() => [...new Set((admissions ?? []).filter(a => a.status === 'active').map(a => a.patientId))], [admissions]);
+  const admittedRx = useLiveQuery(() => (admittedIds.length ? db.prescriptions.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
+  const admittedCharts = useLiveQuery(() => (admittedIds.length ? db.medicationCharts.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
+  const heldRx = useLiveQuery(() => db.prescriptions.filter(p => (p.medications ?? []).some(m => !!m.heldAt && !m.withdrawnAt)).toArray(), []);
   const followUps = useLiveQuery(
     () => db.clinicalEncounters.filter(e => e.clerking?.kind === 'follow_up' && e.clerking.status === 'signed' && !!(e.clerking.data as { nextReview?: unknown })?.nextReview).toArray(), [],
   );
@@ -125,6 +131,10 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
     ...wardRoundDueTasks({ now, today, admissions: admissions ?? [], entries: roundEntries ?? [], submissions: shared.rows }),
     ...sharedReviewTasks(shared.rows),
   ] : []), [mayReview, now, today, admissions, roundEntries, shared.rows]);
+  const medicationTasks = useMemo(() => [
+    ...medicationOverdueTasks({ admissions: admissions ?? [], prescriptions: admittedRx ?? [], charts: admittedCharts ?? [], now, today }),
+    ...(mayReview ? medicationReviewTasks(heldRx ?? []) : []),
+  ], [admissions, admittedRx, admittedCharts, heldRx, now, today, mayReview]);
   const tasks = useMemo(() => {
     const appts = appointments ?? [];
     const diary = mergeDiaryEntries(appts, bookings ?? []);
@@ -157,10 +167,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       riskSurgeries: surgeries ?? [],
       ageOf: id => { const dob = byId.get(id)?.dateOfBirth; if (!dob) return null; const d = new Date(dob); return Number.isNaN(d.getTime()) ? null : Math.floor((now.getTime() - d.getTime()) / (365.25 * 86_400_000)); },
       adverseEvents: mayReview ? adverseEvents ?? [] : [],
+      medicationTasks,
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
     reminders, treatmentSessions, npwtSessions, complications, followUps, mdtEntries, hospitalNames, byId, wardRoundTasks,
-    riskRows, admissions, adverseEvents]);
+    riskRows, admissions, adverseEvents, medicationTasks]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 
@@ -300,7 +311,7 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
               {overdue === 1 ? '1 day overdue' : `${overdue} days overdue`}
             </span>
           )}
-          {!overdue && t.overdue && <span className="text-xs rounded-full px-2 py-0.5 bg-red-100 text-red-700 whitespace-nowrap">After 2 pm</span>}
+          {!overdue && t.overdue && <span className="text-xs rounded-full px-2 py-0.5 bg-red-100 text-red-700 whitespace-nowrap">{t.source === 'medication_overdue' ? 'Doses late' : t.source === 'medication_review' ? 'Urgent' : 'After 2 pm'}</span>}
         </Link>
         {t.source === 'ward_round_due' && (
           <span className="flex flex-col sm:flex-row gap-1">
