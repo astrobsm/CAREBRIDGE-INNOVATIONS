@@ -1,22 +1,30 @@
 /**
  * New prescription for one patient (the Medications tab). Category → drug
- * from the practice catalogue, or "All drugs in the database" (the BNF list
- * through MedicationTypeahead); the drug's usual doses, routes and frequencies
- * offered but free text allowed; quantity calculated and editable; several
- * medicines per prescription. Live safety checks (prescribe.prescribeSafety);
- * major / contraindicated flags need a tick each. The kidney note from the
- * patient's eGFR, as the Pharmacy page shows it. Doctors only.
+ * from the practice catalogue (built from the dosing data, src/data/dosing),
+ * or "Search all drugs" (the BNF list through MedicationTypeahead). Picking
+ * the drug and route fills Dose, How often, Duration and Instructions from
+ * the patient's age and weight (medications/autofill.ts), with a line saying
+ * how the dose was worked out; every field stays editable, a field the
+ * prescriber typed in is never overwritten by a later suggestion, and "Use
+ * suggested" re-applies it. A child without a recent weight gets no mg/kg
+ * dose (record a weight first); newborns are never auto-dosed. Quantity
+ * calculated and editable; several medicines per prescription. Live safety
+ * checks (prescribe.prescribeSafety); major / contraindicated flags need a
+ * typed reason. The kidney note from the patient's eGFR; a warning (not a
+ * block) when the dose a day is above the maximum. Doctors only.
  *
  * Content only: the host shows it in a Sheet.
  */
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { v4 as uuidv4 } from 'uuid';
 import { AlertCircle, Plus, Save, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { MedicationRoute, Patient } from '../../../types';
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
-import { drugsInCategory, medicationCategories, PRESCRIPTION_ROUTES, type CatalogueDrug } from '../../../data/prescribingCatalogue';
+import { catalogueDrug, drugsInCategory, medicationCategories, PRESCRIPTION_ROUTES, type CatalogueDrug } from '../../../data/prescribingCatalogue';
+import { drugRecord, routeChoices, routeLabel, type DrugRecord, type PatientFacts } from '../../../data/dosing';
 import { getGFRForPatient, type GFRResult } from '../../../services/gfrCalculationService';
 import { getDrugDosingRecommendation } from '../../../services/renalDosingService';
 import { canSign } from '../../clinical/clerking/lifecycle';
@@ -25,6 +33,7 @@ import { loadMedContext, type MedContext } from '../../mdt/service';
 import type { SafetyFlag } from '../../mdt/records';
 import type { RxLine } from '../lines';
 import { draftProblems, draftQuantity, emptyDraft, MIN_REASON, missingReasons, needsOverride, prescribeSafety, reasonOk, type DraftLine } from '../prescribe';
+import { applySuggestion, lineDailyWarning, patientFacts, recordForLine, suggestionFor, touch, type AutoField } from '../autofill';
 import { relatedReactionWarnings } from '../reactionAlerts';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../../database';
@@ -32,6 +41,7 @@ import type { AdverseEvent } from '../../riskScores/records';
 import { savePrescription } from '../service';
 
 export const ALL_DRUGS = 'all_bnf';
+const SEARCH_ALL = '__search_all__';
 
 interface Props {
   patient: Pick<Patient, 'id' | 'hospitalId' | 'registeredHospitalId' | 'allergies'>;
@@ -54,31 +64,84 @@ const SEV_STYLE: Record<SafetyFlag['severity'], string> = {
 };
 const SEV_LABEL: Record<SafetyFlag['severity'], string> = { contraindicated: 'Contraindicated', major: 'Major', caution: 'Caution', info: 'Note' };
 
-function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events }: { d: DraftLine; n: number; onChange: (d: DraftLine) => void; onRemove?: () => void; gfr: GFRResult | null; allergies: string[]; events: AdverseEvent[] }) {
+const ALL_ROUTE_VALUES = PRESCRIPTION_ROUTES.map(r => r.value as string);
+const choicesOf = (x: CatalogueDrug): Choices => ({ doses: x.doses, routes: x.routes, frequency: x.frequency, maxDaily: x.maxDaily, renalAdjust: x.renalAdjust });
+
+/** The fields typed into a draft that arrived filled (a dose change, a plan link): kept from suggestions. */
+const touchedFromValues = (d: DraftLine): DraftLine => ({
+  ...d,
+  touched: (['dosage', 'frequency', 'duration', 'instructions'] as AutoField[]).filter(f => !!(d[f as keyof DraftLine] as string | undefined)?.trim()),
+});
+
+interface LineProps {
+  d: DraftLine; n: number; onChange: (d: DraftLine) => void; onRemove?: () => void;
+  gfr: GFRResult | null; allergies: string[]; events: AdverseEvent[];
+  /** The patient's age / weight / eGFR, once loaded (null while loading: no suggestion yet). */
+  facts: PatientFacts | null;
+  patientId: string;
+}
+
+function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events, facts, patientId }: LineProps) {
   // The moment a drug is picked: a reaction or allergy to it, or to a related medicine.
   const related = useMemo(() => (d.name ? relatedReactionWarnings(d.name, { allergies, events }) : []), [d.name, allergies, events]);
   const [choices, setChoices] = useState<Choices | null>(null);
   const [search, setSearch] = useState(d.category === ALL_DRUGS ? d.name : '');
   const catalogue = useMemo(() => (d.category && d.category !== ALL_DRUGS ? drugsInCategory(d.category) : []), [d.category]);
+  const record = useMemo(() => recordForLine(d), [d]);
   useEffect(() => {
     const hit = catalogue.find(x => x.name === d.name);
-    if (hit) setChoices({ doses: hit.doses, routes: hit.routes, frequency: hit.frequency, maxDaily: hit.maxDaily, renalAdjust: hit.renalAdjust });
+    if (hit) setChoices(choicesOf(hit));
   }, [catalogue, d.name]);
-  const set = (patch: Partial<DraftLine>) => {
-    const next = { ...d, ...patch };
-    onChange({ ...next, quantity: draftQuantity(next) });
+
+  const line = useMemo(() => (facts ? suggestionFor(d, facts) : null), [d, facts]);
+  const s = line?.suggestion;
+
+  const withQuantity = (next: DraftLine) => ({ ...next, quantity: draftQuantity(next) });
+  const set = (patch: Partial<DraftLine>) => onChange(withQuantity({ ...d, ...patch }));
+  /** A field typed by the prescriber: kept from later suggestions. */
+  const typed = (field: AutoField, patch: Partial<DraftLine>) => onChange(withQuantity(touch({ ...d, ...patch }, field)));
+
+  /** Write the suggestion for this line (drug / route / category just changed), keeping typed fields. */
+  const fill = (next: DraftLine, force = false) => {
+    const sug = facts ? suggestionFor(next, facts) : null;
+    onChange(sug ? applySuggestion(next, sug.suggestion, { force }) : withQuantity(next));
   };
+
+  /** The route for a newly picked drug: the prescriber's chosen route if the drug has it, else the drug's preferred route. */
+  const routeFor = (r: DrugRecord | undefined, fallback?: string): MedicationRoute => {
+    if (r) return (d.touched?.includes('route') && r.routes.some(x => x.route === d.route) ? d.route : r.routes[0].route);
+    return (fallback as MedicationRoute) || d.route;
+  };
+
   const pickCatalogue = (drug?: CatalogueDrug) => {
     if (!drug) { set({ name: '', genericName: '' }); setChoices(null); return; }
-    setChoices({ doses: drug.doses, routes: drug.routes, frequency: drug.frequency, maxDaily: drug.maxDaily, renalAdjust: drug.renalAdjust });
-    set({ name: drug.name, genericName: drug.genericName, dosage: drug.doses[0] || '', route: (drug.routes[0] as MedicationRoute) || d.route, frequency: drug.frequency[0] || '' });
+    setChoices(choicesOf(drug));
+    const r = drugRecord(drug.name);
+    const next: DraftLine = { ...d, name: drug.name, genericName: drug.genericName, route: routeFor(r, drug.routes[0]) };
+    if (r) fill(next);
+    else set({ ...next, dosage: d.touched?.includes('dosage') ? d.dosage : drug.doses[0] || '', frequency: d.touched?.includes('frequency') ? d.frequency : drug.frequency[0] || '' });
   };
+
+  // The patient's facts arrive after the drug was picked: fill the empty line once.
+  useEffect(() => {
+    if (facts && record && !d.dosage && !d.frequency) fill(d);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [facts]);
+
   const renal = useMemo(() => {
-    if (!gfr || !d.name || !(choices?.renalAdjust) || gfr.gfrCKDEPI >= 60) return null;
+    const renalAdjust = record ? !!record.renal : choices?.renalAdjust;
+    if (!gfr || !d.name || !renalAdjust || gfr.gfrCKDEPI >= 60) return null;
     try { return getDrugDosingRecommendation((d.genericName || d.name).toLowerCase().replace(/\s+/g, '_'), gfr.gfrCKDEPI); } catch { return null; }
-  }, [gfr, d.name, d.genericName, choices?.renalAdjust]);
+  }, [gfr, d.name, d.genericName, choices?.renalAdjust, record]);
   const listId = (k: string) => `rx-${d.id}-${k}`;
-  const routeOptions = [...new Set([...(choices?.routes ?? []), ...PRESCRIPTION_ROUTES.map(r => r.value)])];
+  const routes = routeChoices(record, ALL_ROUTE_VALUES);
+  const preferred = record ? routes.preferred as string[] : [...new Set(choices?.routes ?? [])];
+  const otherRoutes = ALL_ROUTE_VALUES.filter(r => !preferred.includes(r));
+  const differsFromSuggestion = !!s && s.status === 'ok' && (
+    (s.dose && s.dose !== d.dosage) || (s.frequency && s.frequency !== d.frequency) || (s.duration && s.duration !== d.duration) || (s.instructions && s.instructions !== (d.instructions || '')));
+  const daily = facts ? lineDailyWarning(d, facts) : null;
+  const notes = (s?.notes ?? []).filter(x => !(renal && x.startsWith('Kidneys')));
+  const routeMissing = record && !record.routes.some(x => x.route === d.route);
 
   return (
     <div className="rounded-xl border border-gray-200 p-3 space-y-3">
@@ -103,8 +166,11 @@ function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events }: { d: D
               onChange={(med, custom) => {
                 if (med) {
                   setSearch(med.name);
-                  setChoices({ doses: med.doses, routes: med.routes, frequency: med.frequency, maxDaily: med.maxDaily, renalAdjust: med.renalAdjust });
-                  set({ name: med.name, genericName: med.genericName, dosage: med.doses[0] || '', route: med.routes[0] || d.route, frequency: med.frequency[0] || '' });
+                  const r = drugRecord(med.name, med.genericName);
+                  setChoices(r ? choicesOf(catalogueDrug(r)) : { doses: med.doses, routes: med.routes, frequency: med.frequency, maxDaily: med.maxDaily, renalAdjust: med.renalAdjust });
+                  const next: DraftLine = { ...d, name: med.name, genericName: med.genericName, route: routeFor(r, med.routes[0]) };
+                  if (r) fill(next);
+                  else set({ ...next, dosage: d.touched?.includes('dosage') ? d.dosage : med.doses[0] || '', frequency: d.touched?.includes('frequency') ? d.frequency : med.frequency[0] || '' });
                 } else if (custom) { setSearch(custom); setChoices(null); set({ name: custom, genericName: '' }); }
                 else { setSearch(''); setChoices(null); set({ name: '', genericName: '' }); }
               }}
@@ -113,32 +179,42 @@ function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events }: { d: D
             />
           ) : (
             <select id={listId('drug')} value={catalogue.some(x => x.name === d.name) ? d.name : ''} disabled={!d.category}
-              onChange={e => pickCatalogue(catalogue.find(x => x.name === e.target.value))} className="input text-sm">
+              onChange={e => {
+                if (e.target.value === SEARCH_ALL) { setChoices(null); setSearch(''); onChange({ ...d, category: ALL_DRUGS, name: '', genericName: '' }); return; }
+                pickCatalogue(catalogue.find(x => x.name === e.target.value));
+              }} className="input text-sm">
               <option value="">{d.category ? 'Choose the drug…' : 'Choose a category first'}</option>
               {catalogue.map(x => <option key={x.name} value={x.name}>{x.name}{x.genericName && x.genericName !== x.name ? ` (${x.genericName})` : ''}</option>)}
+              {d.category && <option value={SEARCH_ALL}>Search all drugs…</option>}
             </select>
           )}
           {!d.category && d.name && <p className="text-xs text-gray-600 mt-1">{d.name}</p>}
         </div>
         <div>
           <label className="label text-xs" htmlFor={listId('dose')}>Dose</label>
-          <input id={listId('dose')} list={listId('doses')} value={d.dosage} onChange={e => set({ dosage: e.target.value })} className="input text-sm" placeholder="e.g. 500mg" />
+          <input id={listId('dose')} list={listId('doses')} value={d.dosage} onChange={e => typed('dosage', { dosage: e.target.value })} className="input text-sm" placeholder="e.g. 500mg" />
           <datalist id={listId('doses')}>{(choices?.doses ?? []).map(x => <option key={x} value={x} />)}</datalist>
         </div>
         <div>
           <label className="label text-xs" htmlFor={listId('route')}>Route</label>
-          <select id={listId('route')} value={d.route} onChange={e => set({ route: e.target.value as MedicationRoute })} className="input text-sm">
-            {routeOptions.map(r => <option key={r} value={r}>{PRESCRIPTION_ROUTES.find(x => x.value === r)?.label ?? r}</option>)}
+          <select id={listId('route')} value={d.route} onChange={e => fill(touch({ ...d, route: e.target.value as MedicationRoute }, 'route'))} className="input text-sm">
+            {preferred.length > 0 ? (
+              <>
+                <optgroup label="Preferred">{preferred.map(r => <option key={r} value={r}>{routeLabel(r)}</option>)}</optgroup>
+                <optgroup label="Other routes">{otherRoutes.map(r => <option key={r} value={r}>{routeLabel(r)}</option>)}</optgroup>
+              </>
+            ) : ALL_ROUTE_VALUES.map(r => <option key={r} value={r}>{routeLabel(r)}</option>)}
+            {!preferred.includes(d.route) && !otherRoutes.includes(d.route) && <option value={d.route}>{routeLabel(d.route)}</option>}
           </select>
         </div>
         <div>
           <label className="label text-xs" htmlFor={listId('freq')}>How often</label>
-          <input id={listId('freq')} list={listId('freqs')} value={d.frequency} onChange={e => set({ frequency: e.target.value })} className="input text-sm" placeholder="e.g. 8 hourly" />
+          <input id={listId('freq')} list={listId('freqs')} value={d.frequency} onChange={e => typed('frequency', { frequency: e.target.value })} className="input text-sm" placeholder="e.g. 8 hourly" />
           <datalist id={listId('freqs')}>{(choices?.frequency ?? ['Once daily', '12 hourly', '8 hourly', '6 hourly', 'At night', 'When needed', 'Stat']).map(x => <option key={x} value={x} />)}</datalist>
         </div>
         <div>
           <label className="label text-xs" htmlFor={listId('dur')}>Duration</label>
-          <input id={listId('dur')} list={listId('durs')} value={d.duration} onChange={e => set({ duration: e.target.value })} className="input text-sm" placeholder="e.g. 5 days" />
+          <input id={listId('dur')} list={listId('durs')} value={d.duration} onChange={e => typed('duration', { duration: e.target.value })} className="input text-sm" placeholder="e.g. 5 days" />
           <datalist id={listId('durs')}>{['1 day', '3 days', '5 days', '7 days', '10 days', '14 days', '1 month', 'Stat'].map(x => <option key={x} value={x} />)}</datalist>
         </div>
         <div>
@@ -147,17 +223,34 @@ function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events }: { d: D
         </div>
         <div>
           <label className="label text-xs" htmlFor={listId('ins')}>Instructions</label>
-          <input id={listId('ins')} value={d.instructions || ''} onChange={e => set({ instructions: e.target.value })} className="input text-sm" placeholder="e.g. after food" />
+          <input id={listId('ins')} value={d.instructions || ''} onChange={e => typed('instructions', { instructions: e.target.value })} className="input text-sm" placeholder="e.g. after food" />
         </div>
       </div>
+
+      {/* How the suggestion was worked out (or why there is none). */}
+      {d.name && !facts && record && <p className="text-xs text-gray-500">Loading the patient's age and weight for the dose suggestion…</p>}
+      {routeMissing && <p className="text-xs text-gray-600">No dosing in this list for {d.name} by the {routeLabel(d.route).toLowerCase()} route: enter the dose yourself.</p>}
+      {s && (
+        <div className={`text-xs rounded-lg px-3 py-2 border ${s.status === 'ok' ? 'bg-sky-50 border-sky-200 text-sky-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`} aria-live="polite">
+          <p>
+            {s.basis}
+            {s.status === 'needs_weight' && <> <Link to={`/patients/${patientId}/vitals`} className="underline font-medium">Record vitals</Link></>}
+            {differsFromSuggestion && <> · <button type="button" className="underline font-medium" onClick={() => fill(d, true)}>Use suggested</button></>}
+          </p>
+          {s.maxDailyText && <p className="mt-0.5">{s.maxDailyText}</p>}
+          {notes.map(x => <p key={x} className="mt-0.5">{x}</p>)}
+        </div>
+      )}
+      {daily && <p className="text-sm rounded-lg px-3 py-2 border bg-orange-50 border-orange-300 text-orange-900">⚠ {daily} Check the dose (you can still prescribe it).</p>}
       {related.map(w => (
         <p key={w.key} className={`text-sm rounded-lg px-3 py-2 border ${w.source === 'reported' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-red-50 border-red-200 text-red-800'}`}>⚠ {w.text}</p>
       ))}
-      {choices?.maxDaily && <p className="text-xs text-gray-600">Maximum daily: {choices.maxDaily}</p>}
+      {!s && choices?.maxDaily && <p className="text-xs text-gray-600">Maximum daily: {choices.maxDaily}</p>}
       {renal && (
         <div className="rounded-lg border border-red-300 bg-red-50 p-2 text-xs text-red-800">
           <p className="font-semibold">Kidney dosing (eGFR {gfr!.gfrCKDEPI.toFixed(0)}): {renal.recommendedDose}</p>
           {renal.warnings?.length > 0 && <p>{renal.warnings.join('; ')}</p>}
+          {record?.renal && <p>{record.renal}</p>}
         </div>
       )}
     </div>
@@ -167,7 +260,7 @@ function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events }: { d: D
 export default function PrescribeForm({ patient, active, initial, replaces, note, onDone, onCancel }: Props) {
   const { user } = useAuth();
   const doctor = canSign(user ? actorOf(user) : null);
-  const [drafts, setDrafts] = useState<DraftLine[]>(() => (initial?.length ? initial : [emptyDraft(uuidv4())]));
+  const [drafts, setDrafts] = useState<DraftLine[]>(() => (initial?.length ? initial.map(touchedFromValues) : [emptyDraft(uuidv4())]));
   const [notes, setNotes] = useState(note ?? '');
   // The typed reason for each warning prescribed through (flag id → reason).
   const [reasons, setReasons] = useState<Record<string, string>>({});
@@ -183,6 +276,13 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
     getGFRForPatient(patient.id).then(g => { if (live) setGfr(g); }).catch(() => undefined);
     return () => { live = false; };
   }, [patient.id]);
+
+  // Age, weight and eGFR for the dose suggestions (the eGFR service fills in when the basis has none).
+  const facts = useMemo<PatientFacts | null>(() => {
+    if (!ctx) return null;
+    const f = patientFacts(ctx.basis);
+    return f.egfr == null && gfr ? { ...f, egfr: gfr.gfrCKDEPI } : f;
+  }, [ctx, gfr]);
 
   const flags = useMemo(() => (ctx ? prescribeSafety(drafts, active, ctx.basis) : []), [drafts, active, ctx]);
   const missing = missingReasons(flags, reasons);
@@ -224,7 +324,7 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
         )}
 
         {drafts.map((d, n) => (
-          <LineEditor key={d.id} d={d} n={n} gfr={gfr} allergies={allergies} events={events}
+          <LineEditor key={d.id} d={d} n={n} gfr={gfr} allergies={allergies} events={events} facts={facts} patientId={patient.id}
             onChange={x => setDrafts(ds => ds.map(y => (y.id === d.id ? x : y)))}
             onRemove={drafts.length > 1 ? () => setDrafts(ds => ds.filter(y => y.id !== d.id)) : undefined} />
         ))}

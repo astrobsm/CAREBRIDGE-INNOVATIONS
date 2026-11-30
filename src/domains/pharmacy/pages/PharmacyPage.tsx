@@ -42,6 +42,9 @@ import type { BNFMedication } from '../../../data/bnfMedicationDatabase';
 import { Sheet } from '../../../components/motion';
 // The drug catalogue, its categories, the routes and the quantity calculation are shared with the patient's Medications tab.
 import { medicationDatabase, calculateQuantity, PRESCRIPTION_ROUTES } from '../../../data/prescribingCatalogue';
+// Dose suggestions from the patient's age and weight: the same engine as the Medications tab.
+import { dailyDoseWarning, drugRecord, routeLabel, suggestDose, type DoseSuggestion } from '../../../data/dosing';
+import { patientFacts } from '../../medications/autofill';
 import { dispensableLines, isWithdrawn, withdrawnText } from '../../medications/withdrawal';
 // Allergies and drug reactions (same drug or a related one) and the tracked override of a warning: the shared engine.
 import { relatedReactionWarnings } from '../../medications/reactionAlerts';
@@ -188,6 +191,7 @@ export default function PharmacyPage() {
     });
     setSelectedBNFMed(null);
     setMedicationSearchValue('');
+    setRxSuggestion(null);
     toast.success(`${med.name} added to prescription`);
   };
 
@@ -210,6 +214,33 @@ export default function PharmacyPage() {
     patientLines(rxPrescriptions ?? []).active, medCtx.basis,
   ) : []), [medCtx, medications, rxPrescriptions]);
   const pickedWarnings = currentMed.name ? relatedReactionWarnings(currentMed.name, { allergies: rxPatientAllergies, events: rxEvents ?? [] }) : [];
+
+  // The dose suggestion from the shared dosing data (data/dosing), as on the patient's Medications tab.
+  const [rxSuggestion, setRxSuggestion] = useState<DoseSuggestion | null>(null);
+  /**
+   * The line with the suggestion for its drug and route written in. A field
+   * the prescriber changed from the previous suggestion is kept.
+   */
+  const withSuggestion = (base: Partial<MedicationEntry>, prev: DoseSuggestion | null): Partial<MedicationEntry> => {
+    const r = drugRecord(base.name, base.genericName);
+    if (!r || !medCtx || !base.route || !r.routes.some(x => x.route === base.route)) { setRxSuggestion(null); return base; }
+    const sug = suggestDose(r, base.route, patientFacts(medCtx.basis));
+    setRxSuggestion(sug);
+    const typed = (cur?: string, before?: string) => !!cur && cur !== before;
+    const out = { ...base };
+    if (sug.dose && !typed(base.dosage, prev?.dose)) out.dosage = sug.dose;
+    if (sug.frequency && !typed(base.frequency, prev?.frequency)) out.frequency = sug.frequency;
+    if (sug.duration && !typed(base.duration, prev?.duration)) out.duration = sug.duration;
+    if (sug.instructions && !typed(base.instructions, prev?.instructions)) out.instructions = sug.instructions;
+    const q = calculateQuantity(out.frequency || '', out.duration || '');
+    return q > 0 ? { ...out, quantity: q } : out;
+  };
+  const changeRoute = (route: MedicationRoute) => setCurrentMed(withSuggestion({ ...currentMed, route }, rxSuggestion));
+  const rxDaily = useMemo(() => {
+    const r = drugRecord(currentMed.name, currentMed.genericName);
+    if (!r || !medCtx || !currentMed.dosage || !currentMed.frequency || !currentMed.route) return null;
+    return dailyDoseWarning(currentMed.dosage, currentMed.frequency, r, currentMed.route, patientFacts(medCtx.basis));
+  }, [currentMed.name, currentMed.genericName, currentMed.dosage, currentMed.frequency, currentMed.route, medCtx]);
 
   const filteredPrescriptions = useMemo(() => {
     if (!prescriptions) return [];
@@ -1104,15 +1135,21 @@ export default function PharmacyPage() {
                           if (med) {
                             setSelectedBNFMed(med);
                             setMedicationSearchValue(med.name);
-                            setCurrentMed({
+                            // The drug's dosing record (if any): its preferred route, and the dose for this patient.
+                            const rec = drugRecord(med.name, med.genericName);
+                            const firstRoute = (med.routes[0] as MedicationRoute) || 'oral';
+                            const route = rec && !rec.routes.some(x => x.route === firstRoute) ? rec.routes[0].route : firstRoute;
+                            setCurrentMed(withSuggestion({
                               ...currentMed,
                               name: med.name,
                               genericName: med.genericName,
                               category: (med as any).categoryId || '',
                               dosage: '',
                               frequency: '',
-                              route: (med.routes[0] as MedicationRoute) || 'oral',
-                            });
+                              duration: '',
+                              instructions: '',
+                              route,
+                            }, null));
                           } else if (customName) {
                             setSelectedBNFMed(null);
                             setMedicationSearchValue(customName);
@@ -1167,6 +1204,7 @@ export default function PharmacyPage() {
                               setSelectedBNFMed(null);
                               setMedicationSearchValue('');
                               setCurrentMed({ ...currentMed, name: '', genericName: '', dosage: '', frequency: '' });
+                              setRxSuggestion(null);
                             }}
                             className="text-violet-500 hover:text-violet-700"
                             title="Clear selected medication"
@@ -1180,6 +1218,20 @@ export default function PharmacyPage() {
                       </div>
                     )}
 
+                    {/* The dose suggested for this patient (shared dosing data), or why there is none. */}
+                    {currentMed.name && !medCtx && drugRecord(currentMed.name, currentMed.genericName) && (
+                      <p className="mb-3 text-xs text-gray-500">Choose the patient first for a dose suggested by age and weight.</p>
+                    )}
+                    {rxSuggestion && (
+                      <div className={`mb-3 text-xs rounded-lg px-3 py-2 border ${rxSuggestion.status === 'ok' ? 'bg-sky-50 border-sky-200 text-sky-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                        <p>{rxSuggestion.basis}{rxSuggestion.status === 'needs_weight' && selectedPatientId && <> <a href={`/patients/${selectedPatientId}/vitals`} className="underline font-medium">Record vitals</a></>}</p>
+                        {rxSuggestion.maxDailyText && <p className="mt-0.5">{rxSuggestion.maxDailyText}</p>}
+                        {rxSuggestion.notes.map(x => <p key={x} className="mt-0.5">{x}</p>)}
+                        {currentMed.instructions && <p className="mt-0.5">How to take it: {currentMed.instructions}</p>}
+                      </div>
+                    )}
+                    {rxDaily && <p className="mb-3 text-sm rounded-lg px-3 py-2 border bg-orange-50 border-orange-300 text-orange-900">⚠ {rxDaily} Check the dose (you can still prescribe it).</p>}
+
                     <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
                       <div>
                         <label className="label text-xs">Dose</label>
@@ -1191,6 +1243,9 @@ export default function PharmacyPage() {
                             title="Select dose"
                           >
                             <option value="">Select dose...</option>
+                            {currentMed.dosage && currentMed.dosage !== 'OTHER' && !selectedBNFMed.doses.includes(currentMed.dosage) && (
+                              <option value={currentMed.dosage}>{currentMed.dosage}{currentMed.dosage === rxSuggestion?.dose ? ' (suggested)' : ''}</option>
+                            )}
                             {selectedBNFMed.doses.map((dose) => (
                               <option key={dose} value={dose}>{dose}</option>
                             ))}
@@ -1232,6 +1287,9 @@ export default function PharmacyPage() {
                             title="Select frequency"
                           >
                             <option value="">Select frequency...</option>
+                            {currentMed.frequency && !selectedBNFMed.frequency.includes(currentMed.frequency) && (
+                              <option value={currentMed.frequency}>{currentMed.frequency}{currentMed.frequency === rxSuggestion?.frequency ? ' (suggested)' : ''}</option>
+                            )}
                             {selectedBNFMed.frequency.map((freq) => (
                               <option key={freq} value={freq}>{freq}</option>
                             ))}
@@ -1259,23 +1317,20 @@ export default function PharmacyPage() {
                         {selectedBNFMed && selectedBNFMed.routes.length > 0 ? (
                           <select
                             value={currentMed.route}
-                            onChange={(e) => setCurrentMed({ ...currentMed, route: e.target.value as MedicationRoute })}
+                            onChange={(e) => changeRoute(e.target.value as MedicationRoute)}
                             className="input text-sm"
                             title="Select route"
                           >
-                            {selectedBNFMed.routes.map((route) => {
-                              const routeInfo = routes.find(r => r.value === route);
-                              return (
-                                <option key={route} value={route}>
-                                  {routeInfo?.label || route}
-                                </option>
-                              );
-                            })}
+                            {[...new Set([...(drugRecord(selectedBNFMed.name, selectedBNFMed.genericName)?.routes.map(x => x.route) ?? []), ...selectedBNFMed.routes])].map((route) => (
+                              <option key={route} value={route}>
+                                {routes.find(r => r.value === route)?.label || routeLabel(route)}
+                              </option>
+                            ))}
                           </select>
                         ) : (
                           <select
                             value={currentMed.route}
-                            onChange={(e) => setCurrentMed({ ...currentMed, route: e.target.value as MedicationRoute })}
+                            onChange={(e) => changeRoute(e.target.value as MedicationRoute)}
                             className="input text-sm"
                             title="Select route"
                           >

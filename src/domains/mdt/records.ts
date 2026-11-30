@@ -159,6 +159,8 @@ export interface Harmonisation {
   /** Facts the checks used, shown with the proposal and on the PDF. */
   basis: {
     allergies: string[]; weightKg?: number; ageYears?: number; egfr?: number; hepaticConcern?: string;
+    /** When the weight was recorded (ISO), and the age in days: for children's dose suggestions (data/dosing). */
+    weightAt?: string; ageDays?: number;
     /** Doctor-confirmed adverse reactions (riskScores/adverseEvents.ts): checked like allergies. */
     adverseReactions?: Array<{ eventId: string; agent: string; drugKey?: string; effects: string[]; severity: string; at: string; reported?: boolean }>;
   };
