@@ -12,6 +12,7 @@ import type { QuestionModule } from './types';
 import { CONDITION_MODULES } from '../clerkingPlan/conditions';
 import { ORTHO_MODULES } from './modulesOrtho';
 import { GENSURG_MODULES } from './modulesGenSurg';
+import { MEDICINE_MODULES } from './modulesMedicine';
 
 const YNU = ['Yes', 'No', 'Unknown'];
 const SITES_BODY = [
@@ -401,5 +402,5 @@ const BASE_MODULES: Record<string, QuestionModule> = {
   },
 };
 
-/** The modules above, the orthopaedic and trauma modules (modulesOrtho.ts), the general surgery / wound / burn modules (modulesGenSurg.ts), and every condition template's history module (clerkingPlan/conditions). */
-export const MODULES: Record<string, QuestionModule> = { ...BASE_MODULES, ...ORTHO_MODULES, ...GENSURG_MODULES, ...CONDITION_MODULES };
+/** The modules above, the orthopaedic and trauma modules (modulesOrtho.ts), the general surgery / wound / burn modules (modulesGenSurg.ts), the internal medicine modules (modulesMedicine.ts), and every condition template's history module (clerkingPlan/conditions). */
+export const MODULES: Record<string, QuestionModule> = { ...BASE_MODULES, ...ORTHO_MODULES, ...GENSURG_MODULES, ...MEDICINE_MODULES, ...CONDITION_MODULES };

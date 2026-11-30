@@ -32,7 +32,9 @@ export interface ConditionTemplate {
   label: string;
   group: 'Congenital hand' | 'Hand' | 'Skin and soft tissue' | 'Scars and burns' | 'Wounds' | 'Face' | 'Breast' | 'Limb' | 'Genital' | 'Body contour'
     | 'Trauma' | 'Orthopaedics' | 'Spine' | 'Paediatric orthopaedics'
-    | 'General surgery' | 'Endocrine surgery';
+    | 'General surgery' | 'Endocrine surgery'
+    // Specialty audit batch 4a (conditions/medicine.ts).
+    | 'Internal medicine';
   /** Question-id prefix ("syn_"). */
   prefix: string;
   synonyms: string[];

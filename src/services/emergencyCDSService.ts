@@ -457,19 +457,20 @@ function generateGlycaemicControl(input: EmergencyCDSInput): GlycaemicControl {
   const currentGlucose = input.laboratory?.randomBloodGlucose;
   const immediateStrategy: string[] = [];
   
+  // Specialty audit batch 4a: aligned with JBDS DKA 2023 / HHS 2022 and CPOC perioperative diabetes 2021 (the clerking DKA / diabetes templates say the same).
   if (currentGlucose && currentGlucose > CLINICAL_THRESHOLDS.glucoseCriticalHigh) {
-    immediateStrategy.push('Critical hyperglycaemia detected - immediate IV insulin infusion required');
-    immediateStrategy.push('Start IV insulin at 0.1 units/kg/hr');
+    immediateStrategy.push('Critical hyperglycaemia detected - check capillary ketones, venous gas (pH, bicarbonate) and potassium now');
+    immediateStrategy.push('DKA: fixed-rate IV insulin 0.1 units/kg/hr once potassium is known (hold insulin if potassium under 3.5 mmol/L); continue basal insulin');
+    immediateStrategy.push('HHS: IV fluids first; insulin 0.05 units/kg/hr only once glucose stops falling with fluids alone');
     immediateStrategy.push('Monitor glucose hourly');
-    immediateStrategy.push('Check for diabetic ketoacidosis (DKA) or hyperosmolar state (HHS)');
   } else if (currentGlucose && currentGlucose > CLINICAL_THRESHOLDS.glucoseHigh) {
     immediateStrategy.push('Initiate variable rate IV insulin infusion (VRIII)');
-    immediateStrategy.push('Use hospital sliding scale protocol');
+    immediateStrategy.push('Use the hospital VRIII protocol with hourly capillary glucose (not a subcutaneous sliding scale)');
     immediateStrategy.push('Monitor glucose every 1-2 hours');
   }
-  
-  immediateStrategy.push('Withhold oral hypoglycaemic agents peri-operatively');
-  immediateStrategy.push('Ensure IV dextrose available to prevent hypoglycaemia');
+
+  immediateStrategy.push('Peri-operatively (CPOC): omit sulfonylurea on the day; SGLT2 inhibitor stopped 3 days before; metformin continued unless eGFR under 60, contrast or more than one missed meal');
+  immediateStrategy.push('Ensure IV glucose available to prevent hypoglycaemia');
   
   return {
     currentGlucose,
@@ -482,10 +483,11 @@ function generateGlycaemicControl(input: EmergencyCDSInput): GlycaemicControl {
     monitoringFrequency: 'Every 1-2 hours during resuscitation, every 2-4 hours intra-operatively',
     hypoglycaemiaPrevention: [
       'Target glucose >6 mmol/L to avoid hypoglycaemia',
-      'Have 50% dextrose available at bedside',
+      'Have 10% or 20% glucose available at bedside',
       'Provide 5-10% dextrose infusion if insulin being used',
       'Watch for signs: sweating, tremor, confusion, palpitations',
-      'Treat hypoglycaemia (<4 mmol/L): 50 mL of 50% dextrose IV',
+      // JBDS hypoglycaemia 2023: 50% glucose is no longer advised (extravasation injury).
+      'Treat hypoglycaemia (<4 mmol/L): 15-20 g oral glucose if alert; otherwise IV 10% glucose 150-200 mL (or 20% 75-100 mL) over 15 minutes, or glucagon 1 mg IM',
     ],
     insulinProtocol: currentGlucose && currentGlucose > 12
       ? 'Variable Rate Intravenous Insulin Infusion (VRIII) per hospital protocol'

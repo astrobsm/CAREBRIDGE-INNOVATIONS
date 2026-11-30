@@ -136,6 +136,8 @@ export function valuesForKey(key: string, data: ClerkingData, flags: Record<stri
     case 'c': return data.complaints.flatMap(c => asList(c.answers?.[rest[0]] as Answer));
     case 'exam': return asList(data.exam?.[rest[0]]?.[rest[1]] as Answer);
     case 'pmh': return asList(h.pmh?.[rest[0]]?.status);
+    // A comorbidity's detail (specialty audit batch 4a), e.g. pmhx.sickle_cell.genotype, pmhx.hiv.cd4_count: background history.
+    case 'pmhx': return h.pmh?.[rest[0]]?.status === 'Yes' ? asList(h.pmh?.[rest[0]]?.[rest[1]]) : [];
     case 'social': return asList(h.social?.[rest[0]]);
     case 'gyn': return asList(h.gyn?.[rest[0]]);
     case 'psh': return asList(h.psh?.[rest[0]]);
@@ -181,7 +183,7 @@ export interface RankedDifferential {
  */
 const GENERAL_COMPLAINT_KEYS = new Set((MODULES.general?.questions ?? []).map(q => `c.${q.id}`));
 export function isGenericKey(key: string): boolean {
-  return GENERAL_COMPLAINT_KEYS.has(key) || /^(pmh|social|psh|hx)\./.test(key) || /^d\.(age_|male$|female$|female_reproductive$)/.test(key);
+  return GENERAL_COMPLAINT_KEYS.has(key) || /^(pmh|pmhx|social|psh|hx)\./.test(key) || /^d\.(age_|male$|female$|female_reproductive$)/.test(key);
 }
 /** Strong specific support needed for a diagnosis NOT linked to a chosen complaint. */
 export const UNLINKED_MIN_SCORE = 4;

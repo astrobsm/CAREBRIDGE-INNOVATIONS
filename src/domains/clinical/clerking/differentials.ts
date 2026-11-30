@@ -26,6 +26,7 @@ import { PRIOR_DIFFERENTIALS } from './differentialsPrior';
 import { PLASTIC_HAND_DIFFERENTIALS } from './differentialsPlastic';
 import { ORTHO_TRAUMA_DIFFERENTIALS } from './differentialsOrtho';
 import { GENSURG_DIFFERENTIALS } from './differentialsGenSurg';
+import { MEDICINE_DIFFERENTIALS } from './differentialsMedicine';
 
 const r = (rule: DifferentialRule) => rule;
 
@@ -580,9 +581,13 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'c.resp_calf', any: ['Yes'], weight: 2, reason: 'Immobility / recent surgery' },
       { key: 'gyn.contraception', any: ['Combined pill (oestrogen — VTE risk)'], weight: 1, reason: 'Oestrogen contraception' },
       { key: 'gyn.pregnancy_possible', any: ['Pregnancy confirmed'], weight: 1, reason: 'Pregnancy' },
+      // Specialty audit batch 4a (NICE NG158 2020): Wells items from the respiratory history.
+      { key: 'c.rs_vte_risk', any: ['Previous DVT / PE', 'Surgery or bed-bound in the last 4 weeks', 'Active cancer', 'One leg swollen'], weight: 2, reason: 'Wells risk factor' },
+      { key: 'c.cvs_leg_swelling', any: ['One leg'], weight: 2, reason: 'One leg swollen' },
     ],
-    investigations: ['Wells score; D-dimer if low probability', 'Compression duplex ultrasound'],
-    management: ['Anticoagulation per protocol once confirmed (check bleeding risk)'] }),
+    investigations: ['Two-level DVT Wells score (NICE NG158); likely: proximal leg ultrasound within 4 h (else interim anticoagulation and scan within 24 h); unlikely: D-dimer, scan if positive'],
+    management: ['Anticoagulate once confirmed — a DOAC (apixaban / rivaroxaban) for most, LMWH then warfarin in severe kidney disease or antiphospholipid syndrome; at least 3 months (provoked) (NICE NG158); check bleeding risk and renal function'] }),
+  // Sepsis strengthened in the specialty audit (batch 4a): NICE NG51 (2024, NEWS2-based), Surviving Sepsis Campaign 2021; septic shock has its own rule (differentialsMedicine.ts).
   r({ id: 'sepsis', label: 'Sepsis', dangerous: true,
     supports: [
       { key: 'd.fever', any: ['yes'], weight: 1, reason: 'Fever' },
@@ -590,20 +595,40 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'd.hypotension', any: ['yes'], weight: 3, reason: 'Hypotension' },
       { key: 'd.tachypnoea', any: ['yes'], weight: 2, reason: 'Raised respiratory rate (≥ 22, or fast breathing for age in a child)' },
       { key: 'd.altered_mentation', any: ['yes'], weight: 2, reason: 'Altered mentation' },
+      { key: 'exam.acute_med.cc_news2', any: ['>4'], weight: 2, reason: 'NEWS2 5 or more' },
+      { key: 'exam.acute_med.cc_qsofa', any: ['>1'], weight: 2, reason: 'qSOFA 2 or more' },
+      { key: 'exam.acute_med.cc_lactate', any: ['>1.9'], weight: 2, reason: 'Lactate 2 mmol/L or more' },
+      { key: 'c.fv_focus', any: ['Chest', 'Urine', 'Abdomen', 'Skin / wound', 'Bone / joint', 'Line / catheter', 'Recent procedure / delivery / abortion'], weight: 1, reason: 'Source of infection on history' },
+      { key: 'c.fv_immune', any: ['HIV', 'Diabetes', 'Sickle cell disease / no spleen', 'Steroids / chemotherapy'], weight: 1, reason: 'Immunocompromise / asplenia' },
     ],
-    investigations: ['Blood cultures before antibiotics, lactate, FBC, U&E, LFT, glucose, CRP', 'Source imaging'],
-    management: ['Sepsis bundle within 1 hour (oxygen, cultures, IV antibiotics, fluids, lactate, urine output)', 'Source control', 'Escalate to senior / critical care'] }),
-  r({ id: 'malaria', label: 'Malaria',
+    investigations: ['Blood cultures before antibiotics (without delaying them), lactate, FBC, U&E, LFT, clotting, glucose, CRP', 'Malaria RDT / film in every febrile patient in Nigeria; urinalysis; chest X-ray; source imaging', 'NEWS2: 5 or more (or 3 in one parameter) → urgent review; 7 or more → emergency response (NICE NG51 2024)'],
+    management: ['High risk (NEWS2 7 or more, or lactate 4 or more, or hypotension): IV antibiotics within 1 hour; moderate risk: within 3 hours (NICE NG51 2024)', 'IV fluids: 500 mL crystalloid bolus over 15 minutes and reassess (30 mL/kg for septic shock); oxygen to target; catheter and hourly urine output', 'Source control', 'Escalate to senior / critical care (vasopressors if hypotensive after fluids)'] }),
+  // Malaria strengthened in the specialty audit (batch 4a): WHO guidelines for malaria (2023), Nigeria national malaria treatment guidelines; severe malaria has its own rule.
+  r({ id: 'malaria', label: 'Malaria (uncomplicated)', icd10: 'B54',
     supports: [
       { key: 'c.fever_pattern', any: ['With chills / rigors', 'Intermittent'], weight: 2, reason: 'Fever with chills' },
       { key: 'd.fever', any: ['yes'], weight: 1, reason: 'Fever' },
+      { key: 'c.fv_malaria_test', any: ['Positive'], weight: 4, reason: 'Malaria test positive' },
+      { key: 'exam.infect_exam.ifx_malaria_test', any: ['Positive — falciparum', 'Positive — non-falciparum'], weight: 4, reason: 'Malaria RDT / film positive' },
+      { key: 'c.fv_duration', any: ['Under 3 days', '3–7 days'], weight: 1, reason: 'Short febrile illness' },
+      { key: 'c.fever_source', any: ['Malaria exposure'], weight: 1, reason: 'Malaria exposure' },
+      { key: 'c.fv_antimalarial', any: ['Chloroquine / SP / herbal only', 'ACT — incomplete'], weight: 1, reason: 'Inadequate antimalarial treatment so far' },
     ],
-    investigations: ['Malaria RDT / blood film'],
-    management: ['Treat per national guideline if positive'] }),
+    against: [
+      { key: 'exam.infect_exam.ifx_malaria_test', any: ['Negative'], weight: 3, reason: 'Malaria test negative — look for another cause (do not treat without a test)' },
+      { key: 'c.fv_malaria_test', any: ['Negative'], weight: 2, reason: 'Malaria test negative' },
+    ],
+    investigations: ['Malaria RDT or microscopy BEFORE treatment (test, treat, track); repeat if negative and suspicion persists', 'If any danger sign: FBC, glucose, U&E, creatinine — treat as severe malaria'],
+    management: ['Artemisinin-based combination therapy: artemether–lumefantrine twice daily for 3 days (6 doses) with fatty food, or artesunate–amodiaquine (WHO 2023; Nigeria national guideline)', 'Any WHO danger sign (prostration, impaired consciousness, convulsions, vomiting everything, deep breathing, dark urine, jaundice, bleeding, shock): IV artesunate — see severe malaria', 'Paracetamol for fever; return at once if worse or not improving in 48 hours; insecticide-treated nets'] }),
+  // Anaemia strengthened in the specialty audit (batch 4a): the causes seen in Nigeria and when to transfuse (NICE NG24 restrictive thresholds).
   r({ id: 'anaemia', label: 'Anaemia',
-    supports: [{ key: 'exam.general.pallor', any: ['Moderate', 'Severe'], weight: 4, reason: 'Pallor' }],
-    investigations: ['FBC, blood film, iron studies, haemoglobin genotype'],
-    management: ['Treat cause; transfuse if indicated by Hb and symptoms'] }),
+    supports: [
+      { key: 'exam.general.pallor', any: ['Moderate', 'Severe'], weight: 4, reason: 'Pallor' },
+      { key: 'exam.haem_exam.hmx_hb', any: ['<10'], weight: 3, reason: 'Hb under 10 g/dL' },
+      { key: 'c.hm_anaemia_sx', any: ['Tiredness', 'Breathless on exertion', 'Palpitations', 'Dizziness / fainting', 'Chest pain on exertion'], weight: 1, reason: 'Anaemia symptoms' },
+    ],
+    investigations: ['FBC with MCV and reticulocytes, blood film, ferritin, haemoglobin genotype, malaria test; stool for ova / occult blood; B12 / folate if macrocytic; renal function'],
+    management: ['Treat the cause (iron deficiency and hookworm, malaria, sickle cell disease, blood loss, CKD, HIV)', 'Transfuse by symptoms and Hb — usually below 7 g/dL (8 with cardiovascular disease) when stable (NICE NG24); never transfuse a well patient to a number'] }),
   // Strengthened in the specialty audit (batch 3): Alvarado / AIR items and WSES Jerusalem guidelines 2020 (Di Saverio S et al. World J Emerg Surg 2020;15:27).
   r({ id: 'appendicitis', label: 'Acute appendicitis', icd10: 'K35.8', dangerous: true,
     supports: [
@@ -676,4 +701,5 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
   ...PLASTIC_HAND_DIFFERENTIALS,
   ...ORTHO_TRAUMA_DIFFERENTIALS,
   ...GENSURG_DIFFERENTIALS,
+  ...MEDICINE_DIFFERENTIALS,
 ].map(rule => [rule.id, rule]));

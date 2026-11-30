@@ -44,6 +44,13 @@ export interface PatientFacts {
   labs: Record<string, number>;
   /** Qualitative results by test id (genotype, hiv, urinalysis). */
   qualitative: Record<string, string>;
+  /**
+   * The clerking's vital signs (specialty audit batch 4a), so the medicine
+   * templates can work out qSOFA / CURB-65 items. Optional: null when not recorded.
+   */
+  vitals?: { temperature: number | null; pulse: number | null; sbp: number | null; dbp: number | null; rr: number | null; spo2: number | null; glucose: number | null; consciousness: string };
+  /** Comorbidity ids answered "Yes" in the past medical history (specialty audit batch 4a). */
+  comorbid?: string[];
 }
 
 const num = (v: unknown): number | null => {
@@ -109,5 +116,7 @@ export function patientFacts({ data, ctx, labs = {}, qualitative = {} }: FactsIn
     thyroidDisease: yes('thyroid_disease'),
     labs,
     qualitative,
+    vitals: { temperature: t, pulse: p, sbp, dbp: num(v.bp_diastolic), rr: num(v.respiratory_rate), spo2: num(v.spo2), glucose: num(v.glucose), consciousness },
+    comorbid: Object.keys(pmh).filter(id => yes(id)),
   };
 }

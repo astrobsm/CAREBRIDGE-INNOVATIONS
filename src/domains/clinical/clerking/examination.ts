@@ -10,6 +10,7 @@ import type { ExamSection, Question } from './types';
 import { CONDITION_EXAMS, PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
 import { ORTHO_EXAM_SECTIONS } from './examinationOrtho';
 import { GENSURG_EXAM_SECTIONS } from './examinationGenSurg';
+import { MEDICINE_EXAM_SECTIONS } from './examinationMedicine';
 
 const NE = 'Not examined';
 const sel = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
@@ -382,4 +383,4 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
  * (clerkingPlan/conditions) and the paediatric add-on's (shown for a child
  * under 16 only: engine.examSectionsFor).
  */
-export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...ORTHO_EXAM_SECTIONS, ...GENSURG_EXAM_SECTIONS, ...CONDITION_EXAMS, [PAEDIATRIC_ADDON.exam.id]: PAEDIATRIC_ADDON.exam };
+export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...ORTHO_EXAM_SECTIONS, ...GENSURG_EXAM_SECTIONS, ...MEDICINE_EXAM_SECTIONS, ...CONDITION_EXAMS, [PAEDIATRIC_ADDON.exam.id]: PAEDIATRIC_ADDON.exam };
