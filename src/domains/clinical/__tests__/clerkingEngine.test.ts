@@ -20,6 +20,7 @@ function questionForKey(key: string): Question | 'derived' | undefined {
   if (scope === 'c') return Object.values(MODULES).flatMap(m => m.questions).find(q => q.id === a);
   if (scope === 'exam') return EXAM_SECTIONS[a]?.questions.find(q => q.id === b);
   if (scope === 'pmh') return COMORBIDITIES.some(c => c.id === a) ? { id: a, label: a, type: 'select', options: ['Yes', 'No', 'Unknown'] } : undefined;
+  if (scope === 'pmhx') return COMORBIDITIES.find(c => c.id === a)?.details?.find(q => q.id === b);
   if (scope === 'social') return SOCIAL_QUESTIONS.find(q => q.id === a);
   if (scope === 'gyn') return GYN_QUESTIONS.find(q => q.id === a);
   if (scope === 'psh') return PSH_QUESTIONS.find(q => q.id === a);

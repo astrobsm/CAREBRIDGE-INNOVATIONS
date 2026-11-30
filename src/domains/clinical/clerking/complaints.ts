@@ -13,6 +13,7 @@ import type { Complaint } from './types';
 import { conditionComplaints, withConditionFields } from '../clerkingPlan/conditions';
 import { ORTHO_COMPLAINTS } from './complaintsOrtho';
 import { GENSURG_COMPLAINTS } from './complaintsGenSurg';
+import { MEDICINE_COMPLAINTS, withMedicineExtensions } from './complaintsMedicine';
 
 const c = (
   id: string, label: string, system: string, modules: string[], exams: string[],
@@ -248,11 +249,13 @@ const BASE_COMPLAINTS: Complaint[] = [
 ];
 
 /**
- * The catalogue: the complaints above with the condition templates' fields
- * added (clerkingPlan/conditions), then the conditions that have no complaint
- * of their own (syndactyly, carpal tunnel...), searchable like any other.
+ * The catalogue: the complaints above (the general medical ones extended in
+ * the specialty audit batch 4a — complaintsMedicine.ts) and the internal
+ * medicine complaints, with the condition templates' fields added
+ * (clerkingPlan/conditions), then the conditions that have no complaint of
+ * their own (syndactyly, carpal tunnel...), searchable like any other.
  */
-export const COMPLAINTS: Complaint[] = [...withConditionFields(BASE_COMPLAINTS), ...conditionComplaints()];
+export const COMPLAINTS: Complaint[] = [...withConditionFields([...withMedicineExtensions(BASE_COMPLAINTS), ...MEDICINE_COMPLAINTS]), ...conditionComplaints()];
 
 /** Normalise text for search: lower case, strip punctuation and accents. */
 export function normaliseTerm(s: string): string {

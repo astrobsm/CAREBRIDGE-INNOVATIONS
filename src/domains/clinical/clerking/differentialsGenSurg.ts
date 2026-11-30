@@ -594,8 +594,15 @@ export const GENSURG_DIFFERENTIALS: DifferentialRule[] = [
     s('c.wh_traditional', 'Palm oil / cow dung / soil', 1, 'Soil / dung contamination'),
     s('c.injury_tetanus', 'No', 1, 'Tetanus immunisation not up to date'),
     s('c.burn_tetanus', 'No', 1, 'Tetanus immunisation not up to date'),
-  ], ['Clinical diagnosis (spatula test); no test excludes it'],
-  ['EMERGENCY: quiet dark room, airway, human tetanus immunoglobulin, metronidazole, wound debridement; diazepam / magnesium for spasms; ICU / tracheostomy for severe tetanus (WHO)', 'Start the tetanus vaccine course (the disease does not give immunity)'],
+    // Specialty audit batch 4a (WHO 2019 tetanus; Ablett grading): the tetanus history and examination.
+    s('c.tet_trismus', 'Yes', 5, 'Trismus'),
+    s('c.tet_spasms', 'Yes', 4, 'Painful spasms set off by touch or noise'),
+    s('c.tet_swallow', 'Yes', 2, 'Spasms affecting swallowing / breathing'),
+    s('exam.infect_exam.ifx_tetanus', ['Trismus', 'Risus sardonicus', 'Neck / back rigidity, opisthotonus', 'Board-like abdomen', 'Generalised spasms', 'Spatula test positive (bites the spatula)', 'Autonomic instability (labile BP / HR, sweating)'], 5, 'Tetanus signs'),
+    s('c.tet_vaccine', ['Incomplete / over 10 years', 'Never / unknown'], 1, 'Not fully vaccinated'),
+    s('c.tet_onset_period', 'Under 48 hours', 1, 'Short period of onset (severe)'),
+  ], ['Clinical diagnosis (spatula test); no test excludes it', 'Grade severity (Ablett); incubation under 7 days and onset under 48 hours predict severe disease'],
+  ['EMERGENCY: quiet dark room, airway, human tetanus immunoglobulin (or equine antitoxin), metronidazole, wound debridement; diazepam / magnesium for spasms; ICU / tracheostomy for severe tetanus; autonomic instability: magnesium, avoid abrupt beta-blockade (WHO)', 'Start the tetanus vaccine course (the disease does not give immunity)'],
   { icd10: 'A35', dangerous: true }),
 
   R('masd', 'Moisture-associated skin damage (incontinence dermatitis), not a pressure injury', [

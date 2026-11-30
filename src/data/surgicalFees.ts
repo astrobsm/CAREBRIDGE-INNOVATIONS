@@ -6,6 +6,7 @@ import { TRAUMA_REPAIR_PROCEDURES } from './traumaRepairProcedures';
 import { PLASTIC_HAND_PROCEDURES } from './plasticHandProcedures';
 import { ORTHO_TRAUMA_PROCEDURES } from './orthoTraumaProcedures';
 import { GENSURG_PROCEDURES } from './genSurgWoundBurnProcedures';
+import { INTERNAL_MEDICINE_PROCEDURES } from './internalMedicineProcedures';
 
 export type ProcedureComplexity = 'level1' | 'level2' | 'level3' | 'level4';
 
@@ -943,6 +944,8 @@ export const surgicalProcedures: SurgicalProcedure[] = [
   ...ORTHO_TRAUMA_PROCEDURES,
   // GENERAL SURGERY, WOUNDS & BURNS (specialty audit batch 3, 2026-11-30; fees provisional, see genSurgWoundBurnProcedures.ts)
   ...GENSURG_PROCEDURES,
+  // INTERNAL MEDICINE (specialty audit batch 4a, 2026-11-30; fees provisional, see internalMedicineProcedures.ts)
+  ...INTERNAL_MEDICINE_PROCEDURES,
 ];
 
 // Procedure categories for dropdown organization
@@ -957,6 +960,7 @@ export const procedureCategories = [
   { id: 'plastic_hand', name: 'Plastic & Hand Surgery', complexity: 'level2' as ProcedureComplexity },
   { id: 'ortho_trauma', name: 'Orthopaedics & Trauma', complexity: 'level3' as ProcedureComplexity },
   { id: 'gensurg_wound_burn', name: 'General Surgery, Wounds & Burns', complexity: 'level3' as ProcedureComplexity },
+  { id: 'internal_medicine', name: 'Internal Medicine Procedures', complexity: 'level1' as ProcedureComplexity },
 ];
 
 // Helper function to get procedure by ID
