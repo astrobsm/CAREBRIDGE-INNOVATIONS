@@ -23,6 +23,7 @@
 import type { DifferentialRule } from './types';
 import { MORE_DIFFERENTIALS } from './differentialsMore';
 import { PRIOR_DIFFERENTIALS } from './differentialsPrior';
+import { PLASTIC_HAND_DIFFERENTIALS } from './differentialsPlastic';
 
 const r = (rule: DifferentialRule) => rule;
 
@@ -90,16 +91,22 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'exam.lymph.nodes_finding', any: ['Palpable — hard, fixed', 'Palpable — firm, matted'], weight: 2, reason: 'Firm / fixed regional nodes' },
     ],
     investigations: ['Wedge / incisional biopsy from the edge (several sites)', 'Regional node assessment (ultrasound ± FNA)', 'Imaging for depth / bone involvement and staging'],
-    management: ['Do not treat as a simple chronic ulcer until biopsy result', 'Wide local excision with margins / amputation per staging', 'Regional node management', 'Tumour board discussion'] }),
+    // Marjolin cSCC is very-high-risk (BAD cSCC 2020): ≥ 10 mm clinical margin; deeper excision / amputation if bone or joint involved.
+    management: ['Do not treat as a simple chronic ulcer until biopsy result', 'Wide local excision with at least 10 mm clinical margin (very-high-risk cSCC, BAD 2020) and reconstruction; amputation if bone / joint involved', 'Regional node management (therapeutic dissection for proven nodes)', 'Tumour board discussion'] }),
   r({ id: 'scc_skin', label: 'Cutaneous squamous cell carcinoma', dangerous: true,
     supports: [
       { key: 'c.lesion_change', any: ['Ulceration', 'Bleeding', 'Increasing size'], weight: 2, reason: 'Growing / ulcerating lesion' },
       { key: 'c.lesion_albinism', any: ['Yes'], weight: 4, reason: 'Albinism' },
       { key: 'c.lesion_sun', any: ['High'], weight: 1, reason: 'High sun exposure' },
       { key: 'exam.local_wound.wound_edge', any: ['Everted'], weight: 2, reason: 'Everted edge' },
+      { key: 'exam.local_skin_lesion.lesion_surface', any: ['Scaly', 'Crusted', 'Ulcerated'], weight: 2, reason: 'Keratotic / crusted / ulcerated lesion' },
+      { key: 'exam.cond_pigmented_lesion_exam.pig_ex_morphology', any: ['Keratotic / crusted (SCC-like)'], weight: 2, reason: 'Keratotic, SCC-like morphology' },
+      { key: 'c.lesion_immunosuppressed', any: ['HIV', 'Organ transplant', 'Immunosuppressive drugs'], weight: 1, reason: 'Immunosuppression' },
+      { key: 'c.wound_on_scar', any: ['Yes'], weight: 2, reason: 'In a chronic scar / wound' },
     ],
-    investigations: ['Biopsy', 'Regional node assessment'],
-    management: ['Excision with appropriate margins', 'Node management per staging', 'Sun protection counselling (albinism)'] }),
+    investigations: ['Biopsy (incisional / punch from the edge, or excision biopsy)', 'Regional node examination ± ultrasound / FNA'],
+    // BAD cSCC 2020 (Keohane SG et al. Br J Dermatol 2021;184:401-414): margins by risk group.
+    management: ['Excision with clinical margins by risk (BAD 2020): low risk 4 mm, high risk 6 mm, very high risk 10 mm; histology of margins', 'Node management per staging; adjuvant radiotherapy for perineural / incomplete excision (MDT)', 'Albinism: lifelong 6–12-monthly skin surveillance, photoprotection, early excision of new lesions'] }),
   r({ id: 'sickle_ulcer', label: 'Sickle cell leg ulcer',
     supports: [
       { key: 'pmh.sickle_cell', any: ['Yes'], weight: 4, reason: 'Sickle cell disease' },
@@ -116,7 +123,8 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'c.wound_start', any: ['Spontaneously as a lump that broke down'], weight: 2, reason: 'Began as a nodule that ulcerated' },
     ],
     investigations: ['Swab / biopsy for IS2404 PCR and ZN stain', 'HIV test'],
-    management: ['WHO antimycobacterial regimen (with physician)', 'Wound care; surgery / grafting after medical therapy'] }),
+    // WHO Buruli ulcer treatment guide (2012) and 2017 update: rifampicin + clarithromycin for 8 weeks.
+    management: ['WHO regimen: rifampicin with clarithromycin for 8 weeks (with physician); notify', 'Wound care and physiotherapy to prevent contractures; debridement / grafting after the antibiotic phase if not healing'] }),
   r({ id: 'tb_ulcer', label: 'Tuberculous ulcer / sinus',
     supports: [
       { key: 'pmh.tb', any: ['Yes'], weight: 3, reason: 'TB history' },
@@ -256,7 +264,8 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'c.scar_recurrence', any: ['Yes'], weight: 2, reason: 'Recurred after excision' },
     ],
     investigations: ['Clinical diagnosis; biopsy if atypical or ulcerated'],
-    management: ['Intralesional steroid', 'Excision only with adjuvant (steroid, radiotherapy, pressure)', 'Silicone / pressure therapy'] }),
+    // International keloid consensus (Ogawa R 2017; Gold MH et al. 2014): excision alone recurs in 45–100%.
+    management: ['Intralesional triamcinolone every 4–6 weeks (± 5-fluorouracil for resistant keloids)', 'Excision only with adjuvant: post-operative steroid injections, pressure (earlobe: pressure earring 12 h a day for 6–12 months) or radiotherapy within 24–72 h where available', 'Silicone gel / sheet and pressure; never excise alone (recurrence 45–100%)'] }),
   r({ id: 'hypertrophic_scar', label: 'Hypertrophic scar',
     supports: [
       { key: 'c.scar_beyond_border', any: ['No'], weight: 3, reason: 'Within the original wound' },
@@ -311,34 +320,59 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'exam.local_skin_lesion.lesion_border', any: ['Irregular / notched'], weight: 2, reason: 'Irregular border' },
       { key: 'exam.local_skin_lesion.lesion_colour_var', any: ['Variegated (several colours)'], weight: 2, reason: 'Colour variation' },
       { key: 'c.lesion_change', any: ['Increasing size', 'Change in colour', 'Bleeding', 'Ulceration'], weight: 2, reason: 'Evolving lesion' },
-      { key: 'c.lesion_acral', any: ['Yes'], weight: 3, reason: 'Acral site (common presentation in African patients)' },
+      { key: 'c.lesion_acral', any: ['Yes'], weight: 3, reason: 'Acral site (acral lentiginous melanoma: the commonest type in Black African patients)' },
       { key: 'exam.local_skin_lesion.lesion_satellites', any: ['Present'], weight: 2, reason: 'Satellite lesions' },
+      // Acral and nodular melanoma: EFG and nail signs (NICE NG12 weighted checklist; Levit EK et al. 2000 for nail signs).
+      { key: 'exam.local_skin_lesion.lesion_efg', any: ['Yes'], weight: 3, reason: 'Elevated, firm and growing (nodular melanoma)' },
+      { key: 'exam.local_skin_lesion.lesion_site_type', any: ['Sole / palm (acral)', 'Nail unit (subungual)'], weight: 2, reason: 'Acral / subungual site' },
+      { key: 'exam.local_skin_lesion.lesion_nail_signs', any: ['Streak over 3 mm, irregular or widening', 'Pigment on the nail fold (Hutchinson sign)', 'Nail destruction / mass'], weight: 4, reason: 'Widening nail streak / Hutchinson sign / nail destruction' },
+      { key: 'c.lesion_nail_streak', any: ['Yes — widening, or pigment on the nail fold (Hutchinson sign)'], weight: 3, reason: 'Widening nail streak or Hutchinson sign' },
+      { key: 'exam.local_skin_lesion.lesion_dermoscopy', any: ['Parallel ridge pattern (acral — suspicious)', 'Atypical network / blue-white veil / irregular dots'], weight: 3, reason: 'Suspicious dermoscopy' },
+      { key: 'c.pig_change', any: ['Size', 'Shape', 'Colour', 'Bleeding', 'Ulceration'], weight: 2, reason: 'Evolving lesion' },
+      { key: 'c.pig_site_type', any: ['Sole of foot', 'Palm', 'Under a nail'], weight: 2, reason: 'Acral / subungual site' },
+      { key: 'exam.cond_pigmented_lesion_exam.pig_ex_morphology', any: ['Nodular pigmented', 'Nail streak / Hutchinson sign', 'Ulcerated / fungating'], weight: 2, reason: 'Nodular / ulcerated pigmented lesion or nail signs' },
+      { key: 'exam.cond_pigmented_lesion_exam.pig_ex_nodes', any: ['Palpable, firm'], weight: 2, reason: 'Firm regional node' },
     ],
-    investigations: ['Excision biopsy with 2 mm margin (no shave / punch of the whole lesion)', 'Regional node examination ± ultrasound'],
-    management: ['Wide local excision per Breslow thickness', 'Sentinel node / staging per guideline', 'Tumour board'] }),
+    against: [{ key: 'exam.local_skin_lesion.lesion_dermoscopy', any: ['Benign pattern'], weight: 1, reason: 'Benign dermoscopy pattern (not reassuring alone in acral lesions)' }],
+    investigations: ['Excision biopsy with 2 mm clinical margin and a cuff of fat (no shave biopsy); full-thickness nail-matrix biopsy for a nail lesion', 'Regional node examination ± ultrasound / FNA', 'Staging (CT / PET-CT) for stage IIC and above, per NICE NG14'],
+    // NICE NG14 (2015, updated 2022): wide local excision margins; SLNB for pT1b or thicker.
+    management: ['Wide local excision by Breslow thickness (NICE NG14): in situ 0.5 cm; up to 1 mm 1 cm; 1.01–2 mm 1–2 cm; 2.01–4 mm 2 cm; over 4 mm 2–3 cm', 'Discuss sentinel lymph node biopsy for pT1b or thicker (Breslow over 0.8 mm or ulcerated); refer where it is not available', 'Subungual: amputation at the DIP / IP joint level (or functional nail-unit excision for in situ)', 'Skin cancer MDT; follow-up per stage'] }),
   r({ id: 'bcc', label: 'Basal cell carcinoma',
     supports: [
       { key: 'exam.local_skin_lesion.lesion_surface', any: ['Pearly with telangiectasia'], weight: 4, reason: 'Pearly lesion with telangiectasia' },
       { key: 'c.lesion_sun', any: ['High'], weight: 1, reason: 'Sun exposure' },
       { key: 'c.lesion_albinism', any: ['Yes'], weight: 2, reason: 'Albinism' },
+      { key: 'exam.cond_pigmented_lesion_exam.pig_ex_morphology', any: ['Pearly with telangiectasia (BCC-like)'], weight: 3, reason: 'Pearly, BCC-like morphology (often pigmented in dark skin)' },
+      { key: 'exam.local_skin_lesion.lesion_dermoscopy', any: ['Arborising vessels (BCC)'], weight: 3, reason: 'Arborising vessels on dermoscopy' },
+      { key: 'c.lesion_site', any: ['Face', 'Nose', 'Eye / periorbital', 'Ear', 'Head / scalp'], weight: 1, reason: 'Head and neck site' },
     ],
-    investigations: ['Biopsy if uncertain'],
-    management: ['Excision with margin'] }),
+    investigations: ['Biopsy if the diagnosis is uncertain or before major surgery'],
+    // BAD BCC guideline 2021 (Nasr I et al. Br J Dermatol 2021;185:899-920).
+    management: ['Low-risk, well-defined BCC under 2 cm: excision with 4 mm clinical margin (BAD 2021)', 'High-risk (central face, recurrent, morphoeic, ill-defined): Mohs surgery or wider margins with margin control before flap reconstruction', 'Radiotherapy or topical / destructive treatment for selected superficial or unfit patients'] }),
   r({ id: 'kaposi_sarcoma', label: 'Kaposi sarcoma',
     supports: [
       { key: 'pmh.hiv', any: ['Yes'], weight: 3, reason: 'HIV infection' },
       { key: 'c.lesion_colour', any: ['Blue', 'Brown', 'Black'], weight: 1, reason: 'Violaceous colour' },
+      { key: 'c.lesion_immunosuppressed', any: ['HIV', 'Organ transplant', 'Immunosuppressive drugs'], weight: 2, reason: 'Immunosuppression' },
+      { key: 'c.lesion_site', any: ['Foot (sole / heel)', 'Foot (dorsum)', 'Leg (shin / calf)', 'Lip / mouth'], weight: 1, reason: 'Feet / legs / palate — typical sites' },
+      { key: 'c.lump_other_lumps', any: ['Yes'], weight: 1, reason: 'Multiple lesions' },
     ],
-    investigations: ['Biopsy', 'HIV status, CD4 / viral load'],
-    management: ['ART optimisation; oncology referral'] }),
-  r({ id: 'haemangioma', label: 'Haemangioma / vascular lesion',
+    investigations: ['Biopsy', 'HIV status, CD4 / viral load', 'Look in the mouth (palate) and for lymphoedema'],
+    management: ['ART optimisation; oncology referral (chemotherapy for advanced / visceral disease)', 'Endemic (HIV-negative) African Kaposi also occurs: biopsy any violaceous nodule on the feet'] }),
+  // ISSVA 2018: infantile haemangioma is a vascular TUMOUR (appears after birth, proliferates, involutes), not a malformation.
+  r({ id: 'haemangioma', label: 'Infantile haemangioma (vascular tumour, ISSVA)',
     supports: [
       { key: 'c.def_onset', any: ['Birth'], weight: 1, reason: 'Present early in life' },
       { key: 'exam.local_lump.lump_compressibility', any: ['Compressible'], weight: 2, reason: 'Compressible' },
       { key: 'd.age_under_16', any: ['yes'], weight: 1, reason: 'Child' },
+      { key: 'c.va_onset', any: ['In the first weeks of life, then grew'], weight: 3, reason: 'Appeared in the first weeks of life, then grew' },
+      { key: 'c.va_course', any: ['Grew quickly in the first months', 'Shrinking'], weight: 2, reason: 'Rapid early growth then involution' },
+      { key: 'exam.cond_vascular_anomaly_exam.va_ex_type', any: ['Infantile haemangioma — superficial (bright red)', 'Infantile haemangioma — deep (bluish swelling)', 'Infantile haemangioma — mixed'], weight: 4, reason: 'Clinical infantile haemangioma' },
     ],
-    investigations: ['Ultrasound Doppler; MRI for extensive lesions'],
-    management: ['Observation for involuting infantile haemangioma; propranolol per paediatrics when indicated', 'Refer for vascular-anomalies assessment'] }),
+    against: [{ key: 'c.va_onset', any: ['At birth (fully formed)', 'Adulthood'], weight: 2, reason: 'Fully formed at birth or adult onset — think malformation / congenital haemangioma' }],
+    investigations: ['Ultrasound Doppler if deep or uncertain; MRI for extensive / segmental lesions', 'Segmental facial: PHACE screen (echocardiogram, MRI / MRA brain, eye)', 'Five or more cutaneous haemangiomas: liver ultrasound'],
+    // AAP 2019 (Krowchuk DP et al.) — treat high-risk haemangiomas early (ideally by 5 weeks to refer, start propranolol by about 5 months).
+    management: ['Low-risk: observe with photographs (most involute by 4–5 years)', 'High-risk (periocular, airway / beard area, ulcerated, segmental, nasal tip / lip): refer early and start oral propranolol with paediatrics', 'Residual fibrofatty tissue after involution: excision / laser later'] }),
   r({ id: 'ganglion', label: 'Ganglion',
     supports: [
       { key: 'exam.local_lump.lump_transillumination', any: ['Positive'], weight: 3, reason: 'Transilluminates' },
@@ -373,19 +407,27 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
     management: ['Ultrasound-guided aspiration or drainage', 'Antibiotics per guideline; continue breastfeeding / expressing'] }),
 
   // ── Hand ──────────────────────────────────────────────────────────────────
-  r({ id: 'tendon_injury', label: 'Flexor / extensor tendon injury',
+  // Split in the specialty audit: flexor divisions here (FDP / FDS / FPL), extensor divisions in differentialsPlastic.ts.
+  r({ id: 'tendon_injury', label: 'Flexor tendon division (FDP / FDS / FPL)',
     supports: [
-      { key: 'exam.local_hand.hand_cascade', any: ['Finger held extended (flexor tendon cut)', 'Mallet finger'], weight: 4, reason: 'Abnormal finger cascade' },
-      { key: 'exam.local_hand.hand_fdp', any: ['Absent in a finger'], weight: 4, reason: 'FDP absent' },
+      { key: 'exam.local_hand.hand_cascade', any: ['Finger held extended (flexor tendon cut)'], weight: 4, reason: 'Finger held extended out of the cascade' },
+      { key: 'exam.local_hand.hand_fdp', any: ['Absent in a finger'], weight: 4, reason: 'FDP absent (no active DIP flexion)' },
       { key: 'exam.local_hand.hand_fds', any: ['Absent in a finger'], weight: 3, reason: 'FDS absent' },
-      { key: 'exam.local_hand.hand_extensors', any: ['Extensor lag'], weight: 3, reason: 'Extensor lag' },
+      { key: 'exam.local_hand.hand_fpl', any: ['Absent'], weight: 4, reason: 'FPL absent (no active thumb IP flexion)' },
+      { key: 'exam.cond_hand_trauma_exam.ht_ex_tendon', any: ['FDP absent', 'FDS absent'], weight: 3, reason: 'Flexor tendon absent on the hand injury examination' },
+      { key: 'exam.cond_hand_trauma_exam.ht_ex_cascade', any: ['Digit held extended (flexor tendon injury suspected)'], weight: 3, reason: 'Digit held extended at rest' },
       { key: 'c.injury_mechanism', any: ['Glass cut', 'Knife / kitchen injury', 'Assault — machete / sharp'], weight: 1, reason: 'Sharp injury' },
+      { key: 'c.ht_mechanism', any: ['Sharp cut (knife / glass)'], weight: 1, reason: 'Sharp injury' },
     ],
-    investigations: ['X-ray (foreign body, fracture)', 'Explore in theatre'],
-    management: ['Primary tendon repair (ideally within days)', 'Splint; hand therapy', 'Tetanus / antibiotics per wound'] }),
+    against: [{ key: 'exam.local_hand.hand_fdp', any: ['Intact all fingers'], weight: 2, reason: 'FDP intact in all fingers (partial division still possible — explore if weak or painful)' }],
+    investigations: ['X-ray (foreign body, fracture)', 'Document the zone (I–V; thumb T1–T3) and the digital nerves on both sides before anaesthetic'],
+    // BSSH / BOAST hand standards: repair by a hand surgeon, ideally within 3 days; early active motion protocols.
+    management: ['Primary repair by a hand surgeon, ideally within 3 days (BSSH): multistrand core and epitendinous repair; zone I avulsion — reinsertion', 'Dorsal blocking splint, early active motion therapy from days 3–5; 12 weeks before heavy use', 'Tetanus; antibiotics only for contaminated wounds or open fractures'] }),
   r({ id: 'nerve_injury', label: 'Peripheral / digital nerve injury',
     supports: [
       { key: 'exam.local_hand.hand_digital_nerves', any: ['Reduced on one side of a digit', 'Absent'], weight: 4, reason: 'Digital sensory loss' },
+      { key: 'exam.local_hand.hand_2pd', any: ['>6'], weight: 2, reason: 'Static two-point discrimination over 6 mm' },
+      { key: 'exam.cond_hand_trauma_exam.ht_ex_sensation', any: ['Reduced — digital nerve injury suspected'], weight: 3, reason: 'Reduced digital sensation on the hand injury examination' },
       { key: 'exam.local_hand.hand_median', any: ['Sensory loss', 'Motor loss', 'Both'], weight: 3, reason: 'Median deficit' },
       { key: 'exam.local_hand.hand_ulnar', any: ['Sensory loss', 'Motor loss', 'Both'], weight: 3, reason: 'Ulnar deficit' },
       { key: 'exam.local_hand.hand_radial', any: ['Sensory loss', 'Motor loss', 'Both'], weight: 3, reason: 'Radial deficit' },
@@ -404,16 +446,23 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
   r({ id: 'flexor_sheath_infection', label: 'Flexor sheath infection (pyogenic tenosynovitis)', dangerous: true,
     supports: [
       { key: 'exam.local_hand.hand_kanavel', any: ['Some present', 'All four present'], weight: 5, reason: 'Kanavel signs' },
+      { key: 'exam.local_hand.hand_kanavel_signs', any: ['Fusiform (sausage) swelling', 'Finger held flexed', 'Pain on passive extension', 'Tenderness along the flexor sheath'], weight: 4, reason: 'Kanavel signs (fusiform swelling, flexed posture, pain on passive extension, sheath tenderness)' },
+      { key: 'exam.local_hand.hand_infection_site', any: ['Flexor sheath'], weight: 3, reason: 'Infection along the flexor sheath' },
       { key: 'c.precipitant', any: ['Trauma / injury', 'Insect / animal bite'], weight: 1, reason: 'Penetrating injury' },
+      { key: 'c.hand_penetrating', any: ['Yes'], weight: 2, reason: 'Recent puncture / bite / thorn to the finger' },
     ],
-    investigations: ['FBC, CRP, glucose', 'X-ray for foreign body'],
-    management: ['Urgent surgical drainage and sheath washout', 'IV antibiotics per guideline', 'Elevation'] }),
+    investigations: ['FBC, CRP, glucose (undiagnosed diabetes)', 'X-ray for foreign body / tooth fragment'],
+    // BSSH: early (< 24–48 h, partial signs) may trial IV antibiotics, splint and elevation with review at 12–24 h; otherwise drain.
+    management: ['URGENT hand surgery review: established Kanavel signs — surgical drainage and sheath irrigation the same day', 'Very early / partial signs: IV antibiotics per guideline, splint in the safe position, elevation; reassess within 12–24 h and drain if not clearly better', 'Early hand therapy after drainage'] }),
   r({ id: 'carpal_tunnel', label: 'Carpal tunnel syndrome',
     supports: [
       { key: 'c.neuro_sensory', any: ['In a nerve distribution (e.g. median)'], weight: 3, reason: 'Median-distribution symptoms' },
       { key: 'exam.local_hand.hand_median', any: ['Sensory loss', 'Motor loss', 'Both'], weight: 3, reason: 'Median deficit' },
       { key: 'c.timing', any: ['Worse at night'], weight: 2, reason: 'Night symptoms' },
       { key: 'pmh.diabetes', any: ['Yes'], weight: 1, reason: 'Diabetes' },
+      { key: 'c.hand_numb_distribution', any: ['Thumb, index, middle and half of ring (median)'], weight: 3, reason: 'Median-distribution numbness' },
+      { key: 'c.hand_night', any: ['Yes'], weight: 2, reason: 'Woken at night, shakes the hand' },
+      { key: 'exam.local_hand.hand_cts_provocation', any: ['Positive'], weight: 2, reason: 'Positive Tinel / Phalen / Durkan' },
     ],
     investigations: ['Nerve conduction studies if uncertain', 'Thyroid function, glucose'],
     management: ['Night splint, steroid injection, or carpal tunnel release'] }),
@@ -423,6 +472,8 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
     supports: [
       { key: 'c.pain_out_of_proportion', any: ['Yes'], weight: 4, reason: 'Pain out of proportion' },
       { key: 'exam.limb_vascular.lv_compartments', any: ['Tense', 'Pain on passive stretch'], weight: 5, reason: 'Tense compartment / pain on passive stretch' },
+      { key: 'exam.local_hand.hand_compartments', any: ['Tense', 'Pain on passive stretch (intrinsics / finger extension)'], weight: 5, reason: 'Tense hand / pain on passive stretch of the intrinsics' },
+      { key: 'c.injury_mechanism', any: ['High-pressure injection (paint / grease / hydraulic)'], weight: 1, reason: 'High-pressure injection' },
       { key: 'c.injury_mechanism', any: ['Crush', 'Snake bite', 'Road traffic — motorcycle', 'Road traffic — pedestrian'], weight: 1, reason: 'High-risk mechanism' },
     ],
     investigations: ['Clinical diagnosis; compartment pressure if available', 'CK, U&E'],
@@ -502,9 +553,14 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
     supports: [
       { key: 'c.vasc_colour', any: ['Pale / white', 'Blue / dusky', 'Mottled'], weight: 4, reason: 'Flap colour change' },
       { key: 'exam.limb_vascular.lv_cap_refill', any: ['> 3 s'], weight: 2, reason: 'Abnormal refill' },
+      { key: 'exam.flap_monitoring.flap_colour', any: ['Pale / white', 'Blue / purple (congested)', 'Mottled', 'Dark / black'], weight: 4, reason: 'Flap colour change' },
+      { key: 'exam.flap_monitoring.flap_refill', any: ['Brisk under 1 s (venous congestion)', 'Sluggish over 3 s / absent (arterial)'], weight: 3, reason: 'Abnormal capillary refill (brisk = venous, sluggish = arterial)' },
+      { key: 'exam.flap_monitoring.flap_turgor', any: ['Tense / swollen (venous)', 'Flat / prune-like (arterial)'], weight: 2, reason: 'Abnormal turgor' },
+      { key: 'exam.flap_monitoring.flap_doppler', any: ['Arterial only, no venous', 'No signal'], weight: 3, reason: 'Loss of Doppler signal' },
+      { key: 'exam.flap_monitoring.flap_pinprick', any: ['Rapid dark blood (venous congestion)', 'No bleeding (arterial)'], weight: 3, reason: 'Abnormal pinprick bleeding' },
     ],
-    investigations: ['Hand-held Doppler', 'Check for haematoma, tight dressings, pedicle kinking'],
-    management: ['URGENT surgeon review — return to theatre for salvage'] }),
+    investigations: ['Hand-held Doppler', 'Check for haematoma, tight dressings, pedicle kinking, hypotension, hypothermia'],
+    management: ['URGENT surgeon review — return to theatre for salvage (success falls with every hour; most free-flap failures occur in the first 24–48 h)', 'Bedside first: release tight sutures / dressings, reposition to relieve the pedicle, warm, fluid-resuscitate', 'Venous congestion of a pedicled flap with no theatre option: leech therapy / pinprick bleeding with antibiotic cover per guideline'] }),
   r({ id: 'graft_failure', label: 'Skin graft failure',
     supports: [
       { key: 'c.wound_discharge', any: ['Purulent (pus)', 'Foul-smelling'], weight: 2, reason: 'Infection under the graft' },
@@ -514,4 +570,5 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
     management: ['Treat cause; regraft when bed healthy'] }),
   ...MORE_DIFFERENTIALS,
   ...PRIOR_DIFFERENTIALS,
+  ...PLASTIC_HAND_DIFFERENTIALS,
 ].map(rule => [rule.id, rule]));

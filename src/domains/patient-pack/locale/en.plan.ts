@@ -722,6 +722,128 @@ export const planEn = {
         'You have a fever or feel unwell.',
       ],
     },
+    hand_infection: {
+      name: 'Hand or finger infection',
+      about: 'You have an infection in your hand or finger. Some hand infections spread quickly along the tendons or into a joint and need an operation the same day.',
+      options: {
+        drainage: 'A small operation to let the pus out and wash the infected area, under a local or general anaesthetic.',
+        washout: 'An operation to wash out the tendon tunnel or the knuckle joint, because infection there can destroy the tendon or joint.',
+        antibiotics: 'Antibiotics by mouth or through a drip, with the hand raised and rested in a splint.',
+      },
+      counselling: [
+        'Keep the hand raised above the level of your heart, in a sling during the day and on pillows at night.',
+        'If you have diabetes, control of your blood sugar helps the infection settle.',
+        'Hand exercises start early after the wound is washed out, to stop the fingers becoming stiff.',
+        'Do not cut or burst the swelling yourself, and do not apply herbal or native preparations to it.',
+      ],
+      warning: ['The redness spreads, the finger swells more, you cannot bend or straighten the finger because of pain, red lines run up the arm, or you have a fever.'],
+    },
+    closed_tendon_injury: {
+      name: 'Finger tendon injury without a cut (mallet, jersey or boutonnière finger)',
+      about: 'A tendon that straightens or bends your finger has been torn or pulled off the bone. Most heal well with a splint worn correctly; some need an operation.',
+      options: {
+        splint: 'A small splint that keeps the finger joint straight all day and night for 6 to 8 weeks.',
+        repair: 'An operation to reattach the tendon or fix a broken piece of bone.',
+      },
+      counselling: [
+        'For a mallet finger, keep the tip straight all the time: if it bends even once, the healing starts again.',
+        'When you clean the finger, keep it straight on a flat surface while the splint is off.',
+        'A finger that cannot bend at the tip after an injury (jersey finger) needs an operation within days.',
+        'Stiffness and a small bump are common and usually improve over months.',
+      ],
+      warning: ['The skin under the splint becomes sore, white or broken, or the finger becomes numb, cold or blue.'],
+    },
+    thumb_wrist_pain: {
+      name: 'Pain at the thumb side of the wrist or the base of the thumb',
+      about: "This is usually inflammation of the tendons on the thumb side of the wrist (de Quervain's) or wear of the joint at the base of the thumb. Both are common and treatable.",
+      options: {
+        splint: 'A thumb splint to rest the tendons or the joint.',
+        injection: 'A steroid injection into the tendon tunnel or the joint. Many people improve after one or two injections.',
+        surgery: 'An operation to release the tendon tunnel, or to remove a small worn wrist bone (trapezium) for thumb-base arthritis.',
+      },
+      counselling: [
+        'Lifting a baby with the thumb spread, wringing clothes and pounding can make the tendon pain worse: change the way you do these for a while.',
+        'If you have diabetes, a steroid injection can raise your blood sugar for a few days: check it more often.',
+        'After a fall on the hand with pain at the base of the thumb, we need X-rays to rule out a broken wrist bone (scaphoid).',
+      ],
+      warning: ['Numbness on the back of the thumb after an injection or operation, or a wound that becomes red and painful.'],
+    },
+    cubital_tunnel: {
+      name: 'Ulnar nerve compression at the elbow (cubital tunnel syndrome)',
+      about: 'The nerve that supplies the little and ring fingers is squeezed at the elbow. It causes tingling and, if severe, weakness of the hand.',
+      options: {
+        advice: 'Avoiding long periods with the elbow bent or leaning on it, and a soft splint to keep the elbow straighter at night.',
+        surgery: 'An operation to release the nerve at the elbow when there is weakness or the symptoms do not settle.',
+      },
+      counselling: [
+        'Keep the elbow straighter when you sleep and when you use the phone.',
+        'Do not lean on the inside of the elbow.',
+        'Weakness and thinning of the hand muscles need earlier treatment, as nerve recovery is slower once the muscles have wasted.',
+      ],
+      warning: ['New weakness of the hand, the fingers starting to curl, or a wound problem after an operation.'],
+    },
+    brachial_plexus: {
+      name: 'Brachial plexus injury (injury to the nerves of the arm)',
+      about: 'The large group of nerves that runs from the neck to the arm has been stretched or torn. Some nerves recover on their own; others need an operation, and timing matters.',
+      options: {
+        therapy: 'Daily exercises to keep the joints moving while the nerves recover.',
+        surgery: 'Nerve surgery (nerve grafts or nerve transfers) if there is no recovery after about 3 months, ideally within 6 months of the injury.',
+      },
+      counselling: [
+        'Move every joint of the arm through its full range every day, so the joints do not stiffen while the nerves recover.',
+        'For a baby, gentle exercises at every nappy change keep the shoulder and elbow supple.',
+        'Protect a numb hand from burns and cuts: test water and cooking heat with the other hand.',
+        'Regular reviews are needed to measure recovery and decide on surgery at the right time.',
+      ],
+      warning: ['Burning pain that stops you sleeping, a cold or pale hand, or a burn or wound on a numb hand.'],
+    },
+    cleft_lip_palate: {
+      name: 'Cleft lip and / or palate',
+      about: 'The lip and / or the roof of the mouth did not join fully before birth. It is common, it is not caused by anything the parents did, and it is treated by a team over several years.',
+      options: {
+        lip: 'An operation to close the lip (and shape the nose), usually at about 3 to 6 months of age.',
+        palate: 'An operation to close the roof of the mouth, usually at about 9 to 12 months, before your child starts to talk.',
+        later: 'Later care: speech therapy, hearing checks, dental and orthodontic care, and sometimes a bone graft to the gum at 8 to 11 years.',
+      },
+      counselling: [
+        'Feeding comes first: we will show you how to feed with a special bottle or cup and spoon so your baby gains weight before surgery.',
+        'Feed your baby sitting upright and burp often; milk coming out of the nose is common with a cleft palate.',
+        'Babies with a cleft palate often get fluid behind the ear drums, so hearing checks are part of the care.',
+        'Speech is checked as your child grows; some children need speech therapy or a further operation.',
+      ],
+      warning: ['Your baby is not gaining weight, struggles to breathe while feeding or sleeping, or after an operation there is bleeding from the mouth, the wound opens, or your child will not drink.'],
+    },
+    facial_palsy: {
+      name: 'Facial palsy (weakness of the face)',
+      about: 'The nerve that moves one side of the face is not working fully. Many recover on their own; protecting the eye is the most important thing while the eye does not close.',
+      options: {
+        eye: 'Eye protection: lubricating drops by day, ointment and taping the eye closed at night; a small weight in the upper eyelid if the eye stays open.',
+        repair: 'An operation to repair a cut nerve, ideally within 3 days of the injury.',
+        reanimation: 'Later operations to restore a smile or support the face if the nerve does not recover.',
+      },
+      counselling: [
+        'Use your eye drops and ointment as advised and tape the eye closed at night if it does not close.',
+        'Wear glasses or sunglasses outdoors to protect the eye from dust and wind.',
+        'Most facial palsy that comes on suddenly without a cause improves over weeks to months.',
+      ],
+      warning: ['The eye becomes red, painful or your sight becomes blurred, a new lump appears in front of the ear, or other parts of the body become weak.'],
+    },
+    body_contouring: {
+      name: 'Body contouring (tummy tuck and related operations)',
+      about: 'Body-contouring operations remove loose skin and fat and tighten the muscles of the tummy. They give the best and safest results when your weight is stable and you do not smoke.',
+      options: {
+        abdominoplasty: 'A tummy tuck: removing loose skin and fat from the lower tummy and tightening the muscles, leaving a long scar low across the tummy.',
+        liposuction: 'Liposuction to remove fat through small cuts, alone or with a tummy tuck.',
+      },
+      counselling: [
+        'Your weight should be stable for at least 6 months before surgery; losing more weight afterwards can loosen the skin again.',
+        'Stop smoking at least 4 to 6 weeks before and after surgery: smoking greatly increases wound problems.',
+        'A future pregnancy can stretch the tummy again, so it is best to finish having children first.',
+        'Blood clots are a risk after this surgery: walk early and use the leg stockings and injections we advise.',
+        'Swelling settles over months and the scar fades over 1 to 2 years.',
+      ],
+      warning: ['Leg pain or swelling, breathlessness or chest pain, a hard, swollen or darkening tummy wound, or a fever.'],
+    },
     other: {
       name: 'Your condition',
       about: 'Your doctor will explain what was found and the plan.',

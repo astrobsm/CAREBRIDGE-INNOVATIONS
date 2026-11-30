@@ -86,12 +86,17 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.bleed_site', ['Mouth / gums', 'Urine', 'Wound'], 2, 'Bleeding from gums / wound / urine'),
     s('exam.limb_vascular.lv_swelling', ['Pitting oedema', 'Calf swelling / tenderness'], 1, 'Progressive limb swelling'),
   ], ['20-minute whole-blood clotting test (20WBCT)', 'FBC, U&E, creatinine, urinalysis', 'Mark swelling every hour'], ['Immobilise; no tourniquet or incisions', 'Antivenom per national protocol if systemic or progressive local envenoming', 'Watch for compartment syndrome — fasciotomy only with proven raised pressure'], { dangerous: true }),
-  R('septic_arthritis_hand', 'Septic arthritis of the hand (incl. fight bite)', [
-    s('c.injury_mechanism', 'Human bite', 4, 'Human bite / fight bite over a knuckle'),
+  // Fight bite (clenched-fist injury): BSSH / BOAST — every wound over an MCP joint after a punch is a penetrating joint injury until explored.
+  R('septic_arthritis_hand', 'Fight bite / septic joint of the hand (clenched-fist injury)', [
+    s('c.injury_mechanism', ['Human bite', 'Punch — tooth wound over a knuckle (fight bite)'], 4, 'Human bite / punch wound over a knuckle'),
+    cx('fight_bite', 2, 'Knuckle wound after a punch'),
+    s('exam.local_hand.hand_knuckle_wound', ['Yes — skin only', 'Yes — into the joint / tendon (seen at exploration or on flexion)'], 3, 'Wound over an MCP joint'),
+    s('exam.local_hand.hand_infection_site', 'Over a joint (septic joint)', 3, 'Infection centred on a joint'),
     s('c.wound_site', SITE_HAND, 1, 'Hand'),
     s('exam.msk.msk_move', ['Painful movement', 'Reduced active', 'Reduced passive'], 2, 'Painful joint movement'),
     s('exam.msk.msk_feel', ['Warm', 'Effusion'], 2, 'Warm, swollen joint'),
-  ], ['X-ray (tooth fragment, fracture)', 'FBC, CRP'], ['Surgical exploration and joint washout', 'IV antibiotics covering oral flora per guideline', 'Elevation, splint, hand therapy'], { dangerous: true }),
+  ], ['X-ray (tooth fragment, metacarpal head fracture, gas)', 'FBC, CRP, glucose; HIV and hepatitis B / C exposure assessment after a human bite'],
+  ['Explore in theatre: the tendon and capsule wound moves away from the skin wound when the fist opens — washout of the MCP joint, leave the skin open', 'Co-amoxiclav (IV if infected) per guideline — covers Eikenella corrodens; penicillin allergy: alternative per microbiology', 'Splint in the safe position, elevate, review at 24–48 h; tetanus and blood-borne virus post-exposure assessment', 'Early hand therapy'], { dangerous: true }),
   R('degloving_injury', 'Degloving injury', [
     s('c.injury_mechanism', ['Road traffic — motorcycle', 'Road traffic — pedestrian', 'Machine / industrial', 'Crush'], 2, 'Shearing / crush mechanism'),
     s('exam.local_wound.wound_undermining', 'Present', 3, 'Skin separated from deep tissue'),
@@ -117,7 +122,8 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.local_lump.lump_consistency', ['Soft', 'Rubbery'], 1, 'Soft / rubbery'),
     s('exam.local_lump.lump_mobility', 'Mobile in one plane only', 3, 'Moves across but not along the nerve'),
     s('c.def_family', 'Yes', 1, 'Family history'),
-  ], ['Look for café-au-lait macules, axillary freckling', 'MRI if rapidly growing or painful (MPNST)'], ['Excision of symptomatic lesions; refer for NF1 surveillance'],
+    s('exam.local_skin_lesion.lesion_cafe_au_lait', 'Yes', 3, 'Café-au-lait macules / axillary freckling (NF1 criteria)'),
+  ], ['Look for café-au-lait macules, axillary freckling, Lisch nodules (ophthalmology); BP (phaeochromocytoma)', 'MRI if rapidly growing or painful (MPNST)'], ['Excision of symptomatic lesions; plexiform neurofibroma: MDT (MEK inhibitor where available); refer for NF1 surveillance'],
   { against: [s('c.lump_growth', ['Rapid (weeks)', 'Very rapid (days)'], 2, 'Rapid growth — exclude malignant nerve sheath tumour')] }),
   R('thyroid_nodule', 'Thyroid nodule / goitre', [
     s('exam.head_neck.hn_neck', 'Thyroid enlarged', 4, 'Thyroid enlargement'),
@@ -165,12 +171,17 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.lump_growth', ['Rapid (weeks)', 'Very rapid (days)'], 3, 'Rapidly growing jaw mass'),
     s('exam.oral.oral_dentition', 'Loose teeth', 2, 'Loosened teeth'),
   ], ['Biopsy', 'FBC, LDH, U&E, uric acid; staging (bone marrow, CSF)'], ['URGENT paediatric oncology — highly chemosensitive; tumour-lysis precautions'], { dangerous: true }),
-  R('vascular_malformation', 'Vascular malformation', [
+  // ISSVA 2018: this rule is now the slow-flow venous malformation; capillary, lymphatic and AV malformations have their own rules (differentialsPlastic.ts).
+  R('vascular_malformation', 'Venous (slow-flow) malformation', [
     s('c.lump_noticed', 'Present since birth', 2, 'Present since birth'),
     s('exam.local_lump.lump_compressibility', 'Compressible', 3, 'Compressible'),
-    s('exam.local_lump.lump_pulsation', ['Transmitted', 'Expansile'], 2, 'Pulsatile (high-flow)'),
     s('c.aggravating', 'Dependency (hanging down)', 1, 'Enlarges when dependent'),
-  ], ['Duplex ultrasound; MRI / MRA'], ['Vascular anomalies MDT (sclerotherapy, embolisation, excision)']),
+    s('exam.cond_vascular_anomaly_exam.va_ex_type', 'Venous malformation (soft, compressible, blue)', 4, 'Soft, compressible, blue lesion'),
+    s('c.va_problems', 'Swelling worse when crying / dependent', 2, 'Swells when crying / dependent'),
+    s('c.va_course', 'Growing with the child', 1, 'Grows in proportion with the child'),
+  ], ['Duplex ultrasound (slow flow, phleboliths); MRI for extent', 'Large / extensive lesions: D-dimer and fibrinogen (localised intravascular coagulopathy) before surgery'],
+  ['Compression garments, aspirin for painful thrombosis per haematology', 'Vascular anomalies MDT: sclerotherapy ± excision'],
+  { against: [s('exam.local_lump.lump_pulsation', ['Transmitted', 'Expansile'], 3, 'Pulsatile — high-flow (AV) malformation instead')] }),
   R('ameloblastoma', 'Ameloblastoma / odontogenic tumour', [
     s('c.lump_growth', 'Slow (months–years)', 2, 'Slow painless jaw expansion'),
     s('c.lump_painful', 'Painless', 1, 'Painless'),
@@ -221,38 +232,53 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.pain_site', 'Finger(s) / thumb', 1, 'Finger'),
     s('exam.local_lump.lump_fluctuation', 'Present', 2, 'Pus beside the nail'),
     s('c.pain_character', 'Throbbing / pulsating', 1, 'Throbbing'),
-  ], ['Glucose if recurrent'], ['Drain the collection; antibiotics only if cellulitis']),
+    s('exam.local_hand.hand_infection_site', 'Nail fold (paronychia)', 4, 'Infection of the nail fold'),
+  ], ['Glucose if recurrent; chronic paronychia: consider candida / contact irritant, and biopsy a persistent lesion (amelanotic melanoma, SCC)'],
+  ['Acute with pus: drain by elevating the nail fold under digital block (± partial nail removal); antibiotics only if cellulitis', 'Chronic: keep dry, topical antifungal / steroid; eponychial marsupialisation if refractory']),
   R('ingrown_toenail', 'Ingrown toenail', [s('c.pain_site', 'Toe(s)', 3, 'Toe')], ['Clinical'], ['Wedge excision with phenolisation of the nail fold for recurrent cases']),
   R('felon', 'Felon (pulp space infection)', [
     s('c.pain_site', 'Finger(s) / thumb', 1, 'Fingertip'),
     s('c.pain_character', 'Throbbing / pulsating', 2, 'Throbbing pulp'),
     s('exam.local_lump.lump_tender', 'Tender', 1, 'Tense, tender pulp'),
-  ], ['X-ray (osteomyelitis, foreign body)'], ['Incision and drainage (avoid the pinch surface)']),
+    s('exam.local_hand.hand_infection_site', 'Pulp (felon)', 4, 'Tense, tender pulp space'),
+  ], ['X-ray (osteomyelitis of the distal phalanx, foreign body)'], ['Incision and drainage through a high lateral (mid-axial) or volar longitudinal incision, avoiding the pinch surface; no fish-mouth incision', 'Antibiotics per guideline; exclude herpetic whitlow (vesicles) before incising']),
   R('deep_space_infection', 'Deep palmar space / collar-stud abscess', [
     s('c.pain_site', 'Hand (palm)', 2, 'Palm'),
     s('exam.local_hand.hand_cascade', 'Finger held flexed', 1, 'Fingers held flexed'),
     d('fever', 1, 'Fever'),
-  ], ['Ultrasound; FBC, CRP, glucose'], ['URGENT surgical drainage; IV antibiotics; elevation'], { dangerous: true }),
+    s('exam.local_hand.hand_infection_site', ['Web space (collar-stud)', 'Thenar space', 'Midpalmar space'], 4, 'Web-space / thenar / midpalmar infection'),
+  ], ['Ultrasound; FBC, CRP, glucose'], ['URGENT surgical drainage (dorsal and volar incisions for a collar-stud abscess; never incise across the web); IV antibiotics; elevation'], { dangerous: true }),
 
   // ── Hand ──────────────────────────────────────────────────────────────────
   R('hand_fracture', 'Hand fracture / dislocation', [
     s('exam.local_hand.hand_bones', ['Tender', 'Deformity', 'Rotational malalignment', 'Open fracture'], 4, 'Bony tenderness / deformity / malrotation'),
     s('c.injury_deformity', 'Yes', 2, 'Deformity'),
     s('c.injury_mechanism', ['Fall on outstretched hand', 'Assault — blunt', 'Sports', 'Crush', 'Machine / industrial'], 1, 'Blunt / crush mechanism'),
-  ], ['X-ray hand (AP, oblique, lateral of the digit)'], ['Reduction and splint (safe position) or fixation; rotational malalignment needs correction', 'Open fracture: antibiotics, tetanus, washout']),
+    s('exam.local_hand.hand_cascade', 'Scissoring on making a fist (rotational malalignment)', 3, 'Scissoring (rotational malalignment)'),
+    s('exam.local_hand.hand_joint_stability', 'Dislocated', 3, 'Dislocated joint'),
+  ], ['X-ray hand (AP, oblique, lateral of the digit); true lateral of the PIP joint for fracture-dislocation'],
+  ['Reduction and splint in the safe position (MCPs flexed, IPs extended) or fixation; rotational malalignment needs correction', 'Open fracture: antibiotics within 1 hour, tetanus, washout (BOAST)', 'Unstable / intra-articular fracture-dislocations: hand surgery within a week']),
   R('fingertip_injury', 'Fingertip injury / nail-bed injury', [
     s('c.injury_mechanism', ['Crush', 'Machine / industrial'], 2, 'Crush'),
     s('c.wound_site', 'Finger(s) / thumb', 1, 'Fingertip'),
-  ], ['X-ray (tuft fracture)'], ['Nail-bed repair; healing by secondary intention or local flap per defect (Allen classification)']),
+    s('exam.cond_hand_trauma_exam.ht_ex_nailbed', ['Laceration / subungual haematoma over 50%', 'Nail avulsed'], 3, 'Nail-bed injury'),
+    s('exam.cond_hand_trauma_exam.ht_ex_allen', ['Zone 1 — distal to the bone (pulp only)', 'Zone 2 — exposed distal phalanx, nail bed involved', 'Zone 3 — through the lunula / proximal nail bed'], 3, 'Fingertip amputation (Allen zone recorded)'),
+  ], ['X-ray (tuft fracture)'], ['Nail-bed repair; healing by secondary intention or local flap per defect (Allen classification)', 'Allen 1 and small defects: dressings heal with good sensation; exposed bone: V-Y / cross-finger / Moberg (thumb) flap or terminalisation']),
   R('traumatic_amputation', 'Traumatic digit amputation', [
     s('exam.local_hand.hand_perfusion', 'Avascular digit', 4, 'Devascularised / amputated digit'),
-    s('c.injury_mechanism', ['Machine / industrial', 'Assault — machete / sharp', 'Crush'], 1, 'Mechanism'),
-  ], ['X-ray of hand and the amputated part'], ['Wrap the part in moist gauze, in a bag, on ice (not in direct contact)', 'URGENT hand surgery — replantation criteria (thumb, multiple digits, child, sharp)'], { dangerous: true }),
+    s('c.injury_mechanism', ['Machine / industrial', 'Assault — machete / sharp', 'Crush', 'Ring / rope avulsion'], 1, 'Mechanism'),
+    s('c.ht_amputated_part', ['Brought, cooled correctly (wrapped, on ice, not in ice)', 'Brought, not cooled'], 3, 'Amputated part brought'),
+  ], ['X-ray of hand and the amputated part'],
+  ['Wrap the part in saline-moistened gauze, in a sealed bag, on ice (never in direct contact with ice)', 'URGENT hand surgery — replantation favoured for the thumb, several digits, the hand / wrist, any part in a child, and single digits distal to the FDS insertion; relative contraindications: severe crush / avulsion, single digit in zone II in an adult, long warm ischaemia (digits about 12 h warm, 24 h cold)', 'Otherwise terminalisation with nerve ends buried and preserved length'], { dangerous: true }),
   R('cubital_tunnel', 'Cubital tunnel syndrome (ulnar neuropathy)', [
     s('exam.local_hand.hand_ulnar', ['Sensory loss', 'Motor loss', 'Both'], 4, 'Ulnar deficit'),
     s('c.neuro_sensory', 'In a nerve distribution (e.g. median)', 1, 'Nerve-distribution symptoms'),
     s('exam.local_hand.hand_cascade', 'Claw', 2, 'Ulnar claw'),
-  ], ['Nerve conduction studies'], ['Avoid elbow flexion / pressure; decompression if weakness']),
+    s('c.hand_numb_distribution', 'Little and half of ring finger (ulnar)', 3, 'Ulnar-distribution numbness'),
+    s('c.hand_elbow', 'Tingling worse with the elbow bent (phone, sleep)', 3, 'Worse with the elbow bent'),
+    s('exam.local_hand.hand_ulnar_signs', ['Froment sign', 'Wartenberg sign (little finger abducted)', 'Tinel at the cubital tunnel', 'Interosseous wasting', 'Several of these'], 3, 'Froment / Wartenberg / Tinel at the elbow / wasting'),
+  ], ['Nerve conduction studies (localise elbow vs Guyon canal)', 'Elbow X-ray if deformity (tardy ulnar palsy after an old fracture)'],
+  ['Mild (McGowan I): avoid prolonged elbow flexion and pressure, night elbow extension splint for 3 months', 'Weakness or wasting (McGowan II–III): in situ decompression (anterior transposition if subluxing / revision)']),
   R('cervical_radiculopathy', 'Cervical radiculopathy', [
     s('c.pain_radiation', 'To the arm', 2, 'Neck pain radiating to the arm'),
     s('c.neuro_sensory', 'Dermatomal', 3, 'Dermatomal sensory change'),
@@ -262,12 +288,14 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     cx('trigger_finger', 3, 'Finger catching / locking'),
     s('c.timing', 'Worse in the morning', 1, 'Worse in the morning'),
     s('pmh.diabetes', 'Yes', 1, 'Diabetes'),
-  ], ['Clinical'], ['Steroid injection into the sheath; A1 pulley release if persistent']),
+    s('c.hand_triggering', 'Yes', 3, 'Finger / thumb catches or locks'),
+  ], ['Clinical'], ['Adults: splint or steroid injection into the sheath; A1 pulley release if persistent or locked', 'Child (trigger thumb): not an injection — observe / splint, release if persistent (often after age 3)']),
   R('dupuytren', 'Dupuytren disease', [
     s('exam.local_hand.hand_cascade', 'Finger held flexed', 2, 'Fixed flexion of a finger'),
     s('exam.msk.msk_move', 'Fixed contracture', 2, 'Fixed contracture'),
     d('male', 1, 'Male'), d('age_over_40', 1, 'Over 40'),
-  ], ['Table-top test'], ['Observe; fasciectomy / needle fasciotomy when MCPJ contracture ≥ 30° or any PIPJ contracture']),
+    s('exam.local_hand.hand_tabletop', 'Cannot put the hand flat', 3, 'Positive Hueston tabletop test'),
+  ], ['Table-top test; goniometer MCP and PIP deficits'], ['Observe; fasciectomy / needle fasciotomy when MCPJ contracture ≥ 30° or any PIPJ contracture', 'Less common in Black Africans: consider other causes of a flexed finger (camptodactyly, scar, trigger, tendon adhesion)']),
   R('giant_cell_tumour_tendon', 'Giant cell tumour of tendon sheath', [
     s('c.lump_site', ['Finger(s) / thumb', 'Hand (palm)', 'Hand (dorsum)'], 2, 'Digit'),
     s('exam.local_lump.lump_consistency', ['Firm', 'Rubbery'], 2, 'Firm, lobulated'),
@@ -280,15 +308,22 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
   ], ['Range-of-motion measurement'], ['Hand therapy; tenolysis / capsulotomy after ≥ 3–6 months of therapy']),
   R('syndactyly', 'Syndactyly', [cx('congenital_hand', 1, 'Congenital hand difference'), s('c.def_onset', 'Birth', 2, 'Since birth'), s('c.def_family', 'Yes', 1, 'Family history')],
     ['X-ray (bony fusion)', 'Look for associated syndromes (Apert, Poland)'], ['Separation with flaps and grafts, usually 12–18 months (earlier for border digits)']),
-  R('polydactyly', 'Polydactyly', [cx('congenital_hand', 1, 'Congenital hand difference'), s('c.def_onset', 'Birth', 2, 'Since birth'), s('c.def_family', 'Yes', 1, 'Family history')],
-    ['X-ray'], ['Excision / reconstruction (ligature only for small, pedunculated postaxial digits)']),
+  // Corrected in the specialty audit: suture ligation leaves a painful nubbin / neuroma and risks infection; formal excision is preferred (matches the polydactyly template and patient leaflet).
+  R('polydactyly', 'Polydactyly', [cx('congenital_hand', 1, 'Congenital hand difference'), s('c.def_onset', 'Birth', 2, 'Since birth'), s('c.def_family', 'Yes', 1, 'Family history'),
+    s('exam.cond_polydactyly_exam.poly_ex_postaxial', ['Type A — well-formed digit with bone', 'Type B — small nubbin on a narrow skin stalk'], 3, 'Postaxial extra digit'),
+    s('exam.cond_polydactyly_exam.poly_ex_wassel', ['I — bifid distal phalanx', 'II — duplicated distal phalanx', 'III — bifid proximal phalanx', 'IV — duplicated proximal phalanx (commonest)', 'V — bifid metacarpal', 'VI — duplicated metacarpal', 'VII — triphalangeal component'], 3, 'Thumb duplication (Wassel type)')],
+    ['X-ray (type A postaxial and all thumb duplications)', 'Preaxial or syndromic features: screen for associated anomalies'],
+    ['Postaxial type B (common in Nigeria): formal excision of the nubbin under local / short general anaesthetic, not suture ligation', 'Type A and thumb duplication: excision with ligament reconstruction and tendon rebalancing (thumb at about 9–12 months)']),
 
   // ── Head and neck ─────────────────────────────────────────────────────────
   R('cleft_lip_palate', 'Cleft lip and / or palate', [
     s('exam.oral.oral_palate', 'Cleft', 4, 'Palatal cleft'),
     s('c.def_onset', 'Birth', 2, 'Since birth'),
     s('c.def_function', ['Feeding', 'Speech'], 2, 'Feeding / speech problems'),
-  ], ['Weight and growth; hearing assessment', 'Look for associated anomalies'], ['Cleft team: feeding support; lip repair ~3 months, palate ~9–12 months; speech therapy']),
+    s('c.cleft_type', ['Cleft lip only — unilateral', 'Cleft lip only — bilateral', 'Cleft lip and palate — unilateral', 'Cleft lip and palate — bilateral', 'Cleft palate only', 'Submucous cleft palate'], 4, 'Cleft documented'),
+  ], ['Weight and growth (feeding is the first priority); hearing assessment (glue ear with cleft palate)', 'Look for associated anomalies (Pierre Robin airway, Van der Woude lip pits, 22q11 deletion)'],
+  // Typical cleft protocol timings (CSAG / Smile Train; owner to confirm the practice protocol).
+  ['Cleft team: feeding support (special bottle / cup and spoon), weight gain before surgery', 'Lip (± nasal) repair at about 3–6 months; palate at about 9–12 months (before speech develops); alveolar bone graft at 8–11 years', 'Speech and language therapy, hearing and dental / orthodontic follow-up to adulthood']),
   R('facial_fracture', 'Facial fracture', [
     s('exam.head_neck.hn_facial_bones', ['Step / tenderness', 'Malocclusion', 'Mobile maxilla'], 4, 'Step, malocclusion or mobile maxilla'),
     s('exam.head_neck.hn_face', ['Swelling', 'Deformity', 'Asymmetry'], 1, 'Facial swelling / deformity'),
@@ -297,8 +332,10 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
   R('facial_nerve_injury', 'Facial nerve injury', [
     s('exam.head_neck.hn_facial_nerve', ['Partial weakness', 'Complete palsy'], 4, 'Facial weakness'),
     cx('facial_injury', 2, 'Facial laceration / injury'),
-  ], ['Document House–Brackmann grade'], ['Explore and repair within 72 h if a laceration lies posterior to a line through the lateral canthus', 'Eye protection']),
-  R('microtia', 'Microtia / ear deformity', [s('exam.head_neck.hn_ears', 'Deformity', 3, 'Ear deformity'), s('c.def_onset', 'Birth', 2, 'Since birth')],
+    s('exam.facial_nerve.fn_cause_signs', ['Laceration over the course of the nerve', 'Temporal bone fracture signs (Battle sign, haemotympanum)'], 3, 'Wound over the nerve / temporal bone fracture'),
+    s('exam.facial_nerve.fn_branches', ['Frontal (temporal)', 'Zygomatic (eye closure)', 'Buccal (smile, upper lip)', 'Marginal mandibular (lower lip)'], 2, 'Branch weakness recorded'),
+  ], ['Document House–Brackmann grade and each branch before local anaesthetic'], ['Explore and repair within 72 h (distal stumps still stimulate) if a laceration lies posterior to a vertical line through the lateral canthus; nerve graft if a gap', 'Eye protection (lubricants, taping) while the eye does not close']),
+  R('microtia', 'Microtia / ear deformity', [s('exam.head_neck.hn_ears', ['Deformity', 'Microtia / anotia'], 3, 'Ear deformity / microtia'), s('c.def_onset', 'Birth', 2, 'Since birth')],
     ['Hearing assessment; look for hemifacial microsomia'], ['Ear reconstruction (autologous rib cartilage) at age ~8–10; hearing rehabilitation']),
   R('bells_palsy', "Bell's palsy", [
     s('exam.head_neck.hn_facial_nerve', ['Partial weakness', 'Complete palsy'], 3, 'Facial weakness'),
@@ -318,9 +355,13 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('pmh.malnutrition', 'Yes', 2, 'Malnutrition'),
     d('age_under_16', 1, 'Child'),
     s('c.wound_odour', 'Yes', 1, 'Foul odour'),
-  ], ['FBC, HIV, malaria test, nutritional assessment'], ['Antibiotics per WHO, nutritional rehabilitation, oral hygiene', 'Reconstruction only after the acute phase (≥ 1 year)'], { dangerous: true }),
-  R('ptosis', 'Ptosis', [s('exam.eye.eye_lids', 'Ptosis', 4, 'Ptosis')],
-    ['Check pupil (Horner / third-nerve palsy), fatiguability (myasthenia), levator function'], ['Treat cause; levator advancement / brow suspension per function']),
+  // WHO noma (NTD since Dec 2023; WHO AFRO information brochure): amoxicillin + metronidazole, refeeding, mouthwash; reconstruct once inactive.
+  ], ['FBC, HIV, malaria test, nutritional assessment (MUAC / weight-for-height)', 'Measles / recent illness history'], ['Notify; antibiotics per WHO (amoxicillin with metronidazole), nutritional rehabilitation (therapeutic feeds, micronutrients), chlorhexidine mouthwash, wound care', 'Physiotherapy / mouth-opening exercises to limit trismus', 'Reconstruction only when the disease has been inactive (usually 6–12 months or more), by an experienced team (trismus release, local / free flaps)'], { dangerous: true }),
+  R('ptosis', 'Ptosis', [s('exam.eye.eye_lids', 'Ptosis', 4, 'Ptosis'),
+    s('exam.eye.eye_mrd1', '<2', 2, 'MRD1 under 2 mm'),
+    s('exam.eye.eye_pupils_ptosis', ['Small pupil same side (Horner)', 'Large pupil / eye down and out (third nerve)', 'Ptosis worse on sustained upgaze (fatiguable)'], 2, 'Neurological / myasthenic pattern')],
+    ['Check pupil (Horner / third-nerve palsy — a painful third-nerve palsy with a dilated pupil is an emergency: aneurysm), fatiguability (myasthenia), levator function, MRD1'],
+    ['Treat cause; levator advancement (levator function ≥ 4 mm) or frontalis brow suspension (poor levator function)', 'Child with ptosis covering the pupil: URGENT ophthalmology (amblyopia)']),
   R('ectropion', 'Ectropion / lagophthalmos', [
     s('exam.eye.eye_lids', ['Ectropion', 'Lagophthalmos (cannot close)'], 4, 'Lid eversion / incomplete closure'),
     s('c.scar_cause', 'Burn', 2, 'Burn scar'),
@@ -358,7 +399,11 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
   R('macromastia', 'Macromastia (breast hypertrophy)', [
     cx('breast_size', 1, 'Breast size concern'),
     s('c.def_function', ['Self-care', 'Walking'], 1, 'Functional limitation'),
-  ], ['BMI; examination for intertrigo, shoulder grooving'], ['Weight optimisation; reduction mammaplasty']),
+    s('c.bh_bra', ['DD / E', 'F or larger'], 2, 'Large cup size'),
+    s('c.bh_symptoms', ['Neck pain', 'Upper back pain', 'Shoulder grooving', 'Intertrigo / rash under the breasts'], 2, 'Neck / back pain, shoulder grooving or intertrigo'),
+    s('exam.cond_breast_hypertrophy_exam.bh_ex_skin', ['Intertrigo', 'Shoulder grooving'], 2, 'Intertrigo / bra-strap grooving'),
+  ], ['BMI; examination for intertrigo, shoulder grooving; sternal notch–nipple distance', 'Breast imaging before surgery per age (mammography from 40, ultrasound if younger with a lump)'],
+  ['Weight optimisation (BMI under about 30–35), stop smoking', 'Reduction mammaplasty (ASPS 2012: effective for symptomatic macromastia)']),
   R('gynaecomastia', 'Gynaecomastia', [
     d('male', 2, 'Male'),
     cx('gynaecomastia', 2, 'Male breast enlargement'),
@@ -369,7 +414,11 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
   R('abdominal_laxity', 'Abdominal wall laxity / divarication', [
     cx('abdominal_wall', 2, 'Excess skin / laxity'),
     s('gyn.parity', ['P2', 'P3', 'P4', 'P5+'], 1, 'Multiparity'),
-  ], ['BMI, weight stability'], ['Abdominoplasty when weight stable and smoking stopped']),
+    s('c.aes_area', 'Abdomen', 1, 'Abdominal concern'),
+    s('c.aes_weight_stable', 'After bariatric surgery / massive weight loss', 2, 'Massive weight loss'),
+    s('exam.abdo.abdo_inspection', 'Hernia visible', 1, 'Bulge (divarication / hernia)'),
+  ], ['BMI, weight stability (stable for 6–12 months)', 'Ultrasound / CT if a hernia is suspected', 'VTE risk assessment (Caprini)'],
+  ['Abdominoplasty (with plication of divarication) when weight is stable, BMI ideally under 30–35, smoking stopped 4–6 weeks before and after; childbearing completed', 'VTE prophylaxis per risk score; combined procedures raise risk']),
   R('incisional_hernia', 'Incisional hernia', [
     s('exam.abdo.abdo_inspection', ['Scars', 'Hernia visible'], 2, 'Bulge at a scar'),
     s('c.lump_cough_impulse', 'Yes', 2, 'Cough impulse'),
