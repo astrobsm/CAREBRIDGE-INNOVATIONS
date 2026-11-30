@@ -166,10 +166,41 @@ export interface RankedDifferential {
 }
 
 /**
+ * Findings that say nothing about WHERE or WHICH SYSTEM the problem is: the
+ * general symptom analysis (onset, course, severity…), age and sex, and
+ * background history. (Abnormal vital signs — fever, hypotension, low glucose —
+ * are real findings: they may bring in sepsis or hypoglycaemia on their own.) They can rank a diagnosis but
+ * can never by themselves bring in one unrelated to the chosen complaints:
+ * "sudden onset" + "age under 40" must not suggest testicular torsion for a
+ * child's facial laceration.
+ */
+const GENERAL_COMPLAINT_KEYS = new Set((MODULES.general?.questions ?? []).map(q => `c.${q.id}`));
+export function isGenericKey(key: string): boolean {
+  return GENERAL_COMPLAINT_KEYS.has(key) || /^(pmh|social|psh|hx)\./.test(key) || /^d\.(age_|male$|female$|female_reproductive$)/.test(key);
+}
+/** Strong specific support needed for a diagnosis NOT linked to a chosen complaint. */
+export const UNLINKED_MIN_SCORE = 4;
+export const UNLINKED_MIN_SPECIFIC = 3;
+
+/** Is the rule possible for this patient's sex and age? Unknown sex: only when linked to a chosen complaint. */
+export function ruleFitsPatient(rule: Pick<DifferentialRule, 'sex' | 'minAgeYears' | 'maxAgeYears'>, ctx: PatientContext, linked: boolean): boolean {
+  if (rule.sex) {
+    const sex = (ctx.sex || '').toLowerCase();
+    const known = sex.startsWith('m') ? 'male' : sex.startsWith('f') ? 'female' : null;
+    if (known ? known !== rule.sex : !linked) return false;
+  }
+  const age = ctx.ageYears;
+  if (age != null && ((rule.minAgeYears != null && age < rule.minAgeYears) || (rule.maxAgeYears != null && age > rule.maxAgeYears))) return false;
+  return true;
+}
+
+/**
  * Score the differential rules. Candidates are the diagnoses linked to the
  * chosen complaints (listed even before any supporting finding is documented,
  * so the clinician sees what to confirm or exclude), plus any other rule with
- * strong documented support (score ≥ 4).
+ * strong documented support (score ≥ 4) of which at least 3 comes from
+ * findings specific to a site or system (not onset, age, vitals or background).
+ * A rule for one sex or an age range is never offered outside it.
  */
 export function rankDifferentials(data: ClerkingData, ctx: PatientContext): RankedDifferential[] {
   const flags = derivedFlags(data, ctx);
@@ -181,18 +212,19 @@ export function rankDifferentials(data: ClerkingData, ctx: PatientContext): Rank
   }
   const out: RankedDifferential[] = [];
   for (const rule of Object.values(DIFFERENTIALS)) {
-    let score = 0;
+    const forComplaints = linked.get(rule.id) || [];
+    if (!ruleFitsPatient(rule, ctx, forComplaints.length > 0)) continue;
+    let score = 0, specific = 0;
     const reasons: string[] = [], against: string[] = [], undocumented: string[] = [];
     for (const s of rule.supports) {
       const vals = valuesForKey(s.key, data, flags);
-      if (matches(vals, s.any)) { score += s.weight; if (!reasons.includes(s.reason)) reasons.push(s.reason); }
+      if (matches(vals, s.any)) { score += s.weight; if (!isGenericKey(s.key)) specific += s.weight; if (!reasons.includes(s.reason)) reasons.push(s.reason); }
       else if (vals.length === 0 && !/^(d|complaint)\./.test(s.key) && !undocumented.includes(s.reason)) undocumented.push(s.reason);
     }
     for (const a of rule.against || []) {
       if (matches(valuesForKey(a.key, data, flags), a.any)) { score -= a.weight; against.push(a.reason); }
     }
-    const forComplaints = linked.get(rule.id) || [];
-    const include = forComplaints.length > 0 || score >= 4;
+    const include = forComplaints.length > 0 || (score >= UNLINKED_MIN_SCORE && specific >= UNLINKED_MIN_SPECIFIC);
     if (include) out.push({ rule, score, reasons, against, undocumented, forComplaints });
   }
   return out.sort((a, b) => b.score - a.score || Number(!!b.rule.dangerous) - Number(!!a.rule.dangerous));

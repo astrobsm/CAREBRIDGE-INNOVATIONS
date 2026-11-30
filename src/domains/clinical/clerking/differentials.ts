@@ -470,7 +470,7 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
     ],
     investigations: ['FBC, CRP, urinalysis, pregnancy test in women', 'Ultrasound'],
     management: ['General surgery referral'] }),
-  r({ id: 'ectopic_pregnancy', label: 'Ectopic pregnancy', dangerous: true,
+  r({ sex: 'female', minAgeYears: 10, maxAgeYears: 55, id: 'ectopic_pregnancy', label: 'Ectopic pregnancy', dangerous: true,
     supports: [
       { key: 'd.female_reproductive', any: ['yes'], weight: 1, reason: 'Woman of reproductive age' },
       { key: 'gyn.pregnancy_possible', any: ['Yes', 'Pregnancy confirmed'], weight: 3, reason: 'Possible pregnancy' },
