@@ -58,6 +58,17 @@ export function prescriptionRoute(route?: string): MedicationRoute | null {
   return c ? ROUTE_TO_RX[c] ?? null : null;
 }
 
+const CHART_ROUTES: readonly AdministrationRoute[] = ['oral', 'iv', 'im', 'sc', 'topical', 'rectal', 'sublingual', 'inhalation', 'ophthalmic', 'otic', 'nasal', 'transdermal', 'other'];
+const CHART_ROUTE_WORDS: Record<string, AdministrationRoute> = { nebulization: 'inhalation', nebulisation: 'inhalation', 'topical nasal': 'nasal', 'central intravenous': 'iv' };
+
+/** The medication chart's route for a written or prescription route ("intravenous" → 'iv'; unknown → 'other'). */
+export function chartRoute(route?: string): AdministrationRoute {
+  const exact = (route || '').trim().toLowerCase();
+  if (CHART_ROUTES.includes(exact as AdministrationRoute)) return exact as AdministrationRoute;
+  if (CHART_ROUTE_WORDS[exact]) return CHART_ROUTE_WORDS[exact];
+  return ROUTE_TO_CHART[routeCode(route) ?? 'other'] ?? 'other';
+}
+
 export const activeLines = (final: FinalMedLine[]) => final.filter(f => f.action !== 'stop');
 
 export interface ChangeSetInput {

@@ -58,12 +58,19 @@ const CHART_FREQ: Record<string, string> = {
   before_meals: 'before meals', after_meals: 'after meals', at_bedtime: 'at night', as_needed: 'when needed', weekly: 'weekly', other: '',
 };
 
-/** Is this prescription still running on `now`? */
+/** A line a doctor withdrew (src/domains/medications/withdrawal.ts): never current. */
+const withdrawn = (m: { withdrawnAt?: string }) => !!m.withdrawnAt;
+const lineKey = (rxId: string, id: string | undefined, name: string | undefined) =>
+  (id ? `${rxId}|${id}` : `${rxId}|name:${(name || '').trim().toLowerCase().replace(/\s+/g, ' ')}`);
+
+/** Is this prescription still running on `now`? (One whose every line is withdrawn is not.) */
 export function prescriptionIsCurrent(p: PrescriptionRow, now: Date): boolean {
   if (p.status === 'cancelled' || p.supersededAt) return false;
   const at = time(p.prescribedAt);
   if (!Number.isFinite(at) || at > now.getTime() + DAY) return false;
-  const days = Math.max(0, ...(p.medications ?? []).map(m => durationDays(m.duration) ?? -1));
+  const live = (p.medications ?? []).filter(m => !withdrawn(m));
+  if ((p.medications ?? []).length && !live.length) return false;
+  const days = Math.max(0, ...live.map(m => durationDays(m.duration) ?? -1));
   if (days > 0) return at + days * DAY >= now.getTime() - DAY / 2;
   return now.getTime() - at <= CURRENT_WINDOW_DAYS * DAY;
 }
@@ -94,6 +101,7 @@ export function gatherCurrentMedications(input: CurrentMedInput): CurrentMed[] {
     if (!prescriptionIsCurrent(p, now)) continue;
     const source: MedSource = { kind: 'prescription', id: p.id, label: `${MED_SOURCE_LABEL.prescription} ${shortDate(p.prescribedAt)}`.trim() };
     for (const m of p.medications ?? []) {
+      if (withdrawn(m)) continue;
       // A medicine with its own duration that has run out is not current even if the prescription has other lines still running.
       const d = durationDays(m.duration);
       if (d != null && time(p.prescribedAt) + d * DAY < now.getTime() - DAY / 2) continue;
@@ -106,8 +114,12 @@ export function gatherCurrentMedications(input: CurrentMedInput): CurrentMed[] {
   if (chart) {
     const source: MedSource = { kind: 'chart', id: chart.id, label: `${MED_SOURCE_LABEL.chart} ${shortDate(chart.chartDate)}` };
     const rxIds = new Set((input.prescriptions ?? []).filter(p => prescriptionIsCurrent(p, now)).map(p => p.id));
+    // Rows of withdrawn lines (the chart may not have been reconciled since the withdrawal).
+    const stopped = new Set((input.prescriptions ?? []).flatMap(p => (p.medications ?? []).filter(withdrawn)
+      .flatMap(m => [lineKey(p.id, m.id, m.name), lineKey(p.id, undefined, m.name)])));
     for (const m of chart.scheduledMedications ?? []) {
       if (m.endDate && time(m.endDate) < now.getTime()) continue;
+      if (stopped.has(lineKey(m.prescriptionId, m.medicationId, m.medicationName))) continue;
       // A row copied from a prescription only restates it; charts made before the chart read the prescribed
       // frequency all say "three times daily", so its frequency is not compared with the prescription's.
       const copied = !!m.prescriptionId && rxIds.has(m.prescriptionId);

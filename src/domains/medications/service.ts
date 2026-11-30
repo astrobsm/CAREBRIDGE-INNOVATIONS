@@ -1,0 +1,220 @@
+/**
+ * The medication module against the database: keep the day's chart in step
+ * with the prescriptions, prescribe, withdraw, and record a dose. The rules
+ * are the pure modules beside this one; this file reads, writes (Dexie
+ * first, then the existing sync path) and audits.
+ *
+ * Shared by the patient's Medications tab and the MAR page (/medication-chart).
+ */
+import { v4 as uuidv4 } from 'uuid';
+import { db } from '../../database';
+import { syncRecord } from '../../services/cloudSyncService';
+import { logAuditEvent } from '../../services/auditService';
+import { recordMedicationEntryEarning } from '../../services/staffEarningsService';
+import type { Prescription, User } from '../../types';
+import type { DailyMedicationChart } from '../medication-chart/types';
+import { actorOf } from '../clinical/services/clerkingService';
+import { recordAdverseEvent } from '../riskScores/service';
+import { patientLines } from './lines';
+import { pickDayChart, reconcileChart, startOfLocalDay } from './chart';
+import { buildDose, isSevere, AdministrationError, canAdminister, type DoseInput } from './administer';
+import { buildPrescription, type BuildInput } from './prescribe';
+import { holdLine, resumeLine, withdrawLine } from './withdrawal';
+
+const asRecord = (r: unknown) => r as Record<string, unknown>;
+const nameOfUser = (u: Pick<User, 'firstName' | 'lastName'>) => `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'Unknown';
+
+async function prescriberNames(): Promise<(id: string) => string | undefined> {
+  const users = await db.users.toArray();
+  const map = new Map(users.map(u => [u.id, nameOfUser(u)]));
+  return id => map.get(id);
+}
+
+export interface SyncChartOpts {
+  /** The chart's day (default today). */
+  day?: Date;
+  now?: Date;
+  /** Make a chart even when the patient is not admitted (a dose given in the clinic). */
+  create?: boolean;
+}
+
+/**
+ * The patient's chart for the day, reconciled with the prescriptions and
+ * written when anything changed. Admitted patients always get one for today;
+ * others only when `create` (a dose recorded in the clinic) or when one exists.
+ * Returns null when there is none to show.
+ */
+export async function syncDayChart(patientId: string, user: Pick<User, 'id' | 'firstName' | 'lastName' | 'hospitalId'> | null, opts: SyncChartOpts = {}): Promise<DailyMedicationChart | null> {
+  const now = opts.now ?? new Date();
+  const day = opts.day ?? now;
+  // A future day is not charted ahead.
+  if (startOfLocalDay(day).getTime() > startOfLocalDay(now).getTime()) return null;
+  const [prescriptions, charts, admissions] = await Promise.all([
+    db.prescriptions.where('patientId').equals(patientId).toArray(),
+    db.medicationCharts.where('patientId').equals(patientId).toArray(),
+    db.admissions.where('patientId').equals(patientId).toArray(),
+  ]);
+  const admission = admissions.find(a => a.status === 'active');
+  const existing = pickDayChart(charts, patientId, day);
+  if (!existing && !admission && !opts.create) return null;
+  // A past day is reconciled as it stood at the end of that day.
+  const endOfDay = new Date(startOfLocalDay(day).getTime() + 86_400_000 - 1);
+  const asOf = endOfDay.getTime() < now.getTime() ? endOfDay : now;
+  const lines = patientLines(prescriptions, asOf).all;
+  const { chart, changed } = reconcileChart(existing, lines, {
+    patientId, day, now: asOf, newId: uuidv4, nameOf: await prescriberNames(),
+    hospitalId: admission?.hospitalId || user?.hospitalId || '', admissionId: admission?.id || '',
+    nurse: user ? { id: user.id, name: nameOfUser(user) } : undefined,
+  });
+  if (changed) {
+    await db.medicationCharts.put(chart);
+    await syncRecord('medicationCharts', asRecord(chart));
+  }
+  return chart;
+}
+
+// ── Prescribe ──────────────────────────────────────────────────────────────
+
+export async function savePrescription(input: Omit<BuildInput, 'prescriber' | 'now' | 'newId'>, user: User): Promise<Prescription> {
+  const now = new Date();
+  const prescription = buildPrescription({ ...input, prescriber: actorOf(user), now, newId: uuidv4 });
+  await db.prescriptions.put(prescription);
+  await syncRecord('prescriptions', asRecord(prescription));
+  void logAuditEvent(user.id, 'create', 'prescriptions', prescription.id, {
+    newValue: { medicines: prescription.medications.map(m => `${m.name} ${m.dosage} ${m.frequency}`) },
+  });
+  // Every warning prescribed through: its own audit entry, with the reason and the prescriber.
+  for (const m of prescription.medications) for (const o of m.safetyOverrides ?? []) {
+    void logAuditEvent(user.id, 'override', 'prescriptions', prescription.id, { newValue: { medicine: m.name, flag: o.flagId, kind: o.kind, severity: o.severity, message: o.message, reason: o.reason, byName: o.byName, byRole: o.byRole } });
+  }
+  // An admitted patient's chart shows the new medicine now (not tomorrow).
+  await syncDayChart(prescription.patientId, user, { now });
+  return prescription;
+}
+
+// ── Withdraw ───────────────────────────────────────────────────────────────
+
+export async function withdrawMedication(prescriptionId: string, lineRef: string, reason: string, user: User): Promise<Prescription> {
+  const p = await db.prescriptions.get(prescriptionId);
+  if (!p) throw new Error('Prescription not found');
+  const now = new Date();
+  const next = withdrawLine({ prescription: p, lineRef, reason, by: actorOf(user), now });
+  await db.prescriptions.put(next);
+  await syncRecord('prescriptions', asRecord(next));
+  const line = next.medications.find(m => (m.id || `name:${(m.name || '').trim().toLowerCase()}`) === lineRef);
+  void logAuditEvent(user.id, 'update', 'prescriptions', p.id, {
+    oldValue: { status: p.status },
+    newValue: { withdrawn: line ? `${line.name} ${line.dosage}` : lineRef, reason: reason.trim(), status: next.status },
+  });
+  // Today's chart stops showing it as due.
+  await syncDayChart(p.patientId, user, { now });
+  return next;
+}
+
+// ── Record a dose ──────────────────────────────────────────────────────────
+
+export interface RecordDoseResult {
+  chart: DailyMedicationChart;
+  /** The dose was recorded but the reaction could not be (record it again from the adverse events panel). */
+  reactionFailed?: boolean;
+  /** A severe or life-threatening reaction was recorded: tell the doctor now. */
+  severeReaction?: boolean;
+  /** What happened to the medicine after the dose (the screen's decision). */
+  lineAction?: 'held' | 'withdrawn';
+  /** The hold or withdrawal failed (the dose itself was recorded). */
+  lineActionFailed?: string;
+}
+
+/** After the dose: hold the line for senior review, or withdraw it (a doctor's Stop now). */
+export interface AfterDose {
+  action: 'hold' | 'withdraw';
+  reason: string;
+  kind?: 'review' | 'stop_requested';
+  urgent?: boolean;
+  /** Remedies / alternatives suggested at the screen, for the reviewing doctor. */
+  advice?: string;
+}
+
+const lineRefOf = (r: { medicationId?: string; medicationName: string }) => r.medicationId || `name:${(r.medicationName || '').trim().toLowerCase()}`;
+
+/**
+ * Record a dose on the chart (given, or why not), the reaction seen with it in
+ * the adverse events log (linked to the chart, the administration and the
+ * prescription), and the staff earning for a dose given.
+ */
+export async function recordDose(chartId: string, input: DoseInput, user: User, after?: AfterDose): Promise<RecordDoseResult> {
+  if (!canAdminister(user)) throw new AdministrationError('Only nurses and doctors record doses.');
+  const chart = await db.medicationCharts.get(chartId);
+  if (!chart) throw new AdministrationError('The medication chart was not found: open it again.');
+  const row = chart.scheduledMedications.find(r => r.id === input.row.id) ?? input.row;
+  const userName = nameOfUser(user);
+  const { administration, chart: next } = buildDose(chart, { ...input, row }, { id: user.id, name: userName, role: user.role }, uuidv4, new Date());
+  if (administration.safetyOverride) {
+    void logAuditEvent(user.id, 'override', 'medication_charts', chart.id, { newValue: { administrationId: administration.id, medicine: row.medicationName, ...administration.safetyOverride } });
+  }
+  await db.medicationCharts.put(next);
+  await syncRecord('medicationCharts', asRecord(next));
+
+  const result: RecordDoseResult = { chart: next };
+  if (input.reaction) {
+    try {
+      await recordAdverseEvent({
+        patientId: chart.patientId, hospitalId: chart.hospitalId, admissionId: chart.admissionId || undefined,
+        kind: 'medication', drug: row.genericName || row.medicationName, dose: row.dosage, route: row.route,
+        chartId: chart.id, administrationId: administration.id, scheduledMedicationId: row.id, prescriptionId: row.prescriptionId,
+        effects: input.reaction.effects, description: input.reaction.description, severity: input.reaction.severity,
+        action: input.reaction.action, treatment: input.reaction.treatment, onsetAt: new Date(input.reaction.onsetLocal).toISOString(),
+      }, user);
+      result.severeReaction = isSevere(input.reaction.severity);
+    } catch (e) {
+      console.error('Error recording the reaction:', e);
+      result.reactionFailed = true;
+    }
+  }
+
+  // Held for senior review, or stopped (withdrawn by a doctor).
+  if (after) {
+    try {
+      const p = await db.prescriptions.get(row.prescriptionId);
+      if (!p) throw new Error('The prescription was not found');
+      const now = new Date();
+      const nextRx = after.action === 'withdraw'
+        ? withdrawLine({ prescription: p, lineRef: lineRefOf(row), reason: after.reason, by: actorOf(user), now })
+        : holdLine({ prescription: p, lineRef: lineRefOf(row), kind: after.kind ?? 'review', reason: after.reason, urgent: !!after.urgent, advice: after.advice, by: actorOf(user), now });
+      await db.prescriptions.put(nextRx);
+      await syncRecord('prescriptions', asRecord(nextRx));
+      void logAuditEvent(user.id, 'update', 'prescriptions', p.id, { newValue: { [after.action === 'withdraw' ? 'withdrawn' : 'held']: row.medicationName, reason: after.reason, urgent: !!after.urgent } });
+      result.lineAction = after.action === 'withdraw' ? 'withdrawn' : 'held';
+      const synced = await syncDayChart(chart.patientId, user, { now, day: new Date(chart.chartDate) });
+      if (synced) result.chart = synced;
+    } catch (e) {
+      console.error('Error holding / withdrawing after the dose:', e);
+      result.lineActionFailed = e instanceof Error ? e.message : 'failed';
+    }
+  }
+
+  // The medication entry earning for the staff member who gave it.
+  if (input.status === 'given') {
+    try {
+      await recordMedicationEntryEarning(administration.id, chart.patientId, user.id, userName, user.role, user.hospitalId || '', row.medicationName);
+    } catch (e) {
+      console.error('Error recording medication earnings:', e);
+    }
+  }
+  return result;
+}
+
+// ── Hold / resume ──────────────────────────────────────────────────────────
+
+/** A doctor lifts a hold (doses are due again). */
+export async function resumeMedication(prescriptionId: string, lineRef: string, user: User): Promise<Prescription> {
+  const p = await db.prescriptions.get(prescriptionId);
+  if (!p) throw new Error('Prescription not found');
+  const now = new Date();
+  const next = resumeLine({ prescription: p, lineRef, by: actorOf(user), now });
+  await db.prescriptions.put(next);
+  await syncRecord('prescriptions', asRecord(next));
+  void logAuditEvent(user.id, 'update', 'prescriptions', p.id, { newValue: { resumed: lineRef } });
+  await syncDayChart(p.patientId, user, { now });
+  return next;
+}

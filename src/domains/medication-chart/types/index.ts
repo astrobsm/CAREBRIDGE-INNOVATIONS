@@ -2,6 +2,7 @@
  * Medication Chart (MAR) Types
  * AstroHEALTH Innovations in Healthcare
  */
+import type { SafetyOverride } from '../../../types';
 
 export type AdministrationRoute = 
   | 'oral'
@@ -46,6 +47,10 @@ export type MedicationFrequency =
 export interface ScheduledMedication {
   id: string;
   prescriptionId: string;
+  /** The prescription line (Medication.id) this row charts; rows made before 30 Nov 2026 have none (matched by name). */
+  medicationId?: string;
+  /** The line is on hold after a reaction (copied from the prescription line): no doses due after this time. */
+  heldAt?: string;
   medicationName: string;
   genericName?: string;
   dosage: string;
@@ -71,6 +76,22 @@ export interface MedicationAdministration {
   scheduledTime: string; // e.g., '08:00'
   actualTime: string; // actual time given
   status: AdministrationStatus;
+  /** A dose outside the schedule (when needed, a clinic dose, an extra dose): scheduledTime is the time given. */
+  unscheduled?: boolean;
+  /** Given despite a serious reaction at the screen (a doctor's typed reason, tracked). */
+  safetyOverride?: SafetyOverride;
+  /** The pre-dose reaction screen (src/domains/medications/reactionScreen.ts): what the patient was asked and said. */
+  reactionScreen?: {
+    askedAt: string;
+    positives: string[];
+    none: boolean;
+    /** none / mild / serious / anaphylaxis */
+    classification?: string;
+    /** give / give_with_remedy / withhold_review / stop */
+    decision?: string;
+    /** A doctor gave the dose despite a serious reaction: the typed reason. */
+    overrideReason?: string;
+  };
   
   // If withheld or refused
   reasonNotGiven?: string;

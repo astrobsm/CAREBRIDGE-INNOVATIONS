@@ -66,6 +66,10 @@ import PatientMdtCard from '../../mdt/components/PatientMdtCard';
 import PatientImplantsCard from '../../clinical/components/stagedCare/PatientImplantsCard';
 import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
+import MedicationsTab from '../../medications/components/MedicationsTab';
+import ReactionBanner from '../../medications/components/ReactionBanner';
+import { patientLines } from '../../medications/lines';
+import FluidsTab from '../../fluids/components/FluidsTab';
 import type { TimelinePhoto } from '../patientTimeline';
 
 // Blood groups and genotypes for select options
@@ -485,6 +489,8 @@ const HUB_TABS: { id: HubTab; label: string }[] = [
   { id: 'timeline', label: 'Timeline' },
   { id: 'visits', label: 'Visits' },
   { id: 'ward_round', label: 'Ward round' },
+  { id: 'medications', label: 'Medications' },
+  { id: 'fluids', label: 'Fluids' },
   { id: 'surgery', label: 'Surgery' },
   { id: 'wounds', label: 'Wounds & photos' },
   { id: 'results', label: 'Results' },
@@ -761,13 +767,14 @@ export default function PatientDetailsPage() {
   const fullName = [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ');
   const archived = isArchivedPatient(patient);
   const wa = whatsappNumber(patient.phone);
-  const allergies = (patient.allergies ?? []).filter(Boolean);
   const conditions = (patient.chronicConditions ?? []).filter(Boolean);
   const address = joinAddress(patient.address, patient.city, patient.state);
   const nok = patient.nextOfKin;
   const quick = hubQuickActions(patient.id);
   const modules = hubModuleLinks(patient.id);
-  const count = (t: HubTab) => (t === 'timeline' ? timeline.length : byTab.get(t)?.length ?? 0);
+  // The Medications tab counts the medicines running now.
+  const activeMedCount = patientLines(records?.prescriptions ?? []).active.length;
+  const count = (t: HubTab) => (t === 'timeline' ? timeline.length : t === 'medications' ? activeMedCount : byTab.get(t)?.length ?? 0);
   const upcoming = timeline.filter(i => i.upcoming).reverse();
   const tabItems = (t: HubTab) => byTab.get(t) ?? [];
 
@@ -856,14 +863,8 @@ export default function PatientDetailsPage() {
             </div>
           )}
 
-          {allergies.length > 0 && (
-            <div className="mt-3 flex flex-wrap items-center gap-1.5" aria-label="Allergies">
-              <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-700">
-                <AlertTriangle size={14} aria-hidden="true" /> Allergies:
-              </span>
-              {allergies.map((a, i) => <span key={`a${i}`} className="badge badge-danger">{a}</span>)}
-            </div>
-          )}
+          {/* Allergies and drug reactions (confirmed in red, reported awaiting review in amber), for everyone who prescribes or gives a medicine. */}
+          <ReactionBanner patient={patient} className="mt-3" />
           {conditions.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Chronic conditions">
               <span className="text-xs font-semibold text-amber-700">Conditions:</span>
@@ -1035,6 +1036,11 @@ export default function PatientDetailsPage() {
                   photos={records.photos}
                 />
               )}
+
+              {tab === 'medications' && records && (
+                <MedicationsTab patient={patient} prescriptions={records.prescriptions} admissions={records.admissions} />
+              )}
+              {tab === 'fluids' && <FluidsTab patientId={patient.id} />}
 
               {tab === 'surgery' && (
                 <>

@@ -103,6 +103,11 @@ export interface DifferentialRule {
   against?: Array<{ key: string; any: string[]; weight: number; reason: string }>;
   investigations: string[];
   management: string[];
+  /** Only for this sex (e.g. testicular torsion: male). Never suggested for the other sex; when the sex is not recorded, only if linked to a chosen complaint. */
+  sex?: 'male' | 'female';
+  /** Only within this age range (years), when the age is known. */
+  minAgeYears?: number;
+  maxAgeYears?: number;
 }
 
 import type { ClerkingRiskScores } from '../../riskScores/clerkingRisk';

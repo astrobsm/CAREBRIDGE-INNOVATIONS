@@ -197,7 +197,7 @@ export type TaskSource =
   | 'mdt_recommendations' | 'mdt_harmonisation'
   | 'risk_reassessment' | 'adverse_event'
   | 'ward_round_due' | 'ward_round_shared'
-  | 'staged_care';
+  | 'medication_overdue' | 'medication_review' | 'fluid_alert' | 'staged_care';
 
 export type TaskDone =
   | { kind: 'plan_item'; id: string }
@@ -287,6 +287,13 @@ export interface TaskInput {
   ageOf?: (patientId: string) => number | null | undefined;
   /** Adverse events (doctors): severe reactions awaiting confirmation. */
   adverseEvents?: AdverseEvent[];
+  /**
+   * Medicines (src/domains/medications/tasks.ts), already built: doses more than an hour
+   * late for admitted patients, and (doctors) medicines held for senior review after a reaction.
+   */
+  medicationTasks?: TodayTask[];
+  /** Fluid chart alerts for admitted patients (fluids/summary.ts fluidAlertTasks), already built. */
+  fluidTasks?: TodayTask[];
   /** Staged care (doctors): "Ready for definitive surgery?" and stage reviews due (stagedCare/pathwayEngine.ts), already built. */
   stagedCareTasks?: TodayTask[];
 }
@@ -502,6 +509,10 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   }
   // Severe and life-threatening reactions awaiting a doctor's confirmation.
   for (const t of adverseEventTasks(input.adverseEvents)) push(t);
+  // Overdue doses and medicines held for senior review.
+  for (const t of input.medicationTasks ?? []) push(t);
+  // Fluids: low / no urine, intake well behind, a big positive balance.
+  for (const t of input.fluidTasks ?? []) push(t);
   // Staged care pathways: gates met, or a stage review due.
   for (const t of input.stagedCareTasks ?? []) push(t);
 

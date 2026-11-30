@@ -131,6 +131,7 @@ DROP POLICY IF EXISTS app_patient_implants_no_delete ON public.patient_implants;
 CREATE POLICY app_patient_implants_no_delete ON public.patient_implants AS RESTRICTIVE FOR DELETE TO authenticated
   USING (false);
 
+REVOKE ALL ON public.patient_implants FROM anon, authenticated;
 GRANT SELECT, INSERT, UPDATE ON public.patient_implants TO authenticated;
 GRANT ALL ON public.patient_implants TO service_role;
 

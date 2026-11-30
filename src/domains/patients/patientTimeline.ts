@@ -19,7 +19,29 @@ import type { DetoxEpisode } from '../substance-use/episodeTypes';
 import { substanceTimelineItems } from '../substance-use/services/timeline';
 import type { PatientPhoto } from '../photos/records';
 import { PHOTO_KIND_LABEL } from '../photos/records';
-import { flagOfResult } from '../results/labPanels';
+import { flagOfResult, gradeValue, parseLabValue, parseRange, resolveAnalyte, unitFactor, type Flag } from '../results/labPanels';
+
+/**
+ * A result's flag: the one stored with it, or else graded now — against the
+ * range printed on the slip (same units as the value), or the analyte
+ * dictionary when the unit converts. A CRP of 86 mg/L with no stored flag
+ * must not read "all within range".
+ */
+function resultFlag(x: Parameters<typeof flagOfResult>[0] & { value?: unknown; unit?: string; referenceRange?: string; parameter?: string; parameterName?: string; parameterId?: string }): Flag | undefined {
+  const stored = flagOfResult(x);
+  if (stored) return stored;
+  const parsed = parseLabValue(x.value);
+  if (parsed.value == null) return undefined;
+  const printed = parseRange(x.referenceRange);
+  if (printed && (printed.low != null || printed.high != null)) {
+    if (printed.high != null && parsed.value > printed.high) return 'high';
+    if (printed.low != null && parsed.value < printed.low) return 'low';
+    return 'normal';
+  }
+  const def = resolveAnalyte(x.parameterId || x.parameter || x.parameterName || '');
+  const factor = def ? unitFactor(def, x.unit || parsed.unit) : null;
+  return def && factor != null ? gradeValue(def, parsed.value * factor, { comparator: parsed.comparator }).flag : undefined;
+}
 import type { MdtEntry } from '../mdt/records';
 import { mdtTimelineItems } from '../mdt/summary';
 import type { CalculatorResult } from '../../types';
@@ -34,7 +56,8 @@ export type TimelineKind =
   | 'result' | 'photo' | 'ward_round' | 'mdt' | 'risk' | 'adverse_event';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
-export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents';
+export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'medications' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents'
+  | 'fluids';
 
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
   visit: 'visits', clerking: 'visits', procedure_review: 'visits', prescription: 'visits',
@@ -223,8 +246,8 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
     const results = (i.results ?? []).filter(x => x && x.value !== undefined && x.value !== '');
     if (results.length && i.status !== 'cancelled') {
       // One entry per investigation, however many components it has.
-      const abnormal = results.filter(x => { const f = flagOfResult(x); return (f && f !== 'normal') || x.isAbnormal; });
-      const critical = abnormal.some(x => flagOfResult(x)?.startsWith('critical'));
+      const abnormal = results.filter(x => { const f = resultFlag(x); return (f && f !== 'normal') || x.isAbnormal; });
+      const critical = abnormal.some(x => resultFlag(x)?.startsWith('critical'));
       const name = (x: typeof results[number]) => x.parameter || x.parameterName || 'result';
       const shown = abnormal.slice(0, 3).map(x => `${name(x)} ${x.value}${x.unit ? ` ${x.unit}` : ''}${flagTag(x)}`);
       push({
@@ -328,13 +351,29 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
   }
 
   for (const p of r.prescriptions ?? []) {
-    const meds = (p.medications || []).map(m => m.name).filter(Boolean);
+    // A withdrawn medicine is not listed as current on the prescription; its withdrawal is an item of its own.
+    const meds = (p.medications || []).filter(m => !m.withdrawnAt).map(m => m.name).filter(Boolean);
+    const withdrawn = (p.medications || []).filter(m => m.withdrawnAt && m.name);
     push({
       id: p.id, kind: 'prescription', at: first(p.prescribedAt),
-      title: `Prescription: ${meds.slice(0, 3).join(', ') || 'medications'}${meds.length > 3 ? ` +${meds.length - 3}` : ''}`,
+      title: `Prescription: ${meds.slice(0, 3).join(', ') || (withdrawn.length ? 'all withdrawn' : 'medications')}${meds.length > 3 ? ` +${meds.length - 3}` : ''}`,
+      // A warning prescribed through (an allergy, a reaction…) is shown with its reason.
+      detail: join(
+        withdrawn.length ? `Withdrawn: ${withdrawn.map(m => m.name).join(', ')}` : undefined,
+        ...(p.medications || []).flatMap(m => (m.safetyOverrides ?? []).map(o => `${m.name} prescribed despite: ${o.message} Reason: ${o.reason}${o.byName ? ` (${o.byName})` : ''}`)),
+      ),
       status: p.status,
       href: '/pharmacy',
     });
+    for (const m of withdrawn) {
+      push({
+        id: `${p.id}:withdrawn:${m.id || m.name}`, kind: 'prescription', at: first(m.withdrawnAt),
+        title: `Withdrew ${[m.name, m.dosage, m.route].filter(Boolean).join(' ')}${m.withdrawnReason ? ` — ${m.withdrawnReason}` : ''}`,
+        detail: m.withdrawnByName ? `By ${m.withdrawnByName}` : undefined,
+        status: 'withdrawn',
+        href: hubHref(pid, 'medications'),
+      });
+    }
   }
 
   for (const d of r.scannedDocuments ?? []) {
@@ -454,8 +493,8 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || a.kind.localeCompare(b.kind));
 }
 
-const flagTag = (x: { flag?: string; abnormalityType?: string; status?: string }) => {
-  const f = flagOfResult(x as Parameters<typeof flagOfResult>[0]);
+const flagTag = (x: Parameters<typeof resultFlag>[0]) => {
+  const f = resultFlag(x);
   return f === 'critical_high' ? ' (HH)' : f === 'critical_low' ? ' (LL)' : f === 'high' ? ' (H)' : f === 'low' ? ' (L)' : '';
 };
 

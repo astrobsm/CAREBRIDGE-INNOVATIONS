@@ -23,7 +23,7 @@ const ros = (symptom: string, weight: number, reason = symptom) => s(`ros.${symp
 const d = (flag: string, weight: number, reason: string) => s(`d.${flag}`, 'yes', weight, reason);
 const R = (
   id: string, label: string, supports: Sup[], investigations: string[], management: string[],
-  opts: { icd10?: string; dangerous?: boolean; against?: Sup[] } = {},
+  opts: { icd10?: string; dangerous?: boolean; against?: Sup[]; sex?: 'male' | 'female'; minAgeYears?: number; maxAgeYears?: number } = {},
 ): DifferentialRule => ({ id, label, supports, investigations, management, ...opts });
 
 const SITE_HAND = ['Hand (palm)', 'Hand (dorsum)', 'Finger(s) / thumb', 'Wrist'];
@@ -340,7 +340,7 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
 
   // ── Genital and breast / body ─────────────────────────────────────────────
   R('hypospadias', 'Hypospadias', [s('exam.genital.gen_inspection', 'Hypospadias', 4, 'Ectopic meatus'), s('c.def_onset', 'Birth', 2, 'Since birth')],
-    ['Check both testes (undescended + hypospadias → DSD assessment)'], ['No circumcision (foreskin needed for repair)', 'Repair at 6–18 months']),
+    ['Check both testes (undescended + hypospadias → DSD assessment)'], ['No circumcision (foreskin needed for repair)', 'Repair at 6–18 months'], { sex: 'male' }),
   R('breast_cyst', 'Breast cyst', [
     s('exam.local_breast.breast_mass_character', 'Mobile, smooth, rubbery', 1, 'Smooth, mobile'),
     s('exam.local_lump.lump_consistency', 'Cystic', 3, 'Cystic'),
@@ -365,7 +365,7 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('pmh.liver_disease', 'Yes', 1, 'Liver disease'),
     s('social.substances', ['Cannabis', 'Other drugs'], 1, 'Drug use'),
   ], ['Drug history; LFT, TFT, testosterone, oestradiol, LH, hCG; testicular examination'], ['Treat cause; surgery for persistent cases'],
-  { against: [s('exam.local_breast.breast_mass_character', ['Hard, irregular', 'Fixed to skin'], 4, 'Hard eccentric mass — exclude male breast cancer')] }),
+  { against: [s('exam.local_breast.breast_mass_character', ['Hard, irregular', 'Fixed to skin'], 4, 'Hard eccentric mass — exclude male breast cancer')], sex: 'male' }),
   R('abdominal_laxity', 'Abdominal wall laxity / divarication', [
     cx('abdominal_wall', 2, 'Excess skin / laxity'),
     s('gyn.parity', ['P2', 'P3', 'P4', 'P5+'], 1, 'Multiparity'),
@@ -768,27 +768,27 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.genital.gen_testes', 'High-riding / horizontal lie', 4, 'High-riding testis'),
     s('c.onset', 'Sudden (seconds–minutes)', 3, 'Sudden pain'),
     d('age_under_40', 1, 'Young male'),
-  ], ['Clinical diagnosis — do not delay surgery for ultrasound'], ['EMERGENCY scrotal exploration (salvage best < 6 h)'], { dangerous: true }),
+  ], ['Clinical diagnosis — do not delay surgery for ultrasound'], ['EMERGENCY scrotal exploration (salvage best < 6 h)'], { dangerous: true, sex: 'male' }),
   R('hydrocele', 'Hydrocele', [
     s('exam.local_lump.lump_transillumination', 'Positive', 3, 'Transilluminates'),
     s('c.lump_painful', 'Painless', 1, 'Painless'),
-  ], ['Ultrasound (exclude underlying tumour in adults)'], ['Repair if symptomatic; filarial test in endemic areas']),
+  ], ['Ultrasound (exclude underlying tumour in adults)'], ['Repair if symptomatic; filarial test in endemic areas'], { sex: 'male' }),
   R('epididymo_orchitis', 'Epididymo-orchitis', [
     s('exam.genital.gen_testes', 'Swollen / tender', 3, 'Swollen, tender testis'),
     s('c.onset', ['Subacute (days)', 'Acute (hours)'], 1, 'Gradual onset'),
     s('c.gu_dysuria', 'Yes', 1, 'Urinary symptoms'),
     d('fever', 1, 'Fever'),
   ], ['Urinalysis, NAAT; ultrasound if uncertain'], ['Antibiotics per age / sexual-risk guideline'],
-  { against: [s('c.onset', 'Sudden (seconds–minutes)', 3, 'Sudden onset — exclude torsion')] }),
+  { against: [s('c.onset', 'Sudden (seconds–minutes)', 3, 'Sudden onset — exclude torsion')], sex: 'male' }),
   R('miscarriage', 'Miscarriage / early pregnancy bleeding', [
     s('gyn.pregnancy_possible', ['Yes', 'Pregnancy confirmed'], 3, 'Pregnant / possibly pregnant'),
     s('c.bleed_site', 'Vagina', 2, 'Vaginal bleeding'),
-  ], ['β-hCG, pelvic ultrasound; FBC, group and save, rhesus status'], ['Gynaecology referral; anti-D if rhesus negative per guideline']),
+  ], ['β-hCG, pelvic ultrasound; FBC, group and save, rhesus status'], ['Gynaecology referral; anti-D if rhesus negative per guideline'], { sex: 'female', minAgeYears: 10, maxAgeYears: 55 }),
   R('pregnancy', 'Pregnancy', [
     d('female_reproductive', 1, 'Woman of reproductive age'),
     s('gyn.cycle', 'Amenorrhoea', 2, 'Amenorrhoea'),
     s('gyn.pregnancy_possible', ['Yes', 'Pregnancy confirmed'], 3, 'Possible pregnancy'),
-  ], ['Urine / serum β-hCG'], ['Review drugs, imaging and anaesthesia plans for pregnancy']),
+  ], ['Urine / serum β-hCG'], ['Review drugs, imaging and anaesthesia plans for pregnancy'], { sex: 'female', minAgeYears: 10, maxAgeYears: 55 }),
 
   // ── Skin / dermatology ────────────────────────────────────────────────────
   R('drug_eruption', 'Drug eruption', [
