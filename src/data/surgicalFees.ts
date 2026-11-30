@@ -4,6 +4,7 @@
 
 import { TRAUMA_REPAIR_PROCEDURES } from './traumaRepairProcedures';
 import { PLASTIC_HAND_PROCEDURES } from './plasticHandProcedures';
+import { ORTHO_TRAUMA_PROCEDURES } from './orthoTraumaProcedures';
 
 export type ProcedureComplexity = 'level1' | 'level2' | 'level3' | 'level4';
 
@@ -937,6 +938,8 @@ export const surgicalProcedures: SurgicalProcedure[] = [
   ...TRAUMA_REPAIR_PROCEDURES,
   // PLASTIC & HAND SURGERY (specialty audit 2026-11-30; fees provisional, see plasticHandProcedures.ts)
   ...PLASTIC_HAND_PROCEDURES,
+  // ORTHOPAEDICS & TRAUMA (specialty audit batch 2, 2026-11-30; fees provisional, see orthoTraumaProcedures.ts)
+  ...ORTHO_TRAUMA_PROCEDURES,
 ];
 
 // Procedure categories for dropdown organization
@@ -949,6 +952,7 @@ export const procedureCategories = [
   { id: 'aesthetic', name: 'Aesthetic/Cosmetic', complexity: 'level3' as ProcedureComplexity },
   { id: 'trauma', name: 'Trauma & Wound Repair', complexity: 'level1' as ProcedureComplexity },
   { id: 'plastic_hand', name: 'Plastic & Hand Surgery', complexity: 'level2' as ProcedureComplexity },
+  { id: 'ortho_trauma', name: 'Orthopaedics & Trauma', complexity: 'level3' as ProcedureComplexity },
 ];
 
 // Helper function to get procedure by ID

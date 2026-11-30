@@ -6,7 +6,7 @@
  * burn_areas …) rather than asking them twice.
  */
 import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
-import { CX, FU, P, YNU, comp, counselAll, exMulti, exSel, fuCheck, fuMeasure, followUp, inv, list, monitor, multi, numQ, problem, proc, refer, sel } from './kit';
+import { CX, FU, P, YNU, comp, counsel, counselAll, exMulti, exSel, fuCheck, fuMeasure, followUp, inv, list, monitor, multi, numQ, problem, proc, refer, sel, FAT_EMBOLISM, PIN_SITE_INFECTION, PIN_SITES, RUST_SCORE, WEIGHT_BEARING } from './kit';
 import { weightDose, doseText } from '../dosing';
 import { MAJOR_BURN_TBSA_OWNER_DECISION, isMajorBurnTbsa } from '../ownerDecisions';
 import { isLayered, repairLine } from './traumaRepair';
@@ -432,8 +432,9 @@ const GUSTILO = ['I — clean wound under 1 cm', 'II — 1–10 cm, moderate sof
 export const FRACTURE: ConditionTemplate = {
   id: 'fracture', label: 'Fracture (closed / open)', group: 'Limb', prefix: 'fx_',
   synonyms: ['fracture', 'broken bone', 'open fracture', 'compound fracture', 'closed fracture', 'broken arm', 'broken leg', 'hand fracture', 'metacarpal fracture', 'tibial fracture'],
-  complaintIds: ['limb_injury'],
-  suggestFor: ['hand_injury', 'finger_injury', 'crush_injury', 'gunshot', 'rta'],
+  // Specialty audit batch 2: also refines the region-specific and open-fracture complaints.
+  complaintIds: ['limb_injury', 'upper_limb_injury', 'lower_limb_injury', 'open_fracture_injury'],
+  suggestFor: ['hand_injury', 'finger_injury', 'crush_injury', 'gunshot', 'rta', 'major_trauma', 'dislocation', 'neglected_injury', 'bonesetter_complication', 'fragility_fracture'],
   history: {
     id: 'cond_fracture', title: 'Fracture details',
     questions: [
@@ -449,7 +450,9 @@ export const FRACTURE: ConditionTemplate = {
   exam: {
     id: 'cond_fracture_exam', title: 'Fracture examination',
     questions: [
-      exSel('fx_ex_bone', 'Bone / region', ['Phalanx', 'Metacarpal', 'Scaphoid / carpus', 'Distal radius / ulna', 'Forearm shaft', 'Humerus', 'Femur', 'Tibia / fibula', 'Ankle', 'Foot (metatarsal / calcaneus)', 'Pelvis', 'Other']),
+      exSel('fx_ex_bone', 'Bone / region', ['Phalanx', 'Metacarpal', 'Scaphoid / carpus', 'Distal radius / ulna', 'Forearm shaft', 'Humerus', 'Femur', 'Tibia / fibula', 'Ankle', 'Foot (metatarsal / calcaneus)', 'Pelvis',
+        // Specialty audit batch 2: the fractures a consultant plans differently.
+        'Clavicle', 'Proximal humerus', 'Supracondylar / distal humerus (child)', 'Elbow / olecranon', 'Hip (neck of femur / trochanteric)', 'Patella', 'Tibial plateau', 'Spine', 'Other']),
       exSel('fx_ex_open', 'Skin over the fracture', ['Closed', 'Open: wound communicates with the fracture'], { redFlags: ['Open: wound communicates with the fracture'] }),
       exSel('fx_ex_gustilo', 'Gustilo–Anderson type (open; confirm at debridement)', GUSTILO, { redFlags: ['IIIB — periosteal stripping, needs flap cover', 'IIIC — arterial injury needing repair'] }),
       exSel('fx_ex_contamination', 'Wound contamination (open)', ['Clean', 'Soil / farm', 'Gross (sewage, river water, marine)', 'Not applicable'], { redFlags: ['Gross (sewage, river water, marine)'] }),
@@ -458,6 +461,12 @@ export const FRACTURE: ConditionTemplate = {
         { redFlags: ['Pain out of proportion', 'Pain on passive stretch', 'Tense, swollen compartment', 'Paraesthesia', 'Pulseless (late)'] }),
       exSel('fx_ex_deformity', 'Deformity', ['Undisplaced', 'Displaced / angulated', 'Rotational (fingers scissor on flexion)', 'Dislocation / fracture-dislocation']),
       exSel('fx_ex_skin_threat', 'Skin tented or blanched over the fracture', ['No', 'Yes'], { redFlags: ['Yes'] }),
+      // Specialty audit batch 2 (BOAST 10 compartment pressure; Tscherne closed soft-tissue grade; Salter–Harris).
+      numQ('fx_ex_delta_p', 'Delta pressure: diastolic BP minus compartment pressure (if measured)', 'mmHg'),
+      exSel('fx_ex_tscherne', 'Closed soft-tissue injury (Tscherne)', ['C0 — minimal', 'C1 — abrasion / contusion', 'C2 — deep abrasion, muscle contusion, impending compartment syndrome', 'C3 — extensive crush, degloving, compartment syndrome', 'Not applicable (open)'],
+        { redFlags: ['C3 — extensive crush, degloving, compartment syndrome'] }),
+      exSel('fx_ex_physis', 'Growth plate involved (child: Salter–Harris)', ['Not applicable', 'I', 'II', 'III', 'IV', 'V'], { redFlags: ['III', 'IV', 'V'] }),
+      exSel('fx_ex_fixation_plan', 'Definitive plan', ['Non-operative (cast / brace / sling)', 'Closed reduction and cast', 'Closed reduction and K-wires', 'ORIF (plate / screws / tension band)', 'Intramedullary nail', 'External fixator (temporary or definitive)', 'Arthroplasty', 'Traction (no implant available / affordable)', 'Undecided']),
     ],
   },
   classification: { name: 'Gustilo–Anderson classification of open fractures', source: 'Gustilo RB, Anderson JT. Prevention of infection in the treatment of one thousand and twenty-five open fractures of long bones. J Bone Joint Surg Am. 1976;58(4):453-458; Gustilo RB, Mendoza RM, Williams DN. J Trauma. 1984;24(8):742-746.' },
@@ -487,7 +496,8 @@ export const FRACTURE: ConditionTemplate = {
     const g = String(c.a('fx_ex_gustilo') ?? '');
     const gType = g && !g.startsWith('Not') ? g.split(' —')[0] : null;
     const gross = c.is('fx_ex_contamination', 'Gross (sewage, river water, marine)');
-    const compartment = c.is('fx_ex_compartment', 'Pain out of proportion', 'Pain on passive stretch', 'Tense, swollen compartment', 'Paraesthesia', 'Pulseless (late)');
+    const deltaP = c.num('fx_ex_delta_p');
+    const compartment = c.is('fx_ex_compartment', 'Pain out of proportion', 'Pain on passive stretch', 'Tense, swollen compartment', 'Paraesthesia', 'Pulseless (late)') || (deltaP != null && deltaP < 30);
     const pulseless = c.is('fx_ex_nv', 'Pulse reduced / absent', 'Both') || gType === 'IIIC';
     const nerve = c.is('fx_ex_nv', 'Sensory / motor deficit', 'Both');
     const hand = c.is('fx_ex_bone', 'Phalanx', 'Metacarpal', 'Scaphoid / carpus');
@@ -525,7 +535,30 @@ export const FRACTURE: ConditionTemplate = {
     if (compartment) out.push(proc('fx_fasciotomy', 'Split the cast / dressings to skin, limb at heart level; if no improvement within 30–60 min: emergency fasciotomy of all compartments (two-incision for the leg)', 'Compartment syndrome (BOAST 10)', { urgency: 'urgent' }));
     if (c.is('fx_ex_deformity', 'Rotational (fingers scissor on flexion)')) out.push(proc('fx_rotation', 'Rotational malalignment of a finger: reduce and fix (K-wires / screws)', 'Scissoring fingers do not remodel', { urgency: 'soon' }));
     if (c.is('fx_mechanism', 'Minimal trauma (pathological fracture?)')) out.push(inv('fx_pathological', 'Possible pathological fracture: calcium, ALP, FBC, ESR, myeloma screen, imaging of the lesion; biopsy before fixation if a primary bone tumour is possible', 'Fracture after minimal trauma', { testId: 'fbc', urgency: 'soon' }));
-    if (lowerLimb && !c.facts.isChild) out.push(monitor('fx_vte', 'VTE risk assessment for lower-limb immobilisation; pharmacological prophylaxis per NICE NG89 / local guideline'));
+    if (lowerLimb && !c.facts.isChild) out.push(monitor('fx_vte', 'VTE risk assessment for lower-limb immobilisation (Caprini in the clerking); pharmacological prophylaxis per NICE NG89 / local guideline'));
+    // Specialty audit batch 2: the definitive plan a consultant writes by bone, growth plate and soft tissue.
+    const bone = String(c.a('fx_ex_bone') ?? '');
+    const DEFINITIVE: Record<string, string> = {
+      'Clavicle': 'Clavicle: broad-arm sling and early movement; fixation for tented skin, open fracture, floating shoulder or a fully displaced / shortened midshaft fracture in an active adult',
+      'Proximal humerus': 'Proximal humerus: collar and cuff with early pendulum exercises for most (PROFHER); fixation / arthroplasty for fracture-dislocation or head-split',
+      'Supracondylar / distal humerus (child)': 'Supracondylar fracture (child, BOAST 11): Gartland I backslab; displaced — closed reduction and K-wires in theatre; white pulseless hand — emergency reduction ± exploration',
+      'Distal radius / ulna': 'Distal radius: manipulation and cast if displaced; K-wires or volar locking plate if unstable, intra-articular or redisplaced (BOAST 2017)',
+      'Forearm shaft': 'Forearm shaft: adult — ORIF with plates (both bones / Monteggia / Galeazzi); child — manipulation and above-elbow cast, elastic nails if unstable',
+      'Hip (neck of femur / trochanteric)': 'Hip fracture: surgery on the day of or the day after admission — hemiarthroplasty / total hip replacement (displaced intracapsular), sliding hip screw or nail (extracapsular); use the hip fracture template',
+      'Femur': 'Femoral shaft: reamed intramedullary nail within 24 h (damage-control external fixation if unstable); child by age — spica, elastic nails or nail / plate',
+      'Patella': 'Patella: tension-band wiring / fixation if the extensor mechanism is disrupted or displaced over 2–3 mm; otherwise cylinder cast / brace',
+      'Tibial plateau': 'Tibial plateau: spanning external fixator while swollen, then ORIF when the skin allows; undisplaced — hinged brace, non-weight-bearing',
+      'Tibia / fibula': 'Tibial shaft: reamed intramedullary nail (adult displaced); long-leg cast for stable / child',
+      'Ankle': 'Ankle (BOAST 12): reduce a fracture-dislocation immediately; stable — weight-bearing boot / cast; unstable — ORIF within 24–48 h or once the skin wrinkles',
+      'Pelvis': 'Pelvis: binder, tranexamic acid, haemorrhage control; definitive fixation by a pelvic surgeon',
+      'Spine': 'Spine: spinal precautions; NICE NG41 imaging; spinal surgeon for unstable injuries or deficit',
+    };
+    if (DEFINITIVE[bone]) out.push(proc('fx_definitive', DEFINITIVE[bone], 'Definitive care by fracture site', { urgency: open || pulseless || compartment || bone.startsWith('Hip') ? 'urgent' : 'soon', patient: L.options.fixation }));
+    if (c.is('fx_ex_physis', 'III', 'IV')) out.push(proc('fx_physis', 'Salter–Harris III / IV: anatomical (open if needed) reduction of the joint surface and growth plate; follow up to skeletal maturity for growth arrest', 'Intra-articular growth-plate fracture', { urgency: 'soon' }));
+    if (c.is('fx_ex_physis', 'V')) out.push(monitor('fx_physis_v', 'Salter–Harris V (crush of the growth plate): warn about growth arrest; long-leg X-rays every 6 months until maturity'));
+    if (c.is('fx_ex_tscherne', 'C2 — deep abrasion, muscle contusion, impending compartment syndrome', 'C3 — extensive crush, degloving, compartment syndrome')) out.push(proc('fx_soft_tissue', 'Severe closed soft-tissue injury (Tscherne C2–C3): temporary spanning external fixation and delayed definitive fixation when the skin allows; compartment watch', 'Closed soft-tissue injury', { urgency: 'urgent' }));
+    if (c.is('fx_ex_fixation_plan', 'External fixator (temporary or definitive)')) out.push(counsel('fx_pinsite', 'Pin-site care daily (or as the unit protocol): clean around each pin, look for redness, discharge or loosening, and report it early', { patient: 'Clean around each metal pin as the nurse showed you, and come back early if a pin becomes red, painful, loose or leaks pus.' }));
+    if (c.is('fx_ex_fixation_plan', 'Traction (no implant available / affordable)')) out.push(monitor('fx_traction', 'Skeletal traction: daily pin sites, pressure areas 2-hourly turns, chest physiotherapy, VTE prophylaxis, check alignment with X-ray weekly'));
     out.push(followUp('fx_clinic', open ? 'Daily while admitted' : 'Within 72 hours', open ? 'Wound, fixation and flap review' : 'Fracture clinic: X-ray check of position; cast once swelling settles', open ? 1 : 3, { patient: 'A check of the fracture and the splint' }));
     out.push(followUp('fx_union', 'At 6 weeks', 'Clinical and X-ray union; start mobilisation / therapy', 42, { patient: 'A check that the bone is healing' }));
     const tet = tetanusLine('fx', c, 'fx_tetanus', open);
@@ -543,9 +576,15 @@ export const FRACTURE: ConditionTemplate = {
     CX.stiffness,
     CX.vte,
     CX.crps,
+    // Specialty audit batch 2.
+    PIN_SITE_INFECTION,
+    FAT_EMBOLISM,
+    comp('fx_growth_arrest', 'Growth arrest after a growth-plate fracture (child)', 'routine', 'months 6–24', ['Limb-length difference', 'Angular deformity developing', 'Physeal bar on X-ray'], 'Long-leg X-rays every 6 months to maturity; bar resection, epiphysiodesis or osteotomy'),
   ],
   followUp: {
-    items: [FU.neurovascular, fuCheck('compartment_check', 'Compartment check (pain on passive stretch, tense compartment)', ['Soft, no pain on stretch', 'Concern']), FU.splint, fuCheck('xray_position', 'X-ray: position', ['Maintained', 'Lost / redisplaced', 'Not taken']), fuCheck('xray_union', 'X-ray: union', ['No callus', 'Callus', 'Bridging / united']), FU.infection, FU.pain, FU.rom, FU.returnToFunction],
+    items: [FU.neurovascular, fuCheck('compartment_check', 'Compartment check (pain on passive stretch, tense compartment)', ['Soft, no pain on stretch', 'Concern']), FU.splint, fuCheck('xray_position', 'X-ray: position', ['Maintained', 'Lost / redisplaced', 'Not taken']), fuCheck('xray_union', 'X-ray: union', ['No callus', 'Callus', 'Bridging / united']), FU.infection, FU.pain, FU.rom, FU.returnToFunction,
+      // Specialty audit batch 2: union scored, weight-bearing status, pin sites.
+      RUST_SCORE, WEIGHT_BEARING, PIN_SITES, fuCheck('fx_clinical_union', 'Clinical union (no pain or movement at the fracture on stress)', ['Not united', 'Clinically united'])],
     reviewIntervalDays: 7,
     dischargeCriteria: ['Clinical and radiological union with functional range of motion', 'Open fracture: wound healed and no sign of infection at 6–12 months'],
   },

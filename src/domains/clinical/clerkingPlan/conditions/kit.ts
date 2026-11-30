@@ -176,3 +176,16 @@ export const CX = {
     ['Temperature over 38 °C or under 36 °C', 'Heart rate over 90, respiratory rate over 20', 'Confusion, low BP, low urine output'],
     'Sepsis pathway: cultures, IV antibiotics within 1 h, fluids, source control, escalate'),
 };
+
+// ── Orthopaedic follow-up items and complications shared by the fracture and orthopaedic templates (specialty audit batch 2) ──
+
+/** RUST: Radiographic Union Score for Tibial fractures (Whelan DB et al. J Trauma 2010;68:629); 4–12, union usually 10 or more. */
+export const RUST_SCORE = fuScore('rust_score', 'X-ray union: RUST score (4 cortices, each 1–3; 4–12, union usually 10 or more)', '/12');
+export const WEIGHT_BEARING = fuCheck('weight_bearing_status', 'Weight-bearing status', ['Non-weight-bearing', 'Touch / partial weight-bearing', 'Weight-bearing as tolerated', 'Full weight-bearing']);
+export const PIN_SITES = fuCheck('pin_sites', 'Pin / wire sites (Checketts–Otterburn)', ['Clean', 'Minor infection (grades 1–3)', 'Major infection / loose pin (grades 4–6)', 'Not applicable']);
+export const PIN_SITE_INFECTION = comp('pin_site_infection', 'Pin-site infection', 'urgent', 'any time a frame or wires are on (commonest after week 2)',
+  ['Redness, discharge or pain at a pin', 'Pin loosening', 'Fever'],
+  'Minor: pin-site care and an oral anti-staphylococcal antibiotic; major / loose pin: remove or re-site, consider frame removal, curette a ring sequestrum');
+export const FAT_EMBOLISM = comp('fat_embolism', 'Fat embolism syndrome', 'emergency', '24–72 h after a long-bone or pelvic fracture',
+  ['Breathlessness, falling oxygen saturation', 'Confusion or drowsiness', 'Petechial rash (axillae, conjunctivae)'],
+  'Oxygen and respiratory support, ICU / HDU review; early stabilisation of the fracture');

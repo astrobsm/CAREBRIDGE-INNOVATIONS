@@ -10,6 +10,7 @@
  */
 import type { QuestionModule } from './types';
 import { CONDITION_MODULES } from '../clerkingPlan/conditions';
+import { ORTHO_MODULES } from './modulesOrtho';
 
 const YNU = ['Yes', 'No', 'Unknown'];
 const SITES_BODY = [
@@ -115,7 +116,9 @@ const BASE_MODULES: Record<string, QuestionModule> = {
     title: 'Injury / trauma',
     questions: [
       { id: 'injury_mechanism', label: 'Mechanism', type: 'select', options: ['Road traffic — motorcycle', 'Road traffic — car occupant', 'Road traffic — pedestrian', 'Fall from height', 'Fall on outstretched hand', 'Assault — blunt', 'Assault — machete / sharp', 'Gunshot', 'Glass cut', 'Knife / kitchen injury', 'Machine / industrial', 'Crush', 'Human bite', 'Dog bite', 'Snake bite', 'Sports', 'Blast',
-        'Punch — tooth wound over a knuckle (fight bite)', 'High-pressure injection (paint / grease / hydraulic)', 'Fingertip jammed / struck end-on (closed)', 'Ring / rope avulsion', 'Unknown', 'Other'] },
+        'Punch — tooth wound over a knuckle (fight bite)', 'High-pressure injection (paint / grease / hydraulic)', 'Fingertip jammed / struck end-on (closed)', 'Ring / rope avulsion',
+        // Orthopaedic trauma (specialty audit batch 2): low-energy falls, tree falls, building collapse, diving.
+        'Fall from standing height (low energy)', 'Fall from a tree (palm-wine tapping, fruit picking)', 'Building collapse', 'Diving into shallow water', 'Unknown', 'Other'] },
       { id: 'injury_time', label: 'Time since injury', type: 'select', options: ['< 6 hours', '6–24 hours', '1–3 days', '4–7 days', '1–4 weeks', '> 1 month', 'Unknown'] },
       { id: 'injury_contamination', label: 'Wound contamination', type: 'select', options: ['Clean', 'Soil / farm', 'Road / gravel', 'Water / sewage', 'Bite (saliva)', 'Foreign body suspected', 'Unknown'] },
       { id: 'injury_bleeding', label: 'Bleeding', type: 'select', options: ['None', 'Stopped', 'Ongoing — controlled', 'Pulsatile / uncontrolled', 'Unknown'], redFlags: ['Pulsatile / uncontrolled'] },
@@ -369,5 +372,5 @@ const BASE_MODULES: Record<string, QuestionModule> = {
   },
 };
 
-/** The modules above plus every condition template's history module (clerkingPlan/conditions). */
-export const MODULES: Record<string, QuestionModule> = { ...BASE_MODULES, ...CONDITION_MODULES };
+/** The modules above, the orthopaedic and trauma modules (modulesOrtho.ts), and every condition template's history module (clerkingPlan/conditions). */
+export const MODULES: Record<string, QuestionModule> = { ...BASE_MODULES, ...ORTHO_MODULES, ...CONDITION_MODULES };

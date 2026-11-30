@@ -80,6 +80,8 @@ export const planEn = {
     child_growth: 'Weight and height on a growth chart, and stool and malaria tests if needed.',
     ultrasound: 'An ultrasound scan.',
     mri: 'An MRI scan, if available, to see the deeper tissues.',
+    ct: 'A CT scan: a detailed X-ray scan of the bones and the inside of the body.',
+    ecg: 'A heart tracing (ECG).',
     nerve_test: 'A nerve test, to see how much the nerve is squeezed.',
     hormones: 'Hormone blood tests, to look for a cause.',
     breast_imaging: 'A breast scan (ultrasound, and a mammogram if you are older).',
@@ -843,6 +845,190 @@ export const planEn = {
         'Swelling settles over months and the scar fades over 1 to 2 years.',
       ],
       warning: ['Leg pain or swelling, breathlessness or chest pain, a hard, swollen or darkening tummy wound, or a fever.'],
+    },
+    // ── Orthopaedics and trauma (specialty audit batch 2) ──
+    major_trauma: {
+      name: 'Serious injuries to more than one part of the body',
+      about: 'You have been badly injured. The team checks and treats the most dangerous injuries first (breathing, bleeding, the head and neck), then looks at every part of the body.',
+      options: {
+        resuscitation: 'Emergency treatment: oxygen, drips, blood if needed, and stopping any bleeding, sometimes with an operation.',
+      },
+      counselling: [
+        'More than one team (bone, general surgery, head) may look after you; we will tell you who is in charge.',
+        'We check you again from head to toe within a day, because small injuries can be missed at first.',
+        'Blood thinning injections are started once the bleeding has stopped, to prevent clots.',
+      ],
+      warning: ['New pain anywhere, breathlessness, confusion or drowsiness, or bleeding.'],
+    },
+    hip_fracture: {
+      name: 'A broken hip',
+      about: 'The top of the thigh bone near the hip is broken. Almost everyone with a broken hip needs an operation, ideally on the day of admission or the next day, so they can get up and walk again.',
+      options: {
+        block: 'An injection near the nerves at the top of the thigh to numb the pain, as well as pain tablets.',
+        surgery: 'An operation to fix the bone with a screw or nail, or to replace the broken part of the hip joint.',
+      },
+      counselling: [
+        'You will be helped to stand and walk the day after the operation; getting up early helps recovery and prevents chest infections and clots.',
+        'Some people become confused for a few days after a broken hip; tell us if your relative seems different from usual.',
+        'Bones that break after a small fall are usually thin (osteoporosis): we will check your bones and start treatment to make them stronger.',
+        'We will look at why you fell and how to prevent another fall at home.',
+      ],
+      warning: ['Sudden severe hip pain, the leg looks shorter or turned, the wound leaks or becomes red, calf swelling, or breathlessness.'],
+    },
+    spinal_injury: {
+      name: 'An injury to the spine (neck or back)',
+      about: 'You have injured the bones of the neck or back. We keep the spine still until the scans show it is safe, and we check the strength and feeling in your arms and legs often.',
+      options: {
+        brace: 'A collar or back brace while the bone heals, with gentle walking as advised.',
+        surgery: 'An operation to take pressure off the spinal cord or nerves and hold the bones still with screws and rods.',
+      },
+      counselling: [
+        'Do not remove the collar or brace until we tell you it is safe.',
+        'Tell us at once about any new numbness, weakness, or a change in passing urine or stool.',
+        'If you cannot move much, we turn you regularly to protect your skin.',
+      ],
+      warning: ['New weakness or numbness in the arms or legs, or new difficulty passing urine or controlling your bowels.'],
+    },
+    low_back_pain: {
+      name: 'Low back pain and sciatica',
+      about: 'Most back pain and sciatica comes from the muscles, joints and discs of the back and gets better over weeks. Staying active helps it settle; scans are not needed unless there are warning signs.',
+      options: {
+        selfCare: 'Keep moving and keep working if you can, with exercises and anti-inflammatory pain tablets for a short time.',
+        sciatica: 'For leg pain that does not settle, a scan, an injection or an operation on the disc may be offered.',
+      },
+      counselling: [
+        'Bed rest makes back pain last longer: keep up your normal activities as much as you can.',
+        'Exercise and physiotherapy help most; strong pain killers for a long time do not.',
+        'Most sciatica settles within 6 to 12 weeks.',
+      ],
+      warning: ['Numbness between your legs or around your back passage, new difficulty passing urine or controlling your bowels, or weakness in both legs: go to the emergency department at once.'],
+    },
+    septic_arthritis: {
+      name: 'An infected joint (septic arthritis)',
+      about: 'Germs have got into a joint. This is an emergency: infection can damage the joint within days, so we take fluid from the joint, wash it out and give antibiotics.',
+      options: {
+        washout: 'An operation to wash the infection out of the joint, through small cuts or a camera.',
+        antibiotics: 'Antibiotics through a drip in hospital at first, then by mouth for several weeks.',
+      },
+      counselling: [
+        'We take fluid from the joint before giving antibiotics so we can find the right medicine.',
+        'Moving the joint gently after the washout helps keep it from stiffening.',
+        'Children with a hip infection are followed up for some years to check the hip grows normally.',
+      ],
+      warning: ['Fever returns, the joint becomes more swollen or painful, or a child stops walking again.'],
+    },
+    osteomyelitis: {
+      name: 'Bone infection (osteomyelitis)',
+      about: 'Germs have infected the bone. New infections are treated with antibiotics and sometimes drainage; long-standing infection with dead bone needs an operation to remove the dead bone.',
+      options: {
+        drainage: 'An operation to let out the pus around the bone.',
+        prepare: 'Improving your general health first (blood level, nutrition, sugar control) so the operation heals well.',
+        surgery: 'An operation to remove the dead bone and infected tissue, sometimes leaving antibiotic beads in the bone, then several weeks of antibiotics.',
+      },
+      counselling: [
+        'Long-standing bone infection can come back, even years later; keep your follow-up appointments.',
+        'Do not put herbs or powders into the wound.',
+        'If you have sickle cell disease, keep taking your usual medicines and drink plenty of water.',
+      ],
+      warning: ['Fever, new pain or swelling over the bone, the wound starts leaking again, or the limb suddenly bends or hurts after a small knock.'],
+    },
+    clubfoot: {
+      name: 'Clubfoot',
+      about: 'Your child was born with a foot that turns in and down. With weekly plasters (the Ponseti method) and a special brace, most clubfeet are corrected without a big operation.',
+      options: {
+        stretching: 'Gentle stretching exercises that you do at home.',
+        casting: 'A new plaster from the toes to the top of the leg every week, usually for 5 to 7 weeks, gently correcting the foot a little each time.',
+        tenotomy: 'A small procedure with local anaesthetic to release the tight heel cord, then a plaster for 3 weeks.',
+        brace: 'Special boots on a bar, worn day and night for 3 months, then at night and nap times until about 4 years of age.',
+      },
+      counselling: [
+        'The brace is the most important part: if it is not worn, the clubfoot comes back.',
+        'Check the toes every day in the plaster: they should be pink, warm and able to wiggle.',
+        'Keep the plaster dry and come back every week on time.',
+      ],
+      warning: ['The toes become swollen, blue, cold or disappear into the plaster, the plaster slips or smells, or your child cries a lot in the plaster.'],
+    },
+    ddh: {
+      name: 'Hip dysplasia (developmental dysplasia of the hip)',
+      about: 'The hip socket has not formed properly, so the hip may be loose or out of joint. Treated early, most hips develop normally.',
+      options: {
+        harness: 'A soft harness (Pavlik) that holds the baby\'s legs bent and apart, worn day and night, with regular scans.',
+        surgery: 'In older babies and children, putting the hip back in place under anaesthetic and holding it in a plaster, sometimes with an operation.',
+      },
+      counselling: [
+        'Do not wrap your baby with the legs straight and pressed together; let the legs bend and spread.',
+        'Keep the harness on as you were shown; do not adjust the straps yourself.',
+        'Your child will have hip checks until they finish growing.',
+      ],
+      warning: ['Your baby stops kicking one leg, the harness rubs the skin raw, or the plaster becomes loose, wet or smelly.'],
+    },
+    arthroplasty_problem: {
+      name: 'A problem with your joint replacement',
+      about: 'Pain or other problems with a joint replacement can come from infection, loosening, a fall or the joint coming out of place. We look for infection first, because it changes the treatment.',
+      options: {
+        infection: 'An operation to clean out the infection, sometimes in two stages with a temporary spacer and several weeks of antibiotics before a new joint is put in.',
+        revision: 'An operation to replace the worn or loose parts of the joint.',
+      },
+      counselling: [
+        'Do not start antibiotics before the joint is tested, unless your doctor tells you to: they can hide the infection.',
+        'Tell any doctor or dentist that you have a joint replacement.',
+      ],
+      warning: ['Fever, the wound leaks or becomes red, sudden pain or the leg looks shorter or turned.'],
+    },
+    knee_sports_injury: {
+      name: 'A knee ligament or cartilage injury',
+      about: 'A twisting injury has torn a ligament or the cartilage (meniscus) in your knee. Many improve with exercises; some need an operation.',
+      options: {
+        physio: 'Exercises with a physiotherapist to settle the swelling and strengthen the thigh muscles.',
+        arthroscopy: 'A keyhole operation to repair or trim the torn cartilage when the knee is locked.',
+        acl: 'An operation to rebuild the torn ligament, usually after some weeks of exercises, if the knee keeps giving way or you play pivoting sports.',
+      },
+      counselling: [
+        'Getting the knee fully straight again early is the most important first goal.',
+        'Avoid twisting sports until the knee is stable and strong.',
+      ],
+      warning: ['The knee locks and will not straighten, the calf swells, the foot becomes cold, numb or weak.'],
+    },
+    bone_tumour: {
+      name: 'A swelling on a bone',
+      about: 'You have a swelling or pain in a bone that needs scans to find the cause. Most bone swellings are not cancer, but some need specialist care quickly.',
+      options: {
+        referral: 'A referral to a specialist bone tumour team, who will take a sample (biopsy) and plan the treatment.',
+        observe: 'Repeat X-rays to check the swelling does not change.',
+      },
+      counselling: [
+        'Please do not let anyone cut into the swelling or take a sample outside the specialist team: it can make later treatment harder.',
+        'Avoid heavy lifting or jumping on the affected limb until we have the results.',
+      ],
+      warning: ['The swelling grows quickly, the pain wakes you at night, or the limb suddenly hurts and bends after a small knock.'],
+    },
+    bonesetter_complication: {
+      name: 'Problems after treatment by a traditional bone-setter',
+      about: 'Your injury was first treated by a traditional bone-setter and there are now problems such as a wound, infection, a bone that has not healed straight, or poor blood flow to the limb. We will explain what can be done.',
+      options: {
+        amputation: 'If part of the limb has died, an operation to remove it at a level where the tissue is healthy, so the wound heals and an artificial limb can be fitted.',
+        fixation: 'An operation to straighten the bone or help it heal, using plates, nails, wires or a frame, sometimes with a bone graft.',
+      },
+      counselling: [
+        'Tight bandages or splints on a broken limb can stop the blood flow: remove them if the fingers or toes become cold, pale or numb.',
+        'Healing after a late start takes longer and may need more than one operation.',
+        'Bring all the medicines, herbs or powders that were used, so we know what has been applied.',
+      ],
+      warning: ['The limb becomes cold, dark or very painful, the wound smells or leaks pus, or you have a fever or jaw stiffness.'],
+    },
+    child_limb_deformity: {
+      name: 'Bow legs or knock knees in a child',
+      about: 'Many young children have bow legs or knock knees that straighten as they grow. Some are caused by soft bones (rickets) or by a growth problem at the knee (Blount\'s disease), which need treatment.',
+      options: {
+        observe: 'Measuring and photographing the legs every few months to check they are straightening.',
+        medicine: 'Calcium and vitamin D for at least 3 months to harden the bones, with blood tests and X-rays to check healing.',
+        surgery: 'A brace in young children, or an operation to straighten the bone in older children.',
+      },
+      counselling: [
+        'Give your child milk, eggs, fish (such as crayfish or sardines with bones) or other calcium-rich foods every day, and time in the sunshine.',
+        'Give the calcium and vitamin D every day as prescribed.',
+      ],
+      warning: ['The legs are getting more bent, one leg is different from the other, or your child has pain or stops walking.'],
     },
     other: {
       name: 'Your condition',

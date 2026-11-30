@@ -283,7 +283,9 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.pain_radiation', 'To the arm', 2, 'Neck pain radiating to the arm'),
     s('c.neuro_sensory', 'Dermatomal', 3, 'Dermatomal sensory change'),
     s('exam.neuro.sensation', 'Dermatomal loss', 3, 'Dermatomal loss'),
-  ], ['MRI cervical spine if progressive deficit'], ['Analgesia, physiotherapy; spinal referral for myelopathy or progressive weakness']),
+    s('exam.spine_neuro.sn_spurling', 'Positive (reproduces arm pain)', 3, 'Positive Spurling test'),
+    s('c.sp_pattern', 'Arm pain in a root distribution (cervical radiculopathy)', 3, 'Arm pain in a root distribution'),
+  ], ['MRI cervical spine if progressive deficit, red flags or symptoms beyond 6 weeks'], ['Analgesia, physiotherapy; most settle in 6–12 weeks', 'Spinal referral for myelopathy, progressive weakness or persistent disabling pain (decompression / ACDF)']),
   R('trigger_finger', 'Trigger finger (stenosing tenosynovitis)', [
     cx('trigger_finger', 3, 'Finger catching / locking'),
     s('c.timing', 'Worse in the morning', 1, 'Worse in the morning'),
@@ -462,26 +464,42 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.relieving', 'Sitting forward', 3, 'Relieved by sitting / bending forward'),
     s('exam.limb_vascular.lv_pulses', 'All palpable', 2, 'Normal pulses'),
     d('age_over_60', 1, 'Older age'),
-  ], ['MRI lumbar spine'], ['Physiotherapy, analgesia; decompression if disabling']),
+    s('c.sp_pattern', 'Leg pain on walking, eased by sitting or bending forward (neurogenic claudication)', 4, 'Neurogenic claudication'),
+  ], ['MRI lumbar spine', 'Foot pulses / ABPI to exclude vascular claudication'], ['Physiotherapy, analgesia; decompression if disabling']),
 
   // ── Trauma ────────────────────────────────────────────────────────────────
+  // Fracture, open fracture and polytrauma strengthened in the specialty audit (batch 2): NICE NG38 / NG37, BOAST 4, ATLS 10th ed.
   R('fracture', 'Fracture', [
     s('c.injury_deformity', 'Yes', 3, 'Deformity / abnormal movement'),
     s('exam.msk.msk_look', ['Deformity', 'Swelling'], 2, 'Deformity / swelling'),
     s('exam.msk.msk_feel', ['Tender', 'Crepitus'], 2, 'Bony tenderness / crepitus'),
     s('c.msk_cannot_bear_weight', 'Yes', 2, 'Cannot bear weight / use limb'),
-  ], ['X-ray two views including the joints above and below', 'Neurovascular check before and after splinting'], ['Analgesia, splint; orthopaedic referral']),
+    s('c.ot_deformity_now', 'Visible deformity', 3, 'Visible deformity'),
+    s('exam.msk.msk_bone_signs', ['Bony tenderness at one point', 'Abnormal mobility / crepitus at a fracture'], 2, 'Point bony tenderness / abnormal mobility'),
+    s('c.ot_weight_bear', 'Unable to take 4 steps immediately and now (Ottawa)', 1, 'Unable to weight-bear (Ottawa)'),
+  ], ['X-ray two views including the joints above and below', 'Neurovascular check before and after splinting', 'Minimal trauma: think pathological or fragility fracture (calcium, ALP, myeloma screen; bone health)'],
+  ['Analgesia (nerve block where suitable), realign gross deformity, well-padded splint / backslab, elevate', 'Orthopaedic referral for definitive care (NICE NG38 / NG37); fracture clinic within 72 h for those not admitted', 'VTE risk assessment for lower-limb immobilisation']),
   R('open_fracture', 'Open fracture', [
     s('exam.msk.msk_look', 'Wound over bone', 4, 'Wound over a fracture'),
     s('exam.local_wound.wound_floor', 'Exposed bone', 3, 'Exposed bone'),
     s('exam.local_hand.hand_bones', 'Open fracture', 4, 'Open hand fracture'),
     s('c.injury_mechanism', ['Gunshot', 'Road traffic — motorcycle', 'Road traffic — pedestrian', 'Blast'], 1, 'High-energy mechanism'),
-  ], ['X-ray; photograph the wound; neurovascular status'], ['IV antibiotics within 1 hour, tetanus, saline-soaked dressing, splint', 'Debridement in theatre; joint ortho-plastic management (BOAST)'], { dangerous: true }),
+    s('exam.msk.msk_skin_over', 'Wound communicating with the fracture (open)', 5, 'Wound communicating with the fracture'),
+    s('c.ot_deformity_now', 'Bone through the skin / wound over the injury', 4, 'Bone through the skin / wound over the injury'),
+    s('exam.cond_fracture_exam.fx_ex_open', 'Open: wound communicates with the fracture', 5, 'Open fracture on the fracture examination'),
+    s('exam.atls_secondary.ss_limbs', 'Open fracture', 4, 'Open fracture on the secondary survey'),
+  ], ['X-ray; photograph the wound before covering it; neurovascular and compartment status', 'Gustilo–Anderson grade confirmed at debridement'],
+  ['IV antibiotics within 1 hour of injury (co-amoxiclav or cefuroxime per BOAST 4; clindamycin if anaphylaxis to penicillin), tetanus prophylaxis', 'Remove gross contamination, saline-soaked dressing, splint; no formal washout or probing in the emergency department', 'Debridement by senior orthopaedic and plastic surgeons: IMMEDIATELY for gross contamination / vascular injury / compartment syndrome, within 12 h for high-energy, within 24 h for others', 'Skeletal stabilisation and definitive soft-tissue cover within 72 h (joint orthoplastic care, BOA / BAPRAS 2020)'], { dangerous: true }),
   R('polytrauma', 'Multiple trauma — ATLS primary survey', [
     s('c.injury_mechanism', ['Road traffic — motorcycle', 'Road traffic — car occupant', 'Road traffic — pedestrian', 'Fall from height', 'Gunshot', 'Blast'], 3, 'High-energy mechanism'),
     s('c.injury_head', 'Yes', 2, 'Head injury'),
-    d('hypotension', 3, 'Hypotension'), d('tachycardia', 1, 'Tachycardia'),
-  ], ['Trauma series (CXR, pelvis), FAST / eFAST', 'Group and cross-match, ABG, lactate'], ['ATLS: airway with C-spine control, breathing, circulation with haemorrhage control', 'Activate trauma team / senior on call'], { dangerous: true }),
+    // Vital signs kept at 3 together, so a non-trauma patient with low blood pressure is not offered "multiple trauma".
+    d('hypotension', 2, 'Hypotension'), d('tachycardia', 1, 'Tachycardia'),
+    s('c.ot_energy', 'High energy (road crash, fall over 3 m / 2 storeys, crush, gunshot, blast, ejection)', 3, 'High-energy mechanism'),
+    s('c.ot_region', 'Multiple regions', 2, 'Several body regions injured'),
+    s('exam.atls_primary.atls_shock_class', ['II — tachycardia, normal BP (15–30%)', 'III — hypotension, tachycardia, confused (30–40%)', 'IV — profound shock (over 40%)'], 3, 'Haemorrhagic shock on the primary survey'),
+  ], ['Trauma series (CXR, pelvis), FAST / eFAST; CT (whole-body if available and stable)', 'Group and cross-match, ABG, lactate, glucose, pregnancy test in women of child-bearing age'],
+  ['ATLS: catastrophic haemorrhage, airway with C-spine control, breathing, circulation with haemorrhage control, disability, exposure', 'Tranexamic acid within 3 h if bleeding (CRASH-2); damage-control resuscitation and surgery', 'Activate trauma team / senior on call; secondary survey once stable, tertiary survey within 24 h'], { dangerous: true }),
 
   // ── Infection / systemic ──────────────────────────────────────────────────
   R('uti', 'Urinary tract infection / pyelonephritis', [
@@ -649,24 +667,40 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.neuro.sensation', 'Sensory level', 3, 'Sensory level'),
     s('exam.neuro.power', ['Paraparesis', 'Quadriparesis'], 3, 'Para- / quadriparesis'),
     s('pmh.cancer', 'Yes', 1, 'Cancer'),
-  ], ['URGENT whole-spine MRI'], ['EMERGENCY — spinal / neurosurgical referral; steroids for malignant compression per guideline'], { dangerous: true }),
+    s('exam.spine_neuro.sn_upper_motor', ['Up-going plantar(s)', 'Clonus', 'Several of these'], 2, 'Upper motor neurone signs'),
+    s('exam.spine_neuro.sn_sensory_level', 'Sensory level on the trunk', 3, 'Sensory level'),
+  ], ['URGENT whole-spine MRI'], ['EMERGENCY — spinal / neurosurgical referral; steroids for malignant compression per guideline', 'Cauda equina symptoms (saddle anaesthesia, bladder / bowel change): see the cauda equina rule — emergency MRI the same day'], { dangerous: true }),
   R('peripheral_neuropathy', 'Peripheral neuropathy', [
     s('c.neuro_sensory', 'Glove-and-stocking', 4, 'Glove-and-stocking'),
     s('exam.neuro.sensation', 'Glove-and-stocking loss', 3, 'Glove-and-stocking loss'),
     s('exam.limb_neuro.ln_sensation', 'Monofilament not felt (protective sensation lost)', 2, 'Protective sensation lost'),
     s('pmh.diabetes', 'Yes', 2, 'Diabetes'), s('pmh.hiv', 'Yes', 1, 'HIV'), s('social.alcohol', 'Heavy', 1, 'Alcohol'),
   ], ['Glucose / HbA1c, B12, TFT, U&E, HIV'], ['Treat cause; foot protection and education']),
+  // Septic arthritis strengthened in the specialty audit (batch 2): Kocher / Caird criteria in children; BOA / BSR hot-joint guidance.
   R('septic_arthritis', 'Septic arthritis', [
     s('c.msk_hot_joint', 'Yes', 4, 'Hot, red, swollen joint'),
     s('c.msk_joint', 'Single joint', 2, 'Monoarthritis'),
     s('exam.msk.msk_move', 'Painful movement', 1, 'Pain on any movement'),
     d('fever', 2, 'Fever'),
-  ], ['Joint aspiration BEFORE antibiotics (Gram stain, culture, crystals)', 'FBC, CRP, blood cultures'], ['Urgent orthopaedic washout; IV antibiotics per guideline'], { dangerous: true }),
+    s('exam.msk.msk_joint_warmth', 'Yes', 3, 'Warm, red joint held still, all movement painful'),
+    s('exam.hip_exam.hip_rotation', 'All movement painful / refused (irritable hip)', 2, 'Irritable hip — all movement refused'),
+    s('exam.hip_exam.hip_posture', 'Held flexed and externally rotated (effusion — septic hip / synovitis)', 1, 'Hip held flexed and externally rotated'),
+    s('c.cm_presentation', ['Refuses to bear weight', 'Not using an arm (pseudoparalysis)'], 2, 'Refuses to bear weight / use the limb (Kocher)'),
+    s('c.cm_fever', '38.5 °C or more', 2, 'Fever 38.5 °C or more (Kocher)'),
+    s('c.cm_kocher_labs', ['ESR over 40 mm/h', 'WBC over 12 × 10⁹/L', 'CRP over 20 mg/L'], 3, 'Raised ESR / WBC / CRP (Kocher / Caird)'),
+    s('c.jt_septic_risk', ['Joint replacement in this joint', 'Recent joint injection or surgery', 'Diabetes / immunosuppression / HIV', 'Sickle cell disease', 'Skin wound or infection over the joint', 'Recent urethritis / sexually transmitted infection', 'Injecting drug use'], 1, 'Septic arthritis risk factor'),
+  ], ['Joint aspiration BEFORE antibiotics (Gram stain, culture, crystals; ultrasound-guided for the hip)', 'FBC, CRP, ESR, blood cultures; X-ray', 'Child: hip ultrasound; Kocher criteria (non-weight-bearing, fever ≥ 38.5 °C, ESR > 40, WBC > 12; CRP > 20 — Caird): 3–4 criteria make sepsis very likely'],
+  ['Urgent orthopaedic washout (arthroscopic or open); hip in a child: arthrotomy the same day', 'IV antibiotics after aspiration and blood cultures, per guideline (anti-staphylococcal; Kingella cover under 4; gonococcal cover if sexually active; Salmonella in sickle cell)', 'Joint replacement in the joint: do not aspirate in clinic — periprosthetic joint infection pathway'], { dangerous: true }),
   R('osteoarthritis', 'Osteoarthritis', [
     s('c.msk_stiffness', '< 30 minutes', 2, 'Short morning stiffness'),
     s('c.aggravating', ['Movement', 'Weight bearing'], 2, 'Worse with use'),
     d('age_over_50', 1, 'Over 50'), s('pmh.obesity', 'Yes', 1, 'Obesity'),
-  ], ['X-ray'], ['Exercise, weight loss, analgesia; joint replacement for severe disease']),
+    s('c.jt_stiff', 'Morning stiffness under 30 min', 2, 'Short morning stiffness'),
+    s('exam.knee_exam.kn_alignment', ['Varus (bow-legged)', 'Valgus (knock-kneed)'], 1, 'Varus / valgus knee'),
+    s('exam.hip_exam.hip_rotation', 'Internal rotation reduced and painful', 1, 'Reduced painful internal rotation of the hip'),
+    s('c.jt_walking', ['100 m to 1 km', 'Around the house only'], 1, 'Reduced walking distance'),
+  ], ['X-ray (weight-bearing for the knee); NICE NG226: diagnose clinically over 45 with activity-related pain and morning stiffness under 30 minutes'],
+  ['Exercise, weight loss, topical then oral NSAID; walking aid (NICE NG226 Osteoarthritis 2022)', 'Do not offer arthroscopic washout / debridement for knee osteoarthritis unless mechanical locking', 'Joint replacement for severe symptoms despite non-surgical care (hip / knee: Oxford score and function, not X-ray alone)']),
   R('gout', 'Gout', [
     s('c.msk_joint', 'Single joint', 1, 'Monoarthritis'),
     s('c.onset', ['Acute (hours)', 'Sudden (seconds–minutes)'], 2, 'Rapid onset'),
@@ -678,22 +712,34 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('c.msk_stiffness', '> 30 minutes', 3, 'Prolonged morning stiffness'),
     d('female', 1, 'Female'),
   ], ['RF, anti-CCP, ESR / CRP, X-rays of hands and feet'], ['Early rheumatology referral (DMARDs)']),
-  R('mechanical_back_pain', 'Mechanical back pain', [
+  // Back pain rules strengthened in the specialty audit (batch 2): NICE NG59, GIRFT cauda equina pathway; red flags argue against "mechanical".
+  R('mechanical_back_pain', 'Non-specific (mechanical) low back pain', [
     s('c.aggravating', ['Movement', 'Weight bearing'], 2, 'Worse with movement'),
     s('c.relieving', 'Rest', 1, 'Better with rest'),
     s('c.neuro_sphincter', 'No', 1, 'No sphincter disturbance'),
-  ], ['None unless red flags'], ['Analgesia, stay active, physiotherapy'],
-  { against: [s('d.fever', 'yes', 2, 'Fever — exclude infection'), s('c.pain_night', 'Yes', 2, 'Night pain — exclude tumour / infection')] }),
+    s('c.sp_pattern', 'Back / neck pain only', 2, 'Back pain without leg symptoms'),
+    s('exam.spine.spine_midline', 'Paraspinal (muscular) tenderness only', 1, 'Paraspinal tenderness only'),
+  ], ['No imaging in non-specific low back pain without red flags (NICE NG59)', 'STarT Back tool to stratify'],
+  ['Stay active; NSAID at the lowest dose for the shortest time (not paracetamol alone, not opioids for chronic pain); exercise programme; manual therapy only with exercise (NICE NG59)', 'High-risk STarT Back: physiotherapy with a psychological approach; safety-net for cauda equina symptoms in writing'],
+  { against: [s('d.fever', 'yes', 2, 'Fever — exclude infection'), s('c.pain_night', 'Yes', 2, 'Night pain — exclude tumour / infection'),
+    s('c.sp_saddle', 'Yes', 4, 'Saddle anaesthesia — cauda equina'), s('c.sp_malignancy', ['Previous cancer (breast, prostate, lung, kidney, thyroid, myeloma)', 'Unexplained weight loss', 'Constant night pain / pain at rest'], 2, 'Malignancy red flag'),
+    s('c.sp_infection', ['Fever / rigors', 'Previous or current TB / TB contact', 'Injecting drug use'], 2, 'Infection red flag')] }),
   R('spinal_tb', "Spinal tuberculosis (Pott's disease)", [
     s('exam.spine.spine_inspection', ['Kyphosis / gibbus', 'Sinus', 'Swelling'], 4, 'Gibbus / cold abscess'),
     ros('Night sweats', 1), ros('Weight loss', 1),
     s('pmh.tb', 'Yes', 1, 'TB'), s('pmh.hiv', 'Yes', 1, 'HIV'),
-  ], ['Spine X-ray / MRI; ESR, CXR, GeneXpert of biopsy / pus'], ['Anti-TB therapy; spinal referral for deficit or instability']),
+    s('c.sp_infection', 'Previous or current TB / TB contact', 2, 'TB history / contact'),
+    s('c.sp_infection', 'Night sweats', 1, 'Night sweats'),
+    s('exam.spine.spine_cold_abscess', 'Present', 3, 'Cold abscess (paraspinal / psoas / groin)'),
+    s('exam.spine_neuro.sn_upper_motor', ['Up-going plantar(s)', 'Clonus', 'Several of these'], 1, 'Upper motor neurone signs (Pott paraplegia)'),
+  ], ['X-ray AP and lateral (disc-space destruction, gibbus); MRI (skip lesions, abscess, cord); CT-guided biopsy / pus for GeneXpert, culture and histology', 'ESR / CRP, chest X-ray, HIV test'],
+  ['Anti-TB treatment for 9–12 months (WHO); spinal brace while painful', 'Surgery (debridement, decompression and stabilisation) for neurological deficit not improving on treatment, instability, progressive kyphosis or a large abscess'], { icd10: 'A18.0' }),
   R('bone_tumour', 'Bone tumour (primary or metastatic)', [
     s('c.pain_night', 'Yes', 3, 'Night pain'),
     s('exam.msk.msk_look', 'Swelling', 1, 'Bony swelling'),
     s('pmh.cancer', 'Yes', 2, 'Known cancer (metastasis)'),
     d('age_under_40', 1, 'Young (primary bone sarcoma)'),
+    s('exam.msk.msk_bone_signs', 'Hard bony swelling', 2, 'Hard bony swelling'),
   ], ['X-ray; MRI; biopsy at a sarcoma unit', 'Calcium, ALP, FBC'], ['Do not biopsy outside the treating centre; sarcoma MDT'], { dangerous: true }),
   R('malunion', 'Malunion / post-traumatic deformity', [
     s('c.def_onset', 'After injury', 3, 'After injury'),
@@ -701,7 +747,10 @@ export const MORE_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.msk.msk_look', 'Deformity', 2, 'Deformity'),
     s('prior.outcome', 'Malunion', 5, 'Malunion recorded in the treatment history'),
     s('prior.type', 'Traditional bone-setter treatment', 2, 'Traditional bone-setter treatment in the history'),
-  ], ['X-rays (long-leg views for lower limb)'], ['Corrective osteotomy if functional deficit']),
+    s('c.ot_bonesetter', 'Treatment lasted over 2 weeks', 1, 'Prolonged bone-setter treatment'),
+    s('exam.msk.msk_deformity_type', ['Angulation', 'Rotation', 'Shortening', 'Varus', 'Valgus'], 2, 'Angular / rotational deformity or shortening'),
+  ], ['X-rays (long-leg standing views for the lower limb); deformity analysis (CORA); CT for rotation', 'Exclude infection before osteotomy (CRP, ESR)'],
+  ['Corrective osteotomy if there is a functional deficit (malalignment, joint overload, rotation); gradual correction with a ring fixator for large deformities or shortening']),
 
   // ── Abdomen / GI ──────────────────────────────────────────────────────────
   R('peptic_ulcer', 'Peptic ulcer disease', [

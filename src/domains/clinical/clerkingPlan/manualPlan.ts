@@ -30,6 +30,7 @@ import { INVESTIGATION_CATALOG, calculateEGFR } from '../../../services/investig
 import { surgicalProcedures, type SurgicalProcedure } from '../../../data/surgicalFees';
 import { TRAUMA_REGIONS } from '../../../data/traumaRepairProcedures';
 import { PLASTIC_HAND_GROUPS } from '../../../data/plasticHandProcedures';
+import { ORTHO_TRAUMA_GROUPS } from '../../../data/orthoTraumaProcedures';
 import { traumaPatientText } from './conditions/traumaRepair';
 import { DRESSING_SELECTION } from '../../pressure-sore/data/clinicalProtocol';
 import { buildEducationCategories } from '../../patient-education/categoryConditions';
@@ -356,7 +357,7 @@ export function medicationLine(c: MedicationChoice, ctx: BuilderContext, id: str
 
 const PROCEDURE_CATEGORY_LABEL: Record<string, string> = {
   minor: 'Minor (local anaesthetic / day case)', intermediate: 'Intermediate', major: 'Major', advanced: 'Super major / microsurgery', aesthetic: 'Aesthetic', burns: 'Burns',
-  trauma: 'Trauma & wound repair', plastic_hand: 'Plastic & hand surgery',
+  trauma: 'Trauma & wound repair', plastic_hand: 'Plastic & hand surgery', ortho_trauma: 'Orthopaedics & trauma',
 };
 /**
  * The catalogue's categories, for the Procedures tab. Trauma and wound repair
@@ -370,6 +371,11 @@ export function procedureCategories(): { id: string; label: string; procedures: 
     if (id === 'plastic_hand') {
       return PLASTIC_HAND_GROUPS
         .map(g => ({ id: `plastic_hand:${g.id}`, label: `${PROCEDURE_CATEGORY_LABEL.plastic_hand} — ${g.label}`, procedures: procedures.filter(p => p.region === g.id) }))
+        .filter(g => g.procedures.length);
+    }
+    if (id === 'ortho_trauma') {
+      return ORTHO_TRAUMA_GROUPS
+        .map(g => ({ id: `ortho_trauma:${g.id}`, label: `${PROCEDURE_CATEGORY_LABEL.ortho_trauma} — ${g.label}`, procedures: procedures.filter(p => p.region === g.id) }))
         .filter(g => g.procedures.length);
     }
     if (id !== 'trauma') return [{ id, label: PROCEDURE_CATEGORY_LABEL[id] ?? id, procedures }];
