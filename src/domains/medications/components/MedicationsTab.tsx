@@ -14,7 +14,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { v4 as uuidv4 } from 'uuid';
-import { Pill, Plus, Clock, CheckCircle2, XCircle, AlertTriangle, PauseCircle } from 'lucide-react';
+import { Pill, Plus, Clock, CheckCircle2, XCircle, AlertTriangle, PauseCircle, FileDown, Share2 } from 'lucide-react';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Sheet } from '../../../components/motion';
@@ -35,6 +35,8 @@ import { relatedReactionWarnings } from '../reactionAlerts';
 import { resumeMedication, syncDayChart, withdrawMedication } from '../service';
 import AdministerDoseForm, { type PrescribeRequest } from './AdministerDoseForm';
 import PrescribeForm from './PrescribeForm';
+import { shoppingItems } from '../shoppingList';
+import type { ShoppingPdfInput } from '../shoppingListPdf';
 
 interface Props {
   patient: Patient;
@@ -119,6 +121,24 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const ageYears = ageInYears(patient.dateOfBirth);
 
   const lines = useMemo(() => patientLines(prescriptions, now), [prescriptions, now]);
+  const hospital = useLiveQuery(() => (patient.hospitalId ? db.hospitals.get(patient.hospitalId) : undefined), [patient.hospitalId]);
+  const toBuy = useMemo(() => shoppingItems(lines.active), [lines.active]);
+  // The medicines-to-buy list for the pharmacist or a relative (PDF, or shared to WhatsApp).
+  const listInput = (): ShoppingPdfInput => ({
+    items: toBuy,
+    patient: { name: `${patient.firstName} ${patient.lastName}`.trim(), hospitalNumber: patient.hospitalNumber || '', age: ageYears ?? undefined, gender: patient.gender },
+    hospitalName: hospital?.name || 'AstroHEALTH',
+    prescribers: [...new Set(lines.active.map(l => nameOf(l.prescription.prescribedBy)).filter(Boolean))],
+  });
+  const exportList = async (share: boolean) => {
+    try {
+      const m = await import('../shoppingListPdf');
+      if (share) await m.shareShoppingPdf(listInput()); else m.downloadShoppingPdf(listInput());
+    } catch (e) {
+      console.error('[medications] list export failed:', e);
+      toast.error('Could not make the medicines list');
+    }
+  };
   const chart = useMemo(() => (charts ? pickDayChart(charts, patient.id, now) : null), [charts, patient.id, now]);
   const doses = useMemo(() => chartDoses(chart, now), [chart, now]);
 
@@ -180,6 +200,16 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
         {doctor
           ? <button type="button" onClick={() => setMode({ kind: 'prescribe' })} className="btn btn-primary text-sm"><Plus size={16} /> New prescription</button>
           : <p className="text-sm text-gray-600">Prescriptions are written by a doctor. You can record doses and side effects here.</p>}
+        {toBuy.length > 0 && (
+          <>
+            <button type="button" onClick={() => void exportList(false)} className="btn btn-secondary text-sm" title="One line per medicine with dose and quantity, for the pharmacist or a relative">
+              <FileDown size={16} /> Medicines list (PDF)
+            </button>
+            <button type="button" onClick={() => void exportList(true)} className="btn btn-secondary text-sm" title="Share the list (WhatsApp and others)">
+              <Share2 size={16} /> Share list
+            </button>
+          </>
+        )}
         {!admission && <span className="text-xs text-gray-500">Not admitted: no dose reminders. Use "Record a dose given here" for a clinic dose.</span>}
       </div>
 
