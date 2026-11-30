@@ -197,7 +197,7 @@ export type TaskSource =
   | 'mdt_recommendations' | 'mdt_harmonisation'
   | 'risk_reassessment' | 'adverse_event'
   | 'ward_round_due' | 'ward_round_shared'
-  | 'fluid_alert';
+  | 'medication_overdue' | 'medication_review' | 'fluid_alert';
 
 export type TaskDone =
   | { kind: 'plan_item'; id: string }
@@ -287,6 +287,11 @@ export interface TaskInput {
   ageOf?: (patientId: string) => number | null | undefined;
   /** Adverse events (doctors): severe reactions awaiting confirmation. */
   adverseEvents?: AdverseEvent[];
+  /**
+   * Medicines (src/domains/medications/tasks.ts), already built: doses more than an hour
+   * late for admitted patients, and (doctors) medicines held for senior review after a reaction.
+   */
+  medicationTasks?: TodayTask[];
   /** Fluid chart alerts for admitted patients (fluids/summary.ts fluidAlertTasks), already built. */
   fluidTasks?: TodayTask[];
 }
@@ -502,6 +507,8 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   }
   // Severe and life-threatening reactions awaiting a doctor's confirmation.
   for (const t of adverseEventTasks(input.adverseEvents)) push(t);
+  // Overdue doses and medicines held for senior review.
+  for (const t of input.medicationTasks ?? []) push(t);
   // Fluids: low / no urine, intake well behind, a big positive balance.
   for (const t of input.fluidTasks ?? []) push(t);
 

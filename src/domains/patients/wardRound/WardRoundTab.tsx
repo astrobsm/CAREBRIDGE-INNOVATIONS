@@ -34,6 +34,7 @@ import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import FluidWardRoundPanel from '../../fluids/components/FluidWardRoundPanel';
 import WardSharePanel from '../../ward-share/components/WardSharePanel';
+import ReactionBanner from '../../medications/components/ReactionBanner';
 
 const words = (s?: string) => (s || '').replace(/_/g, ' ');
 const fmtDT = (d: Date | string | number) => new Date(d).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
@@ -281,6 +282,8 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
           </ul>
         </section>
       )}
+
+      <ReactionBanner patient={patient} />
 
       {risks.length > 0 && (
         <section className={`${card} border-red-200 bg-red-50/50`} aria-label="Risk flags">

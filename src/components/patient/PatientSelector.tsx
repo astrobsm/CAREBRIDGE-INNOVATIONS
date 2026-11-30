@@ -26,6 +26,7 @@ import { usePatientById } from '../../services/patientHooks';
 import { db } from '../../database/db';
 import { EncounterHospitalField } from '../hospital/EncounterHospitalField';
 import type { Hospital, Patient } from '../../types';
+import ReactionBanner from '../../domains/medications/components/ReactionBanner';
 import { HospitalNumberField, numberCheckBlocks, type NumberCheck } from '../../domains/patients/components/HospitalNumberField';
 import { isDuplicateHospitalNumberError } from '../../domains/patients/services/patientDedupeService';
 import { registerNewPatient } from '../../domains/patients/services/registration';
@@ -824,12 +825,8 @@ export function PatientCard({
             )}
           </div>
 
-          {patient.allergies && patient.allergies.length > 0 && (
-            <div className="mt-2 flex items-center gap-1 text-amber-600 text-sm">
-              <AlertCircle size={14} />
-              <span>Allergies: {patient.allergies.join(', ')}</span>
-            </div>
-          )}
+          {/* Allergies and drug reactions (confirmed, and reported awaiting review): seen wherever the patient is picked. */}
+          <ReactionBanner patient={patient} compact className="mt-2" />
         </div>
       </div>
 

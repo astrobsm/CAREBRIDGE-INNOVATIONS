@@ -29,6 +29,7 @@ Return ONLY a JSON object:
 }
 Rules:
 - Up to 6 differentials, most likely first. Every reason must cite a documented finding from the input; do not invent findings.
+- Every differential must explain the presenting complaint(s) at the body site or system involved. Never list a diagnosis from an unrelated site or system (e.g. a scrotal diagnosis for a facial laceration), and never one impossible for the patient's sex or age (e.g. testicular torsion in a female, pregnancy in a male or a young child).
 - Always include relevant can't-miss diagnoses (malignancy in chronic wounds, necrotising infection, compartment syndrome, sepsis, airway burn) marked dangerous when the presentation allows them.
 - Investigations and treatment must follow international guidance (e.g. WHO, NICE, IWGDF, ATLS, ISBI) and be practical in a resource-limited setting.
 - Do not give patient-specific drug doses; say "per local guideline" where a drug is needed. Respect the listed allergies.

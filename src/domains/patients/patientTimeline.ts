@@ -34,7 +34,7 @@ export type TimelineKind =
   | 'result' | 'photo' | 'ward_round' | 'mdt' | 'risk' | 'adverse_event';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
-export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents'
+export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'medications' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents'
   | 'fluids';
 
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
@@ -329,13 +329,29 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
   }
 
   for (const p of r.prescriptions ?? []) {
-    const meds = (p.medications || []).map(m => m.name).filter(Boolean);
+    // A withdrawn medicine is not listed as current on the prescription; its withdrawal is an item of its own.
+    const meds = (p.medications || []).filter(m => !m.withdrawnAt).map(m => m.name).filter(Boolean);
+    const withdrawn = (p.medications || []).filter(m => m.withdrawnAt && m.name);
     push({
       id: p.id, kind: 'prescription', at: first(p.prescribedAt),
-      title: `Prescription: ${meds.slice(0, 3).join(', ') || 'medications'}${meds.length > 3 ? ` +${meds.length - 3}` : ''}`,
+      title: `Prescription: ${meds.slice(0, 3).join(', ') || (withdrawn.length ? 'all withdrawn' : 'medications')}${meds.length > 3 ? ` +${meds.length - 3}` : ''}`,
+      // A warning prescribed through (an allergy, a reaction…) is shown with its reason.
+      detail: join(
+        withdrawn.length ? `Withdrawn: ${withdrawn.map(m => m.name).join(', ')}` : undefined,
+        ...(p.medications || []).flatMap(m => (m.safetyOverrides ?? []).map(o => `${m.name} prescribed despite: ${o.message} Reason: ${o.reason}${o.byName ? ` (${o.byName})` : ''}`)),
+      ),
       status: p.status,
       href: '/pharmacy',
     });
+    for (const m of withdrawn) {
+      push({
+        id: `${p.id}:withdrawn:${m.id || m.name}`, kind: 'prescription', at: first(m.withdrawnAt),
+        title: `Withdrew ${[m.name, m.dosage, m.route].filter(Boolean).join(' ')}${m.withdrawnReason ? ` — ${m.withdrawnReason}` : ''}`,
+        detail: m.withdrawnByName ? `By ${m.withdrawnByName}` : undefined,
+        status: 'withdrawn',
+        href: hubHref(pid, 'medications'),
+      });
+    }
   }
 
   for (const d of r.scannedDocuments ?? []) {
