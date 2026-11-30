@@ -109,6 +109,8 @@ export interface WardShareSnapshot {
   plan: WardSnapPlanItem[];
   /** The last ward round's plan and tasks, when there was one. */
   lastRound?: { at: string; by?: string; lines: string[] };
+  /** The fluid chart in words (last chart day, today so far, verdicts), read-only. Older snapshots have none. */
+  fluids?: { lines: string[] };
   /** What was left out to stay small, in words. */
   notes: string[];
 }

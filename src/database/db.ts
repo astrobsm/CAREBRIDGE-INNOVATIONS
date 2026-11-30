@@ -127,6 +127,7 @@ import type { DetoxEpisode } from '../domains/substance-use/episodeTypes';
 import type { PatientPhoto } from '../domains/photos/records';
 import type { MdtEntry } from '../domains/mdt/records';
 import type { AdverseEvent } from '../domains/riskScores/records';
+import type { FluidBalanceEntry } from '../domains/fluids/types';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -330,6 +331,8 @@ export class AstroHEALTHDatabase extends Dexie {
   mdtEntries!: Table<MdtEntry, string>;
   // Side effects and reactions to medicines and interventions (cloud: adverse_events).
   adverseEvents!: Table<AdverseEvent, string>;
+  // The fluid balance chart: intake, output and a doctor's daily target (cloud: fluid_balance_entries).
+  fluidBalanceEntries!: Table<FluidBalanceEntry, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -626,6 +629,13 @@ export class AstroHEALTHDatabase extends Dexie {
     // unchanged. Risk assessments use the existing calculatorResults store.
     this.version(101).stores({
       adverseEvents: 'id, patientId, hospitalId, admissionId, status, severity, onsetAt, administrationId, createdAt, updatedAt',
+    });
+
+    // v102: the fluid balance chart (intake, output, running infusions and a
+    // doctor's daily target, one row per entry). A new store only; every
+    // existing store string is unchanged.
+    this.version(102).stores({
+      fluidBalanceEntries: 'id, patientId, hospitalId, admissionId, direction, category, at, infusionStatus, createdAt, updatedAt',
     });
   }
 }

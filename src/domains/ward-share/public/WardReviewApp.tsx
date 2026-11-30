@@ -170,6 +170,12 @@ export function SnapshotPanel({ share, snapshot }: { share: WardShareMeta; snaps
           </div>
         </section>
       )}
+      {(snapshot.fluids?.lines.length ?? 0) > 0 && (
+        <section className={card} data-testid="ward-review-fluids">
+          <h2 className={h2}>Fluid balance</h2>
+          <ul className="text-sm text-gray-800 space-y-1">{snapshot.fluids!.lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+        </section>
+      )}
       {(snapshot.results.length > 0 || snapshot.pending.length > 0) && (
         <section className={card}>
           <h2 className={h2}>Investigations</h2>

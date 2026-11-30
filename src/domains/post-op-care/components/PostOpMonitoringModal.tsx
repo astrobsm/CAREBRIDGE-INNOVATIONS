@@ -368,7 +368,8 @@ export default function PostOpMonitoringModal({
             </div>
 
             <div className="card p-4">
-              <h3 className="font-medium text-gray-900 mb-4">Fluid Balance</h3>
+              <h3 className="font-medium text-gray-900 mb-1">Fluid Balance</h3>
+              <p className="text-xs text-gray-500 mb-3">Kept with this observation only. For the running balance, chart intake and output on the patient's Fluids tab.</p>
               <div className="space-y-3">
                 <div>
                   <label className="label">Oral Intake (ml)</label>

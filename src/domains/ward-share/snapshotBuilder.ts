@@ -57,6 +57,8 @@ export interface WardSnapshotInput {
   vitals?: VitalSigns[];
   investigations?: Investigation[];
   planItems?: ClinicalPlanItem[];
+  /** The fluid chart in words (fluids/summary.ts fluidSummaryLines), already built. */
+  fluidLines?: string[];
   /** userId → display name, for "by" lines. */
   userNames?: Map<string, string>;
 }
@@ -273,6 +275,7 @@ export function buildWardShareSnapshot(input: WardSnapshotInput, now: Date = new
     pending: pendingAll.slice(0, L.pending).map(i => ({ name: clip(i.typeName || i.name || cap(i.type), 120), status: cap(i.status), since: iso(i.requestedAt) })),
     plan: openPlan.slice(0, L.plan).map(i => ({ text: clip(i.text, 240), kind: i.kind, status: cap(i.status) })),
     lastRound: lastRound && lastRound.lines.length ? lastRound : undefined,
+    fluids: input.fluidLines?.length ? { lines: input.fluidLines.slice(0, 10).map(l => clip(l, 240)) } : undefined,
     notes,
   };
   return { snapshot, photoSources };

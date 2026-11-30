@@ -196,7 +196,8 @@ export type TaskSource =
   | 'post_op_follow_up' | 'treatment_session' | 'npwt_change' | 'complication_flag' | 'follow_up_due'
   | 'mdt_recommendations' | 'mdt_harmonisation'
   | 'risk_reassessment' | 'adverse_event'
-  | 'ward_round_due' | 'ward_round_shared';
+  | 'ward_round_due' | 'ward_round_shared'
+  | 'fluid_alert';
 
 export type TaskDone =
   | { kind: 'plan_item'; id: string }
@@ -286,6 +287,8 @@ export interface TaskInput {
   ageOf?: (patientId: string) => number | null | undefined;
   /** Adverse events (doctors): severe reactions awaiting confirmation. */
   adverseEvents?: AdverseEvent[];
+  /** Fluid chart alerts for admitted patients (fluids/summary.ts fluidAlertTasks), already built. */
+  fluidTasks?: TodayTask[];
 }
 
 type ComplicationEntryInput = Pick<ProblemProgressEntry, 'id' | 'patientId' | 'problemId' | 'at' | 'kind' | 'complication'>;
@@ -499,6 +502,8 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   }
   // Severe and life-threatening reactions awaiting a doctor's confirmation.
   for (const t of adverseEventTasks(input.adverseEvents)) push(t);
+  // Fluids: low / no urine, intake well behind, a big positive balance.
+  for (const t of input.fluidTasks ?? []) push(t);
 
   return out.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.title.localeCompare(b.title));
 }

@@ -34,7 +34,8 @@ export type TimelineKind =
   | 'result' | 'photo' | 'ward_round' | 'mdt' | 'risk' | 'adverse_event';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
-export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents';
+export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents'
+  | 'fluids';
 
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
   visit: 'visits', clerking: 'visits', procedure_review: 'visits', prescription: 'visits',

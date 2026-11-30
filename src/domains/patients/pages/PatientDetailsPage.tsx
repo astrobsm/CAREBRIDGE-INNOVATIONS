@@ -65,6 +65,7 @@ import PatientSubstanceUseCard from '../../substance-use/components/PatientSubst
 import PatientMdtCard from '../../mdt/components/PatientMdtCard';
 import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
+import FluidsTab from '../../fluids/components/FluidsTab';
 import type { TimelinePhoto } from '../patientTimeline';
 
 // Blood groups and genotypes for select options
@@ -484,6 +485,7 @@ const HUB_TABS: { id: HubTab; label: string }[] = [
   { id: 'timeline', label: 'Timeline' },
   { id: 'visits', label: 'Visits' },
   { id: 'ward_round', label: 'Ward round' },
+  { id: 'fluids', label: 'Fluids' },
   { id: 'surgery', label: 'Surgery' },
   { id: 'wounds', label: 'Wounds & photos' },
   { id: 'results', label: 'Results' },
@@ -1034,6 +1036,8 @@ export default function PatientDetailsPage() {
                   photos={records.photos}
                 />
               )}
+
+              {tab === 'fluids' && <FluidsTab patientId={patient.id} />}
 
               {tab === 'surgery' && (
                 <>
