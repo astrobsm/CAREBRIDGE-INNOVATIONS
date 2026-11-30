@@ -12,6 +12,7 @@
 import type { Complaint } from './types';
 import { conditionComplaints, withConditionFields } from '../clerkingPlan/conditions';
 import { ORTHO_COMPLAINTS } from './complaintsOrtho';
+import { GENSURG_COMPLAINTS } from './complaintsGenSurg';
 
 const c = (
   id: string, label: string, system: string, modules: string[], exams: string[],
@@ -23,16 +24,17 @@ const LUMP = ['swelling_lump'];
 
 const BASE_COMPLAINTS: Complaint[] = [
   // ── Wounds, ulcers and soft-tissue infection ──────────────────────────────
-  c('chronic_ulcer', 'Non-healing wound / chronic ulcer', 'Wounds & skin', WOUND, ['local_wound', 'limb_vascular', 'limb_neuro', 'lymph'], ['venous_ulcer', 'arterial_ulcer', 'diabetic_foot_ulcer', 'pressure_ulcer', 'marjolin_ulcer', 'sickle_ulcer', 'buruli_ulcer', 'infected_wound', 'tb_ulcer', 'scc_skin', 'pyoderma_gangrenosum'], ['ulcer', 'sore that will not heal', 'non healing ulcer', 'chronic wound', 'leg ulcer']),
-  c('leg_ulcer', 'Leg ulcer', 'Wounds & skin', WOUND, ['local_wound', 'limb_vascular', 'limb_neuro'], ['venous_ulcer', 'arterial_ulcer', 'sickle_ulcer', 'diabetic_foot_ulcer', 'marjolin_ulcer', 'buruli_ulcer', 'infected_wound', 'pyoderma_gangrenosum'], ['ulcer on the leg', 'shin ulcer', 'tropical ulcer']),
-  c('foot_ulcer', 'Foot ulcer / diabetic foot', 'Wounds & skin', [...WOUND, 'limb_vascular'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['diabetic_foot_ulcer', 'diabetic_foot_infection', 'arterial_ulcer', 'necrotising_fasciitis', 'osteomyelitis'], ['diabetic foot', 'sole ulcer', 'gangrene of the foot', 'DFU']),
-  c('pressure_sore', 'Pressure sore / bed sore', 'Wounds & skin', WOUND, ['local_wound', 'pressure_area', 'limb_neuro'], ['pressure_ulcer', 'infected_wound', 'osteomyelitis'], ['bed sore', 'decubitus ulcer', 'pressure injury', 'sacral sore']),
+  // Wound complaints extended in the specialty audit (batch 3): the wound history (previous care, traditional applications, TIMERS) and the new wound diagnoses.
+  c('chronic_ulcer', 'Non-healing wound / chronic ulcer', 'Wounds & skin', [...WOUND, 'wound_hx'], ['local_wound', 'limb_vascular', 'limb_neuro', 'lymph'], ['venous_ulcer', 'arterial_ulcer', 'diabetic_foot_ulcer', 'pressure_ulcer', 'marjolin_ulcer', 'sickle_ulcer', 'buruli_ulcer', 'infected_wound', 'tb_ulcer', 'scc_skin', 'pyoderma_gangrenosum', 'stalled_wound', 'tropical_ulcer', 'traditional_application_injury', 'clti'], ['ulcer', 'sore that will not heal', 'non healing ulcer', 'chronic wound', 'leg ulcer', 'hard-to-heal wound']),
+  c('leg_ulcer', 'Leg ulcer', 'Wounds & skin', [...WOUND, 'wound_hx'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['venous_ulcer', 'arterial_ulcer', 'sickle_ulcer', 'diabetic_foot_ulcer', 'marjolin_ulcer', 'buruli_ulcer', 'infected_wound', 'pyoderma_gangrenosum', 'tropical_ulcer', 'stalled_wound', 'clti'], ['ulcer on the leg', 'shin ulcer', 'tropical ulcer']),
+  c('foot_ulcer', 'Foot ulcer / diabetic foot', 'Wounds & skin', [...WOUND, 'limb_vascular', 'wound_hx'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['diabetic_foot_ulcer', 'diabetic_foot_infection', 'diabetic_foot_osteomyelitis', 'charcot_foot', 'clti', 'arterial_ulcer', 'necrotising_fasciitis', 'osteomyelitis'], ['diabetic foot', 'sole ulcer', 'gangrene of the foot', 'DFU']),
+  c('pressure_sore', 'Pressure sore / bed sore', 'Wounds & skin', [...WOUND, 'wound_hx'], ['local_wound', 'pressure_area', 'limb_neuro'], ['pressure_ulcer', 'masd', 'infected_wound', 'osteomyelitis'], ['bed sore', 'decubitus ulcer', 'pressure injury', 'sacral sore']),
   c('acute_wound', 'Fresh wound / laceration', 'Wounds & skin', ['injury', 'pain'], ['local_wound', 'limb_neuro', 'local_hand'], ['simple_laceration', 'tendon_injury', 'extensor_tendon_injury', 'nerve_injury', 'vascular_injury', 'retained_fb'], ['cut', 'laceration', 'gash', 'machete cut', 'stab wound']),
-  c('wound_infection', 'Wound infection / discharging wound', 'Wounds & skin', [...WOUND, 'fever'], ['local_wound', 'lymph'], ['infected_wound', 'surgical_site_infection', 'necrotising_fasciitis', 'cellulitis', 'osteomyelitis', 'retained_fb'], ['pus from wound', 'smelling wound', 'septic wound', 'infected wound']),
-  c('wound_dehiscence', 'Wound breakdown after surgery', 'Wounds & skin', [...WOUND, 'fever'], ['local_wound'], ['surgical_site_infection', 'wound_dehiscence'], ['burst wound', 'wound gaping', 'stitches opened', 'dehiscence']),
+  c('wound_infection', 'Wound infection / discharging wound', 'Wounds & skin', [...WOUND, 'fever', 'wound_hx'], ['local_wound', 'lymph'], ['infected_wound', 'surgical_site_infection', 'necrotising_fasciitis', 'cellulitis', 'osteomyelitis', 'retained_fb', 'traditional_application_injury', 'tetanus'], ['pus from wound', 'smelling wound', 'septic wound', 'infected wound']),
+  c('wound_dehiscence', 'Wound breakdown after surgery', 'Wounds & skin', [...WOUND, 'fever', 'postop_hx'], ['local_wound', 'abdo_surgical'], ['surgical_site_infection', 'wound_dehiscence', 'burst_abdomen', 'anastomotic_leak'], ['burst wound', 'wound gaping', 'stitches opened', 'dehiscence']),
   c('cellulitis', 'Red, hot, swollen skin (cellulitis)', 'Wounds & skin', ['pain', 'fever', 'limb_vascular'], ['local_wound', 'limb_vascular', 'lymph'], ['cellulitis', 'necrotising_fasciitis', 'abscess', 'dvt', 'erysipelas'], ['cellulitis', 'skin infection', 'spreading redness', 'ascending cellulitis', 'erysipelas']),
   c('abscess', 'Boil / abscess / collection of pus', 'Wounds & skin', ['swelling_lump', 'pain', 'fever'], ['local_lump', 'lymph'], ['abscess', 'infected_cyst', 'pyomyositis', 'hidradenitis'], ['boil', 'furuncle', 'carbuncle', 'pus collection', 'abscess']),
-  c('gangrene', 'Gangrene / dead or black tissue', 'Wounds & skin', [...WOUND, 'limb_vascular', 'fever'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['dry_gangrene', 'wet_gangrene', 'necrotising_fasciitis', 'diabetic_foot_infection'], ['black toe', 'black finger', 'gangrene', 'dead skin', 'necrosis']),
+  c('gangrene', 'Gangrene / dead or black tissue', 'Wounds & skin', [...WOUND, 'limb_vascular', 'fever'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['dry_gangrene', 'wet_gangrene', 'necrotising_fasciitis', 'diabetic_foot_infection', 'clti'], ['black toe', 'black finger', 'gangrene', 'dead skin', 'necrosis']),
   c('snake_bite', 'Snake bite', 'Wounds & skin', ['injury', 'pain', 'bleeding'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['envenomation', 'compartment_syndrome', 'necrotising_fasciitis', 'snakebite_local_necrosis'], ['snakebite', 'snake bite wound']),
   c('animal_bite', 'Animal / human bite', 'Wounds & skin', ['injury', 'pain'], ['local_wound', 'local_hand'], ['infected_wound', 'tendon_injury', 'septic_arthritis_hand', 'flexor_sheath_infection'], ['dog bite', 'human bite', 'fight bite', 'cat bite']),
   c('sinus_fistula', 'Discharging sinus / fistula', 'Wounds & skin', ['wound_ulcer'], ['local_wound', 'lymph'], ['osteomyelitis', 'retained_fb', 'tb_ulcer', 'hidradenitis', 'pilonidal_sinus', 'chronic_osteomyelitis'], ['sinus', 'fistula', 'draining tract', 'pilonidal']),
@@ -40,20 +42,21 @@ const BASE_COMPLAINTS: Complaint[] = [
   c('skin_loss', 'Skin loss / degloving', 'Wounds & skin', ['injury', 'pain'], ['local_wound', 'limb_vascular'], ['degloving_injury', 'necrotising_fasciitis'], ['degloving', 'avulsion', 'skin peeled off']),
 
   // ── Burns ──────────────────────────────────────────────────────────────────
-  c('burn', 'Burn injury', 'Burns', ['burn', 'pain'], ['local_burn', 'airway_inhalation'], ['burn_partial', 'burn_full', 'inhalation_injury', 'burn_sepsis'], ['burns', 'scald', 'flame burn', 'fire burn', 'hot water burn']),
-  c('electrical_burn', 'Electrical burn', 'Burns', ['burn', 'pain'], ['local_burn', 'limb_vascular', 'limb_neuro', 'cvs'], ['electrical_injury', 'compartment_syndrome', 'rhabdomyolysis'], ['electrocution', 'electric shock burn']),
-  c('chemical_burn', 'Chemical burn', 'Burns', ['burn', 'pain'], ['local_burn', 'eye'], ['chemical_burn'], ['acid burn', 'alkali burn', 'acid attack']),
-  c('burn_wound_old', 'Old burn wound not healing', 'Burns', [...WOUND, 'burn'], ['local_burn', 'local_wound'], ['infected_wound', 'marjolin_ulcer', 'burn_sepsis'], ['old burn', 'burn sore', 'unhealed burn']),
-  c('burn_contracture', 'Burn scar contracture', 'Burns', ['scar_keloid', 'deformity'], ['local_scar', 'msk', 'local_hand'], ['burn_contracture', 'hypertrophic_scar', 'marjolin_ulcer'], ['burn contracture', 'tight burn scar', 'contracture after burn']),
+  // Burn complaints extended in the specialty audit (batch 3): carbon monoxide, circumferential burns, toxic shock and non-accidental burns in children, healing / scar history.
+  c('burn', 'Burn injury', 'Burns', ['burn', 'pain'], ['local_burn', 'airway_inhalation'], ['burn_partial', 'burn_full', 'inhalation_injury', 'carbon_monoxide_poisoning', 'circumferential_burn', 'burn_sepsis', 'burn_nai', 'toxic_shock_burn'], ['burns', 'scald', 'flame burn', 'fire burn', 'hot water burn']),
+  c('electrical_burn', 'Electrical burn', 'Burns', ['burn', 'pain'], ['local_burn', 'limb_vascular', 'limb_neuro', 'cvs'], ['electrical_injury', 'compartment_syndrome', 'rhabdomyolysis', 'circumferential_burn'], ['electrocution', 'electric shock burn']),
+  c('chemical_burn', 'Chemical burn', 'Burns', ['burn', 'pain'], ['local_burn', 'eye'], ['chemical_burn', 'burn_partial', 'burn_full'], ['acid burn', 'alkali burn', 'acid attack']),
+  c('burn_wound_old', 'Old burn wound not healing', 'Burns', [...WOUND, 'burn', 'burn_scar_hx', 'wound_hx'], ['local_burn', 'local_wound'], ['infected_wound', 'marjolin_ulcer', 'burn_sepsis', 'stalled_wound', 'traditional_application_injury'], ['old burn', 'burn sore', 'unhealed burn']),
+  c('burn_contracture', 'Burn scar contracture', 'Burns', ['scar_keloid', 'deformity', 'burn_scar_hx'], ['local_scar', 'msk', 'local_hand'], ['burn_contracture', 'hypertrophic_scar', 'marjolin_ulcer'], ['burn contracture', 'tight burn scar', 'contracture after burn']),
   c('frostbite', 'Cold injury / frostbite', 'Burns', ['burn', 'limb_vascular'], ['local_burn', 'limb_vascular'], [], ['frostbite']),
 
   // ── Lumps, swellings and skin lesions ─────────────────────────────────────
   c('lump', 'Lump / swelling (skin or soft tissue)', 'Lumps & skin lesions', LUMP, ['local_lump', 'lymph'], ['lipoma', 'epidermoid_cyst', 'abscess', 'lymphadenopathy', 'soft_tissue_sarcoma', 'neurofibroma', 'haemangioma', 'ganglion', 'dfsp'], ['lump', 'swelling', 'mass', 'growth', 'tumour']),
-  c('neck_lump', 'Neck lump', 'Lumps & skin lesions', [...LUMP, 'respiratory'], ['local_lump', 'head_neck', 'lymph'], ['lymphadenopathy', 'thyroid_nodule', 'branchial_cyst', 'thyroglossal_cyst', 'tb_lymphadenitis', 'lymphoma', 'lipoma'], ['neck swelling', 'goitre', 'lump in the neck']),
+  c('neck_lump', 'Neck lump', 'Lumps & skin lesions', [...LUMP, 'respiratory', 'neck_lump_hx'], ['local_lump', 'neck_thyroid', 'head_neck', 'lymph'], ['lymphadenopathy', 'thyroid_nodule', 'branchial_cyst', 'thyroglossal_cyst', 'tb_lymphadenitis', 'lymphoma', 'lipoma', 'metastatic_neck_node', 'thyroid_cancer', 'multinodular_goitre'], ['neck swelling', 'goitre', 'lump in the neck']),
   c('face_lump', 'Facial swelling / lump', 'Lumps & skin lesions', LUMP, ['local_lump', 'head_neck', 'oral'], ['parotid_tumour', 'dental_abscess', 'epidermoid_cyst', 'burkitt_lymphoma', 'haemangioma', 'vascular_malformation', 'lymphatic_malformation'], ['facial swelling', 'jaw swelling', 'cheek swelling']),
   c('jaw_swelling', 'Jaw / mandible swelling', 'Lumps & skin lesions', LUMP, ['local_lump', 'oral', 'head_neck'], ['ameloblastoma', 'dental_abscess', 'burkitt_lymphoma', 'osteomyelitis'], ['ameloblastoma', 'jaw mass', 'swollen jaw']),
   c('scalp_lump', 'Scalp lump', 'Lumps & skin lesions', LUMP, ['local_lump'], ['epidermoid_cyst', 'lipoma', 'dermoid_cyst', 'scc_skin'], ['pilar cyst', 'scalp swelling']),
-  c('groin_lump', 'Groin lump', 'Lumps & skin lesions', LUMP, ['local_lump', 'abdo', 'genital', 'lymph'], ['inguinal_hernia', 'lymphadenopathy', 'femoral_hernia', 'abscess'], ['inguinal swelling', 'groin swelling', 'hernia']),
+  c('groin_lump', 'Groin lump', 'Lumps & skin lesions', [...LUMP, 'hernia_hx'], ['local_lump', 'hernia_exam', 'abdo', 'genital', 'lymph'], ['inguinal_hernia', 'lymphadenopathy', 'femoral_hernia', 'strangulated_hernia', 'abscess', 'undescended_testis'], ['inguinal swelling', 'groin swelling', 'hernia']),
   c('axillary_lump', 'Armpit lump', 'Lumps & skin lesions', LUMP, ['local_lump', 'local_breast', 'lymph'], ['lymphadenopathy', 'hidradenitis', 'abscess', 'accessory_breast'], ['axillary swelling', 'lump in the armpit']),
   c('skin_lesion', 'Skin lesion / mole / growth on the skin', 'Lumps & skin lesions', ['skin_lesion'], ['local_skin_lesion', 'lymph'], ['melanoma', 'bcc', 'scc_skin', 'naevus', 'seborrhoeic_keratosis', 'kaposi_sarcoma', 'pyogenic_granuloma', 'dfsp', 'actinic_keratosis'], ['mole', 'skin growth', 'dark spot', 'nevus', 'wart']),
   c('pigmented_lesion', 'Dark / changing mole', 'Lumps & skin lesions', ['skin_lesion'], ['local_skin_lesion', 'lymph'], ['melanoma', 'naevus', 'seborrhoeic_keratosis', 'bcc'], ['black mole', 'changing mole', 'melanoma', 'acral melanoma', 'mole on the sole']),
@@ -114,8 +117,8 @@ const BASE_COMPLAINTS: Complaint[] = [
   c('hypospadias', 'Abnormal urethral opening (hypospadias)', 'Congenital & craniofacial', ['deformity'], ['genital'], ['hypospadias', 'urethrocutaneous_fistula'], ['hypospadias', 'urethral fistula', 'fistula after hypospadias repair']),
 
   // ── Breast and body contour ───────────────────────────────────────────────
-  c('breast_lump', 'Breast lump', 'Breast & body', ['swelling_lump', 'breast'], ['local_breast', 'local_lump', 'lymph'], ['fibroadenoma', 'breast_cancer', 'breast_abscess', 'breast_cyst', 'fibrocystic'], ['lump in breast', 'breast mass']),
-  c('breast_pain', 'Breast pain', 'Breast & body', ['pain', 'breast'], ['local_breast'], ['fibrocystic', 'breast_abscess', 'mastitis'], ['mastalgia']),
+  c('breast_lump', 'Breast lump', 'Breast & body', ['swelling_lump', 'breast'], ['local_breast', 'local_lump', 'lymph'], ['breast_cancer', 'fibroadenoma', 'breast_abscess', 'breast_cyst', 'fibrocystic', 'phyllodes_tumour', 'inflammatory_breast_cancer'], ['lump in breast', 'breast mass', 'breast cancer']),
+  c('breast_pain', 'Breast pain', 'Breast & body', ['pain', 'breast'], ['local_breast'], ['fibrocystic', 'breast_abscess', 'mastitis', 'inflammatory_breast_cancer', 'duct_ectasia'], ['mastalgia']),
   c('breast_size', 'Large / small / asymmetric breasts', 'Breast & body', ['deformity', 'breast_aesthetic'], ['local_breast', 'breast_recon'], ['macromastia', 'breast_asymmetry', 'tuberous_breast', 'gynaecomastia'], ['big breasts', 'breast reduction', 'macromastia', 'breast asymmetry', 'tuberous breast', 'small breasts', 'breast augmentation']),
   c('gynaecomastia', 'Male breast enlargement', 'Breast & body', ['breast'], ['local_breast', 'abdo'], ['gynaecomastia', 'breast_cancer'], ['gynecomastia', 'man boobs']),
   c('post_mastectomy', 'Breast reconstruction request (after mastectomy)', 'Breast & body', ['deformity', 'breast_aesthetic'], ['local_breast', 'breast_recon', 'lymph'], ['breast_reconstruction_candidate', 'breast_cancer'], ['breast reconstruction', 'after mastectomy']),
@@ -144,7 +147,7 @@ const BASE_COMPLAINTS: Complaint[] = [
   c('weight_loss', 'Weight loss', 'General', ['gastrointestinal'], ['general_extra', 'abdo', 'lymph'], ['malignancy', 'tb', 'hiv', 'diabetes_uncontrolled', 'thyrotoxicosis'], ['losing weight', 'wasting']),
   c('weakness', 'General weakness / tiredness', 'General', [], ['general_extra'], ['anaemia', 'sepsis', 'diabetes_uncontrolled', 'malignancy'], ['fatigue', 'body weakness', 'malaise']),
   c('pallor', 'Paleness / low blood (anaemia)', 'General', ['bleeding'], ['general_extra'], ['anaemia', 'sickle_crisis'], ['anaemia', 'anemia', 'low blood', 'pale']),
-  c('jaundice', 'Yellow eyes (jaundice)', 'General', ['gastrointestinal'], ['abdo'], [], ['yellow eyes', 'icterus']),
+  c('jaundice', 'Yellow eyes (jaundice)', 'General', ['gastrointestinal', 'jaundice_hx'], ['abdo', 'abdo_surgical'], ['malignant_biliary_obstruction', 'choledocholithiasis', 'cholangitis', 'hepatocellular_carcinoma', 'liver_abscess', 'malaria'], ['yellow eyes', 'icterus', 'obstructive jaundice']),
   c('night_sweats', 'Night sweats', 'General', ['fever'], ['lymph'], ['tb', 'lymphoma', 'hiv'], []),
   c('generalised_swelling', 'Body swelling (oedema)', 'General', ['chest_pain_cvs'], ['cvs', 'abdo'], ['heart_failure', 'nephrotic', 'hypoalbuminaemia'], ['body swelling', 'oedema', 'edema', 'puffy']),
   c('dehydration', 'Dehydration / poor intake', 'General', ['gastrointestinal'], ['general_extra'], [], ['not eating', 'poor feeding']),
@@ -166,22 +169,24 @@ const BASE_COMPLAINTS: Complaint[] = [
   c('varicose_veins', 'Varicose veins', 'Cardiovascular', ['limb_vascular'], ['limb_vascular'], ['venous_insufficiency', 'venous_ulcer'], ['varicose', 'swollen veins']),
 
   // ── Gastrointestinal ──────────────────────────────────────────────────────
-  c('abdominal_pain', 'Abdominal pain', 'Gastrointestinal', ['pain', 'gastrointestinal'], ['abdo'], ['appendicitis', 'peptic_ulcer', 'intestinal_obstruction', 'peritonitis', 'biliary_colic', 'ectopic_pregnancy', 'uti'], ['tummy pain', 'stomach pain', 'belly pain']),
-  c('vomiting', 'Vomiting', 'Gastrointestinal', ['gastrointestinal'], ['abdo'], ['intestinal_obstruction', 'gastroenteritis'], ['vomiting', 'throwing up']),
+  // Extended in the specialty audit (batch 3): the surgical abdominal history and examination, GI bleeding, colorectal, anorectal, dysphagia and hernia modules, and the new diagnoses.
+  c('abdominal_pain', 'Abdominal pain', 'Gastrointestinal', ['pain', 'gastrointestinal', 'acute_abdo'], ['abdo', 'abdo_surgical', 'hernia_exam'], ['appendicitis', 'peptic_ulcer', 'intestinal_obstruction', 'peritonitis', 'biliary_colic', 'ectopic_pregnancy', 'uti', 'perforated_peptic_ulcer', 'typhoid_perforation', 'acute_pancreatitis', 'acute_cholecystitis', 'strangulated_hernia', 'gynaecological_pain', 'ureteric_colic', 'mesenteric_ischaemia'], ['tummy pain', 'stomach pain', 'belly pain']),
+  c('vomiting', 'Vomiting', 'Gastrointestinal', ['gastrointestinal', 'acute_abdo'], ['abdo', 'abdo_surgical'], ['intestinal_obstruction', 'gastroenteritis', 'adhesional_obstruction', 'strangulated_hernia', 'gastric_cancer'], ['vomiting', 'throwing up']),
   c('diarrhoea', 'Diarrhoea', 'Gastrointestinal', ['gastrointestinal', 'fever'], ['abdo'], ['gastroenteritis', 'c_difficile'], ['diarrhea', 'loose stool', 'running stomach']),
-  c('constipation', 'Constipation', 'Gastrointestinal', ['gastrointestinal'], ['abdo'], ['intestinal_obstruction'], []),
-  c('gi_bleed', 'Blood in vomit or stool', 'Gastrointestinal', ['gastrointestinal', 'bleeding'], ['abdo'], ['peptic_ulcer', 'haemorrhoids', 'colorectal_cancer'], ['melaena', 'haematemesis', 'rectal bleeding']),
-  c('dysphagia', 'Difficulty swallowing', 'Gastrointestinal', ['gastrointestinal'], ['head_neck', 'abdo'], ['oesophageal_cancer', 'stricture'], ['dysphagia']),
-  c('abdominal_swelling', 'Abdominal swelling', 'Gastrointestinal', ['gastrointestinal'], ['abdo'], ['ascites', 'intestinal_obstruction', 'abdominal_mass'], ['distended abdomen', 'big belly']),
-  c('perianal', 'Anal pain / swelling / discharge', 'Gastrointestinal', ['pain', 'swelling_lump'], ['genital'], ['perianal_abscess', 'haemorrhoids', 'fistula_in_ano', 'fournier'], ['piles', 'perianal abscess', 'anal fistula']),
-  c('hernia', 'Hernia / bulge on straining', 'Gastrointestinal', ['swelling_lump'], ['local_lump', 'abdo'], ['inguinal_hernia', 'incisional_hernia', 'umbilical_hernia'], ['hernia', 'rupture']),
+  c('constipation', 'Constipation', 'Gastrointestinal', ['gastrointestinal', 'colorectal_hx'], ['abdo', 'abdo_surgical', 'anorectal_exam'], ['intestinal_obstruction', 'colorectal_cancer', 'obstructing_colorectal_cancer', 'sigmoid_volvulus', 'anal_fissure'], []),
+  c('gi_bleed', 'Blood in vomit or stool', 'Gastrointestinal', ['gastrointestinal', 'bleeding', 'gi_bleed_hx', 'colorectal_hx'], ['abdo', 'abdo_surgical', 'anorectal_exam'], ['peptic_ulcer', 'haemorrhoids', 'colorectal_cancer', 'upper_gi_bleed', 'variceal_bleed', 'lower_gi_bleed', 'anal_fissure'], ['melaena', 'haematemesis', 'rectal bleeding']),
+  c('dysphagia', 'Difficulty swallowing', 'Gastrointestinal', ['gastrointestinal', 'dysphagia_hx'], ['head_neck', 'abdo', 'neck_thyroid'], ['oesophageal_cancer', 'stricture', 'gastric_cancer', 'retrosternal_goitre'], ['dysphagia', 'caustic soda ingestion']),
+  c('abdominal_swelling', 'Abdominal swelling', 'Gastrointestinal', ['gastrointestinal', 'acute_abdo'], ['abdo', 'abdo_surgical'], ['ascites', 'intestinal_obstruction', 'abdominal_mass', 'sigmoid_volvulus', 'abdominal_tb', 'hepatocellular_carcinoma'], ['distended abdomen', 'big belly']),
+  c('perianal', 'Anal pain / swelling / discharge', 'Gastrointestinal', ['pain', 'swelling_lump', 'anorectal_hx'], ['genital', 'anorectal_exam'], ['perianal_abscess', 'haemorrhoids', 'fistula_in_ano', 'fournier', 'anal_fissure', 'pilonidal_sinus'], ['piles', 'perianal abscess', 'anal fistula']),
+  c('hernia', 'Hernia / bulge on straining', 'Gastrointestinal', ['swelling_lump', 'hernia_hx'], ['hernia_exam', 'local_lump', 'abdo'], ['inguinal_hernia', 'incisional_hernia', 'umbilical_hernia', 'femoral_hernia', 'epigastric_hernia', 'strangulated_hernia'], ['hernia', 'rupture']),
+  ...GENSURG_COMPLAINTS,
 
   // ── Genitourinary and gynaecological ──────────────────────────────────────
   c('dysuria', 'Painful urination', 'Genitourinary', ['genitourinary'], ['abdo', 'genital'], ['uti', 'sti'], ['burning urine', 'painful urine']),
   c('haematuria', 'Blood in urine', 'Genitourinary', ['genitourinary'], ['abdo'], ['uti', 'schistosomiasis', 'urological_cancer'], ['hematuria']),
   c('urinary_retention', 'Unable to pass urine', 'Genitourinary', ['genitourinary'], ['abdo', 'genital'], ['urinary_retention', 'cauda_equina'], ['retention']),
   c('reduced_urine', 'Reduced urine output', 'Genitourinary', ['genitourinary'], ['general_extra', 'abdo'], ['aki', 'hypovolaemia'], ['oliguria', 'little urine']),
-  c('scrotal_swelling', 'Scrotal swelling / pain', 'Genitourinary', ['swelling_lump', 'pain'], ['genital'], ['testicular_torsion', 'hydrocele', 'inguinal_hernia', 'epididymo_orchitis', 'fournier'], ['scrotal swelling', 'testis pain']),
+  c('scrotal_swelling', 'Scrotal swelling / pain', 'Genitourinary', ['swelling_lump', 'pain'], ['genital', 'hernia_exam'], ['testicular_torsion', 'hydrocele', 'inguinal_hernia', 'epididymo_orchitis', 'fournier', 'strangulated_hernia'], ['scrotal swelling', 'testis pain']),
   c('genital_ulcer', 'Genital sore / ulcer', 'Genitourinary', ['wound_ulcer'], ['genital', 'lymph'], ['sti', 'fournier'], ['genital ulcer']),
   c('vaginal_bleeding', 'Abnormal vaginal bleeding', 'Gynaecological', ['bleeding'], ['abdo', 'genital'], ['ectopic_pregnancy', 'miscarriage'], ['PV bleeding', 'heavy menses']),
   c('vaginal_discharge', 'Vaginal discharge', 'Gynaecological', ['genitourinary'], ['genital'], ['sti'], []),
@@ -224,12 +229,12 @@ const BASE_COMPLAINTS: Complaint[] = [
   // ── Endocrine / metabolic ─────────────────────────────────────────────────
   c('high_sugar', 'High blood sugar / diabetic symptoms', 'Endocrine', [], ['general_extra'], ['diabetes_uncontrolled', 'dka'], ['hyperglycaemia', 'polyuria', 'excessive thirst']),
   c('low_sugar', 'Low blood sugar episode', 'Endocrine', ['neurological'], ['general_extra', 'neuro'], ['hypoglycaemia'], ['hypoglycaemia', 'hypo']),
-  c('thyroid', 'Thyroid swelling / symptoms', 'Endocrine', LUMP, ['head_neck', 'local_lump'], ['thyroid_nodule', 'thyrotoxicosis'], ['goitre', 'goiter']),
+  c('thyroid', 'Thyroid swelling / symptoms', 'Endocrine', [...LUMP, 'thyroid_hx'], ['neck_thyroid', 'head_neck', 'local_lump'], ['thyroid_nodule', 'multinodular_goitre', 'thyroid_cancer', 'anaplastic_thyroid_cancer', 'retrosternal_goitre', 'thyrotoxicosis', 'subacute_thyroiditis', 'thyroglossal_cyst'], ['goitre', 'goiter', 'thyroid nodule', 'thyroid lump']),
 
   // ── Mental health / other ─────────────────────────────────────────────────
   c('low_mood', 'Low mood / anxiety', 'Psychological', [], ['general_extra'], [], ['depression', 'anxiety']),
   c('self_harm', 'Self-harm / suicidal thoughts', 'Psychological', ['injury'], ['local_wound', 'general_extra'], [], ['self harm', 'suicide attempt']),
-  c('postop_review', 'Problem after an operation', 'Postoperative', ['pain', 'fever', 'wound_ulcer'], ['local_wound', 'general_extra'], ['surgical_site_infection', 'wound_dehiscence', 'haematoma', 'flap_compromise', 'graft_failure', 'dvt'], ['post-op problem', 'after surgery']),
+  c('postop_review', 'Problem after an operation', 'Postoperative', ['pain', 'fever', 'wound_ulcer', 'postop_hx'], ['local_wound', 'general_extra'], ['surgical_site_infection', 'wound_dehiscence', 'haematoma', 'flap_compromise', 'graft_failure', 'dvt', 'anastomotic_leak', 'burst_abdomen', 'postop_atelectasis'], ['post-op problem', 'after surgery']),
   c('flap_problem', 'Flap colour change / flap concern', 'Postoperative', ['limb_vascular'], ['flap_monitoring', 'local_wound'], ['flap_compromise', 'haematoma'], ['flap congestion', 'flap pale', 'flap failing']),
   c('graft_problem', 'Skin graft not taking', 'Postoperative', ['wound_ulcer'], ['local_wound'], ['graft_failure', 'infected_wound', 'haematoma'], ['graft loss', 'graft failure']),
   // Treated before reaching us: the "Treatment so far" history (stagedCare/) carries the detail;

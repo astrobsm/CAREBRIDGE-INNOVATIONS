@@ -370,8 +370,9 @@ export function suggestPathway(pt: PriorTreatment | undefined | null, complaintI
     const stage = date ? tendonStageFor(kind, date, now).stageId : kind === 'flexor' ? 'w0_3' : 'protect';
     return { templateId: kind === 'flexor' ? 'flexor_tendon_rehab' : 'extensor_tendon_rehab', stageId: stage, stageStartedAt: isoOf(date), reason: `${kind === 'flexor' ? 'Flexor' : 'Extensor'} tendon repair${date ? ` on ${fmtDay(date.toISOString())}` : ''}` };
   }
-  if (/burn/.test(complaint) && !/contracture/.test(complaint)) return { templateId: 'burns_excision_grafting', stageId: kinds.has('Skin graft') ? 'closure' : 'excision', reason: 'Burn treated before presentation' };
-  if (complaint === 'foot_ulcer' || /diabet/i.test(pt?.condition ?? '')) return { templateId: 'diabetic_foot_staged', stageId: 'serial_debridement', reason: 'Diabetic foot treated before presentation' };
+  // Specialty audit batch 3: the burn-scar complaint is not an acute burn; the hot diabetic foot joins the diabetic foot pathway.
+  if (/burn/.test(complaint) && !/contracture|scar/.test(complaint)) return { templateId: 'burns_excision_grafting', stageId: kinds.has('Skin graft') ? 'closure' : 'excision', reason: 'Burn treated before presentation' };
+  if (complaint === 'foot_ulcer' || complaint === 'hot_diabetic_foot' || /diabet/i.test(pt?.condition ?? '')) return { templateId: 'diabetic_foot_staged', stageId: 'serial_debridement', reason: 'Diabetic foot treated before presentation' };
   if (complaint === 'cleft_lip_palate' || kinds.has('Cleft repair')) {
     const palate = steps.some(x => /palat/i.test(x.procedure ?? '')), lip = steps.some(x => /lip|cheilo/i.test(x.procedure ?? ''));
     return { templateId: 'cleft_staged', stageId: palate ? 'palate_repair' : lip ? 'lip_repair' : 'neonatal', reason: palate ? 'Palate already repaired' : lip ? 'Lip already repaired' : 'Cleft not yet repaired' };

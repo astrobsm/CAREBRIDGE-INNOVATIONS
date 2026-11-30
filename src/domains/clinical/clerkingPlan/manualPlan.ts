@@ -31,6 +31,7 @@ import { surgicalProcedures, type SurgicalProcedure } from '../../../data/surgic
 import { TRAUMA_REGIONS } from '../../../data/traumaRepairProcedures';
 import { PLASTIC_HAND_GROUPS } from '../../../data/plasticHandProcedures';
 import { ORTHO_TRAUMA_GROUPS } from '../../../data/orthoTraumaProcedures';
+import { GENSURG_GROUPS } from '../../../data/genSurgWoundBurnProcedures';
 import { traumaPatientText } from './conditions/traumaRepair';
 import { DRESSING_SELECTION } from '../../pressure-sore/data/clinicalProtocol';
 import { buildEducationCategories } from '../../patient-education/categoryConditions';
@@ -357,7 +358,7 @@ export function medicationLine(c: MedicationChoice, ctx: BuilderContext, id: str
 
 const PROCEDURE_CATEGORY_LABEL: Record<string, string> = {
   minor: 'Minor (local anaesthetic / day case)', intermediate: 'Intermediate', major: 'Major', advanced: 'Super major / microsurgery', aesthetic: 'Aesthetic', burns: 'Burns',
-  trauma: 'Trauma & wound repair', plastic_hand: 'Plastic & hand surgery', ortho_trauma: 'Orthopaedics & trauma',
+  trauma: 'Trauma & wound repair', plastic_hand: 'Plastic & hand surgery', ortho_trauma: 'Orthopaedics & trauma', gensurg_wound_burn: 'General surgery, wounds & burns',
 };
 /**
  * The catalogue's categories, for the Procedures tab. Trauma and wound repair
@@ -376,6 +377,11 @@ export function procedureCategories(): { id: string; label: string; procedures: 
     if (id === 'ortho_trauma') {
       return ORTHO_TRAUMA_GROUPS
         .map(g => ({ id: `ortho_trauma:${g.id}`, label: `${PROCEDURE_CATEGORY_LABEL.ortho_trauma} — ${g.label}`, procedures: procedures.filter(p => p.region === g.id) }))
+        .filter(g => g.procedures.length);
+    }
+    if (id === 'gensurg_wound_burn') {
+      return GENSURG_GROUPS
+        .map(g => ({ id: `gensurg_wound_burn:${g.id}`, label: `${PROCEDURE_CATEGORY_LABEL.gensurg_wound_burn} — ${g.label}`, procedures: procedures.filter(p => p.region === g.id) }))
         .filter(g => g.procedures.length);
     }
     if (id !== 'trauma') return [{ id, label: PROCEDURE_CATEGORY_LABEL[id] ?? id, procedures }];

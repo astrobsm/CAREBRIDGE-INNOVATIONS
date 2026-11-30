@@ -98,6 +98,13 @@ export const CHRONIC_WOUND: ConditionTemplate = {
     if (ischaemic) out.push(refer('cw_vascular', 'Vascular surgery: arterial Doppler / angiography; no compression', 'Absent pulses, rest pain or ABPI below 0.5', { urgency: 'soon' }));
     else if (mixed) out.push(refer('cw_vascular', 'Vascular surgery: arterial assessment for a mixed ulcer; compression only reduced and under specialist supervision', 'ABPI 0.5–0.8', { urgency: 'soon' }));
     out.push(proc('cw_close', 'Once the bed is clean and granulating: split-thickness skin graft or flap; NPWT to prepare the bed where available', 'Large clean wound', { procedureReviewModuleId: 'skin_graft', patient: L.options.closure }));
+    // Specialty audit (batch 3): IWII 2022 infection continuum, biofilm (the 2-week antimicrobial challenge), the 4-week healing check and traditional applications.
+    const localInfection = c.is('wound_iwii', 'Local covert (delayed healing, friable or hypergranulation, pocketing)', 'Local overt (erythema, warmth, swelling, pus, new pain, odour)');
+    const spreading = c.is('wound_iwii', 'Spreading (extending erythema, lymphangitis, crepitus)', 'Systemic (sepsis)') || c.is('cw_ex_infection', 'Spreading redness over 2 cm');
+    if (localInfection || c.is('wound_biofilm', 'Yes')) out.push(proc('cw_antimicrobial', 'Local infection / biofilm: therapeutic cleansing and debridement at each change, then a topical antimicrobial dressing (silver, iodine, PHMB or medical-grade honey) for 2 weeks, then review (IWII 2022)', 'No systemic antibiotics for local infection alone', { patient: L.options.debridement }));
+    if (spreading) out.push(refer('cw_spreading', 'Spreading or systemic infection: systemic antibiotics per local guideline after a tissue sample; exclude abscess, osteomyelitis and necrotising infection', 'IWII 2022', { urgency: 'urgent' }));
+    if (c.is('wound_area_change', 'Reduced by under 40%', 'Same or larger')) out.push(refer('cw_stalled', 'Under 40% smaller after 4 weeks of good care: reassess the cause (perfusion, infection, nutrition, glucose, adherence) and biopsy the edge if open over 3 months or atypical', 'Stalled wound', { urgency: 'soon' }));
+    if (c.is('wh_traditional', 'Kerosene / petrol', 'Battery acid / caustic', 'Palm oil / cow dung / soil', 'Herbs / leaves', 'Hot water / hot compress')) out.push(proc('cw_traditional', 'Remove all traditional / home applications by irrigation; explain why they harm the wound; tetanus prophylaxis if not up to date', 'Traditional applications delay healing and introduce infection'));
     return out;
   },
 };
@@ -106,7 +113,7 @@ export const CHRONIC_WOUND: ConditionTemplate = {
 export const DIABETIC_FOOT: ConditionTemplate = {
   id: 'diabetic_foot', label: 'Diabetic foot ulcer / infection', group: 'Wounds', prefix: 'df_',
   synonyms: ['diabetic foot', 'DFU', 'diabetic foot ulcer', 'diabetic foot infection', 'diabetic gangrene'],
-  complaintIds: ['foot_ulcer'],
+  complaintIds: ['foot_ulcer', 'hot_diabetic_foot'],
   woundProtocol: true,
   history: {
     id: 'cond_diabetic_foot', title: 'Diabetic foot history',
@@ -133,6 +140,14 @@ export const DIABETIC_FOOT: ConditionTemplate = {
       exSel('df_ex_gangrene', 'Gangrene', ['None', 'Dry gangrene of a toe', 'Wet / spreading gangrene'], { redFlags: ['Wet / spreading gangrene'] }),
       exSel('df_ex_crepitus', 'Crepitus / gas, or necrotising features', ['None', 'Present'], { redFlags: ['Present'] }),
       exSel('df_ex_charcot', 'Hot, swollen, deformed foot (Charcot)', ['No', 'Yes']),
+      // Specialty audit (batch 3): perfusion beyond pulses (ABPI is falsely high in diabetes), X-ray, WIfI and SINBAD (IWGDF 2023; Global Vascular Guidelines 2019).
+      numQ('df_ex_abpi', 'ABPI', ''),
+      numQ('df_ex_toe_pressure', 'Toe pressure (or TcPO2)', 'mmHg'),
+      exSel('df_ex_xray', 'Foot X-ray', ['Not done', 'Normal', 'Bone erosion / periosteal reaction / destruction', 'Gas in the soft tissue', 'Charcot changes'], { redFlags: ['Gas in the soft tissue'] }),
+      exSel('df_ex_wifi_w', 'WIfI — Wound', ['0 — no ulcer (ischaemic rest pain)', '1 — small shallow ulcer, no exposed bone', '2 — deeper ulcer with exposed bone / joint, or gangrene of toes', '3 — extensive deep ulcer / gangrene of the forefoot or heel']),
+      exSel('df_ex_wifi_i', 'WIfI — Ischaemia', ['0 — ABPI 0.8 or more, toe pressure over 60', '1 — ABPI 0.6–0.79, toe pressure 40–59', '2 — ABPI 0.4–0.59, toe pressure 30–39', '3 — ABPI under 0.4, toe pressure under 30'],
+        { redFlags: ['3 — ABPI under 0.4, toe pressure under 30'] }),
+      exSel('df_ex_sinbad_area', 'Ulcer area (SINBAD)', ['Under 1 cm²', '1 cm² or more']),
     ],
   },
   classification: { name: 'IWGDF/IDSA infection grade (2023); SINBAD', source: 'Senneville É, Albalawi Z, van Asten SA, et al. IWGDF/IDSA guidelines on the diagnosis and treatment of diabetes-related foot infections (IWGDF/IDSA 2023). Clin Infect Dis. 2023; Diabetes Metab Res Rev. 2024;40(3):e3687. Ince P, et al. Use of the SINBAD classification system and score. Diabetes Care. 2008;31(5):964-967.' },
@@ -194,7 +209,17 @@ export const DIABETIC_FOOT: ConditionTemplate = {
     } else {
       out.push({ id: 'med:df_noabx', section: 'medications', text: 'No antibiotics for an uninfected ulcer', why: 'IWGDF/IDSA 2023: do not treat uninfected ulcers with antibiotics', medication: { drug: 'No antibiotic', dose: '-', route: '-', frequency: '-', duration: '-', cautions: [] } });
     }
-    if (ischaemic) out.push(refer('df_vascular', 'Vascular surgery: revascularisation assessment (toe pressures / Doppler / angiography)', 'No palpable pulses', { urgency: 'soon' }));
+    // Specialty audit (batch 3): perfusion by toe pressure / WIfI (ABPI is falsely high in diabetes), osteomyelitis and the NICE NG19 foot-service timing.
+    const toe = c.num('df_ex_toe_pressure'), dfAbpi = c.num('df_ex_abpi');
+    const clti = (toe != null && toe < 30) || (dfAbpi != null && dfAbpi < 0.4) || c.is('df_ex_wifi_i', '3 — ABPI under 0.4, toe pressure under 30');
+    if (ischaemic || clti || (dfAbpi != null && dfAbpi < 0.8)) out.push(refer('df_vascular', `Vascular surgery: revascularisation assessment (toe pressures / Doppler / angiography)${clti ? ' — chronic limb-threatening ischaemia: urgent (Global Vascular Guidelines 2019)' : ''}`, clti ? `Toe pressure ${toe ?? '?'} mmHg / ABPI ${dfAbpi ?? '?'}` : 'No palpable pulses / ABPI under 0.8', { urgency: clti ? 'urgent' : 'soon' }));
+    if (!c.has('df_ex_toe_pressure') && !c.has('df_ex_abpi')) out.push(inv('df_perfusion', 'ABPI with toe pressures / toe-brachial index (ABPI over 1.3 or falsely normal in calcified diabetic vessels)', 'Perfusion decides healing and revascularisation (IWGDF 2023)', { testId: 'abpi' }));
+    if (c.is('df_ex_probe', 'Positive') || c.is('df_ex_iwgdf', '3(O) — with osteomyelitis') || c.is('df_ex_xray', 'Bone erosion / periosteal reaction / destruction')) out.push(
+      inv('df_bone', 'Foot X-ray (repeat at 2–4 weeks if normal; MRI if available); bone biopsy for culture and histology; ESR / CRP', 'Probe-to-bone positive / osteomyelitis suspected (IWGDF / IDSA 2023)', { testId: 'xray', urgency: 'soon' }),
+      proc('df_osteo', 'Osteomyelitis: resect infected bone (toe / ray amputation) with a bone-margin culture, or antibiotics alone for selected forefoot disease; about 6 weeks of antibiotics without resection, about 3 weeks after minor amputation with a positive margin', 'IWGDF / IDSA 2023', { procedureReviewModuleId: 'diabetic_foot_debridement', urgency: 'soon' }),
+    );
+    if (c.is('df_ex_xray', 'Gas in the soft tissue')) out.push(proc('df_gas', 'Gas in the soft tissue: emergency debridement / amputation and IV antibiotics', 'Gas-forming infection', { urgency: 'urgent' }));
+    out.push(refer('df_mdt', 'Multidisciplinary foot service within 1 working day for an active diabetic foot problem (NICE NG19); same day if limb- or life-threatening', 'NICE NG19', { urgency: severe ? 'urgent' : 'soon' }));
     if (c.is('df_ex_charcot', 'Yes')) out.push(proc('df_charcot', 'Suspected active Charcot foot: immobilise in a non-removable cast, X-ray / MRI, specialist foot team', 'Hot swollen foot in a person with neuropathy', { urgency: 'soon' }));
     out.push(followUp('df_weekly', 'Every 1–2 weeks', 'Debridement, off-loading check, infection review', 7, { patient: 'Wound care and a check of your foot' }));
     if (w == null) out.push(monitor('df_weight', 'Record weight (drug doses and nutrition targets need it)'));
@@ -270,6 +295,11 @@ export const PRESSURE_INJURY: ConditionTemplate = {
       monitor('pi_skin', 'Skin inspection of all pressure areas daily (carer) and at every visit'),
     ];
     if (c.is('pi_continence', 'Urinary incontinence', 'Faecal incontinence', 'Both')) out.push(proc('pi_continence', 'Continence management and barrier creams; consider catheter / faecal management for a sacral wound', 'Moisture-associated damage'));
+    // Specialty audit (batch 3): EPUAP / NPIAP / PPPIA 2019 and NICE CG179 — nutrition targets, heels, devices, and moisture damage told apart.
+    if (/^Stage [234]|^Unstageable|^Deep/.test(stage)) out.push(monitor('pi_nutrition', 'Nutrition: 30–35 kcal/kg and 1.25–1.5 g/kg protein a day; dietitian; weekly weight (NPIAP 2019)'));
+    if (c.is('pa_heels', 'Blister / deep tissue injury', 'Stable dry eschar') || c.is('pi_ex_site', 'Heel')) out.push(proc('pi_heels', 'Heels free of the bed (pillow under the calves or heel boots); leave a stable dry heel eschar intact unless infected; check foot pulses / ABPI before debriding a heel', 'Heel pressure injury (NPIAP 2019)'));
+    if (c.is('pa_device', 'Cast / splint', 'Catheter / tubing', 'Oxygen mask / nasogastric tube', 'Other device')) out.push(proc('pi_device', 'Device-related injury: reposition / pad or replace the device; check under devices at least twice a day', 'Medical device-related pressure injury'));
+    if (c.is('pa_moisture', 'Yes')) out.push(proc('pi_masd', 'Moisture-associated skin damage (not a pressure injury): continence care, pH-balanced cleanser, barrier film; treat candida', 'Do not stage moisture damage as a pressure injury'));
     if (deep) out.push(proc('pi_flap', 'Stage 3–4 not healing with good care: flap reconstruction once nutrition, spasticity, continence and pressure relief are controlled', 'Deep pressure injury', { procedureReviewModuleId: 'pressure_sore_flap', patient: L.options.flap }));
     if (stage.startsWith('Stage 4')) out.push(inv('pi_xray', 'X-ray (MRI if available) of the underlying bone; bone biopsy if osteomyelitis suspected', 'Exposed bone', { testId: 'xray' }));
     if (c.is('pi_carer', 'Limited', 'No')) out.push(refer('pi_social', 'Home care support: carer training for turning and dressings', 'Limited carer support'));

@@ -94,6 +94,11 @@ export const planEn = {
     tissue_stains: 'Extra laboratory tests on the tissue sample to find out exactly what it is.',
     sentinel_node: 'A test of the nearest lymph gland, to see whether the growth has spread.',
     syndrome_screen: 'A check of the heart, kidneys, spine or other parts of the body, as some children have other differences.',
+    // Specialty audit batch 3 (general surgery).
+    pregnancy_test: 'A pregnancy test, needed before some scans, medicines and operations.',
+    hpylori: 'A test for a stomach germ (H. pylori) that causes ulcers.',
+    fit: 'A stool test that looks for hidden blood.',
+    laryngoscopy: 'A check of the voice box with a small camera, before a thyroid operation.',
   },
 
   /**
@@ -1029,6 +1034,250 @@ export const planEn = {
         'Give the calcium and vitamin D every day as prescribed.',
       ],
       warning: ['The legs are getting more bent, one leg is different from the other, or your child has pain or stops walking.'],
+    },
+    // ── General surgery, wounds and burns (specialty audit batch 3) ─────────
+    acute_abdomen: {
+      name: 'Severe tummy (abdominal) pain',
+      about: 'You have severe pain in your tummy. We are finding the cause with an examination, blood tests and scans. Some causes need an operation the same day.',
+      options: {
+        assessment: 'A drip, pain relief, nothing to eat or drink for now, and close checks while we find the cause.',
+        surgery: 'An operation to look inside the tummy and treat the cause, if the tests show it is needed.',
+      },
+      counselling: [
+        'Do not eat or drink until the doctor says you may, in case you need an operation.',
+        'Tell the nurse at once if the pain gets worse, spreads, or you feel faint.',
+        'Pain relief is safe and does not hide the problem from the doctors.',
+      ],
+      warning: ['The pain becomes much worse or spreads over the whole tummy.', 'You vomit green or brown fluid, or your tummy swells up.', 'You feel faint, very hot and shivery, or pass little urine.'],
+    },
+    appendicitis: {
+      name: 'Appendicitis (inflamed appendix)',
+      about: 'The appendix is a small tube attached to the bowel. When it is inflamed it causes pain on the right side of the tummy and can burst if not treated.',
+      options: {
+        surgery: 'An operation to remove the appendix, usually through small cuts (keyhole) or a small cut on the right side.',
+        antibiotics: 'For some adults with a mild, scan-confirmed appendicitis, antibiotics alone can be tried; about 1 in 3 come back later and need the operation.',
+      },
+      counselling: [
+        'You will be able to eat soon after the operation and go home in 1 to 3 days if there are no problems.',
+        'Avoid heavy lifting for about 2 weeks after keyhole surgery, longer after an open operation.',
+        'Keep the wounds clean and dry; you can shower after 48 hours.',
+      ],
+      warning: ['The tummy pain gets worse instead of better, or you have a fever.', 'The wound becomes red, swollen or leaks pus.', 'You cannot pass urine, keep vomiting, or have diarrhoea with fever.'],
+    },
+    bowel_obstruction: {
+      name: 'Blocked bowel (bowel obstruction)',
+      about: 'Food and gas cannot pass along your bowel, so you are vomiting and your tummy is swollen. We need to rest the bowel and find what is blocking it.',
+      options: {
+        dripSuck: 'A drip into a vein and a tube through the nose into the stomach to empty it, with nothing to eat or drink for now.',
+        surgery: 'An operation to relieve the blockage if it does not settle or if the bowel is in danger.',
+      },
+      counselling: [
+        'Do not eat or drink until the doctor says you may.',
+        'Tell us at once if the pain becomes constant or much worse.',
+        'Passing wind or opening your bowels is a good sign: tell the nurse.',
+      ],
+      warning: ['The pain becomes constant or much worse.', 'You have a fever, feel faint or your heart races.'],
+    },
+    typhoid_perforation: {
+      name: 'A hole in the bowel from typhoid fever',
+      about: 'Typhoid fever has made a small hole in your bowel, and the bowel content has leaked into your tummy. This needs fluids, strong antibiotics and an operation.',
+      options: {
+        resuscitation: 'Drips, a tube into the bladder and a tube through the nose into the stomach to prepare you safely for the operation.',
+        surgery: 'An operation to wash out the tummy and close or remove the damaged part of the bowel; sometimes a bag (stoma) is made for a while.',
+      },
+      counselling: [
+        'The wound is often left partly open to heal from below, because infection is common; the dressings are changed regularly.',
+        'Typhoid spreads through dirty water and food: boil or treat drinking water and wash hands with soap.',
+        'Other people at home with a fever should be checked.',
+        'Finish all the antibiotics, even when you feel better.',
+      ],
+      warning: ['Bowel content or pus comes out of the wound.', 'The tummy pain or fever comes back.', 'The wound opens and you see something inside.'],
+    },
+    hernia: {
+      name: 'A hernia',
+      about: 'A hernia is a bulge where part of the tummy contents pushes through a weak spot in the tummy wall, often in the groin or at the navel.',
+      options: {
+        emergency: 'An urgent operation to free the trapped bowel and repair the weak spot.',
+        herniotomy: 'For a child, a short operation through a small cut in the groin to close the opening (no mesh is needed).',
+        repair: 'A planned operation to push the hernia back and strengthen the weak spot, usually with a mesh.',
+      },
+      counselling: [
+        'Avoid heavy lifting and straining for about 4 weeks after the repair.',
+        'Treat any cough, constipation or difficulty passing urine, as straining makes hernias worse or come back.',
+        'Stopping smoking and losing extra weight make the repair stronger.',
+      ],
+      warning: ['The hernia becomes painful, hard, red or will not go back.', 'You vomit, your tummy swells, or you cannot pass wind or stool.'],
+    },
+    paediatric_abdomen: {
+      name: 'Tummy pain or vomiting in your child',
+      about: 'Your child has tummy pain or vomiting. One cause in young children is part of the bowel sliding inside itself (intussusception), which needs urgent treatment.',
+      options: {
+        reduction: 'Pushing the bowel back with air or water through the back passage under a scan, or an operation if that does not work.',
+      },
+      counselling: [
+        'Keep your child nil by mouth until the doctor says they may drink.',
+        'Deworm all the children in the home as advised.',
+      ],
+      warning: ['Your child has bouts of screaming and goes pale, or passes blood or jelly-like stool.', 'Your child vomits green fluid, is very sleepy, or passes little urine.'],
+    },
+    upper_gi_bleed: {
+      name: 'Bleeding from the stomach or gullet',
+      about: 'You have vomited blood or passed black stool, which means bleeding from the stomach, gullet or upper bowel. We check how serious it is and look with a camera to find and stop it.',
+      options: {
+        endoscopy: 'A camera test (endoscopy) through the mouth to find and stop the bleeding.',
+      },
+      counselling: [
+        'Stop painkillers like diclofenac, ibuprofen and aspirin unless the doctor tells you otherwise.',
+        'Take the stomach-protecting medicine exactly as prescribed.',
+        'If a stomach germ (H. pylori) is found, finish the whole treatment.',
+      ],
+      warning: ['You vomit blood again or pass black or bloody stool.', 'You feel faint, dizzy or breathless.'],
+    },
+    colorectal_red_flags: {
+      name: 'Bleeding from the back passage or a change in bowel habit',
+      about: 'Bleeding from the back passage or a lasting change in your bowel habit needs checking. Most causes are not serious, but bowel cancer is checked for early, when it can be cured.',
+      options: {
+        colonoscopy: 'A camera test of the large bowel (colonoscopy) with small samples taken if needed.',
+      },
+      counselling: [
+        'Bowel cancer can happen at any age: please attend the tests even if you feel well.',
+        'Bring a list of your symptoms and any family history of bowel cancer.',
+      ],
+      warning: ['Heavy bleeding, or you feel faint.', 'Your tummy swells and you cannot pass wind or stool.'],
+    },
+    anorectal: {
+      name: 'A problem at the back passage (anus)',
+      about: 'You have a common problem at the back passage, such as a tear (fissure), piles, an abscess or a small tunnel (fistula). Most get better with simple treatment; some need a small operation.',
+      options: {
+        conservative: 'Soft stools with fibre and water, warm salt-water sitz baths, and ointment.',
+        drainage: 'Draining the abscess under anaesthetic the same day.',
+        surgery: 'A small operation for piles, a fissure or a fistula if simple treatment does not work.',
+      },
+      counselling: [
+        'Eat fruit, vegetables, beans and whole grains, and drink plenty of water, so stools stay soft.',
+        'Do not strain or sit on the toilet for a long time.',
+        'Sit in a bowl of warm water for 10 minutes two or three times a day.',
+      ],
+      warning: ['Heavy bleeding, a painful swelling with fever, or you cannot pass urine.', 'You lose control of stool or wind.'],
+    },
+    obstructive_jaundice: {
+      name: 'Yellow eyes and skin (jaundice) from a blocked bile duct',
+      about: 'Bile from the liver cannot drain into the bowel, so your eyes and skin have turned yellow. We find where the blockage is and clear it.',
+      options: {
+        stones: 'A camera test through the mouth to clear stones from the bile duct, then removal of the gallbladder.',
+        cancer: 'Scans and a meeting of specialists to plan an operation or a tube (stent) to keep the bile duct open.',
+      },
+      counselling: [
+        'Drink plenty of water, especially before tests and procedures.',
+        'Stop herbal and traditional medicines: some damage the liver.',
+      ],
+      warning: ['You have a fever with shivering, or feel confused.', 'You vomit blood, pass black stool or bruise easily.'],
+    },
+    breast_triple_assessment: {
+      name: 'A breast lump or nipple change',
+      about: 'Every breast lump or nipple change is checked in three ways: examination, a breast scan, and a small needle sample of the lump. Most lumps are not cancer, but breast cancer is treated best when found early.',
+      options: {
+        clinic: 'An appointment at the breast clinic within 2 weeks for the examination, scan and needle sample.',
+        treatment: 'If a cancer is found, a team plans treatment: surgery, medicines (chemotherapy or hormone tablets) and radiotherapy, and options to rebuild the breast.',
+      },
+      counselling: [
+        'The needle sample does not spread cancer: it tells us exactly what the lump is.',
+        'Please do not let anyone cut, burn or put herbs on the breast; it delays treatment and can make the lump break down.',
+        'Come back for your results: the plan depends on them.',
+      ],
+      warning: ['The lump grows quickly, the skin over it changes or breaks down, or there is blood from the nipple.'],
+    },
+    breast_abscess: {
+      name: 'A breast infection or abscess',
+      about: 'There is infection in the breast, sometimes with a collection of pus. It is treated with antibiotics and by draining the pus with a needle or a small cut.',
+      options: {
+        drainage: 'Draining the pus with a needle under a scan (sometimes repeated), or a small cut if needed.',
+      },
+      counselling: [
+        'If you are breastfeeding, keep feeding or expressing from both breasts: it helps the infection clear and is safe for your baby.',
+        'Finish the antibiotics.',
+        'Stopping smoking lowers the chance of this coming back.',
+      ],
+      warning: ['The redness spreads, you have a fever, or the lump grows.', 'The redness does not go after the antibiotics.'],
+    },
+    thyroid_swelling: {
+      name: 'A thyroid swelling (goitre or nodule)',
+      about: 'The thyroid gland in the front of the neck is enlarged or has a lump. We check how it is working, scan it, and sometimes take a small needle sample.',
+      options: {
+        surgery: 'An operation to remove half or all of the thyroid gland, through a cut in a skin crease of the neck.',
+      },
+      counselling: [
+        'Use iodised salt at home.',
+        'Take thyroid medicines exactly as prescribed and attend blood tests.',
+        'After a full thyroid operation you will take a thyroid hormone tablet every day for life.',
+      ],
+      warning: ['Noisy breathing or difficulty breathing or swallowing.', 'After surgery: neck swelling, tingling around the mouth or fingers, or cramps.'],
+    },
+    surgical_site_infection: {
+      name: 'A problem after your operation (wound infection or fever)',
+      about: 'You have a fever or a wound problem after your operation. We look for the cause and treat it.',
+      options: {
+        wound: 'Opening the wound to let out pus, cleaning it and dressing it until it heals from below.',
+      },
+      counselling: [
+        'Keep the wound clean and dry and come for dressings as arranged.',
+        'Walk around and breathe deeply to protect your chest and legs.',
+      ],
+      warning: ['The wound becomes red, swollen or leaks pus, or opens.', 'You have a fever, worse tummy pain, or a painful swollen leg.'],
+    },
+    stoma: {
+      name: 'Your stoma (bag)',
+      about: 'A stoma is an opening of the bowel on the tummy, with a bag to collect stool. We help you look after it and plan when it can be closed, if that is possible.',
+      options: {
+        nurse: 'Teaching by a stoma nurse on how to change and fit the bag and care for the skin.',
+        reversal: 'An operation to close the stoma and rejoin the bowel, usually a few months later.',
+      },
+      counselling: [
+        'Measure the stoma and cut the bag opening to fit snugly, to protect the skin.',
+        'With a high output, drink oral rehydration solution rather than lots of plain water or tea.',
+        'Keep a spare supply of bags.',
+      ],
+      warning: ['The stoma turns dark or black.', 'No output with tummy pain or vomiting, or very watery output with thirst and dizziness.'],
+    },
+    emergency_laparotomy: {
+      name: 'An emergency operation on the tummy',
+      about: 'You need an urgent operation to look inside the tummy and treat the problem. We prepare you carefully, and some people need intensive care afterwards.',
+      options: {
+        preparation: 'Drips, antibiotics, tubes into the bladder and stomach, and safety checks before the operation.',
+      },
+      counselling: [
+        'You may wake up with drips, drains, a tube in the nose or a stoma bag; the team will explain each one.',
+        'Getting up and walking early, deep breathing and eating soon help you recover.',
+      ],
+      warning: ['After going home: fever, worse tummy pain, vomiting, or the wound leaks or opens.'],
+    },
+    abdominal_trauma: {
+      name: 'An injury to the tummy',
+      about: 'You have an injury to the tummy. We check for bleeding inside and damage to the organs; some injuries settle with close watching, others need an operation.',
+      options: {
+        surgery: 'An operation to stop bleeding and repair the injured organs.',
+      },
+      counselling: [
+        'Avoid contact sports and heavy work for the time the doctor advises.',
+        'If your spleen was removed, you need vaccines and quick treatment of any fever for life.',
+      ],
+      warning: ['Tummy pain gets worse, you feel faint, or the shoulder tip hurts.', 'You have a fever or vomit repeatedly.'],
+    },
+    burn_rehab: {
+      name: 'Recovering after a burn',
+      about: 'Your burn has healed or is healing. Scars can become thick, itchy or tight over the next months, so we keep checking and treating them to protect movement and appearance.',
+      options: {
+        scar: 'Moisturising, massage, silicone gel and sun protection for the healed skin.',
+        therapy: 'Exercises, positioning and splints with the physiotherapist to keep joints moving.',
+        garments: 'Pressure garments worn day and night to keep the scar flat, refitted as you or your child grows.',
+      },
+      counselling: [
+        'Moisturise and massage the healed skin twice a day.',
+        'Protect healed skin from the sun for at least a year.',
+        'Wear the pressure garments and splints as advised; they work only when worn.',
+        'It is common to feel upset or have bad dreams after a burn; tell us and we can arrange support.',
+      ],
+      warning: ['A sore in the scar does not heal, or the scar breaks down again and again.', 'A joint becomes tight and harder to move.'],
     },
     other: {
       name: 'Your condition',

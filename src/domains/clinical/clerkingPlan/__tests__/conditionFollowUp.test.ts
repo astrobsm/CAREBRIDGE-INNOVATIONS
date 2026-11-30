@@ -18,7 +18,8 @@ describe('anticipated complications and follow-up items', () => {
   it('every template (old and new) has both, with unique ids and valid kinds', () => {
     // + 8 plastic / hand templates from the specialty audit (conditions/plasticHand.ts)
     // + 13 orthopaedic / trauma templates from batch 2 (conditions/orthoTrauma.ts).
-    expect(CONDITIONS.length).toBe(25 + NEW_IDS.length + 8 + 13);
+    // + 18 general surgery / burn templates from batch 3 (conditions/genSurg.ts).
+    expect(CONDITIONS.length).toBe(25 + NEW_IDS.length + 8 + 13 + 18);
     for (const t of [...CONDITIONS, PAEDIATRIC_ADDON]) {
       const cx = t.anticipatedComplications ?? [];
       const fu = t.followUp?.items ?? [];
