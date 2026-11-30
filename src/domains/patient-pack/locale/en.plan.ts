@@ -1550,6 +1550,212 @@ export const planEn = {
       ],
       warning: ['Swelling of the lips or tongue, wheeze, or feeling faint: use your adrenaline pen and come to hospital.'],
     },
+    // ── Specialty audit batch 4b (conditions/specialtiesPaedsObs.ts, specialtiesOther.ts) ──
+    febrile_child: {
+      name: 'Fever in your child',
+      about: 'Fever is the body fighting an infection. In Nigeria malaria is common, so your child has a malaria test first; we also look for infections of the chest, urine, ears and blood.',
+      options: { malaria: 'Malaria tablets (artemether–lumefantrine) twice a day for 3 days, given with milk or food. Give the dose again if your child vomits within 30 minutes.' },
+      counselling: [
+        'Give plenty to drink and keep breastfeeding.',
+        'Paracetamol is for comfort only; do not sponge your child with cold water.',
+        'Sleep under a treated mosquito net every night.',
+      ],
+      warning: ['Your child cannot drink or breastfeed, vomits everything, has a fit, or is very sleepy and hard to wake.', 'A rash that does not fade when a glass is pressed on it, fast or difficult breathing, or cold hands and feet.'],
+    },
+    child_dehydration: {
+      name: 'Diarrhoea and dehydration',
+      about: 'Diarrhoea makes children lose water and salts quickly. Oral rehydration solution (ORS) and zinc replace them and help your child recover.',
+      options: {
+        ors: 'Small, frequent sips of ORS from a cup or spoon over the next 4 hours while we watch your child.',
+        home: 'Give ORS after every loose stool, keep breastfeeding and feeding, and give zinc once a day for 10 days.',
+      },
+      counselling: [
+        'Make ORS with clean water exactly as written on the packet.',
+        'Give zinc once a day for 10 days, even after the diarrhoea stops.',
+        'Wash hands with soap after the toilet and before preparing food.',
+      ],
+      warning: ['Your child cannot drink, is very sleepy, has sunken eyes, or passes very little urine.', 'Blood in the stool, green vomit, or the stomach is swollen.'],
+    },
+    sam_child: {
+      name: 'Malnutrition (your child is too thin or swollen)',
+      about: 'Your child is not getting enough nourishment to grow. A special therapeutic food and treatment for hidden infection help your child recover over a few weeks.',
+      options: { rutf: 'Ready-to-use therapeutic food (RUTF) sachets each day, as shown, with clean water to drink; it is medicine for your child only — please do not share it.' },
+      counselling: [
+        'Finish the RUTF sachets for the day before giving other food, and keep breastfeeding.',
+        'Come every week for weighing and a new supply.',
+        'Give the antibiotic until it is finished.',
+      ],
+      warning: ['Your child stops eating the RUTF, gets more swollen, is cold, very sleepy, or has diarrhoea or vomiting.'],
+    },
+    child_pneumonia: {
+      name: 'Chest infection (pneumonia) in your child',
+      about: 'Pneumonia is an infection of the lungs that causes cough and fast or difficult breathing. Antibiotics treat it.',
+      options: { antibiotic: 'Amoxicillin dispersible tablets twice a day for 5 days, dissolved in a little water or breast milk.' },
+      counselling: [
+        'Finish all the antibiotic doses, even when your child seems better.',
+        'Keep your child away from smoke from firewood, kerosene, generators and cigarettes.',
+        'Bring your child back in 2–3 days for a check.',
+      ],
+      warning: ['Breathing becomes harder or faster, the chest pulls in, the lips look blue, or your child cannot drink.'],
+    },
+    neonatal_jaundice: {
+      name: 'Jaundice in your newborn baby',
+      about: 'Jaundice makes a baby\'s skin and eyes yellow. Most is harmless, but high levels can damage the brain, so we measure it with a blood test and treat it with light if needed.',
+      options: { phototherapy: 'Light treatment (phototherapy): your baby lies under a special light with the eyes covered; you can keep breastfeeding often.' },
+      counselling: [
+        'Breastfeed often, at least 8–12 times a day.',
+        'Do not put your baby in the sun as treatment, and do not use herbs, mothballs, camphor or menthol products near your baby.',
+        'Watch the colour of the stool: tell us at once if it is pale or white.',
+      ],
+      warning: ['Your baby becomes very yellow, sleepy, will not feed, has a high-pitched cry, arches the back or has a fit.', 'Pale or white stools, or yellow skin after 2 weeks of age.'],
+    },
+    neonatal_sepsis: {
+      name: 'Serious infection in your newborn baby',
+      about: 'Newborn babies can become very ill from infection quickly. Your baby needs antibiotic injections in hospital and close watching.',
+      options: {},
+      counselling: [
+        'Keep your baby warm with skin-to-skin contact and keep breastfeeding or giving expressed milk.',
+        'Keep the cord clean and dry; do not put anything on it.',
+      ],
+      warning: ['Your baby stops feeding, is cold or hot, breathes fast, has a fit, or is floppy.'],
+    },
+    pre_eclampsia: {
+      name: 'High blood pressure in pregnancy (pre-eclampsia)',
+      about: 'Pre-eclampsia is high blood pressure in pregnancy that can affect the mother\'s kidneys, liver and brain and the baby\'s growth. Treatment controls the blood pressure; delivery of the baby is the cure.',
+      options: { tablets: 'Blood pressure tablets every day as written, until we tell you to stop after the birth.' },
+      counselling: [
+        'Come to every check: blood pressure, urine and the baby\'s growth.',
+        'Keep taking your blood pressure tablets after the birth until you are reviewed.',
+        'In your next pregnancy, start low-dose aspirin from 12 weeks as your doctor advises.',
+      ],
+      warning: ['Severe headache, flashing lights or blurred vision, pain under the ribs, sudden swelling of the face or hands, or a fit.', 'The baby moves less, or bleeding from the vagina.'],
+    },
+    pph: {
+      name: 'Heavy bleeding after childbirth',
+      about: 'Heavy bleeding after the birth is usually because the womb has not tightened. Medicines, massage of the womb and sometimes an operation stop it.',
+      options: {},
+      counselling: [
+        'Take iron tablets as prescribed to rebuild your blood.',
+        'Tell the team in your next pregnancy that you bled heavily this time, and deliver in a hospital.',
+      ],
+      warning: ['Soaking a pad in an hour, large clots, dizziness or fainting, or a fast heartbeat.'],
+    },
+    early_pregnancy: {
+      name: 'Bleeding or pain in early pregnancy',
+      about: 'Bleeding in early pregnancy can be a threatened or completed miscarriage or, less often, a pregnancy outside the womb (ectopic). A scan and blood tests find the cause.',
+      options: {},
+      counselling: [
+        'Rest as you feel able; use pads, not tampons.',
+        'Come back for the planned scan or blood test.',
+        'We can talk about family planning when you are ready.',
+      ],
+      warning: ['Severe pain, pain in the shoulder tip, fainting, or heavy bleeding.', 'Fever or a smelly discharge.'],
+    },
+    pregnancy_safety: {
+      name: 'Pregnancy and your treatment',
+      about: 'Being pregnant changes which medicines, scans and operations are safest. We plan your care so that you and your baby are safe.',
+      options: {},
+      counselling: [
+        'Tell every doctor, nurse and pharmacist that you are pregnant, and do not take herbal or over-the-counter medicines without asking.',
+        'Keep going to your antenatal clinic.',
+      ],
+      warning: ['Bleeding, leaking fluid, regular tightenings, or the baby moving less.'],
+    },
+    leprosy_care: {
+      name: 'Leprosy (Hansen disease)',
+      about: 'Leprosy is an infection of the skin and nerves. It is cured with free tablets taken for 6 or 12 months. Treatment also stops it spreading.',
+      options: { mdt: 'Leprosy tablets from the blister pack every day, with a monthly dose taken in front of the health worker. The skin may darken for a while; urine may look red on the monthly day.' },
+      counselling: [
+        'Take every dose until the course is finished.',
+        'Check your hands, feet and eyes every day; soak, oil and protect numb skin and wear good shoes.',
+        'People at home can be checked and given a preventive dose.',
+      ],
+      warning: ['New pain, weakness or numbness in the hands, feet or face, painful lumps in the skin, or a red, painful eye.'],
+    },
+    suicide_safety: {
+      name: 'Keeping safe',
+      about: 'You told us you have been going through a very hard time. We have agreed a plan with you to keep you safe and to get you support.',
+      options: {},
+      counselling: [
+        'Keep your safety plan with you and use it when things feel too much.',
+        'Ask a family member to lock away insecticides and medicines at home.',
+        'Come to your follow-up appointment in the next 2 days.',
+      ],
+      warning: ['If you feel unsafe, go to the nearest hospital or call the number on your plan at once.'],
+    },
+    depression_care: {
+      name: 'Low mood',
+      about: 'Low mood that lasts for weeks is common and treatable. Talking treatment, activity and sometimes a medicine help most people recover.',
+      options: {},
+      counselling: [
+        'Keep a daily routine with some activity, light and time with people you trust.',
+        'If a medicine is started, take it every day; it takes 2–4 weeks to work, so do not stop it suddenly.',
+        'Come back in 2 weeks so we can see how you are.',
+      ],
+      warning: ['If you feel you cannot keep yourself safe, go to the nearest hospital at once.'],
+    },
+    epistaxis_care: {
+      name: 'Nosebleed',
+      about: 'Most nosebleeds come from small vessels at the front of the nose and stop with firm pressure. Sometimes the vessel is sealed or the nose is packed.',
+      options: { first_aid: 'Sit up and lean forward, breathe through your mouth and pinch the soft part of your nose firmly for 10–15 minutes without letting go.' },
+      counselling: [
+        'Do not blow or pick your nose, lift heavy things or have hot drinks for 24 hours.',
+        'Use the nasal cream as prescribed; keep the inside of the nose moist in the harmattan.',
+        'Have your blood pressure checked.',
+      ],
+      warning: ['Bleeding that does not stop after 20 minutes of pressure, blood running down the throat, or feeling faint.'],
+    },
+    sore_throat_care: {
+      name: 'Sore throat',
+      about: 'Most sore throats are caused by viruses and get better in a week. Some are caused by bacteria and need an antibiotic.',
+      options: { antibiotic: 'Penicillin tablets as prescribed; finish the whole course.' },
+      counselling: [
+        'Take paracetamol or ibuprofen for pain, and drink plenty.',
+        'If an antibiotic is prescribed, finish the whole course.',
+      ],
+      warning: ['You cannot swallow fluids or saliva, cannot open your mouth, your voice is muffled, your neck swells, or breathing is noisy.'],
+    },
+    chemical_eye_injury: {
+      name: 'Chemical injury to the eye',
+      about: 'Chemicals such as cement, lime, hair relaxer and battery acid can burn the eye. Washing the eye for a long time straight away is the most important treatment.',
+      options: { irrigate: 'Washing of the eye with a large amount of fluid until the eye surface is back to normal.' },
+      counselling: [
+        'If a chemical gets in the eye again, wash it at once with plenty of clean water for at least 15 minutes, then come to hospital.',
+        'Wear eye protection when mixing cement, lime or relaxers; do not use traditional eye medicines.',
+      ],
+      warning: ['More pain, worse sight, or a white or cloudy eye.'],
+    },
+    luts_bph: {
+      name: 'Enlarged prostate (urine flow problems)',
+      about: 'The prostate gland often enlarges with age and can slow the urine flow. Tablets help most men; some need an operation.',
+      options: { tablets: 'Tamsulosin capsule once a day after the same meal; stand up slowly as it can make you dizzy.' },
+      counselling: [
+        'Drink less in the evening and cut down on coffee, tea, cola and beer.',
+        'Avoid cold and flu remedies that contain decongestants.',
+      ],
+      warning: ['You cannot pass urine at all, there is blood in the urine, or you have fever with burning urine.'],
+    },
+    renal_colic_care: {
+      name: 'Kidney stone pain',
+      about: 'A kidney stone moving down the tube to the bladder causes severe waves of pain. Most small stones pass on their own with painkillers and plenty to drink.',
+      options: { painkiller: 'An anti-inflammatory painkiller as prescribed; take it with food.' },
+      counselling: [
+        'Drink 2.5–3 litres of water a day.',
+        'Sieve your urine if you can and bring the stone for testing.',
+      ],
+      warning: ['Fever or shivering with the pain, vomiting so you cannot keep fluids down, or passing very little urine.'],
+    },
+    cancer_care: {
+      name: 'Cancer care',
+      about: 'We are finding out the type and extent of the illness so that the cancer team can agree the best treatment with you.',
+      options: { pain: 'Morphine solution for pain, taken regularly as prescribed, with a laxative to prevent constipation.' },
+      counselling: [
+        'Bring all your results and medicines to every visit.',
+        'Ask us anything; you can bring a family member to the discussions.',
+        'Tell us early about pain, fever, or new problems.',
+      ],
+      warning: ['Fever or shivering after chemotherapy, new back pain with weak or numb legs, confusion with great thirst, or swelling of the face and arms.'],
+    },
     other: {
       name: 'Your condition',
       about: 'Your doctor will explain what was found and the plan.',

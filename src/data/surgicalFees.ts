@@ -7,6 +7,7 @@ import { PLASTIC_HAND_PROCEDURES } from './plasticHandProcedures';
 import { ORTHO_TRAUMA_PROCEDURES } from './orthoTraumaProcedures';
 import { GENSURG_PROCEDURES } from './genSurgWoundBurnProcedures';
 import { INTERNAL_MEDICINE_PROCEDURES } from './internalMedicineProcedures';
+import { REMAINING_SPECIALTY_PROCEDURES } from './remainingSpecialtyProcedures';
 
 export type ProcedureComplexity = 'level1' | 'level2' | 'level3' | 'level4';
 
@@ -946,6 +947,8 @@ export const surgicalProcedures: SurgicalProcedure[] = [
   ...GENSURG_PROCEDURES,
   // INTERNAL MEDICINE (specialty audit batch 4a, 2026-11-30; fees provisional, see internalMedicineProcedures.ts)
   ...INTERNAL_MEDICINE_PROCEDURES,
+  // PAEDIATRICS, O&G, SKIN, ENT, EYE, UROLOGY, ONCOLOGY (specialty audit batch 4b, 2026-11-30; fees provisional, see remainingSpecialtyProcedures.ts)
+  ...REMAINING_SPECIALTY_PROCEDURES,
 ];
 
 // Procedure categories for dropdown organization
@@ -961,6 +964,7 @@ export const procedureCategories = [
   { id: 'ortho_trauma', name: 'Orthopaedics & Trauma', complexity: 'level3' as ProcedureComplexity },
   { id: 'gensurg_wound_burn', name: 'General Surgery, Wounds & Burns', complexity: 'level3' as ProcedureComplexity },
   { id: 'internal_medicine', name: 'Internal Medicine Procedures', complexity: 'level1' as ProcedureComplexity },
+  { id: 'other_specialties', name: 'Paediatric, O&G, Skin, ENT, Eye, Urology & Oncology Procedures', complexity: 'level1' as ProcedureComplexity },
 ];
 
 // Helper function to get procedure by ID

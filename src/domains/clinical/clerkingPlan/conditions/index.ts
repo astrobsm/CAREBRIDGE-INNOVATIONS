@@ -24,8 +24,10 @@ import { ORTHO_TRAUMA_TEMPLATES } from './orthoTrauma';
 import { GENSURG_TEMPLATES } from './genSurg';
 import { MEDICINE_TEMPLATES } from './medicine';
 import { PAEDIATRIC_ADDON } from './paediatric';
+// Specialty audit batch 4b: paediatrics, O&G, dermatology, psychiatry, ENT, ophthalmology, urology, oncology.
+import { SPECIALTY_TEMPLATES } from './specialties';
 
-export const CONDITIONS: readonly ConditionTemplate[] = [...HAND_TEMPLATES, ...SKIN_TEMPLATES, ...WOUND_TEMPLATES, ...OTHER_TEMPLATES, ...DERM_RHEUM_TEMPLATES, ...ACUTE_TEMPLATES, ...VASCULAR_TUMOUR_TEMPLATES, ...PLASTIC_HAND_TEMPLATES, ...ORTHO_TRAUMA_TEMPLATES, ...GENSURG_TEMPLATES, ...MEDICINE_TEMPLATES];
+export const CONDITIONS: readonly ConditionTemplate[] = [...HAND_TEMPLATES, ...SKIN_TEMPLATES, ...WOUND_TEMPLATES, ...OTHER_TEMPLATES, ...DERM_RHEUM_TEMPLATES, ...ACUTE_TEMPLATES, ...VASCULAR_TUMOUR_TEMPLATES, ...PLASTIC_HAND_TEMPLATES, ...ORTHO_TRAUMA_TEMPLATES, ...GENSURG_TEMPLATES, ...MEDICINE_TEMPLATES, ...SPECIALTY_TEMPLATES];
 export const CONDITION_BY_ID: Record<string, ConditionTemplate> = Object.fromEntries(CONDITIONS.map(t => [t.id, t]));
 
 export const CONDITION_SYSTEM = 'Plastic surgery conditions';

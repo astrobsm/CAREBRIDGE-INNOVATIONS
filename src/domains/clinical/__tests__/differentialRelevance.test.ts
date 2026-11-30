@@ -88,8 +88,13 @@ describe('sex and age gates', () => {
     const male = Object.values(DIFFERENTIALS).filter(r => r.sex === 'male').map(r => r.id).sort();
     const female = Object.values(DIFFERENTIALS).filter(r => r.sex === 'female').map(r => r.id).sort();
     // Specialty audit batch 3 added undescended testis (male) and the gynaecological causes of lower abdominal pain (female).
-    expect(male).toEqual(['epididymo_orchitis', 'gynaecomastia', 'hydrocele', 'hypospadias', 'testicular_torsion', 'undescended_testis', 'urethrocutaneous_fistula']);
-    expect(female).toEqual(['ectopic_pregnancy', 'gynaecological_pain', 'miscarriage', 'pregnancy', 'tuberous_breast']);
+    // Batch 4b added the urology / angiofibroma rules (male) and the obstetric, gynaecological and perinatal mental-health rules (female).
+    expect(male).toEqual(['angiofibroma', 'balanitis', 'bph', 'circumcision_complication', 'epididymo_orchitis', 'erectile_dysfunction', 'gynaecomastia', 'hydrocele', 'hypospadias',
+      'paraphimosis', 'phimosis', 'posterior_urethral_valves', 'priapism', 'prostate_cancer', 'testicular_cancer', 'testicular_torsion', 'undescended_testis', 'urethral_stricture',
+      'urethrocutaneous_fistula', 'varicocele']);
+    expect(female).toEqual(['abnormal_uterine_bleeding', 'cervical_cancer', 'eclampsia', 'ectopic_pregnancy', 'endometrial_cancer', 'gynaecological_pain', 'hyperemesis_gravidarum',
+      'miscarriage', 'molar_pregnancy', 'ovarian_cancer', 'pcos', 'pid', 'placenta_praevia', 'placental_abruption', 'postnatal_depression', 'postpartum_psychosis', 'pph',
+      'pre_eclampsia', 'pregnancy', 'preterm_labour', 'puerperal_sepsis', 'retained_products', 'septic_abortion', 'tuberous_breast', 'uterine_fibroids', 'uterine_rupture', 'vaginitis']);
   });
 
   it('only general symptom analysis, age/sex and background count as non-specific', () => {

@@ -120,6 +120,11 @@ export function derivedFlags(data: ClerkingData, ctx: PatientContext): Record<st
     female_reproductive: showGynaecology(ctx) && !!ctx.sex,
     age_over_40: ctx.ageYears != null && ctx.ageYears > 40,
     age_under_16: ctx.ageYears != null && ctx.ageYears < 16,
+    // Specialty audit batch 4b: under-5 (IMCI / NICE NG143) and infant bands, and the pregnancy BP thresholds (NICE NG133: 140/90 hypertension, 160/110 severe).
+    age_under_5: ctx.ageYears != null && ctx.ageYears < 5,
+    age_under_1: ctx.ageYears != null && ctx.ageYears < 1,
+    bp_140_90: (sbp != null && sbp >= 140) || (dbp != null && dbp >= 90),
+    bp_160_110: (sbp != null && sbp >= 160) || (dbp != null && dbp >= 110),
     age_under_40: ctx.ageYears != null && ctx.ageYears < 40,
     age_over_50: ctx.ageYears != null && ctx.ageYears > 50,
     age_over_60: ctx.ageYears != null && ctx.ageYears > 60,
@@ -145,6 +150,8 @@ export function valuesForKey(key: string, data: ClerkingData, flags: Record<stri
     case 'complaint': return data.complaints.some(c => c.complaintId === rest[0]) ? ['yes'] : [];
     case 'ros': return asList(h.ros?.[rest.join('.')]);
     case 'hx': return asList(h[rest[0]]);
+    // The child add-on's history (birth, immunisation, growth, safeguarding) for a child under 16 (specialty audit batch 4b): background.
+    case 'paed': return asList(h.paediatric?.[rest[0]]);
     // The complaint's own treatment history (stagedCare/priorTreatment.ts): site-specific evidence.
     case 'prior': return priorKeyValues(data.complaints.map(c => c.priorTreatment), rest[0]);
     default: return [];
@@ -183,7 +190,7 @@ export interface RankedDifferential {
  */
 const GENERAL_COMPLAINT_KEYS = new Set((MODULES.general?.questions ?? []).map(q => `c.${q.id}`));
 export function isGenericKey(key: string): boolean {
-  return GENERAL_COMPLAINT_KEYS.has(key) || /^(pmh|pmhx|social|psh|hx)\./.test(key) || /^d\.(age_|male$|female$|female_reproductive$)/.test(key);
+  return GENERAL_COMPLAINT_KEYS.has(key) || /^(pmh|pmhx|social|psh|hx|paed)\./.test(key) || /^d\.(age_|male$|female$|female_reproductive$)/.test(key);
 }
 /** Strong specific support needed for a diagnosis NOT linked to a chosen complaint. */
 export const UNLINKED_MIN_SCORE = 4;
