@@ -87,8 +87,9 @@ describe('sex and age gates', () => {
   it('the gated rules are the ones expected', () => {
     const male = Object.values(DIFFERENTIALS).filter(r => r.sex === 'male').map(r => r.id).sort();
     const female = Object.values(DIFFERENTIALS).filter(r => r.sex === 'female').map(r => r.id).sort();
-    expect(male).toEqual(['epididymo_orchitis', 'gynaecomastia', 'hydrocele', 'hypospadias', 'testicular_torsion', 'urethrocutaneous_fistula']);
-    expect(female).toEqual(['ectopic_pregnancy', 'miscarriage', 'pregnancy', 'tuberous_breast']);
+    // Specialty audit batch 3 added undescended testis (male) and the gynaecological causes of lower abdominal pain (female).
+    expect(male).toEqual(['epididymo_orchitis', 'gynaecomastia', 'hydrocele', 'hypospadias', 'testicular_torsion', 'undescended_testis', 'urethrocutaneous_fistula']);
+    expect(female).toEqual(['ectopic_pregnancy', 'gynaecological_pain', 'miscarriage', 'pregnancy', 'tuberous_breast']);
   });
 
   it('only general symptom analysis, age/sex and background count as non-specific', () => {

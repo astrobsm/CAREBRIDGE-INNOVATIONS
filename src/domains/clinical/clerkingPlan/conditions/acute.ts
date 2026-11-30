@@ -80,7 +80,8 @@ const burnTbsa = (c: ConditionContext) => {
 export const ACUTE_BURN: ConditionTemplate = {
   id: 'acute_burn', label: 'Acute burn', group: 'Scars and burns', prefix: 'ab_',
   synonyms: ['burn', 'burns', 'acute burn', 'fresh burn', 'scald', 'flame burn', 'electrical burn', 'chemical burn', 'major burn', 'burn injury'],
-  complaintIds: ['burn', 'electrical_burn', 'chemical_burn'],
+  // Specialty audit (batch 3): the child scald, flame / explosion and smoke-inhalation complaints share this template.
+  complaintIds: ['burn', 'electrical_burn', 'chemical_burn', 'child_burn', 'flame_burn', 'smoke_inhalation'],
   woundProtocol: true,
   history: {
     id: 'cond_acute_burn', title: 'Acute burn details',
@@ -130,6 +131,8 @@ export const ACUTE_BURN: ConditionTemplate = {
       out.push('Inhalation injury with airway signs: secure the airway early, by the most experienced operator — do not wait for oedema to progress.');
     if (c.is('ab_ex_circumferential', 'Limb / digit, perfusion falling (needs escharotomy)', 'Chest / abdomen, ventilation restricted (needs escharotomy)') || c.is('burn_circumferential_perfusion', 'Compromised'))
       out.push('Circumferential deep burn with falling perfusion or restricted ventilation: escharotomy without delay.');
+    if (c.is('burn_co_symptoms', 'Yes') || c.is('airway_co_signs', 'Headache / nausea', 'Confusion / reduced GCS', 'Cherry-red colour (late, unreliable)') || (c.num('airway_cohb') ?? 0) >= 10)
+      out.push('Smoke exposure with carbon monoxide features: 100% oxygen until carboxyhaemoglobin is under 5% — pulse oximetry reads falsely normal.');
     const { tbsa } = burnTbsa(c);
     if (tbsa != null && isMajorBurnTbsa(tbsa, c.facts.isChild)) out.push('Burn fluids (ATLS 10th: children under 14: 3 mL/kg/%TBSA; 14 and over: 2 mL/kg/%TBSA; maintenance added if ≤ 30 kg; high-voltage electrical 4 mL/kg/%TBSA) are a starting estimate timed from the burn: titrate hourly to urine output (adult 0.5 mL/kg/h, child 1 mL/kg/h); avoid over-resuscitation.');
     return out;
@@ -190,6 +193,16 @@ export const ACUTE_BURN: ConditionTemplate = {
       monitor('ab_compartments', 'Compartment checks of the injured limbs (deep muscle damage under small skin wounds)', { urgency: 'urgent' }),
     );
     if (chemical) out.push(proc('ab_chemical', 'Chemical burn: remove contaminated clothing, irrigate with copious running water for at least 30–60 minutes (longer for alkali) until the pH is neutral; irrigate the eyes and refer to ophthalmology', 'Chemical injury (ISBI 2016)', { urgency: 'urgent' }));
+    // Specialty audit (batch 3): harmful applications, carbon monoxide, the eye, abdominal compartment, toxic shock in children, nutrition and VTE.
+    if (c.is('burn_first_aid', 'Raw egg / palm oil / native application', 'Toothpaste', 'Kerosene / petrol', 'Herbs / leaves', 'Cow dung / soil')) out.push(proc('ab_applied', 'Gently wash off everything applied (egg, oil, toothpaste, herbs, kerosene, dung) with water or saline before assessing depth; treat as a contaminated, tetanus-prone burn', 'Harmful traditional applications delay healing and add infection', { urgency: 'soon' }));
+    if (c.is('burn_co_symptoms', 'Yes') || c.is('airway_co_signs', 'Headache / nausea', 'Confusion / reduced GCS', 'Cherry-red colour (late, unreliable)') || (c.num('airway_cohb') ?? 0) >= 10)
+      out.push({ id: 'med:ab_oxygen', section: 'medications', text: '100% oxygen by non-rebreathing mask (reservoir) until carboxyhaemoglobin is under 5% and symptoms have settled; consider hydroxocobalamin if cyanide toxicity is suspected (lactate over 8 mmol/L)', why: 'Carbon monoxide poisoning after smoke exposure (ISBI 2016)', urgency: 'urgent',
+        medication: { drug: 'Oxygen', dose: '100% (15 L/min via non-rebreathing mask)', route: 'inhaled', frequency: 'continuous', duration: 'until carboxyhaemoglobin under 5%', cautions: ['Pulse oximetry reads falsely normal with carbon monoxide: use a blood gas with co-oximetry.'] } });
+    if (c.is('burn_eye', 'Corneal injury suspected (fluorescein)')) out.push(refer('ab_eye', 'Ophthalmology: fluorescein examination and eye care (lubrication, lid protection)', 'Corneal burn', { urgency: 'urgent' }));
+    if (c.is('burn_abdomen', 'Tense, with rising airway pressures or falling urine output')) out.push(monitor('ab_iap', 'Measure bladder (intra-abdominal) pressure; reduce fluids if over-resuscitated; decompressive laparotomy for abdominal compartment syndrome', { urgency: 'urgent' }));
+    if (c.facts.isChild && c.facts.ageYears != null && c.facts.ageYears < 5) out.push(monitor('ab_tss', 'Young child: watch for toxic shock syndrome 2–4 days after the burn (even a small scald): fever, rash, diarrhoea or vomiting, irritability, low blood pressure', { urgency: 'soon' }));
+    if (c.is('burn_child_illness', 'Yes')) out.push(refer('ab_tss_now', 'Suspected toxic shock syndrome: fluid resuscitation, IV anti-staphylococcal antibiotic plus clindamycin per guideline, paediatric intensive care; consider FFP / IV immunoglobulin', 'Fever, rash, vomiting / diarrhoea after a burn in a child', { urgency: 'urgent' }));
+    if (major) out.push(monitor('ab_feed', 'Early enteral feeding within 24 h (nasogastric if the burn is over 20% TBSA); weekly weight; glucose; VTE prophylaxis in adults once bleeding risk allows; stress-ulcer prophylaxis if not fed'));
     if (deep) out.push(proc('ab_excision', 'Deep dermal / full-thickness areas: early tangential excision and split-thickness skin grafting (ideally within the first week, once resuscitated)', 'Deep burns do not heal in 2–3 weeks without surgery', { procedureReviewModuleId: 'burns_excision_grafting', patient: L.options.grafting, urgency: 'soon' }));
     const reasons = [
       major && `TBSA ≥ ${threshold}%`, (ft ?? 0) >= 5 && 'full thickness ≥ 5%', areas.some(a => ['Face', 'Hands', 'Feet', 'Perineum / genitalia', 'Major joints'].includes(a)) && 'special area (face, hands, feet, perineum, major joints)',
@@ -217,6 +230,8 @@ export const ACUTE_BURN: ConditionTemplate = {
     comp('curling_ulcer', 'Stress (Curling) ulcer / GI bleeding', 'urgent', 'week 1–2', ['Coffee-ground aspirate or melaena', 'Falling Hb'], 'Early enteral feeding; acid suppression per local guideline'),
     CX.hypertrophicScar,
     comp('burn_contracture_risk', 'Contracture across joints', 'routine', 'weeks to months', ['Loss of range of motion across a burned joint', 'Tight band'], 'Splint in the anti-contracture position, physiotherapy, pressure garments; Burn scar contracture template'),
+    comp('burn_tss', 'Toxic shock syndrome (child)', 'emergency', 'days 2–4 after the burn, even a small scald', ['Fever, rash', 'Diarrhoea or vomiting, irritability', 'Tachycardia, low blood pressure'], 'Fluids, anti-staphylococcal antibiotic plus clindamycin, paediatric intensive care'),
+    comp('burn_co', 'Carbon monoxide / cyanide toxicity', 'emergency', 'first hours after smoke exposure', ['Headache, confusion, reduced GCS', 'Raised carboxyhaemoglobin, high lactate'], '100% oxygen; hydroxocobalamin for suspected cyanide'),
   ],
   followUp: {
     items: [fuMeasure('burn_epithelialised_pct', 'Burn area epithelialised', '%'), FU.graftTake, FU.infection, FU.pain, FU.itch, FU.rom, FU.scarQuality, fuCheck('pressure_garment', 'Pressure garment / silicone / splint use', ['As advised', 'Partly', 'Not using']), FU.weight, FU.urineOutput],

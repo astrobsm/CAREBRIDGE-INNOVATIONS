@@ -11,6 +11,7 @@
 import type { QuestionModule } from './types';
 import { CONDITION_MODULES } from '../clerkingPlan/conditions';
 import { ORTHO_MODULES } from './modulesOrtho';
+import { GENSURG_MODULES } from './modulesGenSurg';
 
 const YNU = ['Yes', 'No', 'Unknown'];
 const SITES_BODY = [
@@ -103,11 +104,25 @@ const BASE_MODULES: Record<string, QuestionModule> = {
       { id: 'burn_enclosed', label: 'Injured in an enclosed space / smoke exposure', type: 'select', options: YNU, redFlags: ['Yes'] },
       { id: 'burn_inhalation', label: 'Hoarse voice, stridor, sooty sputum, singed nasal hair', type: 'select', options: YNU, redFlags: ['Yes'] },
       { id: 'burn_loc', label: 'Loss of consciousness', type: 'select', options: YNU, redFlags: ['Yes'] },
-      { id: 'burn_first_aid', label: 'First aid given', type: 'multiselect', options: ['Cool running water 20 min', 'Cold water < 20 min', 'Ice', 'Raw egg / palm oil / native application', 'Toothpaste', 'Covered with cling film / clean cloth', 'None', 'Unknown'] },
+      // Options added in the specialty audit (batch 3): harmful applications seen in Nigeria and late cooling (ISBI 2016: cool running water for 20 min, useful up to 3 h).
+      { id: 'burn_first_aid', label: 'First aid given', type: 'multiselect', options: ['Cool running water 20 min', 'Cold water < 20 min', 'Cooled only after 3 hours', 'Ice', 'Raw egg / palm oil / native application', 'Toothpaste', 'Kerosene / petrol', 'Herbs / leaves', 'Cow dung / soil', 'Covered with cling film / clean cloth', 'None', 'Unknown'] },
       { id: 'burn_fluids_given', label: 'IV fluids already given', type: 'select', options: ['None', 'Yes — volume known', 'Yes — volume unknown', 'Unknown'] },
       { id: 'burn_associated_trauma', label: 'Associated injuries (fall, blast, fracture)', type: 'select', options: YNU, redFlags: ['Yes'] },
       { id: 'burn_nai_concern', label: 'Story inconsistent with injury / concern for non-accidental injury', type: 'select', options: ['No', 'Yes', 'Not applicable (adult)'], redFlags: ['Yes'] },
       { id: 'burn_tetanus', label: 'Tetanus immunisation up to date', type: 'select', options: YNU },
+      // Consultant burns history (specialty audit batch 3; ISBI 2016 / 2018, ABA, ATLS 10th).
+      { id: 'burn_agent', label: 'Agent / setting', type: 'select',
+        options: ['Kerosene / adulterated fuel (lamp, stove)', 'Gas cylinder explosion / leak', 'Petrol (fuel scooping, tanker, generator)', 'Hot water / tea / pap (scald)', 'Hot oil', 'Open fire / bush burning',
+          'House fire', 'Electrical cable / transformer', 'Acid / alkali', 'Hot surface (exhaust pipe, iron)', 'Fall into a fire during a seizure', 'Other', 'Unknown'] },
+      { id: 'burn_co_symptoms', label: 'Headache, confusion, vomiting or collapse after smoke (carbon monoxide)', type: 'select', options: YNU, redFlags: ['Yes'] },
+      { id: 'burn_delay', label: 'Delay before reaching care', type: 'select', options: ['Under 6 hours', '6–24 hours', '1–3 days', 'Over 3 days', 'Unknown'] },
+      { id: 'burn_prior_care', label: 'Treated before arrival', type: 'multiselect', options: ['None', 'Pharmacy / chemist', 'Clinic / hospital — dressings', 'Clinic / hospital — IV fluids', 'Traditional healer', 'Unknown'] },
+      { id: 'burn_electrical', label: 'Electrical injury features', type: 'multiselect',
+        options: ['Not electrical', 'Loss of consciousness', 'Palpitations / chest pain', 'Entry and exit wounds', 'Thrown or fell from a height', 'Dark (cola) urine'],
+        redFlags: ['Loss of consciousness', 'Palpitations / chest pain', 'Dark (cola) urine'] },
+      { id: 'burn_chemical_agent', label: 'Chemical agent (name / container)', type: 'text' },
+      { id: 'burn_child_illness', label: 'Child: fever, rash, vomiting / diarrhoea or irritability days after a (small) burn', type: 'select', options: ['Not applicable', 'No', 'Yes'], redFlags: ['Yes'],
+        hint: 'Toxic shock syndrome: often a small scald, 2–4 days after the burn, in a child under 5.' },
     ],
   },
 
@@ -343,6 +358,20 @@ const BASE_MODULES: Record<string, QuestionModule> = {
       { id: 'breast_lactating', label: 'Breastfeeding / recently delivered', type: 'select', options: ['Yes', 'No', 'Not applicable'] },
       { id: 'breast_family', label: 'Family history of breast / ovarian cancer', type: 'select', options: YNU },
       { id: 'breast_axilla', label: 'Lump in the armpit', type: 'select', options: YNU, redFlags: ['Yes'] },
+      // Consultant breast history (specialty audit batch 3; NICE NG12, ABS triple assessment). In Nigeria breast cancer presents young and late.
+      { id: 'breast_lump_duration', label: 'How long the lump has been there', type: 'select', options: ['Under 1 month', '1–6 months', '6–12 months', 'Over 1 year', 'Unknown'] },
+      { id: 'breast_lump_growth', label: 'Growth of the lump', type: 'select', options: ['Not growing', 'Slowly growing', 'Rapidly growing', 'Unknown'], redFlags: ['Rapidly growing'] },
+      { id: 'breast_skin', label: 'Skin change on the breast', type: 'select',
+        options: ['None', 'Dimpling / puckering', 'Orange-peel skin (peau d’orange)', 'Redness over a third or more of the breast', 'Ulcer / wound', 'Nodules in the skin', 'Unknown'],
+        redFlags: ['Dimpling / puckering', 'Orange-peel skin (peau d’orange)', 'Redness over a third or more of the breast', 'Ulcer / wound', 'Nodules in the skin'] },
+      { id: 'breast_discharge_type', label: 'Nipple discharge', type: 'select',
+        options: ['None', 'Blood-stained, one duct, spontaneous', 'Clear / watery, one duct', 'Milky, both sides', 'Green / multicoloured, several ducts', 'Pus', 'Unknown'],
+        redFlags: ['Blood-stained, one duct, spontaneous'] },
+      { id: 'breast_mets_symptoms', label: 'Bone pain, breathlessness, cough, jaundice or headache', type: 'select', options: YNU, redFlags: ['Yes'] },
+      { id: 'breast_risk', label: 'Risk factors', type: 'multiselect',
+        options: ['None known', 'Mother / sister / daughter with breast or ovarian cancer', 'Known BRCA / gene mutation', 'Previous breast cancer', 'Chest radiotherapy when young', 'First pregnancy after 30 / never pregnant', 'Did not breastfeed', 'Unknown'] },
+      { id: 'breast_traditional', label: 'Treated by a native doctor (herbs, incisions, scarification) before coming', type: 'select', options: YNU },
+      { id: 'breast_previous_tests', label: 'Previous breast imaging or biopsy', type: 'multiselect', options: ['None', 'Ultrasound', 'Mammogram', 'FNA cytology', 'Core biopsy', 'Excision biopsy', 'Unknown'] },
     ],
   },
 
@@ -372,5 +401,5 @@ const BASE_MODULES: Record<string, QuestionModule> = {
   },
 };
 
-/** The modules above, the orthopaedic and trauma modules (modulesOrtho.ts), and every condition template's history module (clerkingPlan/conditions). */
-export const MODULES: Record<string, QuestionModule> = { ...BASE_MODULES, ...ORTHO_MODULES, ...CONDITION_MODULES };
+/** The modules above, the orthopaedic and trauma modules (modulesOrtho.ts), the general surgery / wound / burn modules (modulesGenSurg.ts), and every condition template's history module (clerkingPlan/conditions). */
+export const MODULES: Record<string, QuestionModule> = { ...BASE_MODULES, ...ORTHO_MODULES, ...GENSURG_MODULES, ...CONDITION_MODULES };

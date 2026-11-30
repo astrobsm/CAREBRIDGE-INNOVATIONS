@@ -9,6 +9,7 @@
 import type { ExamSection, Question } from './types';
 import { CONDITION_EXAMS, PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
 import { ORTHO_EXAM_SECTIONS } from './examinationOrtho';
+import { GENSURG_EXAM_SECTIONS } from './examinationGenSurg';
 
 const NE = 'Not examined';
 const sel = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
@@ -189,6 +190,11 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
   airway_inhalation: { id: 'airway_inhalation', title: 'Airway / inhalation injury', questions: [
     sel('airway_patent', 'Airway', ['Patent', 'At risk', 'Obstructed'], { redFlags: ['At risk', 'Obstructed'] }),
     multi('inhalation_signs', 'Signs of inhalation injury', ['None', 'Facial burns', 'Singed nasal hair / eyebrows', 'Soot in mouth / nose', 'Carbonaceous sputum', 'Hoarse voice', 'Stridor', 'Oropharyngeal oedema'], { redFlags: ['Carbonaceous sputum', 'Hoarse voice', 'Stridor', 'Oropharyngeal oedema'] }),
+    // Specialty audit batch 3 (ISBI 2016; ATLS 10th): carbon monoxide (pulse oximetry reads falsely normal), progression and nasendoscopy.
+    sel('airway_voice_change', 'Voice since arrival', ['Unchanged', 'Progressive hoarseness'], { redFlags: ['Progressive hoarseness'] }),
+    num('airway_cohb', 'Carboxyhaemoglobin (blood gas), if measured', '%'),
+    sel('airway_co_signs', 'Carbon monoxide features', ['None', 'Headache / nausea', 'Confusion / reduced GCS', 'Cherry-red colour (late, unreliable)'], { redFlags: ['Confusion / reduced GCS'] }),
+    sel('airway_nasendoscopy', 'Nasendoscopy / laryngoscopy', ['Not done', 'Normal', 'Soot / oedema above the cords', 'Soot / oedema at or below the cords'], { redFlags: ['Soot / oedema above the cords', 'Soot / oedema at or below the cords'] }),
   ] },
   local_wound: { id: 'local_wound', title: 'Wound / ulcer examination', questions: [
     num('wound_length', 'Length', 'cm'), num('wound_width', 'Width', 'cm'), num('wound_depth', 'Depth', 'cm'),
@@ -204,6 +210,21 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     sel('wound_tenderness', 'Tenderness', ['Non-tender', 'Tender', 'Exquisitely tender / out of proportion'], { redFlags: ['Exquisitely tender / out of proportion'] }),
     sel('wound_infection', 'Infection signs', ['None', 'Local (redness, warmth, pus)', 'Spreading', 'Systemic (fever, tachycardia)'], { redFlags: ['Spreading', 'Systemic (fever, tachycardia)'] }),
     sel('wound_photo', 'Clinical photograph taken', ['Yes', 'No']),
+    // Specialty audit batch 3: TIMERS (Atkin 2019), the IWII 2022 infection continuum, probe-to-bone and the 4-week healing check.
+    sel('wound_aetiology', 'Working aetiology', ['Venous', 'Arterial', 'Mixed arterial–venous', 'Diabetic neuropathic', 'Diabetic neuro-ischaemic', 'Pressure', 'Traumatic', 'Surgical', 'Burn',
+      'Sickle cell', 'Infective (Buruli / tropical / TB)', 'Malignant', 'Inflammatory (pyoderma, vasculitis)', 'Unknown']),
+    num('wound_granulation_pct', 'Granulation tissue', '%'),
+    num('wound_slough_pct', 'Slough', '%'),
+    num('wound_necrotic_pct', 'Necrotic tissue / eschar', '%'),
+    num('wound_epithelial_pct', 'Epithelium', '%'),
+    sel('wound_iwii', 'Infection continuum (IWII 2022)', ['No infection / contamination only', 'Local covert (delayed healing, friable or hypergranulation, pocketing)', 'Local overt (erythema, warmth, swelling, pus, new pain, odour)',
+      'Spreading (extending erythema, lymphangitis, crepitus)', 'Systemic (sepsis)'], { redFlags: ['Spreading (extending erythema, lymphangitis, crepitus)', 'Systemic (sepsis)'] }),
+    sel('wound_ptb', 'Probe-to-bone (sterile metal probe)', ['Negative', 'Positive'], { redFlags: ['Positive'] }),
+    num('wound_tunnel_cm', 'Deepest undermining / tunnel', 'cm'),
+    sel('wound_moisture', 'Moisture balance', ['Dry / desiccated', 'Balanced', 'Wet / macerated edges']),
+    sel('wound_edge_advancing', 'Edge', ['Advancing (new epithelium)', 'Static / rolled, not advancing']),
+    sel('wound_biofilm', 'Biofilm suspected (slimy film that reforms within 24–48 h; stalled despite good care)', ['No', 'Yes']),
+    sel('wound_area_change', 'Area change over the last 4 weeks', ['Not known (first visit)', 'Reduced by 40% or more', 'Reduced by under 40%', 'Same or larger']),
   ] },
   local_lump: { id: 'local_lump', title: 'Lump / swelling examination', questions: [
     num('lump_size_l', 'Size (length)', 'cm'), num('lump_size_w', 'Size (width)', 'cm'),
@@ -244,6 +265,15 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     sel('burn_circumferential_perfusion', 'Distal perfusion beyond circumferential burn', ['Not applicable', 'Good', 'Compromised'], { redFlags: ['Compromised'] }),
     sel('burn_wound_state', 'Wound state', ['Clean', 'Blisters intact', 'Sloughy', 'Infected', 'Eschar', 'Granulating', 'Healed']),
     sel('burn_entry_exit', 'Electrical entry / exit wounds', ['Not applicable', 'Present', 'None found']),
+    // Specialty audit batch 3 (ISBI 2016 / 2018; ABA; ATLS 10th): bedside depth signs, eyes, compartments, abdominal compartment, escharotomy, burn wound infection.
+    sel('burn_depth_signs', 'Depth signs (worst area)', ['Red, blanches, painful (superficial)', 'Blisters, pink moist base, brisk refill, painful (superficial partial)',
+      'Dry, blotchy red / white, sluggish or absent refill, reduced sensation (deep partial)', 'White / brown / black leathery, no refill, insensate (full thickness)']),
+    sel('burn_eye', 'Eyes / eyelids', ['Not involved', 'Eyelid burn', 'Corneal injury suspected (fluorescein)'], { redFlags: ['Corneal injury suspected (fluorescein)'] }),
+    sel('burn_compartment', 'Compartments of burned limbs', ['Soft', 'Tense / pain on passive stretch'], { redFlags: ['Tense / pain on passive stretch'] }),
+    sel('burn_abdomen', 'Abdomen (major burn)', ['Soft', 'Tense, with rising airway pressures or falling urine output'], { redFlags: ['Tense, with rising airway pressures or falling urine output'] }),
+    sel('burn_escharotomy', 'Escharotomy', ['Not needed', 'Needed — not yet done', 'Done'], { redFlags: ['Needed — not yet done'] }),
+    multi('burn_infection_signs', 'Burn wound infection signs', ['None', 'Conversion to a deeper burn', 'Green / foul exudate', 'Cellulitis around the burn', 'Early eschar separation', 'Black / violaceous spots in the wound'],
+      { redFlags: ['Conversion to a deeper burn', 'Cellulitis around the burn', 'Black / violaceous spots in the wound'] }),
   ] },
   local_hand: { id: 'local_hand', title: 'Hand examination', questions: [
     sel('hand_cascade', 'Resting posture / finger cascade', ['Normal cascade', 'Finger held extended (flexor tendon cut)', 'Finger held flexed', 'Claw', 'Mallet finger', 'Boutonnière (PIP flexed, DIP hyperextended)', 'Swan-neck (PIP hyperextended, DIP flexed)', 'Scissoring on making a fist (rotational malalignment)']),
@@ -299,6 +329,18 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     num('breast_mass_size', 'Mass size', 'cm'),
     sel('breast_mass_character', 'Mass character', ['Not applicable', 'Mobile, smooth, rubbery', 'Hard, irregular', 'Fixed to skin', 'Fixed to chest wall', 'Fluctuant / tender'], { redFlags: ['Hard, irregular', 'Fixed to skin', 'Fixed to chest wall'] }),
     sel('breast_axilla', 'Axillary nodes', ['Not palpable', 'Mobile', 'Fixed / matted']),
+    // Triple assessment (specialty audit batch 3; ABS / NICE NG12; RCR breast imaging and B-code reporting; AJCC 8th T4 features).
+    sel('breast_p_score', 'Clinical examination grade', ['P1 — normal', 'P2 — benign', 'P3 — uncertain', 'P4 — suspicious', 'P5 — malignant'], { redFlags: ['P4 — suspicious', 'P5 — malignant'] }),
+    sel('breast_skin_involvement', 'Skin / chest wall', ['None', 'Peau d’orange over part of the breast', 'Ulceration', 'Satellite skin nodules', 'Inflammatory (erythema over a third or more)', 'Fixed to the chest wall'],
+      { redFlags: ['Peau d’orange over part of the breast', 'Ulceration', 'Satellite skin nodules', 'Inflammatory (erythema over a third or more)', 'Fixed to the chest wall'] }),
+    sel('breast_discharge_exam', 'Nipple discharge on examination', ['None', 'Single duct, blood-stained', 'Single duct, clear', 'Multiple ducts']),
+    sel('breast_supraclavicular', 'Supraclavicular nodes', ['Not palpable', 'Palpable'], { redFlags: ['Palpable'] }),
+    sel('breast_other_side', 'Other breast and axilla', ['Normal', 'Abnormal']),
+    multi('breast_mets_signs', 'Signs of spread', ['None', 'Hepatomegaly', 'Bone tenderness', 'Pleural effusion', 'Jaundice', 'Neurological signs'],
+      { redFlags: ['Hepatomegaly', 'Bone tenderness', 'Pleural effusion', 'Jaundice', 'Neurological signs'] }),
+    sel('breast_imaging', 'Imaging grade (U / M / BI-RADS)', ['Not done', '1–2 (normal / benign)', '3 (probably benign / indeterminate)', '4 (suspicious)', '5 (highly suspicious)'], { redFlags: ['4 (suspicious)', '5 (highly suspicious)'] }),
+    sel('breast_core', 'Core biopsy (B code)', ['Not done', 'B1–B2 (normal / benign)', 'B3 (uncertain malignant potential)', 'B4 (suspicious)', 'B5 (malignant)'], { redFlags: ['B4 (suspicious)', 'B5 (malignant)'] }),
+    sel('breast_receptors', 'Receptor status', ['Not known', 'ER / PR positive, HER2 negative', 'HER2 positive', 'Triple negative']),
   ] },
   limb_vascular: { id: 'limb_vascular', title: 'Limb vascular examination', questions: [
     sel('lv_colour', 'Colour', ['Normal', 'Pale', 'Cyanosed / dusky', 'Mottled', 'Black (gangrene)', 'Red'], { redFlags: ['Pale', 'Mottled', 'Black (gangrene)'] }),
@@ -323,6 +365,11 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     sel('pa_stage', 'Pressure injury stage (NPIAP)', ['No pressure injury', 'Stage 1 — non-blanching erythema', 'Stage 2 — partial thickness', 'Stage 3 — full thickness skin', 'Stage 4 — exposed bone / tendon', 'Unstageable', 'Deep tissue injury']),
     multi('pa_sites', 'Sites', ['Sacrum', 'Ischium', 'Trochanter', 'Heels', 'Occiput', 'Elbows', 'Other']),
     sel('pa_continence', 'Continence', ['Continent', 'Urinary incontinence', 'Faecal incontinence', 'Both', 'Catheterised']),
+    // Specialty audit batch 3 (EPUAP / NPIAP / PPPIA 2019; NICE CG179): risk score, device-related injury, and moisture damage told apart from pressure.
+    num('pa_braden', 'Braden score (6–23; 18 or under = at risk)', ''),
+    sel('pa_device', 'Medical device-related pressure injury', ['None', 'Cast / splint', 'Catheter / tubing', 'Oxygen mask / nasogastric tube', 'Other device']),
+    sel('pa_moisture', 'Moisture-associated skin damage (diffuse, shiny, in skin folds or the perianal area, not over a bony point)', ['No', 'Yes']),
+    sel('pa_heels', 'Heels', ['Intact', 'Non-blanching redness', 'Blister / deep tissue injury', 'Stable dry eschar']),
   ] },
   genital: { id: 'genital', title: 'Genitalia / perineum', questions: [
     sel('gen_inspection', 'Inspection', ['Normal', 'Swelling', 'Ulcer', 'Discharge', 'Necrosis / crepitus', 'Hypospadias', 'Other anomaly'], { redFlags: ['Necrosis / crepitus'] }),
@@ -335,4 +382,4 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
  * (clerkingPlan/conditions) and the paediatric add-on's (shown for a child
  * under 16 only: engine.examSectionsFor).
  */
-export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...ORTHO_EXAM_SECTIONS, ...CONDITION_EXAMS, [PAEDIATRIC_ADDON.exam.id]: PAEDIATRIC_ADDON.exam };
+export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...ORTHO_EXAM_SECTIONS, ...GENSURG_EXAM_SECTIONS, ...CONDITION_EXAMS, [PAEDIATRIC_ADDON.exam.id]: PAEDIATRIC_ADDON.exam };

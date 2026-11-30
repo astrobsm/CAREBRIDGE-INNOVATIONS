@@ -432,6 +432,9 @@ export const ORTHO_TRAUMA_DIFFERENTIALS: DifferentialRule[] = [
     s('c.sp_aaa', 'Yes', 5, 'Tearing pain, collapse or pulsatile abdomen'),
     s('exam.local_lump.lump_pulsation', 'Expansile', 2, 'Expansile pulsation'),
     d('hypotension', 1, 'Hypotension'),
+    // Acute abdomen mimic (specialty audit batch 3): a leaking aneurysm presents as "renal colic" or abdominal pain with collapse.
+    s('exam.abdo_surgical.as_mass_features', 'Pulsatile and expansile', 4, 'Pulsatile, expansile abdominal mass'),
+    s('c.gs_back_radiation', 'Yes', 1, 'Abdominal pain through to the back'),
   ], ['Bedside ultrasound of the aorta; CT angiography if stable'],
   ['EMERGENCY vascular surgery referral; permissive hypotension; do not send for a spinal MRI'],
   { icd10: 'I71.4', dangerous: true, minAgeYears: 50 }),

@@ -21,9 +21,10 @@ import { ACUTE_TEMPLATES } from './acute';
 import { VASCULAR_TUMOUR_TEMPLATES } from './vascularTumour';
 import { PLASTIC_HAND_TEMPLATES } from './plasticHand';
 import { ORTHO_TRAUMA_TEMPLATES } from './orthoTrauma';
+import { GENSURG_TEMPLATES } from './genSurg';
 import { PAEDIATRIC_ADDON } from './paediatric';
 
-export const CONDITIONS: readonly ConditionTemplate[] = [...HAND_TEMPLATES, ...SKIN_TEMPLATES, ...WOUND_TEMPLATES, ...OTHER_TEMPLATES, ...DERM_RHEUM_TEMPLATES, ...ACUTE_TEMPLATES, ...VASCULAR_TUMOUR_TEMPLATES, ...PLASTIC_HAND_TEMPLATES, ...ORTHO_TRAUMA_TEMPLATES];
+export const CONDITIONS: readonly ConditionTemplate[] = [...HAND_TEMPLATES, ...SKIN_TEMPLATES, ...WOUND_TEMPLATES, ...OTHER_TEMPLATES, ...DERM_RHEUM_TEMPLATES, ...ACUTE_TEMPLATES, ...VASCULAR_TUMOUR_TEMPLATES, ...PLASTIC_HAND_TEMPLATES, ...ORTHO_TRAUMA_TEMPLATES, ...GENSURG_TEMPLATES];
 export const CONDITION_BY_ID: Record<string, ConditionTemplate> = Object.fromEntries(CONDITIONS.map(t => [t.id, t]));
 
 export const CONDITION_SYSTEM = 'Plastic surgery conditions';
@@ -37,7 +38,7 @@ export const CONDITION_EXAMS: Record<string, ExamSection> = Object.fromEntries(C
 /** New complaints for the templates no existing complaint covers. */
 export function conditionComplaints(): Complaint[] {
   return CONDITIONS.filter(t => t.complaintIds.length === 0).map(t => ({
-    id: conditionComplaintId(t), label: t.label, system: CONDITION_SYSTEM,
+    id: conditionComplaintId(t), label: t.label, system: t.group === 'General surgery' ? 'General surgery conditions' : CONDITION_SYSTEM,
     modules: [t.history.id],
     exams: [t.exam.id, ...(t.group === 'Congenital hand' || t.group === 'Hand' ? ['local_hand'] : t.group === 'Wounds' ? ['local_wound'] : ['local_lump'])],
     differentials: [], synonyms: t.synonyms,
