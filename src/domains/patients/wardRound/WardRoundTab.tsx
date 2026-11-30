@@ -32,6 +32,7 @@ import WardRoundSubstancePanel from '../../substance-use/components/WardRoundSub
 import WardRoundMdtPanel from '../../mdt/components/WardRoundMdtPanel';
 import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
+import FluidWardRoundPanel from '../../fluids/components/FluidWardRoundPanel';
 import WardSharePanel from '../../ward-share/components/WardSharePanel';
 import ReactionBanner from '../../medications/components/ReactionBanner';
 
@@ -197,6 +198,9 @@ export const WardRoundTab: React.FC<Props> = ({ patient, admissions, surgeries, 
           </div>
         ) : <p className="text-xs text-gray-500">No vitals recorded.</p>}
       </section>
+
+      {/* Fluid balance: the last chart day, today so far, and whether the patient is getting enough. */}
+      <FluidWardRoundPanel patientId={patient.id} />
 
       <WardRoundSubstancePanel patientId={patient.id} />
 

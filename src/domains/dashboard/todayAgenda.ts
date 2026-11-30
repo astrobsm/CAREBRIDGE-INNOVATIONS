@@ -197,7 +197,7 @@ export type TaskSource =
   | 'mdt_recommendations' | 'mdt_harmonisation'
   | 'risk_reassessment' | 'adverse_event'
   | 'ward_round_due' | 'ward_round_shared'
-  | 'medication_overdue' | 'medication_review';
+  | 'medication_overdue' | 'medication_review' | 'fluid_alert';
 
 export type TaskDone =
   | { kind: 'plan_item'; id: string }
@@ -292,6 +292,8 @@ export interface TaskInput {
    * late for admitted patients, and (doctors) medicines held for senior review after a reaction.
    */
   medicationTasks?: TodayTask[];
+  /** Fluid chart alerts for admitted patients (fluids/summary.ts fluidAlertTasks), already built. */
+  fluidTasks?: TodayTask[];
 }
 
 type ComplicationEntryInput = Pick<ProblemProgressEntry, 'id' | 'patientId' | 'problemId' | 'at' | 'kind' | 'complication'>;
@@ -507,6 +509,8 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   for (const t of adverseEventTasks(input.adverseEvents)) push(t);
   // Overdue doses and medicines held for senior review.
   for (const t of input.medicationTasks ?? []) push(t);
+  // Fluids: low / no urine, intake well behind, a big positive balance.
+  for (const t of input.fluidTasks ?? []) push(t);
 
   return out.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.title.localeCompare(b.title));
 }

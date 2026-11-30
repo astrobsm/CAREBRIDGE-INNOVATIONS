@@ -31,6 +31,7 @@ import { THUMB_EDGE, THUMB_QUALITY } from '../photos/gallery';
 import { compressOnCanvas } from '../review-share/photoCompress';
 import { generatePin, generateSalt, generateToken, hashPin, sha256Hex } from '../review-share/shareCrypto';
 import { saveWardRound } from '../patients/wardRound/wardRoundService';
+import { buildFluidPicture, factsFrom, fluidSummaryLines } from '../fluids/summary';
 import { buildWardShareSnapshot, type PhotoSource, type WardSnapshotInput } from './snapshotBuilder';
 import { approverName, buildApproval, rejectionProblem, type WardSubmissionRow } from './approval';
 import { lagosDayKey, lagosMidnightAfter } from './lagosTime';
@@ -176,11 +177,28 @@ export async function loadSnapshotInput(patientId: string, admissionId?: string)
   return {
     patient, admission, hospitalId, hospitalName: hospital?.name, surgeries, encounters, problems, progress,
     monitoredWounds, woundAssessments, photos, vitals, investigations, planItems,
+    fluidLines: await fluidLinesFor(patient, vitals),
     userNames: new Map(users.filter(u => u.id).map(u => [u.id!, [u.firstName, u.lastName].filter(Boolean).join(' ')])),
   };
 }
 
-export type ThumbCompressor = (dataUrl: string) => Promise<{ dataUrl: string }>;
+/** The fluid chart in words for the snapshot; nothing (never a failed share) when it cannot be read. */
+async function fluidLinesFor(patient: Patient, vitals: WardSnapshotInput['vitals']): Promise<string[]> {
+  try {
+    const [entries, measurements, burnAssessments] = await Promise.all([
+      db.fluidBalanceEntries.where('patientId').equals(patient.id).toArray(),
+      db.nutritionMeasurements.where('patientId').equals(patient.id).toArray(),
+      db.burnAssessments.where('patientId').equals(patient.id).toArray(),
+    ]);
+    if (!entries.length) return [];
+    const now = new Date();
+    return fluidSummaryLines(buildFluidPicture(entries, factsFrom({ patient, vitals, measurements, burnAssessments, now }), now));
+  } catch {
+    return [];
+  }
+}
+
+export type ThumbCompressor =(dataUrl: string) => Promise<{ dataUrl: string }>;
 const canvasThumb: ThumbCompressor = (src) => compressOnCanvas(src, 480, 0.7);
 
 /** Small JPEG thumbnails for the snapshot; a photo that fails or is too big is skipped. */

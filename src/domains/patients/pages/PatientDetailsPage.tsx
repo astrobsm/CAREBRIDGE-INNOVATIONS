@@ -68,6 +68,7 @@ import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import MedicationsTab from '../../medications/components/MedicationsTab';
 import ReactionBanner from '../../medications/components/ReactionBanner';
 import { patientLines } from '../../medications/lines';
+import FluidsTab from '../../fluids/components/FluidsTab';
 import type { TimelinePhoto } from '../patientTimeline';
 
 // Blood groups and genotypes for select options
@@ -488,6 +489,7 @@ const HUB_TABS: { id: HubTab; label: string }[] = [
   { id: 'visits', label: 'Visits' },
   { id: 'ward_round', label: 'Ward round' },
   { id: 'medications', label: 'Medications' },
+  { id: 'fluids', label: 'Fluids' },
   { id: 'surgery', label: 'Surgery' },
   { id: 'wounds', label: 'Wounds & photos' },
   { id: 'results', label: 'Results' },
@@ -1037,6 +1039,7 @@ export default function PatientDetailsPage() {
               {tab === 'medications' && records && (
                 <MedicationsTab patient={patient} prescriptions={records.prescriptions} admissions={records.admissions} />
               )}
+              {tab === 'fluids' && <FluidsTab patientId={patient.id} />}
 
               {tab === 'surgery' && (
                 <>

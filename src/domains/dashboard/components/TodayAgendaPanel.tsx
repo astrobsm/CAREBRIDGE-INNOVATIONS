@@ -37,6 +37,7 @@ import { sharedReviewTasks, wardRoundDueTasks } from '../../ward-share/wardRound
 import { medicationOverdueTasks, medicationReviewTasks } from '../../medications/tasks';
 import { useWardSubmissions } from '../../ward-share/useWardSubmissions';
 import WardShareSheet from '../../ward-share/components/WardShareSheet';
+import { useFluidAlertTasks } from '../../fluids/useFluidPicture';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
 const fullName = (p?: Pick<Patient, 'firstName' | 'lastName'>) =>
@@ -131,6 +132,8 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
     ...wardRoundDueTasks({ now, today, admissions: admissions ?? [], entries: roundEntries ?? [], submissions: shared.rows }),
     ...sharedReviewTasks(shared.rows),
   ] : []), [mayReview, now, today, admissions, roundEntries, shared.rows]);
+  // Fluid chart alerts for admitted patients (low / no urine, intake well behind, big positive balance).
+  const fluidTasks = useFluidAlertTasks(admissions, patients, today);
   const medicationTasks = useMemo(() => [
     ...medicationOverdueTasks({ admissions: admissions ?? [], prescriptions: admittedRx ?? [], charts: admittedCharts ?? [], now, today }),
     ...(mayReview ? medicationReviewTasks(heldRx ?? []) : []),
@@ -168,10 +171,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       ageOf: id => { const dob = byId.get(id)?.dateOfBirth; if (!dob) return null; const d = new Date(dob); return Number.isNaN(d.getTime()) ? null : Math.floor((now.getTime() - d.getTime()) / (365.25 * 86_400_000)); },
       adverseEvents: mayReview ? adverseEvents ?? [] : [],
       medicationTasks,
+      fluidTasks,
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
     reminders, treatmentSessions, npwtSessions, complications, followUps, mdtEntries, hospitalNames, byId, wardRoundTasks,
-    riskRows, admissions, adverseEvents, medicationTasks]);
+    riskRows, admissions, adverseEvents, medicationTasks, fluidTasks]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 
