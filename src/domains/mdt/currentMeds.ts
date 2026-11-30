@@ -237,7 +237,10 @@ export function harmonisationBasis(i: BasisInput): Harmonisation['basis'] {
     if (m < 0 || (m === 0 && now.getDate() < dob.getDate())) ageYears--;
   }
   const weights = (i.vitals ?? []).filter(v => typeof v.weight === 'number' && v.weight > 0).map(v => ({ w: v.weight as number, at: time(v.recordedAt) }));
-  const weightKg = latest(weights)?.w;
+  const latestWeight = latest(weights);
+  const weightKg = latestWeight?.w;
+  const weightAt = latestWeight && Number.isFinite(latestWeight.at) ? new Date(latestWeight.at).toISOString() : undefined;
+  const ageDays = dob && !Number.isNaN(dob.getTime()) ? Math.floor((now.getTime() - dob.getTime()) / 86_400_000) : undefined;
 
   const results = resultsOf(i.investigations ?? []);
   const egfrRow = latest(results.filter(r => /\begfr\b|glomerular filtration/i.test(r.name)));
@@ -262,7 +265,9 @@ export function harmonisationBasis(i: BasisInput): Harmonisation['basis'] {
   return {
     allergies: allergiesOf(i),
     ...(weightKg ? { weightKg } : {}),
+    ...(weightKg && weightAt ? { weightAt } : {}),
     ...(ageYears != null ? { ageYears } : {}),
+    ...(ageDays != null && ageDays >= 0 ? { ageDays } : {}),
     ...(egfr != null && Number.isFinite(egfr) ? { egfr } : {}),
     ...(hepaticConcern ? { hepaticConcern } : {}),
   };

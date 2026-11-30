@@ -1152,6 +1152,7 @@ export type MedicationRoute =
   | 'intraurethral'
   | 'intrapleural'
   | 'intravitreal'
+  | 'intralesional'
   | 'subdermal'
   | 'implant'
   | 'enteral'

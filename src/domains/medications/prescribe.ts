@@ -40,6 +40,8 @@ export interface DraftLine {
   /** The quantity was typed (not recalculated when frequency / duration change). */
   quantityEdited?: boolean;
   instructions?: string;
+  /** Fields the prescriber typed in: a dose suggestion does not overwrite them (medications/autofill.ts). Not saved. */
+  touched?: Array<'dosage' | 'frequency' | 'duration' | 'instructions' | 'route'>;
 }
 
 export const emptyDraft = (id: string, category = ''): DraftLine => ({
