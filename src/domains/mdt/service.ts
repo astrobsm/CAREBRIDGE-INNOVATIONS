@@ -87,9 +87,15 @@ export async function loadMedContext(patientId: string, now: Date = new Date()):
     db.investigations.where('patientId').equals(patientId).toArray(),
   ]);
   const current = gatherCurrentMedications({ prescriptions, charts, clerkingPlans, encounters, patient, now });
-  const reactions = confirmedReactions(await db.adverseEvents.where('patientId').equals(patientId).toArray())
-    .filter(r => r.kind === 'medication')
-    .map(r => ({ eventId: r.eventId, agent: r.agent, ...(r.drugKey ? { drugKey: r.drugKey } : {}), effects: r.effects, severity: r.severity, at: r.at }));
+  const events = await db.adverseEvents.where('patientId').equals(patientId).toArray();
+  const reactions = [
+    ...confirmedReactions(events)
+      .filter(r => r.kind === 'medication')
+      .map(r => ({ eventId: r.eventId, agent: r.agent, ...(r.drugKey ? { drugKey: r.drugKey } : {}), effects: r.effects, severity: r.severity, at: r.at })),
+    // Reported but not yet reviewed by a doctor: warnings, never refusals.
+    ...events.filter(e => e.kind === 'medication' && e.status === 'reported' && e.drug)
+      .map(e => ({ eventId: e.id, agent: e.drug as string, ...(e.drugKey ? { drugKey: e.drugKey } : {}), effects: e.effects.length ? e.effects : e.description ? [e.description] : [], severity: e.severity, at: e.onsetAt, reported: true })),
+  ];
   const basis = { ...harmonisationBasis({ patient, admissions, encounters, vitals, investigations, now }), ...(reactions.length ? { adverseReactions: reactions } : {}) };
   return {
     current, basis,

@@ -14,6 +14,7 @@ import { ACTIVE_WOUND_PROTOCOL } from '../clinical/clerkingPlan/protocols/woundC
 import { CLASS_LABEL, DRUG_BY_KEY, isSystemicRoute, resolveDrug, type DrugClass } from './drugLexicon';
 import { medText, parseDose, sameDose, sameFrequency, sameRoute } from './medParse';
 import { reactionIsContraindication, reactionWarningText, sameMedicine } from '../riskScores/adverseEvents';
+import { relationTo } from '../medications/reactionAlerts';
 import type { AeSeverity } from '../riskScores/records';
 import {
   ALLERGY_CLASS_RULES, CHILD_DOSES, DUPLICATE_CLASSES, HEPATIC_RULES, INTERACTION_RULES, RENAL_RULES, type Matcher,
@@ -241,15 +242,24 @@ export function checkSafety(lines: CheckLine[], basis: Harmonisation['basis']): 
     }
   }
 
-  // Doctor-confirmed adverse reactions (riskScores/adverseEvents.ts): severe ones
-  // are contraindications, milder ones cautions.
+  // Adverse reactions (riskScores/adverseEvents.ts). Doctor-confirmed, to the same medicine: severe ones
+  // are contraindications, milder ones cautions. The same class (another penicillin, another NSAID…) or a
+  // cross-reactive class (penicillin → cephalosporin), and reactions reported but not yet reviewed, are
+  // warnings too (owner decision 2026-11-30: never an outright refusal; a typed reason overrides).
   for (const r of basis.adverseReactions ?? []) {
     const reaction = { kind: 'medication' as const, agent: r.agent, drugKey: r.drugKey, eventId: r.eventId, effects: r.effects, severity: r.severity as AeSeverity, at: r.at };
+    const severe = reactionIsContraindication(reaction);
     for (const x of all) {
-      if (!sameMedicine(reaction, x.label) && !(r.drugKey && r.drugKey === x.key)) continue;
-      const contra = reactionIsContraindication(reaction);
-      flags.push({ id: `adverse_reaction:${x.id}:${r.eventId}`, kind: 'adverse_reaction', severity: contra ? 'contraindicated' : 'caution', lineIds: [x.id], newWithMdt: x.changed,
-        message: reactionWarningText(reaction), action: contra ? 'Do not give. Choose an alternative.' : 'Give only with monitoring, or choose an alternative.' });
+      const same = sameMedicine(reaction, x.label) || !!(r.drugKey && r.drugKey === x.key);
+      const rel = same ? 'same' : relationTo(x.label, r.agent, r.drugKey);
+      if (!rel) continue;
+      const severity: FlagSeverity = r.reported
+        ? (severe && rel !== 'cross' ? 'major' : 'caution')
+        : rel === 'same' ? (severe ? 'contraindicated' : 'caution') : rel === 'class' && severe ? 'major' : 'caution';
+      const base = reactionWarningText(reaction);
+      const message = `${r.reported ? 'Reported, not yet reviewed by a doctor: ' : ''}${rel === 'same' ? base : `${base.replace(/:.*$/, '')}. ${x.label} is in ${rel === 'class' ? 'the same class' : 'a cross-reactive class'}.`}`;
+      flags.push({ id: `adverse_reaction:${x.id}:${r.eventId}`, kind: 'adverse_reaction', severity, lineIds: [x.id], newWithMdt: x.changed,
+        message, action: severity === 'contraindicated' ? 'Do not give. Choose an alternative.' : 'Give only with monitoring, or choose an alternative.' });
     }
   }
 

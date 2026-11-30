@@ -160,7 +160,7 @@ export interface Harmonisation {
   basis: {
     allergies: string[]; weightKg?: number; ageYears?: number; egfr?: number; hepaticConcern?: string;
     /** Doctor-confirmed adverse reactions (riskScores/adverseEvents.ts): checked like allergies. */
-    adverseReactions?: Array<{ eventId: string; agent: string; drugKey?: string; effects: string[]; severity: string; at: string }>;
+    adverseReactions?: Array<{ eventId: string; agent: string; drugKey?: string; effects: string[]; severity: string; at: string; reported?: boolean }>;
   };
   approvals?: LineApproval[];
   approvedAt?: string;

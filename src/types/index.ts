@@ -1067,6 +1067,54 @@ export interface Medication {
   quantity: number;
   instructions?: string;
   isDispensed: boolean;
+  /** The prescribing catalogue category ('antibiotics', 'vitamins'...: src/data/prescribingCatalogue.ts). */
+  category?: string;
+  /**
+   * Withdrawn (stopped) by a doctor (src/domains/medications/withdrawal.ts):
+   * no longer current, never dispensed, ended on the medication chart. The
+   * line is kept, never deleted. Stored in the prescription's medications JSONB.
+   */
+  withdrawnAt?: string;
+  withdrawnBy?: string;
+  withdrawnByName?: string;
+  withdrawnReason?: string;
+  /**
+   * On hold after a reaction at the pre-dose screen (src/domains/medications):
+   * no further doses are due until a doctor resumes or withdraws it. 'review':
+   * withheld for senior review; 'stop_requested': a nurse stopped it and the
+   * doctor confirms the withdrawal and an alternative.
+   */
+  heldAt?: string;
+  heldBy?: string;
+  heldByName?: string;
+  heldReason?: string;
+  heldKind?: 'review' | 'stop_requested';
+  heldUrgent?: boolean;
+  /** The remedies / alternatives suggested at the screen, for the reviewing doctor. */
+  heldAdvice?: string;
+  /** The last hold was lifted by a doctor. */
+  resumedAt?: string;
+  resumedByName?: string;
+  /**
+   * Prescribed (or given) despite a safety warning — an allergy, a drug
+   * reaction, a major interaction — with the prescriber's typed reason. Never
+   * an outright refusal; always tracked to the person (owner rule 2026-11-30).
+   */
+  safetyOverrides?: SafetyOverride[];
+}
+
+/** A safety warning overridden with a typed reason, kept with the prescription line or the dose. */
+export interface SafetyOverride {
+  flagId: string;
+  /** allergy / reaction / interaction / duplicate_drug / renal / ... (the SafetyFlag kind; 'reaction' for an adverse reaction). */
+  kind: string;
+  severity?: string;
+  message: string;
+  reason: string;
+  byId: string;
+  byName?: string;
+  byRole?: string;
+  at: string;
 }
 
 export type MedicationRoute =
