@@ -24,6 +24,7 @@ import type { DifferentialRule } from './types';
 import { MORE_DIFFERENTIALS } from './differentialsMore';
 import { PRIOR_DIFFERENTIALS } from './differentialsPrior';
 import { PLASTIC_HAND_DIFFERENTIALS } from './differentialsPlastic';
+import { ORTHO_TRAUMA_DIFFERENTIALS } from './differentialsOrtho';
 
 const r = (rule: DifferentialRule) => rule;
 
@@ -190,6 +191,7 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'exam.local_wound.wound_floor', any: ['Exposed bone'], weight: 3, reason: 'Exposed bone' },
       { key: 'exam.local_wound.wound_base', any: ['Bone palpable (probe-to-bone)'], weight: 3, reason: 'Probe-to-bone positive' },
       { key: 'c.previous_episodes', any: ['Recurrent / chronic'], weight: 1, reason: 'Chronic, recurrent discharge' },
+      { key: 'exam.msk.msk_skin_over', any: ['Sinus discharging over bone'], weight: 3, reason: 'Sinus discharging over bone' },
     ],
     investigations: ['X-ray; MRI if X-ray normal', 'ESR / CRP', 'Bone biopsy / culture'],
     management: ['Surgical debridement of dead bone', 'Prolonged culture-directed antibiotics', 'Soft-tissue cover'] }),
@@ -440,9 +442,14 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'exam.local_hand.hand_perfusion', any: ['One or more digits poorly perfused', 'Avascular digit'], weight: 4, reason: 'Poor digital perfusion' },
       { key: 'c.injury_bleeding', any: ['Pulsatile / uncontrolled'], weight: 4, reason: 'Pulsatile bleeding' },
       { key: 'exam.limb_vascular.lv_pulses', any: ['Absent — no Doppler signal'], weight: 3, reason: 'Absent pulse' },
+      // Fracture / dislocation with a pulse deficit (specialty audit batch 2: knee dislocation → popliteal artery; supracondylar → brachial artery).
+      { key: 'exam.knee_exam.kn_abpi', any: ['<0.9'], weight: 4, reason: 'ABPI under 0.9 after a knee injury' },
+      { key: 'exam.knee_exam.kn_distal_pulses', any: ['Reduced', 'Absent'], weight: 3, reason: 'Reduced / absent foot pulses after a knee injury' },
+      { key: 'exam.msk.msk_limb_viability', any: ['Threatened (cold, pale, no pulse)'], weight: 3, reason: 'Threatened limb (cold, pale, pulseless)' },
+      { key: 'exam.cond_fracture_exam.fx_ex_nv', any: ['Pulse reduced / absent', 'Both'], weight: 3, reason: 'Pulse deficit beyond a fracture' },
     ],
-    investigations: ['Doppler / CT angiography (do not delay revascularisation)'],
-    management: ['Direct pressure; urgent theatre for revascularisation', 'Warm ischaemia time matters'] }),
+    investigations: ['Doppler / ABPI; CT angiography only if it does not delay revascularisation (hard signs — pulsatile bleeding, expanding haematoma, absent pulse, bruit / thrill — go straight to theatre)'],
+    management: ['Direct pressure; urgent theatre for revascularisation', 'Fracture / dislocation: realign and splint first, recheck the pulse; then vascular shunt before skeletal fixation and fasciotomy after reperfusion', 'Warm ischaemia time matters (limb: within 3–6 hours)'] }),
   r({ id: 'flexor_sheath_infection', label: 'Flexor sheath infection (pyogenic tenosynovitis)', dangerous: true,
     supports: [
       { key: 'exam.local_hand.hand_kanavel', any: ['Some present', 'All four present'], weight: 5, reason: 'Kanavel signs' },
@@ -475,9 +482,16 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
       { key: 'exam.local_hand.hand_compartments', any: ['Tense', 'Pain on passive stretch (intrinsics / finger extension)'], weight: 5, reason: 'Tense hand / pain on passive stretch of the intrinsics' },
       { key: 'c.injury_mechanism', any: ['High-pressure injection (paint / grease / hydraulic)'], weight: 1, reason: 'High-pressure injection' },
       { key: 'c.injury_mechanism', any: ['Crush', 'Snake bite', 'Road traffic — motorcycle', 'Road traffic — pedestrian'], weight: 1, reason: 'High-risk mechanism' },
+      // Orthopaedic findings (specialty audit batch 2; BOAST 10).
+      { key: 'c.ot_nv_symptoms', any: ['Pain increasing, not relieved by analgesia or splint'], weight: 3, reason: 'Pain increasing despite analgesia and splintage' },
+      { key: 'c.cf_problem', any: ['Pain under the cast, worse than before'], weight: 2, reason: 'Increasing pain under a cast' },
+      { key: 'exam.cond_fracture_exam.fx_ex_compartment', any: ['Pain on passive stretch', 'Tense, swollen compartment', 'Pain out of proportion'], weight: 4, reason: 'Compartment syndrome features on the fracture examination' },
+      { key: 'exam.cond_fracture_exam.fx_ex_delta_p', any: ['<30'], weight: 4, reason: 'Delta pressure (diastolic minus compartment) under 30 mmHg' },
+      { key: 'c.ot_bonesetter', any: ['Tight circumferential splints (sticks / bamboo / cloth)', 'Splint still on now'], weight: 2, reason: 'Tight traditional splint' },
+      { key: 'exam.atls_secondary.ss_limbs', any: ['Tense compartment'], weight: 4, reason: 'Tense compartment on the secondary survey' },
     ],
-    investigations: ['Clinical diagnosis; compartment pressure if available', 'CK, U&E'],
-    management: ['SURGICAL EMERGENCY — remove dressings / casts, keep limb at heart level, urgent fasciotomy'] }),
+    investigations: ['Clinical diagnosis: pain out of proportion and pain on passive stretch; compartment pressure where available (delta pressure — diastolic minus compartment — under 30 mmHg supports it; BOAST 10)', 'CK, U&E, urine for myoglobin'],
+    management: ['SURGICAL EMERGENCY — split the cast and padding to skin, keep the limb at heart level, correct hypotension', 'Not settling within 30–60 minutes: fasciotomy of all compartments within 1 hour of the decision (leg: two-incision four-compartment); do not wait for loss of pulses', 'Wounds left open; second look at 48 h; delayed closure or skin graft'] }),
   r({ id: 'acute_limb_ischaemia', label: 'Acute limb ischaemia', dangerous: true,
     supports: [
       { key: 'c.vasc_colour', any: ['Pale / white', 'Mottled'], weight: 3, reason: 'Pale / mottled limb' },
@@ -571,4 +585,5 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
   ...MORE_DIFFERENTIALS,
   ...PRIOR_DIFFERENTIALS,
   ...PLASTIC_HAND_DIFFERENTIALS,
+  ...ORTHO_TRAUMA_DIFFERENTIALS,
 ].map(rule => [rule.id, rule]));

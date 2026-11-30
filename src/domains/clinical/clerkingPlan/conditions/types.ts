@@ -30,7 +30,8 @@ export interface ConditionContext {
 export interface ConditionTemplate {
   id: string;
   label: string;
-  group: 'Congenital hand' | 'Hand' | 'Skin and soft tissue' | 'Scars and burns' | 'Wounds' | 'Face' | 'Breast' | 'Limb' | 'Genital' | 'Body contour';
+  group: 'Congenital hand' | 'Hand' | 'Skin and soft tissue' | 'Scars and burns' | 'Wounds' | 'Face' | 'Breast' | 'Limb' | 'Genital' | 'Body contour'
+    | 'Trauma' | 'Orthopaedics' | 'Spine' | 'Paediatric orthopaedics';
   /** Question-id prefix ("syn_"). */
   prefix: string;
   synonyms: string[];

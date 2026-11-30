@@ -11,6 +11,7 @@
  */
 import type { Complaint } from './types';
 import { conditionComplaints, withConditionFields } from '../clerkingPlan/conditions';
+import { ORTHO_COMPLAINTS } from './complaintsOrtho';
 
 const c = (
   id: string, label: string, system: string, modules: string[], exams: string[],
@@ -34,7 +35,7 @@ const BASE_COMPLAINTS: Complaint[] = [
   c('gangrene', 'Gangrene / dead or black tissue', 'Wounds & skin', [...WOUND, 'limb_vascular', 'fever'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['dry_gangrene', 'wet_gangrene', 'necrotising_fasciitis', 'diabetic_foot_infection'], ['black toe', 'black finger', 'gangrene', 'dead skin', 'necrosis']),
   c('snake_bite', 'Snake bite', 'Wounds & skin', ['injury', 'pain', 'bleeding'], ['local_wound', 'limb_vascular', 'limb_neuro'], ['envenomation', 'compartment_syndrome', 'necrotising_fasciitis', 'snakebite_local_necrosis'], ['snakebite', 'snake bite wound']),
   c('animal_bite', 'Animal / human bite', 'Wounds & skin', ['injury', 'pain'], ['local_wound', 'local_hand'], ['infected_wound', 'tendon_injury', 'septic_arthritis_hand', 'flexor_sheath_infection'], ['dog bite', 'human bite', 'fight bite', 'cat bite']),
-  c('sinus_fistula', 'Discharging sinus / fistula', 'Wounds & skin', ['wound_ulcer'], ['local_wound', 'lymph'], ['osteomyelitis', 'retained_fb', 'tb_ulcer', 'hidradenitis', 'pilonidal_sinus'], ['sinus', 'fistula', 'draining tract', 'pilonidal']),
+  c('sinus_fistula', 'Discharging sinus / fistula', 'Wounds & skin', ['wound_ulcer'], ['local_wound', 'lymph'], ['osteomyelitis', 'retained_fb', 'tb_ulcer', 'hidradenitis', 'pilonidal_sinus', 'chronic_osteomyelitis'], ['sinus', 'fistula', 'draining tract', 'pilonidal']),
   c('pilonidal', 'Pilonidal sinus / discharge in the natal cleft', 'Wounds & skin', WOUND, ['local_wound'], ['pilonidal_sinus', 'hidradenitis', 'perianal_abscess', 'fistula_in_ano'], ['pilonidal sinus', 'pilonidal abscess', 'natal cleft sinus', 'jeep disease', 'hair in the bum crack']),
   c('skin_loss', 'Skin loss / degloving', 'Wounds & skin', ['injury', 'pain'], ['local_wound', 'limb_vascular'], ['degloving_injury', 'necrotising_fasciitis'], ['degloving', 'avulsion', 'skin peeled off']),
 
@@ -97,7 +98,7 @@ const BASE_COMPLAINTS: Complaint[] = [
     ['brachial_plexus_injury', 'obstetric_brachial_plexus', 'nerve_injury', 'cervical_radiculopathy', 'vascular_injury'],
     ['brachial plexus injury', "Erb's palsy", 'erbs palsy', 'birth palsy', 'flail arm', 'dead arm after motorcycle accident', 'Klumpke']),
   c('hand_lump', 'Lump on the hand or wrist', 'Hand & upper limb', [...LUMP, 'hand'], ['local_lump', 'local_hand'], ['ganglion', 'giant_cell_tumour_tendon', 'epidermoid_cyst', 'lipoma'], ['ganglion', 'wrist lump', 'mucous cyst']),
-  c('hand_stiffness', 'Stiff / bent fingers', 'Hand & upper limb', ['deformity', 'hand'], ['local_hand', 'msk'], ['dupuytren', 'burn_contracture', 'tendon_adhesion', 'boutonniere_deformity', 'swan_neck_deformity'], ['dupuytren', 'bent fingers', 'claw hand']),
+  c('hand_stiffness', 'Stiff / bent fingers', 'Hand & upper limb', ['deformity', 'hand'], ['local_hand', 'msk'], ['dupuytren', 'burn_contracture', 'tendon_adhesion', 'boutonniere_deformity', 'swan_neck_deformity', 'volkmann_contracture'], ['dupuytren', 'bent fingers', 'claw hand', "Volkmann's contracture"]),
   c('congenital_hand', 'Congenital hand difference', 'Hand & upper limb', ['deformity'], ['local_hand'], ['syndactyly', 'polydactyly', 'radial_longitudinal_deficiency', 'constriction_band_syndrome'], ['extra finger', 'webbed fingers', 'polydactyly', 'syndactyly', 'radial club hand', 'amniotic band', 'constriction ring']),
   c('weak_grip', 'Weak grip / hand weakness', 'Hand & upper limb', ['neurological', 'hand'], ['local_hand', 'limb_neuro', 'neuro'], ['nerve_injury', 'carpal_tunnel', 'cubital_tunnel', 'radial_tunnel', 'tendon_injury', 'brachial_plexus_injury'], ['cannot grip', 'hand weakness', 'wrist drop', 'finger drop']),
 
@@ -128,11 +129,15 @@ const BASE_COMPLAINTS: Complaint[] = [
   c('lymphoedema', 'Limb swelling (lymphoedema)', 'Breast & body', ['limb_vascular'], ['limb_vascular', 'lymph'], ['lymphoedema', 'podoconiosis', 'filariasis', 'dvt'], ['elephantiasis', 'swollen leg', 'podoconiosis']),
 
   // ── Trauma (general) ──────────────────────────────────────────────────────
-  c('limb_injury', 'Limb injury / fracture', 'Trauma', ['injury', 'pain', 'musculoskeletal'], ['msk', 'limb_vascular', 'limb_neuro', 'local_wound'], ['fracture', 'open_fracture', 'compartment_syndrome', 'vascular_injury'], ['broken leg', 'broken arm', 'fracture', 'open fracture']),
-  c('rta', 'Road traffic injury (multiple injuries)', 'Trauma', ['injury'], ['airway_inhalation', 'resp', 'cvs', 'abdo', 'neuro', 'msk', 'local_wound'], ['polytrauma', 'head_injury', 'open_fracture'], ['RTA', 'RTC', 'accident', 'motorcycle accident']),
+  // Extended in the specialty audit (batch 2): the orthopaedic injury history, ATLS survey and the region-specific fractures.
+  c('limb_injury', 'Limb injury / fracture', 'Trauma', ['injury', 'pain', 'musculoskeletal', 'ortho_trauma'], ['msk', 'limb_vascular', 'limb_neuro', 'local_wound'],
+    ['fracture', 'open_fracture', 'compartment_syndrome', 'vascular_injury', 'hip_fracture', 'distal_radius_fracture', 'supracondylar_fracture', 'ankle_fracture', 'tibial_shaft_fracture', 'femoral_shaft_fracture', 'pathological_fracture', 'nai_fracture'],
+    ['broken leg', 'broken arm', 'fracture', 'open fracture']),
+  c('rta', 'Road traffic injury (multiple injuries)', 'Trauma', ['injury', 'ortho_trauma'], ['atls_primary', 'atls_secondary', 'airway_inhalation', 'resp', 'cvs', 'abdo', 'neuro', 'msk', 'local_wound'],
+    ['polytrauma', 'head_injury', 'open_fracture', 'traumatic_haemorrhagic_shock', 'pelvic_fracture', 'cervical_spine_injury', 'femoral_shaft_fracture', 'spinal_cord_injury'], ['RTA', 'RTC', 'accident', 'motorcycle accident']),
   c('head_injury', 'Head injury', 'Trauma', ['injury', 'neurological'], ['neuro', 'head_neck'], ['head_injury'], ['head trauma', 'fell on head']),
-  c('gunshot', 'Gunshot injury', 'Trauma', ['injury', 'bleeding'], ['local_wound', 'limb_vascular', 'limb_neuro', 'abdo', 'resp'], ['vascular_injury', 'open_fracture', 'nerve_injury'], ['GSW', 'gunshot wound']),
-  c('crush_injury', 'Crush injury', 'Trauma', ['injury', 'pain'], ['local_wound', 'limb_vascular', 'limb_neuro', 'msk'], ['compartment_syndrome', 'rhabdomyolysis', 'degloving_injury'], ['crushed limb']),
+  c('gunshot', 'Gunshot injury', 'Trauma', ['injury', 'bleeding', 'ortho_trauma'], ['atls_primary', 'local_wound', 'limb_vascular', 'limb_neuro', 'abdo', 'resp', 'msk'], ['vascular_injury', 'open_fracture', 'nerve_injury', 'traumatic_haemorrhagic_shock', 'compartment_syndrome'], ['GSW', 'gunshot wound']),
+  c('crush_injury', 'Crush injury', 'Trauma', ['injury', 'pain', 'ortho_trauma'], ['local_wound', 'limb_vascular', 'limb_neuro', 'msk'], ['compartment_syndrome', 'rhabdomyolysis', 'degloving_injury', 'open_fracture'], ['crushed limb', 'crush syndrome']),
 
   // ── General / constitutional ──────────────────────────────────────────────
   c('fever', 'Fever', 'General', ['fever'], ['general_extra', 'lymph'], ['malaria', 'sepsis', 'surgical_site_infection', 'uti', 'pneumonia'], ['pyrexia', 'temperature', 'hot body']),
@@ -174,7 +179,7 @@ const BASE_COMPLAINTS: Complaint[] = [
   // ── Genitourinary and gynaecological ──────────────────────────────────────
   c('dysuria', 'Painful urination', 'Genitourinary', ['genitourinary'], ['abdo', 'genital'], ['uti', 'sti'], ['burning urine', 'painful urine']),
   c('haematuria', 'Blood in urine', 'Genitourinary', ['genitourinary'], ['abdo'], ['uti', 'schistosomiasis', 'urological_cancer'], ['hematuria']),
-  c('urinary_retention', 'Unable to pass urine', 'Genitourinary', ['genitourinary'], ['abdo', 'genital'], ['urinary_retention'], ['retention']),
+  c('urinary_retention', 'Unable to pass urine', 'Genitourinary', ['genitourinary'], ['abdo', 'genital'], ['urinary_retention', 'cauda_equina'], ['retention']),
   c('reduced_urine', 'Reduced urine output', 'Genitourinary', ['genitourinary'], ['general_extra', 'abdo'], ['aki', 'hypovolaemia'], ['oliguria', 'little urine']),
   c('scrotal_swelling', 'Scrotal swelling / pain', 'Genitourinary', ['swelling_lump', 'pain'], ['genital'], ['testicular_torsion', 'hydrocele', 'inguinal_hernia', 'epididymo_orchitis', 'fournier'], ['scrotal swelling', 'testis pain']),
   c('genital_ulcer', 'Genital sore / ulcer', 'Genitourinary', ['wound_ulcer'], ['genital', 'lymph'], ['sti', 'fournier'], ['genital ulcer']),
@@ -185,17 +190,22 @@ const BASE_COMPLAINTS: Complaint[] = [
   // ── Neurological ──────────────────────────────────────────────────────────
   c('headache', 'Headache', 'Neurological', ['pain', 'neurological'], ['neuro', 'head_neck'], ['tension_headache', 'migraine', 'meningitis', 'sah', 'hypertensive_emergency'], ['head pain']),
   c('seizure', 'Convulsion / fit', 'Neurological', ['neurological'], ['neuro'], ['epilepsy', 'meningitis', 'hypoglycaemia'], ['fits', 'seizures', 'convulsions']),
-  c('limb_weakness', 'Weakness of limb(s)', 'Neurological', ['neurological'], ['neuro', 'limb_neuro'], ['stroke', 'nerve_injury', 'spinal_cord'], ['paralysis', 'cannot move arm', 'cannot move leg']),
+  c('limb_weakness', 'Weakness of limb(s)', 'Neurological', ['neurological'], ['neuro', 'limb_neuro'], ['stroke', 'nerve_injury', 'spinal_cord', 'cauda_equina', 'cervical_myelopathy'], ['paralysis', 'cannot move arm', 'cannot move leg']),
   c('numbness', 'Numbness / tingling', 'Neurological', ['neurological'], ['neuro', 'limb_neuro'], ['peripheral_neuropathy', 'nerve_injury', 'carpal_tunnel'], ['paraesthesia', 'pins and needles']),
   c('confusion', 'Confusion / reduced consciousness', 'Neurological', ['neurological', 'fever'], ['neuro', 'general_extra'], ['sepsis', 'hypoglycaemia', 'stroke', 'meningitis', 'head_injury'], ['altered sensorium', 'unconscious', 'delirium']),
   c('dizziness', 'Dizziness', 'Neurological', ['neurological', 'chest_pain_cvs'], ['neuro', 'cvs'], ['hypovolaemia', 'anaemia', 'arrhythmia'], ['vertigo', 'lightheaded']),
 
   // ── Musculoskeletal ───────────────────────────────────────────────────────
-  c('joint_pain', 'Joint pain / swelling', 'Musculoskeletal', ['pain', 'musculoskeletal'], ['msk'], ['septic_arthritis', 'osteoarthritis', 'gout', 'rheumatoid_arthritis'], ['arthritis', 'swollen joint']),
-  c('back_pain', 'Back pain', 'Musculoskeletal', ['pain', 'musculoskeletal', 'neurological'], ['spine', 'neuro'], ['mechanical_back_pain', 'spinal_cord', 'spinal_tb'], ['low back pain', 'waist pain']),
-  c('limb_pain', 'Limb pain', 'Musculoskeletal', ['pain', 'limb_vascular'], ['msk', 'limb_vascular', 'limb_neuro'], ['dvt', 'osteomyelitis', 'compartment_syndrome', 'sickle_crisis', 'pad'], ['leg pain', 'arm pain']),
-  c('bone_pain', 'Bone pain / bone infection', 'Musculoskeletal', ['pain', 'fever'], ['msk', 'local_wound'], ['osteomyelitis', 'sickle_crisis', 'bone_tumour'], ['osteomyelitis', 'bone infection']),
-  c('limb_deformity', 'Limb deformity', 'Musculoskeletal', ['deformity'], ['msk'], ['malunion', 'burn_contracture'], ['crooked limb', 'deformed leg']),
+  // Extended in the specialty audit (batch 2): joint, spine and bone histories, special-test examinations and the orthopaedic differentials.
+  c('joint_pain', 'Joint pain / swelling', 'Musculoskeletal', ['pain', 'musculoskeletal', 'joint'], ['msk'], ['septic_arthritis', 'osteoarthritis', 'gout', 'rheumatoid_arthritis', 'tb_arthritis', 'avascular_necrosis_hip'], ['arthritis', 'swollen joint']),
+  c('back_pain', 'Back pain', 'Musculoskeletal', ['pain', 'musculoskeletal', 'neurological', 'spine_hx'], ['spine', 'spine_neuro', 'neuro'],
+    ['mechanical_back_pain', 'spinal_cord', 'spinal_tb', 'cauda_equina', 'lumbar_disc_herniation', 'spinal_stenosis', 'osteoporotic_vertebral_fracture', 'spinal_metastasis', 'spinal_infection', 'aaa', 'axial_spondyloarthritis'],
+    ['low back pain', 'waist pain', 'sciatica', 'slipped disc', 'cauda equina', 'lumbago']),
+  c('limb_pain', 'Limb pain', 'Musculoskeletal', ['pain', 'limb_vascular'], ['msk', 'limb_vascular', 'limb_neuro'], ['dvt', 'osteomyelitis', 'compartment_syndrome', 'sickle_crisis', 'pad', 'sickle_bone_infarct', 'acute_haematogenous_osteomyelitis'], ['leg pain', 'arm pain']),
+  c('bone_pain', 'Bone pain / bone infection', 'Musculoskeletal', ['pain', 'fever'], ['msk', 'local_wound'],
+    ['osteomyelitis', 'sickle_crisis', 'bone_tumour', 'acute_haematogenous_osteomyelitis', 'chronic_osteomyelitis', 'sickle_bone_infarct', 'osteosarcoma', 'ewing_sarcoma', 'bone_metastasis_myeloma'], ['osteomyelitis', 'bone infection']),
+  c('limb_deformity', 'Limb deformity', 'Musculoskeletal', ['deformity'], ['msk'], ['malunion', 'burn_contracture', 'nonunion', 'neglected_dislocation', 'volkmann_contracture', 'blount_disease', 'rickets'], ['crooked limb', 'deformed leg']),
+  ...ORTHO_COMPLAINTS,
 
   // ── Skin (general dermatology) ────────────────────────────────────────────
   c('rash', 'Rash', 'Skin', ['skin_rash'], ['local_skin_lesion', 'oral', 'eye'], ['drug_eruption', 'sjs_ten', 'cellulitis', 'urticaria'], ['skin rash', 'eruption']),
@@ -225,7 +235,7 @@ const BASE_COMPLAINTS: Complaint[] = [
   // Treated before reaching us: the "Treatment so far" history (stagedCare/) carries the detail;
   // these link the diagnoses a consultant considers after previous treatment.
   c('previous_surgery_complication', 'Complication after previous surgery', 'Postoperative', ['pain', 'wound_ulcer'], ['local_wound', 'msk', 'limb_neuro', 'limb_vascular'],
-    ['surgical_site_infection', 'fracture_related_infection', 'failed_fixation', 'nonunion', 'wound_dehiscence'],
+    ['surgical_site_infection', 'fracture_related_infection', 'failed_fixation', 'nonunion', 'wound_dehiscence', 'periprosthetic_joint_infection', 'aseptic_loosening', 'pin_site_infection'],
     ['failed fixation', 'infected implant', 'implant infection', 'broken plate', 'loose implant', 'nonunion', 'non-union', 'malunion', 'periprosthetic infection',
       'infected knee replacement', 'infected hip replacement', 're-rupture', 'tendon re-rupture', 'spacer', 'cement spacer', 'exposed implant', 'exposed plate']),
   c('referred_continuing_care', 'Problem after treatment elsewhere / referred for continuing care', 'Postoperative', ['pain'], ['local_wound', 'msk'],

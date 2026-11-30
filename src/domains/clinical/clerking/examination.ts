@@ -8,6 +8,7 @@
  */
 import type { ExamSection, Question } from './types';
 import { CONDITION_EXAMS, PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
+import { ORTHO_EXAM_SECTIONS } from './examinationOrtho';
 
 const NE = 'Not examined';
 const sel = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
@@ -93,11 +94,30 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     sel('msk_feel', 'Feel', ['Normal', 'Warm', 'Tender', 'Crepitus', 'Effusion']),
     sel('msk_move', 'Move (range)', ['Full range', 'Reduced active', 'Reduced passive', 'Painful movement', 'Fixed contracture']),
     sel('msk_neurovascular', 'Distal neurovascular status', ['Intact', 'Compromised']),
+    // Consultant orthopaedic additions (specialty audit batch 2): site, bone signs, skin over bone, limb length, gait.
+    sel('msk_site', 'Bone / joint examined', ['Clavicle / shoulder', 'Humerus', 'Elbow', 'Forearm', 'Wrist', 'Hand', 'Pelvis', 'Hip', 'Femur', 'Knee', 'Tibia / fibula', 'Ankle', 'Foot', 'Spine', 'Several']),
+    sel('msk_bone_signs', 'Bone', ['Normal', 'Bony tenderness at one point', 'Abnormal mobility / crepitus at a fracture', 'Hard bony swelling', 'Thickened, irregular bone with a sinus (chronic osteomyelitis)', 'Exposed bone / sequestrum in the wound'],
+      { redFlags: ['Thickened, irregular bone with a sinus (chronic osteomyelitis)', 'Exposed bone / sequestrum in the wound'] }),
+    sel('msk_skin_over', 'Skin over the injury / bone', ['Intact', 'Wound communicating with the fracture (open)', 'Tented / blanched skin', 'Fracture blisters', 'Scarification / herbal application (bone-setter)', 'Pressure sores from a splint', 'Sinus discharging over bone'],
+      { redFlags: ['Wound communicating with the fracture (open)', 'Tented / blanched skin', 'Pressure sores from a splint'] }),
+    sel('msk_effusion', 'Joint effusion', ['None', 'Small', 'Moderate', 'Tense']),
+    sel('msk_joint_warmth', 'Joint warm, red, held still, all movement painful', ['No', 'Yes'], { redFlags: ['Yes'] }),
+    num('msk_lld', 'Leg-length difference (true)', 'cm'),
+    sel('msk_gait', 'Gait', ['Normal', 'Antalgic', 'Trendelenburg', 'Short-leg', 'High-stepping (foot drop)', 'Waddling', 'Unable to walk', 'Not applicable']),
+    sel('msk_deformity_type', 'Deformity', ['None', 'Angulation', 'Rotation', 'Shortening', 'Joint dislocated', 'Fixed flexion contracture', 'Claw hand / fixed wrist flexion (Volkmann)', 'Varus', 'Valgus'],
+      { redFlags: ['Joint dislocated'] }),
+    sel('msk_limb_viability', 'Limb viability', ['Viable', 'Threatened (cold, pale, no pulse)', 'Dead (gangrene / mummified)'], { redFlags: ['Threatened (cold, pale, no pulse)', 'Dead (gangrene / mummified)'] }),
   ] },
   spine: { id: 'spine', title: 'Spine', questions: [
     sel('spine_inspection', 'Inspection', ['Normal', 'Kyphosis / gibbus', 'Scoliosis', 'Swelling', 'Sinus']),
     sel('spine_tenderness', 'Tenderness', ['None', 'Localised', 'Diffuse']),
     sel('slr', 'Straight-leg raise', ['Negative', 'Positive left', 'Positive right']),
+    // Consultant spinal examination additions (specialty audit batch 2; NICE NG41 / NG59; Adams forward bend).
+    sel('spine_midline', 'Midline bony tenderness / palpable step', ['None', 'Midline tenderness', 'Palpable step or gap', 'Paraspinal (muscular) tenderness only'], { redFlags: ['Palpable step or gap'] }),
+    sel('spine_rom', 'Movement', ['Full', 'Reduced by pain', 'Rigid (reduced in all directions)', 'Not tested (spinal precautions)']),
+    sel('spine_adams', 'Adams forward-bend test', ['No rib hump', 'Rib / lumbar hump (structural scoliosis)', 'Curve corrects on bending (postural)']),
+    num('spine_scoliometer', 'Scoliometer (angle of trunk rotation)', '°'),
+    sel('spine_cold_abscess', 'Cold abscess (paraspinal, psoas, groin)', ['None', 'Present'], { redFlags: ['Present'] }),
   ] },
   lymph: { id: 'lymph', title: 'Regional lymph nodes', questions: [
     sel('nodes_region', 'Region examined', ['Cervical', 'Axillary', 'Inguinal', 'Epitrochlear', 'Popliteal', 'All regions']),
@@ -295,6 +315,9 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     sel('ln_motor', 'Motor', ['Intact', 'Weak', 'Paralysed']),
     sel('ln_reflexes', 'Reflexes', ['Normal', 'Reduced', 'Absent']),
     sel('ln_foot_deformity', 'Foot deformity (Charcot, claw toes)', ['None', 'Present', 'Not applicable']),
+    // Named nerve deficits that go with fractures and dislocations (specialty audit batch 2).
+    multi('ln_named_nerve', 'Named nerve deficit', ['None', 'Axillary (deltoid, regimental badge)', 'Radial (wrist drop)', 'Anterior interosseous (cannot make an "OK" sign)', 'Median', 'Ulnar', 'Sciatic', 'Common peroneal (foot drop)', 'Tibial (sole numb)'],
+      { redFlags: ['Axillary (deltoid, regimental badge)', 'Radial (wrist drop)', 'Anterior interosseous (cannot make an "OK" sign)', 'Median', 'Ulnar', 'Sciatic', 'Common peroneal (foot drop)', 'Tibial (sole numb)'] }),
   ] },
   pressure_area: { id: 'pressure_area', title: 'Pressure areas', questions: [
     sel('pa_stage', 'Pressure injury stage (NPIAP)', ['No pressure injury', 'Stage 1 — non-blanching erythema', 'Stage 2 — partial thickness', 'Stage 3 — full thickness skin', 'Stage 4 — exposed bone / tendon', 'Unstageable', 'Deep tissue injury']),
@@ -312,4 +335,4 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
  * (clerkingPlan/conditions) and the paediatric add-on's (shown for a child
  * under 16 only: engine.examSectionsFor).
  */
-export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...CONDITION_EXAMS, [PAEDIATRIC_ADDON.exam.id]: PAEDIATRIC_ADDON.exam };
+export const EXAM_SECTIONS: Record<string, ExamSection> = { ...BASE_EXAM_SECTIONS, ...ORTHO_EXAM_SECTIONS, ...CONDITION_EXAMS, [PAEDIATRIC_ADDON.exam.id]: PAEDIATRIC_ADDON.exam };

@@ -792,7 +792,147 @@ const CLEFT: PathwayTemplate = {
   ],
 };
 
-export const PATHWAYS: readonly PathwayTemplate[] = [FRI_PJI, NONUNION, MALUNION, FLEXOR, EXTENSOR, TWO_STAGE_FLEXOR, BURNS, EXPANSION, NPWT, DIABETIC_FOOT, CLEFT];
+/**
+ * Clubfoot — Ponseti method (specialty audit batch 2). Sources: Ponseti IV.
+ * Congenital Clubfoot (1996); Global Clubfoot Initiative / Africa Clubfoot
+ * Training manual (2017); Pirani S et al. J Pediatr Orthop 2008;28:510-514;
+ * Morcuende JA et al. Pediatrics 2004;113:376-380. Brace non-adherence is the
+ * main cause of recurrence (Dobbs MB et al. JBJS Am 2004;86:22-27).
+ */
+const CLUBFOOT_PONSETI: PathwayTemplate = {
+  id: 'clubfoot_ponseti',
+  label: 'Clubfoot — Ponseti casting, tenotomy and bracing',
+  specialty: 'Paediatric orthopaedics',
+  summary: 'Weekly Ponseti casts (usually 5–7) → percutaneous Achilles tenotomy and a 3-week cast → foot abduction brace 23 h / day for 3 months → nights and naps until about 4 years → surveillance to school age.',
+  sources: ['Ponseti IV. Congenital Clubfoot: Fundamentals of Treatment (1996)', 'Global Clubfoot Initiative / Africa Clubfoot Training (2017)', 'Pirani S et al. J Pediatr Orthop 2008;28:510-514', 'Dobbs MB et al. J Bone Joint Surg Am 2004;86:22-27 (brace adherence)'],
+  stages: [
+    {
+      id: 'casting', label: 'Serial Ponseti casting (weekly)',
+      goal: 'Correct cavus, adductus and varus with weekly manipulation and long-leg casts; Pirani score at each visit.',
+      typicalDays: [28, 56], reviewEveryDays: 7,
+      actions: ['Weekly manipulation and long-leg plaster; record the Pirani score', 'Check the hips and spine at the first visit'],
+      gates: [
+        { id: 'midfoot_corrected', label: 'Midfoot corrected (Pirani midfoot score 1 or less) and foot abducts 60–70°' },
+        { id: 'equinus_remains', label: 'Ankle dorsiflexion under 15° — tenotomy needed', optional: true, hint: 'If dorsiflexion is already 15° or more, go straight to bracing after a final cast.' },
+      ],
+    },
+    {
+      id: 'tenotomy', label: 'Percutaneous Achilles tenotomy and final cast (3 weeks)',
+      goal: 'Release the residual equinus; cast in 60–70° abduction and 15–20° dorsiflexion for 3 weeks.',
+      typicalDays: [21, 21], reviewEveryDays: 21,
+      actions: ['Percutaneous Achilles tenotomy under local anaesthetic; final long-leg cast for 3 weeks'],
+      gates: [
+        { id: 'three_weeks', label: '3 weeks since tenotomy', auto: { kind: 'days_in_stage', min: 21 } },
+        { id: 'dorsiflexion', label: 'Dorsiflexion 15° or more after cast removal' },
+      ],
+    },
+    {
+      id: 'brace_fulltime', label: 'Foot abduction brace 23 hours a day (3 months)',
+      goal: 'Boots on a bar (70° abduction on the clubfoot side, 40° on a normal side) worn 23 h / day.',
+      typicalDays: [84, 90], reviewEveryDays: 30,
+      actions: ['Fit and teach the brace; check the skin and adherence at each visit'],
+      gates: [
+        { id: 'three_months', label: '3 months of full-time bracing', auto: { kind: 'days_in_stage', min: 84 } },
+        { id: 'adherent', label: 'Brace worn as advised (no recurrence)' },
+      ],
+    },
+    {
+      id: 'brace_night', label: 'Brace at night and naps until about 4 years',
+      goal: 'Prevent recurrence: brace for sleep until 4 years of age.',
+      typicalDays: [365, 1365], reviewEveryDays: 120,
+      actions: ['Review every 3–4 months: dorsiflexion, abduction, brace fit and adherence'],
+      gates: [{ id: 'age_four', label: 'About 4 years old', auto: { kind: 'age_months', min: 48 } }, { id: 'no_recurrence', label: 'No recurrence (dorsiflexion 10° or more, no dynamic supination)' }],
+    },
+    {
+      id: 'surveillance', label: 'Surveillance to school age',
+      goal: 'Late recurrence and dynamic supination (tibialis anterior transfer after age 3 if needed).',
+      typicalDays: [365, 1095], reviewEveryDays: 365,
+      actions: ['Annual review: gait, dorsiflexion, supination'],
+      gates: [{ id: 'plantigrade', label: 'Plantigrade, flexible, painless foot at school age' }],
+    },
+  ],
+  setbacks: [
+    { id: 'recurrence', label: 'Recurrence — repeat casting (± repeat tenotomy)', toStageId: 'casting' },
+    { id: 'brace_stopped', label: 'Brace not worn / stopped — recast and restart bracing', toStageId: 'casting' },
+    { id: 'dynamic_supination', label: 'Dynamic supination after age 3 — tibialis anterior transfer, then brace', toStageId: 'brace_night' },
+  ],
+};
+
+/**
+ * Chronic osteomyelitis — staged surgery (specialty audit batch 2). Sources:
+ * Cierny G, Mader JT, Penninck JJ. Clin Orthop 2003;(414):7-24; Lew DP,
+ * Waldvogel FA. Lancet 2004;364:369-379; McNally M, Nagarajah K. Osteomyelitis.
+ * Orthop Trauma 2010;24:416-429. In children the sequestrectomy waits for an
+ * adequate involucrum, or the bone fractures or a segment is lost.
+ */
+const CHRONIC_OSTEOMYELITIS: PathwayTemplate = {
+  id: 'chronic_osteomyelitis_staged',
+  label: 'Chronic osteomyelitis — staged sequestrectomy and reconstruction',
+  specialty: 'Orthopaedics / bone infection',
+  summary: 'Stage (Cierny–Mader) and optimise the host → sequestrectomy, saucerisation and dead-space management (beads / cement) with deep cultures → culture-directed antibiotics (about 6 weeks) → reconstruction (bead removal, bone graft, stabilisation, soft-tissue cover) → 12 months infection-free surveillance.',
+  sources: ['Cierny G, Mader JT, Penninck JJ. Clin Orthop Relat Res 2003;(414):7-24', 'Lew DP, Waldvogel FA. Lancet 2004;364:369-379', 'McNally M, Nagarajah K. Orthop Trauma 2010;24:416-429'],
+  stages: [
+    {
+      id: 'assessment', label: 'Staging and host optimisation',
+      goal: 'X-ray / CT (sequestrum, involucrum); Cierny–Mader stage; correct anaemia, nutrition, glucose; sickle cell care; biopsy a long-standing sinus.',
+      typicalDays: [7, 42], reviewEveryDays: 14,
+      actions: ['Imaging (X-ray, CT); Hb, albumin, glucose, HIV, genotype; nutrition', 'Drain acute collections; splint'],
+      investigations: [ESR_CRP, FBC],
+      gates: [
+        { id: 'imaging_reviewed', label: 'Imaging reviewed and Cierny–Mader stage recorded' },
+        { id: 'host_optimised', label: 'Host optimised (Hb, nutrition, glucose)' },
+        { id: 'involucrum', label: 'Involucrum strong enough to support the limb (child)', optional: true },
+      ],
+    },
+    {
+      id: 'sequestrectomy', label: 'Sequestrectomy, saucerisation and dead-space management',
+      goal: 'Remove all dead bone; deep samples (5) for culture and histology; antibiotic beads / cement; stabilise if needed.',
+      typicalDays: [1, 14], reviewEveryDays: 3,
+      actions: ['Sequestrectomy and saucerisation; antibiotic-loaded beads / cement; external fixator or cast if the bone is weakened'],
+      investigations: [CULTURE],
+      gates: [
+        { id: 'samples_sent', label: 'Deep bone samples sent (culture and histology)' },
+        { id: 'organism_known', label: 'Culture reported', auto: { kind: 'culture_reported' } },
+      ],
+    },
+    {
+      id: 'antibiotics', label: 'Culture-directed antibiotics',
+      goal: 'About 6 weeks of targeted antibiotics; CRP falling; wound settling.',
+      typicalDays: [42, 56], reviewEveryDays: 14,
+      actions: ['Targeted antibiotics; CRP / ESR every 2 weeks; wound care'],
+      investigations: [ESR_CRP, FBC, UE],
+      gates: [
+        { id: 'abx_course', label: 'Antibiotic course completed (about 6 weeks)', auto: { kind: 'days_in_stage', min: 42 } },
+        { id: 'crp_falling', label: 'CRP falling', auto: { kind: 'lab_falling', analyte: 'crp' } },
+      ],
+    },
+    {
+      id: 'reconstruction', label: 'Reconstruction (if needed)',
+      goal: 'Bead / spacer removal, bone graft or bone transport for a defect, stabilisation, soft-tissue cover.',
+      typicalDays: [14, 180], reviewEveryDays: 28,
+      actions: ['Bead removal and bone graft / bone transport; flap cover if needed'],
+      gates: [{ id: 'bone_stable', label: 'Bone stable or united; dead space filled' }, WOUND_HEALED],
+    },
+    {
+      id: 'surveillance', label: 'Surveillance (infection arrested)',
+      goal: 'No sinus, normal CRP and a healed wound for 12 months; infection can recur years later.',
+      typicalDays: [365, 365], reviewEveryDays: 90,
+      investigations: [ESR_CRP],
+      actions: ['Review every 3 months: wound, CRP, X-ray'],
+      gates: [
+        { id: 'one_year', label: '12 months infection-free', auto: { kind: 'days_in_stage', min: 365 } },
+        { id: 'crp_normal', label: `CRP normal (< ${CRP_NORMAL_BELOW} mg/L)`, auto: { kind: 'lab_normal', analyte: 'crp', below: CRP_NORMAL_BELOW, count: 1 } },
+      ],
+    },
+  ],
+  setbacks: [
+    { id: 'recurrence', label: 'Recurrence / sinus reopens — repeat debridement', toStageId: 'sequestrectomy' },
+    { id: 'path_fracture', label: 'Pathological fracture — stabilise and reconstruct', toStageId: 'reconstruction' },
+    { id: 'new_sequestrum', label: 'New sequestrum on imaging — reassess', toStageId: 'assessment' },
+  ],
+};
+
+export const PATHWAYS: readonly PathwayTemplate[] = [FRI_PJI, NONUNION, MALUNION, FLEXOR, EXTENSOR, TWO_STAGE_FLEXOR, BURNS, EXPANSION, NPWT, DIABETIC_FOOT, CLEFT, CLUBFOOT_PONSETI, CHRONIC_OSTEOMYELITIS];
 export const PATHWAY_BY_ID: Record<string, PathwayTemplate> = Object.fromEntries(PATHWAYS.map(p => [p.id, p]));
 
 /** "Custom stages": the owner names the stages; every gate is a doctor's tick (plus an optional minimum duration). */

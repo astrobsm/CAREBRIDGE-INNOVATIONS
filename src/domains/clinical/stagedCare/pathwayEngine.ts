@@ -376,6 +376,12 @@ export function suggestPathway(pt: PriorTreatment | undefined | null, complaintI
     const palate = steps.some(x => /palat/i.test(x.procedure ?? '')), lip = steps.some(x => /lip|cheilo/i.test(x.procedure ?? ''));
     return { templateId: 'cleft_staged', stageId: palate ? 'palate_repair' : lip ? 'lip_repair' : 'neonatal', reason: palate ? 'Palate already repaired' : lip ? 'Lip already repaired' : 'Cleft not yet repaired' };
   }
+  // Specialty audit batch 2: clubfoot (Ponseti) and chronic osteomyelitis treated before presentation.
+  if (complaint === 'clubfoot') {
+    const tenotomy = steps.some(x => /tenotomy/i.test(x.procedure ?? ''));
+    return { templateId: 'clubfoot_ponseti', stageId: tenotomy ? 'brace_fulltime' : 'casting', reason: tenotomy ? 'Tenotomy already done: bracing' : 'Clubfoot: Ponseti casting' };
+  }
+  if (complaint === 'chronic_bone_sinus') return { templateId: 'chronic_osteomyelitis_staged', stageId: 'assessment', reason: 'Chronic osteomyelitis treated before presentation: stage and optimise, then sequestrectomy' };
   if (outcomes.has(OUT.graftLoss) || outcomes.has(OUT.dehiscence) || priorKeyValues([pt], 'type').includes('Dressings / NPWT') || kinds.has('Debridement')) {
     return { templateId: 'npwt_to_closure', stageId: outcomes.has(OUT.graftLoss) ? 'npwt' : 'debridement', reason: 'Open wound treated before presentation: prepare the bed, then close' };
   }
