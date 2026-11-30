@@ -11,6 +11,7 @@ import { questionsForComplaint } from '../../clerking/engine';
 import { ComplaintPicker, DurationInput, QuestionField, QuestionGrid, Section } from './fields';
 import type { PatientContext } from '../../clerking/engine';
 import { AiFieldsDrafter } from '../../clerkingPlan/components/AiFieldsDrafter';
+import { PriorTreatmentEditor } from '../stagedCare/PriorTreatmentEditor';
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -20,7 +21,9 @@ export const ComplaintsEditor: React.FC<{
   pickerPlaceholder?: string;
   /** Offer "Draft clerking fields with Claude" on free-text complaints. */
   aiDraft?: { ctx: PatientContext; identifiers: string[]; userName: string };
-}> = ({ complaints, onChange, pickerPlaceholder, aiDraft }) => {
+  /** The patient, for attaching an operation note to the treatment history. */
+  patient?: { id: string; hospitalId?: string };
+}> = ({ complaints, onChange, pickerPlaceholder, aiDraft, patient }) => {
   const [openUid, setOpenUid] = useState<string | null>(complaints[0]?.uid ?? null);
   const setEntry = (u: string, patch: Partial<ComplaintEntry>) => onChange(complaints.map(c => (c.uid === u ? { ...c, ...patch } : c)));
   const move = (i: number, d: number) => {
@@ -75,6 +78,9 @@ export const ComplaintsEditor: React.FC<{
                       onChange={(id, v) => setEntry(c.uid, { answers: { ...c.answers, [id]: v } })} />
                   </div>
                 ))}
+                {/* Treatment so far: here / elsewhere, each intervention, implants, outcome, staged pathway. */}
+                <PriorTreatmentEditor value={c.priorTreatment} onChange={priorTreatment => setEntry(c.uid, { priorTreatment })}
+                  complaintId={c.complaintId} complaintLabel={c.label} patient={patient} />
                 <label className="block">
                   <span className="block text-xs font-medium text-gray-600 mb-1">Additional details in the patient's words</span>
                   <textarea rows={2} className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" value={(c.answers.free_text as string) || ''}

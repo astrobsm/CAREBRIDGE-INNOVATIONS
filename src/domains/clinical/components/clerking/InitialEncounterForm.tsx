@@ -319,7 +319,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
           <fieldset disabled={readOnly} className="space-y-4 min-w-0">
             {step === 0 && (
               <Section title="Presenting complaints" subtitle="A patient may have several — add each one, with its duration">
-                <ComplaintsEditor complaints={data.complaints} onChange={complaints => setData(d => ({ ...d, complaints }))} aiDraft={{ ctx: effCtx, identifiers, userName }} />
+                <ComplaintsEditor complaints={data.complaints} onChange={complaints => setData(d => ({ ...d, complaints }))} aiDraft={{ ctx: effCtx, identifiers, userName }} patient={{ id: patientId, hospitalId }} />
               </Section>
             )}
             {step === 1 && <HistoryEditor data={data} onChange={setData} showGyn={gyn} childQuestions={childQuestions} onToggleGyn={(ctx.sex || '').toLowerCase().startsWith('f') || !ctx.sex ? () => setGynOverride(true) : undefined} />}

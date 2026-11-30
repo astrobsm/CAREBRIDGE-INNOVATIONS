@@ -29,6 +29,7 @@ import { finalLinesOf, latestApproval } from '../../clerkingPlan/service';
 import { ConsentCheckbox, PhotoPickerField } from '../../../photos/components/PhotoCapture';
 import { photoRows, savePhotos, type CapturedPhoto } from '../../../photos/photoService';
 import { ComplicationHistory, ProblemTrends, useConditionHistory } from './ConditionTrends';
+import { PathwayPanel } from '../stagedCare/PathwayPanel';
 
 const STATUS_STYLE: Record<string, string> = {
   active: 'bg-blue-100 text-blue-800', improving: 'bg-green-100 text-green-800', worsening: 'bg-red-100 text-red-800', resolved: 'bg-emerald-100 text-emerald-800', ruled_out: 'bg-slate-100 text-slate-700',
@@ -161,6 +162,7 @@ export const ProblemTracker: React.FC<TrackerProps> = ({ patientId, hospitalId, 
                   <ul className="divide-y divide-gray-50">{items.map(itemRow)}</ul>
                 </div>
               )}
+              <PathwayPanel problem={p} />
               <ProblemTrends problem={p} history={conditionHistory} />
               <ComplicationHistory entries={entriesFor(progress, p.id)} />
               {log(entriesFor(progress, p.id))}

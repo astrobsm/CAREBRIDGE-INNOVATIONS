@@ -27,6 +27,7 @@ import {
 } from '../preopPackageService';
 import { PACKAGE_SECTIONS, type PackageItem, type PackageSectionId, type PreopPackage } from '../types';
 import ConsentSheet from './ConsentSheet';
+import { ImplantsInSituBanner } from '../../../clinical/components/stagedCare/PatientImplantsCard';
 
 const when = (iso?: string) => (iso ? format(new Date(iso), 'd MMM yyyy HH:mm') : '');
 
@@ -116,6 +117,9 @@ export default function PreopPackagePanel({ surgeryId }: { surgeryId: string }) 
           toast(r.pending ? 'The template has changed: review the update below' : 'Up to date');
         })} className="text-xs border rounded px-2 py-1 flex items-center gap-1"><RefreshCw className="w-3.5 h-3.5" />Check for template updates</button>
       </div>
+
+      {/* Implants in situ (the patient's implant register): plan around a spacer, nail or expander. */}
+      <ImplantsInSituBanner patientId={surgery.patientId} />
 
       {diff && pkg.pendingTemplate && (
         <div className="border border-amber-300 bg-amber-50 rounded p-3 text-sm space-y-2">

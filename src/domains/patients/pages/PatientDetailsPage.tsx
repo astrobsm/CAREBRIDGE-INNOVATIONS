@@ -63,6 +63,7 @@ import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
 import PatientSubstanceUseCard from '../../substance-use/components/PatientSubstanceUseCard';
 import PatientMdtCard from '../../mdt/components/PatientMdtCard';
+import PatientImplantsCard from '../../clinical/components/stagedCare/PatientImplantsCard';
 import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import type { TimelinePhoto } from '../patientTimeline';
@@ -1178,7 +1179,7 @@ export default function PatientDetailsPage() {
           </div>
         </div>
 
-        <div className="space-y-4">{quickActionsCard}<PatientMdtCard patientId={patient.id} entries={records?.mdtEntries} /><PatientSubstanceUseCard patientId={patient.id} /></div>
+        <div className="space-y-4">{quickActionsCard}<PatientMdtCard patientId={patient.id} entries={records?.mdtEntries} /><PatientImplantsCard patientId={patient.id} hospitalId={patient.hospitalId} /><PatientSubstanceUseCard patientId={patient.id} /></div>
       </div>
 
       {/* Phone: the primary action stays in reach. */}

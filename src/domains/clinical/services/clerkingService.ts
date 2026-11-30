@@ -26,6 +26,7 @@ import {
   canSign, ClerkingError, proseFromClerking, proseFromFollowUp, reconcileTracking, type Actor,
 } from '../clerking/lifecycle';
 import { clerkingRiskRows } from '../../riskScores/clerkingRisk';
+import { applyPathwayReviews, initialPathways } from '../stagedCare/pathwayEngine';
 import {
   editedParts, partFingerprints, provenanceLine, withProvenance, type ClerkingReview, type SentPlanLine,
 } from '../clerking/nurseClerking';
@@ -261,6 +262,24 @@ export async function submitClerking(id: string, version: number | undefined, us
   const reviews: ProblemProgressEntry[] = enc.clerking.kind === 'follow_up'
     ? followUpReviews({ id: enc.id, patientId: enc.patientId, hospitalId: enc.hospitalId, data: enc.clerking.data as FollowUpData }, problems, actor, ts)
     : [];
+  // Staged pathways (stagedCare/pathwayEngine.ts), only now, in the signer's name: a
+  // follow-up's stage changes and gate ticks, and pathways proposed on complaints
+  // (initial clerking, or a follow-up's new complaints) for the problems accepted from them.
+  {
+    const current = () => { const m = new Map(problems.map(p => [p.id, p])); for (const p of changed.problems) m.set(p.id, p); return [...m.values()]; };
+    const put = (r: { problems: ClinicalProblem[]; entries: ProblemProgressEntry[] }) => {
+      for (const p of r.problems) { const i = changed.problems.findIndex(x => x.id === p.id); if (i >= 0) changed.problems[i] = p; else changed.problems.push(p); }
+      reviews.push(...r.entries);
+    };
+    const ref = { id: enc.id, patientId: enc.patientId, hospitalId: enc.hospitalId };
+    if (enc.clerking.kind === 'follow_up') {
+      const fu = enc.clerking.data as FollowUpData;
+      put(applyPathwayReviews({ ...ref, reviews: fu.pathways }, current(), actor, ts));
+      put(initialPathways({ ...ref, complaints: fu.newComplaints || [] }, current(), actor, ts));
+    } else {
+      put(initialPathways({ ...ref, complaints: (enc.clerking.data as ClerkingData).complaints || [] }, current(), actor, ts));
+    }
+  }
 
   // Caprini / Braden scored in the clerking become risk-assessment rows only now,
   // at signing (a nurse's submission wrote nothing). Stable ids: a re-sign updates them.

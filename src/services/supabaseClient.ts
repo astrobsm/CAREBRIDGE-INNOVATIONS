@@ -165,6 +165,8 @@ export const TABLES = {
   mdtEntries: 'mdt_entries',
   // Adverse events: side effects and reactions (20261130150000)
   adverseEvents: 'adverse_events',
+  // Implant register corrections and additions (20261201100000)
+  patientImplants: 'patient_implants',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -353,6 +355,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   mdtEntries: 'mdt_entries',
   // Adverse events: side effects and reactions (20261130150000)
   adverseEvents: 'adverse_events',
+  // Implant register corrections and additions (20261201100000)
+  patientImplants: 'patient_implants',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)

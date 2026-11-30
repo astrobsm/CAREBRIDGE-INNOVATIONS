@@ -17,6 +17,7 @@
 import type { ClerkingData, Suggestion } from './types';
 import type { FollowUpData } from './engine';
 import type { ClerkingReview } from './nurseClerking';
+import type { ProblemPathway } from '../stagedCare/pathwayEngine';
 
 export type ClerkingKind = 'initial' | 'follow_up';
 export type ClerkingStatus = 'draft' | 'pending_review' | 'signed' | 'entered_in_error';
@@ -88,6 +89,12 @@ export interface ClinicalProblem {
   source?: string;
   status: ProblemStatus;
   lastReview?: TrackedReview | null;
+  /**
+   * The staged care pathway this problem follows and its current stage
+   * (stagedCare/pathwayEngine.ts; Supabase clinical_problems.pathway JSONB,
+   * migration 20261201100000_staged_care.sql). Changed by doctors only.
+   */
+  pathway?: ProblemPathway;
   createdAt: string;
   updatedAt: string;
 }

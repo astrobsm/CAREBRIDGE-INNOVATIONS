@@ -18,6 +18,9 @@ import { substanceScreenSuggestions } from '../../substance-use/services/clerkin
 import { PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
 import { conditionNarrativeLines, isPaediatricCtx, type ConditionReview, type NextReview } from './conditionFollowUp';
 import type { ClerkingRiskScores } from '../../riskScores/clerkingRisk';
+import { hasPriorTreatment, inSituText, priorKeyValues, priorSuggestionId, priorTreatmentLines, problemLabel } from '../stagedCare/priorTreatment';
+import { pathwayNarrativeLines } from '../stagedCare/pathwayNarrative';
+import type { PathwayReview } from '../stagedCare/pathwayEngine';
 
 /** ageMonths, when known, is the exact age (an 8-month-old has ageYears 0). */
 export interface PatientContext { ageYears?: number | null; ageMonths?: number | null; sex?: string | null }
@@ -140,6 +143,8 @@ export function valuesForKey(key: string, data: ClerkingData, flags: Record<stri
     case 'complaint': return data.complaints.some(c => c.complaintId === rest[0]) ? ['yes'] : [];
     case 'ros': return asList(h.ros?.[rest.join('.')]);
     case 'hx': return asList(h[rest[0]]);
+    // The complaint's own treatment history (stagedCare/priorTreatment.ts): site-specific evidence.
+    case 'prior': return priorKeyValues(data.complaints.map(c => c.priorTreatment), rest[0]);
     default: return [];
   }
 }
@@ -203,6 +208,8 @@ export function ruleSuggestions(data: ClerkingData, ctx: PatientContext, maxDiff
   const ranked = rankDifferentials(data, ctx).slice(0, maxDifferentials);
   const out: Suggestion[] = [];
   const seen = new Set<string>();
+  // A complaint treated before: the problem as a consultant would title it, from its history.
+  for (const s of priorTreatmentSuggestions(data)) out.push(s);
   for (const d of ranked) {
     const forWhat = d.forComplaints.join(', ') || 'this presentation';
     const reasons = d.reasons.length ? [...d.reasons]
@@ -230,6 +237,27 @@ export function ruleSuggestions(data: ClerkingData, ctx: PatientContext, maxDiff
   for (const s of substanceScreenSuggestions(data.history?.social)) {
     if (seen.has(s.id)) continue; seen.add(s.id);
     out.push(s);
+  }
+  return out;
+}
+
+/**
+ * One problem per complaint with a treatment history, titled from it
+ * ("Infected failed fixation of a periprosthetic distal femoral fracture,
+ * left TKA — after implant removal and antibiotic cement spacer; awaiting
+ * infection control before definitive surgery"). Accepting it makes it the
+ * tracked problem; a pathway proposed on the complaint starts on it at signing.
+ */
+export function priorTreatmentSuggestions(data: Pick<ClerkingData, 'complaints'>): Suggestion[] {
+  const out: Suggestion[] = [];
+  for (const c of data.complaints) {
+    const pt = c.priorTreatment;
+    if (!hasPriorTreatment(pt) || !pt.interventions.length) continue;
+    const lines = priorTreatmentLines(pt, { withBy: false });
+    out.push({
+      id: priorSuggestionId(c.uid), kind: 'differential', text: problemLabel(pt, c.label),
+      reasons: [`From the treatment history of "${c.label}"`, ...lines.slice(1, 4)], source: 'rules', priority: 'routine', decision: 'pending',
+    });
   }
   return out;
 }
@@ -395,6 +423,8 @@ export function generateNarrative({ patientLabel, ctx, data, suggestions = [], a
     L.push(`${c.label} (${durationText(c)}):`);
     const lines = questionsForComplaint(c).flatMap(m => answeredLines(m.questions, c.answers));
     if (c.answers?.free_text) lines.push(`In the patient's words: ${c.answers.free_text}`);
+    // Treatment so far ("Previous treatment: …", each intervention, implants in situ, current position).
+    lines.push(...priorTreatmentLines(c.priorTreatment));
     L.push(...(lines.length ? lines.map(l => `  • ${l}`) : [`  • details ${ND}`]));
   }
 
@@ -423,6 +453,9 @@ export function generateNarrative({ patientLabel, ctx, data, suggestions = [], a
 
   sec('Past surgical history');
   const psh = answeredLines(PSH_QUESTIONS, h.psh);
+  // Implants still in situ from the complaints' treatment histories.
+  const implantsNow = data.complaints.flatMap(c => (c.priorTreatment ? inSituText(c.priorTreatment) : []));
+  if (implantsNow.length) psh.push(`Implants in situ (from the treatment history): ${implantsNow.join('; ')}`);
   L.push(...(psh.length ? psh : [ND]));
 
   sec('Drug history');
@@ -510,6 +543,8 @@ export interface FollowUpData {
   nextReview?: NextReview;
   /** Caprini and Braden re-scored at this visit (riskScores/clerkingRisk.ts); rows are written at signing. */
   riskScores?: ClerkingRiskScores;
+  /** Staged pathways reviewed at this visit (stagedCare/pathwayEngine.ts): applied only when the follow-up is signed. */
+  pathways?: PathwayReview[];
 }
 
 export function generateFollowUpNarrative(fu: FollowUpData, author?: string, at?: string): string {
@@ -521,6 +556,7 @@ export function generateFollowUpNarrative(fu: FollowUpData, author?: string, at?
   if (!fu.plan.length) L.push('No outstanding plan items.');
   for (const i of fu.plan) L.push(`• ${i.text}: ${i.status === 'not_reviewed' ? 'NOT REVIEWED' : i.status.replace('_', ' ')}${i.note ? ` — ${i.note}` : ''}`);
   L.push(...conditionNarrativeLines(fu, at));
+  L.push(...pathwayNarrativeLines(fu.pathways));
   L.push('', 'NEW COMPLAINTS');
   if (!fu.newComplaints.length) L.push('None reported.');
   for (const c of fu.newComplaints) {
@@ -558,7 +594,11 @@ export function aiPayload(data: ClerkingData, ctx: PatientContext) {
   return {
     age: ctx.ageYears ?? null,
     sex: ctx.sex || null,
-    complaints: data.complaints.map(c => ({ complaint: c.label, duration: formatDuration(c.duration), answers: strip(c.answers as any) })),
+    complaints: data.complaints.map(c => ({
+      complaint: c.label, duration: formatDuration(c.duration), answers: strip(c.answers as any),
+      // Who operated is never sent; what was done, where and with what outcome is.
+      ...(c.priorTreatment && hasPriorTreatment(c.priorTreatment) ? { previous_treatment: priorTreatmentLines(c.priorTreatment, { withBy: false }) } : {}),
+    })),
     comorbidities: Object.fromEntries(Object.entries(data.history?.pmh || {}).filter(([, v]: any) => v?.status).map(([k, v]: any) => [k, v.status])),
     social: strip(data.history?.social),
     gyn: showGynaecology(ctx) ? strip(data.history?.gyn) : undefined,

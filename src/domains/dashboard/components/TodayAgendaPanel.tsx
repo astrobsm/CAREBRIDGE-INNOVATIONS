@@ -35,6 +35,7 @@ import {
 } from '../todayAgenda';
 import { sharedReviewTasks, wardRoundDueTasks } from '../../ward-share/wardRoundDue';
 import { useWardSubmissions } from '../../ward-share/useWardSubmissions';
+import { useStagedCareTasks } from '../../clinical/components/stagedCare/useStagedCare';
 import WardShareSheet from '../../ward-share/components/WardShareSheet';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
@@ -125,6 +126,8 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
     ...wardRoundDueTasks({ now, today, admissions: admissions ?? [], entries: roundEntries ?? [], submissions: shared.rows }),
     ...sharedReviewTasks(shared.rows),
   ] : []), [mayReview, now, today, admissions, roundEntries, shared.rows]);
+  // Staged care (doctors): pathways whose gates appear met, and stage reviews due.
+  const stagedCareTasks = useStagedCareTasks({ enabled: mayReview, problems, today, now });
   const tasks = useMemo(() => {
     const appts = appointments ?? [];
     const diary = mergeDiaryEntries(appts, bookings ?? []);
@@ -157,10 +160,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       riskSurgeries: surgeries ?? [],
       ageOf: id => { const dob = byId.get(id)?.dateOfBirth; if (!dob) return null; const d = new Date(dob); return Number.isNaN(d.getTime()) ? null : Math.floor((now.getTime() - d.getTime()) / (365.25 * 86_400_000)); },
       adverseEvents: mayReview ? adverseEvents ?? [] : [],
+      stagedCareTasks,
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
     reminders, treatmentSessions, npwtSessions, complications, followUps, mdtEntries, hospitalNames, byId, wardRoundTasks,
-    riskRows, admissions, adverseEvents]);
+    riskRows, admissions, adverseEvents, stagedCareTasks]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 

@@ -191,6 +191,14 @@ const BASE_COMPLAINTS: Complaint[] = [
   c('postop_review', 'Problem after an operation', 'Postoperative', ['pain', 'fever', 'wound_ulcer'], ['local_wound', 'general_extra'], ['surgical_site_infection', 'wound_dehiscence', 'haematoma', 'flap_compromise', 'graft_failure', 'dvt'], ['post-op problem', 'after surgery']),
   c('flap_problem', 'Flap colour change / flap concern', 'Postoperative', ['limb_vascular'], ['local_wound'], ['flap_compromise', 'haematoma'], ['flap congestion', 'flap pale', 'flap failing']),
   c('graft_problem', 'Skin graft not taking', 'Postoperative', ['wound_ulcer'], ['local_wound'], ['graft_failure', 'infected_wound', 'haematoma'], ['graft loss', 'graft failure']),
+  // Treated before reaching us: the "Treatment so far" history (stagedCare/) carries the detail;
+  // these link the diagnoses a consultant considers after previous treatment.
+  c('previous_surgery_complication', 'Complication after previous surgery', 'Postoperative', ['pain', 'wound_ulcer'], ['local_wound', 'msk', 'limb_neuro', 'limb_vascular'],
+    ['surgical_site_infection', 'fracture_related_infection', 'failed_fixation', 'nonunion', 'wound_dehiscence'],
+    ['failed fixation', 'infected implant', 'implant infection', 'broken plate', 'loose implant', 'nonunion', 'non-union', 'malunion', 'periprosthetic infection',
+      'infected knee replacement', 'infected hip replacement', 're-rupture', 'tendon re-rupture', 'spacer', 'cement spacer', 'exposed implant', 'exposed plate']),
+  c('referred_continuing_care', 'Problem after treatment elsewhere / referred for continuing care', 'Postoperative', ['pain'], ['local_wound', 'msk'],
+    [], ['treated elsewhere', 'referred', 'referral', 'second opinion', 'continuing care', 'transfer of care', 'operated elsewhere', 'bone setter', 'traditional bone setter']),
 ];
 
 /**
