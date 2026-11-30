@@ -147,6 +147,9 @@ export const GYN_QUESTIONS: Question[] = [
   { id: 'breastfeeding', label: 'Breastfeeding', type: 'select', options: YNU },
   { id: 'contraception', label: 'Contraception', type: 'select', options: ['None', 'Combined pill (oestrogen — VTE risk)', 'Progesterone only', 'Injectable', 'Implant', 'IUD', 'Condoms', 'Unknown'] },
   { id: 'gyn_problems', label: 'Gynaecological problems', type: 'multiselect', options: ['None', 'Heavy periods', 'Painful periods', 'Fibroids', 'Infertility', 'Abnormal discharge', 'Previous caesarean section', 'Unknown'] },
+  // Specialty audit batch 4b (O&G): gestation for any pregnant woman (drugs, imaging and surgery depend on it), and cervical screening (WHO 2021: HPV test or VIA from 30, from 25 with HIV).
+  { id: 'gestation_weeks', label: 'If pregnant: gestation (completed weeks, by LMP or dating scan)', type: 'number', unit: 'weeks', showIf: { q: 'pregnancy_possible', in: ['Yes', 'Pregnancy confirmed'] } },
+  { id: 'cervical_screen', label: 'Last cervical screening (HPV test, VIA or smear)', type: 'select', options: ['Within 3–5 years — normal', 'Abnormal, not yet treated', 'Over 5 years ago', 'Never screened', 'Not yet eligible', 'Unknown'], redFlags: ['Abnormal, not yet treated'] },
 ];
 
 /** Review of systems: each symptom present / absent / not asked. */

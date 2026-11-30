@@ -10,9 +10,12 @@ import {
 import type { ClerkingData, Question } from '../clerking/types';
 import { normaliseAiSuggestions, AI_SYSTEM_PROMPT, deidentifyText } from '../clerking/aiSuggestions';
 import { PRIOR_KEY_OPTIONS } from '../stagedCare/priorTreatment';
+import { PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
 
 const DERIVED = ['fever', 'tachycardia', 'hypotension', 'tachypnoea', 'hypoxia', 'hyperglycaemia', 'very_high_glucose', 'hypoglycaemia', 'bradycardia',
-  'severe_hypertension', 'altered_mentation', 'female_reproductive', 'age_over_40', 'age_under_16', 'age_under_40', 'age_over_50', 'age_over_60', 'male', 'female'];
+  'severe_hypertension', 'altered_mentation', 'female_reproductive', 'age_over_40', 'age_under_16', 'age_under_40', 'age_over_50', 'age_over_60', 'male', 'female',
+  // Specialty audit batch 4b.
+  'age_under_5', 'age_under_1', 'bp_140_90', 'bp_160_110'];
 
 function questionForKey(key: string): Question | 'derived' | undefined {
   const [scope, a, b] = key.split('.');
@@ -28,6 +31,7 @@ function questionForKey(key: string): Question | 'derived' | undefined {
   if (scope === 'ros') return ROS.some(r => r.symptoms.includes(a)) ? { id: a, label: a, type: 'select', options: ['present', 'absent'] } : undefined;
   if (scope === 'prior') return PRIOR_KEY_OPTIONS[a] ? { id: a, label: a, type: 'multiselect', options: [...PRIOR_KEY_OPTIONS[a]] } : undefined;
   if (scope === 'hx' && a === 'drug_high_risk') return { id: a, label: a, type: 'multiselect', options: [...HIGH_RISK_DRUG_CLASSES, 'None of these'] };
+  if (scope === 'paed') return PAEDIATRIC_ADDON.history.questions.find(q => q.id === a);
   return undefined;
 }
 

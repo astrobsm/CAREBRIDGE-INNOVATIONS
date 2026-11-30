@@ -33,6 +33,7 @@ import { PLASTIC_HAND_GROUPS } from '../../../data/plasticHandProcedures';
 import { ORTHO_TRAUMA_GROUPS } from '../../../data/orthoTraumaProcedures';
 import { GENSURG_GROUPS } from '../../../data/genSurgWoundBurnProcedures';
 import { INTERNAL_MEDICINE_GROUPS } from '../../../data/internalMedicineProcedures';
+import { REMAINING_SPECIALTY_GROUPS } from '../../../data/remainingSpecialtyProcedures';
 import { traumaPatientText } from './conditions/traumaRepair';
 import { DRESSING_SELECTION } from '../../pressure-sore/data/clinicalProtocol';
 import { buildEducationCategories } from '../../patient-education/categoryConditions';
@@ -361,6 +362,7 @@ const PROCEDURE_CATEGORY_LABEL: Record<string, string> = {
   minor: 'Minor (local anaesthetic / day case)', intermediate: 'Intermediate', major: 'Major', advanced: 'Super major / microsurgery', aesthetic: 'Aesthetic', burns: 'Burns',
   trauma: 'Trauma & wound repair', plastic_hand: 'Plastic & hand surgery', ortho_trauma: 'Orthopaedics & trauma', gensurg_wound_burn: 'General surgery, wounds & burns',
   internal_medicine: 'Internal medicine procedures',
+  other_specialties: 'Other specialty procedures',
 };
 /**
  * The catalogue's categories, for the Procedures tab. Trauma and wound repair
@@ -389,6 +391,11 @@ export function procedureCategories(): { id: string; label: string; procedures: 
     if (id === 'internal_medicine') {
       return INTERNAL_MEDICINE_GROUPS
         .map(g => ({ id: `internal_medicine:${g.id}`, label: `${PROCEDURE_CATEGORY_LABEL.internal_medicine} — ${g.label}`, procedures: procedures.filter(p => p.region === g.id) }))
+        .filter(g => g.procedures.length);
+    }
+    if (id === 'other_specialties') {
+      return REMAINING_SPECIALTY_GROUPS
+        .map(g => ({ id: `other_specialties:${g.id}`, label: `${PROCEDURE_CATEGORY_LABEL.other_specialties} — ${g.label}`, procedures: procedures.filter(p => p.region === g.id) }))
         .filter(g => g.procedures.length);
     }
     if (id !== 'trauma') return [{ id, label: PROCEDURE_CATEGORY_LABEL[id] ?? id, procedures }];

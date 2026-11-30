@@ -34,7 +34,9 @@ export interface ConditionTemplate {
     | 'Trauma' | 'Orthopaedics' | 'Spine' | 'Paediatric orthopaedics'
     | 'General surgery' | 'Endocrine surgery'
     // Specialty audit batch 4a (conditions/medicine.ts).
-    | 'Internal medicine';
+    | 'Internal medicine'
+    // Specialty audit batch 4b (conditions/specialties.ts).
+    | 'Paediatrics' | 'Obstetrics and gynaecology' | 'Dermatology' | 'Psychiatry' | 'ENT' | 'Ophthalmology' | 'Urology' | 'Oncology';
   /** Question-id prefix ("syn_"). */
   prefix: string;
   synonyms: string[];

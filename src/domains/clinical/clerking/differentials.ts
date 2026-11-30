@@ -27,10 +27,12 @@ import { PLASTIC_HAND_DIFFERENTIALS } from './differentialsPlastic';
 import { ORTHO_TRAUMA_DIFFERENTIALS } from './differentialsOrtho';
 import { GENSURG_DIFFERENTIALS } from './differentialsGenSurg';
 import { MEDICINE_DIFFERENTIALS } from './differentialsMedicine';
+import { SPECIALTY_DIFFERENTIALS, withSpecialtyRuleExtensions } from './differentialsSpecialties';
 
 const r = (rule: DifferentialRule) => rule;
 
-export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntries([
+// Specialty audit batch 4b: the remaining specialties' rules, and the existing rules they strengthen (differentialsSpecialties.ts).
+export const DIFFERENTIALS: Record<string, DifferentialRule> = withSpecialtyRuleExtensions(Object.fromEntries([
   // ── Ulcers and wounds ─────────────────────────────────────────────────────
   r({ id: 'venous_ulcer', label: 'Venous leg ulcer', icd10: 'I83.0',
     supports: [
@@ -702,4 +704,5 @@ export const DIFFERENTIALS: Record<string, DifferentialRule> = Object.fromEntrie
   ...ORTHO_TRAUMA_DIFFERENTIALS,
   ...GENSURG_DIFFERENTIALS,
   ...MEDICINE_DIFFERENTIALS,
-].map(rule => [rule.id, rule]));
+  ...SPECIALTY_DIFFERENTIALS,
+].map(rule => [rule.id, rule])));

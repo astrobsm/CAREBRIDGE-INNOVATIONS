@@ -14,6 +14,7 @@ import { conditionComplaints, withConditionFields } from '../clerkingPlan/condit
 import { ORTHO_COMPLAINTS } from './complaintsOrtho';
 import { GENSURG_COMPLAINTS } from './complaintsGenSurg';
 import { MEDICINE_COMPLAINTS, withMedicineExtensions } from './complaintsMedicine';
+import { SPECIALTY_COMPLAINTS, withSpecialtyExtensions } from './complaintsSpecialties';
 
 const c = (
   id: string, label: string, system: string, modules: string[], exams: string[],
@@ -255,7 +256,8 @@ const BASE_COMPLAINTS: Complaint[] = [
  * (clerkingPlan/conditions), then the conditions that have no complaint of
  * their own (syndactyly, carpal tunnel...), searchable like any other.
  */
-export const COMPLAINTS: Complaint[] = [...withConditionFields([...withMedicineExtensions(BASE_COMPLAINTS), ...MEDICINE_COMPLAINTS]), ...conditionComplaints()];
+// Specialty audit batch 4b: the remaining specialties' complaints (complaintsSpecialties.ts), and their extensions of the existing ones.
+export const COMPLAINTS: Complaint[] = [...withConditionFields([...withSpecialtyExtensions([...withMedicineExtensions(BASE_COMPLAINTS), ...MEDICINE_COMPLAINTS]), ...SPECIALTY_COMPLAINTS]), ...conditionComplaints()];
 
 /** Normalise text for search: lower case, strip punctuation and accents. */
 export function normaliseTerm(s: string): string {

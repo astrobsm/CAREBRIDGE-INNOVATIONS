@@ -20,7 +20,8 @@ describe('anticipated complications and follow-up items', () => {
     // + 13 orthopaedic / trauma templates from batch 2 (conditions/orthoTrauma.ts).
     // + 18 general surgery / burn templates from batch 3 (conditions/genSurg.ts).
     // + 24 internal medicine templates from batch 4a (conditions/medicineChronic.ts, medicineAcute.ts).
-    expect(CONDITIONS.length).toBe(25 + NEW_IDS.length + 8 + 13 + 18 + 24);
+    // + 19 templates for the remaining specialties from batch 4b (conditions/specialtiesPaedsObs.ts, specialtiesOther.ts).
+    expect(CONDITIONS.length).toBe(25 + NEW_IDS.length + 8 + 13 + 18 + 24 + 19);
     for (const t of [...CONDITIONS, PAEDIATRIC_ADDON]) {
       const cx = t.anticipatedComplications ?? [];
       const fu = t.followUp?.items ?? [];
