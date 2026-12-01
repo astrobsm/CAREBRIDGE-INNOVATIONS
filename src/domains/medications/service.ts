@@ -8,7 +8,7 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../database';
-import { syncRecord } from '../../services/cloudSyncService';
+import { refreshRecordFromCloud, syncRecord } from '../../services/cloudSyncService';
 import { logAuditEvent } from '../../services/auditService';
 import { recordMedicationEntryEarning } from '../../services/staffEarningsService';
 import type { Prescription, User } from '../../types';
@@ -16,7 +16,7 @@ import type { DailyMedicationChart } from '../medication-chart/types';
 import { actorOf } from '../clinical/services/clerkingService';
 import { recordAdverseEvent } from '../riskScores/service';
 import { patientLines } from './lines';
-import { pickDayChart, reconcileChart, startOfLocalDay } from './chart';
+import { isDamagedChart, pickDayChart, reconcileChart, rowLiveAt, startOfLocalDay } from './chart';
 import { buildDose, isSevere, AdministrationError, canAdminister, type DoseInput } from './administer';
 import { buildPrescription, type BuildInput } from './prescribe';
 import { holdLine, resumeLine, withdrawLine } from './withdrawal';
@@ -44,19 +44,42 @@ export interface SyncChartOpts {
  * others only when `create` (a dose recorded in the clinic) or when one exists.
  * Returns null when there is none to show.
  */
-export async function syncDayChart(patientId: string, user: Pick<User, 'id' | 'firstName' | 'lastName' | 'hospitalId'> | null, opts: SyncChartOpts = {}): Promise<DailyMedicationChart | null> {
+export async function syncDayChart(patientId: string, user: ChartUser, opts: SyncChartOpts = {}): Promise<DailyMedicationChart | null> {
+  // One reconciliation per patient at a time (the tab, the admitted-patients
+  // keeper and a save can ask together): the second reads what the first wrote,
+  // so a new chart is not made twice with different row ids.
+  const prev = chartLocks.get(patientId) ?? Promise.resolve();
+  const run = prev.catch(() => undefined).then(() => reconcileDayChart(patientId, user, opts));
+  const tail = run.then(r => r.pushed, () => undefined);
+  chartLocks.set(patientId, tail);
+  void tail.finally(() => { if (chartLocks.get(patientId) === tail) chartLocks.delete(patientId); });
+  const { chart, pushed } = await run;
+  if (pushed) await syncRecord('medicationCharts', asRecord(pushed));
+  return chart;
+}
+
+type ChartUser = Pick<User, 'id' | 'firstName' | 'lastName' | 'hospitalId'> | null;
+const chartLocks = new Map<string, Promise<unknown>>();
+
+async function reconcileDayChart(patientId: string, user: ChartUser, opts: SyncChartOpts): Promise<{ chart: DailyMedicationChart | null; pushed?: DailyMedicationChart }> {
   const now = opts.now ?? new Date();
   const day = opts.day ?? now;
   // A future day is not charted ahead.
-  if (startOfLocalDay(day).getTime() > startOfLocalDay(now).getTime()) return null;
+  if (startOfLocalDay(day).getTime() > startOfLocalDay(now).getTime()) return { chart: null };
   const [prescriptions, charts, admissions] = await Promise.all([
     db.prescriptions.where('patientId').equals(patientId).toArray(),
     db.medicationCharts.where('patientId').equals(patientId).toArray(),
     db.admissions.where('patientId').equals(patientId).toArray(),
   ]);
   const admission = admissions.find(a => a.status === 'active');
-  const existing = pickDayChart(charts, patientId, day);
-  if (!existing && !admission && !opts.create) return null;
+  let existing = pickDayChart(charts, patientId, day);
+  // A chart whose rows or doses were lost on this device (an incomplete realtime
+  // event): take the cloud's full copy first, so no recorded dose is overwritten.
+  if (existing && isDamagedChart(existing)) {
+    const fresh = await refreshRecordFromCloud('medicationCharts', existing.id);
+    if (fresh) existing = fresh as unknown as DailyMedicationChart;
+  }
+  if (!existing && !admission && !opts.create) return { chart: null };
   // A past day is reconciled as it stood at the end of that day.
   const endOfDay = new Date(startOfLocalDay(day).getTime() + 86_400_000 - 1);
   const asOf = endOfDay.getTime() < now.getTime() ? endOfDay : now;
@@ -68,9 +91,22 @@ export async function syncDayChart(patientId: string, user: Pick<User, 'id' | 'f
   });
   if (changed) {
     await db.medicationCharts.put(chart);
-    await syncRecord('medicationCharts', asRecord(chart));
+    return { chart, pushed: chart };
   }
-  return chart;
+  return { chart };
+}
+
+/**
+ * Today's chart for every admitted patient whose prescriptions or chart
+ * changed (the signature given): run by the app-wide keeper, so a medicine
+ * prescribed anywhere (Medications tab, MDT, clerking plan, pharmacy, another
+ * device) and a patient just admitted are charted without opening the tab.
+ */
+export async function keepAdmittedCharts(patientIds: string[], user: ChartUser, now = new Date()): Promise<void> {
+  for (const id of patientIds) {
+    try { await syncDayChart(id, user, { now }); }
+    catch (e) { console.error('Medication chart reconciliation failed for an admitted patient:', e); }
+  }
 }
 
 // ── Prescribe ──────────────────────────────────────────────────────────────
@@ -144,9 +180,19 @@ const lineRefOf = (r: { medicationId?: string; medicationName: string }) => r.me
  */
 export async function recordDose(chartId: string, input: DoseInput, user: User, after?: AfterDose): Promise<RecordDoseResult> {
   if (!canAdminister(user)) throw new AdministrationError('Only nurses and doctors record doses.');
-  const chart = await db.medicationCharts.get(chartId);
+  let chart = await db.medicationCharts.get(chartId);
   if (!chart) throw new AdministrationError('The medication chart was not found: open it again.');
-  const row = chart.scheduledMedications.find(r => r.id === input.row.id) ?? input.row;
+  // Rows or doses lost on this device: repair the chart (cloud copy first) before recording on it.
+  if (isDamagedChart(chart)) {
+    const repaired = await syncDayChart(chart.patientId, user, { day: new Date(chart.chartDate as unknown as string) });
+    if (!repaired || repaired.id !== chart.id || isDamagedChart(repaired)) throw new AdministrationError('The medication chart was being updated: open it again.');
+    chart = repaired;
+  }
+  // The row the form was opened on; after a repair (new row ids) the row of the same prescription line.
+  const row = chart.scheduledMedications.find(r => r.id === input.row.id)
+    ?? chart.scheduledMedications.find(r => r.prescriptionId === input.row.prescriptionId && rowLiveAt(r, new Date())
+      && (input.row.medicationId ? r.medicationId === input.row.medicationId : r.medicationName === input.row.medicationName))
+    ?? input.row;
   const userName = nameOfUser(user);
   const { administration, chart: next } = buildDose(chart, { ...input, row }, { id: user.id, name: userName, role: user.role }, uuidv4, new Date());
   if (administration.safetyOverride) {

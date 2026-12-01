@@ -1,7 +1,10 @@
 /**
- * Vitamins, minerals and haematinics (category: vitamins; vitamin K also
+ * Vitamins, minerals, haematinics and antioxidants (category: vitamins; iron,
+ * folic acid, B12 and erythropoietin also haematinics; vitamins C and E, zinc,
+ * selenium, alpha-lipoic acid and coenzyme Q10 antioxidants; vitamin K also
  * anticoagulants, zinc also antidiarrheals, magnesium sulphate also others
- * and anticonvulsants, calcium gluconate also others).
+ * and anticonvulsants, calcium gluconate also others). Product labels for
+ * Tothema, Maltofer, CosmoFer and Eprex.
  *
  * Sources: BNF 89–90 (chapter 9 Nutrition and blood), BNFc 2025–26, WHO Model
  * List 2023 (sections 10 and 27), WHO guidelines on zinc in childhood
@@ -17,7 +20,7 @@ const CALCIUM_SPACING = 'Leave 2 hours between calcium and iron, levothyroxine, 
 
 export const NUTRITION_DRUGS: DrugRecord[] = [
   {
-    name: 'Vitamin C', genericName: 'Ascorbic Acid', categories: ['vitamins'],
+    name: 'Vitamin C', genericName: 'Ascorbic Acid', categories: ['vitamins', 'antioxidants'],
     aliases: ['Ascorbic Acid'],
     instructions: 'Take with or after food. High doses can upset the stomach and cause kidney stones.',
     renal: 'Avoid high doses if eGFR is under 30 (oxalate stones).',
@@ -81,7 +84,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     ],
   },
   {
-    name: 'Vitamin B12', genericName: 'Hydroxocobalamin / Cyanocobalamin', categories: ['vitamins'],
+    name: 'Vitamin B12', genericName: 'Hydroxocobalamin / Cyanocobalamin', categories: ['vitamins', 'haematinics'],
     aliases: ['Cyanocobalamin', 'Hydroxocobalamin', 'Neo-Cytamen'],
     instructions: 'Injections are lifelong in pernicious anaemia. Folic acid alone must never be used to treat B12 deficiency.',
     routes: [
@@ -100,7 +103,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     ],
   },
   {
-    name: 'Folic Acid', genericName: 'Folic Acid', categories: ['vitamins'],
+    name: 'Folic Acid', genericName: 'Folic Acid', categories: ['vitamins', 'haematinics'],
     aliases: ['Folate'],
     instructions: 'Once a day, with or without food. Before and in early pregnancy: 400 micrograms daily (5 mg if high risk, e.g. epilepsy, diabetes, sickle cell, obesity).',
     routes: [{
@@ -121,7 +124,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    name: 'Vitamin E', genericName: 'Alpha-Tocopherol', categories: ['vitamins'],
+    name: 'Vitamin E', genericName: 'Alpha-Tocopherol', categories: ['vitamins', 'antioxidants'],
     aliases: ['Alpha-Tocopherol', 'Tocopherol'],
     instructions: 'Take with food. High doses can increase bleeding with warfarin or aspirin.',
     routes: [{ route: 'oral', options: ['100 units', '200 units', '400 units'], adult: { dose: '400 units', frequency: 'Once daily', duration: '1 month', maxDaily: '1000 units' } }],
@@ -161,8 +164,9 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     ],
   },
   {
-    name: 'Ferrous Sulphate', genericName: 'Ferrous Sulfate', categories: ['vitamins'],
-    aliases: ['Ferrous Sulfate', 'Iron', 'Feospan'],
+    name: 'Ferrous Sulphate', genericName: 'Ferrous Sulfate', categories: ['haematinics', 'vitamins'],
+    // CHECK: Fesolate as a ferrous sulphate 200 mg brand sold locally.
+    aliases: ['Ferrous Sulfate', 'Iron', 'Feospan', 'Fesolate'],
     instructions: IRON_INSTRUCTIONS,
     routes: [{
       route: 'oral', options: ['200 mg (65 mg iron)'], frequencies: ['Once daily', '12 hourly', '8 hourly'],
@@ -172,7 +176,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    name: 'Ferrous Gluconate', genericName: 'Ferrous Gluconate', categories: ['vitamins'],
+    name: 'Ferrous Gluconate', genericName: 'Ferrous Gluconate', categories: ['haematinics', 'vitamins'],
     instructions: IRON_INSTRUCTIONS,
     routes: [{
       route: 'oral', options: ['300 mg (35 mg iron)', '600 mg'], frequencies: ['12 hourly', 'Once daily', '8 hourly'],
@@ -181,7 +185,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    name: 'Ferrous Fumarate', genericName: 'Ferrous Fumarate', categories: ['vitamins'],
+    name: 'Ferrous Fumarate', genericName: 'Ferrous Fumarate', categories: ['haematinics', 'vitamins'],
     aliases: ['Fersamal', 'Galfer'],
     instructions: IRON_INSTRUCTIONS,
     routes: [{
@@ -192,13 +196,13 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    name: 'Iron and Folic Acid', genericName: 'Ferrous Salt with Folic Acid', categories: ['vitamins'],
+    name: 'Iron and Folic Acid', genericName: 'Ferrous Salt with Folic Acid', categories: ['haematinics', 'vitamins'],
     aliases: ['Fefol', 'Ferrous Sulphate with Folic Acid', 'Pregnancy Iron and Folate'],
     instructions: IRON_INSTRUCTIONS,
     routes: [{ route: 'oral', options: ['1 capsule'], adult: { dose: '1 capsule', frequency: 'Once daily', duration: '3 months', note: 'Antenatal prophylaxis (WHO): 30–60 mg iron with 400 micrograms folic acid daily.' } }],
   },
   {
-    name: 'Iron Sucrose', genericName: 'Iron Sucrose', categories: ['vitamins'],
+    name: 'Iron Sucrose', genericName: 'Iron Sucrose', categories: ['haematinics', 'vitamins'],
     aliases: ['Venofer'],
     instructions: 'Given as a slow IV infusion in hospital; you are watched for 30 minutes afterwards for an allergic reaction. Stop iron tablets during the course.',
     renal: 'Widely used in chronic kidney disease; no dose change (give with dialysis if on it).',
@@ -209,7 +213,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    name: 'Ferric Carboxymaltose', genericName: 'Ferric Carboxymaltose', categories: ['vitamins'],
+    name: 'Ferric Carboxymaltose', genericName: 'Ferric Carboxymaltose', categories: ['haematinics', 'vitamins'],
     aliases: ['Ferinject'],
     // CHECK: availability and cost in Nigeria; useful for pre-operative iron-deficiency anaemia.
     instructions: 'Given as an IV infusion in hospital; you are watched for 30 minutes afterwards for an allergic reaction. May lower blood phosphate.',
@@ -220,7 +224,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    name: 'Zinc Sulphate', genericName: 'Zinc Sulfate', categories: ['vitamins', 'antidiarrheals'],
+    name: 'Zinc Sulphate', genericName: 'Zinc Sulfate', categories: ['vitamins', 'antidiarrheals', 'antioxidants'],
     aliases: ['Zinc', 'Zinc Sulfate', 'Zinc Dispersible'],
     instructions: 'Take with or after food to avoid nausea; dispersible tablets dissolve in a little clean water or breast milk. Leave 2 hours between zinc and iron, ciprofloxacin or doxycycline.',
     renal: 'Avoid high doses in kidney failure (zinc accumulates).',
@@ -310,6 +314,111 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
       route: 'oral', options: ['1 tablet', '5 mL syrup'], frequencies: ['Once daily', '12 hourly'],
       adult: { dose: '1 tablet', frequency: 'Once daily', duration: '1 month' },
       child: { bands: [{ minMonths: 12, maxMonths: 144, dose: '5 mL syrup' }, { minMonths: 144, maxMonths: 192, dose: '1 tablet' }], frequency: 'Once daily', duration: '1 month' },
+    }],
+  },
+  // ── Haematinics: more of what Nigerian pharmacies stock ─────────────────
+  {
+    // Product label (Tot'héma, Laboratoire Innotech International): each 10 mL ampoule holds
+    // iron 50 mg (as ferrous gluconate), manganese 1.33 mg (as gluconate) and copper 0.70 mg (as gluconate).
+    name: 'Tothema', genericName: 'Iron Gluconate with Manganese and Copper (oral ampoules)', categories: ['haematinics'],
+    aliases: ["Tot'hema", 'Tot-hema', 'Iron Manganese Copper Ampoules'],
+    instructions: 'Snap the ampoule at both ends and empty it into a glass of water (sweetened if you like) or fruit juice; drink it before a meal. Not with tea, coffee or milk (leave 2 hours). It can darken the teeth: drink through a straw or rinse your mouth after. Turns stools black (harmless). Keep away from children: an iron overdose is dangerous.',
+    maxDaily: 'Up to 4 ampoules (200 mg iron) a day',
+    routes: [{
+      route: 'oral', options: ['1 ampoule (10 mL)', '2 ampoules (20 mL)'], frequencies: ['12 hourly', '8 hourly', 'Once daily'],
+      adult: { dose: '1 ampoule (10 mL)', frequency: '12 hourly', duration: '3 months', note: 'Iron-deficiency anaemia: 100–200 mg iron a day = 2–4 ampoules a day in divided doses, for 3–6 months (continue until stores are replenished). Prevention in pregnancy: 1 ampoule a day from the second trimester.' },
+      // CHECK: label children's dose 5–10 mg/kg/day of iron from 1 month (= 1–2 mL/kg/day); the 20 mL (100 mg iron) daily cap is this list's.
+      child: { weight: { unit: 'mL', perKgPerDay: 1, maxPerDay: 20, round: 0.5 }, frequency: '12 hourly', duration: '3 months', minAgeMonths: 1, avoidReason: 'Not for newborns under 1 month.', note: '1 mL = 5 mg iron: 1 mL/kg/day (5 mg/kg/day of iron), up to 2 mL/kg/day, in divided doses before meals.' },
+    }],
+  },
+  {
+    // CHECK: availability of Maltofer in this practice's pharmacies; doses follow the product label.
+    name: 'Iron Polymaltose', genericName: 'Iron(III) Hydroxide Polymaltose Complex', categories: ['haematinics', 'vitamins'],
+    aliases: ['Maltofer', 'Iron Polymaltose Complex', 'Ferric Polymaltose'],
+    instructions: 'Take during or straight after a meal (unlike ferrous tablets, food does not stop it working). Syrup and drops can be mixed with fruit juice. Turns stools dark (harmless). Keep away from children.',
+    routes: [{
+      route: 'oral', options: ['100 mg (1 tablet or 10 mL syrup)', '50 mg (5 mL syrup)'], frequencies: ['Once daily', '12 hourly'],
+      adult: { dose: '100 mg', frequency: 'Once daily', duration: '3 months', maxDaily: '300 mg', note: 'Iron-deficiency anaemia: 100–300 mg a day for 3–5 months; prevention (pregnancy) 100 mg a day.' },
+      child: { bands: [{ minMonths: 1, maxMonths: 12, dose: '25 mg (drops)' }, { minMonths: 12, maxMonths: 144, dose: '50 mg (5 mL syrup)' }, { minMonths: 144, maxMonths: 192, dose: '100 mg' }], frequency: 'Once daily', duration: '3 months' },
+    }],
+  },
+  {
+    // CHECK: compositions differ between brands and change over time; confirm against each pack.
+    name: 'Haematinic Combination', genericName: 'Ferrous Fumarate with Folic Acid, Vitamin B12 and Vitamin C', categories: ['haematinics'],
+    aliases: ['Ranferon-12', 'Ranferon', 'Feroglobin B12', 'Feroglobin', 'Chemiron', 'Astyfer'],
+    instructions: 'One dose a day with or after food (follow the pack). Do not take with another iron product. Not with tea, coffee, milk or antacids (leave 2 hours). Turns stools black (harmless). Keep away from children.',
+    routes: [{
+      route: 'oral', options: ['1 capsule', '5 mL syrup', '10 mL syrup'], frequencies: ['Once daily', '12 hourly'],
+      adult: { dose: '1 capsule', frequency: 'Once daily', duration: '3 months', note: 'Iron with folic acid, B12 and vitamin C (some brands add zinc). Brands sold in Nigeria include Ranferon-12, Feroglobin B12, Chemiron, Astyfer. For proven B12 deficiency use B12 injections; for proven severe iron deficiency a plain iron salt gives more iron.' },
+      child: { bands: [{ minMonths: 12, maxMonths: 144, dose: '5 mL syrup' }, { minMonths: 144, maxMonths: 192, dose: '10 mL syrup' }], frequency: 'Once daily', duration: '3 months', note: 'Syrup strengths vary by brand: follow the pack.' },
+    }],
+  },
+  {
+    // CHECK: availability in Nigeria (CosmoFer); iron sucrose is the usual IV iron here.
+    name: 'Iron Dextran', genericName: 'Iron Dextran (low molecular weight)', categories: ['haematinics', 'vitamins'],
+    aliases: ['CosmoFer', 'INFeD'],
+    instructions: 'Given in hospital by slow IV injection or infusion after a test dose; you are watched for an allergic reaction for at least 30 minutes after each dose. Stop iron tablets during the course.',
+    routes: [{
+      route: 'intravenous', options: ['100 mg', '200 mg', '20 mg/kg (total dose infusion)'], frequencies: ['Once only', 'Weekly'],
+      adult: { dose: '200 mg', frequency: 'Once only', duration: '1 day', note: 'Test dose 25 mg over 15 minutes first. 100–200 mg two or three times a week, or the whole deficit (Ganzoni) as one total-dose infusion of up to 20 mg/kg over 4–6 hours.' },
+      instructions: 'Dilute in sodium chloride 0.9%. Test dose first; resuscitation equipment and adrenaline at hand; observe for 30 minutes after.',
+    }],
+  },
+  {
+    // CHECK: the brand stocked (Eprex or a biosimilar), the regimen used locally and the target haemoglobin.
+    name: 'Erythropoietin (Epoetin Alfa)', genericName: 'Epoetin Alfa', categories: ['haematinics'],
+    aliases: ['Epoetin Alfa', 'Erythropoietin', 'EPO', 'Eprex'],
+    instructions: 'Injected under the skin (or into the dialysis line). Keep in the fridge, do not freeze or shake. Blood pressure and haemoglobin are checked regularly; take the iron prescribed with it.',
+    renal: 'The main use is anaemia of chronic kidney disease (start when Hb is under 10 g/dL; keep Hb 10–12 g/dL, never above 12).',
+    routes: [{
+      route: 'subcutaneous', options: ['2000 units', '4000 units', '10000 units', '40000 units'], frequencies: ['Weekly'],
+      adult: { dose: '4000 units', frequency: 'Weekly', duration: '1 month', weight: { unit: 'units', perKg: 150, maxPerDose: 40000, round: 1000 }, note: 'CKD: 50 units/kg three times a week (written here as the weekly total, 150 units/kg once a week), adjusted by 25 units/kg steps every 4 weeks. Pre-operative (planned surgery with Hb 10–13 g/dL): 600 units/kg weekly for 3 weeks and on the day of surgery. Give iron (oral or IV) with it. Can raise blood pressure and the risk of clots.' },
+    }],
+  },
+
+  // ── Antioxidants ─────────────────────────────────────────────────────────
+  {
+    // CHECK: product (selenium yeast / sodium selenite) and strength stocked.
+    name: 'Selenium', genericName: 'Selenium (as selenomethionine or sodium selenite)', categories: ['antioxidants'],
+    aliases: ['Selenium Yeast', 'Sodium Selenite', 'Selenomethionine'],
+    instructions: 'Take once a day with food. Do not take with another product that contains selenium (many multivitamins do). Too much causes garlic breath, a metal taste, and hair and nail loss.',
+    routes: [{
+      route: 'oral', options: ['50 micrograms', '100 micrograms', '200 micrograms'], frequencies: ['Once daily'],
+      adult: { dose: '100 micrograms', frequency: 'Once daily', duration: '3 months', maxDaily: '400 micrograms', note: 'The safe upper limit is 400 micrograms a day from all sources. Used in critical illness, burns and malnutrition as part of micronutrient support.' },
+      child: { bands: [{ minMonths: 12, maxMonths: 48, dose: '20 micrograms' }, { minMonths: 48, maxMonths: 108, dose: '30 micrograms' }, { minMonths: 108, maxMonths: 168, dose: '40 micrograms' }, { minMonths: 168, maxMonths: 192, dose: '55 micrograms' }], frequency: 'Once daily', duration: '1 month', note: 'Dietary reference intakes; supplement only with a reason.' },
+    }],
+  },
+  {
+    name: 'Alpha-Lipoic Acid', genericName: 'Alpha-Lipoic Acid (Thioctic Acid)', categories: ['antioxidants'],
+    aliases: ['Thioctic Acid', 'Lipoic Acid'],
+    instructions: 'Take on an empty stomach, 30 minutes before breakfast. It can lower blood sugar: people with diabetes should check their sugar more often. Can cause nausea or heartburn.',
+    routes: [{
+      route: 'oral', options: ['300 mg', '600 mg'], frequencies: ['Once daily', '12 hourly'],
+      // CHECK: daily maximum (trials 600–1800 mg; 600 mg is the usual dose).
+      adult: { dose: '600 mg', frequency: 'Once daily', duration: '3 months', maxDaily: '1200 mg', note: 'Painful diabetic neuropathy: 600 mg once a day (modest evidence; review at 3 months).' },
+      child: { avoid: true, avoidReason: 'No established children\'s dose.' },
+    }],
+  },
+  {
+    name: 'Coenzyme Q10', genericName: 'Ubidecarenone (Coenzyme Q10)', categories: ['antioxidants'],
+    aliases: ['CoQ10', 'Ubiquinone', 'Ubidecarenone', 'Co-Q10'],
+    instructions: 'Take with a meal that has some fat (better absorbed). It may weaken warfarin: the INR is checked if you take warfarin. Can cause mild stomach upset.',
+    routes: [{
+      route: 'oral', options: ['30 mg', '100 mg', '200 mg'], frequencies: ['Once daily', '12 hourly'],
+      // CHECK: indication in this practice (statin muscle aches, general supplement).
+      adult: { dose: '100 mg', frequency: 'Once daily', duration: '3 months', maxDaily: '300 mg', note: 'Statin-associated muscle aches: 100–200 mg a day (evidence mixed).' },
+      child: { avoid: true, avoidReason: 'Specialist use only in children (mitochondrial disease).' },
+    }],
+  },
+  {
+    // CHECK: products differ (vitamins A, C, E, zinc, selenium, sometimes copper and lutein); the dose follows the pack.
+    name: 'Antioxidant Multivitamin (A, C, E, Zinc, Selenium)', genericName: 'Vitamins A, C and E with Zinc and Selenium', categories: ['antioxidants'],
+    aliases: ['ACE with Zinc and Selenium', 'Antioxidant Vitamins'],
+    instructions: 'One tablet a day with food. Do not take with another multivitamin (vitamin A and zinc add up). In pregnancy avoid products with high vitamin A.',
+    routes: [{
+      route: 'oral', options: ['1 tablet', '1 capsule'], frequencies: ['Once daily'],
+      adult: { dose: '1 tablet', frequency: 'Once daily', duration: '1 month', note: 'Wound healing, burns and recovery from illness: as a supplement to a good diet, not a replacement.' },
+      child: { bands: [{ minMonths: 144, maxMonths: 192, dose: '1 tablet' }], frequency: 'Once daily', duration: '1 month', minAgeMonths: 144, avoidReason: 'Adult-strength tablets: not under 12 years (use a children\'s multivitamin).' },
     }],
   },
 ];

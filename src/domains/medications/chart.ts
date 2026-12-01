@@ -20,6 +20,7 @@
  * stops being due.
  */
 import { format } from 'date-fns';
+import type { Prescription } from '../../types';
 import type { DailyMedicationChart, ScheduledMedication } from '../medication-chart/types';
 import { chartRoute, chartSchedule } from '../mdt/prescription';
 import { resolveDrug } from '../mdt/drugLexicon';
@@ -242,4 +243,20 @@ export function pickDayChart(charts: DailyMedicationChart[], patientId: string, 
   return same.find(c => c.id === want)
     ?? same.sort((a, b) => (b.administrations?.length ?? 0) - (a.administrations?.length ?? 0)
       || (toDate(b.updatedAt)?.getTime() ?? 0) - (toDate(a.updatedAt)?.getTime() ?? 0))[0];
+}
+
+/** A chart without its rows or doses list (null / not an array): not as it was written. */
+export const isDamagedChart = (c: Pick<DailyMedicationChart, 'scheduledMedications' | 'administrations'>) =>
+  !Array.isArray(c.scheduledMedications) || !Array.isArray(c.administrations);
+
+/**
+ * Per admitted patient, what the chart depends on: the prescriptions (lines,
+ * withdrawals, holds) and today's chart (rows; damaged or missing). A change
+ * means the chart may need reconciling. Pure.
+ */
+export function chartSignature(prescriptions: Pick<Prescription, 'id' | 'status' | 'supersededAt' | 'medications'>[], charts: DailyMedicationChart[], patientId: string, now: Date): string {
+  const rx = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).sort().join('|');
+  const c = pickDayChart(charts, patientId, now);
+  const chart = c ? `${c.id}:${Array.isArray(c.scheduledMedications) ? c.scheduledMedications.length : 'x'}:${Array.isArray(c.administrations) ? 'a' : 'x'}` : 'none';
+  return `${startOfLocalDay(now).getTime()}#${rx}#${chart}`;
 }

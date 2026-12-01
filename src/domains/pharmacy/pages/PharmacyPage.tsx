@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -113,6 +114,12 @@ export default function PharmacyPage() {
   
   // Use the new patient map hook for efficient lookups
   const patientMap = usePatientMap();
+
+  // ?patientId= (the patient page's "Pharmacy" quick action): this patient's prescriptions and consumables only.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const patientFilter = searchParams.get('patientId') || '';
+  const filterPatient = patientFilter ? patientMap.get(patientFilter) : undefined;
+  const showAllPatients = () => { const next = new URLSearchParams(searchParams); next.delete('patientId'); setSearchParams(next, { replace: true }); };
 
   // Track selected patient's GFR for renal dosing
   const [patientGFR, setPatientGFR] = useState<GFRResult | null>(null);
@@ -254,13 +261,14 @@ export default function PharmacyPage() {
   const filteredPrescriptions = useMemo(() => {
     if (!prescriptions) return [];
     return prescriptions.filter((rx) => {
+      if (patientFilter && rx.patientId !== patientFilter) return false;
       const patient = patientMap.get(rx.patientId);
       const matchesSearch = searchQuery === '' ||
         (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
       const matchesStatus = statusFilter === 'all' || rx.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [prescriptions, searchQuery, statusFilter, patientMap]);
+  }, [prescriptions, searchQuery, statusFilter, patientMap, patientFilter]);
 
   const onSubmit = async (data: PrescriptionFormData) => {
     if (!user || medications.length === 0) {
@@ -855,11 +863,19 @@ export default function PharmacyPage() {
             Prescription management with BNF-adapted dosing
           </p>
         </div>
-        <button onClick={() => setShowModal(true)} className="btn btn-primary w-full sm:w-auto">
+        <button onClick={() => { if (patientFilter) setValue('patientId', patientFilter); setShowModal(true); }} className="btn btn-primary w-full sm:w-auto">
           <Plus size={18} />
           New Prescription
         </button>
       </div>
+
+      {/* Opened from a patient: only their prescriptions and consumables, until "Show all". */}
+      {patientFilter && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-900" data-testid="pharmacy-patient-filter">
+          <span>Showing <Link to={`/patients/${encodeURIComponent(patientFilter)}`} className="font-semibold underline">{filterPatient ? patientFullName(filterPatient) : 'one patient'}</Link>{filterPatient?.hospitalNumber ? ` (${filterPatient.hospitalNumber})` : ''} only</span>
+          <button type="button" onClick={showAllPatients} className="ml-auto px-3 py-1 rounded-full border border-violet-300 bg-white text-violet-800 text-xs font-medium">Show all patients</button>
+        </div>
+      )}
 
       {/* Prescriptions and consumables: the in-hospital pharmacy's two queues */}
       <div className="flex gap-2" role="tablist" aria-label="Pharmacy queues">
@@ -1056,7 +1072,7 @@ export default function PharmacyPage() {
       )}
 
       {/* Consumables queue (every consumable request comes here) */}
-      {view === 'consumables' && <ConsumablesQueue />}
+      {view === 'consumables' && <ConsumablesQueue patientId={patientFilter || undefined} />}
 
       {/* New Prescription Modal */}
       <Sheet open={showModal} onClose={() => setShowModal(false)} label="New prescription" size="4xl">

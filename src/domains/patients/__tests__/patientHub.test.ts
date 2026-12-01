@@ -29,6 +29,13 @@ describe('patient hub links', () => {
     expect(hubModuleLinks('P').find(l => l.id === 'nutrition')!.href).toBe(quick.href);
   });
 
+  it('the Medication chart and Fluid chart quick actions land on the charts', () => {
+    const byId = Object.fromEntries(hubQuickActions('P').map(l => [l.id, l]));
+    expect(byId.medications).toEqual({ id: 'medications', label: 'Medication chart', href: '/patients/P?tab=medications&chart=1' });
+    expect(byId.fluids.href).toBe('/patients/P?tab=fluids');
+    expect(byId.pharmacy).toEqual({ id: 'pharmacy', label: 'Pharmacy', href: '/pharmacy?patientId=P' });
+  });
+
   it('the hub offers the specialty modules with the patient', () => {
     const ids = hubModuleLinks('P').map(l => l.id);
     expect(ids).toEqual(expect.arrayContaining(['wound-monitor', 'nutrition', 'burns', 'npwt', 'keloid', 'scar']));

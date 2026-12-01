@@ -29,9 +29,9 @@ import { canSign } from '../../clinical/clerking/lifecycle';
 import { actorOf } from '../../clinical/services/clerkingService';
 import { confirmedReactions } from '../../riskScores/adverseEvents';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
-import { patientLines, lineText, type RxLine } from '../lines';
-import { pickDayChart } from '../chart';
-import { chartDoses, type DoseSlot, type SlotStatus } from '../doses';
+import { patientLines, lineText, normName, type RxLine } from '../lines';
+import { pickDayChart, rowLiveAt } from '../chart';
+import { chartDoses, rowDoses, slotToGive, type DoseSlot, type SlotStatus } from '../doses';
 import { DOSE_CHANGED, heldText, isHeld, withdrawnText } from '../withdrawal';
 import { draftFromLine, emptyDraft, overrideText, type DraftLine } from '../prescribe';
 import { relatedReactionWarnings } from '../reactionAlerts';
@@ -145,14 +145,27 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const chart = useMemo(() => (charts ? pickDayChart(charts, patient.id, now) : null), [charts, patient.id, now]);
   const doses = useMemo(() => chartDoses(chart, now), [chart, now]);
 
-  // Keep today's chart in step with the prescriptions (admitted patients).
+  // Keep today's chart in step with the prescriptions (admitted patients), and
+  // repair it when it loses its rows on this device (chartSig: an incomplete
+  // realtime event once emptied the chart while the tab stayed open).
   const rxSig = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).join('|');
   const dayKey = format(now, 'yyyy-MM-dd');
+  const chartSig = chart ? `${chart.id}:${Array.isArray(chart.scheduledMedications) ? chart.scheduledMedications.length : 'x'}:${Array.isArray(chart.administrations) ? 'a' : 'x'}` : 'none';
   useEffect(() => {
     if (!admission && !chart) return;
     void syncDayChart(patient.id, user ?? null).catch(e => console.error('Medication chart reconciliation failed:', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patient.id, !!admission, rxSig, dayKey]);
+  }, [patient.id, !!admission, rxSig, dayKey, chartSig]);
+
+  // ?chart=1 (the hub's "Medication chart" quick action): scroll to today's doses.
+  useEffect(() => {
+    if (searchParams.get('chart') !== '1' || charts === undefined) return;
+    // Not cleared on re-render: removing the parameter below re-runs this effect.
+    setTimeout(() => document.getElementById('todays-doses')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 300);
+    const next = new URLSearchParams(searchParams);
+    next.delete('chart');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, setSearchParams, charts]);
 
   // ?prescribe=1&rxDrug=… (from the MAR page's Stop now): open the prescribe sheet prefilled.
   useEffect(() => {
@@ -174,13 +187,27 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
     setMode({ kind: 'prescribe', initial: [d], note: r.note });
   };
 
-  /** A dose given outside the ward schedule (the clinic): make today's chart, then record. */
-  const doseHere = async (l: RxLine) => {
+  /**
+   * Give (record) a dose of a current medicine. Admitted: against the slot due
+   * now, else the latest overdue, else the next upcoming (given early); an extra
+   * dose when nothing is left today. Not admitted: a dose given here (the
+   * clinic), outside any schedule. Makes or repairs today's chart first if the
+   * medicine is not on it yet.
+   */
+  const rowOf = (c: { scheduledMedications?: ScheduledMedication[] } | null | undefined, l: RxLine) =>
+    (Array.isArray(c?.scheduledMedications) ? c!.scheduledMedications : []).find(r => r.prescriptionId === l.prescription.id
+      && (r.medicationId ? r.medicationId === l.med.id : normName(r.medicationName) === normName(l.med.name)) && rowLiveAt(r, new Date()));
+  const giveDose = async (l: RxLine) => {
     try {
-      const c = await syncDayChart(patient.id, user ?? null, { create: true });
-      const row = c?.scheduledMedications.find(r => r.prescriptionId === l.prescription.id && (r.medicationId ? r.medicationId === l.med.id : r.medicationName === l.med.name) && !r.endDate);
+      let c = chart;
+      let row = rowOf(c, l);
+      if (!c || !row) {
+        c = await syncDayChart(patient.id, user ?? null, { create: true });
+        row = rowOf(c, l);
+      }
       if (!c || !row) { toast.error('This medicine is not on today\'s chart (a stat or weekly dose not due today).'); return; }
-      setMode({ kind: 'administer', chartId: c.id, row });
+      const slot = admission ? slotToGive(rowDoses(row, c.administrations ?? [], new Date(c.chartDate as unknown as string), new Date())) : undefined;
+      setMode({ kind: 'administer', chartId: c.id, row, time: slot?.time });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'The chart could not be opened');
     }
@@ -232,9 +259,16 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
       )}
 
       {/* (b) Today's doses */}
-      {chart && rowsToday.length > 0 && (
-        <section className="rounded-xl border border-gray-200" aria-label="Today's doses">
+      {/* Admitted: always shown (every slot of the day; an upcoming one can be given early). */}
+      {(admission || (chart && rowsToday.length > 0)) && (
+        <section id="todays-doses" className="rounded-xl border border-gray-200 scroll-mt-4" aria-label="Today's doses">
           <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Today's doses <span className="font-normal text-gray-500">· {format(now, 'EEE d MMM')}</span></p>
+          {admission && rowsToday.length > 0 && <p className="px-4 pt-1 text-xs text-gray-500">Tap a time to give or record that dose (an upcoming time can be given early).</p>}
+          {rowsToday.length === 0 && (
+            <p className="px-4 py-3 text-sm text-gray-500">
+              {!chart && lines.active.length ? 'Preparing today\'s medication chart…' : 'No doses on today\'s chart.'}
+            </p>
+          )}
           <ul className="divide-y divide-gray-100">
             {rowsToday.map(r => (
               <li key={r.row.id} className={`px-4 py-3 space-y-2 ${r.live ? '' : 'opacity-60'}`}>
@@ -294,7 +328,8 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
                   ))}
                   {(l.med.safetyOverrides ?? []).map(o => <p key={o.flagId} className="text-xs text-orange-800">{overrideText(o)}</p>)}
                   <div className="flex flex-wrap gap-2 pt-1">
-                    {!admission && !held && <button type="button" onClick={() => doseHere(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Record a dose given here</button>}
+                    {admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700">Give dose</button>}
+                    {!admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Record a dose given here</button>}
                     {doctor && held && <button type="button" onClick={() => resume(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Resume</button>}
                     {doctor && <button type="button" onClick={() => setMode({ kind: 'withdraw', line: l, changeDose: true })} className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700">Change dose</button>}
                     {doctor && <button type="button" onClick={() => setMode({ kind: 'withdraw', line: l, changeDose: false })} className="text-xs px-2.5 py-1.5 rounded-lg border border-red-300 text-red-700">Withdraw</button>}

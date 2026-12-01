@@ -509,14 +509,25 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    name: 'Acetylcysteine', genericName: 'Acetylcysteine', categories: ['others'],
-    aliases: ['N-Acetylcysteine', 'NAC', 'Parvolex'],
+    name: 'Acetylcysteine', genericName: 'Acetylcysteine', categories: ['others', 'antioxidants'],
+    aliases: ['N-Acetylcysteine', 'NAC', 'Parvolex', 'Fluimucil'],
     instructions: HOSPITAL_ONLY + ' Watch for flushing, rash or wheeze in the first hour (the infusion is slowed or paused).',
     routes: [{
       route: 'intravenous', frequencies: ['Once only (continuous infusion)'],
       // CHECK: the three-bag 21-hour regimen (150 mg/kg over 1 h, 50 mg/kg over 4 h, 100 mg/kg over 16 h) is shown; some centres use the 12-hour SNAP regimen. Weight capped at 110 kg.
       adult: { dose: '150 mg/kg', frequency: 'Once only (continuous infusion)', weight: { unit: 'mg', perKg: 150, maxPerDose: 16500, round: 100 }, note: 'Paracetamol overdose: 150 mg/kg over 1 hour, then 50 mg/kg over 4 hours, then 100 mg/kg over 16 hours (weight capped at 110 kg).' },
       child: { weight: { unit: 'mg', perKg: 150, maxPerDose: 16500, round: 10 }, frequency: 'Once only (continuous infusion)', note: 'Same regimen; smaller diluent volumes (BNFc).' },
+    }, {
+      // Oral NAC (effervescent tablets / sachets): antioxidant and mucolytic use. CHECK: Fluimucil as the brand stocked.
+      route: 'oral', options: ['200 mg', '600 mg'], frequencies: ['Once daily', '12 hourly', '8 hourly'],
+      adult: { dose: '600 mg', frequency: 'Once daily', duration: '1 month', maxDaily: '1200 mg', note: 'Antioxidant support: 600 mg once or twice a day. Mucolytic: 200 mg 8 hourly or 600 mg once a day. NOT the treatment of paracetamol overdose (that is the IV regimen).' },
+      child: { bands: [{ minMonths: 24, maxMonths: 72, dose: '100 mg' }, { minMonths: 72, maxMonths: 168, dose: '200 mg' }, { minMonths: 168, maxMonths: 192, dose: '600 mg' }], frequency: '12 hourly', duration: '1 week', minAgeMonths: 24, avoidReason: 'Oral mucolytics are not for children under 2 years.', note: 'Mucolytic doses.' },
+      instructions: 'Dissolve the effervescent tablet or sachet in half a glass of water and drink it at once, after food. Smells of sulphur (harmless). Can cause nausea or heartburn; take care in asthma (can trigger wheeze).',
+      byCategory: {
+        antioxidants: {
+          adult: { dose: '600 mg', frequency: 'Once daily', duration: '1 month', maxDaily: '1200 mg', note: 'Antioxidant support: 600 mg once or twice a day. Not for paracetamol overdose (use the IV regimen).' },
+        },
+      },
     }],
   },
 
