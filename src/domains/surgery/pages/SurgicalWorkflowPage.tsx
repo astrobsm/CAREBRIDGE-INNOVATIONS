@@ -30,6 +30,8 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, Sheet, useActionStatus } from '../../../components/motion';
 import { searchProcedures, formatNaira } from '../../../data/surgicalFees';
 import { searchConsumables, consumableCategories, getConsumablesByCategory, getConsumableById } from '../../../data/surgicalConsumables';
+import { billableConsumables, offeredProcedures } from '../../owner-signoff/overrides';
+import { useSignoffOverrides } from '../../owner-signoff/overrideStore';
 import jsPDF from 'jspdf';
 import {
   ChevronLeft, ChevronRight, Check, Clock, FileText,
@@ -522,6 +524,7 @@ const EMPTY_SECTION_COMPLETION: Record<SectionId, boolean> = {
 
 export default function SurgicalWorkflowPage() {
   const { patientId, surgeryId } = useParams<{ patientId: string; surgeryId?: string }>();
+  const signoffOverrides = useSignoffOverrides();
   const [searchParams] = useSearchParams();
   // Reopening an existing case: /surgery/workflow/:patientId/:surgeryId or
   // ?edit=<surgeryId> (the surgery list's Edit / Team links). Without this
@@ -904,10 +907,12 @@ export default function SurgicalWorkflowPage() {
   const assistantFee = assistantFeeIncluded ? surgeonFee * 0.2 : 0;
   const totalEstimate = surgeonFee + assistantFee + anaesthesiaFee + consumablesTotal;
 
-  const filteredProcedures = procedureSearch.length > 1 ? searchProcedures(procedureSearch) : [];
-  const filteredConsumables = consumableSearch.length > 1 ? searchConsumables(consumableSearch) : [];
+  // At the owner's confirmed prices and fees (Settings -> Owner sign-off): a
+  // provisional-price consumable once confirmed; not-offered procedures left out.
+  const filteredProcedures = procedureSearch.length > 1 ? offeredProcedures(searchProcedures(procedureSearch), signoffOverrides) : [];
+  const filteredConsumables = consumableSearch.length > 1 ? billableConsumables(searchConsumables(consumableSearch), signoffOverrides) : [];
   const [activeConsumableCategory, setActiveConsumableCategory] = useState<string | null>(null);
-  const categoryConsumables = activeConsumableCategory ? getConsumablesByCategory(activeConsumableCategory) : [];
+  const categoryConsumables = activeConsumableCategory ? billableConsumables(getConsumablesByCategory(activeConsumableCategory), signoffOverrides) : [];
 
   const surgeons = allUsers?.filter(u => ['surgeon', 'plastic_surgeon', 'doctor', 'consultant'].includes(u.role)) || [];
   const anaesthetists = allUsers?.filter(u => u.role === 'anaesthetist') || [];

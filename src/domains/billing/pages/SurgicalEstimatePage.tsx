@@ -35,8 +35,10 @@ import ScanToText from '../../../components/common/ScanToText';
 import { db } from '../../../database';
 import { surgicalProcedures, complexityLevels, procedureMatches } from '../../../data/surgicalFees';
 import { pickableConsumables } from '../../../data/surgicalConsumables';
+import { billableConsumables, offeredProcedures } from '../../owner-signoff/overrides';
+import { useSignoffOverrides } from '../../owner-signoff/overrideStore';
 
-const surgicalConsumables = pickableConsumables();
+const allPickableConsumables = pickableConsumables();
 import { numberToWords } from '../../../utils/pdfUtils';
 import type { Patient } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
@@ -87,6 +89,12 @@ const DEFAULT_FEES = {
 };
 
 export default function SurgicalEstimatePage() {
+  // The owner's confirmed prices and fees (Settings -> Owner sign-off): a
+  // provisional-price consumable is offered once confirmed; a procedure marked
+  // not offered is left out.
+  const signoffOverrides = useSignoffOverrides();
+  const surgicalConsumables = useMemo(() => billableConsumables(allPickableConsumables, signoffOverrides), [signoffOverrides]);
+  const procedures = useMemo(() => offeredProcedures(surgicalProcedures, signoffOverrides), [signoffOverrides]);
   // State
   const [selectedPatient, setSelectedPatient] = useState<Patient | null>(null);
   const [patientSearch, setPatientSearch] = useState('');
@@ -129,14 +137,14 @@ export default function SurgicalEstimatePage() {
 
   // Filter procedures
   const filteredProcedures = useMemo(() => {
-    if (!procedureSearch.trim()) return surgicalProcedures.slice(0, 20);
+    if (!procedureSearch.trim()) return procedures.slice(0, 20);
     const search = procedureSearch.toLowerCase();
-    return surgicalProcedures.filter(p => 
+    return procedures.filter(p => 
       procedureMatches(p, search) ||
       p.category.toLowerCase().includes(search) ||
       p.description?.toLowerCase().includes(search)
     ).slice(0, 20);
-  }, [procedureSearch]);
+  }, [procedureSearch, procedures]);
 
   // Filter consumables
   const filteredConsumables = useMemo(() => {
@@ -147,7 +155,7 @@ export default function SurgicalEstimatePage() {
       c.category.toLowerCase().includes(search) ||
       c.description.toLowerCase().includes(search)
     ).slice(0, 20);
-  }, [consumableSearch]);
+  }, [consumableSearch, surgicalConsumables]);
 
   // Calculate totals
   const totals = useMemo(() => {

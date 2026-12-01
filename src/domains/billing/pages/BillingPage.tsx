@@ -48,6 +48,8 @@ import {
 import { surgicalProcedures, calculateSurgicalFeeEstimate, procedureMatches } from '../../../data/surgicalFees';
 import { billableActivities, type BillableActivity, type BillingCategory } from '../../../data/billingActivities';
 import { pickableConsumables, type SurgicalConsumable } from '../../../data/surgicalConsumables';
+import { billableConsumables, offeredProcedures, type SignoffOverrides } from '../../owner-signoff/overrides';
+import { useSignoffOverrides } from '../../owner-signoff/overrideStore';
 import { PatientSelector } from '../../../components/patient';
 import { usePatientMap } from '../../../services/patientHooks';
 import { downloadInvoicePDF, shareInvoiceViaWhatsApp } from '../../../utils/billingPdfGenerator';
@@ -83,9 +85,11 @@ const getBillableActivitiesByCategory = (category: BillingCategory): BillableAct
   return billableActivities.filter(a => a.category === category);
 };
 
-// Get consumables by category
-const getConsumablesByCategory = (categoryId: string): SurgicalConsumable[] => {
-  return pickableConsumables().filter(c => c.category === categoryId);
+// Get consumables by category, at the owner's confirmed prices (an item with a
+// provisional price stays off bills until the owner confirms it: Settings ->
+// Owner sign-off).
+const getConsumablesByCategory = (categoryId: string, overrides: SignoffOverrides): SurgicalConsumable[] => {
+  return billableConsumables(pickableConsumables(), overrides).filter(c => c.category === categoryId);
 };
 
 const serviceCategories = [
@@ -127,6 +131,14 @@ const serviceCategories = [
   { value: 'cons-packs', label: 'Surgical Packs', icon: 'Package', group: 'consumables' },
   { value: 'cons-npwt', label: 'NPWT Supplies', icon: 'Wind', group: 'consumables' },
   { value: 'cons-general', label: 'General Consumables', icon: 'Box', group: 'consumables' },
+  // Ward consumables: billable once the owner confirms each price.
+  { value: 'cons-iv_access', label: 'IV Access', icon: 'Syringe', group: 'consumables' },
+  { value: 'cons-infusion', label: 'Infusion & Giving Sets', icon: 'Droplets', group: 'consumables' },
+  { value: 'cons-syringes_needles', label: 'Syringes & Needles', icon: 'Syringe', group: 'consumables' },
+  { value: 'cons-tubes_catheters', label: 'Tubes & Catheters', icon: 'Droplets', group: 'consumables' },
+  { value: 'cons-oxygen', label: 'Oxygen & Nebulisation', icon: 'Wind', group: 'consumables' },
+  { value: 'cons-bandages_tapes', label: 'Bandages, Gauze & Tapes', icon: 'Bandage', group: 'consumables' },
+  { value: 'cons-specimens', label: 'Specimens & Bedside Tests', icon: 'TestTube', group: 'consumables' },
 ];
 
 const paymentMethods = [
@@ -183,6 +195,7 @@ const getCategoryIcon = (category: string) => {
 
 export default function BillingPage() {
   const { user } = useAuth();
+  const signoffOverrides = useSignoffOverrides();
   const [showModal, setShowModal] = useState(false);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
@@ -251,7 +264,7 @@ export default function BillingPage() {
     // Check if it's a consumables category
     if (activeCategory.startsWith('cons-')) {
       const consCategory = activeCategory.replace('cons-', '');
-      let consumables = getConsumablesByCategory(consCategory);
+      let consumables = getConsumablesByCategory(consCategory, signoffOverrides);
       if (serviceSearchQuery) {
         consumables = consumables.filter(c =>
           c.name.toLowerCase().includes(serviceSearchQuery.toLowerCase()) ||
@@ -302,7 +315,8 @@ export default function BillingPage() {
     
     // Surgical procedures
     if (activeCategory === 'surgical-procedures') {
-      let procedures = surgicalProcedures;
+      // The owner's confirmed fees; procedures marked not offered are left out.
+      let procedures = offeredProcedures(surgicalProcedures, signoffOverrides);
       if (serviceSearchQuery) {
         procedures = procedures.filter(p => 
           procedureMatches(p, serviceSearchQuery) ||
@@ -327,7 +341,7 @@ export default function BillingPage() {
     
     // If no matching category, return empty array
     return [];
-  }, [activeCategory, feeLevel, globalDiscount, serviceSearchQuery]);
+  }, [activeCategory, feeLevel, globalDiscount, serviceSearchQuery, signoffOverrides]);
 
   const invoiceTotal = useMemo(() => {
     return selectedItems.reduce((sum, item) => sum + item.total, 0);

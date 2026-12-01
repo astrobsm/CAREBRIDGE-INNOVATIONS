@@ -45,3 +45,14 @@ export function prepareUserRowsForPush<T extends Record<string, unknown>>(
 ): T[] {
   return rows.filter(r => canPushUserRow(session, r)).map(r => stripSecretColumns('users', r));
 }
+
+/**
+ * May this session push this owner sign-off answer? Only the person who wrote
+ * it (the owner, a super administrator: the cloud refuses anyone else). A
+ * device that only pulled the answer never pushes it back.
+ */
+export function mayPushSignoffAnswer(session: CloudSession | null, record: { answeredBy?: unknown; submittedBy?: unknown }): boolean {
+  if (!session) return false;
+  const by = String(record.submittedBy ?? record.answeredBy ?? '');
+  return by !== '' && (by === session.appUserId || String(record.answeredBy ?? '') === session.appUserId);
+}

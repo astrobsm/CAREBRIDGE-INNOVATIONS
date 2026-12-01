@@ -23,8 +23,10 @@ import {
   Calendar,
   Stethoscope,
   Building2,
+  ClipboardCheck,
 } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { useMultiSiteEnabled, setMultiSiteEnabled } from '../../../services/practiceSettings';
 import PushNotificationSettings from '../../../components/settings/PushNotificationSettings';
 import toast from 'react-hot-toast';
@@ -57,12 +59,16 @@ const settingsTabs = [
 
 /** Practice-wide options; administrators only. */
 const practiceTab = { id: 'practice', label: 'Practice', icon: Building2 };
+/** Items awaiting the owner's sign-off; the owner (super_admin) only. */
+const signoffTab = { id: 'signoff', label: 'Owner sign-off', icon: ClipboardCheck };
 
 export default function SettingsPage() {
   const { user, logout, updateUser } = useAuth();
   const [searchParams] = useSearchParams();
   const isAdmin = user?.role === 'super_admin' || user?.role === 'hospital_admin';
-  const tabs = isAdmin ? [...settingsTabs, practiceTab] : settingsTabs;
+  const isOwner = user?.role === 'super_admin';
+  const tabs = [...settingsTabs, ...(isAdmin ? [practiceTab] : []), ...(isOwner ? [signoffTab] : [])];
+  const signoffAnswers = useLiveQuery(() => (isOwner ? db.ownerSignoffAnswers.toArray() : []), [isOwner]);
   const [activeTab, setActiveTab] = useState(() => {
     const wanted = searchParams.get('tab');
     return wanted && tabs.some(t => t.id === wanted) ? wanted : 'profile';
@@ -990,6 +996,34 @@ export default function SettingsPage() {
             </div>
           </motion.div>
         );
+
+      case 'signoff': {
+        const rows = signoffAnswers ?? [];
+        const submitted = rows.filter(a => a.status === 'submitted').length;
+        return (
+          <motion.div
+            key="signoff"
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="space-y-4"
+          >
+            <div>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">Owner sign-off</h3>
+              <p className="text-sm text-gray-600 mb-3">
+                Everything the app uses that needs your confirmation for this practice: the lab tube for each test,
+                consumable prices, procedure fees, clinical questions from the specialty review, dose auto-fill checks
+                and the drug-reaction screen. Answer each one, then submit. Submitted prices and fees are used on bills
+                and estimates at once; the other answers are recorded for the developer to apply.
+              </p>
+              <p className="text-sm text-gray-800 mb-3">{rows.length} answered · {submitted} submitted · {rows.length - submitted} draft{rows.length - submitted === 1 ? '' : 's'}</p>
+              <Link to="/settings/sign-off" className="btn btn-primary inline-flex items-center gap-2">
+                <ClipboardCheck size={16} /> Open owner sign-off
+              </Link>
+            </div>
+          </motion.div>
+        );
+      }
 
       default:
         return null;
