@@ -104,6 +104,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
     label: 'Results',
     items: [
       { name: 'Investigations', href: '/investigations', icon: 'testTube', permission: 'view_labs', keywords: 'labs results radiology imaging' },
+      // The in-hospital pharmacy (prescriptions and consumables to dispense). Always shown (owner, 2026-12-01).
+      { name: 'Pharmacy', href: '/pharmacy', icon: 'pill', permission: 'view_prescriptions', keywords: 'dispense drugs consumables' },
       // Not a duplicate of /investigations: it works on the labRequests table
       // (lab requests raised from encounters and approvals).
       { name: 'Lab requests', href: '/laboratory', icon: 'flask', permission: 'view_labs', keywords: 'laboratory samples' },
@@ -157,6 +159,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
       { name: 'Billing', href: '/billing', icon: 'receipt', permission: 'view_invoices', keywords: 'invoice payment receipt' },
       { name: 'Surgical estimate', href: '/billing/surgical-estimate', icon: 'calculator', permission: 'view_invoices', keywords: 'quote cost' },
       { name: 'Shopping checklist', href: '/shopping-checklist', icon: 'cart', keywords: 'consumables buy' },
+      // The owner's own record of patients seen at peripheral hospitals, exported for payment. Always shown (admins).
+      { name: 'External review', href: '/external-review', icon: 'fileText', permission: 'manage_hospital', keywords: 'peripheral hospitals payment services reviews' },
     ],
   },
   {
@@ -177,14 +181,12 @@ export const PRACTICE_MENU: MenuGroup[] = [
     items: [
       { name: 'Hospitals', href: '/hospitals', icon: 'building', permission: 'manage_hospital', multiSite: true },
       { name: 'Activity analytics', href: '/user-activity', icon: 'activity', roles: ['super_admin'], multiSite: true, keywords: 'user activity' },
-      { name: 'External review', href: '/external-review', icon: 'fileText', permission: 'manage_hospital', multiSite: true },
       { name: 'Payroll', href: '/billing/payroll', icon: 'wallet', permission: 'manage_hospital', multiSite: true, keywords: 'payslip salary' },
       { name: 'MDT', href: '/mdt', icon: 'users', permission: 'create_encounters', multiSite: true, keywords: 'multidisciplinary' },
       { name: 'Tumour board', href: '/tumour-board', icon: 'microscope', permission: 'create_encounters', multiSite: true, keywords: 'tumor oncology' },
       { name: 'Pre-surgical conference', href: '/pre-surgical-conference', icon: 'presentation', permission: 'manage_surgeries', multiSite: true },
       { name: 'Blood bank', href: '/blood-transfusion', icon: 'droplets', permission: 'create_encounters', multiSite: true, keywords: 'transfusion' },
       { name: 'Referrals', href: '/referrals', icon: 'send', permission: 'create_encounters', multiSite: true },
-      { name: 'Pharmacy', href: '/pharmacy', icon: 'pill', permission: 'view_prescriptions', multiSite: true, keywords: 'dispense' },
       {
         name: 'Communication', href: '/communication/chat', icon: 'message', multiSite: true, keywords: 'chat video conference',
         children: [
