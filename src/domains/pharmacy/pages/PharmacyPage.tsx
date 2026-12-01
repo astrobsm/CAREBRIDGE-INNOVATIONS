@@ -53,6 +53,10 @@ import { patientLines } from '../../medications/lines';
 import { loadMedContext, type MedContext } from '../../mdt/service';
 import { actorOf } from '../../clinical/services/clerkingService';
 import type { SafetyFlag } from '../../mdt/records';
+// Consumable requests (cannulas, giving sets, dressings...) and lines the patient is buying outside.
+import ConsumablesQueue from '../components/ConsumablesQueue';
+import { toDispenseCount } from '../../consumables/requests';
+import { isBuyingOutside } from '../../medications/sourcing';
 
 /** A line's instructions on the prescription PDFs, with any warning prescribed through and its reason. */
 const pdfInstructions = (med: Medication) => [med.instructions, ...(med.safetyOverrides ?? []).map(o => `Prescribed despite: ${o.message} Reason: ${o.reason} (${o.byName || 'prescriber'})`)].filter(Boolean).join(' | ') || undefined;
@@ -84,6 +88,10 @@ interface MedicationEntry {
 export default function PharmacyPage() {
   const { user } = useAuth();
   const [showModal, setShowModal] = useState(false);
+  // Prescriptions or consumables: both queues come to the in-hospital pharmacy.
+  const [view, setView] = useState<'prescriptions' | 'consumables'>('prescriptions');
+  const consumableRequests = useLiveQuery(() => db.consumableRequests.where('status').anyOf('pending', 'partially_dispensed').toArray(), []);
+  const consumablesToDispense = useMemo(() => toDispenseCount(consumableRequests ?? []), [consumableRequests]);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [medications, setMedications] = useState<MedicationEntry[]>([]);
@@ -852,6 +860,20 @@ export default function PharmacyPage() {
         </button>
       </div>
 
+      {/* Prescriptions and consumables: the in-hospital pharmacy's two queues */}
+      <div className="flex gap-2" role="tablist" aria-label="Pharmacy queues">
+        <button type="button" role="tab" aria-selected={view === 'prescriptions'} onClick={() => setView('prescriptions')}
+          className={`flex-1 sm:flex-none px-4 py-2.5 rounded-lg border text-sm font-medium ${view === 'prescriptions' ? 'border-violet-600 bg-violet-50 text-violet-800' : 'border-gray-200 bg-white text-gray-700'}`}>
+          Prescriptions
+        </button>
+        <button type="button" role="tab" aria-selected={view === 'consumables'} onClick={() => setView('consumables')}
+          className={`flex-1 sm:flex-none px-4 py-2.5 rounded-lg border text-sm font-medium ${view === 'consumables' ? 'border-violet-600 bg-violet-50 text-violet-800' : 'border-gray-200 bg-white text-gray-700'}`}>
+          Consumables{consumablesToDispense > 0 ? ` (${consumablesToDispense} to dispense)` : ''}
+        </button>
+      </div>
+
+      {view === 'prescriptions' && (
+      <>
       {/* Filters */}
       <div className="card p-4">
         <div className="flex flex-col sm:flex-row gap-4">
@@ -919,6 +941,11 @@ export default function PharmacyPage() {
                               <span key={med.id} className="badge badge-secondary text-xs opacity-70" title={withdrawnText(med)}>
                                 <s>{med.name} {med.dosage}</s>&nbsp;<span className="not-italic">{withdrawnText(med)}</span>
                               </span>
+                            ) : isBuyingOutside(med) && !med.isDispensed ? (
+                            // A doctor marked it for the patient to buy outside: not to dispense here.
+                            <span key={med.id} className="badge text-xs bg-orange-100 text-orange-800" title={med.sourcingMarkedByName ? `Marked by ${med.sourcingMarkedByName}` : undefined}>
+                              {med.name} {med.dosage} · patient buying outside
+                            </span>
                             ) : (
                             <span key={med.id} className="badge badge-secondary text-xs">
                               {med.name} {med.dosage}
@@ -931,6 +958,12 @@ export default function PharmacyPage() {
                             </span>
                           )}
                         </div>
+                        {(() => {
+                          const out = rx.medications.filter(m => isBuyingOutside(m) && !m.isDispensed && !isWithdrawn(m));
+                          return out.length > 0 && (
+                            <p className="mt-1 text-xs font-semibold text-orange-800 max-w-xs">Patient buying outside (do not dispense): {out.map(m => m.name).join(', ')}</p>
+                          );
+                        })()}
                         {/* Prescribed despite a warning: the reason and the prescriber, before dispensing. */}
                         {rx.medications.flatMap(m => (m.safetyOverrides ?? []).map(o => (
                           <p key={`${m.id}-${o.flagId}`} className="mt-1 text-xs text-orange-800 max-w-xs">{m.name}: {overrideText(o)}</p>
@@ -1018,6 +1051,11 @@ export default function PharmacyPage() {
           </table>
         </div>
       </motion.div>
+      </>
+      )}
+
+      {/* Consumables queue (every consumable request comes here) */}
+      {view === 'consumables' && <ConsumablesQueue />}
 
       {/* New Prescription Modal */}
       <Sheet open={showModal} onClose={() => setShowModal(false)} label="New prescription" size="4xl">

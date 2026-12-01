@@ -48,12 +48,14 @@ import type { CalculatorResult } from '../../types';
 import type { AdverseEvent } from '../riskScores/records';
 import { riskTimelineItems } from '../riskScores/riskAssessments';
 import { adverseTimelineItems } from '../riskScores/adverseEvents';
+import type { ConsumableRequest } from '../consumables/types';
+import { consumableTimelineItems } from '../consumables/timeline';
 
 export type TimelineKind =
   | 'visit' | 'clerking' | 'procedure_review' | 'surgery' | 'post_op_note' | 'investigation'
   | 'lab_request' | 'wound_assessment' | 'treatment_plan' | 'appointment' | 'admission'
   | 'discharge' | 'prescription' | 'document' | 'education' | 'problem' | 'progress'
-  | 'result' | 'photo' | 'ward_round' | 'mdt' | 'risk' | 'adverse_event';
+  | 'result' | 'photo' | 'ward_round' | 'mdt' | 'risk' | 'adverse_event' | 'consumables';
 
 /** Which hub tab each kind belongs to (besides Timeline, which shows all). */
 export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'medications' | 'surgery' | 'wounds' | 'results' | 'plans' | 'appointments' | 'documents'
@@ -62,6 +64,7 @@ export type HubTab = 'timeline' | 'visits' | 'ward_round' | 'medications' | 'sur
 export const TAB_OF_KIND: Record<TimelineKind, Exclude<HubTab, 'timeline'>> = {
   visit: 'visits', clerking: 'visits', procedure_review: 'visits', prescription: 'visits',
   admission: 'visits', discharge: 'visits', problem: 'visits', progress: 'visits', mdt: 'visits', adverse_event: 'visits',
+  consumables: 'visits',
   surgery: 'surgery', post_op_note: 'surgery',
   wound_assessment: 'wounds', photo: 'wounds',
   investigation: 'results', lab_request: 'results', result: 'results', risk: 'results',
@@ -122,6 +125,8 @@ export interface PatientRecords {
   riskAssessments?: CalculatorResult[];
   /** Side effects and reactions to medicines and interventions. */
   adverseEvents?: AdverseEvent[];
+  /** Consumable requests (cannulas, giving sets, dressings...). */
+  consumableRequests?: ConsumableRequest[];
 }
 
 /** The fields of a nutrition plan the timeline shows. */
@@ -489,6 +494,7 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
   for (const item of mdtTimelineItems(pid, r.mdtEntries)) push(item);
   for (const item of riskTimelineItems(pid, r.riskAssessments)) push(item);
   for (const item of adverseTimelineItems(pid, r.adverseEvents)) push(item);
+  for (const item of consumableTimelineItems(pid, r.consumableRequests)) push(item);
 
   return out.sort((a, b) => b.at.getTime() - a.at.getTime() || a.kind.localeCompare(b.kind));
 }

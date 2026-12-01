@@ -87,6 +87,8 @@ export function hubQuickActions(patientId: string): HubLink[] {
     { id: 'medications', label: 'Medications', href: `${base}?tab=medications` },
     // Intake / output, running bags and whether the patient is getting enough (the Fluids tab).
     { id: 'fluids', label: 'Fluid chart', href: `${base}?tab=fluids` },
+    // Cannulas, giving sets, syringes, dressings... for the in-hospital pharmacy (opens the request sheet).
+    { id: 'consumables', label: 'Request consumables', href: `${base}?tab=medications&consumables=1` },
   ];
 }
 
