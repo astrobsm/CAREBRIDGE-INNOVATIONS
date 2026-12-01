@@ -79,7 +79,16 @@ import type { Investigation } from '../../../types';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import LabRequestFormSheet from '../../laboratory/components/LabRequestFormSheet';
-import { buildLabRequestDraft, draftFromInvestigation, type LabRequestFormDraft } from '../../laboratory/labRequestFormSource';
+import { buildLabRequestDraft, draftFromInvestigation, draftFromInvestigations, type LabRequestFormDraft } from '../../laboratory/labRequestFormSource';
+import {
+  filterItems,
+  groupByPatient,
+  groupSummary,
+  investigationToItem,
+  type LabItem,
+  type LabStage,
+  type PatientLabGroup,
+} from '../../laboratory/labRequestGroups';
 
 // Form schemas
 const requestSchema = z.object({
@@ -93,13 +102,22 @@ const requestSchema = z.object({
 type RequestFormData = z.infer<typeof requestSchema>;
 
 // Tab types
-type TabType = 'pending' | 'processing' | 'completed' | 'approvals' | 'trends' | 'ecg' | 'radiology';
+type TabType = 'all' | 'pending' | 'processing' | 'completed' | 'approvals' | 'trends' | 'ecg' | 'radiology';
+
+// The stages each request tab shows; 'all' shows every stage.
+const TAB_STAGES: Partial<Record<TabType, LabStage[]>> = {
+  all: [],
+  pending: ['requested'],
+  processing: ['collected', 'processing'],
+  completed: ['resulted'],
+};
 
 export default function UnifiedLabPage() {
   const { user } = useAuth();
   
   // UI State
-  const [activeTab, setActiveTab] = useState<TabType>('pending');
+  // Opens on every request, one card per patient (owner, 2026-12-01).
+  const [activeTab, setActiveTab] = useState<TabType>('all');
   const [showRequestModal, setShowRequestModal] = useState(false);
   // Dashboard "Request Lab" links here with ?request=new: open the request form.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -185,46 +203,39 @@ export default function UnifiedLabPage() {
     };
   }, [investigations]);
 
-  // Filtered investigations
-  const filteredInvestigations = useMemo(() => {
+  // One card per patient: the requests that pass the tab and the filters,
+  // grouped by patient (labRequestGroups.ts holds the orders).
+  const patientGroups = useMemo(() => {
     if (!investigations) return [];
-    
-    return investigations.map(inv => {
-      const p = patientById.get(inv.patientId);
-      return p ? { ...inv, patientName: patientFullName(p, inv.patientName) } : inv;
-    }).filter(inv => {
-      // Tab filter
-      let matchesTab = false;
-      switch (activeTab) {
-        case 'pending':
-          matchesTab = inv.status === 'requested';
-          break;
-        case 'processing':
-          matchesTab = ['sample_collected', 'processing'].includes(inv.status);
-          break;
-        case 'completed':
-          matchesTab = inv.status === 'completed';
-          break;
-        default:
-          matchesTab = true;
-      }
-      
-      // Category filter
-      const matchesCategory = selectedCategory === 'all' || inv.category === selectedCategory;
-      
-      // Priority filter
-      const matchesPriority = priorityFilter === 'all' || inv.priority === priorityFilter;
-      
-      // Search filter
-      const searchLower = searchQuery.toLowerCase();
-      const matchesSearch = !searchQuery || 
-        inv.patientName?.toLowerCase().includes(searchLower) ||
-        inv.hospitalNumber?.toLowerCase().includes(searchLower) ||
-        inv.typeName?.toLowerCase().includes(searchLower);
-      
-      return matchesTab && matchesCategory && matchesPriority && matchesSearch;
-    });
+    const items = investigations.map(inv => investigationToItem(inv, patientById.get(inv.patientId)));
+    return groupByPatient(filterItems(items, {
+      stages: TAB_STAGES[activeTab] ?? [],
+      category: selectedCategory,
+      priority: priorityFilter,
+      search: searchQuery,
+    }));
   }, [investigations, patientById, activeTab, selectedCategory, priorityFilter, searchQuery]);
+
+  // Card action: every request in the card still awaiting a sample, collected now.
+  const handleCollectAll = async (group: PatientLabGroup<Investigation>) => {
+    const awaiting = group.outstanding.filter(i => i.source.status === 'requested');
+    if (awaiting.length === 0) return;
+    const tests = awaiting.map(i => i.title).join(', ');
+    if (!window.confirm(`Record the samples as collected for ${group.patientName}?\n\n${awaiting.length} request${awaiting.length === 1 ? '' : 's'}: ${tests}`)) return;
+    let done = 0;
+    const failed: string[] = [];
+    for (const i of awaiting) {
+      try {
+        await investigationLabService.updateStatus(i.id, 'sample_collected', user?.id || '', user ? `${user.firstName} ${user.lastName}` : undefined);
+        done++;
+      } catch (error) {
+        console.error('Error collecting sample:', error);
+        failed.push(i.title);
+      }
+    }
+    if (done) toast.success(`Samples collected for ${done} request${done === 1 ? '' : 's'}`);
+    if (failed.length) toast.error(`Could not update: ${failed.join(', ')}`);
+  };
 
   // Toggle category expansion
   const toggleCategory = (category: string) => {
@@ -475,6 +486,7 @@ export default function UnifiedLabPage() {
         <div className="border-b border-gray-200">
           <div className="flex overflow-x-auto">
             {[
+              { id: 'all', label: 'All requests', icon: FlaskConical },
               { id: 'pending', label: 'Pending', icon: Clock, count: stats.pending },
               { id: 'processing', label: 'Processing', icon: Activity, count: stats.processing },
               { id: 'completed', label: 'Completed', icon: CheckCircle2 },
@@ -512,7 +524,7 @@ export default function UnifiedLabPage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
               <input
                 type="text"
-                placeholder="Search by patient name, hospital number..."
+                placeholder="Search by patient name, hospital number, test..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="w-full pl-10 pr-4 py-2 border border-gray-200 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
@@ -612,7 +624,7 @@ export default function UnifiedLabPage() {
             />
           ) : (
             <InvestigationsList
-              investigations={filteredInvestigations}
+              groups={patientGroups}
               onStatusUpdate={handleStatusUpdate}
               onAddResults={(inv) => {
                 setSelectedInvestigation(inv);
@@ -623,6 +635,8 @@ export default function UnifiedLabPage() {
                 setShowDetailsModal(true);
               }}
               onRequestForm={(inv) => void openRequestForm(() => draftFromInvestigation(inv, patientById.get(inv.patientId)))}
+              onGroupRequestForm={(group) => void openRequestForm(() => draftFromInvestigations(group.outstanding.map(i => i.source), patientById.get(group.patientId)))}
+              onCollectAll={handleCollectAll}
               getPriorityBadge={getPriorityBadge}
               getStatusBadge={getStatusBadge}
             />
@@ -716,27 +730,43 @@ export default function UnifiedLabPage() {
 }
 
 // Sub-components will be in separate chunks for clarity
-// Investigations List Component
+// Investigations List Component: one card per patient, opened to show that
+// patient's requests by category, newest first, then by stage.
 function InvestigationsList({
-  investigations,
+  groups,
   onStatusUpdate,
   onAddResults,
   onViewDetails,
   onRequestForm,
+  onGroupRequestForm,
+  onCollectAll,
   getPriorityBadge,
   getStatusBadge,
 }: {
-  investigations: Investigation[];
+  groups: PatientLabGroup<Investigation>[];
   onStatusUpdate: (inv: Investigation, status: Investigation['status']) => void;
   onAddResults: (inv: Investigation) => void;
   onViewDetails: (inv: Investigation) => void;
   /** One A4 request form with all the tests, for the chosen laboratory. */
   onRequestForm: (inv: Investigation) => void;
+  /** One A4 form for all of this patient's outstanding requests in the card. */
+  onGroupRequestForm: (group: PatientLabGroup<Investigation>) => void;
+  /** Record the sample collected for every request still awaiting one. */
+  onCollectAll: (group: PatientLabGroup<Investigation>) => Promise<void>;
   getPriorityBadge: (priority: string) => JSX.Element;
   getStatusBadge: (status: string) => JSX.Element | null;
 }) {
+  const [openKeys, setOpenKeys] = useState<Set<string>>(new Set());
+  const [collecting, setCollecting] = useState<string | null>(null);
+  const toggle = (key: string) => setOpenKeys(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
+
   // Thermal print function for investigation request (80mm, Font 12, Georgia)
-  const handlePrintRequest = (inv: Investigation) => {
+  const handlePrintRequest = (item: LabItem<Investigation>) => {
+    const inv = item.source;
     const printWindow = window.open('', '_blank', 'width=320,height=600');
     if (!printWindow) {
       toast.error('Failed to open print window. Please allow popups.');
@@ -755,7 +785,7 @@ function InvestigationsList({
       <html>
       <head>
         <meta charset="UTF-8">
-        <title>Lab Request - ${inv.patientName}</title>
+        <title>Lab Request - ${item.patientName}</title>
         <style>
           @media print {
             @page { 
@@ -876,13 +906,13 @@ function InvestigationsList({
         </div>
         
         <div class="patient-section">
-          <div class="patient-name">${inv.patientName || 'Unknown Patient'}</div>
-          <div class="hospital-number">Hospital No: ${inv.hospitalNumber || 'N/A'}</div>
+          <div class="patient-name">${item.patientName}</div>
+          ${item.hospitalNumber ? `<div class="hospital-number">Hospital No: ${item.hospitalNumber}</div>` : ''}
         </div>
         
         <div class="test-section">
-          <div class="test-name">${inv.typeName || inv.type || 'Investigation'}</div>
-          <div class="test-category">${inv.category || 'Laboratory'}</div>
+          <div class="test-name">${item.title}</div>
+          <div class="test-category">${item.categoryLabel}</div>
           ${inv.fasting ? '<div style="margin-top: 4px; font-weight: 700; color: #dc2626;">⚠ FASTING REQUIRED</div>' : ''}
         </div>
         
@@ -933,7 +963,7 @@ function InvestigationsList({
     };
   };
 
-  if (investigations.length === 0) {
+  if (groups.length === 0) {
     return (
       <div className="text-center py-12">
         <FlaskConical className="mx-auto text-gray-300" size={48} />
@@ -942,132 +972,208 @@ function InvestigationsList({
     );
   }
 
-  return (
-    <div className="space-y-3">
-      {investigations.map((inv) => (
-        <motion.div
-          key={inv.id}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className={`p-4 border rounded-lg hover:shadow-md transition-shadow ${
-            inv.priority === 'stat' ? 'border-red-200 bg-red-50' :
-            inv.priority === 'urgent' ? 'border-orange-200 bg-orange-50' :
-            'border-gray-200 bg-white'
-          }`}
+  // The actions of one request, as before grouping.
+  const requestActions = (item: LabItem<Investigation>) => {
+    const inv = item.source;
+    return (
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          onClick={() => onRequestForm(inv)}
+          className="px-3 py-1.5 text-sm bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200"
+          title="Lab request form: all the tests on one A4 form, for the laboratory you choose"
         >
-          <div className="flex flex-col gap-3 sm:flex-row sm:justify-between sm:gap-4">
-            <div className="flex-1">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h3 className="font-semibold text-gray-900">{inv.patientName}</h3>
-                <span className="text-sm text-gray-500">({inv.hospitalNumber})</span>
-                {getPriorityBadge(inv.priority)}
-                {getStatusBadge(inv.status)}
-              </div>
-              
-              <p className="text-sm text-gray-600 mt-1">{inv.typeName || inv.type}</p>
-              
-              <div className="flex items-center gap-4 mt-2 text-xs text-gray-500">
-                <span className="flex items-center gap-1">
-                  <Calendar size={12} />
-                  {format(new Date(inv.requestedAt), 'MMM d, yyyy HH:mm')}
-                </span>
-                <span className="flex items-center gap-1">
-                  <User size={12} />
-                  {inv.requestedByName || 'Unknown'}
-                </span>
-              </div>
-            </div>
-            
-            <div className="flex flex-wrap items-center gap-2">
+          <Download size={14} className="inline mr-1" />
+          Request form
+        </button>
+        {/* Print Request Button - always visible for requested/sample_collected/processing status */}
+        {['requested', 'sample_collected', 'processing'].includes(inv.status) && (
+          <button
+            onClick={() => handlePrintRequest(item)}
+            className="px-3 py-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
+            title="Print Lab Request"
+          >
+            <Printer size={14} className="inline mr-1" />
+            Print
+          </button>
+        )}
+
+        {inv.status === 'requested' && (
+          <button
+            onClick={() => onStatusUpdate(inv, 'sample_collected')}
+            className="px-3 py-1.5 text-sm bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200"
+          >
+            <Beaker size={14} className="inline mr-1" />
+            Collect Sample
+          </button>
+        )}
+
+        {inv.status === 'sample_collected' && (
+          <button
+            onClick={() => onStatusUpdate(inv, 'processing')}
+            className="px-3 py-1.5 text-sm bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200"
+          >
+            <Activity size={14} className="inline mr-1" />
+            Start Processing
+          </button>
+        )}
+
+        {inv.status === 'processing' && (
+          <button
+            onClick={() => onAddResults(inv)}
+            className="px-3 py-1.5 text-sm bg-green-100 text-green-700 rounded-lg hover:bg-green-200"
+          >
+            <Upload size={14} className="inline mr-1" />
+            Enter Results
+          </button>
+        )}
+
+        {inv.status === 'completed' && (() => {
+          // Check if results are incomplete
+          const testTypes = inv.type?.split(',') || [];
+          const allTests = Object.values(testDefinitions).flat();
+          const expectedParams: string[] = [];
+          testTypes.forEach((type: string) => {
+            const test = allTests.find((t: any) => t.id === type.trim() || t.name === type.trim());
+            if (test?.parameters) expectedParams.push(...test.parameters);
+            else if (test) expectedParams.push(test.name);
+          });
+          const uniqueExpected = [...new Set(expectedParams)];
+          const completedParams = inv.results?.map(r => (r.parameter ?? '').toLowerCase()) || [];
+          const hasIncomplete = uniqueExpected.length > 0 && uniqueExpected.some(p => !completedParams.includes(p.toLowerCase()));
+
+          return (
+            <>
               <button
-                onClick={() => onRequestForm(inv)}
-                className="px-3 py-1.5 text-sm bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200"
-                title="Lab request form: all the tests on one A4 form, for the laboratory you choose"
+                onClick={() => onViewDetails(inv)}
+                className="px-3 py-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
               >
-                <Download size={14} className="inline mr-1" />
-                Request form
+                <Eye size={14} className="inline mr-1" />
+                View Results
               </button>
-              {/* Print Request Button - always visible for requested/sample_collected/processing status */}
-              {['requested', 'sample_collected', 'processing'].includes(inv.status) && (
-                <button
-                  onClick={() => handlePrintRequest(inv)}
-                  className="px-3 py-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
-                  title="Print Lab Request"
-                >
-                  <Printer size={14} className="inline mr-1" />
-                  Print
-                </button>
-              )}
-              
-              {inv.status === 'requested' && (
-                <button
-                  onClick={() => onStatusUpdate(inv, 'sample_collected')}
-                  className="px-3 py-1.5 text-sm bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200"
-                >
-                  <Beaker size={14} className="inline mr-1" />
-                  Collect Sample
-                </button>
-              )}
-              
-              {inv.status === 'sample_collected' && (
-                <button
-                  onClick={() => onStatusUpdate(inv, 'processing')}
-                  className="px-3 py-1.5 text-sm bg-purple-100 text-purple-700 rounded-lg hover:bg-purple-200"
-                >
-                  <Activity size={14} className="inline mr-1" />
-                  Start Processing
-                </button>
-              )}
-              
-              {inv.status === 'processing' && (
+              {hasIncomplete && (
                 <button
                   onClick={() => onAddResults(inv)}
-                  className="px-3 py-1.5 text-sm bg-green-100 text-green-700 rounded-lg hover:bg-green-200"
+                  className="px-3 py-1.5 text-sm bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200"
                 >
                   <Upload size={14} className="inline mr-1" />
-                  Enter Results
+                  Add Remaining
                 </button>
               )}
-              
-              {inv.status === 'completed' && (() => {
-                // Check if results are incomplete
-                const testTypes = inv.type?.split(',') || [];
-                const allTests = Object.values(testDefinitions).flat();
-                const expectedParams: string[] = [];
-                testTypes.forEach((type: string) => {
-                  const test = allTests.find((t: any) => t.id === type.trim() || t.name === type.trim());
-                  if (test?.parameters) expectedParams.push(...test.parameters);
-                  else if (test) expectedParams.push(test.name);
-                });
-                const uniqueExpected = [...new Set(expectedParams)];
-                const completedParams = inv.results?.map(r => (r.parameter ?? '').toLowerCase()) || [];
-                const hasIncomplete = uniqueExpected.length > 0 && uniqueExpected.some(p => !completedParams.includes(p.toLowerCase()));
-                
-                return (
-                  <>
-                    <button
-                      onClick={() => onViewDetails(inv)}
-                      className="px-3 py-1.5 text-sm bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200"
-                    >
-                      <Eye size={14} className="inline mr-1" />
-                      View Results
-                    </button>
-                    {hasIncomplete && (
-                      <button
-                        onClick={() => onAddResults(inv)}
-                        className="px-3 py-1.5 text-sm bg-amber-100 text-amber-700 rounded-lg hover:bg-amber-200"
-                      >
-                        <Upload size={14} className="inline mr-1" />
-                        Add Remaining
-                      </button>
-                    )}
-                  </>
-                );
-              })()}
+            </>
+          );
+        })()}
+      </div>
+    );
+  };
+
+  return (
+    <div className="space-y-3" data-testid="lab-patient-cards">
+      {groups.map((group) => {
+        const open = openKeys.has(group.patientKey);
+        const outstandingTests = group.outstanding.reduce((n, i) => n + i.testCount, 0);
+        const awaiting = group.outstanding.filter(i => i.stage === 'requested');
+        const panelId = `lab-card-${group.patientKey.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+        return (
+          <motion.div
+            key={group.patientKey}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className={`border rounded-lg transition-shadow hover:shadow-md ${
+              group.topPriority === 'stat' ? 'border-red-200 bg-red-50' :
+              group.topPriority === 'urgent' ? 'border-orange-200 bg-orange-50' :
+              'border-gray-200 bg-white'
+            }`}
+          >
+            <div className="p-4 flex flex-col gap-3 sm:flex-row sm:justify-between sm:gap-4">
+              <button
+                type="button"
+                onClick={() => toggle(group.patientKey)}
+                aria-expanded={open}
+                aria-controls={panelId}
+                className="flex-1 min-w-0 text-left flex items-start gap-2"
+              >
+                <span className="mt-0.5 text-gray-500">{open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
+                <span className="min-w-0">
+                  <span className="flex items-center gap-2 flex-wrap">
+                    <span className="font-semibold text-gray-900">{group.patientName}</span>
+                    {group.hospitalNumber && <span className="text-sm text-gray-500">({group.hospitalNumber})</span>}
+                    {group.topPriority !== 'routine' && getPriorityBadge(group.topPriority)}
+                  </span>
+                  <span className="block text-sm text-gray-600 mt-1">{groupSummary(group)}</span>
+                  <span className="flex items-center gap-1 mt-1 text-xs text-gray-500">
+                    <Calendar size={12} />
+                    Latest request {format(group.latestRequestAt, 'MMM d, yyyy HH:mm')}
+                  </span>
+                </span>
+              </button>
+
+              <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                {group.outstanding.length > 0 && (
+                  <button
+                    onClick={() => onGroupRequestForm(group)}
+                    className="px-3 py-1.5 text-sm bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200"
+                    title="One A4 request form with every outstanding test in this card, for the laboratory you choose"
+                  >
+                    <Download size={14} className="inline mr-1" />
+                    Request form ({outstandingTests})
+                  </button>
+                )}
+                {awaiting.length > 0 && (
+                  <button
+                    onClick={async () => {
+                      setCollecting(group.patientKey);
+                      try { await onCollectAll(group); } finally { setCollecting(null); }
+                    }}
+                    disabled={collecting === group.patientKey}
+                    className="px-3 py-1.5 text-sm bg-blue-100 text-blue-700 rounded-lg hover:bg-blue-200 disabled:opacity-60"
+                  >
+                    {collecting === group.patientKey
+                      ? <Loader2 size={14} className="inline mr-1 animate-spin" />
+                      : <Beaker size={14} className="inline mr-1" />}
+                    Collect all samples ({awaiting.length})
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
-        </motion.div>
-      ))}
+
+            {open && (
+              <div id={panelId} className="border-t border-gray-200 bg-white/70 rounded-b-lg px-4 pb-4">
+                {group.sections.map(section => (
+                  <section key={section.categoryKey} className="pt-3">
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                      {section.categoryLabel} <span className="font-normal normal-case">({section.items.length})</span>
+                    </h4>
+                    <div className="space-y-2">
+                      {section.items.map(item => (
+                        <div key={item.id} className="rounded-lg border border-gray-200 bg-white p-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-sm font-medium text-gray-900">{item.title}</span>
+                              {getPriorityBadge(item.priority)}
+                              {getStatusBadge(item.source.status)}
+                            </div>
+                            <div className="flex items-center gap-4 mt-1 text-xs text-gray-500">
+                              <span className="flex items-center gap-1">
+                                <Calendar size={12} />
+                                {format(item.requestedAt, 'MMM d, yyyy HH:mm')}
+                              </span>
+                              <span className="flex items-center gap-1">
+                                <User size={12} />
+                                {item.source.requestedByName || 'Unknown'}
+                              </span>
+                            </div>
+                          </div>
+                          {requestActions(item)}
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            )}
+          </motion.div>
+        );
+      })}
     </div>
   );
 }
