@@ -182,8 +182,8 @@ describe('pre-dose reaction screen', () => {
 });
 
 describe('the shared prescribing catalogue', () => {
-  it('has all 28 categories, each with drugs', () => {
-    expect(medicationCategories).toHaveLength(28);
+  it('has all 30 categories, each with drugs', () => {
+    expect(medicationCategories).toHaveLength(30);
     for (const c of medicationCategories) expect(drugsInCategory(c.value).length, c.value).toBeGreaterThan(0);
     expect(Object.keys(medicationDatabase).sort()).toEqual(medicationCategories.map(c => c.value).sort());
     expect(calculateQuantity('12 hourly', '7 days')).toBe(14);

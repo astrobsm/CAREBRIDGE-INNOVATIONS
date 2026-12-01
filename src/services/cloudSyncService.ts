@@ -8,6 +8,7 @@ import { supabase, isSupabaseConfigured, TABLES, LOCAL_TO_CLOUD_TABLE } from './
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getCloudSession, hasCloudSession, setCloudSession, type CloudSession } from './cloudSession';
 import { canPushUserRow, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
+import { mergeRealtimeUpdate } from './realtimeMerge';
 import {
   EPOCH_ISO, recordTimestamp, planScopePurge, parseAccessPolicy, purgeKey, shouldReconcile,
   keptUnsyncedMessage, type PurgeMark, type CachedAccessPolicy,
@@ -1382,6 +1383,27 @@ function isEchoOnly(local: Record<string, unknown>, cloud: Record<string, unknow
   return true; // only timestamp/volatile fields differ -> echo, skip
 }
 
+/**
+ * Read one record from the cloud and store it on the device (a copy damaged
+ * by an incomplete realtime event). Returns the stored record, or null when
+ * the cloud cannot be asked or has no such row.
+ */
+export async function refreshRecordFromCloud(localTableName: string, id: string): Promise<Record<string, unknown> | null> {
+  if (!isSupabaseConfigured() || !supabase || !navigator.onLine || isSupabasePaymentPaused() || !hasCloudSession()) return null;
+  const cloudTableName = getCloudTableName(localTableName);
+  if (!cloudTableName) return null;
+  try {
+    const { data, error } = await supabase.from(cloudTableName).select('*').eq('id', id).maybeSingle();
+    if (error || !data) return null;
+    const record = convertFromSupabase(data as Record<string, unknown>);
+    suppressAudit();
+    try { await (db as any)[localTableName].put(record); } finally { resumeAudit(); }
+    return record;
+  } catch {
+    return null;
+  }
+}
+
 // Pull a single table from cloud
 async function pullTable(cloudTableName: string, localTableName: string, orderColumn: string = 'updated_at'): Promise<void> {
   if (!supabase) return;
@@ -1562,6 +1584,9 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
       console.log(`[CloudSync] Pushing ${localRecords.length} dirty users to cloud:`, localRecords.map((u: any) => u.username || u.email || u.id));
     }
 
+    // Our own push comes back as a realtime UPDATE: do not re-apply it (see handleRealtimePayload).
+    for (const r of localRecords) if (r && (r as any).id) markRecentlySynced(String((r as any).id));
+
     // Convert to Supabase format and strip any previously-excluded columns
     const preparedRecords = localRecords.map((record: Record<string, unknown>) =>
       stripExcludedColumns(cloudTableName, stripSecretColumns(cloudTableName, convertToSupabase(record)))
@@ -1709,9 +1734,14 @@ function handleRealtimePayload(local: string, payload: any): void {
       debounceKey,
       setTimeout(async () => {
         realtimeDebounce.delete(debounceKey);
-        const record = convertFromSupabase(payload.new as Record<string, unknown>);
+        let record = convertFromSupabase(payload.new as Record<string, unknown>);
         try {
           suppressAudit();
+          // An unchanged large JSON column can arrive null or missing: keep the device's copy (mergeRealtimeUpdate).
+          if (payload.eventType === 'UPDATE' && incomingId) {
+            const existing = await (db as any)[local].get(incomingId);
+            if (existing) record = mergeRealtimeUpdate(existing, record as Record<string, unknown>);
+          }
           await (db as any)[local].put(record);
           resumeAudit();
         } catch (err) {

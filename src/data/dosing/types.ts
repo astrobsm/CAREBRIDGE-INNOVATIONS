@@ -16,9 +16,9 @@
  */
 import type { MedicationRoute } from '../../types';
 
-/** The 28 catalogue categories, in the order the category picker shows them. */
+/** The 30 catalogue categories, in the order the category picker shows them. */
 export const CATALOGUE_CATEGORIES = [
-  'analgesics', 'antibiotics', 'antiinflammatories', 'vitamins', 'anticoagulants', 'antipyretics', 'antifungals',
+  'analgesics', 'antibiotics', 'antiinflammatories', 'vitamins', 'haematinics', 'antioxidants', 'anticoagulants', 'antipyretics', 'antifungals',
   'antihistamines', 'antacids', 'antiemetics', 'antihypertensives', 'antidiabetics', 'laxatives', 'antidiarrheals',
   'bronchodilators', 'inhaled_steroids', 'antimalarials', 'antiparasitics', 'antiretrovirals', 'antituberculosis',
   'sedatives', 'antipsychotics', 'antidepressants', 'anticonvulsants', 'muscleTissue', 'eyePreparations',

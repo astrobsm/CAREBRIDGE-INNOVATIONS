@@ -99,6 +99,20 @@ export function chartDoses(chart: DailyMedicationChart | null | undefined, now: 
   };
 }
 
+/**
+ * The slot a "Give dose" records against: the one due now; else the latest
+ * overdue (a late dose); else the next upcoming (given early). Undefined when
+ * nothing is left today, the row is when needed (PRN) or on hold: the dose is
+ * then recorded as an extra dose outside the schedule.
+ */
+export function slotToGive(r: Pick<RowDoses, 'slots' | 'prn' | 'held'>): DoseSlot | undefined {
+  if (r.prn || r.held) return undefined;
+  const open = r.slots.filter(s => !s.administration);
+  return open.find(s => s.status === 'due')
+    ?? [...open].reverse().find(s => s.status === 'overdue')
+    ?? open.find(s => s.status === 'upcoming');
+}
+
 /** "Ceftriaxone 08:00, Paracetamol 08:00 +2". */
 export function overdueSummary(slots: DoseSlot[], max = 3): string {
   const parts = slots.slice(0, max).map(s => `${s.row.medicationName} ${s.time}`);

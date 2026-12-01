@@ -116,8 +116,8 @@ describe('the bank as a whole', () => {
     }
   });
 
-  it('all 28 categories have medicines', () => {
-    expect(CATALOGUE_CATEGORIES).toHaveLength(28);
+  it('all 30 categories have medicines', () => {
+    expect(CATALOGUE_CATEGORIES).toHaveLength(30);
     for (const c of CATALOGUE_CATEGORIES) expect(recordsInCategory(c).length, c).toBeGreaterThan(0);
   });
 

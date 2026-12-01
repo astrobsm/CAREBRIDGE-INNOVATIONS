@@ -12,6 +12,7 @@ import { isSupabaseConfigured } from '../../services/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { syncBannerFor, type SyncBanner, type SyncSnapshot } from './syncBanner';
 import OfflineSessionBanner from '../../domains/auth/components/OfflineSessionBanner';
+import AdmittedChartKeeper from '../../domains/medications/components/AdmittedChartKeeper';
 
 // Offline Banner Component
 function OfflineBanner() {
@@ -161,6 +162,9 @@ export default function MainLayout() {
 
       {/* Signed in offline: a thin in-flow strip, never over form fields */}
       <OfflineSessionBanner />
+
+      {/* Today's medication chart for every admitted patient, kept in step with the prescriptions (renders nothing) */}
+      <AdmittedChartKeeper />
       
       <div className="flex-1 flex min-h-0">
         {/* Mobile sidebar overlay */}
