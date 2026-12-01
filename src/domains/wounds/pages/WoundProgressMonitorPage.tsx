@@ -50,6 +50,8 @@ import {
 } from '../../../utils/clinicalPdfGenerators';
 import type { CalibratedMeasurement } from '../../../services/woundMeasurementEngine';
 import { detectCalibrationMarker } from '../../../services/woundMeasurementEngine';
+import { tissuePercentTotal, tissueTotalWarning } from '../../../services/guidedTrace';
+import type { TracerCalibration } from '../../../components/clinical/WoundTracer';
 import {
   computePlanimetry, measureTrace, tissueComposition, traceDimensionsCm,
   type Point, type Trace, type TissueRemainder, type SurfaceKind,
@@ -77,10 +79,9 @@ const MonitorTrendChart = lazy(() => import('../components/MonitorTrendChart'));
 // Heavy (pulls TensorFlow via the measurement engine) and only needed when the
 // clinician chooses the guided path, so it stays out of the main chunk.
 const CalibratedWoundCapture = lazy(() => import('../components/CalibratedWoundCapture'));
-// Only loaded when the clinician chooses to trace.
+// Only loaded when the clinician chooses to trace. The scale is set inside
+// it, by tapping the two ends of the reference marker.
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
-// Only loaded when no marker set the scale and the clinician sets it by hand.
-const WoundCalibrationPicker = lazy(() => import('../components/WoundCalibrationPicker'));
 
 /**
  * The tissues traced on a wound bed — the four the assessment records as
@@ -100,6 +101,12 @@ interface TraceSource {
   pxPerCm: number | null;
   /** How the scale was set, shown beside it. */
   scaleLabel?: string;
+  /**
+   * A green marker the detector found in this frame. Offered as a one-tap
+   * shortcut beside the two-point calibration, never applied unasked when
+   * the frame came straight to tracing.
+   */
+  detected?: { pixelsPerCm: number; method: string; label: string } | null;
   /** The automatic outline, in this frame's pixels, offered as a starting point. */
   suggestedOutline?: Point[] | null;
 }
@@ -1353,7 +1360,9 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
   const [traceSource, setTraceSource] = useState<TraceSource | null>(null);
   const traceFileRef = useRef<HTMLInputElement>(null);
   const tracingPixelsPerCm = traceSource?.pxPerCm ?? null;
-  const [showCalibration, setShowCalibration] = useState(false);
+  // The figures as they were before tracing began, restored if it is cancelled:
+  // the fields fill live while tracing, and a cancelled tracing leaves no trace.
+  const preTraceRef = useRef<Partial<WoundAssessment> | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1425,6 +1434,9 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         ...traceFrame,
         pxPerCm: autoScale ? round(autoScale) : null,
         scaleLabel: autoScale ? (result.calibrationMethod || 'detected marker') : undefined,
+        detected: autoScale
+          ? { pixelsPerCm: round(autoScale), method: result.calibrationMethod || 'green_marker', label: 'detected green marker' }
+          : null,
         suggestedOutline: result.contourPoints?.length > 2
           ? result.contourPoints.map(p => ({ x: p.x * tRatio, y: p.y * tRatio }))
           : null,
@@ -1642,15 +1654,11 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         console.warn('[WoundMonitor] Calibration failed on traced frame:', e);
       }
 
-      if (!pxPerCm) {
-        setWarnings([
-          'No green calibration marker was found. Set the scale by dragging across a card, ruler ' +
-          'or coin in the photo, or re-shoot with the marker flat beside the wound.',
-        ]);
-      }
-
-      setScaleReliable(Boolean(pxPerCm));
-      setCalibType(method);
+      // The scale is set by tapping the two ends of the marker; a detected
+      // green marker is only offered as a shortcut. Until one or the other is
+      // chosen there is no scale.
+      setScaleReliable(false);
+      setCalibType('none');
 
       // Downscaled for tracing: a 4000px frame is slow to redraw on every
       // pointer move, and 1600px is more than enough to follow a wound edge.
@@ -1661,8 +1669,10 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
 
       setTraceSource({
         ...frame,
-        pxPerCm: pxPerCm ? round(pxPerCm * ratio) : null,
-        scaleLabel: pxPerCm ? method : undefined,
+        pxPerCm: null,
+        detected: pxPerCm
+          ? { pixelsPerCm: round(pxPerCm * ratio), method, label: 'detected green marker' }
+          : null,
       });
     } catch (e: any) {
       setError(e?.message || 'Could not read the photograph.');
@@ -1678,11 +1688,11 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
    * clinician drew, measured against the marker — so these are the one set of
    * numbers in the module that rest on geometry rather than estimation.
    */
-  const applyTracedMeasurement = useCallback(
-    ({ traces, annotatedDataUrl, remainder }: { traces: Trace[]; annotatedDataUrl: string; remainder?: TissueRemainder }) => {
-      editedRef.current = true;
+  const fillFromTraces = useCallback(
+    (traces: Trace[], remainder: TissueRemainder | undefined, tissuesReviewed = false) => {
       const total = traces.find(t => t.role === 'total');
-      if (!total) return;
+      if (!total) return null;
+      editedRef.current = true;
 
       const geometry = measureTrace(total.points, tracingPixelsPerCm);
       const planimetry = computePlanimetry(traces, tracingPixelsPerCm);
@@ -1693,9 +1703,11 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       const dims = traceDimensionsCm(total.points, tracingPixelsPerCm);
 
       // Tissue percentages follow the tracing only when tissue was actually
-      // traced or the remainder assigned; otherwise any earlier figures stand.
+      // traced, the remainder assigned, or every tissue step gone through
+      // (a tissue marked absent is then a real 0%); otherwise any earlier
+      // figures stand.
       const tissueTraced = traces.some(t => t.role !== 'total');
-      const composition = tissueTraced || (remainder && remainder !== 'unassigned')
+      const composition = tissueTraced || tissuesReviewed || (remainder && remainder !== 'unassigned')
         ? tissueComposition(traces, tracingPixelsPerCm, remainder ?? 'unassigned')
         : null;
 
@@ -1713,6 +1725,39 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
           epithelialPct: composition.percent.epithelialised,
         } : {}),
       }));
+      return total;
+    },
+    [tracingPixelsPerCm],
+  );
+
+  /** Live figures while tracing: the fields fill as each part is traced. */
+  const onTraceProgress = useCallback(
+    ({ traces, remainder }: { traces: Trace[]; remainder: TissueRemainder }) => {
+      if (!traces.some(t => t.role === 'total')) return;
+      if (!preTraceRef.current) {
+        setM(prev => { preTraceRef.current = prev; return prev; });
+      }
+      fillFromTraces(traces, remainder);
+    },
+    [fillFromTraces],
+  );
+
+  const cancelTracing = useCallback(() => {
+    if (preTraceRef.current) {
+      const before = preTraceRef.current;
+      setM(before);
+      preTraceRef.current = null;
+    }
+    setTraceSource(null);
+  }, []);
+
+  const applyTracedMeasurement = useCallback(
+    ({ traces, annotatedDataUrl, remainder, tissuesReviewed }: {
+      traces: Trace[]; annotatedDataUrl: string; remainder?: TissueRemainder; tissuesReviewed?: boolean;
+    }) => {
+      const total = fillFromTraces(traces, remainder, tissuesReviewed);
+      if (!total) return;
+      preTraceRef.current = null;
 
       setPhoto({
         id: crypto.randomUUID(),
@@ -1730,20 +1775,26 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       // Back to the form to confirm and add the clinical layer.
       setMode('manual');
     },
-    [tracingPixelsPerCm, calibType, scaleReliable],
+    [fillFromTraces, tracingPixelsPerCm, calibType, scaleReliable],
   );
 
-  /** The clinician set the scale from a reference object in the frame. */
-  const applyManualScale = useCallback(
-    ({ pixelsPerCm, referenceLabel }: { pixelsPerCm: number; referenceLabel: string }) => {
-      setShowCalibration(false);
-      setTraceSource(prev => (prev ? { ...prev, pxPerCm: round(pixelsPerCm), scaleLabel: referenceLabel } : prev));
-      setScaleReliable(true);
-      setCalibType(`manual:${referenceLabel}`);
-      setWarnings([]);
-    },
-    [],
-  );
+  /**
+   * The scale was set on the tracing canvas: by tapping the two ends of the
+   * reference marker and stating its length ('two_point'), or by accepting the
+   * detected green marker.
+   */
+  const applyTracerScale = useCallback((c: TracerCalibration) => {
+    setTraceSource(prev => (prev ? {
+      ...prev,
+      // Two decimals: px/cm rounded to one decimal is up to 0.3% off on a
+      // short line, and area carries that error twice.
+      pxPerCm: Math.round(c.pixelsPerCm * 100) / 100,
+      scaleLabel: c.label,
+    } : prev));
+    setScaleReliable(true);
+    setCalibType(c.method);
+    setWarnings([]);
+  }, []);
 
   const setField = (k: keyof WoundAssessment, v: string) => {
     editedRef.current = true;
@@ -1787,23 +1838,6 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       {mode === 'trace' && (
         traceSource ? (
           <div className="mb-4 space-y-3">
-            {/* 1. Scale, then 2. trace. The tracing is only as good as the
-                scale under it, so it is shown — and settable — first. */}
-            <div className="rounded-xl border border-teal-200 bg-teal-50/60 p-3 flex flex-wrap items-center justify-between gap-2">
-              <div className="text-sm">
-                <span className="font-semibold">Scale</span>{' '}
-                {tracingPixelsPerCm
-                  ? <span className="text-green-700">set — {tracingPixelsPerCm.toFixed(1)} px/cm{traceSource.scaleLabel ? ` (${traceSource.scaleLabel})` : ''}</span>
-                  : <span className="text-amber-700">not set — drag across a card, ruler or coin in the photo</span>}
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCalibration(true)}
-                className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-medium ${tracingPixelsPerCm ? 'border border-teal-600 text-teal-700' : 'bg-teal-600 text-white'}`}
-              >
-                <Ruler className="w-3.5 h-3.5 inline mr-1" />{tracingPixelsPerCm ? 'Reset scale' : 'Set scale'}
-              </button>
-            </div>
             {warnings.length > 0 && (
               <ul className="space-y-1">
                 {warnings.map((w, i) => (
@@ -1814,8 +1848,9 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
               </ul>
             )}
             <p className="text-[11px] text-gray-500">
-              Trace the wound margin, then any granulation, slough, necrotic and epithelial areas.
-              Area, length, width, perimeter and the tissue percentages are calculated from the tracing.
+              1. Set the scale: tap both ends of the marker and enter its length. 2. Trace the whole
+              wound margin, then each tissue in turn. Area, length, width, perimeter and the tissue
+              percentages fill in below as you go.
             </p>
             <Suspense fallback={<div className="h-48 bg-gray-50 rounded-xl animate-pulse" />}>
               <WoundTracer
@@ -1824,23 +1859,15 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
                 pixelsPerCm={tracingPixelsPerCm}
                 surfaceKinds={WOUND_TRACE_KINDS}
                 suggestedOutline={traceSource.suggestedOutline}
+                calibration={{ detected: traceSource.detected, onCalibrated: applyTracerScale }}
+                guided
                 assignRemainder
-                onCancel={() => setTraceSource(null)}
+                initialRemainder="unassigned"
+                onProgress={onTraceProgress}
+                onCancel={cancelTracing}
                 onComplete={applyTracedMeasurement}
               />
             </Suspense>
-            {showCalibration && (
-              <Suspense fallback={null}>
-                <WoundCalibrationPicker
-                  source={traceSource.canvas}
-                  imageUrl={traceSource.dataUrl}
-                  naturalWidth={traceSource.width}
-                  naturalHeight={traceSource.height}
-                  onCancel={() => setShowCalibration(false)}
-                  onCalibrated={applyManualScale}
-                />
-              </Suspense>
-            )}
           </div>
         ) : (
           <div className="mb-4">
@@ -1858,7 +1885,7 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
                 {analyzing ? 'Reading the marker…' : 'Capture or upload wound photo'}
               </span>
               <span className="text-xs text-gray-500">
-                Include the printed green marker — it sets the scale the traced area is measured in
+                Include a marker of known length — the green bar, a ruler or a card — to set the scale
               </span>
             </button>
             {warnings.length > 0 && (
@@ -2013,6 +2040,12 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         <NumField label="Necrotic %" value={m.necroticPct} onChange={v => setField('necroticPct', v)} />
         <NumField label="Epithelial %" value={m.epithelialPct} onChange={v => setField('epithelialPct', v)} />
       </div>
+      {tissueTotalWarning(tissuePercentTotal(m)) && (
+        <p className="-mt-2 mb-4 text-xs text-amber-700 flex gap-1.5" role="alert">
+          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
+          {tissueTotalWarning(tissuePercentTotal(m))}
+        </p>
+      )}
 
       {/* ── Bedside clinical assessment (merged in from the Wounds module) ── */}
       <div className="border-t pt-4 mb-4">

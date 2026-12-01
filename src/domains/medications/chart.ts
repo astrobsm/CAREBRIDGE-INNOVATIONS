@@ -29,6 +29,19 @@ import { DAY_MS, lineKeyOf, nameKeyOf, normName, type RxLine } from './lines';
 
 export const chartIdFor = (patientId: string, day: Date) => `mar-${patientId}-${format(day, 'yyyy-MM-dd')}`;
 
+/**
+ * The local day a chart is for, read from its id (mar-<patientId>-<yyyy-MM-dd>),
+ * or null for an older chart with a random id. The id is the truth: a cloud
+ * DATE column keeps only the UTC date of local midnight (in Nigeria the day
+ * before), so the stored chartDate can come back a day early.
+ */
+export function dayFromChartId(id: string | undefined | null): Date | null {
+  const m = /^mar-.+-(\d{4})-(\d{2})-(\d{2})$/.exec(id ?? '');
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
 export const startOfLocalDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
 export const sameLocalDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 
@@ -236,13 +249,28 @@ export function reconcileChart(chart: DailyMedicationChart | null | undefined, l
 }
 
 /** Of several charts for one patient and day (two devices before the deterministic id), the one to use. */
+/** The chart with chartDate set from its id when the two disagree (see dayFromChartId). */
+function withIdDay(c: DailyMedicationChart): DailyMedicationChart {
+  const d = dayFromChartId(c.id);
+  const stored = toDate(c.chartDate);
+  return d && (!stored || stored.getTime() !== d.getTime()) ? { ...c, chartDate: d } : c;
+}
+
 export function pickDayChart(charts: DailyMedicationChart[], patientId: string, day: Date): DailyMedicationChart | null {
-  const same = charts.filter(c => c.patientId === patientId && toDate(c.chartDate) && sameLocalDay(toDate(c.chartDate)!, day));
-  if (!same.length) return null;
+  // The deterministic id first, whatever its stored chartDate says (see dayFromChartId).
   const want = chartIdFor(patientId, day);
-  return same.find(c => c.id === want)
+  const byId = charts.find(c => c.id === want && c.patientId === patientId);
+  if (byId) return withIdDay(byId);
+  const same = charts.filter(c => {
+    if (c.patientId !== patientId) return false;
+    const fromId = dayFromChartId(c.id);
+    const d = fromId ?? toDate(c.chartDate);
+    return !!d && sameLocalDay(d, day);
+  });
+  if (!same.length) return null;
+  return withIdDay(same.find(c => c.id === want)
     ?? same.sort((a, b) => (b.administrations?.length ?? 0) - (a.administrations?.length ?? 0)
-      || (toDate(b.updatedAt)?.getTime() ?? 0) - (toDate(a.updatedAt)?.getTime() ?? 0))[0];
+      || (toDate(b.updatedAt)?.getTime() ?? 0) - (toDate(a.updatedAt)?.getTime() ?? 0))[0]);
 }
 
 /** A chart without its rows or doses list (null / not an array): not as it was written. */

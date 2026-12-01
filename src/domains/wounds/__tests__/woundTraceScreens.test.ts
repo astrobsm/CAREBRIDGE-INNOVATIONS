@@ -44,8 +44,8 @@ describe('the screens draw from the decoded photograph', () => {
   const tracer = read('src/components/clinical/WoundTracer.tsx');
   const picker = read('src/domains/wounds/components/WoundCalibrationPicker.tsx');
 
-  it('the assessment passes the decoded frame to both screens', () => {
-    expect((page.match(/source=\{traceSource\.canvas\}/g) || []).length).toBe(2);
+  it('the assessment passes the decoded frame to the tracer, where the scale is also set', () => {
+    expect((page.match(/source=\{traceSource\.canvas\}/g) || []).length).toBe(1);
     expect(page).not.toMatch(/createObjectURL\(file\)/);
   });
 
@@ -59,9 +59,30 @@ describe('the screens draw from the decoded photograph', () => {
     expect(picker).not.toMatch(/onTouchStart|onMouseDown/);
   });
 
-  it('a missing marker leads to setting the scale, not a pixel-only trace', () => {
-    expect(page).toMatch(/<WoundCalibrationPicker/);
-    expect(page).toMatch(/setCalibType\(`manual:\$\{referenceLabel\}`\)/);
+  it('the scale is set by two taps on the tracing canvas, with a detected marker only a shortcut', () => {
+    expect(page).toMatch(/calibration=\{\{ detected: traceSource\.detected, onCalibrated: applyTracerScale \}\}/);
+    expect(page).toMatch(/setCalibType\(c\.method\)/);
+    expect(tracer).toMatch(/method: 'two_point'/);
+    expect(tracer).toContain('Length of this line in cm');
+    expect(tracer).toContain('Use detected marker');
+    expect(tracer).toContain('Recalibrate');
+    // A detected marker is not applied on its own when the photo comes to tracing.
+    expect(page).toMatch(/pxPerCm: null,\s*detected: pxPerCm/);
+  });
+
+  it('the assessment traces in guided steps, filling the fields as it goes', () => {
+    expect(page).toMatch(/^\s+guided$/m);
+    expect(page).toMatch(/onProgress=\{onTraceProgress\}/);
+    expect(page).toMatch(/tissueTotalWarning\(tissuePercentTotal\(m\)\)/);
+    expect(tracer).toContain('None — skip');
+    expect(tracer).toContain('Retrace this step');
+  });
+
+  it('the tracer draws freehand or by tapped points, switchable at any time', () => {
+    expect(tracer).toContain('Click points');
+    expect(tracer).toContain('Close shape');
+    expect(tracer).toContain('Undo last point');
+    expect(tracer).toMatch(/polygonFromClicks\(current\)/);
   });
 
   it('a traced wound records its tissues and caliper dimensions', () => {
