@@ -47,6 +47,8 @@ import PharmacyPage from './domains/pharmacy/pages/PharmacyPage';
 const NutritionPlannerPage = lazy(() => import('./domains/nutrition/pages/NutritionPlannerPage'));
 // MDT entries (scan with Claude, medication harmonisation, prescription PDF): its own chunk.
 const MdtEntriesPage = lazy(() => import('./domains/mdt/components/MdtEntriesPage'));
+// Settings -> Owner sign-off (every item awaiting the owner's confirmation): its own chunk.
+const OwnerSignoffPage = lazy(() => import('./domains/owner-signoff/pages/OwnerSignoffPage'));
 import BillingPage from './domains/billing/pages/BillingPage';
 import PayrollDashboardPage from './domains/billing/pages/PayrollDashboardPage';
 import SurgicalEstimatePage from './domains/billing/pages/SurgicalEstimatePage';
@@ -363,6 +365,12 @@ function App() {
             : <Navigate to="/" replace />
         } />
         <Route path="settings" element={<SettingsPage />} />
+        {/* The owner's sign-off: super_admin (the owner) only. */}
+        <Route path="settings/sign-off" element={
+          user?.role === 'super_admin'
+            ? <Suspense fallback={<p className="p-6 text-sm text-gray-500">Loading the sign-off…</p>}><OwnerSignoffPage /></Suspense>
+            : <Navigate to="/settings" replace />
+        } />
         {/* The hospital/user-count dashboard admins used to land on at "/". */}
         <Route path="practice-admin" element={
           (user?.role === 'super_admin' || user?.role === 'hospital_admin')

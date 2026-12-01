@@ -284,6 +284,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('nutrition_foods',                   'members',       NULL,         NULL,          NULL,                NULL),
   ('nutrition_recipes',                 'members',       NULL,         NULL,          NULL,                NULL),
   ('nutrition_household_measures',      'members',       NULL,         NULL,          NULL,                NULL),
+  -- owner sign-off answers (members read; the super administrator writes: RESTRICTIVE app_owner_signoff_* policies, 20261201180000)
+  ('owner_signoff_answers',             'members',       NULL,         NULL,          NULL,                NULL),
   ('notification_logs',                 'service_only',  NULL,         NULL,          NULL,                NULL),
   ('push_notification_log',             'service_only',  NULL,         NULL,          NULL,                NULL),
   ('push_notification_queue',           'service_only',  NULL,         NULL,          NULL,                NULL),

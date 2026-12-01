@@ -171,6 +171,8 @@ export const TABLES = {
   patientImplants: 'patient_implants',
   // Consumable requests, dispensed by the in-hospital pharmacy (20261201120000)
   consumableRequests: 'consumable_requests',
+  // The owner's sign-off answers (20261201180000)
+  ownerSignoffAnswers: 'owner_signoff_answers',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -365,6 +367,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   patientImplants: 'patient_implants',
   // Consumable requests, dispensed by the in-hospital pharmacy (20261201120000)
   consumableRequests: 'consumable_requests',
+  // The owner's sign-off answers (20261201180000)
+  ownerSignoffAnswers: 'owner_signoff_answers',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)

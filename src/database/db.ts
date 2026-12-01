@@ -130,6 +130,7 @@ import type { PatientImplantRecord } from '../domains/clinical/stagedCare/implan
 import type { AdverseEvent } from '../domains/riskScores/records';
 import type { FluidBalanceEntry } from '../domains/fluids/types';
 import type { ConsumableRequest } from '../domains/consumables/types';
+import type { OwnerSignoffAnswer } from '../domains/owner-signoff/types';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -340,6 +341,8 @@ export class AstroHEALTHDatabase extends Dexie {
   fluidBalanceEntries!: Table<FluidBalanceEntry, string>;
   // Consumable requests for a patient, dispensed by the in-hospital pharmacy (cloud: consumable_requests).
   consumableRequests!: Table<ConsumableRequest, string>;
+  // The owner's answers to the sign-off items (Settings -> Owner sign-off; cloud: owner_signoff_answers).
+  ownerSignoffAnswers!: Table<OwnerSignoffAnswer, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -658,6 +661,14 @@ export class AstroHEALTHDatabase extends Dexie {
     // store only; every existing store string is unchanged.
     this.version(104).stores({
       consumableRequests: 'id, patientId, hospitalId, admissionId, status, requestedBy, createdAt, updatedAt',
+    });
+
+    // v105: the owner's sign-off answers (one record per item: confirmed
+    // consumable prices and procedure fees, applied to bills once submitted;
+    // clinical, dose and reaction answers recorded for the developer). A new
+    // store only; every existing store string is unchanged.
+    this.version(105).stores({
+      ownerSignoffAnswers: 'id, itemId, section, status, updatedAt',
     });
   }
 }

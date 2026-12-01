@@ -7,7 +7,7 @@ import { db, suppressAudit, resumeAudit } from '../database/db';
 import { supabase, isSupabaseConfigured, TABLES, LOCAL_TO_CLOUD_TABLE } from './supabaseClient';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getCloudSession, hasCloudSession, setCloudSession, type CloudSession } from './cloudSession';
-import { canPushUserRow, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
+import { canPushUserRow, mayPushSignoffAnswer, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
 import { mergeRealtimeUpdate } from './realtimeMerge';
 import { mergeChartCopies } from '../domains/medications/chartMerge';
 import { dayFromChartId } from '../domains/medications/chart';
@@ -1052,6 +1052,7 @@ async function pullAllFromCloud(): Promise<void> {
   await pullTable(TABLES.fluidBalanceEntries, 'fluidBalanceEntries');
   await pullTable(TABLES.patientImplants, 'patientImplants');
   await pullTable(TABLES.consumableRequests, 'consumableRequests');
+  await pullTable(TABLES.ownerSignoffAnswers, 'ownerSignoffAnswers');
   
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
@@ -1281,6 +1282,7 @@ async function pushAllToCloud(): Promise<void> {
   await pushTable('fluidBalanceEntries', TABLES.fluidBalanceEntries);
   await pushTable('patientImplants', TABLES.patientImplants);
   await pushTable('consumableRequests', TABLES.consumableRequests);
+  await pushTable('ownerSignoffAnswers', TABLES.ownerSignoffAnswers);
   
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);
@@ -1722,6 +1724,12 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
     if (localTableName === 'users') {
       localRecords = localRecords.filter((u: any) => canPushUserRow(getCloudSession(), u));
     }
+    // Sign-off answers: only the device whose user wrote them pushes them (the
+    // cloud lets only the super administrator write; another user's device
+    // has them only from a pull).
+    if (localTableName === 'ownerSignoffAnswers') {
+      localRecords = localRecords.filter((r: any) => mayPushSignoffAnswer(getCloudSession(), r));
+    }
 
     if (localRecords.length === 0) {
       if (localTableName === 'users') {
@@ -2114,6 +2122,7 @@ export async function syncRecord(localTableName: string, record: Record<string, 
   const cloudTableName = getCloudTableName(localTableName);
   if (!cloudTableName) return;
   if (cloudTableName === TABLES.users && !canPushUserRow(getCloudSession(), record)) return;
+  if (localTableName === 'ownerSignoffAnswers' && !mayPushSignoffAnswer(getCloudSession(), record)) return;
   // A medication chart is merged on the server, never upserted whole (the
   // upsert below only until merge_medication_chart exists).
   if (localTableName === 'medicationCharts' && (await mergeChartInCloud(record)) !== 'missing') return;
