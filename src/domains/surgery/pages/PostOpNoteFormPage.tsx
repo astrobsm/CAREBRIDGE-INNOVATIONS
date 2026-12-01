@@ -27,7 +27,7 @@ import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import { createPostOperativeNote } from '../../../services/postOperativeNoteService';
 import { upsertPostOpNote, noteChecklistFlags } from '../journey/operationRecord';
-import { syncRecord } from '../../../services/cloudSyncService';
+import { pushMedicationChart } from '../../../services/cloudSyncService';
 import { VoiceDictation } from '../../../components/common';
 import ScanToText from '../../../components/common/ScanToText';
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
@@ -234,10 +234,8 @@ export default function PostOpNoteFormPage() {
           updatedAt: new Date(),
         });
         
-        await syncRecord('medicationCharts', {
-          ...existingMedicationChart,
-          medications: [...currentMeds, ...newMeds],
-        } as unknown as Record<string, unknown>);
+        // The chart as it is on the device now (doses recorded since it was read kept).
+        await pushMedicationChart(existingMedicationChart.id);
 
         toast.success(`${newMeds.length} new medication(s) added to chart`);
       }

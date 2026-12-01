@@ -8,7 +8,7 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../database';
-import { refreshRecordFromCloud, syncRecord } from '../../services/cloudSyncService';
+import { pushMedicationChart, refreshRecordFromCloud, syncRecord } from '../../services/cloudSyncService';
 import { logAuditEvent } from '../../services/auditService';
 import { recordMedicationEntryEarning } from '../../services/staffEarningsService';
 import type { Prescription, User } from '../../types';
@@ -16,7 +16,7 @@ import type { DailyMedicationChart } from '../medication-chart/types';
 import { actorOf } from '../clinical/services/clerkingService';
 import { recordAdverseEvent } from '../riskScores/service';
 import { patientLines } from './lines';
-import { isDamagedChart, pickDayChart, reconcileChart, rowLiveAt, startOfLocalDay } from './chart';
+import { chartIdFor, isDamagedChart, pickDayChart, reconcileChart, rowLiveAt, startOfLocalDay } from './chart';
 import { buildDose, isSevere, AdministrationError, canAdminister, type DoseInput } from './administer';
 import { buildPrescription, type BuildInput } from './prescribe';
 import { holdLine, resumeLine, withdrawLine } from './withdrawal';
@@ -54,7 +54,9 @@ export async function syncDayChart(patientId: string, user: ChartUser, opts: Syn
   chartLocks.set(patientId, tail);
   void tail.finally(() => { if (chartLocks.get(patientId) === tail) chartLocks.delete(patientId); });
   const { chart, pushed } = await run;
-  if (pushed) await syncRecord('medicationCharts', asRecord(pushed));
+  // The chart as it is on the device NOW (a dose may have been recorded since),
+  // merged with the cloud's copy before the upload: never a stale whole-row overwrite.
+  if (pushed) await pushMedicationChart(pushed.id);
   return chart;
 }
 
@@ -66,34 +68,39 @@ async function reconcileDayChart(patientId: string, user: ChartUser, opts: SyncC
   const day = opts.day ?? now;
   // A future day is not charted ahead.
   if (startOfLocalDay(day).getTime() > startOfLocalDay(now).getTime()) return { chart: null };
-  const [prescriptions, charts, admissions] = await Promise.all([
+  const [prescriptions, charts, admissions, nameOf] = await Promise.all([
     db.prescriptions.where('patientId').equals(patientId).toArray(),
     db.medicationCharts.where('patientId').equals(patientId).toArray(),
     db.admissions.where('patientId').equals(patientId).toArray(),
+    prescriberNames(),
   ]);
   const admission = admissions.find(a => a.status === 'active');
-  let existing = pickDayChart(charts, patientId, day);
-  // A chart whose rows or doses were lost on this device (an incomplete realtime
-  // event): take the cloud's full copy first, so no recorded dose is overwritten.
-  if (existing && isDamagedChart(existing)) {
-    const fresh = await refreshRecordFromCloud('medicationCharts', existing.id);
-    if (fresh) existing = fresh as unknown as DailyMedicationChart;
-  }
+  const existing = pickDayChart(charts, patientId, day);
   if (!existing && !admission && !opts.create) return { chart: null };
+  // A chart whose rows or doses were lost on this device (an incomplete realtime
+  // event), or no chart here yet for the day (another device may have made it
+  // and recorded doses on it): the cloud's copy first, merged with the device's,
+  // so a new chart is not built over doses already given.
+  if (!existing || isDamagedChart(existing)) await refreshRecordFromCloud('medicationCharts', existing?.id ?? chartIdFor(patientId, day));
   // A past day is reconciled as it stood at the end of that day.
   const endOfDay = new Date(startOfLocalDay(day).getTime() + 86_400_000 - 1);
   const asOf = endOfDay.getTime() < now.getTime() ? endOfDay : now;
   const lines = patientLines(prescriptions, asOf).all;
-  const { chart, changed } = reconcileChart(existing, lines, {
-    patientId, day, now: asOf, newId: uuidv4, nameOf: await prescriberNames(),
-    hospitalId: admission?.hospitalId || user?.hospitalId || '', admissionId: admission?.id || '',
-    nurse: user ? { id: user.id, name: nameOfUser(user) } : undefined,
-  });
-  if (changed) {
+  // Read, reconcile and write in one transaction on the freshest copy: a dose
+  // recorded (or a cloud copy merged in) while this ran is never overwritten by
+  // the chart as it was read earlier.
+  return db.transaction('rw', db.medicationCharts, async () => {
+    const fresh = pickDayChart(await db.medicationCharts.where('patientId').equals(patientId).toArray(), patientId, day);
+    if (!fresh && !admission && !opts.create) return { chart: null };
+    const { chart, changed } = reconcileChart(fresh, lines, {
+      patientId, day, now: asOf, newId: uuidv4, nameOf,
+      hospitalId: admission?.hospitalId || user?.hospitalId || '', admissionId: admission?.id || '',
+      nurse: user ? { id: user.id, name: nameOfUser(user) } : undefined,
+    });
+    if (!changed) return { chart };
     await db.medicationCharts.put(chart);
     return { chart, pushed: chart };
-  }
-  return { chart };
+  });
 }
 
 /**
@@ -180,26 +187,34 @@ const lineRefOf = (r: { medicationId?: string; medicationName: string }) => r.me
  */
 export async function recordDose(chartId: string, input: DoseInput, user: User, after?: AfterDose): Promise<RecordDoseResult> {
   if (!canAdminister(user)) throw new AdministrationError('Only nurses and doctors record doses.');
-  let chart = await db.medicationCharts.get(chartId);
-  if (!chart) throw new AdministrationError('The medication chart was not found: open it again.');
+  const first = await db.medicationCharts.get(chartId);
+  if (!first) throw new AdministrationError('The medication chart was not found: open it again.');
   // Rows or doses lost on this device: repair the chart (cloud copy first) before recording on it.
-  if (isDamagedChart(chart)) {
-    const repaired = await syncDayChart(chart.patientId, user, { day: new Date(chart.chartDate as unknown as string) });
-    if (!repaired || repaired.id !== chart.id || isDamagedChart(repaired)) throw new AdministrationError('The medication chart was being updated: open it again.');
-    chart = repaired;
+  if (isDamagedChart(first)) {
+    const repaired = await syncDayChart(first.patientId, user, { day: new Date(first.chartDate as unknown as string) });
+    if (!repaired || repaired.id !== first.id || isDamagedChart(repaired)) throw new AdministrationError('The medication chart was being updated: open it again.');
   }
-  // The row the form was opened on; after a repair (new row ids) the row of the same prescription line.
-  const row = chart.scheduledMedications.find(r => r.id === input.row.id)
-    ?? chart.scheduledMedications.find(r => r.prescriptionId === input.row.prescriptionId && rowLiveAt(r, new Date())
-      && (input.row.medicationId ? r.medicationId === input.row.medicationId : r.medicationName === input.row.medicationName))
-    ?? input.row;
   const userName = nameOfUser(user);
-  const { administration, chart: next } = buildDose(chart, { ...input, row }, { id: user.id, name: userName, role: user.role }, uuidv4, new Date());
+  // The dose is added to the chart as it is on the device at the moment of
+  // writing (read inside the transaction): never to a copy read earlier, and
+  // never overwritten by a reconciliation running at the same time.
+  const { administration, chart, next, row } = await db.transaction('rw', db.medicationCharts, async () => {
+    const chart = await db.medicationCharts.get(chartId);
+    if (!chart || isDamagedChart(chart)) throw new AdministrationError('The medication chart was being updated: open it again.');
+    // The row the form was opened on; after a repair (new row ids) the row of the same prescription line.
+    const row = chart.scheduledMedications.find(r => r.id === input.row.id)
+      ?? chart.scheduledMedications.find(r => r.prescriptionId === input.row.prescriptionId && rowLiveAt(r, new Date())
+        && (input.row.medicationId ? r.medicationId === input.row.medicationId : r.medicationName === input.row.medicationName))
+      ?? input.row;
+    const built = buildDose(chart, { ...input, row }, { id: user.id, name: userName, role: user.role }, uuidv4, new Date());
+    await db.medicationCharts.put(built.chart);
+    return { ...built, chart, next: built.chart, row };
+  });
   if (administration.safetyOverride) {
     void logAuditEvent(user.id, 'override', 'medication_charts', chart.id, { newValue: { administrationId: administration.id, medicine: row.medicationName, ...administration.safetyOverride } });
   }
-  await db.medicationCharts.put(next);
-  await syncRecord('medicationCharts', asRecord(next));
+  // Uploaded now, merged with the cloud's copy (doses recorded on other devices kept).
+  await pushMedicationChart(chart.id);
 
   const result: RecordDoseResult = { chart: next };
   if (input.reaction) {

@@ -17,7 +17,8 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../database';
-import { syncRecord } from '../../services/cloudSyncService';
+import { pushMedicationChart, syncRecord } from '../../services/cloudSyncService';
+import { mergeCharts } from '../medications/chartMerge';
 import { logAuditEvent } from '../../services/auditService';
 import { proxyVisionJsonText } from '../../services/aiProxy';
 import type { Prescription, User } from '../../types';
@@ -231,12 +232,16 @@ export async function approveHarmonisation(entryId: string, approvals: LineAppro
   await db.transaction('rw', [db.mdtEntries, db.prescriptions, db.medicationCharts], async () => {
     await db.prescriptions.put(prescription);
     for (const p of superseded) await db.prescriptions.put(p);
-    for (const c of charts) await db.medicationCharts.put(c);
+    // Merged with the device's chart as it is now: a dose recorded since the preview is kept.
+    for (const c of charts) {
+      const fresh = await db.medicationCharts.get(c.id);
+      await db.medicationCharts.put(fresh ? mergeCharts(fresh, c) : c);
+    }
     await db.mdtEntries.put(next);
   });
   await syncRecord('prescriptions', asRecord(prescription));
   for (const p of superseded) await syncRecord('prescriptions', asRecord(p));
-  for (const c of charts) await syncRecord('medicationCharts', asRecord(c));
+  for (const c of charts) await pushMedicationChart(c.id);
   await syncRecord('mdtEntries', asRecord(next));
   void logAuditEvent(user.id, 'approve', 'mdt_entries', e.id, {
     newValue: {
