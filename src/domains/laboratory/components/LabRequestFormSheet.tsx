@@ -82,7 +82,7 @@ export default function LabRequestFormSheet({ open, onClose, draft }: Props) {
         <div className="flex flex-col min-h-0 h-full">
           <div className="px-4 sm:px-6 pt-4 pb-2 border-b border-gray-100">
             <h2 className="text-lg font-bold text-gray-900">Lab request form</h2>
-            <p className="text-xs text-gray-600">All the tests of this request on one form, for the laboratory you choose.</p>
+            <p className="text-xs text-gray-600">All the tests on one form, for the laboratory you choose.</p>
           </div>
           <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-3 space-y-4">
             {!draft ? <p className="text-sm text-gray-500">Preparing the request…</p> : (
