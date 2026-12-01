@@ -18,6 +18,7 @@ import ComplicationsEditor from '../components/ComplicationsEditor';
 import { SSI_CATEGORIES, outcomeState, outcomeWindowDays } from '../journey/outcomes';
 import { operationDate } from '../journey/procedureLink';
 import { actorName } from '../journey/surgeryWrite';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function SurgicalOutcomePage() {
   const { surgeryId = '' } = useParams<{ surgeryId: string }>();
@@ -79,7 +80,7 @@ export default function SurgicalOutcomePage() {
       <button type="button" onClick={() => navigate(-1)} className="flex items-center text-sm text-gray-600"><ChevronLeft className="w-4 h-4" />Back</button>
       <div>
         <h1 className="text-xl font-bold text-gray-900">{st.state === 'recorded' ? 'Outcome' : `${outcomeWindowDays(surgery)}-day outcome`}</h1>
-        <p className="text-sm text-gray-600">{surgery.procedureName}{patient ? ` — ${patient.firstName} ${patient.lastName}` : ''}</p>
+        <p className="text-sm text-gray-600">{surgery.procedureName}{patient ? ` — ${patientFullName(patient)}` : ''}</p>
         <p className="text-xs text-gray-500">Operated {format(operationDate(surgery), 'd MMM yyyy')} · day {st.daysSinceOperation} · window ends {format(st.dueDate, 'd MMM yyyy')}{surgery.implantPlaced ? ' (implant: 90 days)' : ''}</p>
       </div>
 

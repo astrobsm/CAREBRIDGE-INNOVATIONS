@@ -6,6 +6,7 @@ import { format, addMinutes } from 'date-fns';
 import { db } from '../database';
 import type { TreatmentPlan, Investigation, LabRequest, Prescription } from '../types';
 import { scheduledEventUrl } from './notificationUrls';
+import { patientFullName } from '../utils/patientName';
 
 // ============================================
 // TYPES
@@ -329,7 +330,7 @@ export async function showPushNotification(
 
 async function getPatientName(patientId: string): Promise<string> {
   const patient = await db.patients.get(patientId);
-  return patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient';
+  return patient ? patientFullName(patient) : 'Unknown Patient';
 }
 
 async function getHospitalName(hospitalId: string): Promise<string> {

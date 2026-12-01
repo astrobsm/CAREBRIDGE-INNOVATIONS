@@ -16,6 +16,7 @@ import { matchesQueueFilter as matchesFilter, toDispense, type QueueFilter as Fi
 import { unitText } from '../../consumables/catalogue';
 import { dispenseConsumableLine } from '../../consumables/service';
 import type { ConsumableRequest } from '../../consumables/types';
+import { patientFullName } from '../../../utils/patientName';
 
 const FILTERS: { id: Filter; label: string }[] = [
   { id: 'to_dispense', label: 'To dispense' }, { id: 'dispensed', label: 'Dispensed' }, { id: 'cancelled', label: 'Cancelled' }, { id: 'all', label: 'All' },
@@ -77,7 +78,7 @@ export default function ConsumablesQueue() {
           <div key={r.id} className={`card p-3 sm:p-4 space-y-2 ${r.status === 'cancelled' ? 'opacity-60' : ''}`}>
             <div className="flex flex-wrap items-center gap-2">
               <UserIcon className="w-4 h-4 text-gray-400" />
-              <p className="font-medium text-gray-900">{p ? `${p.firstName} ${p.lastName}` : 'Unknown patient'}</p>
+              <p className="font-medium text-gray-900">{p ? patientFullName(p) : 'Unknown patient'}</p>
               {p?.hospitalNumber && <span className="text-xs text-gray-500">{p.hospitalNumber}</span>}
               <span className={`text-xs rounded-full px-2 py-0.5 ${STATUS_STYLE[r.status]}`}>{STATUS_LABEL[r.status]}</span>
               {left > 0 && <span className="text-xs rounded-full px-2 py-0.5 bg-amber-50 text-amber-900 border border-amber-200">{left} to dispense</span>}

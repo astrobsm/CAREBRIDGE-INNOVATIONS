@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { ChevronLeft } from 'lucide-react';
 import { db } from '../../../database';
 import FollowUpPlanner from '../components/FollowUpPlanner';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function SurgeryFollowUpsPage() {
   const { surgeryId = '' } = useParams<{ surgeryId: string }>();
@@ -17,7 +18,7 @@ export default function SurgeryFollowUpsPage() {
       <button type="button" onClick={() => navigate(-1)} className="flex items-center text-sm text-gray-600 mb-2"><ChevronLeft className="w-4 h-4" />Back</button>
       <h1 className="text-xl font-bold text-gray-900">Follow-up visits</h1>
       <p className="text-sm text-gray-500 mb-4">
-        {surgery ? `${surgery.procedureName}` : ''}{patient ? ` — ${patient.firstName} ${patient.lastName}` : ''}
+        {surgery ? `${surgery.procedureName}` : ''}{patient ? ` — ${patientFullName(patient)}` : ''}
       </p>
       {surgery === null || (surgery === undefined && !surgeryId)
         ? <p className="text-sm text-gray-500">Surgery not found.</p>

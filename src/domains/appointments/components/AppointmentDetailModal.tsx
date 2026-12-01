@@ -36,6 +36,7 @@ import {
 } from '../../../services/appointmentService';
 import type { Appointment, AppointmentStatus } from '../../../types';
 import WhatsAppReminder from './WhatsAppReminder';
+import { patientFullName } from '../../../utils/patientName';
 
 interface AppointmentDetailModalProps {
   appointment: Appointment;
@@ -288,7 +289,7 @@ export default function AppointmentDetailModal({
                 <div className="grid grid-cols-2 gap-4">
                   <div>
                     <p className="text-lg font-medium text-gray-900">
-                      {patient.firstName} {patient.lastName}
+                      {patientFullName(patient)}
                     </p>
                     <p className="text-sm text-gray-500">
                       Hospital No: {patient.hospitalNumber}

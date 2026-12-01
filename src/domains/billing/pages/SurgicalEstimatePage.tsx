@@ -41,6 +41,7 @@ import { numberToWords } from '../../../utils/pdfUtils';
 import type { Patient } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // Estimate Line Item Interface
 interface EstimateLineItem {
@@ -121,7 +122,7 @@ export default function SurgicalEstimatePage() {
     if (!patients || !patientSearch.trim()) return [];
     const search = patientSearch.toLowerCase();
     return patients.filter(p => 
-      `${p.firstName || ''} ${p.lastName || ''}`.toLowerCase().includes(search) ||
+      patientFullName(p).toLowerCase().includes(search) ||
       (p.hospitalNumber || '').toLowerCase().includes(search)
     ).slice(0, 10);
   }, [patients, patientSearch]);
@@ -361,7 +362,7 @@ export default function SurgicalEstimatePage() {
     doc.text('Estimate No:', col2, y + 24);
 
     doc.setFont('times', 'normal');
-    doc.text(`${selectedPatient.firstName} ${selectedPatient.lastName}`, col1 + 35, y + 8);
+    doc.text(patientFullName(selectedPatient), col1 + 35, y + 8);
     doc.text(selectedPatient.hospitalNumber || 'N/A', col1 + 40, y + 16);
     doc.text(selectedProcedure.name, col1 + 25, y + 24);
     doc.text(`${complexityLevels[selectedProcedure.complexity].label}`, col1 + 25, y + 32);
@@ -687,7 +688,7 @@ export default function SurgicalEstimatePage() {
     // Patient Details
     centerText('PATIENT DETAILS', y, 10, true);
     y += 5;
-    leftText(`Name: ${selectedPatient.firstName} ${selectedPatient.lastName}`, y, 10);
+    leftText(`Name: ${patientFullName(selectedPatient)}`, y, 10);
     y += 5;
     leftText(`Hosp No: ${selectedPatient.hospitalNumber || 'N/A'}`, y, 10);
     y += 5;
@@ -940,7 +941,7 @@ export default function SurgicalEstimatePage() {
               <div className="flex items-center justify-between p-3 bg-green-50 border border-green-200 rounded-lg">
                 <div>
                   <p className="font-medium text-green-900">
-                    {selectedPatient.firstName} {selectedPatient.lastName}
+                    {patientFullName(selectedPatient)}
                   </p>
                   <p className="text-sm text-green-700">
                     Hospital No: {selectedPatient.hospitalNumber} | {selectedPatient.gender}, {differenceInYears(new Date(), new Date(selectedPatient.dateOfBirth))} years
@@ -980,7 +981,7 @@ export default function SurgicalEstimatePage() {
                         }}
                         className="w-full px-4 py-2 text-left hover:bg-gray-50 border-b border-gray-100 last:border-0"
                       >
-                        <p className="font-medium">{patient.firstName} {patient.lastName}</p>
+                        <p className="font-medium">{patientFullName(patient)}</p>
                         <p className="text-sm text-gray-500">
                           {patient.hospitalNumber} | {patient.gender}, {differenceInYears(new Date(), new Date(patient.dateOfBirth))}y
                         </p>
@@ -1486,7 +1487,7 @@ export default function SurgicalEstimatePage() {
                 {/* Patient & Procedure Info */}
                 <div className="grid grid-cols-2 gap-4 mb-6 text-sm">
                   <div>
-                    <p><strong>Patient:</strong> {selectedPatient.firstName} {selectedPatient.lastName}</p>
+                    <p><strong>Patient:</strong> {patientFullName(selectedPatient)}</p>
                     <p><strong>Hospital No:</strong> {selectedPatient.hospitalNumber}</p>
                     <p><strong>Procedure:</strong> {selectedProcedure.name}</p>
                   </div>

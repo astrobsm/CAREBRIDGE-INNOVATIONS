@@ -29,6 +29,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { VoiceDictation } from '../../../components/common';
 import type { Admission, Patient } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 const amaFormSchema = z.object({
   patientStatement: z.string().min(10, 'Patient statement required'),
@@ -138,7 +139,7 @@ export default function AMADischargeForm({ admission, patient, onClose, onComple
         id: uuidv4(),
         admissionId: admission.id,
         patientId: patient.id,
-        patientName: `${patient.firstName} ${patient.lastName}`,
+        patientName: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         
         dischargeDate: new Date(),
@@ -204,7 +205,7 @@ export default function AMADischargeForm({ admission, patient, onClose, onComple
             <div>
               <h2 className="text-lg font-semibold">Discharge Against Medical Advice (DAMA/AMA)</h2>
               <p className="text-sm text-white/80">
-                {patient.firstName} {patient.lastName} • {patient.hospitalNumber}
+                {patientFullName(patient)} • {patient.hospitalNumber}
               </p>
             </div>
           </div>
@@ -237,7 +238,7 @@ export default function AMADischargeForm({ admission, patient, onClose, onComple
             <div className="grid md:grid-cols-2 gap-4 p-4 bg-gray-50 rounded-lg">
               <div>
                 <span className="text-sm text-gray-500">Patient Name:</span>
-                <p className="font-medium">{patient.firstName} {patient.lastName}</p>
+                <p className="font-medium">{patientFullName(patient)}</p>
               </div>
               <div>
                 <span className="text-sm text-gray-500">Hospital Number:</span>

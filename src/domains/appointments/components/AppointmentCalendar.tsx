@@ -47,6 +47,7 @@ import {
   timetableBlocksBetween,
   type TimetableBlock,
 } from '../timetable';
+import { patientFullName } from '../../../utils/patientName';
 
 type ViewMode = 'day' | 'week' | 'month';
 
@@ -157,7 +158,7 @@ export default function AppointmentCalendar({
     const map: Record<string, { name: string; hospitalNumber: string }> = {};
     patients.forEach(p => {
       map[p.id] = {
-        name: `${p.firstName} ${p.lastName}`,
+        name: patientFullName(p),
         hospitalNumber: p.hospitalNumber,
       };
     });

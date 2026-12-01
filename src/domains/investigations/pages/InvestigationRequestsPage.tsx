@@ -9,6 +9,7 @@ import { Plus, FileText, ClipboardList } from 'lucide-react';
 import { db } from '../../../database';
 import { PatientOps } from '../../../database/operations';
 import type { InvestigationRequestBundle } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 const statusBadge = (status: string) => {
   const colors: Record<string, string> = {
@@ -49,7 +50,7 @@ const InvestigationRequestsPage = () => {
           <div>
             <h1 className="text-xl font-bold">Investigation Requests</h1>
             <p className="text-sm text-gray-500">
-              {patient.firstName} {patient.lastName} · {patient.hospitalNumber}
+              {patientFullName(patient)} · {patient.hospitalNumber}
             </p>
           </div>
         </div>

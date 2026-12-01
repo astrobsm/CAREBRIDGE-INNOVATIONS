@@ -30,6 +30,7 @@ import { nutritionPageFoods } from '../services/legacyFoodAdapters';
 import { FOOD_COMPOSITION_ACKNOWLEDGEMENT } from '../data/foodSourceAcknowledgement';
 import { mustTotal } from '../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // Foods for the meal planner: calculated from WAFCT 2019 and the seed recipes
 // (src/domains/nutrition/data/legacyFoodSpecs.ts, NUTRITION_PAGE_SPEC).
@@ -195,7 +196,7 @@ export default function NutritionPage() {
     return assessments.filter((assessment) => {
       const patient = patientMap.get(assessment.patientId);
       return searchQuery === '' ||
-        (patient && `${patient.firstName || ''} ${patient.lastName || ''}`.toLowerCase().includes(searchQuery.toLowerCase()));
+        (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
     });
   }, [assessments, searchQuery, patientMap]);
 
@@ -350,7 +351,7 @@ export default function NutritionPage() {
                           <div className="flex items-center gap-2">
                             <User className="w-4 h-4 text-gray-400" />
                             <div>
-                              <p className="font-medium">{patient.firstName} {patient.lastName}</p>
+                              <p className="font-medium">{patientFullName(patient)}</p>
                               <p className="text-sm text-gray-500">{patient.hospitalNumber}</p>
                             </div>
                           </div>

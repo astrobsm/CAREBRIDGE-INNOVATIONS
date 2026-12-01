@@ -19,6 +19,7 @@ import {
   TREATMENT_PROTOCOLS,
 } from '../data/stiProtocolData';
 import type { STIAssessment } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 const RED_FLAG_LABELS: { key: keyof STIAssessment['redFlags']; label: string }[] = [
   { key: 'painOutOfProportion', label: 'Pain out of proportion' },
@@ -168,7 +169,7 @@ export default function NewAssessmentTab() {
       const assessment: STIAssessment = {
         id: uuidv4(),
         patientId: selectedPatientId,
-        patientName: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
+        patientName: patientFullName(selectedPatient),
         hospitalId: user?.hospitalId || '',
         classification,
         classificationName: selectedClassification.name,
@@ -225,7 +226,7 @@ export default function NewAssessmentTab() {
           <div className="flex items-center justify-between bg-blue-50 rounded-lg p-3">
             <div>
               <p className="font-semibold text-blue-900">
-                {selectedPatient.firstName} {selectedPatient.lastName}
+                {patientFullName(selectedPatient)}
               </p>
               <p className="text-sm text-blue-700">{selectedPatient.hospitalNumber}</p>
             </div>
@@ -248,7 +249,7 @@ export default function NewAssessmentTab() {
                   <button key={p.id}
                     onClick={() => { setSelectedPatientId(p.id); setSearchQuery(''); }}
                     className="w-full text-left px-4 py-2 hover:bg-blue-50 text-sm border-b last:border-b-0">
-                    <span className="font-medium">{p.firstName} {p.lastName}</span>
+                    <span className="font-medium">{patientFullName(p)}</span>
                     <span className="text-gray-500 ml-2">({p.hospitalNumber})</span>
                   </button>
                 ))}

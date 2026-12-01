@@ -13,6 +13,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { createPlanWithSchedule, attachVoiceNote } from '../../../services/treatmentSchedulerService';
 import VoiceRecorder from '../components/VoiceRecorder';
 import ClinicalCalcCard from '../../calculators/components/ClinicalCalcCard';
+import { patientFullName } from '../../../utils/patientName';
 
 const schema = z.object({
   patientId: z.string().min(1, 'Select a patient'),
@@ -171,7 +172,7 @@ const NewTreatmentPlanPage: React.FC = () => {
               <select {...register('patientId')} className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm">
                 <option value="">— Select patient —</option>
                 {sortedPatients.map(p => (
-                  <option key={p.id} value={p.id}>{p.firstName} {p.lastName} · {p.hospitalNumber}</option>
+                  <option key={p.id} value={p.id}>{patientFullName(p)} · {p.hospitalNumber}</option>
                 ))}
               </select>
               {errors.patientId && <p className="mt-1 text-xs text-red-600">{errors.patientId.message}</p>}

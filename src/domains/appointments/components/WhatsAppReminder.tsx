@@ -23,6 +23,7 @@ import {
   type WhatsAppMessageData,
 } from '../../../services/appointmentService';
 import type { Appointment, Patient, Hospital } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 interface WhatsAppReminderProps {
   appointment: Appointment;
@@ -43,7 +44,7 @@ export default function WhatsAppReminder({
 
   // Build message data
   const messageData: WhatsAppMessageData = {
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     appointmentDate: format(new Date(appointment.appointmentDate), 'EEEE, MMMM d, yyyy'),
     appointmentTime: appointment.appointmentTime,
     hospitalName: hospital?.name || appointment.location.hospitalName || 'Hospital',
@@ -107,7 +108,7 @@ export default function WhatsAppReminder({
         <div className="grid grid-cols-2 gap-3 text-sm">
           <div className="flex items-center gap-2 text-gray-600">
             <User className="w-4 h-4 text-green-600" />
-            <span>{patient.firstName} {patient.lastName}</span>
+            <span>{patientFullName(patient)}</span>
           </div>
           <div className="flex items-center gap-2 text-gray-600">
             <Phone className="w-4 h-4 text-green-600" />

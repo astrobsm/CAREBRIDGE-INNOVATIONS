@@ -48,6 +48,7 @@ import type { WoundAssessment } from '../../../wounds/monitorTypes';
 import { sharePDFOnWhatsApp } from '../../../../utils/whatsappShareUtils';
 import PatientPackPanel from '../../../patient-pack/components/PatientPackPanel';
 import { surgeryForPatientPack } from '../../../patient-pack/patientPackService';
+import { patientFullName } from '../../../../utils/patientName';
 
 type Step = 'assessment' | 'scores' | 'plan' | 'consent' | 'review';
 const STEPS: { id: Step; label: string }[] = [
@@ -103,7 +104,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const prior = useMemo(() => priorReviewsFrom(reviews, enc?.id), [reviews, enc?.id]);
   const reviewPatient = useMemo(() => reviewPatientFrom(patient, new Date()), [patient]);
   const pdfPatient = useMemo(() => ({
-    name: `${patient.firstName} ${patient.lastName}`.trim(), hospitalNumber: patient.hospitalNumber,
+    name: patientFullName(patient).trim(), hospitalNumber: patient.hospitalNumber,
     age: ageOf(patient), gender: patient.gender, phone: patient.phone,
   }), [patient]);
   const review = enc?.procedureReview;

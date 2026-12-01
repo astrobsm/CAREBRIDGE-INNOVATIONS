@@ -5,6 +5,7 @@
 
 import type { InvestigationRequestBundle, Patient } from '../../../types';
 import { INVESTIGATION_CATALOG } from '../../../services/investigationRequestService';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   bundle: InvestigationRequestBundle;
@@ -39,7 +40,7 @@ const ThermalReceipt80mm = ({ bundle, patient }: Props) => {
         {patient.hospitalName || 'AstroHEALTH'}
       </div>
       <div style={{ borderTop: '1px dashed #000', borderBottom: '1px dashed #000', padding: '2px 0', marginBottom: 4 }}>
-        <div><b>Pt:</b> {patient.firstName} {patient.lastName}</div>
+        <div><b>Pt:</b> {patientFullName(patient)}</div>
         <div><b>HN:</b> {patient.hospitalNumber}</div>
         <div><b>Sex/Age:</b> {patient.gender} / {(() => {
           const dob = new Date(patient.dateOfBirth);

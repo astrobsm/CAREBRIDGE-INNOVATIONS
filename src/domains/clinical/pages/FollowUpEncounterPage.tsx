@@ -46,6 +46,7 @@ import type {
   ClinicalPhoto
 } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 const followUpSchema = z.object({
   intervalHistory: z.string().min(5, 'Please describe changes since last visit'),
@@ -432,7 +433,7 @@ export default function FollowUpEncounterPage() {
               Follow-Up Encounter
             </h1>
             <p className="text-sm sm:text-base text-gray-600 mt-1">
-              {patient.firstName} {patient.lastName} ({patient.hospitalNumber})
+              {patientFullName(patient)} ({patient.hospitalNumber})
             </p>
             {lastEncounter && (
               <p className="text-xs text-gray-500 mt-1">

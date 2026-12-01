@@ -23,6 +23,7 @@ import AccountantDashboard from '../components/AccountantDashboard';
 import PharmacistDashboard from '../components/PharmacistDashboard';
 import TodayDashboard from '../components/TodayDashboard';
 import NotificationPermissionCard from '../../../components/notifications/NotificationPermissionCard';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -203,7 +204,7 @@ export default function DashboardPage() {
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="font-medium text-gray-900 truncate">
-                      {patient.firstName} {patient.lastName}
+                      {patientFullName(patient)}
                     </p>
                     <p className="text-sm text-gray-500">
                       {patient.hospitalNumber}

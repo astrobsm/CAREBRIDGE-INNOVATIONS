@@ -42,6 +42,7 @@ import type { TissueType } from '../../../types';
 import DocumentScanner from '../../document-scanner/components/DocumentScanner';
 import ScannedDocumentsPanel from '../../document-scanner/components/ScannedDocumentsPanel';
 import AIClinicalAssistant from '../../ai-assistant/components/AIClinicalAssistant';
+import { patientFullName } from '../../../utils/patientName';
 
 // ── Inline wound reassessment form shape ──
 interface WoundReassessmentForm {
@@ -125,7 +126,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
         if (selectedHospital !== 'all' && admission.hospitalId !== selectedHospital) return null;
 
         // Filter by search
-        const fullName = `${patient.firstName} ${patient.lastName}`.toLowerCase();
+        const fullName = patientFullName(patient).toLowerCase();
         if (searchQuery && !fullName.includes(searchQuery.toLowerCase()) &&
             !(patient.hospitalNumber || '').toLowerCase().includes(searchQuery.toLowerCase())) {
           return null;
@@ -407,7 +408,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                       </div>
                       <div>
                         <h3 className="font-semibold text-gray-900">
-                          {patient.firstName} {patient.lastName}
+                          {patientFullName(patient)}
                           {isReviewed && <CheckCircle className="inline ml-2 text-green-500" size={16} />}
                         </h3>
                         <p className="text-sm text-gray-500">
@@ -731,7 +732,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                             onClick={() =>
                               setScannerTarget({
                                 patientId: patient.id,
-                                patientName: `${patient.firstName} ${patient.lastName}`.trim(),
+                                patientName: patientFullName(patient).trim(),
                                 hospitalId: admission?.hospitalId || selectedHospital || undefined,
                                 admissionId: admission?.id,
                               })
@@ -745,7 +746,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                             onClick={() =>
                               setAiTarget({
                                 patientId: patient.id,
-                                patientName: `${patient.firstName} ${patient.lastName}`.trim(),
+                                patientName: patientFullName(patient).trim(),
                               })
                             }
                             className="btn btn-sm btn-secondary"

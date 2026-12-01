@@ -37,6 +37,7 @@ import { previewFrom, type ApprovalPreview } from './approval';
 import { MDT_SCAN_SYSTEM_PROMPT, MDT_SCAN_USER_TEXT, normaliseMdtScan, type MdtScanResult } from './scan';
 import type { Harmonisation, LineApproval, MdtEntry } from './records';
 import { confirmedReactions } from '../riskScores/adverseEvents';
+import { patientFullName } from '../../utils/patientName';
 
 const asRecord = (r: unknown) => r as Record<string, unknown>;
 
@@ -254,7 +255,7 @@ export async function prescriptionPdf(e: MdtEntry) {
   const [patient, hospital] = await Promise.all([db.patients.get(e.patientId), e.hospitalId ? db.hospitals.get(e.hospitalId) : Promise.resolve(undefined)]);
   const d = buildPrescriptionDocument({
     entry: e, harmonisation: h, final: h.final, hospitalName: hospital?.name, date: new Date(h.approvedAt ?? Date.now()),
-    patient: { name: patient ? `${patient.firstName} ${patient.lastName}`.trim() : 'Patient', hospitalNumber: patient?.hospitalNumber || '', age: h.basis.ageYears || undefined, gender: patient?.gender },
+    patient: { name: patient ? patientFullName(patient).trim() : 'Patient', hospitalNumber: patient?.hospitalNumber || '', age: h.basis.ageYears || undefined, gender: patient?.gender },
   });
   return { doc: renderReviewDocument(d), fileName: d.fileName };
 }

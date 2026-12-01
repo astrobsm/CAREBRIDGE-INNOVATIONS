@@ -31,6 +31,7 @@ import type { Surgery } from '../../../types';
 import type { Readiness } from '../journey/readiness';
 import { useReadinessMap } from '../journey/readinessData';
 import { ReadinessItemRow } from '../components/ReadinessPanel';
+import { patientFullName } from '../../../utils/patientName';
 
 // Action dropdown component for each surgery row
 function SurgeryActionDropdown({ 
@@ -251,7 +252,7 @@ export default function SurgeryListPage() {
       const patient = patientMap.get(surgery.patientId);
       const matchesSearch = searchQuery === '' ||
         (surgery.procedureName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (patient && `${patient.firstName || ''} ${patient.lastName || ''}`.toLowerCase().includes(searchQuery.toLowerCase()));
+        (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
 
       const matchesStatus = statusFilter === 'all' || surgery.status === statusFilter;
       const matchesType = typeFilter === 'all' || surgery.type === typeFilter;
@@ -649,7 +650,7 @@ export default function SurgeryListPage() {
                             <User className="w-4 h-4 text-gray-400" />
                             <div>
                               <p className="font-medium text-gray-900">
-                                {patient.firstName} {patient.lastName}
+                                {patientFullName(patient)}
                               </p>
                               <p className="text-sm text-gray-500">{patient.hospitalNumber}</p>
                             </div>
@@ -694,7 +695,7 @@ export default function SurgeryListPage() {
                         <div className="flex justify-center">
                           <SurgeryActionDropdown
                             surgery={surgery}
-                            patientName={patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
+                            patientName={patient ? patientFullName(patient) : 'Unknown Patient'}
                             onCancel={handleCancelSurgery}
                             onReschedule={handleRescheduleSurgery}
                             onSendReminder={handleSendReminder}

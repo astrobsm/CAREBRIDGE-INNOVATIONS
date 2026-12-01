@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import type { Patient } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 interface NPWTPatientEducationProps {
   patient?: Patient | null;
@@ -58,7 +59,7 @@ export default function NPWTPatientEducation({
   const [expandedSections, setExpandedSections] = useState<string[]>(['what-is-npwt']);
   const [consentChecked, setConsentChecked] = useState<Record<string, boolean>>({});
   const [patientName, setPatientName] = useState(
-    patient ? `${patient.firstName} ${patient.lastName}` : ''
+    patient ? patientFullName(patient) : ''
   );
   const [guardianName, setGuardianName] = useState('');
   const [consentDate, setConsentDate] = useState(format(sessionDate || new Date(), 'yyyy-MM-dd'));
@@ -519,7 +520,7 @@ export default function NPWTPatientEducation({
               <p className="text-gray-600">AstroHEALTH — Negative Pressure Wound Therapy Programme</p>
               {patient && (
                 <p className="text-gray-600 mt-1">
-                  Patient: <strong>{patient.firstName} {patient.lastName}</strong> &nbsp;|&nbsp;
+                  Patient: <strong>{patientFullName(patient)}</strong> &nbsp;|&nbsp;
                   Date: {format(sessionDate || new Date(), 'PPP')}
                 </p>
               )}

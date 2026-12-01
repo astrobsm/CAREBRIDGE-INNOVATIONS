@@ -29,6 +29,7 @@ import {
   generateLimbSalvageSummaryPDF,
 } from '../../../utils/clinicalPdfGenerators';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function LimbSalvagePage() {
   const [showForm, setShowForm] = useState(false);
@@ -74,7 +75,7 @@ export default function LimbSalvagePage() {
   // Get patient name
   const getPatientName = (patientId: string) => {
     const patient = patients?.find(p => p.id === patientId);
-    return patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown';
+    return patient ? patientFullName(patient) : 'Unknown';
   };
 
   // Handle delete
@@ -129,7 +130,7 @@ export default function LimbSalvagePage() {
       generateLimbSalvageInvestigationPDF({
         requestDate: new Date(),
         patient: {
-          name: `${patient.firstName} ${patient.lastName}`,
+          name: patientFullName(patient),
           hospitalNumber: patient.hospitalId || patient.id.slice(0, 8).toUpperCase(),
           age: assessment.patientAge,
           gender: patient.gender || 'Not specified',
@@ -172,7 +173,7 @@ export default function LimbSalvagePage() {
       }
       generateLimbSalvageSummaryPDF({
         assessment,
-        patientName: `${patient.firstName} ${patient.lastName}`,
+        patientName: patientFullName(patient),
         hospitalNumber: patient.hospitalId || patient.id.slice(0, 8).toUpperCase(),
         patientPhone: patient.phone,
         hospitalName: hospital?.name || 'AstroHEALTH Facility',

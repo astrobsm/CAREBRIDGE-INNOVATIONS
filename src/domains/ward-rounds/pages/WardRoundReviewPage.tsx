@@ -39,6 +39,7 @@ import { VoiceDictation } from '../../../components/common';
 import VitalsChart from '../../../components/clinical/VitalsChart';
 import type { ClinicalEncounter } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // Form Schema
 const wardRoundReviewSchema = z.object({
@@ -382,7 +383,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
             </div>
             <div className="text-left">
               <h2 className="font-bold text-gray-900 text-lg">
-                {patient.firstName} {patient.middleName || ''} {patient.lastName}
+                {patientFullName(patient)}
               </h2>
               <p className="text-sm text-gray-600">
                 {patient.hospitalNumber} • {patientAge} years • {patient.gender}

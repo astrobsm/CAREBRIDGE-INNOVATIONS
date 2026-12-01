@@ -61,6 +61,7 @@ import {
 import TransfusionMonitoringChartView from '../components/TransfusionMonitoringChartView';
 import type { TransfusionOrder, TransfusionMonitoringChart, TransfusionMonitoringEntry, Patient } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 type TabType = 'requests' | 'active' | 'orders' | 'charts' | 'inventory' | 'reactions' | 'mtp';
 
@@ -251,7 +252,7 @@ export default function BloodTransfusionPage() {
       orderDate: new Date(order.orderDate),
       orderedBy: order.orderedBy,
       ordererDesignation: order.ordererDesignation,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       dateOfBirth: patient.dateOfBirth ? new Date(patient.dateOfBirth) : undefined,
       age: patient.dateOfBirth ? Math.floor((new Date().getTime() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : undefined,
@@ -392,7 +393,7 @@ Note: Uploaded chart stored successfully.
       chartId: `CHART-${Date.now()}`,
       patientId: selectedPatientForChart.id,
       hospitalId: defaultHospital?.id,
-      patientName: `${selectedPatientForChart.firstName} ${selectedPatientForChart.lastName}`,
+      patientName: patientFullName(selectedPatientForChart),
       hospitalNumber: selectedPatientForChart.hospitalNumber,
       wardBed: '',
       chartDate: new Date(),
@@ -444,7 +445,7 @@ Note: Uploaded chart stored successfully.
       chartId: `CHART-${Date.now()}`,
       patientId: patient.id,
       hospitalId: defaultHospital?.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       wardBed: digitalChartWardBed || '',
       chartDate: new Date(),
@@ -1037,7 +1038,7 @@ Note: Uploaded chart stored successfully.
                         className="w-full p-3 bg-white rounded-lg border border-yellow-300 hover:border-yellow-500 hover:bg-yellow-50 text-left transition-colors flex justify-between items-center"
                       >
                         <div>
-                          <span className="font-medium">{patient?.firstName} {patient?.lastName}</span>
+                          <span className="font-medium">{patientFullName(patient)}</span>
                           <span className="text-sm text-gray-500 ml-2">
                             {request.products.map(p => bloodProductInfo[p.productType]?.name).join(', ')}
                           </span>
@@ -1078,7 +1079,7 @@ Note: Uploaded chart stored successfully.
                             </span>
                           </div>
                           <p className="text-sm text-gray-600 mt-1">
-                            Patient: {patient?.firstName} {patient?.lastName} ({patient?.hospitalNumber})
+                            Patient: {patientFullName(patient)} ({patient?.hospitalNumber})
                           </p>
                           <p className="text-sm text-gray-500">
                             {order.numberOfUnits} unit(s) • {order.bloodGroupOfProduct} • Rate: {order.rateOfTransfusion} mL/hr
@@ -1523,7 +1524,7 @@ Note: Uploaded chart stored successfully.
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
                       <div>
                         <span className="text-gray-500">Name:</span>
-                        <p className="font-medium">{selectedPatient.firstName} {selectedPatient.lastName}</p>
+                        <p className="font-medium">{patientFullName(selectedPatient)}</p>
                       </div>
                       <div>
                         <span className="text-gray-500">Hospital No:</span>

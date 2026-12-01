@@ -39,10 +39,11 @@ import { useWardSubmissions } from '../../ward-share/useWardSubmissions';
 import { useStagedCareTasks } from '../../clinical/components/stagedCare/useStagedCare';
 import WardShareSheet from '../../ward-share/components/WardShareSheet';
 import { useFluidAlertTasks } from '../../fluids/useFluidPicture';
+import { patientFullName } from '../../../utils/patientName';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
 const fullName = (p?: Pick<Patient, 'firstName' | 'lastName'>) =>
-  (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Unnamed patient' : 'Unknown patient');
+  (p ? patientFullName(p) || 'Unnamed patient' : 'Unknown patient');
 
 const ROW = 'flex items-center gap-3 px-4 sm:px-6 py-3 hover:bg-gray-50 focus:bg-gray-50 focus:outline-none';
 

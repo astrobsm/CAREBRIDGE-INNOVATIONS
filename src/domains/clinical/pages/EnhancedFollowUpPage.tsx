@@ -91,6 +91,7 @@ import type {
   Medication,
   Wound,
 } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 // ── Schema ────────────────────────────────────────────────────────────
 const encounterSchema = z.object({
@@ -836,7 +837,7 @@ export default function EnhancedFollowUpPage() {
               Enhanced Follow-Up Encounter
             </h1>
             <p className="text-sm text-gray-600 mt-1">
-              {patient.firstName} {patient.lastName} ({patient.hospitalNumber || patient.id?.slice(0, 10)})
+              {patientFullName(patient)} ({patient.hospitalNumber || patient.id?.slice(0, 10)})
               {previousEncounters?.length ? ` • ${previousEncounters.length} previous encounters` : ''}
             </p>
           </div>

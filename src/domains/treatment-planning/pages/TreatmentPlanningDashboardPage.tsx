@@ -5,6 +5,7 @@ import { Plus, Calendar, AlertTriangle, CheckCircle2, Clock, Bell } from 'lucide
 import { format } from 'date-fns';
 import { db } from '../../../database';
 import type { TreatmentPlan, TreatmentSession, Patient } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 const StatBox: React.FC<{ icon: React.ReactNode; label: string; value: number; color: string }> = ({
   icon, label, value, color,
@@ -70,7 +71,7 @@ const TreatmentPlanningDashboardPage: React.FC = () => {
   const patientLabel = (id: string) => {
     const p = patientById.get(id);
     if (!p) return 'Unknown patient';
-    return `${p.firstName} ${p.lastName} · ${p.hospitalNumber}`;
+    return `${patientFullName(p)} · ${p.hospitalNumber}`;
   };
 
   return (

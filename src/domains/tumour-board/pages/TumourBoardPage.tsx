@@ -48,6 +48,7 @@ import {
   generateSurveillancePdf, generateCounsellingPdf,
 } from '../services/tumourBoardPdfService';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 const TUMOR_FAMILIES: { value: TumorFamily; label: string; hint: string }[] = [
   { value: 'cutaneous_melanoma', label: 'Cutaneous melanoma', hint: 'Staged on Breslow thickness and ulceration' },
@@ -88,7 +89,7 @@ const stageTone = (group?: string): string => {
 };
 
 const patientLabel = (p?: { firstName?: string; lastName?: string } | null): string =>
-  [p?.firstName, p?.lastName].filter(Boolean).join(' ') || 'Patient';
+  patientFullName(p) || 'Patient';
 
 // ════════════════════════════════════════════════════════════════════════════
 

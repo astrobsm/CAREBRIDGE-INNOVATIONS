@@ -18,6 +18,7 @@ import type {
   WardRound,
 } from '../../../types';
 import { format, differenceInYears } from 'date-fns';
+import { patientFullName } from '../../../utils/patientName';
 
 interface PatientClinicalData {
   patient: Patient;
@@ -240,7 +241,7 @@ function generateLocalSummary(data: PatientClinicalData): EncounterSummaryResult
 
   // Build comprehensive summary
   const summaryParts = [
-    `${patient.firstName} ${patient.lastName} is a ${age}-year-old ${gender} patient.`,
+    `${patientFullName(patient)} is a ${age}-year-old ${gender} patient.`,
   ];
 
   if (activeDiagnoses.length > 0) {
@@ -327,7 +328,7 @@ function buildAIPrompt(data: PatientClinicalData): string {
   let prompt = `You are a clinical documentation specialist. Generate a comprehensive medical summary for the following patient. Be concise, professional, and clinically relevant.
 
 PATIENT INFORMATION:
-- Name: ${patient.firstName} ${patient.lastName}
+- Name: ${patientFullName(patient)}
 - Age: ${age} years
 - Gender: ${patient.gender || 'Not specified'}
 - Hospital Number: ${patient.hospitalNumber}

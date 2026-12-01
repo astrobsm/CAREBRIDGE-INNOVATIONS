@@ -27,6 +27,7 @@ import { appointmentStart } from '../dashboard/today';
 import { substanceUseSnapshotItems, SUBSTANCE_SNAPSHOT_TABLES } from '../substance-use/services/snapshot';
 import { mdtSnapshotItems } from '../mdt/summary';
 import { SNAPSHOT_VERSION, type ReviewSnapshot, type SnapField, type SnapItem, type SnapSection } from './snapshotTypes';
+import { patientFullName } from '../../utils/patientName';
 
 type Rec = Record<string, unknown>;
 
@@ -183,7 +184,7 @@ function ageYears(dob: unknown, now: Date): number | null {
 }
 
 export const patientDisplayName = (p: Pick<Patient, 'firstName' | 'lastName'> & { middleName?: string }) =>
-  [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ').trim() || 'Unnamed patient';
+  patientFullName(p) || 'Unnamed patient';
 
 // ── Sections ──────────────────────────────────────────────────────────────
 

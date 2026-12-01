@@ -13,6 +13,7 @@ import { summariseOutcomes, outcomesDue, pct } from '../journey/outcomes';
 import { GRADE_ORDER } from '../journey/clavienDindo';
 import { woundClassLabel } from '../journey/whoChecklist';
 import type { SurgicalWoundClass } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 const RANGES = [{ id: '3', label: '3 months' }, { id: '12', label: '12 months' }, { id: 'all', label: 'All' }] as const;
 
@@ -25,7 +26,7 @@ export default function OutcomesSummaryPage() {
   const s = useMemo(() => (surgeries && outcomes
     ? summariseOutcomes(surgeries, outcomes, range === 'all' ? undefined : { from: subMonths(new Date(), Number(range)) }) : undefined), [surgeries, outcomes, range]);
   const due = useMemo(() => (surgeries && outcomes ? outcomesDue(surgeries, outcomes, now) : []), [surgeries, outcomes]);
-  const name = (id: string) => { const p = patients?.find(x => x.id === id); return p ? `${p.firstName} ${p.lastName}` : ''; };
+  const name = (id: string) => { const p = patients?.find(x => x.id === id); return p ? patientFullName(p) : ''; };
 
   if (!s) return <div className="p-6 text-sm text-gray-500">Loading…</div>;
   const maxGrade = Math.max(1, ...GRADE_ORDER.map(g => s.byHighestGrade[g]));

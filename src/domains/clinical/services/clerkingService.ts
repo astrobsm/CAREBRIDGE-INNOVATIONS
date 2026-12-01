@@ -30,6 +30,7 @@ import { applyPathwayReviews, initialPathways } from '../stagedCare/pathwayEngin
 import {
   editedParts, partFingerprints, provenanceLine, withProvenance, type ClerkingReview, type SentPlanLine,
 } from '../clerking/nurseClerking';
+import { patientFullName } from '../../../utils/patientName';
 
 const nowIso = () => new Date().toISOString();
 
@@ -63,7 +64,7 @@ export function patientIdentifiers(p?: Partial<Patient> | null): string[] {
 }
 
 export const patientLabelOf = (p?: Partial<Patient> | null) =>
-  p ? `${[p.firstName, p.lastName].filter(Boolean).join(' ')}${p.hospitalNumber ? ` · ${p.hospitalNumber}` : ''}` : 'Patient';
+  p ? `${patientFullName(p)}${p.hospitalNumber ? ` · ${p.hospitalNumber}` : ''}` : 'Patient';
 
 export type ClerkedEncounter = ClinicalEncounter & { clerking: StructuredClerking };
 

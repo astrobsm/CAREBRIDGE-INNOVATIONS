@@ -68,6 +68,7 @@ import { proxyChat } from '../../../services/aiProxy';
 import type { ClinicalEncounter, Diagnosis, EncounterType, PhysicalExamination, Investigation, Prescription, ClinicalPhoto } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 const encounterSchema = z.object({
   type: z.enum(ENCOUNTER_TYPE_IDS),
@@ -746,7 +747,7 @@ export default function ClinicalEncounterPage() {
     doc.text('PATIENT INFORMATION', margin + 3, y + 6);
     
     doc.setFont('times', 'normal');
-    doc.text(`Name: ${patient?.firstName} ${patient?.lastName}`, margin + 3, y + 12);
+    doc.text(`Name: ${patientFullName(patient)}`, margin + 3, y + 12);
     doc.text(`Hospital No: ${patient?.hospitalNumber || 'N/A'}`, margin + 80, y + 12);
     doc.text(`Encounter Type: ${encounter.type?.replace('_', ' ').toUpperCase()}`, margin + 3, y + 18);
     doc.text(`Clinician: ${clinicianName}`, margin + 80, y + 18);
@@ -1051,7 +1052,7 @@ export default function ClinicalEncounterPage() {
               {encounterMode === 'initial' ? 'Initial Clinical Encounter' : 'Follow-Up Encounter'}
             </h1>
             <p className="text-sm sm:text-base text-gray-600 mt-1">
-              Patient: {patient.firstName} {patient.lastName} ({patient.hospitalNumber})
+              Patient: {patientFullName(patient)} ({patient.hospitalNumber})
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -1075,7 +1076,7 @@ export default function ClinicalEncounterPage() {
             {patientId && (
               <AISummaryButton 
                 patientId={patientId} 
-                patientName={`${patient.firstName} ${patient.lastName}`}
+                patientName={patientFullName(patient)}
               />
             )}
             {/* Tracked Investigations Button */}
@@ -1967,7 +1968,7 @@ export default function ClinicalEncounterPage() {
             
             doc.setFont('times', 'normal');
             doc.setFontSize(10);
-            doc.text(`Patient: ${patient?.firstName} ${patient?.lastName}`, 12.7, y);
+            doc.text(`Patient: ${patientFullName(patient)}`, 12.7, y);
             y += 5;
             doc.text(`Hospital No: ${patient?.hospitalNumber}`, 12.7, y);
             y += 5;
@@ -2008,7 +2009,7 @@ export default function ClinicalEncounterPage() {
           generateThermalPDF={() => {
             return createSimpleThermalPDF({
               title: 'INVESTIGATION REQUESTS',
-              patientName: `${patient?.firstName} ${patient?.lastName}`,
+              patientName: patientFullName(patient),
               patientId: patient?.hospitalNumber,
               date: new Date(),
               items: patientInvestigations.map(inv => ({
@@ -2046,7 +2047,7 @@ export default function ClinicalEncounterPage() {
             
             doc.setFont('times', 'normal');
             doc.setFontSize(10);
-            doc.text(`Patient: ${patient?.firstName} ${patient?.lastName}`, 12.7, y);
+            doc.text(`Patient: ${patientFullName(patient)}`, 12.7, y);
             y += 5;
             doc.text(`Hospital No: ${patient?.hospitalNumber}`, 12.7, y);
             y += 5;
@@ -2092,7 +2093,7 @@ export default function ClinicalEncounterPage() {
             const allMeds = patientPrescriptions.flatMap(rx => rx.medications || []);
             return createSimpleThermalPDF({
               title: 'PRESCRIPTIONS',
-              patientName: `${patient?.firstName} ${patient?.lastName}`,
+              patientName: patientFullName(patient),
               patientId: patient?.hospitalNumber,
               date: new Date(),
               items: allMeds.map(med => ({
@@ -2125,7 +2126,7 @@ export default function ClinicalEncounterPage() {
                   </button>
                 </div>
                 <p className="text-white/80 text-sm mt-1">
-                  {patient?.firstName} {patient?.lastName} - {patient?.hospitalNumber}
+                  {patientFullName(patient)} - {patient?.hospitalNumber}
                 </p>
               </div>
 

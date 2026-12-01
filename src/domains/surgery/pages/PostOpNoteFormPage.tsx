@@ -33,6 +33,7 @@ import ScanToText from '../../../components/common/ScanToText';
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
 import type { BNFMedication } from '../../../data/bnfMedicationDatabase';
 import type { PostoperativeMedication } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 // Form schema
 const postOpNoteSchema = z.object({
@@ -377,7 +378,7 @@ export default function PostOpNoteFormPage() {
           </button>
           <h1 className="text-2xl font-bold text-gray-900">Post-Operative Note</h1>
           <p className="text-gray-600 mt-1">
-            {surgery.procedureName} • {patient.firstName} {patient.lastName} ({patient.hospitalNumber})
+            {surgery.procedureName} • {patientFullName(patient)} ({patient.hospitalNumber})
           </p>
         </div>
       </div>

@@ -10,6 +10,7 @@
 
 import { db } from '../database';
 import { syncRecord } from './cloudSyncService';
+import { patientFullName } from '../utils/patientName';
 import type { 
   Investigation, 
   InvestigationResult, 
@@ -901,7 +902,7 @@ class InvestigationLabService {
     const investigation: Investigation = {
       id: `inv_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
       patientId: request.patientId,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       hospitalId: request.hospitalId,
       encounterId: request.encounterId,

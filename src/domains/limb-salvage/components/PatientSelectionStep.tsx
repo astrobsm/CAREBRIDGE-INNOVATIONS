@@ -4,6 +4,7 @@ import { User, Search, Calendar } from 'lucide-react';
 import { useState } from 'react';
 import { db } from '../../../database';
 import type { Patient } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 interface PatientSelectionStepProps {
   selectedPatientId: string;
@@ -35,7 +36,7 @@ export default function PatientSelectionStep({
 
   // Filter patients by search
   const filteredPatients = patients?.filter(p => {
-    const fullName = `${p.firstName || ''} ${p.lastName || ''}`.toLowerCase();
+    const fullName = patientFullName(p).toLowerCase();
     const hospitalNumber = (p.hospitalNumber || '').toLowerCase();
     const search = searchTerm.toLowerCase();
     return fullName.includes(search) || hospitalNumber.includes(search);
@@ -100,7 +101,7 @@ export default function PatientSelectionStep({
                   <User className="h-5 w-5 text-blue-600" />
                 </div>
                 <div className="flex-1">
-                  <p className="font-medium">{patient.firstName} {patient.lastName}</p>
+                  <p className="font-medium">{patientFullName(patient)}</p>
                   <p className="text-sm text-gray-500">
                     {patient.hospitalNumber} • {patient.gender} • {calculateAge(patient.dateOfBirth)} years
                   </p>
@@ -121,7 +122,7 @@ export default function PatientSelectionStep({
               </div>
               <div>
                 <p className="font-semibold text-blue-900">
-                  {selectedPatient.firstName} {selectedPatient.lastName}
+                  {patientFullName(selectedPatient)}
                 </p>
                 <p className="text-sm text-blue-700">
                   {selectedPatient.hospitalNumber}

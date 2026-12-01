@@ -18,6 +18,7 @@ import { buildDayCaseDischargeSummary, DAY_CASE_DISCHARGE_CHECKS } from '../jour
 import { bookOnDischarge } from '../journey/followUpBooking';
 import { updateSurgery } from '../journey/surgeryWrite';
 import { patientText } from '../../patient-pack/locale/en';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function DayCaseDischargeModal({ surgery, patient, onClose }: { surgery: Surgery; patient: Patient; onClose: () => void }) {
   const { user } = useAuth();
@@ -64,7 +65,7 @@ export default function DayCaseDischargeModal({ surgery, patient, onClose }: { s
           <h2 className="text-lg font-bold">Day-case discharge</h2>
           <button type="button" onClick={close} aria-label="Close"><X className="w-5 h-5" /></button>
         </div>
-        <p className="text-sm text-gray-600">{surgery.procedureName} — {patient.firstName} {patient.lastName}</p>
+        <p className="text-sm text-gray-600">{surgery.procedureName} — {patientFullName(patient)}</p>
         <div className="space-y-1">
           {DAY_CASE_DISCHARGE_CHECKS.map((c, i) => (
             <label key={c} className="flex items-start gap-2 text-sm">

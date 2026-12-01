@@ -19,6 +19,7 @@ import { flattenPlan, itemState } from './planItems';
 import type { ScribePlanAction, ScribeTreatmentPlan } from './records';
 import type { MdtEntry } from '../../mdt/records';
 import { mdtScribeText } from '../../mdt/summary';
+import { patientFullName } from '../../../utils/patientName';
 
 export interface WardRoundEntry { date: Date | string; roundType?: string; doctor?: string; diagnosis?: string; notes?: string; orders?: string[] }
 
@@ -111,7 +112,7 @@ export function buildScribeSummary(src: ScribeSources): ScribeSummary {
   const ward = latestAdmission ? `${latestAdmission.wardName}${latestAdmission.bedNumber ? `, Bed ${latestAdmission.bedNumber}` : ''}` : patient.ward || '';
   const los = admissionDate && latestAdmission?.status === 'active' ? differenceInDays(now, new Date(admissionDate)) : 0;
   const age = facts.age;
-  const name = `${patient.firstName || ''} ${patient.lastName || ''}`.trim();
+  const name = patientFullName(patient);
   const diagnoses = facts.problems.map(p => `${p.label}${p.code ? ` (${p.code})` : ''}`);
   const primaryDiagnosis = diagnoses[0] || 'Not specified';
 

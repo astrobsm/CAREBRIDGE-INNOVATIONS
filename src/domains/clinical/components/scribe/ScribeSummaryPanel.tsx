@@ -18,6 +18,7 @@ import { createSafePDF } from '../../../../utils/pdfTextSafe';
 import { forPatient } from '../../scribe/scribeService';
 import { buildScribeSummary, type ScribeSources } from '../../scribe/scribeSummary';
 import { ScribeTreatmentPlanPanel } from './ScribeTreatmentPlanPanel';
+import { patientFullName } from '../../../../utils/patientName';
 
 /** Everything the scribe reads about one patient, from this device's database. */
 async function loadSources(patientId: string): Promise<ScribeSources | null> {
@@ -60,7 +61,7 @@ export function ScribeSummaryPanel({ patientId }: { patientId: string }) {
   if (!sources || !summary) return null;
 
   const plain = summary.content.replace(/\*\*/g, '');
-  const name = `${sources.patient.firstName} ${sources.patient.lastName}`.trim();
+  const name = patientFullName(sources.patient).trim();
   const critical = summary.findings.filter(f => f.severity === 'critical');
 
   const copy = () => { void navigator.clipboard?.writeText(plain); toast.success('Copied'); };

@@ -2,6 +2,7 @@ import { differenceInYears, format } from 'date-fns';
 import type { Patient, Surgery, Admission } from '../../../types';
 import { FileText, User, Droplets, AlertTriangle, Heart, Calendar, MapPin, Phone, BedDouble } from 'lucide-react';
 import { formatDateSafe } from '../../../utils/safeDate';
+import { patientFullName } from '../../../utils/patientName';
 
 interface ClinicalSummarySlideProps {
   patient: Patient;
@@ -28,7 +29,7 @@ export default function ClinicalSummarySlide({ patient, surgeries, admissions }:
           )}
           <div className="flex-1 space-y-3">
             <h2 className="text-4xl font-bold text-white">
-              {patient.firstName} {patient.middleName ? `${patient.middleName} ` : ''}{patient.lastName}
+              {patientFullName(patient)}
             </h2>
             <div className="flex flex-wrap gap-4 text-lg">
               <span className="bg-blue-600/30 px-4 py-1 rounded-full text-blue-200 flex items-center gap-2">

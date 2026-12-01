@@ -44,6 +44,7 @@ import {
   procedureFromSurgery,
 } from '../services/dischargeProcedures';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 const medicationSchema = z.object({
   name: z.string().min(1, 'Medication name required'),
@@ -397,7 +398,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
             <div>
               <h2 className="text-lg font-semibold">Discharge Summary</h2>
               <p className="text-sm text-white/80">
-                {patient ? `${patient.firstName} ${patient.lastName}` : 'Patient'} • {admission.admissionNumber}
+                {patient ? patientFullName(patient) : 'Patient'} • {admission.admissionNumber}
               </p>
             </div>
           </div>
@@ -946,7 +947,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <h4 className="text-sm font-medium text-gray-500">Patient</h4>
-                      <p className="font-medium">{patient ? `${patient.firstName} ${patient.lastName}` : 'N/A'}</p>
+                      <p className="font-medium">{patient ? patientFullName(patient) : 'N/A'}</p>
                     </div>
                     <div>
                       <h4 className="text-sm font-medium text-gray-500">Admission #</h4>

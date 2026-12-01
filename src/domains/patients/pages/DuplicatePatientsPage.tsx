@@ -28,9 +28,10 @@ import {
   type LinkedCounts,
   type MergeResult,
 } from '../services/patientDedupeService';
+import { patientFullName } from '../../../utils/patientName';
 
 const label = (t: string) => t.replace(/([A-Z])/g, ' $1').toLowerCase();
-const fullName = (p: Patient) => `${p.firstName || ''} ${p.lastName || ''}`.trim() || 'Unnamed';
+const fullName = (p: Patient) => patientFullName(p) || 'Unnamed';
 
 interface Outcome { ok: boolean; text: string; warnings?: string[] }
 

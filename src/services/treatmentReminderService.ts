@@ -19,6 +19,7 @@ import toast from 'react-hot-toast';
 import { db } from '../database';
 import type { TreatmentSession } from '../types';
 import { playChime } from '../utils/audioChime';
+import { patientFullName } from '../utils/patientName';
 
 type Kind = 'upcoming' | 'due' | 'overdue';
 
@@ -100,7 +101,7 @@ async function scan(): Promise<void> {
     const patients = await db.patients.bulkGet(patientIds);
     const nameMap = new Map<string, string>();
     patients.forEach(p => {
-      if (p) nameMap.set(p.id!, `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() || p.hospitalNumber || 'Patient');
+      if (p) nameMap.set(p.id!, patientFullName(p) || p.hospitalNumber || 'Patient');
     });
 
     for (const s of sessions) {

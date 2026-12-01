@@ -35,6 +35,7 @@ import DischargeReadinessAssessment from '../components/DischargeReadinessAssess
 import { usePatientMap } from '../../../services/patientHooks';
 import { EntryTrackingBadge } from '../../../components/common';
 import type { EntryTrackingInfo } from '../../../components/common';
+import { patientFullName } from '../../../utils/patientName';
 
 // Status and color mappings for future use
 const _statusColors = {
@@ -194,7 +195,7 @@ export default function DischargePage({ embedded: _embedded = false }: Discharge
           a.admissionNumber.toLowerCase().includes(query) ||
           a.wardName.toLowerCase().includes(query) ||
           a.admissionDiagnosis.toLowerCase().includes(query) ||
-          (patient && `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(query))
+          (patient && patientFullName(patient).toLowerCase().includes(query))
         );
       });
     }
@@ -416,7 +417,7 @@ export default function DischargePage({ embedded: _embedded = false }: Discharge
                         </div>
                         <div className="flex-1 min-w-0">
                           <h3 className="font-semibold text-gray-900 truncate">
-                            {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
+                            {patient ? patientFullName(patient) : 'Unknown Patient'}
                           </h3>
                           <div className="flex flex-wrap items-center gap-2 mt-1 text-sm text-gray-500">
                             <span className="flex items-center gap-1">

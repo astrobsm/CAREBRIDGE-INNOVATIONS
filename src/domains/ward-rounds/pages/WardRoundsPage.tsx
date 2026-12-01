@@ -37,6 +37,7 @@ import { WEEKLY_SESSIONS, type WeeklySession } from '../../../data/clinicLocatio
 import { dayKeyOf, dateFromDayKey, formatTimeRange, shortHospitalName, upcomingSessions, type DayKey } from '../../appointments/timetable';
 import { findExistingRound, findSessionHospital, timetableRoundId } from '../timetableRounds';
 import { openTimetableRound } from '../timetableRoundService';
+import { patientFullName } from '../../../utils/patientName';
 
 // Schemas
 const wardRoundSchema = z.object({
@@ -171,7 +172,7 @@ export default function WardRoundsPage() {
           .filter(p => p.admission?.wardName === data.wardName)
           .map(p => ({
             patientId: p.id,
-            patientName: `${p.firstName} ${p.lastName}`,
+            patientName: patientFullName(p),
             hospitalNumber: p.hospitalNumber,
             bedNumber: p.admission?.bedNumber || '',
             diagnosis: p.admission?.admissionDiagnosis || '',

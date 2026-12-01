@@ -58,6 +58,7 @@ import {
   type PrintSection,
 } from '../../../services/thermalPrintService';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // Map billingActivities categories to service category keys
 const billingCategoryMapping: Record<string, BillingCategory> = {
@@ -346,7 +347,7 @@ export default function BillingPage() {
       const patient = patientMap.get(invoice.patientId);
       const matchesSearch = searchQuery === '' ||
         (invoice.invoiceNumber || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (patient && `${patient.firstName || ''} ${patient.lastName || ''}`.toLowerCase().includes(searchQuery.toLowerCase()));
+        (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
       const matchesStatus = statusFilter === 'all' || invoice.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -522,7 +523,7 @@ export default function BillingPage() {
         invoiceDate: new Date(invoice.createdAt),
         dueDate: invoice.dueDate ? new Date(invoice.dueDate) : undefined,
         patient: {
-          name: `${patient.firstName} ${patient.lastName}`,
+          name: patientFullName(patient),
           hospitalNumber: patient.hospitalNumber || 'N/A',
           gender: patient.gender,
           age: patient.dateOfBirth ? Math.floor((new Date().getTime() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : undefined,
@@ -572,7 +573,7 @@ export default function BillingPage() {
         { type: 'text', data: { key: 'Date', value: format(new Date(invoice.createdAt), 'dd/MM/yyyy') } },
         { type: 'divider', data: 'dashed' },
         { type: 'header', data: 'Patient' },
-        { type: 'text', data: { key: 'Name', value: `${patient.firstName} ${patient.lastName}` } },
+        { type: 'text', data: { key: 'Name', value: patientFullName(patient) } },
         { type: 'text', data: { key: 'Hospital #', value: patient.hospitalNumber || 'N/A' } },
         { type: 'divider', data: 'dashed' },
         { type: 'header', data: 'Items' },
@@ -643,7 +644,7 @@ export default function BillingPage() {
         invoiceDate: new Date(invoice.createdAt),
         dueDate: invoice.dueDate ? new Date(invoice.dueDate) : undefined,
         patient: {
-          name: `${patient.firstName} ${patient.lastName}`,
+          name: patientFullName(patient),
           hospitalNumber: patient.hospitalNumber || 'N/A',
           gender: patient.gender,
           age: patient.dateOfBirth ? Math.floor((new Date().getTime() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : undefined,
@@ -668,7 +669,7 @@ export default function BillingPage() {
         notes: invoice.notes,
       };
 
-      const patientName = `${patient.firstName} ${patient.lastName}`;
+      const patientName = patientFullName(patient);
       shareInvoiceViaWhatsApp(pdfOptions, patientName, patient.phone);
       toast.success('Opening WhatsApp...');
     } catch (error) {
@@ -864,7 +865,7 @@ export default function BillingPage() {
                         {patient ? (
                           <div className="flex items-center gap-2">
                             <User className="w-4 h-4 text-gray-400" />
-                            <span>{patient.firstName} {patient.lastName}</span>
+                            <span>{patientFullName(patient)}</span>
                           </div>
                         ) : 'Unknown'}
                       </td>

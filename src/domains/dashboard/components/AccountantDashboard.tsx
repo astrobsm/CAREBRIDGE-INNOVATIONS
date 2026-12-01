@@ -22,6 +22,7 @@ import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek } from 'date-f
 import { Link } from 'react-router-dom';
 import { formatCurrency } from '../../../services/activityBillingService';
 import { REVENUE_SHARE_CONFIG } from '../../../data/billingActivities';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function AccountantDashboard() {
   const { user } = useAuth();
@@ -148,7 +149,7 @@ export default function AccountantDashboard() {
     // Get patient info for names
     const patientIds = [...new Set(admissions.map(a => a.patientId))];
     const patients = await db.patients.where('id').anyOf(patientIds).toArray();
-    const patientMap = new Map(patients.map(p => [p.id, `${p.firstName} ${p.lastName}`]));
+    const patientMap = new Map(patients.map(p => [p.id, patientFullName(p)]));
     
     return admissions
       .map(a => ({

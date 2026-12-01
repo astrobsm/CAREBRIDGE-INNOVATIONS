@@ -11,6 +11,7 @@ import {
   generatePushNotificationPayload,
 } from './appointmentService';
 import type { Appointment } from '../types';
+import { patientFullName } from '../utils/patientName';
 
 // ============================================
 // PUSH NOTIFICATION SETUP
@@ -80,7 +81,7 @@ export async function showAppointmentReminder(appointment: Appointment): Promise
   const patient = await db.patients.get(appointment.patientId);
   const hospital = await db.hospitals.get(appointment.hospitalId);
 
-  const patientName = patient ? `${patient.firstName} ${patient.lastName}` : 'Patient';
+  const patientName = patient ? patientFullName(patient) : 'Patient';
   const hospitalName = hospital?.name || 'Hospital';
 
   const payload = generatePushNotificationPayload(appointment);
@@ -144,7 +145,7 @@ export async function processPendingReminders(): Promise<{
           // Generate WhatsApp message and log it
           // Note: Actual sending would require integration with WhatsApp Business API
           const message = generateWhatsAppMessage({
-            patientName: `${patient.firstName} ${patient.lastName}`,
+            patientName: patientFullName(patient),
             appointmentDate: format(new Date(appointment.appointmentDate), 'EEEE, MMMM d, yyyy'),
             appointmentTime: appointment.appointmentTime,
             hospitalName: hospital?.name || 'Hospital',
@@ -160,7 +161,7 @@ export async function processPendingReminders(): Promise<{
 
           // Show a notification to staff about pending WhatsApp
           await showLocalNotification('📱 WhatsApp Reminder Ready', {
-            body: `Reminder for ${patient.firstName} ${patient.lastName}'s appointment is ready to send`,
+            body: `Reminder for ${patientFullName(patient)}'s appointment is ready to send`,
             tag: `whatsapp-${reminder.id}`,
             data: {
               type: 'whatsapp_reminder',
@@ -242,7 +243,7 @@ export async function checkUpcomingAppointments(minutesBefore: number = 15): Pro
     // Check if appointment is within the check window
     if (aptDate > now && aptDate <= checkTime) {
       const patient = await db.patients.get(apt.patientId);
-      const patientName = patient ? `${patient.firstName} ${patient.lastName}` : 'Patient';
+      const patientName = patient ? patientFullName(patient) : 'Patient';
 
       await showLocalNotification('⏰ Appointment Starting Soon', {
         body: `${patientName}'s appointment starts in ${minutesBefore} minutes`,

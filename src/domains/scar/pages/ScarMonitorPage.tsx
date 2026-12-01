@@ -42,6 +42,7 @@ import ScarChart, { TrendChip } from '../components/ScarChart';
 import AssessmentWizard from '../components/AssessmentWizard';
 import ImageComparison from '../components/ImageComparison';
 import { downloadScarReport } from '../services/scarReport';
+import { patientFullName } from '../../../utils/patientName';
 
 // Registered at module load so the 3D status reads the same everywhere it is
 // shown, including before any assessment has been opened. Swapping in a
@@ -98,7 +99,7 @@ const ScarList: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
 
   const patientName = (id: string) => {
     const p = patients?.find(x => x.id === id);
-    return p ? `${p.firstName} ${p.lastName}`.trim() : 'Unknown patient';
+    return p ? patientFullName(p).trim() : 'Unknown patient';
   };
 
   return (

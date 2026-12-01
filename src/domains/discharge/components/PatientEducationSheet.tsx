@@ -28,6 +28,7 @@ import {
 import { format } from 'date-fns';
 import type { DischargeSummary, Patient, DischargeMedication } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   summary: DischargeSummary;
@@ -487,7 +488,7 @@ export default function PatientEducationSheet({ summary, patient, onClose }: Pro
             <div>
               <h2 className="text-lg font-semibold">Patient Education Sheet</h2>
               <p className="text-sm text-white/80">
-                {patient.firstName} {patient.lastName} • {format(new Date(), 'dd MMM yyyy')}
+                {patientFullName(patient)} • {format(new Date(), 'dd MMM yyyy')}
               </p>
             </div>
           </div>

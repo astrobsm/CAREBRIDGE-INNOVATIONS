@@ -90,6 +90,7 @@ import {
   type Goal,
 } from '../../../services/mdtService';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 type TabType = 'meetings' | 'plans' | 'harmonize' | 'approvals';
 
@@ -630,7 +631,7 @@ export default function MDTPage() {
       {
         id: 'agenda-1',
         title: 'Patient Case Review',
-        description: `Review of ${selectedPatient?.firstName} ${selectedPatient?.lastName}'s clinical history and current status`,
+        description: `Review of ${patientFullName(selectedPatient)}'s clinical history and current status`,
         presenter: user?.firstName + ' ' + user?.lastName || 'Presenter',
         duration: 15,
         completed: false,
@@ -665,7 +666,7 @@ export default function MDTPage() {
     let summaryText = `\n=== PATIENT SUMMARY FOR MDT MEETING ===\n`;
     summaryText += `Generated: ${format(new Date(), 'PPpp')}\n\n`;
     
-    summaryText += `PATIENT: ${selectedPatient?.firstName} ${selectedPatient?.lastName}\n`;
+    summaryText += `PATIENT: ${patientFullName(selectedPatient)}\n`;
     summaryText += `Hospital No: ${selectedPatient?.hospitalNumber}\n`;
     summaryText += `Age: ${selectedPatient?.dateOfBirth ? calculateAge(selectedPatient.dateOfBirth) + ' years' : 'N/A'}\n`;
     summaryText += `Gender: ${selectedPatient?.gender}\n`;
@@ -727,7 +728,7 @@ export default function MDTPage() {
 
     const newMeeting = mdtService.createMeeting({
       patientId: selectedPatientId,
-      title: `MDT Meeting - ${selectedPatient?.firstName} ${selectedPatient?.lastName}`,
+      title: `MDT Meeting - ${patientFullName(selectedPatient)}`,
       scheduledDate: meetingDate ? new Date(meetingDate) : new Date(),
       duration: meetingDuration,
       attendees: [],
@@ -771,7 +772,7 @@ export default function MDTPage() {
         await mdtNotificationService.createInvitation({
           mdtMeetingId: newMeeting.id,
           patientId: selectedPatientId,
-          patientName: `${selectedPatient?.firstName} ${selectedPatient?.lastName}`,
+          patientName: patientFullName(selectedPatient),
           hospitalId: encounterHospital.hospitalId || selectedPatient?.registeredHospitalId || '',
           hospitalName,
           specialistId: specialist.userId,
@@ -1069,7 +1070,7 @@ export default function MDTPage() {
                   <div className="bg-gradient-to-r from-primary-600 to-blue-600 text-white px-4 py-3 flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <FileText size={20} />
-                      <h3 className="font-semibold">Comprehensive Patient Summary - {selectedPatient?.firstName} {selectedPatient?.lastName}</h3>
+                      <h3 className="font-semibold">Comprehensive Patient Summary - {patientFullName(selectedPatient)}</h3>
                     </div>
                     <span className="text-xs bg-white/20 px-2 py-1 rounded">
                       {hasScrolledToEnd ? '✓ Summary Reviewed' : 'Scroll to review entire summary'}
@@ -1845,7 +1846,7 @@ export default function MDTPage() {
                 {/* Specialty Plans Section - Only visible after summary review */}
                 <div className="flex justify-between items-center">
                   <h3 className="text-lg font-semibold">
-                    Specialty Treatment Plans for {selectedPatient?.firstName} {selectedPatient?.lastName}
+                    Specialty Treatment Plans for {patientFullName(selectedPatient)}
                   </h3>
                   {hasScrolledToEnd ? (
                     <button
@@ -2849,7 +2850,7 @@ export default function MDTPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-lg font-semibold text-gray-900">
-                            {selectedPatient.firstName} {selectedPatient.middleName || ''} {selectedPatient.lastName}
+                            {patientFullName(selectedPatient)}
                           </h3>
                           <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${
                             selectedPatient.gender === 'male' 

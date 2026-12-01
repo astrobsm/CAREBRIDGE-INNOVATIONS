@@ -12,6 +12,7 @@ import {
 } from '@react-pdf/renderer';
 import { format, differenceInDays } from 'date-fns';
 import type { DischargeSummary, Patient } from '../types';
+import { patientFullName } from './patientName';
 
 // Styles for the PDF
 // TYPOGRAPHY: Helvetica (safe embedded font), minimum 10pt
@@ -225,7 +226,7 @@ const DischargeSummaryDocument = ({
             <View style={styles.infoBox}>
               <View style={styles.row}>
                 <Text style={styles.label}>Patient Name:</Text>
-                <Text style={styles.value}>{patient.firstName} {patient.lastName}</Text>
+                <Text style={styles.value}>{patientFullName(patient)}</Text>
               </View>
             </View>
             <View style={styles.infoBox}>

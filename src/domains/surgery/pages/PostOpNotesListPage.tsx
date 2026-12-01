@@ -19,6 +19,7 @@ import { db } from '../../../database/db';
 import { EntryTrackingBadge } from '../../../components/common';
 import type { EntryTrackingInfo } from '../../../components/common';
 import type { Surgery, Patient, PostOperativeNote, User as UserType } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 interface SurgeryWithPatient extends Surgery {
   patient?: Patient;
@@ -292,7 +293,7 @@ export default function PostOpNotesListPage() {
                         <span className="flex items-center gap-1">
                           <User size={14} />
                           {surgery.patient 
-                            ? `${surgery.patient.firstName} ${surgery.patient.lastName}`
+                            ? patientFullName(surgery.patient)
                             : 'Unknown Patient'}
                         </span>
                         <span className="flex items-center gap-1">

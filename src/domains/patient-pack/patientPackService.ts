@@ -14,6 +14,7 @@ import { preOpReviewFor, moduleForSurgery } from '../surgery/journey/procedureLi
 import { updateSurgery } from '../surgery/journey/surgeryWrite';
 import { buildBeforeSurgery, medicinesFromReviewAnswers } from './beforeSurgery';
 import { buildPatientPack, packContents, renderPatientPack, type PatientPackInput } from './patientPack';
+import { patientFullName } from '../../utils/patientName';
 
 const packageFasting = (s: Surgery): string | undefined => {
   const lines = (s.preopPackage?.sections.find(x => x.id === 'fasting')?.items ?? []).filter(x => !x.removed).map(x => x.text);
@@ -44,7 +45,7 @@ export async function loadPatientPackInput(surgeryId: string, fastingText?: stri
   const age = patient.dateOfBirth ? differenceInYears(new Date(), new Date(patient.dateOfBirth)) : null;
   return {
     surgery,
-    patient: { name: `${patient.firstName} ${patient.lastName}`.trim(), hospitalNumber: patient.hospitalNumber || '', age: age ?? undefined, gender: patient.gender, phone: patient.phone },
+    patient: { name: patientFullName(patient).trim(), hospitalNumber: patient.hospitalNumber || '', age: age ?? undefined, gender: patient.gender, phone: patient.phone },
     hospitalName: hospital?.name,
     clinicPhone: hospital?.phone,
     review: rev && revModule ? { module: revModule, stored: rev.procedureReview } : null,

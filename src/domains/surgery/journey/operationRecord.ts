@@ -22,6 +22,7 @@ import type {
 } from '../../../types';
 import { updateSurgery } from './surgeryWrite';
 import { complicationText } from './clavienDindo';
+import { patientFullName } from '../../../utils/patientName';
 
 // ── Pre-anaesthetic review ──────────────────────────────────────────────────
 
@@ -53,7 +54,7 @@ export function buildPreAnaestheticAssessment(
   };
   return {
     ...base,
-    patientName: `${patient.firstName} ${patient.lastName}`.trim(),
+    patientName: patientFullName(patient).trim(),
     hospitalNumber: patient.hospitalNumber || '',
     hospitalId: surgery.hospitalId,
     surgeryId: surgery.id,

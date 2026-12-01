@@ -18,6 +18,7 @@ import {
 } from '../../../services/treatmentSchedulerService';
 import TreatmentTimeline from '../components/TreatmentTimeline';
 import VoiceRecorder from '../components/VoiceRecorder';
+import { patientFullName } from '../../../utils/patientName';
 
 const TreatmentPlanDetailPage: React.FC = () => {
   const { planId = '' } = useParams<{ planId: string }>();
@@ -139,7 +140,7 @@ const TreatmentPlanDetailPage: React.FC = () => {
             <p className="text-sm text-gray-500">
               {patient ? (
                 <Link to={`/patients/${patient.id}`} className="text-primary-600 hover:underline">
-                  {patient.firstName} {patient.lastName} · {patient.hospitalNumber}
+                  {patientFullName(patient)} · {patient.hospitalNumber}
                 </Link>
               ) : 'Patient'}
               {' · '}Started {format(new Date(plan.startDate), 'MMM d, yyyy')}

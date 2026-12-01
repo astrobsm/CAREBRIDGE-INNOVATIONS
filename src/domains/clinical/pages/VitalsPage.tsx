@@ -53,6 +53,7 @@ import {
   loadGlucoseUnitPreference,
   saveGlucoseUnitPreference,
 } from '../../../services/glucoseEntry';
+import { patientFullName } from '../../../utils/patientName';
 
 /**
  * Registration options for an optional numeric field.
@@ -387,7 +388,7 @@ export default function VitalsPage() {
               Record Vital Signs
             </h1>
             <p className="text-sm sm:text-base text-gray-600 mt-1">
-              Patient: {patient.firstName} {patient.lastName} ({patient.hospitalNumber})
+              Patient: {patientFullName(patient)} ({patient.hospitalNumber})
             </p>
           </div>
           <div className="flex items-center gap-2">

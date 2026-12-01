@@ -25,6 +25,7 @@ import { formatDate } from '../../../utils/formatDate';
 import { ageInYears } from '../../../utils/safeDate';
 import type { Patient } from '../../../types';
 import ReviewShareSheets, { type ReviewShareMode } from '../../review-share/components/ReviewShareSheets';
+import { patientFullName } from '../../../utils/patientName';
 
 const ITEMS_PER_PAGE = 10;
 
@@ -485,7 +486,7 @@ export default function PatientsListPage() {
 }
 
 function displayName(p: Pick<Patient, 'firstName' | 'lastName'> & { middleName?: string }): string {
-  return [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ') || 'Unnamed patient';
+  return patientFullName(p) || 'Unnamed patient';
 }
 
 function ageText(p: Pick<Patient, 'dateOfBirth'> & { dobEstimated?: boolean }): string {
