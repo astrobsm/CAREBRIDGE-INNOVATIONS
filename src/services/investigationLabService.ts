@@ -933,7 +933,9 @@ class InvestigationLabService {
     investigationId: string, 
     newStatus: InvestigationStatus,
     userId: string,
-    userName?: string
+    userName?: string,
+    /** Cancelling: who and why, added to the investigation's notes. */
+    note?: string
   ): Promise<void> {
     const investigation = await db.investigations.get(investigationId);
     if (!investigation) throw new Error('Investigation not found');
@@ -969,6 +971,9 @@ class InvestigationLabService {
         updateData.completedAt = new Date();
         updateData.completedBy = userId;
         updateData.completedByName = userName;
+        break;
+      case 'cancelled':
+        if (note?.trim()) updateData.notes = [investigation.notes?.trim(), note.trim()].filter(Boolean).join('\n');
         break;
     }
 

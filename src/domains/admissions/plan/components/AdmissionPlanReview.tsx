@@ -6,7 +6,10 @@
  *
  * A medicine is changed only on the medication chart: Stop withdraws the line
  * ("Stopped on admission review"); Modify is the change-dose path (withdraw
- * "Dose changed", then the prescribe form opens filled in).
+ * "Dose changed", then the prescribe form opens filled in). Any other Stop
+ * says "Will be cancelled when you approve" and is cancelled in its own record
+ * on approval (./stops.ts); NPWT, staged-care pathways and clerking-plan lines
+ * are recorded on the plan only, and say so.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -27,8 +30,9 @@ import {
   GROUP_LABEL, GROUP_ORDER, decisionFor, decisionLines, fmtDay, reviewProgress,
   type AdmissionPlan, type DecisionKind, type OrderCategory, type ReviewItem,
 } from '../admissionPlan';
+import { stopBadge, stopPlanFor, unappliedStops, type StopBadge } from '../stops';
 import {
-  addReviewOrder, approveAdmissionPlan, beginDoseChange, canReviewAdmissionPlan, decideItem, finishDoseChange,
+  addReviewOrder, applyApprovedStops, approveAdmissionPlan, beginDoseChange, canReviewAdmissionPlan, decideItem, finishDoseChange,
   recordPrescribed, refreshAdmissionPlan, removeReviewOrder, saveProgress, stopMedicine,
 } from '../service';
 
@@ -45,6 +49,12 @@ const DECISION_STYLE: Record<DecisionKind, string> = {
   stop: 'bg-red-100 text-red-800',
 };
 const DECISION_LABEL: Record<DecisionKind, string> = { continue: 'Continue', modify: 'Modified', stop: 'Stopped' };
+const STOP_TONE: Record<StopBadge['tone'], string> = {
+  pending: 'bg-amber-100 text-amber-900',
+  done: 'bg-red-100 text-red-800',
+  info: 'bg-gray-100 text-gray-700',
+  warn: 'bg-orange-100 text-orange-900',
+};
 
 const NEW_ORDER_CATEGORIES: { id: OrderCategory; label: string }[] = [
   { id: 'dressing', label: 'Dressing / wound care' }, { id: 'nutrition', label: 'Nutrition' }, { id: 'monitoring', label: 'Monitoring' },
@@ -152,6 +162,12 @@ export default function AdmissionPlanReview({ plan }: { plan: AdmissionPlan }) {
     if (r.sourceErrors.length) toast.error(`Approved, but some records could not be updated: ${r.sourceErrors.join('; ')}`);
   }, 'Admission plan approved');
 
+  const unapplied = unappliedStops(review);
+  const retryStops = () => run('stops', async () => {
+    const r = await applyApprovedStops(plan.id, user!);
+    if (r.sourceErrors.length) throw new Error(`Some records could not be updated: ${r.sourceErrors.join('; ')}`);
+  }, 'Stops applied');
+
   const name = patient ? patientFullName(patient, 'Unnamed patient') : '';
 
   const renderButtons = (item: ReviewItem) => {
@@ -200,15 +216,22 @@ export default function AdmissionPlanReview({ plan }: { plan: AdmissionPlan }) {
     const confirm = () => {
       if (editing.kind === 'modify') return run(item.id, () => decideItem(plan.id, item, 'modify', user!, { newText: editing.text }), 'Saved');
       if (medicine) return run(item.id, () => stopMedicine(plan.id, item, editing.text, user!), `${item.title} withdrawn`);
-      return run(item.id, () => decideItem(plan.id, item, 'stop', user!, { note: editing.text }), 'Saved');
+      return run(item.id, () => decideItem(plan.id, item, 'stop', user!, { note: editing.text }),
+        stopPlanFor(item).timing === 'approve' ? 'Stopped: it will be cancelled when you approve' : 'Stopped: recorded on the plan');
     };
+    const stopPlan = stopPlanFor(item);
+    const stopLabel = medicine
+      ? 'Reason (the medicine is withdrawn on the chart now: "Stopped on admission review")'
+      : stopPlan.timing === 'approve'
+        ? `Reason (optional). ${stopPlan.will} when you approve the plan ("Stopped on admission review").`
+        : `Reason (optional). Recorded on the admission plan only: ${stopPlan.why ?? 'this record has no cancel status'}.`;
     return (
       <div className="mt-2 rounded-lg border border-gray-200 bg-gray-50 p-3 space-y-2">
         {editing.kind === 'modify'
           ? <label className="block text-xs font-medium text-gray-700">The order as it should now read
             <textarea className="input mt-1 w-full" rows={2} value={editing.text} onChange={e => setEditing({ ...editing, text: e.target.value })} />
           </label>
-          : <label className="block text-xs font-medium text-gray-700">{medicine ? 'Reason (the medicine is withdrawn on the chart: "Stopped on admission review")' : 'Reason (optional)'}
+          : <label className="block text-xs font-medium text-gray-700">{stopLabel}
             <input className="input mt-1 w-full" value={editing.text} onChange={e => setEditing({ ...editing, text: e.target.value })} placeholder="e.g. not needed on the ward" />
           </label>}
         <div className="flex gap-2 justify-end">
@@ -224,6 +247,7 @@ export default function AdmissionPlanReview({ plan }: { plan: AdmissionPlan }) {
 
   const renderItem = (item: ReviewItem) => {
     const d = decisionFor(review, item.id);
+    const stop = stopBadge(item, d, review.state);
     return (
       <li key={item.id} className={`px-4 py-3 ${item.endedNote && !d ? 'opacity-60' : ''}`} data-testid="admission-plan-item">
         <div className="flex flex-wrap items-start gap-2">
@@ -242,6 +266,12 @@ export default function AdmissionPlanReview({ plan }: { plan: AdmissionPlan }) {
                 {d.note && <span className="ml-2 text-gray-700">{d.note}</span>}
                 {d.effect && <span className="ml-2 text-gray-500">· {d.effect}</span>}
                 {d.byName && <span className="ml-2 text-gray-400">· {d.byName}</span>}
+              </p>
+            )}
+            {stop && (
+              <p className="mt-1 text-xs" data-testid="admission-plan-stop-status">
+                <span className={`rounded-full px-2 py-0.5 font-medium ${STOP_TONE[stop.tone]}`}>{stop.label}</span>
+                {stop.text && !d?.effect && <span className="ml-2 text-gray-600">{stop.text}</span>}
               </p>
             )}
           </div>
@@ -276,7 +306,7 @@ export default function AdmissionPlanReview({ plan }: { plan: AdmissionPlan }) {
         {pending && (
           <p className="text-sm text-gray-600">
             Imported on admission from the patient's current records. Decide on each item: <strong>Continue</strong>, <strong>Modify</strong> or <strong>Stop</strong>.
-            Medicines change on the medication chart itself. {progress.decided} of {progress.total} decided
+            Stopping a medicine withdraws it on the medication chart at once; anything else you stop is cancelled in its own record (lab request, investigation, consumables, infusion…) when you approve. {progress.decided} of {progress.total} decided
             {review.lastSavedAt ? ` · last saved ${fmtDay(review.lastSavedAt)} ${new Date(review.lastSavedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}${review.lastSavedByName ? ` by ${review.lastSavedByName}` : ''}` : ''}.
           </p>
         )}
@@ -342,6 +372,15 @@ export default function AdmissionPlanReview({ plan }: { plan: AdmissionPlan }) {
             title={progress.remaining > 0 ? 'Decide on every item first' : 'Approve the admission plan'}>
             <CheckCircle2 size={16} aria-hidden="true" /> Approve plan
           </button>
+        </div>
+      )}
+
+      {!pending && doctor && unapplied.length > 0 && (
+        <div className="card p-4 flex flex-wrap items-center gap-2 border border-orange-200 bg-orange-50">
+          <p className="flex-1 text-sm text-orange-900">
+            {unapplied.length} stop{unapplied.length === 1 ? '' : 's'} not yet applied to {unapplied.length === 1 ? 'its record' : 'their records'}: {unapplied.slice(0, 3).map(i => i.title).join(', ')}{unapplied.length > 3 ? '…' : ''}
+          </p>
+          <button type="button" className="btn btn-secondary text-sm" disabled={busy === 'stops'} onClick={retryStops}>Apply the stops</button>
         </div>
       )}
 
