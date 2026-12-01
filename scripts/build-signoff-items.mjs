@@ -299,7 +299,9 @@ const body = [
 
 const before = existsSync(OUT) ? read(OUT) : '';
 if (CHECK_ONLY) {
-  if (before !== body) { console.error('items.ts is out of date: run node scripts/build-signoff-items.mjs'); process.exit(1); }
+  // Line endings ignored: git may check the file out with CRLF on Windows.
+  const eol = (s) => String(s ?? '').replace(/\r\n/g, '\n');
+  if (eol(before) !== eol(body)) { console.error('items.ts is out of date: run node scripts/build-signoff-items.mjs'); process.exit(1); }
   console.log('items.ts is up to date', counts);
 } else {
   writeFileSync(OUT, body, 'utf8');
