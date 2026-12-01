@@ -35,6 +35,7 @@ import {
 import GraftProgressChart from '../components/GraftProgressChart';
 import { HealingPredictionCard, HealingRecommendations } from '../components/HealingOutlook';
 import type { GraftSite, GraftType, SkinGraftEpisode, SiteKind } from '../types';
+import { patientFullName } from '../../../utils/patientName';
 
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
 
@@ -112,7 +113,7 @@ const EpisodeList: React.FC<{ onOpen: (e: SkinGraftEpisode) => void }> = ({ onOp
 
   const patientName = (id: string) => {
     const p = patients?.find(x => x.id === id);
-    return p ? `${p.firstName} ${p.lastName}`.trim() : 'Unknown patient';
+    return p ? patientFullName(p).trim() : 'Unknown patient';
   };
 
   return (

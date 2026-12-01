@@ -74,6 +74,7 @@ import AnalyticsTab from '../components/AnalyticsTab';
 import AssessmentDetailsSheet from '../components/AssessmentDetailsSheet';
 import { ConfidentialityNotice } from '../components/monitoringUi';
 import { DSM5_CRITERIA, DSM5_SEVERITY_LABEL, dsm5Count, dsm5Severity } from '../services/dsm5';
+import { patientFullName } from '../../../utils/patientName';
 
 // Tabs for the main page
 type MainTab = 'assessments' | 'new' | 'monitoring' | 'analytics';
@@ -256,7 +257,7 @@ export default function SubstanceUseAssessmentPage() {
 
   const patientName = useCallback((id: string) => {
     const p = patients?.find(x => x.id === id);
-    return p ? `${p.firstName} ${p.lastName}`.trim() : 'Unknown patient';
+    return p ? patientFullName(p).trim() : 'Unknown patient';
   }, [patients]);
 
   // Filter assessments (to the ?patientId= patient when given)
@@ -268,7 +269,7 @@ export default function SubstanceUseAssessmentPage() {
       const p = patients?.find(x => x.id === a.patientId);
       const matchesSearch = q === '' ||
         a.primarySubstance.toLowerCase().includes(q) ||
-        (!!p && `${p.firstName} ${p.lastName} ${p.hospitalNumber ?? ''}`.toLowerCase().includes(q));
+        (!!p && `${patientFullName(p)} ${p.hospitalNumber ?? ''}`.toLowerCase().includes(q));
       const matchesStatus = statusFilter === 'all' || a.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -405,7 +406,7 @@ export default function SubstanceUseAssessmentPage() {
       return;
     }
     const patientName = selectedPatient
-      ? `${selectedPatient.firstName} ${selectedPatient.lastName}`
+      ? patientFullName(selectedPatient)
       : 'Unknown Patient';
     try {
       const consent = substanceUseService.generateConsentDocument(assessment, patientName);
@@ -517,7 +518,7 @@ export default function SubstanceUseAssessmentPage() {
       return;
     }
     const patientName = selectedPatient
-      ? `${selectedPatient.firstName} ${selectedPatient.lastName}`
+      ? patientFullName(selectedPatient)
       : 'Unknown Patient';
     try {
       const leaflet = substanceUseService.generatePatientInfoLeaflet(assessment, patientName);
@@ -663,7 +664,7 @@ export default function SubstanceUseAssessmentPage() {
       return;
     }
     const patientName = selectedPatient
-      ? `${selectedPatient.firstName} ${selectedPatient.lastName}`
+      ? patientFullName(selectedPatient)
       : 'Unknown Patient';
     try {
       const hospitalName = user?.hospitalId || 'Hospital';
@@ -1234,7 +1235,7 @@ export default function SubstanceUseAssessmentPage() {
                           <tr key={assessment.id} className="hover:bg-gray-50">
                             <td className="px-4 py-3">
                               <div className="font-medium text-gray-900">
-                                {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown'}
+                                {patient ? patientFullName(patient) : 'Unknown'}
                               </div>
                               <div className="text-sm text-gray-500">{patient?.hospitalNumber}</div>
                             </td>
@@ -1378,7 +1379,7 @@ export default function SubstanceUseAssessmentPage() {
                           <div className="grid grid-cols-2 gap-4 text-sm">
                             <div>
                               <span className="text-gray-500">Name:</span>
-                              <span className="ml-2 font-medium">{selectedPatient.firstName} {selectedPatient.lastName}</span>
+                              <span className="ml-2 font-medium">{patientFullName(selectedPatient)}</span>
                             </div>
                             <div>
                               <span className="text-gray-500">Hospital No:</span>
@@ -2658,7 +2659,7 @@ export default function SubstanceUseAssessmentPage() {
                               <User className="text-purple-600" size={24} />
                             </div>
                             <div>
-                              <div className="font-medium">{selectedPatient.firstName} {selectedPatient.lastName}</div>
+                              <div className="font-medium">{patientFullName(selectedPatient)}</div>
                               <div className="text-sm text-gray-500">
                                 {selectedPatient.hospitalNumber} • {formData.demographics.age} years • {formData.demographics.sex}
                               </div>

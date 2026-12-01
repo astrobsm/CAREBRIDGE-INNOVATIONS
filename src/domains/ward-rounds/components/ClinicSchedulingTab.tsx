@@ -41,6 +41,7 @@ import { HospitalSelector } from '../../../components/hospital';
 import { VoiceDictation } from '../../../components/common';
 import type { ClinicSession } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // Clinic session schema - updated for multiple clinicians and single nurse
 const clinicSessionSchema = z.object({
@@ -678,7 +679,7 @@ export default function ClinicSchedulingTab({ searchQuery, selectedHospital }: C
                                       </div>
                                       <div className="min-w-0">
                                         <p className="text-sm font-medium text-gray-900 truncate">
-                                          {pt ? `${pt.firstName} ${pt.lastName}` : 'Unknown Patient'}
+                                          {pt ? patientFullName(pt) : 'Unknown Patient'}
                                         </p>
                                         <p className="text-xs text-gray-500 truncate">
                                           {pt?.hospitalNumber || 'No ID'} &bull; {enc.chiefComplaint || enc.type || 'Encounter'}

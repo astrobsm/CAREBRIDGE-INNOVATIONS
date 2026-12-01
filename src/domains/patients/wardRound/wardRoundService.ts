@@ -15,6 +15,7 @@ import type { ClinicalProblem, ProblemProgressEntry } from '../../clinical/clerk
 import type { Patient, User, WardRound } from '../../../types';
 import type { PatientPhoto } from '../../photos/records';
 import { buildWardRoundPayload, chooseWardRound, mergeWardRoundPatient, wardRoundNoteText, type WardRoundInput } from './wardRoundPlan';
+import { patientFullName } from '../../../utils/patientName';
 
 export interface SaveWardRoundResult { entries: ProblemProgressEntry[]; wardRound: WardRound | null }
 
@@ -66,7 +67,7 @@ export async function saveWardRound(
     if (target) {
       round = mergeWardRoundPatient(target, {
         patientId: ctx.patient.id,
-        patientName: `${ctx.patient.firstName || ''} ${ctx.patient.lastName || ''}`.trim(),
+        patientName: patientFullName(ctx.patient),
         hospitalNumber: ctx.patient.hospitalNumber || '',
         bedNumber: ctx.bedNumber, admissionId: ctx.admissionId, diagnosis: ctx.diagnosis,
         note: wardRoundNoteText(payload.entries, problems),

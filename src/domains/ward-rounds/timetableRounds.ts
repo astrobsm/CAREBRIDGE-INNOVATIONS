@@ -13,6 +13,7 @@ import { v5 as uuidv5 } from 'uuid';
 import type { WardRound, WardRoundPatient } from '../../types';
 import type { WeeklySession } from '../../data/clinicLocations';
 import { dateFromDayKey, dayKeyOf, hospitalMatchesSession, type DayKey } from '../appointments/timetable';
+import { patientFullName } from '../../utils/patientName';
 
 /** Fixed namespace for timetable ward-round ids (never change it). */
 export const TIMETABLE_ROUND_NAMESPACE = '6f1c2a3e-8d4b-4f6a-9c1e-2b7d5e8a9f30';
@@ -70,7 +71,7 @@ export function admittedPatientsAt(hospitalId: string, admissions: AdmissionLike
       const p = byId.get(a.patientId);
       return {
         patientId: a.patientId,
-        patientName: p ? `${p.firstName || ''} ${p.lastName || ''}`.trim() || 'Unknown patient' : 'Unknown patient',
+        patientName: p ? patientFullName(p) || 'Unknown patient' : 'Unknown patient',
         hospitalNumber: p?.hospitalNumber || '',
         bedNumber: [a.wardName, a.bedNumber].filter(Boolean).join(' · '),
         admissionId: a.id,

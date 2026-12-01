@@ -22,9 +22,10 @@ import {
   activePatientCount, appointmentStart,
 } from '../today';
 import TodayAgendaPanel from './TodayAgendaPanel';
+import { patientFullName } from '../../../utils/patientName';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
-const fullName = (p?: Patient) => (p ? [p.firstName, p.lastName].filter(Boolean).join(' ') || 'Unnamed patient' : 'Unknown patient');
+const fullName = (p?: Patient) => (p ? patientFullName(p) || 'Unnamed patient' : 'Unknown patient');
 
 function greeting(now: Date): string {
   const h = now.getHours();

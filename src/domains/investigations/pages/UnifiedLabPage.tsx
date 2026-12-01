@@ -77,6 +77,9 @@ import { proxyChat } from '../../../services/aiProxy';
 // investigationApprovalService import removed (unused - approval handled via InvestigationApprovalPanel)
 import type { Investigation } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
+import LabRequestFormSheet from '../../laboratory/components/LabRequestFormSheet';
+import { buildLabRequestDraft, draftFromInvestigation, type LabRequestFormDraft } from '../../laboratory/labRequestFormSource';
 
 // Form schemas
 const requestSchema = z.object({
@@ -134,6 +137,22 @@ export default function UnifiedLabPage() {
   const hospitals = useLiveQuery(() => db.hospitals.where('isActive').equals(1).toArray(), []);
   const patients = useLiveQuery(() => db.patients.filter(p => p.isActive === true).toArray(), []);
   const investigations = useLiveQuery(() => db.investigations.orderBy('createdAt').reverse().toArray(), []);
+  const patientById = useMemo(() => new Map((patients || []).map(p => [p.id, p])), [patients]);
+
+  // One printable request form per request, for the laboratory the doctor picks.
+  const [showFormSheet, setShowFormSheet] = useState(false);
+  const [formDraft, setFormDraft] = useState<LabRequestFormDraft | null>(null);
+  const openRequestForm = async (load: () => Promise<LabRequestFormDraft>) => {
+    setFormDraft(null);
+    setShowFormSheet(true);
+    try {
+      setFormDraft(await load());
+    } catch (error) {
+      console.error('Error preparing lab request form:', error);
+      toast.error('Could not prepare the lab request form');
+      setShowFormSheet(false);
+    }
+  };
 
   // Form
   const requestForm = useForm<RequestFormData>({
@@ -170,7 +189,10 @@ export default function UnifiedLabPage() {
   const filteredInvestigations = useMemo(() => {
     if (!investigations) return [];
     
-    return investigations.filter(inv => {
+    return investigations.map(inv => {
+      const p = patientById.get(inv.patientId);
+      return p ? { ...inv, patientName: patientFullName(p, inv.patientName) } : inv;
+    }).filter(inv => {
       // Tab filter
       let matchesTab = false;
       switch (activeTab) {
@@ -202,7 +224,7 @@ export default function UnifiedLabPage() {
       
       return matchesTab && matchesCategory && matchesPriority && matchesSearch;
     });
-  }, [investigations, activeTab, selectedCategory, priorityFilter, searchQuery]);
+  }, [investigations, patientById, activeTab, selectedCategory, priorityFilter, searchQuery]);
 
   // Toggle category expansion
   const toggleCategory = (category: string) => {
@@ -253,7 +275,7 @@ export default function UnifiedLabPage() {
         return;
       }
 
-      await investigationLabService.createRequest({
+      const created = await investigationLabService.createRequest({
         patientId: data.patientId,
         hospitalId: data.hospitalId,
         tests: selectedTests,
@@ -264,10 +286,12 @@ export default function UnifiedLabPage() {
         requestedByName: user ? `${user.firstName} ${user.lastName}` : undefined,
       }, patient);
 
-      toast.success('Investigation request submitted successfully');
+      toast.success('Investigation request submitted. Print or share the request form.');
       setShowRequestModal(false);
       setSelectedTests([]);
       requestForm.reset();
+      // Straight on to the one-page request form for the laboratory.
+      void openRequestForm(() => draftFromInvestigation(created, patient));
     } catch (error) {
       console.error('Error submitting request:', error);
       toast.error('Failed to submit request');
@@ -598,6 +622,7 @@ export default function UnifiedLabPage() {
                 setSelectedInvestigation(inv);
                 setShowDetailsModal(true);
               }}
+              onRequestForm={(inv) => void openRequestForm(() => draftFromInvestigation(inv, patientById.get(inv.patientId)))}
               getPriorityBadge={getPriorityBadge}
               getStatusBadge={getStatusBadge}
             />
@@ -626,6 +651,25 @@ export default function UnifiedLabPage() {
             toggleTest={toggleTest}
             selectAllInCategory={selectAllInCategory}
             user={user}
+            onPrintForm={() => {
+              const { patientId, hospitalId, priority, clinicalDetails, fasting } = requestForm.getValues();
+              if (!patientId || selectedTests.length === 0) {
+                toast.error('Choose the patient and at least one test first');
+                return;
+              }
+              const all = Object.values(testDefinitions).flat();
+              void openRequestForm(() => buildLabRequestDraft({
+                patientId,
+                patient: patientById.get(patientId),
+                hospitalId,
+                requestedByName: user ? `${user.firstName} ${user.lastName}`.trim() : undefined,
+                requestedAt: new Date(),
+                priority: priority || 'routine',
+                clinicalInfo: clinicalDetails,
+                fasting,
+                tests: selectedTests.map(name => ({ name, specimen: all.find(t => t.name === name || t.id === name)?.specimen })),
+              }));
+            }}
           />
         )}
       </AnimatePresence>
@@ -665,6 +709,8 @@ export default function UnifiedLabPage() {
           />
         )}
       </AnimatePresence>
+
+      <LabRequestFormSheet open={showFormSheet} onClose={() => setShowFormSheet(false)} draft={formDraft} />
     </div>
   );
 }
@@ -676,6 +722,7 @@ function InvestigationsList({
   onStatusUpdate,
   onAddResults,
   onViewDetails,
+  onRequestForm,
   getPriorityBadge,
   getStatusBadge,
 }: {
@@ -683,6 +730,8 @@ function InvestigationsList({
   onStatusUpdate: (inv: Investigation, status: Investigation['status']) => void;
   onAddResults: (inv: Investigation) => void;
   onViewDetails: (inv: Investigation) => void;
+  /** One A4 request form with all the tests, for the chosen laboratory. */
+  onRequestForm: (inv: Investigation) => void;
   getPriorityBadge: (priority: string) => JSX.Element;
   getStatusBadge: (status: string) => JSX.Element | null;
 }) {
@@ -929,7 +978,15 @@ function InvestigationsList({
               </div>
             </div>
             
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => onRequestForm(inv)}
+                className="px-3 py-1.5 text-sm bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200"
+                title="Lab request form: all the tests on one A4 form, for the laboratory you choose"
+              >
+                <Download size={14} className="inline mr-1" />
+                Request form
+              </button>
               {/* Print Request Button - always visible for requested/sample_collected/processing status */}
               {['requested', 'sample_collected', 'processing'].includes(inv.status) && (
                 <button
@@ -1074,7 +1131,7 @@ function TrendAnalysisView({
             <option value="">Choose a patient</option>
             {patients.map(p => (
               <option key={p.id} value={p.id}>
-                {p.firstName} {p.lastName} ({p.hospitalNumber})
+                {patientFullName(p)} ({p.hospitalNumber})
               </option>
             ))}
           </select>
@@ -1150,6 +1207,7 @@ function RequestModal({
   toggleTest,
   selectAllInCategory,
   user,
+  onPrintForm,
 }: {
   form: any;
   onSubmit: (data: RequestFormData, pathologyData?: PathologyFormData) => void;
@@ -1164,6 +1222,8 @@ function RequestModal({
   toggleTest: (test: string) => void;
   selectAllInCategory: (cat: UnifiedCategory) => void;
   user: any;
+  /** Print or share the tests chosen so far on one request form, before submitting. */
+  onPrintForm?: () => void;
 }) {
   // Test search state
   const [testSearchQuery, setTestSearchQuery] = React.useState('');
@@ -1286,7 +1346,7 @@ function RequestModal({
                 <option value="">Select Patient</option>
                 {patients.map(p => (
                   <option key={p.id} value={p.id}>
-                    {p.firstName} {p.lastName} ({p.hospitalNumber})
+                    {patientFullName(p)} ({p.hospitalNumber})
                   </option>
                 ))}
               </select>
@@ -1314,7 +1374,7 @@ function RequestModal({
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
                       <h3 className="text-lg font-semibold text-gray-900">
-                        {selectedPatient.firstName} {selectedPatient.middleName || ''} {selectedPatient.lastName}
+                        {patientFullName(selectedPatient)}
                       </h3>
                       <span className={`px-2 py-0.5 text-xs font-medium rounded-full ${
                         selectedPatient.gender === 'male' 
@@ -1635,7 +1695,7 @@ function RequestModal({
                   generatePathologyRequestPDF({
                     requestDate: new Date(),
                     patient: {
-                      name: `${patient.firstName} ${patient.lastName}`,
+                      name: patientFullName(patient),
                       hospitalNumber: patient.hospitalNumber || patient.id.slice(0, 8).toUpperCase(),
                       age: patient.dateOfBirth ? Math.floor((new Date().getTime() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : undefined,
                       gender: patient.gender,
@@ -1655,6 +1715,18 @@ function RequestModal({
               >
                 <Download size={16} />
                 Download PDF
+              </button>
+            )}
+            {onPrintForm && (
+              <button
+                type="button"
+                onClick={onPrintForm}
+                disabled={selectedTests.length === 0 || !selectedPatientId}
+                className="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 disabled:opacity-50 flex items-center gap-2"
+                title="Print or share these tests on one request form before submitting"
+              >
+                <Printer size={16} />
+                Print form
               </button>
             )}
             <button type="submit" className="px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 flex items-center gap-2">

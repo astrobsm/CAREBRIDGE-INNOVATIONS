@@ -22,6 +22,7 @@ import { getModule } from '../procedureReview/registry';
 import { phaseDefinition, REVIEW_PHASES } from '../procedureReview/phases';
 import type { ReviewPhase } from '../procedureReview/types';
 import { encounterTypeColour } from '../data/encounterTypes';
+import { patientFullName } from '../../../utils/patientName';
 
 const isPhase = (v: string | null): v is ReviewPhase => !!v && REVIEW_PHASES.some(p => p.id === v);
 
@@ -64,7 +65,7 @@ export default function ProcedureReviewPage() {
       <div className="flex items-start justify-between gap-2 flex-wrap">
         <div>
           <h1 className="text-xl font-bold text-gray-900 flex items-center gap-2"><ClipboardList className="w-6 h-6 text-indigo-600" /> Procedure review</h1>
-          <p className="text-sm text-gray-600">{patient.firstName} {patient.lastName} ({patient.hospitalNumber})</p>
+          <p className="text-sm text-gray-600">{patientFullName(patient)} ({patient.hospitalNumber})</p>
         </div>
         {(encounterId || params.get('module')) && (
           <button onClick={() => { setParams({}); setSavedHere(null); setFormKey(k => k + 1); }} className="px-3 py-1.5 border rounded-lg text-sm flex items-center gap-1">

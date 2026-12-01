@@ -30,6 +30,7 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { patientFullName } from '../../../utils/patientName';
 
 const slideIcons: Record<string, React.ReactNode> = {
   FileText: <FileText size={18} />,
@@ -117,7 +118,7 @@ export default function PreSurgicalConferencePage() {
       setAdmissions(admissionsData);
       setAssessments(assessmentsData);
       setConsumableBOMs(bomsData);
-      toast.success(`Loaded data for ${patientData.firstName} ${patientData.lastName}`);
+      toast.success(`Loaded data for ${patientFullName(patientData)}`);
     } catch (error) {
       console.error('Failed to load patient data:', error);
       toast.error('Failed to load patient data');
@@ -182,7 +183,7 @@ export default function PreSurgicalConferencePage() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isPresentationMode, currentSlideIndex]);
 
-  const patientFullName = patient ? `${patient.firstName} ${patient.lastName}` : '';
+  const patientName = patient ? patientFullName(patient) : '';
 
   // Render slide content
   const renderSlideContent = () => {
@@ -193,19 +194,19 @@ export default function PreSurgicalConferencePage() {
       case 'clinical-summary':
         return <ClinicalSummarySlide patient={patient} surgeries={surgeries} admissions={admissions} />;
       case 'comorbidities':
-        return <ComorbiditiesSlide comorbidities={patient.comorbidities || []} patientName={patientFullName} />;
+        return <ComorbiditiesSlide comorbidities={patient.comorbidities || []} patientName={patientName} />;
       case 'clinical-photographs':
-        return <ClinicalPhotographsSlide encounters={encounters} wounds={wounds} patientName={patientFullName} />;
+        return <ClinicalPhotographsSlide encounters={encounters} wounds={wounds} patientName={patientName} />;
       case 'laboratory-results':
-        return <LaboratoryResultsSlide investigations={investigations} patientName={patientFullName} />;
+        return <LaboratoryResultsSlide investigations={investigations} patientName={patientName} />;
       case 'current-medications':
-        return <CurrentMedicationsSlide prescriptions={prescriptions} patientName={patientFullName} />;
+        return <CurrentMedicationsSlide prescriptions={prescriptions} patientName={patientName} />;
       case 'anaesthetist-comments':
-        return <AnaesthetistCommentsSlide assessments={assessments} patientName={patientFullName} />;
+        return <AnaesthetistCommentsSlide assessments={assessments} patientName={patientName} />;
       case 'planned-procedures':
-        return <PlannedProceduresSlide surgeries={surgeries} patientName={patientFullName} />;
+        return <PlannedProceduresSlide surgeries={surgeries} patientName={patientName} />;
       case 'shopping-list':
-        return <ShoppingListSlide consumableBOMs={consumableBOMs} patientName={patientFullName} />;
+        return <ShoppingListSlide consumableBOMs={consumableBOMs} patientName={patientName} />;
       default:
         return null;
     }
@@ -217,7 +218,7 @@ export default function PreSurgicalConferencePage() {
     return (
       <SlideWrapper
         title={slide.title}
-        subtitle={`${patient.firstName} ${patient.lastName} — ${patient.hospitalNumber}`}
+        subtitle={`${patientFullName(patient)} — ${patient.hospitalNumber}`}
         onExit={exitPresentation}
         slideNumber={currentSlideIndex + 1}
         totalSlides={CONFERENCE_SLIDES.length}
@@ -290,7 +291,7 @@ export default function PreSurgicalConferencePage() {
                 </div>
                 <div className="flex-1">
                   <p className="font-medium text-gray-900 dark:text-white">
-                    {p.firstName} {p.middleName ? `${p.middleName} ` : ''}{p.lastName}
+                    {patientFullName(p)}
                   </p>
                   <p className="text-sm text-gray-500">{p.hospitalNumber} • {p.gender} • {p.phone}</p>
                 </div>
@@ -318,7 +319,7 @@ export default function PreSurgicalConferencePage() {
             )}
             <div className="flex-1">
               <h2 className="text-xl font-bold text-gray-900 dark:text-white">
-                {patient.firstName} {patient.middleName ? `${patient.middleName} ` : ''}{patient.lastName}
+                {patientFullName(patient)}
               </h2>
               <p className="text-gray-500">
                 {patient.hospitalNumber} • {patient.gender} • {patient.phone}

@@ -29,6 +29,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { VoiceDictation } from '../../../components/common';
 import type { Surgery, Patient, Admission } from '../../../types';
 import type { PostOpCarePlan } from '../types';
+import { patientFullName } from '../../../utils/patientName';
 
 const carePlanSchema = z.object({
   vitalSignsFrequency: z.enum(['hourly', '2_hourly', '4_hourly', '6_hourly', '8_hourly', '12_hourly', 'daily']),
@@ -231,7 +232,7 @@ export default function PostOpCarePlanModal({
                     {existingPlan ? 'Edit Care Plan' : 'Create Post-Op Care Plan'}
                   </h2>
                   <p className="text-sm text-gray-500">
-                    {patient.firstName} {patient.lastName} • {surgery.procedureName}
+                    {patientFullName(patient)} • {surgery.procedureName}
                   </p>
                 </div>
               </div>

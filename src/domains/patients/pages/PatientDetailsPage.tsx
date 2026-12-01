@@ -72,6 +72,7 @@ import ReactionBanner from '../../medications/components/ReactionBanner';
 import { patientLines } from '../../medications/lines';
 import FluidsTab from '../../fluids/components/FluidsTab';
 import type { TimelinePhoto } from '../patientTimeline';
+import { patientFullName } from '../../../utils/patientName';
 
 // Blood groups and genotypes for select options
 const bloodGroups: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -767,7 +768,7 @@ export default function PatientDetailsPage() {
     ? 'Age not recorded'
     : patient.dobEstimated ? `~${age} y (estimated)` : `${age} y`;
   const sexText = patient.gender ? patient.gender[0].toUpperCase() + patient.gender.slice(1) : '';
-  const fullName = [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ');
+  const fullName = patientFullName(patient);
   const archived = isArchivedPatient(patient);
   const wa = whatsappNumber(patient.phone);
   const conditions = (patient.chronicConditions ?? []).filter(Boolean);
@@ -1270,7 +1271,7 @@ export default function PatientDetailsPage() {
       {showAIAssistant && patient && (
         <AIClinicalAssistant
           patientId={patient.id}
-          patientName={`${patient.firstName} ${patient.lastName}`.trim()}
+          patientName={patientFullName(patient).trim()}
           onClose={() => setShowAIAssistant(false)}
         />
       )}

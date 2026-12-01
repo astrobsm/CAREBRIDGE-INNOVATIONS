@@ -25,6 +25,7 @@ import { savePlanDraft } from '../../clinical/clerkingPlan/service';
 import { reviewApplies } from '../review';
 import type { ClerkingPlanRecord } from '../../clinical/clerkingPlan/records';
 import { DermRheumReview } from '../components/DermRheumReview';
+import { patientFullName } from '../../../utils/patientName';
 
 type Ans = Record<string, string | string[] | number>;
 
@@ -139,7 +140,7 @@ export default function DermRheumPage() {
           <div className="bg-white rounded-xl border p-3">
             <DermRheumReview patientId={patientId} data={data} ctx={ctx} identifiers={patientIdentifiers(patient)} record={record ?? null} ensurePlan={ensurePlan}
               planHardRules={rules.hardRules} inputsHash={rules.inputsHash}
-              patientInfo={patient ? { name: `${patient.firstName} ${patient.lastName}`.trim(), hospitalNumber: patient.hospitalNumber || '', gender: patient.gender } : undefined} />
+              patientInfo={patient ? { name: patientFullName(patient).trim(), hospitalNumber: patient.hospitalNumber || '', gender: patient.gender } : undefined} />
           </div>
         </>
       )}

@@ -31,6 +31,7 @@ import {
   asaClassifications,
   rcriFactors,
 } from '../../../services/preoperativeService';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function PreoperativeAssessmentDetailsPage() {
   const { assessmentId } = useParams<{ assessmentId: string }>();
@@ -110,7 +111,7 @@ export default function PreoperativeAssessmentDetailsPage() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">Preoperative Assessment</h1>
             <p className="text-gray-500">
-              {patient ? `${patient.firstName} ${patient.lastName}` : assessment.patientName || 'Loading...'}
+              {patient ? patientFullName(patient) : assessment.patientName || 'Loading...'}
             </p>
           </div>
         </div>
@@ -182,7 +183,7 @@ export default function PreoperativeAssessmentDetailsPage() {
             <div className="space-y-3">
               <div className="flex justify-between">
                 <span className="text-gray-500">Name:</span>
-                <span className="font-medium">{patient.firstName} {patient.lastName}</span>
+                <span className="font-medium">{patientFullName(patient)}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-gray-500">Hospital Number:</span>

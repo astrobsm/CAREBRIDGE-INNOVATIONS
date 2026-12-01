@@ -37,6 +37,7 @@ import {
 import WifiPanel from '../components/WifiPanel';
 import PerfusionWoundChart from '../components/PerfusionWoundChart';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function VascularAssessmentPage() {
   const [patient, setPatient] = useState<Patient | null>(null);
@@ -194,7 +195,7 @@ const LimbView: React.FC<{ patient: Patient; side: Side; hospitalId?: string }> 
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-lg font-semibold text-gray-900">
-            {patient.firstName} {patient.lastName} — {side} limb
+            {patientFullName(patient)} — {side} limb
           </h2>
           <p className="text-xs text-gray-400">
             {assessments.length} assessment{assessments.length === 1 ? '' : 's'}

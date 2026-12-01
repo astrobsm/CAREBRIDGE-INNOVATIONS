@@ -36,6 +36,7 @@ import { sha256Hex } from './sha256';
 import type { PreopPackage, SignedConsentRecord } from './types';
 import type { PlanLine } from '../../clinical/clerkingPlan/types';
 import type { ClerkingPlanRecord } from '../../clinical/clerkingPlan/records';
+import { patientFullName } from '../../../utils/patientName';
 
 const nowIso = () => new Date().toISOString();
 const actorOf = (u?: Pick<User, 'id' | 'firstName' | 'lastName'> | null) => (u ? { id: u.id, name: actorName(u) } : undefined);
@@ -56,7 +57,7 @@ async function gather(surgery: Surgery) {
   const medications = (patient.comorbidities ?? []).flatMap(c => c.medications ?? []);
   const reviewPatient = reviewPatientFrom(patient, now, { medications });
   const pdfPatient: PDFPatientInfo = {
-    name: `${patient.firstName} ${patient.lastName}`.trim(), hospitalNumber: patient.hospitalNumber || '',
+    name: patientFullName(patient).trim(), hospitalNumber: patient.hospitalNumber || '',
     age: reviewPatient.ageYears ?? undefined, gender: patient.gender, phone: patient.phone,
   };
   const input: PackageInput = {

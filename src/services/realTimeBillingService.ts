@@ -9,6 +9,7 @@ import { db } from '../database';
 import { syncRecord } from './cloudSyncService';
 import { v4 as uuidv4 } from 'uuid';
 import type { ActivityBillingRecord } from '../types';
+import { patientFullName } from '../utils/patientName';
 
 // Standard 25% discount rate
 const STANDARD_DISCOUNT_RATE = 0.25;
@@ -46,7 +47,7 @@ export async function recordWardRoundBilling(
       activityName: activityName,
       category: 'consultation' as any,
       patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       hospitalId: patient.registeredHospitalId || '',
       performedBy,
@@ -109,7 +110,7 @@ export async function recordNursingReviewBilling(
       activityName: activity.name,
       category: 'nursing_service' as any,
       patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       hospitalId: patient.registeredHospitalId || '',
       performedBy: nurseId,
@@ -179,7 +180,7 @@ export async function recordLaboratoryBilling(
       activityName: `Laboratory Tests (${tests.length} tests)`,
       category: 'laboratory',
       patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       hospitalId: patient.registeredHospitalId || '',
       performedBy: requestedBy,
@@ -237,7 +238,7 @@ export async function recordNPWTSessionBilling(
       activityName: 'NPWT Dressing Change Session',
       category: 'wound_care',
       patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       hospitalId: patient.registeredHospitalId || '',
       performedBy,
@@ -296,7 +297,7 @@ export async function recordBloodTransfusionBilling(
       activityName: `Blood Transfusion - ${bloodType}`,
       category: 'procedure',
       patientId: patient.id,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      patientName: patientFullName(patient),
       hospitalNumber: patient.hospitalNumber,
       hospitalId: patient.registeredHospitalId || '',
       performedBy,

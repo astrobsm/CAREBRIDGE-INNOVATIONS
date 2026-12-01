@@ -16,6 +16,7 @@ import { useWardSubmissions } from '../useWardSubmissions';
 import { explainWardShareError, listWardShares, revokeWardShare, wardShareState, type WardShareRow } from '../wardShareService';
 import WardShareSheet from './WardShareSheet';
 import SubmissionReviewSheet from './SubmissionReviewSheet';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   patient: Pick<Patient, 'id' | 'firstName' | 'lastName' | 'hospitalNumber'>;
@@ -35,7 +36,7 @@ export default function WardSharePanel({ patient, admission, problems }: Props) 
   const [linkProblem, setLinkProblem] = useState<string | null>(null);
   const [open, setOpen] = useState<WardSubmissionRow | null>(null);
   const { rows, problem, reload } = useWardSubmissions({ patientId: patient.id, enabled: online });
-  const name = [patient.firstName, patient.lastName].filter(Boolean).join(' ') || 'Patient';
+  const name = patientFullName(patient) || 'Patient';
   const where = [admission?.wardName, admission?.bedNumber && `Bed ${admission.bedNumber}`].filter(Boolean).join(' · ');
   const today = lagosDayKey(new Date());
 

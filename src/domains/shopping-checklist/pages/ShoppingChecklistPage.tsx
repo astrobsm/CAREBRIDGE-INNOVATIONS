@@ -37,6 +37,7 @@ import { ConsumableItem, ConsumableCategory, SelectedItem, categoryLabels } from
 import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 type ProcedurePurpose = 'surgery' | 'bedside_debridement' | 'wound_dressing' | 'intralesional_injection' | 'other';
 
@@ -103,12 +104,12 @@ export const ShoppingChecklistPage: React.FC = () => {
   // Select patient from database
   const handleSelectPatient = (patient: Patient) => {
     setSelectedPatient(patient);
-    setPatientName(`${patient.firstName} ${patient.lastName}`);
+    setPatientName(patientFullName(patient));
     setHospitalNumber(patient.hospitalNumber || '');
     setPatientSearchTerm('');
     setShowPatientDropdown(false);
     setIsManualEntry(false);
-    toast.success(`Selected: ${patient.firstName} ${patient.lastName}`);
+    toast.success(`Selected: ${patientFullName(patient)}`);
   };
 
   // Clear patient selection
@@ -873,7 +874,7 @@ export const ShoppingChecklistPage: React.FC = () => {
                             className="w-full px-4 py-3 text-left hover:bg-emerald-50 border-b last:border-b-0 transition-colors"
                           >
                             <div className="font-medium text-gray-900">
-                              {patient.firstName} {patient.lastName}
+                              {patientFullName(patient)}
                             </div>
                             <div className="text-sm text-gray-500">
                               {patient.hospitalNumber && `Hosp#: ${patient.hospitalNumber}`}
@@ -897,7 +898,7 @@ export const ShoppingChecklistPage: React.FC = () => {
                   <div className="flex items-center justify-between">
                     <div>
                       <div className="font-semibold text-emerald-800">
-                        {selectedPatient.firstName} {selectedPatient.lastName}
+                        {patientFullName(selectedPatient)}
                       </div>
                       <div className="text-sm text-emerald-600">
                         {selectedPatient.hospitalNumber && `Hosp#: ${selectedPatient.hospitalNumber}`}

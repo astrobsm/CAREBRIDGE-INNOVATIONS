@@ -57,6 +57,7 @@ import type { SafetyFlag } from '../../mdt/records';
 import ConsumablesQueue from '../components/ConsumablesQueue';
 import { toDispenseCount } from '../../consumables/requests';
 import { isBuyingOutside } from '../../medications/sourcing';
+import { patientFullName } from '../../../utils/patientName';
 
 /** A line's instructions on the prescription PDFs, with any warning prescribed through and its reason. */
 const pdfInstructions = (med: Medication) => [med.instructions, ...(med.safetyOverrides ?? []).map(o => `Prescribed despite: ${o.message} Reason: ${o.reason} (${o.byName || 'prescriber'})`)].filter(Boolean).join(' | ') || undefined;
@@ -255,7 +256,7 @@ export default function PharmacyPage() {
     return prescriptions.filter((rx) => {
       const patient = patientMap.get(rx.patientId);
       const matchesSearch = searchQuery === '' ||
-        (patient && `${patient.firstName || ''} ${patient.lastName || ''}`.toLowerCase().includes(searchQuery.toLowerCase()));
+        (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
       const matchesStatus = statusFilter === 'all' || rx.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
@@ -337,7 +338,7 @@ export default function PharmacyPage() {
       prescriptionId: prescription.id,
       prescribedDate: new Date(prescription.prescribedAt),
       patient: {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         age: patient.dateOfBirth ? Math.floor((Date.now() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : undefined,
         gender: patient.gender,
@@ -376,7 +377,7 @@ export default function PharmacyPage() {
       prescriptionId: prescription.id,
       prescribedDate: new Date(prescription.prescribedAt),
       patient: {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
       },
       hospitalName: 'AstroHEALTH Innovations in Healthcare',
@@ -437,8 +438,8 @@ export default function PharmacyPage() {
     
     return createSimpleThermalPDF({
       title: 'PRESCRIPTION',
-      subtitle: `${patient.firstName} ${patient.lastName}`,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      subtitle: patientFullName(patient),
+      patientName: patientFullName(patient),
       patientId: patient.hospitalNumber,
       date: new Date(prescription.prescribedAt),
       items,
@@ -474,8 +475,8 @@ export default function PharmacyPage() {
     
     return createSimpleThermalPDF({
       title: 'DISPENSING SLIP',
-      subtitle: `${patient.firstName} ${patient.lastName}`,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      subtitle: patientFullName(patient),
+      patientName: patientFullName(patient),
       patientId: patient.hospitalNumber,
       date: new Date(prescription.prescribedAt),
       items,
@@ -495,7 +496,7 @@ export default function PharmacyPage() {
       
       // Build comprehensive drug information data
       await downloadDrugInformationPDF({
-        patientName: `${patient.firstName} ${patient.lastName}`,
+        patientName: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         hospitalName: 'AstroHEALTH Innovations in Healthcare',
         prescribedBy: prescriber ? `${prescriber.firstName} ${prescriber.lastName}` : 'Unknown',
@@ -927,7 +928,7 @@ export default function PharmacyPage() {
                           <div className="flex items-center gap-2">
                             <User className="w-4 h-4 text-gray-400" />
                             <div>
-                              <p className="font-medium">{patient.firstName} {patient.lastName}</p>
+                              <p className="font-medium">{patientFullName(patient)}</p>
                               <p className="text-sm text-gray-500">{patient.hospitalNumber}</p>
                             </div>
                           </div>
@@ -1093,7 +1094,7 @@ export default function PharmacyPage() {
                       patientId={selectedPatientId}
                       patientName={(() => {
                         const p = patientMap.get(selectedPatientId);
-                        return p ? `${p.firstName} ${p.lastName}` : undefined;
+                        return p ? patientFullName(p) : undefined;
                       })()}
                       hospitalNumber={patientMap.get(selectedPatientId)?.hospitalNumber}
                       hospitalId={user?.hospitalId}

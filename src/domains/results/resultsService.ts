@@ -16,6 +16,7 @@ import { syncPhotos } from '../photos/photoService';
 import { normaliseScan, SCAN_SYSTEM_PROMPT, SCAN_USER_TEXT, type NormalisedScan } from './scanLab';
 import { INTERPRET_SYSTEM_PROMPT, parseInterpretReply, type AiInterpretation } from './interpret';
 import { PANEL_BY_ID } from './labPanels';
+import { patientFullName } from '../../utils/patientName';
 
 export interface SaveResultsInput {
   patient: Pick<Patient, 'id' | 'firstName' | 'lastName' | 'hospitalNumber' | 'hospitalId' | 'registeredHospitalId'>;
@@ -58,7 +59,7 @@ export function investigationFor(input: SaveResultsInput, user: User, existing?:
   const id = uuidv4();
   return {
     id, patientId: input.patient.id, hospitalId: input.patient.hospitalId || input.patient.registeredHospitalId || user.hospitalId || '',
-    patientName: `${input.patient.firstName || ''} ${input.patient.lastName || ''}`.trim() || undefined, hospitalNumber: input.patient.hospitalNumber,
+    patientName: patientFullName(input.patient) || undefined, hospitalNumber: input.patient.hospitalNumber,
     admissionId: input.admissionId,
     type: input.catalogCode || input.panelId || 'other', typeName: input.testName, name: input.testName,
     category: panel?.category ?? 'laboratory', priority: 'routine', status: 'completed',

@@ -53,6 +53,7 @@ import type {
 } from '../types';
 import { WOUND_TYPES, WOUND_CLASSES } from '../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // Form validation schema
 const npwtFormSchema = z.object({
@@ -302,7 +303,7 @@ export default function NPWTPage() {
       if (timeUntilNotification > 0) {
         setTimeout(() => {
           new Notification('NPWT Dressing Change Reminder', {
-            body: `Patient ${selectedPatient?.firstName} ${selectedPatient?.lastName} is due for NPWT dressing change tomorrow.`,
+            body: `Patient ${patientFullName(selectedPatient)} is due for NPWT dressing change tomorrow.`,
             icon: '/icons/icon-192x192.png',
           });
         }, timeUntilNotification);
@@ -476,7 +477,7 @@ export default function NPWTPage() {
 
       {onlyPatientId && (
         <div className="flex items-center justify-between gap-2 px-3 py-2 bg-purple-50 border border-purple-200 rounded-lg text-sm text-purple-800">
-          <span>Showing sessions for {linkedPatient ? `${linkedPatient.firstName} ${linkedPatient.lastName}` : 'this patient'}</span>
+          <span>Showing sessions for {linkedPatient ? patientFullName(linkedPatient) : 'this patient'}</span>
           <button type="button" onClick={() => setOnlyPatientId(null)} className="font-medium underline">Show all</button>
         </div>
       )}
@@ -543,7 +544,7 @@ export default function NPWTPage() {
                     )}
                     <div>
                       <h3 className="font-semibold text-gray-900">
-                        {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
+                        {patient ? patientFullName(patient) : 'Unknown Patient'}
                       </h3>
                       <p className="text-sm text-gray-600">{woundTypeLabel} - {session.woundLocation}</p>
                       <div className="flex items-center gap-3 mt-2">
@@ -608,7 +609,7 @@ export default function NPWTPage() {
                   {selectedPatient ? (
                     <div className="flex items-center justify-between p-3 bg-white rounded-lg border">
                       <div>
-                        <p className="font-medium">{selectedPatient.firstName} {selectedPatient.lastName}</p>
+                        <p className="font-medium">{patientFullName(selectedPatient)}</p>
                         <p className="text-sm text-gray-500">{selectedPatient.hospitalNumber}</p>
                       </div>
                       <button

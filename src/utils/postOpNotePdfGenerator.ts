@@ -27,6 +27,7 @@ import {
 import { PDF_FONTS, PDF_FONT_SIZES } from './pdfConfig';
 import type { PostOperativeNote, Patient, Hospital } from '../types';
 import { createSafePDF } from './pdfTextSafe';
+import { patientFullName } from './patientName';
 
 // Format currency in Naira
 function formatNaira(amount: number): string {
@@ -584,7 +585,7 @@ export async function generatePostOpNotePDF(
   
   // Patient info box
   y = addPatientInfoBox(doc, y, {
-    name: `${patient.firstName} ${patient.lastName}`,
+    name: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     age,
     gender: patient.gender === 'male' ? 'Male' : 'Female',
@@ -685,13 +686,13 @@ export async function sharePostOpNoteViaWhatsApp(
   // For mobile devices, try to use WhatsApp sharing
   const whatsappUrl = phoneNumber 
     ? `https://wa.me/${phoneNumber.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
-        `Post-Operative Note for ${patient.firstName} ${patient.lastName}\n` +
+        `Post-Operative Note for ${patientFullName(patient)}\n` +
         `Procedure: ${note.procedureName}\n` +
         `Date: ${format(new Date(note.procedureDate), 'dd MMMM yyyy')}\n\n` +
         `Please find the attached post-operative instructions.`
       )}`
     : `https://wa.me/?text=${encodeURIComponent(
-        `Post-Operative Note for ${patient.firstName} ${patient.lastName}\n` +
+        `Post-Operative Note for ${patientFullName(patient)}\n` +
         `Procedure: ${note.procedureName}\n` +
         `Date: ${format(new Date(note.procedureDate), 'dd MMMM yyyy')}`
       )}`;

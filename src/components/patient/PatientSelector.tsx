@@ -32,6 +32,7 @@ import { isDuplicateHospitalNumberError } from '../../domains/patients/services/
 import { registerNewPatient } from '../../domains/patients/services/registration';
 import { useRegistrationHospital } from '../../domains/patients/components/useRegistrationHospital';
 import { maskDdMmYyyy, resolveOptionalDateOfBirth, formatDdMmYyyy, ageFromDob, type DobMode } from '../../domains/patients/registration';
+import { patientFullName } from '../../utils/patientName';
 
 // ============================================================
 // QUICK ADD PATIENT FORM
@@ -84,7 +85,7 @@ function QuickAddPatientForm({
   const pickExisting = async (id: string) => {
     const existing = await db.patients.get(id) ?? await patientService.getById(id);
     if (existing) {
-      toast.success(`Using existing record for ${existing.firstName} ${existing.lastName}`);
+      toast.success(`Using existing record for ${patientFullName(existing)}`);
       onSave(existing);
     } else {
       toast.error('That patient is registered elsewhere and has not reached this device yet. Sync and search again.');
@@ -478,7 +479,7 @@ export function PatientSelector({
             </div>
             <div className="min-w-0">
               <p className="font-medium text-gray-900 truncate">
-                {selectedPatient.firstName} {selectedPatient.lastName}
+                {patientFullName(selectedPatient)}
               </p>
               <p className="text-xs text-gray-500 truncate">
                 {selectedPatient.hospitalNumber} • {patientService.calculateAge(selectedPatient.dateOfBirth)}
@@ -564,7 +565,7 @@ export function PatientSelector({
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-gray-900">
-                          {patient.firstName} {patient.lastName}
+                          {patientFullName(patient)}
                         </p>
                         <div className="flex items-center gap-3 text-xs text-gray-500">
                           <span className="font-mono">{patient.hospitalNumber}</span>
@@ -730,7 +731,7 @@ export function PatientDisplay({
       </div>
       <div>
         <p className={`font-medium text-gray-900 ${config.text}`}>
-          {patient.firstName} {patient.lastName}
+          {patientFullName(patient)}
         </p>
         {showDetails && (
           <div className={`flex items-center gap-2 ${config.subtext} text-gray-500`}>
@@ -802,7 +803,7 @@ export function PatientCard({
         </div>
         <div className="flex-1 min-w-0">
           <h3 className="text-lg font-semibold text-gray-900">
-            {patient.firstName} {patient.lastName}
+            {patientFullName(patient)}
           </h3>
           <p className="text-sm text-gray-600 font-mono">{patient.hospitalNumber}</p>
           

@@ -12,6 +12,7 @@ import { db } from '../../../database';
 import { TreatmentSessionOps } from '../../../database/operations';
 import { playChime, unlockAudio } from '../../../utils/audioChime';
 import type { Patient, TreatmentSession, Admission, Appointment } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 type FlowTab = 'overview' | 'outpatient' | 'inpatient' | 'timer-board';
 
@@ -58,7 +59,7 @@ export default function PatientFlowPage() {
   const patientName = (id: string) => {
     const p = patientMap.get(id);
     if (!p) return 'Unknown patient';
-    return `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() || p.hospitalNumber || 'Patient';
+    return patientFullName(p) || p.hospitalNumber || 'Patient';
   };
 
   // Derived sets
@@ -444,7 +445,7 @@ function OutpatientTab({ appointments, patientMap, search, navigate }: Outpatien
         <div className="divide-y divide-gray-100">
           {filtered.map(a => {
             const p = patientMap.get(a.patientId);
-            const name = p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : 'Unknown';
+            const name = p ? patientFullName(p) : 'Unknown';
             return (
               <button
                 key={a.id}
@@ -524,7 +525,7 @@ function InpatientTab({ admissions, patientMap, search, navigate }: InpatientTab
         <div className="grid gap-2">
           {filtered.map(a => {
             const p = patientMap.get(a.patientId);
-            const name = p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : 'Unknown';
+            const name = p ? patientFullName(p) : 'Unknown';
             const days = Math.max(0, Math.floor((Date.now() - new Date(a.admissionDate).getTime()) / 86_400_000));
             return (
               <button

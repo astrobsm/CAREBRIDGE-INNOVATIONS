@@ -44,6 +44,7 @@ import { isBuyingOutside } from '../sourcing';
 import PurchaseListSheet from './PurchaseListSheet';
 import ConsumablesSection from '../../consumables/components/ConsumablesSection';
 import { purchaseConsumables } from '../../consumables/purchaseList';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   patient: Patient;
@@ -136,7 +137,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const [purchaseOpen, setPurchaseOpen] = useState(false);
   // The purchase list for an out-of-hospital pharmacy (PDF, or shared to WhatsApp): who prescribed and who requested.
   const listBase = (): Omit<ShoppingPdfInput, 'items' | 'consumables'> => ({
-    patient: { name: `${patient.firstName} ${patient.lastName}`.trim(), hospitalNumber: patient.hospitalNumber || '', age: ageYears ?? undefined, gender: patient.gender },
+    patient: { name: patientFullName(patient).trim(), hospitalNumber: patient.hospitalNumber || '', age: ageYears ?? undefined, gender: patient.gender },
     hospitalName: hospital?.name || 'AstroHEALTH',
     prescribers: [...new Set(lines.active.map(l => nameOf(l.prescription.prescribedBy)).filter(Boolean))],
     requesters: [...new Set(openConsumables.map(c => c.requestedByName || '').filter(Boolean))],

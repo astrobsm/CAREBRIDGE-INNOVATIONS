@@ -31,6 +31,7 @@ import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { ClinicalOutcomesSummary } from '../components/clerking/StructuredEncounters';
 import ScribeSummaryPanel from '../components/scribe/ScribeSummaryPanel';
 import { ENCOUNTER_TYPES } from '../data/encounterTypes';
+import { patientFullName } from '../../../utils/patientName';
 
 interface EncounterExpanded {
   [key: string]: boolean;
@@ -250,7 +251,7 @@ export default function PatientClinicalSummaryPage() {
       // Patient info
       doc.setFontSize(12);
       doc.setFont('helvetica', 'normal');
-      doc.text(`Patient: ${patient.firstName} ${patient.lastName}`, margin, y);
+      doc.text(`Patient: ${patientFullName(patient)}`, margin, y);
       y += 6;
       doc.text(`Hospital Number: ${patient.hospitalNumber}`, margin, y);
       y += 6;
@@ -404,7 +405,7 @@ export default function PatientClinicalSummaryPage() {
             Patient Clinical Summary
           </h1>
           <p className="text-gray-600 mt-1">
-            {patient.firstName} {patient.lastName} ({patient.hospitalNumber})
+            {patientFullName(patient)} ({patient.hospitalNumber})
           </p>
         </div>
         <button

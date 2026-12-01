@@ -16,6 +16,7 @@ import type { NutritionMeasurement } from '../types';
 import type { AllergyTag, PlanRestrictions } from '../planner/types';
 import { buildAssessmentInput } from '../services/assessmentService';
 import type { VitalsLike } from '../services/measurementService';
+import { patientFullName } from '../../../utils/patientName';
 
 export interface PrefillPatient {
   id: string;
@@ -194,7 +195,7 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
   const mustScore = latest && typeof latest.mustScore === 'number' ? latest.mustScore : null;
   return {
     display: {
-      name: [p.firstName, p.lastName].filter(Boolean).join(' ').trim() || 'Patient',
+      name: patientFullName(p) || 'Patient',
       hospitalNumber: p.hospitalNumber ?? '', ageYears, sex, phone: p.phone ?? '',
     },
     patient, context, restrictions, diagnoses, allergies, sources,

@@ -47,6 +47,7 @@ import {
 } from '../bookingRules';
 import { overlappingBlocks } from '../timetable';
 import type { AppointmentType, AppointmentPriority, AppointmentLocation, Patient } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 // Form validation schema
 const appointmentSchema = z.object({
@@ -500,7 +501,7 @@ export default function AppointmentBookingForm({
                     {selectedPatient && (
                       <div className="mt-2 p-3 bg-emerald-50 rounded-lg border border-emerald-200">
                         <p className="font-medium text-emerald-800">
-                          {selectedPatient.firstName} {selectedPatient.lastName}
+                          {patientFullName(selectedPatient)}
                         </p>
                         <p className="text-sm text-emerald-600">
                           Hospital No: {selectedPatient.hospitalNumber} | Phone: {selectedPatient.phone}

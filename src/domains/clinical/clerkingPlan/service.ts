@@ -30,6 +30,7 @@ import { RULES_ENGINE_VERSION } from './rulesPlan';
 import type { ClerkingPlanRecord, ClerkingPlanSource, PlanAppointment, PlanApproval } from './records';
 import type { PlanLine } from './types';
 import { dermRheumLines } from '../../derm-rheum/store';
+import { patientFullName } from '../../../utils/patientName';
 
 const asRecord = (r: unknown) => r as Record<string, unknown>;
 const now = () => new Date().toISOString();
@@ -156,7 +157,7 @@ export async function saveResultsToInvestigations(r: ClerkingPlanRecord, user: U
     const inv: Investigation = {
       ...(existing ?? {
         id: uuidv4(), patientId: r.patientId, hospitalId: r.hospitalId || user.hospitalId || '', encounterId: r.encounterId,
-        patientName: patient ? `${patient.firstName} ${patient.lastName}` : undefined, hospitalNumber: patient?.hospitalNumber,
+        patientName: patient ? patientFullName(patient) : undefined, hospitalNumber: patient?.hospitalNumber,
         type: 'other', category: 'laboratory', name: row.label, priority: 'routine', requestedBy: user.id, requestedByName: actorOf(user).name, requestedAt: t,
         clinicalInfo: `From the clerking treatment plan (${r.conditions.map(c => c.label).join(', ')})`, createdAt: t,
       }),
@@ -185,7 +186,7 @@ async function docInputs(r: ClerkingPlanRecord) {
     patient, approval,
     input: {
       record: r, approval, hospitalName: hospital?.name, date: new Date(),
-      patient: { name: patient ? `${patient.firstName} ${patient.lastName}`.trim() : 'Patient', hospitalNumber: patient?.hospitalNumber || '', age, gender: patient?.gender, phone: patient?.phone },
+      patient: { name: patient ? patientFullName(patient).trim() : 'Patient', hospitalNumber: patient?.hospitalNumber || '', age, gender: patient?.gender, phone: patient?.phone },
       appointments: appts.filter(a => ids.has(a.id)),
     },
   };

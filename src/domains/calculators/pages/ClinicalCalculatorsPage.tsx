@@ -45,6 +45,7 @@ import WeightLossCalculator from './calculators/WeightLossCalculator';
 import WeightGainCalculator from './calculators/WeightGainCalculator';
 import SickleCellCalculator from './calculators/SickleCellCalculator';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 type CalculatorTab = 
   | 'sodium' 
@@ -147,7 +148,7 @@ export default function ClinicalCalculatorsPage() {
       const lowerQuery = query.toLowerCase();
       const results = await db.patients
         .filter((p: Patient) => {
-          const fullName = `${p.firstName} ${p.lastName}`.toLowerCase();
+          const fullName = patientFullName(p).toLowerCase();
           const hospitalNum = (p.hospitalNumber || '').toLowerCase();
           return fullName.includes(lowerQuery) || hospitalNum.includes(lowerQuery);
         })
@@ -195,7 +196,7 @@ export default function ClinicalCalculatorsPage() {
     );
 
     setPatientInfo({
-      name: `${patient.firstName} ${patient.lastName}`.trim(),
+      name: patientFullName(patient).trim(),
       age: age > 0 ? String(age) : '',
       gender,
       weight: '',
@@ -390,7 +391,7 @@ export default function ClinicalCalculatorsPage() {
                             className="w-full text-left px-4 py-3 hover:bg-blue-50 border-b border-gray-100 last:border-b-0 transition-colors"
                           >
                             <div className="font-medium text-gray-900">
-                              {p.firstName} {p.lastName}
+                              {patientFullName(p)}
                             </div>
                             <div className="text-xs text-gray-500 flex gap-3 mt-0.5">
                               {p.hospitalNumber && <span>#{p.hospitalNumber}</span>}

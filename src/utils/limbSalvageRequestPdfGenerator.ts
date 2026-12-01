@@ -12,6 +12,7 @@ import { PDF_COLORS, addBrandedHeader, addBrandedFooter, type PDFDocumentInfo } 
 import { PDF_FONTS, PDF_FONT_SIZES } from './pdfConfig';
 import type { Patient } from '../types';
 import { createSafePDF } from './pdfTextSafe';
+import { patientFullName } from './patientName';
 
 export interface LimbSalvageRequestData {
   // Patient Information
@@ -186,7 +187,7 @@ export async function generateLimbSalvageRequestPDF(data: LimbSalvageRequestData
   
   yPos += 6;
   doc.setFont(PDF_FONTS.primary, 'normal');
-  doc.text(`Name: ${data.patient.firstName} ${data.patient.lastName}`, margin + 3, yPos);
+  doc.text(`Name: ${patientFullName(data.patient)}`, margin + 3, yPos);
   doc.text(`Hospital No: ${data.patient.hospitalNumber}`, margin + 105, yPos);
   
   yPos += 5;

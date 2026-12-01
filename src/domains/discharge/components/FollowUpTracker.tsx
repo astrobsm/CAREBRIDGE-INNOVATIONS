@@ -22,6 +22,7 @@ import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import type { DischargeSummary, FollowUpAppointment, FollowUpTracking } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   onClose: () => void;
@@ -78,7 +79,7 @@ export default function FollowUpTracker({ onClose }: Props) {
         followUps.push({
           appointment: appt,
           summary,
-          patientName: patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown',
+          patientName: patient ? patientFullName(patient) : 'Unknown',
           patientPhone: patient?.phone || 'N/A',
           isOverdue,
           daysUntil,

@@ -25,6 +25,7 @@ import {
   isEligibleForEarnings 
 } from '../../../services/staffEarningsService';
 import { formatCurrency } from '../../../services/activityBillingService';
+import { patientFullName } from '../../../utils/patientName';
 
 
 export default function NurseDashboard() {
@@ -268,7 +269,7 @@ export default function NurseDashboard() {
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-gray-900 truncate">
-                          {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown'}
+                          {patient ? patientFullName(patient) : 'Unknown'}
                         </p>
                         <div className="flex items-center gap-2 text-xs text-gray-500">
                           {admission && (

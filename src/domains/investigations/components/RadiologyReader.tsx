@@ -32,6 +32,7 @@ import {
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import type { Patient } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 interface RadiologyReaderProps {
   patient?: Patient | null;
@@ -670,7 +671,7 @@ export default function RadiologyReader({ patient }: RadiologyReaderProps) {
               <div className="grid grid-cols-2 gap-3 pb-4 border-b border-gray-200 text-sm">
                 <div>
                   <span className="text-gray-500">Patient:</span>{' '}
-                  <strong>{patient ? `${patient.firstName} ${patient.lastName}` : 'Not specified'}</strong>
+                  <strong>{patient ? patientFullName(patient) : 'Not specified'}</strong>
                 </div>
                 <div>
                   <span className="text-gray-500">Date/Time:</span> <strong>{reportDate}</strong>

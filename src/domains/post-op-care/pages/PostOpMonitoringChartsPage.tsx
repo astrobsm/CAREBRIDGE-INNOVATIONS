@@ -14,6 +14,7 @@ import { db } from '../../../database';
 import PostOpMonitoringCharts from '../components/PostOpMonitoringCharts';
 import type { PostOpMonitoringRecord } from '../types';
 import LoadingScreen from '../../../components/common/LoadingScreen';
+import { patientFullName } from '../../../utils/patientName';
 
 const PostOpMonitoringChartsPage: React.FC = () => {
   const { patientId, surgeryId } = useParams<{ patientId: string; surgeryId: string }>();
@@ -148,7 +149,7 @@ const PostOpMonitoringChartsPage: React.FC = () => {
                 <div className="flex items-center gap-4 text-sm text-gray-600 mt-1">
                   <span className="flex items-center gap-1">
                     <User className="h-4 w-4" />
-                    {patient.firstName} {patient.lastName}
+                    {patientFullName(patient)}
                   </span>
                   <span className="flex items-center gap-1">
                     <Calendar className="h-4 w-4" />

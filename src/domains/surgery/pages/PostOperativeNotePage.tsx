@@ -32,6 +32,7 @@ import { getPostOpNotePDFBlob } from '../../../utils/postOpNotePdfGenerator';
 import { markPdfGenerated, markEducationDelivered } from '../../../services/postOperativeNoteService';
 import { ExportOptionsModal } from '../../../components/common/ExportOptionsModal';
 import { createThermalPDF, type ThermalDocumentSection } from '../../../utils/thermalPdfGenerator';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function PostOperativeNotePage() {
   const { surgeryId } = useParams<{ surgeryId: string }>();
@@ -90,7 +91,7 @@ export default function PostOperativeNotePage() {
     }
 
     const sections: ThermalDocumentSection[] = [
-      { type: 'keyValue', key: 'Patient', value: `${patient.firstName} ${patient.lastName}` },
+      { type: 'keyValue', key: 'Patient', value: patientFullName(patient) },
       { type: 'keyValue', key: 'Hospital #', value: patient.hospitalNumber || 'N/A' },
       { type: 'divider' },
       { type: 'header', content: 'Procedure Details' },
@@ -218,7 +219,7 @@ export default function PostOperativeNotePage() {
             </div>
             <div className="flex-1">
               <h3 className="font-semibold text-gray-900">
-                {patient.firstName} {patient.lastName}
+                {patientFullName(patient)}
               </h3>
               <p className="text-sm text-gray-500">
                 {patient.hospitalNumber} • {patient.gender === 'male' ? 'Male' : 'Female'}

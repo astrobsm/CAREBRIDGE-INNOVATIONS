@@ -29,6 +29,7 @@ import type {
   PreTriamcinoloneTestStatus,
 } from '../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
+import { patientFullName } from '../../../utils/patientName';
 
 /**
  * Generate a comprehensive Keloid Care Plan PDF document
@@ -60,7 +61,7 @@ export function generateKeloidCarePlanPDF(
 
   // Patient Info
   const patientInfo: PDFPatientInfo = {
-    name: patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient',
+    name: patient ? patientFullName(patient) : 'Unknown Patient',
     hospitalNumber: patient?.hospitalNumber || 'N/A',
     age: plan.patientAge || 0,
     gender: plan.patientGender || patient?.gender || 'N/A',
@@ -772,7 +773,7 @@ export function generateKeloidCarePlanPDFBlob(
   };
 
   const patientInfo: PDFPatientInfo = {
-    name: patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient',
+    name: patient ? patientFullName(patient) : 'Unknown Patient',
     hospitalNumber: patient?.hospitalNumber || 'N/A',
     age: plan.patientAge || 0,
     gender: plan.patientGender || patient?.gender || 'N/A',
@@ -1190,7 +1191,7 @@ export function generateKeloidThermalPrintHTML(
   const assessments = (plan.keloidAssessments || []) as KeloidAssessment[];
   const tests = (plan.preTriamcinoloneTests || []) as PreTriamcinoloneTestStatus[];
   const hospitalName = hospital?.name || hospital?.hospitalName || 'AstroHEALTH Facility';
-  const patientName = patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown';
+  const patientName = patient ? patientFullName(patient) : 'Unknown';
   const hospitalNum = patient?.hospitalNumber || 'N/A';
 
   const preOpSchedule = (tp?.preOpTriamcinolone?.schedule || []) as TriamcinoloneSchedule[];

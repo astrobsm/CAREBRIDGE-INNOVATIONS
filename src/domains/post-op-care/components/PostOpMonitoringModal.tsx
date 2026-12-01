@@ -33,6 +33,7 @@ import {
   latestActivePlan,
   type MonitoringFormData,
 } from '../services/postOpObservation';
+import { patientFullName } from '../../../utils/patientName';
 
 interface PostOpMonitoringModalProps {
   patient: Patient;
@@ -164,7 +165,7 @@ export default function PostOpMonitoringModal({
             <div>
               <h2 className="text-lg font-semibold text-gray-900">Post-Op Monitoring</h2>
               <p className="text-sm text-gray-500">
-                {patient.firstName} {patient.lastName} • {surgery.procedureName || surgery.type}
+                {patientFullName(patient)} • {surgery.procedureName || surgery.type}
               </p>
             </div>
           </div>

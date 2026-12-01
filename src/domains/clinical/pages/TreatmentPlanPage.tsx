@@ -5,6 +5,7 @@ import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import EnhancedTreatmentPlanCard from '../../../components/clinical/EnhancedTreatmentPlanCard';
 import LoadingScreen from '../../../components/common/LoadingScreen';
+import { patientFullName } from '../../../utils/patientName';
 
 export default function TreatmentPlanPage() {
   const navigate = useNavigate();
@@ -69,7 +70,7 @@ export default function TreatmentPlanPage() {
             <div>
               <h1 className="text-2xl font-bold text-gray-900">Treatment Plan</h1>
               <p className="text-sm text-gray-600 mt-1">
-                Patient: {patient.firstName} {patient.lastName}
+                Patient: {patientFullName(patient)}
                 {admission && ` • Admission: ${admission.admissionNumber}`}
               </p>
             </div>

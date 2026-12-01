@@ -39,6 +39,7 @@ import { PatientSelector } from '../../../components/patient';
 import { usePatientMap } from '../../../services/patientHooks';
 import { AIBurnExpert } from '../components';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 const burnSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -720,7 +721,7 @@ export default function BurnsAssessmentPage() {
           <h2 className="font-semibold text-gray-900">Recent Burn Assessments</h2>
           {onlyPatientId && (
             <span className="text-sm text-orange-700">
-              {(() => { const p = patientMap.get(onlyPatientId); return p ? `${p.firstName} ${p.lastName}` : 'This patient'; })()} only ·{' '}
+              {(() => { const p = patientMap.get(onlyPatientId); return p ? patientFullName(p) : 'This patient'; })()} only ·{' '}
               <button type="button" onClick={() => setOnlyPatientId(null)} className="font-medium underline">Show all</button>
             </span>
           )}
@@ -755,7 +756,7 @@ export default function BurnsAssessmentPage() {
                         {patient ? (
                           <div className="flex items-center gap-2">
                             <User className="w-4 h-4 text-gray-400" />
-                            <span className="font-medium">{patient.firstName} {patient.lastName}</span>
+                            <span className="font-medium">{patientFullName(patient)}</span>
                           </div>
                         ) : 'Unknown'}
                       </td>

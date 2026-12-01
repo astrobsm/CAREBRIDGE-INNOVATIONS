@@ -5,6 +5,7 @@
 
 import type { InvestigationRequestBundle, Patient } from '../../../types';
 import { INVESTIGATION_CATALOG } from '../../../services/investigationRequestService';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   bundle: InvestigationRequestBundle;
@@ -59,7 +60,7 @@ const A4InvestigationRequestPrint = ({ bundle, patient }: Props) => {
         <tbody>
           <tr>
             <td style={{ border: '1px solid #000', padding: 3, width: '50%' }}>
-              <b>Name:</b> {patient.firstName} {patient.lastName}
+              <b>Name:</b> {patientFullName(patient)}
             </td>
             <td style={{ border: '1px solid #000', padding: 3 }}>
               <b>Hospital No.:</b> {patient.hospitalNumber}

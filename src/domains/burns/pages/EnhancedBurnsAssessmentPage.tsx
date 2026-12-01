@@ -73,6 +73,7 @@ import type {
   HourlyResuscitationEntry,
 } from '../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 const burnSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -820,7 +821,7 @@ export default function EnhancedBurnsAssessmentPage() {
                         {patient ? (
                           <div className="flex items-center gap-2">
                             <User className="w-4 h-4 text-gray-400" />
-                            <span className="font-medium">{patient.firstName} {patient.lastName}</span>
+                            <span className="font-medium">{patientFullName(patient)}</span>
                           </div>
                         ) : 'Unknown'}
                       </td>

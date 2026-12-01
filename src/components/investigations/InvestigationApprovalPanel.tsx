@@ -33,6 +33,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { investigationApprovalService } from '../../services/investigationApprovalService';
 import type { UserRole } from '../../types';
 import { Sheet } from '../motion';
+import { patientFullName } from '../../utils/patientName';
 
 // ==================== TYPES ====================
 
@@ -96,7 +97,7 @@ export default function InvestigationApprovalPanel({
     const map = new Map<string, { name: string; hospitalNumber: string }>();
     patients.forEach(p => {
       map.set(p.id, { 
-        name: `${p.firstName} ${p.lastName}`, 
+        name: patientFullName(p), 
         hospitalNumber: p.hospitalNumber 
       });
     });

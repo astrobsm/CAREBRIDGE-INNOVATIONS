@@ -27,6 +27,7 @@ import type { Patient } from '../../../types';
 import AdmissionsPage from '../../admissions/pages/AdmissionsPage';
 import DischargePage from '../../discharge/pages/DischargePage';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 type ADTTab = 'overview' | 'admissions' | 'inpatients' | 'discharges' | 'transfers';
 
@@ -366,7 +367,7 @@ const ADTPage: React.FC = () => {
                             <div key={admission.id} className="flex items-center justify-between p-3 bg-orange-50 rounded-lg border border-orange-100">
                               <div>
                                 <p className="font-medium text-gray-900">
-                                  {patient?.firstName} {patient?.lastName}
+                                  {patientFullName(patient)}
                                 </p>
                                 <p className="text-xs text-gray-500">
                                   {admission.wardName} - Bed {admission.bedNumber}
@@ -410,7 +411,7 @@ const ADTPage: React.FC = () => {
                             <div key={admission.id} className="flex items-center justify-between p-3 bg-red-50 rounded-lg border border-red-100">
                               <div>
                                 <p className="font-medium text-gray-900">
-                                  {patient?.firstName} {patient?.lastName}
+                                  {patientFullName(patient)}
                                 </p>
                                 <p className="text-xs text-gray-500">
                                   {admission.wardName} - {admission.admissionDiagnosis}
@@ -477,7 +478,7 @@ const ADTPage: React.FC = () => {
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2">
                                 <p className="font-medium text-gray-900 truncate">
-                                  {patient?.firstName} {patient?.lastName}
+                                  {patientFullName(patient)}
                                 </p>
                                 {isNew && (
                                   <span className="px-1.5 py-0.5 bg-green-100 text-green-700 text-xs rounded">New</span>
@@ -612,7 +613,7 @@ const ADTPage: React.FC = () => {
                         <div className="flex items-start justify-between mb-3">
                           <div>
                             <h4 className="font-semibold text-gray-900">
-                              {patient?.firstName} {patient?.lastName}
+                              {patientFullName(patient)}
                             </h4>
                             <p className="text-sm text-gray-500">{patient?.hospitalNumber}</p>
                           </div>
@@ -778,7 +779,7 @@ const ADTPage: React.FC = () => {
                       const patient = patientMap.get(admission.patientId);
                       return (
                         <option key={admission.id} value={admission.id}>
-                          {patient?.firstName} {patient?.lastName} - {admission.wardName} (Bed {admission.bedNumber})
+                          {patientFullName(patient)} - {admission.wardName} (Bed {admission.bedNumber})
                         </option>
                       );
                     })}

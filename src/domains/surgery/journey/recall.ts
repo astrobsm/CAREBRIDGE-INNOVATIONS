@@ -13,6 +13,7 @@
 import { addDays, differenceInCalendarDays, startOfDay } from 'date-fns';
 import type { Appointment, Patient, Surgery } from '../../../types';
 import { nextSeriesOffers, ymd } from './followUpPlan';
+import { patientFullName } from '../../../utils/patientName';
 
 export type RecallKind = 'missed' | 'no_show' | 'template_recall' | 'next_due' | 'awaiting_booking';
 
@@ -56,7 +57,7 @@ function appointmentMoment(a: Pick<Appointment, 'appointmentDate' | 'appointment
 
 export function selectRecallList({ appointments, surgeries, patients, now, lookbackDays = 365 }: RecallInput): RecallEntry[] {
   const pt = new Map(patients.map(p => [p.id, p]));
-  const name = (id: string) => { const p = pt.get(id); return p ? `${p.firstName ?? ''} ${p.lastName ?? ''}`.trim() : 'Unknown patient'; };
+  const name = (id: string) => { const p = pt.get(id); return p ? patientFullName(p) : 'Unknown patient'; };
   const sById = new Map(surgeries.map(s => [s.id, s]));
   const today = startOfDay(now);
   const overdue = (d?: string) => (d ? differenceInCalendarDays(today, new Date(`${d}T00:00:00`)) : undefined);

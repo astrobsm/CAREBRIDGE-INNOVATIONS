@@ -58,6 +58,7 @@ import { InvestigationApprovalPanel } from '../../../components/investigations';
 import type { Investigation, InvestigationResult } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // Investigation category type for type safety
 type InvestigationCategory = Investigation['category'];
@@ -464,7 +465,7 @@ export default function InvestigationsPage() {
       const investigation: Investigation = {
         id: uuidv4(),
         patientId: data.patientId,
-        patientName: `${patient?.firstName} ${patient?.lastName}`,
+        patientName: patientFullName(patient),
         hospitalNumber: patient?.hospitalNumber,
         hospitalId: data.hospitalId,
         hospitalName: hospital?.name,

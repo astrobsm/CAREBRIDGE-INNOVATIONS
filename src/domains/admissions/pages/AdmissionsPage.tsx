@@ -48,6 +48,7 @@ import {
 import { Sheet } from '../../../components/motion';
 import { saveRiskAssessment } from '../../riskScores/service';
 import { riskRecordId } from '../../riskScores/riskAssessments';
+import { patientFullName } from '../../../utils/patientName';
 
 const admissionSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -198,7 +199,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
         admission.admissionNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
         admission.wardName.toLowerCase().includes(searchQuery.toLowerCase()) ||
         admission.bedNumber.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        (patient && `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(searchQuery.toLowerCase()));
+        (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
       const matchesStatus = statusFilter === 'all' || admission.status === statusFilter;
       const matchesWard = wardFilter === 'all' || admission.wardType === wardFilter;
       return matchesSearch && matchesStatus && matchesWard;
@@ -281,7 +282,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
       // Get patient and hospital info for voice notifications
       const patient = patientMap.get(data.patientId);
       const hospital = await db.hospitals.get(user.hospitalId || 'hospital-1');
-      const patientName = patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient';
+      const patientName = patient ? patientFullName(patient) : 'Unknown Patient';
       const hospitalName = hospital?.name || 'the hospital';
       
       // Send voice notifications to assigned staff
@@ -516,7 +517,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                   </div>
                   <div className="flex-1 min-w-0">
                     <h3 className="font-semibold text-gray-900 truncate">
-                      {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
+                      {patient ? patientFullName(patient) : 'Unknown Patient'}
                     </h3>
                     <p className="text-xs text-gray-500">
                       {patient?.hospitalNumber} • {patient?.gender}, {patient?.dateOfBirth ? new Date().getFullYear() - new Date(patient.dateOfBirth).getFullYear() : '?'} yrs
@@ -840,7 +841,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                     <div className="flex items-center justify-between">
                       <div>
                         <p className="font-medium text-emerald-900">
-                          {selectedPatient.firstName} {selectedPatient.lastName}
+                          {patientFullName(selectedPatient)}
                         </p>
                         <p className="text-sm text-emerald-700">
                           {selectedPatient.hospitalNumber} • {selectedPatient.gender} • {selectedPatient.dateOfBirth ? `${new Date().getFullYear() - new Date(selectedPatient.dateOfBirth).getFullYear()} yrs` : 'Age unknown'}
@@ -857,7 +858,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                   <AdmissionRiskAssessments
                     patientInfo={{
                       id: selectedPatient.id,
-                      name: `${selectedPatient.firstName} ${selectedPatient.lastName}`,
+                      name: patientFullName(selectedPatient),
                       hospitalNumber: selectedPatient.hospitalNumber,
                       age: selectedPatient.dateOfBirth 
                         ? new Date().getFullYear() - new Date(selectedPatient.dateOfBirth).getFullYear() 
@@ -953,7 +954,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                         <div className="grid grid-cols-2 gap-3 text-sm">
                           <div>
                             <span className="text-gray-500">Name:</span>
-                            <span className="ml-2 font-medium">{patient?.firstName} {patient?.lastName}</span>
+                            <span className="ml-2 font-medium">{patientFullName(patient)}</span>
                           </div>
                           <div>
                             <span className="text-gray-500">Hospital No:</span>

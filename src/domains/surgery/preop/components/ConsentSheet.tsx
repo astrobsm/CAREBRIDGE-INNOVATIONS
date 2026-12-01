@@ -21,6 +21,7 @@ import { ADULT_AGE, signingProblems, type ConsentSigningInput, type SignatureInp
 import { downloadBlankConsent, signConsent } from '../preopPackageService';
 import SignaturePad, { type SignatureValue } from './SignaturePad';
 import type { ConsentSignature } from '../types';
+import { patientFullName } from '../../../../utils/patientName';
 
 const nowIso = () => new Date().toISOString();
 const device = () => (typeof navigator !== 'undefined' ? navigator.userAgent.slice(0, 160) : 'unknown device');
@@ -32,7 +33,7 @@ export default function ConsentSheet({ surgeryId, open, onClose }: { surgeryId: 
   const draft = surgery?.preopPackage?.consent ?? null;
   const age = useMemo(() => (patient ? reviewPatientFrom(patient, new Date()).ageYears : null), [patient]);
   const minor = age != null && age < ADULT_AGE;
-  const patientName = patient ? `${patient.firstName} ${patient.lastName}`.trim() : '';
+  const patientName = patient ? patientFullName(patient).trim() : '';
 
   const [capacity, setCapacity] = useState<ConsentSigningInput['capacity']>('has_capacity');
   const [signer, setSigner] = useState<ConsentSigningInput['signer']>('patient');

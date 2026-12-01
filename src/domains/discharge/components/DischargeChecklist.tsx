@@ -21,6 +21,7 @@ import {
 import { format } from 'date-fns';
 import type { Admission, Patient } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 interface ChecklistItem {
   id: string;
@@ -193,7 +194,7 @@ export default function DischargeChecklist({ admission, patient, onComplete, onC
             <div>
               <h2 className="text-lg font-semibold">Discharge Readiness Checklist</h2>
               <p className="text-sm text-white/80">
-                {patient.firstName} {patient.lastName} • {admission.admissionNumber}
+                {patientFullName(patient)} • {admission.admissionNumber}
               </p>
             </div>
           </div>

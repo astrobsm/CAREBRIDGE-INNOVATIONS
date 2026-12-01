@@ -35,6 +35,7 @@ import { SCAR_CLASSIFICATIONS } from '../types';
 import { getScale } from '../data/scales';
 import { riskBand, PREDICTION_VALIDATION_STATUS } from './scarPrediction';
 import { describeColour } from './colourAnalysis';
+import { patientFullName } from '../../../utils/patientName';
 
 const clean = (t: string | undefined | null): string => sanitizeTextForPDF(t || '');
 
@@ -142,7 +143,7 @@ export async function buildScarReport(options: ScarReportOptions): Promise<jsPDF
   // ── Patient and scar ──────────────────────────────────────────────────────
   heading('Patient and lesion');
   if (patient) {
-    row('Patient', `${patient.firstName ?? ''} ${patient.lastName ?? ''}`.trim());
+    row('Patient', patientFullName(patient));
     row('Folder number', patient.hospitalNumber ?? 'not recorded');
   } else {
     body('Patient record not attached to this export.', { italic: true });

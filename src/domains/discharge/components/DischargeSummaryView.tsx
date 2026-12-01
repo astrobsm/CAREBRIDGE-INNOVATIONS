@@ -24,6 +24,7 @@ import { generateDischargeSummaryPDF } from '../../../utils/dischargePdfGenerato
 import { ExportOptionsModal } from '../../../components/common/ExportOptionsModal';
 import { createThermalPDF, type ThermalDocumentSection } from '../../../utils/thermalPdfGenerator';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   summary: DischargeSummary;
@@ -70,7 +71,7 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
     }
 
     const sections: ThermalDocumentSection[] = [
-      { type: 'keyValue', key: 'Patient', value: `${patient.firstName} ${patient.lastName}` },
+      { type: 'keyValue', key: 'Patient', value: patientFullName(patient) },
       { type: 'keyValue', key: 'Hospital #', value: patient.hospitalNumber || 'N/A' },
       { type: 'divider' },
       { type: 'header', content: 'Admission Details' },
@@ -106,7 +107,7 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
 
     return createThermalPDF({
       title: 'DISCHARGE SUMMARY',
-      subtitle: `${patient.firstName} ${patient.lastName}`,
+      subtitle: patientFullName(patient),
       timestamp: new Date(),
       sections,
       footer: 'For queries, contact the hospital'
@@ -124,7 +125,7 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
             <div>
               <h2 className="text-lg font-semibold">Discharge Summary</h2>
               <p className="text-sm text-white/80">
-                {patient ? `${patient.firstName} ${patient.lastName}` : 'Patient'}
+                {patient ? patientFullName(patient) : 'Patient'}
               </p>
             </div>
           </div>
@@ -155,7 +156,7 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
               <div className="bg-gray-50 rounded-lg p-4 space-y-2">
                 <div className="flex justify-between">
                   <span className="text-gray-500">Name:</span>
-                  <span className="font-medium">{patient ? `${patient.firstName} ${patient.lastName}` : 'N/A'}</span>
+                  <span className="font-medium">{patient ? patientFullName(patient) : 'N/A'}</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-gray-500">Hospital Number:</span>

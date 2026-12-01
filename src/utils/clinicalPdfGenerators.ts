@@ -1702,7 +1702,7 @@ const DEFAULT_HOSPITAL = 'AstroHEALTH Innovations in Healthcare';
 export function generateWoundPDFFromEntity(wound: Wound, patient?: Patient): void {
   const patientInfo = patient 
     ? {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         dateOfBirth: patient.dateOfBirth,
         gender: patient.gender,
@@ -1746,7 +1746,7 @@ export function generateWoundPDFFromEntity(wound: Wound, patient?: Patient): voi
 export function generateBurnsPDFFromEntity(burn: BurnAssessment, patient?: Patient): void {
   const patientInfo = patient 
     ? {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         dateOfBirth: patient.dateOfBirth,
         gender: patient.gender,
@@ -1795,7 +1795,7 @@ export function generateBurnsPDFFromEntity(burn: BurnAssessment, patient?: Patie
 export function generateNutritionPDFFromEntity(assessment: NutritionAssessment, patient?: Patient): void {
   const patientInfo = patient 
     ? {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         dateOfBirth: patient.dateOfBirth,
         gender: patient.gender,
@@ -1858,7 +1858,7 @@ export function generateNutritionPDFFromEntity(assessment: NutritionAssessment, 
 export function generateAdmissionPDFFromEntity(admission: Admission, patient?: Patient): void {
   const patientInfo = patient 
     ? {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         dateOfBirth: patient.dateOfBirth,
         gender: patient.gender,
@@ -1901,7 +1901,7 @@ export function generateAdmissionPDFFromEntity(admission: Admission, patient?: P
 export function generateEncounterPDFFromEntity(encounter: ClinicalEncounter, patient?: Patient): void {
   const patientInfo = patient 
     ? {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         dateOfBirth: patient.dateOfBirth,
         gender: patient.gender,
@@ -4181,6 +4181,7 @@ export function getLabRequestFormPDFDoc(options: LabRequestFormPDFOptions): jsPD
 
 import type { LimbSalvageAssessment } from '../types';
 import { createSafePDF } from './pdfTextSafe';
+import { patientFullName } from './patientName';
 
 export interface LimbSalvageSummaryOptions {
   assessment: LimbSalvageAssessment;

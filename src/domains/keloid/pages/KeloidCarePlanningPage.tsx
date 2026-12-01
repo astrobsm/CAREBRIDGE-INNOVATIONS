@@ -70,6 +70,7 @@ import {
   type PreTriamcinoloneTestStatus,
 } from '../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 // ==================== FORM SCHEMA ====================
 
@@ -198,7 +199,7 @@ export default function KeloidCarePlanningPage() {
     const query = searchQuery.toLowerCase();
     return forPatient.filter(plan => {
       const patient = patients?.find(p => p.id === plan.patientId);
-      const patientName = patient ? `${patient.firstName} ${patient.lastName}`.toLowerCase() : '';
+      const patientName = patient ? patientFullName(patient).toLowerCase() : '';
       return patientName.includes(query) || plan.clinicalSummary?.toLowerCase().includes(query);
     });
   }, [keloidPlans, searchQuery, patients, onlyPatientId]);
@@ -603,7 +604,7 @@ export default function KeloidCarePlanningPage() {
           {onlyPatientId && (
             <div className="flex items-center justify-between gap-2 px-3 py-2 mb-3 bg-primary-50 border border-primary-200 rounded-lg text-sm text-primary-800">
               <span>
-                Showing plans for {(() => { const p = patients?.find(x => x.id === onlyPatientId); return p ? `${p.firstName} ${p.lastName}` : 'this patient'; })()}
+                Showing plans for {(() => { const p = patients?.find(x => x.id === onlyPatientId); return p ? patientFullName(p) : 'this patient'; })()}
               </span>
               <button type="button" onClick={() => setOnlyPatientId(null)} className="font-medium underline">Show all</button>
             </div>
@@ -629,7 +630,7 @@ export default function KeloidCarePlanningPage() {
                           <div className="flex items-center gap-2 mb-1">
                             <User size={16} className="text-gray-400" />
                             <span className="font-semibold text-gray-900">
-                              {patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown Patient'}
+                              {patient ? patientFullName(patient) : 'Unknown Patient'}
                             </span>
                             <span className={`px-2 py-0.5 text-xs rounded-full ${
                               plan.status === 'active' ? 'bg-green-100 text-green-700' :
@@ -771,7 +772,7 @@ export default function KeloidCarePlanningPage() {
                           <option value="">Select Patient</option>
                           {patients?.map(p => (
                             <option key={p.id} value={p.id}>
-                              {p.firstName} {p.lastName} ({p.hospitalNumber})
+                              {patientFullName(p)} ({p.hospitalNumber})
                             </option>
                           ))}
                         </select>
@@ -785,7 +786,7 @@ export default function KeloidCarePlanningPage() {
                           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
                             <div>
                               <span className="text-gray-500">Name:</span>
-                              <p className="font-medium">{selectedPatient.firstName} {selectedPatient.lastName}</p>
+                              <p className="font-medium">{patientFullName(selectedPatient)}</p>
                             </div>
                             <div>
                               <span className="text-gray-500">Age:</span>
@@ -1561,7 +1562,7 @@ export default function KeloidCarePlanningPage() {
                           <div>
                             <span className="text-gray-500">Patient:</span>
                             <p className="font-medium">
-                              {selectedPatient ? `${selectedPatient.firstName} ${selectedPatient.lastName}` : 'Not selected'}
+                              {selectedPatient ? patientFullName(selectedPatient) : 'Not selected'}
                             </p>
                           </div>
                           <div>
@@ -1737,7 +1738,7 @@ function PlanDetailView({
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
           <div>
             <span className="text-gray-500">Name:</span>
-            <p className="font-medium">{patient ? `${patient.firstName}${patient.middleName ? ` ${patient.middleName}` : ''} ${patient.lastName}` : 'Unknown'}</p>
+            <p className="font-medium">{patient ? patientFullName(patient) : 'Unknown'}</p>
           </div>
           <div>
             <span className="text-gray-500">Hospital No:</span>

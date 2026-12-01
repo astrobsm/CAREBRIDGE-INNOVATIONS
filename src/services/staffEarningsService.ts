@@ -19,6 +19,7 @@ import { format } from 'date-fns';
 import { db } from '../database';
 import { syncRecord } from './cloudSyncService';
 import type { ActivityBillingRecord, UserRole } from '../types';
+import { patientFullName } from '../utils/patientName';
 
 // Fee constants
 export const BILLING_RATES = {
@@ -159,7 +160,7 @@ export async function recordSurgeonEncounterEarning(
     activityName: isNigerFoundation ? 'Surgeon Encounter (Niger Foundation)' : 'Surgeon Encounter',
     category: 'doctor_consultation',
     patientId,
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     encounterId,
     performedBy: surgeonId,
@@ -211,7 +212,7 @@ export async function recordSurgeonAssistantEarning(
     activityName: 'Surgeon Assistant Fee',
     category: 'procedure',
     patientId,
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     encounterId: surgeryId,
     performedBy: assistantId,
@@ -259,7 +260,7 @@ export async function recordScrubNurseEarning(
     activityName: 'Scrub Nurse - Surgery',
     category: 'nursing_service',
     patientId,
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     encounterId: surgeryId,
     performedBy: nurseId,
@@ -307,7 +308,7 @@ export async function recordCirculatingNurseEarning(
     activityName: 'Circulating Nurse - Surgery',
     category: 'nursing_service',
     patientId,
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     encounterId: surgeryId,
     performedBy: nurseId,
@@ -356,7 +357,7 @@ export async function recordVitalSignsEarning(
     activityName: 'Vital Signs Recording',
     category: 'nursing_service',
     patientId,
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     performedBy: userId,
     performedByName: userName,
@@ -405,7 +406,7 @@ export async function recordLabResultUploadEarning(
     activityName: 'Lab Result Upload',
     category: 'laboratory',
     patientId,
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     labRequestId,
     performedBy: userId,
@@ -479,7 +480,7 @@ export async function recordMedicationEntryEarning(
     activityName: 'Daily Medication Administration Record',
     category: 'nursing_service',
     patientId,
-    patientName: `${patient.firstName} ${patient.lastName}`,
+    patientName: patientFullName(patient),
     hospitalNumber: patient.hospitalNumber,
     prescriptionId: medicationChartId,
     performedBy: userId,
@@ -495,7 +496,7 @@ export async function recordMedicationEntryEarning(
     performedAt: new Date(),
     billedAt: new Date(),
     hospitalId,
-    notes: `Daily medication record for ${patient.firstName} ${patient.lastName} - ${format(new Date(), 'PPP')}`,
+    notes: `Daily medication record for ${patientFullName(patient)} - ${format(new Date(), 'PPP')}`,
     createdAt: new Date(),
     updatedAt: new Date(),
   };

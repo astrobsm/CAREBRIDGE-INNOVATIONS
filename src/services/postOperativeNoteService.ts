@@ -26,6 +26,7 @@ import type {
 } from '../types';
 import { recordBillableActivity } from './activityBillingService';
 import { syncRecord } from './cloudSyncService';
+import { patientFullName } from '../utils/patientName';
 
 // ============================================
 // PATIENT EDUCATION TEMPLATES BY PROCEDURE TYPE
@@ -558,7 +559,7 @@ export async function recordSurgeryBilling(
     const record = await recordBillableActivity(
       'PROC-001', // Procedure code
       patient.id,
-      `${patient.firstName} ${patient.lastName}`,
+      patientFullName(patient),
       patient.hospitalNumber,
       note.surgeonId,
       note.surgeon,
@@ -575,7 +576,7 @@ export async function recordSurgeryBilling(
     const record = await recordBillableActivity(
       'SA-001', // Surgeon Assistant code
       patient.id,
-      `${patient.firstName} ${patient.lastName}`,
+      patientFullName(patient),
       patient.hospitalNumber,
       note.assistantId,
       note.assistant || '',
@@ -592,7 +593,7 @@ export async function recordSurgeryBilling(
     const record = await recordBillableActivity(
       'ANES-001', // Anaesthesia code
       patient.id,
-      `${patient.firstName} ${patient.lastName}`,
+      patientFullName(patient),
       patient.hospitalNumber,
       note.anaesthetistId,
       note.anaesthetist || '',

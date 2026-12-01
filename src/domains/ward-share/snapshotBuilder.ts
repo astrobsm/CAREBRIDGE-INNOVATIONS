@@ -19,6 +19,7 @@ import type { ClinicalPlanItem, ClinicalProblem, ProblemProgressEntry } from '..
 import type { MonitoredWound, WoundAssessment } from '../wounds/monitorTypes';
 import { admissionHeader } from '../patients/wardRound/wardRoundPlan';
 import { WARD_SNAPSHOT_VERSION, type WardShareSnapshot, type WardSnapResult, type WardSnapWound } from './types';
+import { patientFullName } from '../../utils/patientName';
 
 export const SNAPSHOT_LIMITS = {
   problems: 20,
@@ -252,7 +253,7 @@ export function buildWardShareSnapshot(input: WardSnapshotInput, now: Date = new
     version: WARD_SNAPSHOT_VERSION,
     snapshotAt: now.toISOString(),
     patient: {
-      name: [p.firstName, p.middleName, p.lastName].filter(Boolean).join(' ').trim() || 'Unnamed patient',
+      name: patientFullName(p) || 'Unnamed patient',
       age: ageText(p.dateOfBirth, now),
       sex: cap(p.gender),
       hospitalNumber: p.hospitalNumber || undefined,

@@ -38,6 +38,7 @@ import type {
 } from '../../../types';
 import ThermalReceipt80mm from './ThermalReceipt80mm';
 import A4InvestigationRequestPrint from './A4InvestigationRequestPrint';
+import { patientFullName } from '../../../utils/patientName';
 
 type PrintMode = 'none' | 'thermal' | 'a4';
 
@@ -279,7 +280,7 @@ const InvestigationRequestForm = () => {
             <div>
               <h1 className="text-xl font-bold">Investigation Request</h1>
               <p className="text-sm text-gray-500">
-                {patient.firstName} {patient.lastName} · {patient.hospitalNumber} · {patientAge}y {patientGender}
+                {patientFullName(patient)} · {patient.hospitalNumber} · {patientAge}y {patientGender}
               </p>
             </div>
           </div>

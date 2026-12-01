@@ -24,6 +24,7 @@ import {
 } from 'lucide-react';
 import type { Admission, Patient } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
 
 interface AssessmentCriterion {
   id: string;
@@ -390,7 +391,7 @@ export default function DischargeReadinessAssessment({ admission, patient, onCom
             <div>
               <h2 className="text-lg font-semibold">Discharge Readiness Assessment</h2>
               <p className="text-sm text-white/80">
-                {patient.firstName} {patient.lastName} • {admission.admissionNumber}
+                {patientFullName(patient)} • {admission.admissionNumber}
               </p>
             </div>
           </div>

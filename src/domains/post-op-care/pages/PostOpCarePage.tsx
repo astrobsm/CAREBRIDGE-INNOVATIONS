@@ -39,6 +39,7 @@ import { latestActivePlan } from '../services/postOpObservation';
 import { selectPostOpList } from '../../surgery/journey/dayCase';
 import DayCaseDischargeModal from '../../surgery/components/DayCaseDischargeModal';
 import type { Surgery, Patient, PostOperativeNote, Admission } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 interface PostOpPatient {
   patient: Patient;
@@ -170,7 +171,7 @@ export default function PostOpCarePage() {
     if (searchQuery) {
       const query = searchQuery.toLowerCase();
       filtered = filtered.filter(p => 
-        `${p.patient.firstName} ${p.patient.lastName}`.toLowerCase().includes(query) ||
+        patientFullName(p.patient).toLowerCase().includes(query) ||
         p.patient.hospitalNumber.toLowerCase().includes(query) ||
         p.surgeries.some(s => s.procedureName?.toLowerCase().includes(query))
       );
@@ -358,7 +359,7 @@ export default function PostOpCarePage() {
                     </div>
                     <div>
                       <h3 className="font-semibold text-gray-900">
-                        {postOpPatient.patient.firstName} {postOpPatient.patient.lastName}
+                        {patientFullName(postOpPatient.patient)}
                       </h3>
                       <p className="text-sm text-gray-500">
                         {postOpPatient.patient.hospitalNumber}

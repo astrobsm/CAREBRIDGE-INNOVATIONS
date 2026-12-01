@@ -45,6 +45,7 @@ import { pickDayChart } from '../../medications/chart';
 import { chartDoses } from '../../medications/doses';
 import AdministerDoseForm from '../../medications/components/AdministerDoseForm';
 import ReactionBanner from '../../medications/components/ReactionBanner';
+import { patientFullName } from '../../../utils/patientName';
 
 // Standard medication times
 const MEDICATION_TIMES = [
@@ -349,7 +350,7 @@ export default function MedicationChartPage() {
                       <div className="flex items-start justify-between">
                         <div>
                           <p className="font-medium text-gray-900">
-                            {patient.firstName} {patient.lastName}
+                            {patientFullName(patient)}
                           </p>
                           <p className="text-sm text-gray-500">{patient.hospitalNumber}</p>
                           {patient.admission && (
@@ -391,7 +392,7 @@ export default function MedicationChartPage() {
                 <div className="flex items-center justify-between">
                   <div>
                     <h2 className="font-semibold text-gray-900">
-                      {selectedPatient.firstName} {selectedPatient.lastName}
+                      {patientFullName(selectedPatient)}
                     </h2>
                     <p className="text-sm text-gray-500">
                       {selectedPatient.hospitalNumber} • {format(new Date(selectedDate), 'MMMM d, yyyy')}

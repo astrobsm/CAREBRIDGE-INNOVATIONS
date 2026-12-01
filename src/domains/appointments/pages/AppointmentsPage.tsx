@@ -50,6 +50,7 @@ import {
   generateWhatsAppMessage,
 } from '../../../services/appointmentService';
 import type { Appointment, AppointmentStatus, AppointmentType, PublicClinicBooking } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 type ViewMode = 'calendar' | 'list';
 /** 'online' shows only bookings made on the public booking page. */
@@ -168,7 +169,7 @@ export default function AppointmentsPage() {
     const map: Record<string, { name: string; hospitalNumber: string; phone: string }> = {};
     patients.forEach(p => {
       map[p.id] = {
-        name: `${p.firstName} ${p.lastName}`,
+        name: patientFullName(p),
         hospitalNumber: p.hospitalNumber,
         phone: p.phone,
       };

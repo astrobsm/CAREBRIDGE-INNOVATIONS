@@ -22,6 +22,7 @@ import type {
   BurnMonitoringRecord,
   LimbSalvageAssessment,
 } from '../types';
+import { patientFullName } from '../utils/patientName';
 
 // ============================================================
 // TYPES
@@ -170,7 +171,7 @@ class PatientService {
           (p.hospitalNumber || '').toLowerCase().includes(lowerQuery) ||
           (p.phone || '').includes(lowerQuery) ||
           (p.email || '').toLowerCase().includes(lowerQuery) ||
-          `${p.firstName || ''} ${p.lastName || ''}`.toLowerCase().includes(lowerQuery)
+          patientFullName(p).toLowerCase().includes(lowerQuery)
         );
       }
 
@@ -309,8 +310,8 @@ class PatientService {
       // Sort by score descending, then by name
       scoredPatients.sort((a, b) => {
         if (b.score !== a.score) return b.score - a.score;
-        const nameA = `${a.patient.firstName} ${a.patient.lastName}`.toLowerCase();
-        const nameB = `${b.patient.firstName} ${b.patient.lastName}`.toLowerCase();
+        const nameA = patientFullName(a.patient).toLowerCase();
+        const nameB = patientFullName(b.patient).toLowerCase();
         return nameA.localeCompare(nameB);
       });
       
@@ -634,7 +635,7 @@ class PatientService {
    */
   getFullName(patient: Patient | undefined): string {
     if (!patient) return 'Unknown Patient';
-    return `${patient.firstName || ''} ${patient.lastName || ''}`.trim() || 'Unknown Patient';
+    return patientFullName(patient) || 'Unknown Patient';
   }
 
   /**

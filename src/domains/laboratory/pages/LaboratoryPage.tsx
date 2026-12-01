@@ -25,6 +25,7 @@ import {
   Calendar,
   Droplets,
   Scan,
+  Printer,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -39,6 +40,9 @@ import { OCRScanner } from '../../../components/common';
 import type { LabRequest, LabTest, LabCategory } from '../../../types';
 import { PatientSelector } from '../../../components/patient';
 import { Sheet } from '../../../components/motion';
+import { patientFullName } from '../../../utils/patientName';
+import LabRequestFormSheet from '../components/LabRequestFormSheet';
+import { buildLabRequestDraft, draftFromLabRequest, type LabRequestFormDraft } from '../labRequestFormSource';
 
 const labRequestSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -199,6 +203,9 @@ export default function LaboratoryPage() {
   const [selectedPatientId, setSelectedPatientId] = useState<string>('');
   const [showOCRScanner, setShowOCRScanner] = useState(false);
   const [ocrExtractedText, setOcrExtractedText] = useState<string>('');
+  // One printable request form per request, for the laboratory the doctor picks.
+  const [showFormSheet, setShowFormSheet] = useState(false);
+  const [formDraft, setFormDraft] = useState<LabRequestFormDraft | null>(null);
 
   const labRequests = useLiveQuery(() => db.labRequests.orderBy('requestedAt').reverse().toArray(), []);
   const patients = useLiveQuery(() => db.patients.toArray(), []);
@@ -225,6 +232,7 @@ export default function LaboratoryPage() {
     handleSubmit,
     reset,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<LabRequestFormData>({
     resolver: zodResolver(labRequestSchema),
@@ -385,11 +393,43 @@ export default function LaboratoryPage() {
     return labRequests.filter((req) => {
       const patient = patientMap.get(req.patientId);
       const matchesSearch = searchQuery === '' ||
-        (patient && `${patient.firstName} ${patient.lastName}`.toLowerCase().includes(searchQuery.toLowerCase()));
+        (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
       const matchesStatus = statusFilter === 'all' || req.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
   }, [labRequests, searchQuery, statusFilter, patientMap]);
+
+  const openRequestForm = async (load: () => Promise<LabRequestFormDraft>) => {
+    setFormDraft(null);
+    setShowFormSheet(true);
+    try {
+      setFormDraft(await load());
+    } catch (error) {
+      console.error('Error preparing lab request form:', error);
+      toast.error('Could not prepare the lab request form');
+      setShowFormSheet(false);
+    }
+  };
+
+  // The form for the request still being written (before Submit).
+  const openDraftForm = () => {
+    if (!selectedPatientId || selectedTests.length === 0) {
+      toast.error('Choose the patient and at least one test first');
+      return;
+    }
+    const { priority, clinicalInfo } = getValues();
+    const specimenOf = (name: string) => labTests.flatMap(c => c.tests).find(t => t.name === name)?.specimen;
+    void openRequestForm(() => buildLabRequestDraft({
+      patientId: selectedPatientId,
+      patient: selectedPatient,
+      hospitalId: user?.hospitalId,
+      requestedByName: user ? `${user.firstName} ${user.lastName}`.trim() : undefined,
+      requestedAt: new Date(),
+      priority: priority || 'routine',
+      clinicalInfo,
+      tests: selectedTests.map(name => ({ name, specimen: specimenOf(name) })),
+    }));
+  };
 
   const onSubmit = async (data: LabRequestFormData) => {
     if (!user || selectedTests.length === 0) {
@@ -425,10 +465,12 @@ export default function LaboratoryPage() {
 
       await db.labRequests.add(labRequest);
       syncRecord('labRequests', labRequest as unknown as Record<string, unknown>);
-      toast.success('Lab request submitted successfully!');
+      toast.success('Lab request submitted. Print or share the request form.');
       setShowModal(false);
       setSelectedTests([]);
       reset();
+      // Straight on to the one-page request form for the laboratory.
+      void openRequestForm(() => draftFromLabRequest(labRequest, patientMap.get(labRequest.patientId)));
     } catch (error) {
       console.error('Error submitting lab request:', error);
       toast.error('Failed to submit lab request');
@@ -465,7 +507,7 @@ export default function LaboratoryPage() {
       requestedDate: new Date(request.requestedAt),
       completedDate: request.completedAt ? new Date(request.completedAt) : undefined,
       patient: {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         age: patient.dateOfBirth ? Math.floor((Date.now() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : undefined,
         gender: patient.gender,
@@ -503,7 +545,7 @@ export default function LaboratoryPage() {
       requestId: request.id,
       requestedDate: new Date(request.requestedAt),
       patient: {
-        name: `${patient.firstName} ${patient.lastName}`,
+        name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
         age: patient.dateOfBirth ? Math.floor((Date.now() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000)) : undefined,
         gender: patient.gender,
@@ -547,8 +589,8 @@ export default function LaboratoryPage() {
     
     return createSimpleThermalPDF({
       title: 'LAB REPORT',
-      subtitle: `${patient.firstName} ${patient.lastName}`,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      subtitle: patientFullName(patient),
+      patientName: patientFullName(patient),
       patientId: patient.hospitalNumber,
       date: new Date(request.requestedAt),
       items,
@@ -576,8 +618,8 @@ export default function LaboratoryPage() {
     
     return createSimpleThermalPDF({
       title: 'LAB REQUEST',
-      subtitle: `${patient.firstName} ${patient.lastName}`,
-      patientName: `${patient.firstName} ${patient.lastName}`,
+      subtitle: patientFullName(patient),
+      patientName: patientFullName(patient),
       patientId: patient.hospitalNumber,
       date: new Date(request.requestedAt),
       items,
@@ -755,7 +797,7 @@ export default function LaboratoryPage() {
               {filteredRequests.length > 0 ? (
                 filteredRequests.map((request) => {
                   const patient = patientMap.get(request.patientId);
-                  const displayName = request.patientName || (patient ? `${patient.firstName} ${patient.lastName}` : 'Unknown');
+                  const displayName = patient ? patientFullName(patient, request.patientName || 'Unknown') : (request.patientName || 'Unknown');
                   const displayHospNum = request.hospitalNumber || patient?.hospitalNumber || '';
                   return (
                     <tr key={request.id} className="hover:bg-gray-50">
@@ -799,6 +841,16 @@ export default function LaboratoryPage() {
                       </td>
                       <td className="px-6 py-4">
                         <div className="flex items-center gap-1">
+                          {/* One request form for all the tests, to the chosen laboratory */}
+                          <button
+                            type="button"
+                            onClick={() => void openRequestForm(() => draftFromLabRequest(request, patient))}
+                            className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                            title="Lab request form (choose laboratory, print or share)"
+                            aria-label="Lab request form"
+                          >
+                            <Printer size={18} />
+                          </button>
                           {/* Download Request Form - always available */}
                           <ExportButtonWithModal
                             generateA4PDF={async () => {
@@ -906,7 +958,7 @@ export default function LaboratoryPage() {
                         </div>
                         <div>
                           <h3 className="font-semibold text-gray-900">
-                            {selectedPatient.firstName} {selectedPatient.lastName}
+                            {patientFullName(selectedPatient)}
                           </h3>
                           <p className="text-sm text-gray-500">{selectedPatient.hospitalNumber}</p>
                         </div>
@@ -1036,9 +1088,19 @@ export default function LaboratoryPage() {
                   <p className="text-sm text-gray-500">
                     {selectedTests.length} test(s) selected
                   </p>
-                  <div className="flex gap-4">
+                  <div className="flex flex-wrap justify-end gap-2 sm:gap-4">
                     <button type="button" onClick={() => setShowModal(false)} className="btn btn-secondary">
                       Cancel
+                    </button>
+                    <button
+                      type="button"
+                      onClick={openDraftForm}
+                      className="btn btn-secondary"
+                      disabled={selectedTests.length === 0 || !selectedPatientId}
+                      title="Print or share these tests on one request form before submitting"
+                    >
+                      <Printer size={18} />
+                      Print form
                     </button>
                     <button type="submit" className="btn btn-primary" disabled={selectedTests.length === 0}>
                       <Save size={18} />
@@ -1075,7 +1137,7 @@ export default function LaboratoryPage() {
                     <div className="p-4 bg-gray-50 rounded-lg">
                       <div className="flex items-center gap-3 mb-2">
                         <User className="w-5 h-5 text-gray-400" />
-                        <p className="font-semibold">{patient.firstName} {patient.lastName}</p>
+                        <p className="font-semibold">{patientFullName(patient)}</p>
                       </div>
                       <p className="text-sm text-gray-500">{patient.hospitalNumber}</p>
                     </div>
@@ -1155,7 +1217,7 @@ export default function LaboratoryPage() {
                       <div className="flex items-center gap-3">
                         <User className="w-5 h-5 text-gray-400" />
                         <div>
-                          <p className="font-semibold">{patient.firstName} {patient.lastName}</p>
+                          <p className="font-semibold">{patientFullName(patient)}</p>
                           <p className="text-sm text-gray-500">{patient.hospitalNumber}</p>
                         </div>
                       </div>
@@ -1299,6 +1361,8 @@ export default function LaboratoryPage() {
             </div>
         )}
       </Sheet>
+
+      <LabRequestFormSheet open={showFormSheet} onClose={() => setShowFormSheet(false)} draft={formDraft} />
     </div>
   );
 }

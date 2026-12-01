@@ -56,6 +56,7 @@ import type {
   EncounterType, 
   PhysicalExamination 
 } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 // ============================================
 // Schema Definitions
@@ -1389,7 +1390,7 @@ export default function EnhancedClinicalEncounterPage() {
               {isFirstEncounter ? 'First Clinical Encounter' : 'Follow-up Encounter'}
             </h1>
             <p className="text-sm sm:text-base text-gray-600 mt-1">
-              Patient: {patient.firstName} {patient.lastName} ({patient.hospitalNumber})
+              Patient: {patientFullName(patient)} ({patient.hospitalNumber})
             </p>
             <div className="mt-2 flex items-center gap-2">
               <PatientCategoryBadge 

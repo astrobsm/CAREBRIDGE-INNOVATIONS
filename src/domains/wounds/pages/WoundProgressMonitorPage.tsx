@@ -70,6 +70,7 @@ import { registerNewPatient } from '../../patients/services/registration';
 import { useRegistrationHospital } from '../../patients/components/useRegistrationHospital';
 
 import { StoredWoundImage, pickImageSrc } from '../components/StoredWoundImage';
+import { patientFullName } from '../../../utils/patientName';
 
 const WoundHealingMap = lazy(() => import('../components/WoundHealingMap'));
 const MonitorTrendChart = lazy(() => import('../components/MonitorTrendChart'));
@@ -121,7 +122,7 @@ const fmtArea = (v: number | null | undefined) =>
   v == null || !Number.isFinite(v) ? '—' : `${Number(v).toFixed(1)} cm²`;
 
 const patientName = (p?: { firstName?: string; lastName?: string } | null) =>
-  [p?.firstName, p?.lastName].filter(Boolean).join(' ') || 'Patient';
+  patientFullName(p) || 'Patient';
 
 // ════════════════════════════════════════════════════════════════════════════
 

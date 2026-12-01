@@ -37,6 +37,7 @@ import { db } from '../../../database';
 import { getPatientEducationPDFDoc, getCategorySummaryPDFDoc } from '../../../utils/educationPdfGenerator';
 import { createSimpleThermalPDF } from '../../../utils/thermalPdfGenerator';
 import { ExportButtonWithModal } from '../../../components/common/ExportOptionsModal';
+import { patientFullName } from '../../../utils/patientName';
 
 // Get icon for category
 const getCategoryIcon = (code: string) => {
@@ -72,7 +73,7 @@ const PatientEducationPage: React.FC = () => {
     [patientId],
   );
   const patientName = patient
-    ? [patient.firstName, patient.middleName, patient.lastName].filter(Boolean).join(' ')
+    ? patientFullName(patient)
     : undefined;
 
   // On phones the columns stack: bring the chosen list / content into view.

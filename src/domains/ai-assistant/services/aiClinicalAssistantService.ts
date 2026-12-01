@@ -19,6 +19,7 @@ import type {
   Surgery,
   Admission,
 } from '../../../types';
+import { patientFullName } from '../../../utils/patientName';
 
 export type AIDraftMode =
   | 'summary'
@@ -145,7 +146,7 @@ function buildContextText(ctx: PatientContext): string {
     : 'Unknown';
 
   const lines: string[] = [];
-  lines.push(`PATIENT: ${patient.firstName} ${patient.lastName}, ${age}y ${patient.gender}, Hosp# ${patient.hospitalNumber}`);
+  lines.push(`PATIENT: ${patientFullName(patient)}, ${age}y ${patient.gender}, Hosp# ${patient.hospitalNumber}`);
   if (patient.allergies?.length) lines.push(`Allergies: ${patient.allergies.join(', ')}`);
   if (patient.chronicConditions?.length) lines.push(`Chronic conditions: ${patient.chronicConditions.join(', ')}`);
   if (patient.comorbidities?.length)

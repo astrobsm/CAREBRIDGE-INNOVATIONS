@@ -92,6 +92,7 @@ import { complicationText } from '../journey/clavienDindo';
 import type { GradedComplication, IntraOperativeRecord } from '../../../types';
 import { saveRiskAssessment } from '../../riskScores/service';
 import { riskRecordId } from '../../riskScores/riskAssessments';
+import { patientFullName } from '../../../utils/patientName';
 
 // Suppress unused-import warnings for types used as type annotations only
 void (undefined as unknown as ConsumableBOM);
@@ -1178,7 +1179,7 @@ export default function SurgicalWorkflowPage() {
         surgery: { id: currentSurgeryId, procedureName: currentSurgery.procedureName },
         patient: {
           id: patientId,
-          name: patient ? `${patient.firstName} ${patient.lastName}` : undefined,
+          name: patient ? patientFullName(patient) : undefined,
           hospitalId: currentSurgery.hospitalId || user.hospitalId,
         },
         user: { id: user.id, name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || undefined },
@@ -1559,7 +1560,7 @@ export default function SurgicalWorkflowPage() {
                     className="w-full text-left px-4 py-3 hover:bg-blue-50 border-b flex justify-between items-center"
                   >
                     <div>
-                      <span className="font-medium">{p.firstName} {p.lastName}</span>
+                      <span className="font-medium">{patientFullName(p)}</span>
                       <span className="text-gray-400 ml-2 text-sm">({p.hospitalNumber})</span>
                     </div>
                     <ChevronRight className="w-4 h-4 text-gray-400" />
@@ -1598,7 +1599,7 @@ export default function SurgicalWorkflowPage() {
           <div className="text-center">
             <h1 className="text-lg font-bold text-gray-900">Surgical Workflow</h1>
             <p className="text-sm text-gray-500">
-              {patient.firstName} {patient.lastName} - {patient.hospitalNumber}
+              {patientFullName(patient)} - {patient.hospitalNumber}
             </p>
           </div>
           <div className="text-right text-sm text-gray-500 max-w-[120px] sm:max-w-xs truncate">
@@ -3034,7 +3035,7 @@ export default function SurgicalWorkflowPage() {
                     <div>
                       <h3 className="text-lg font-bold mb-3">Patient Demographics</h3>
                       <div className="grid grid-cols-2 gap-3 text-sm">
-                        <div><span className="font-medium">Name:</span> {patient.firstName} {patient.lastName}</div>
+                        <div><span className="font-medium">Name:</span> {patientFullName(patient)}</div>
                         <div><span className="font-medium">Hospital No:</span> {patient.hospitalNumber}</div>
                         <div><span className="font-medium">Age:</span> {differenceInYears(new Date(), new Date(patient.dateOfBirth))} years</div>
                         <div><span className="font-medium">Gender:</span> {patient.gender}</div>
