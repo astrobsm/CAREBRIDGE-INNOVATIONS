@@ -36,7 +36,6 @@ import { HospitalSelector } from '../../../components/hospital';
 import type { ExternalReview, Patient, Hospital } from '../../../types';
 import { generateExternalReviewPDF } from '../utils/pdfGenerator';
 import { Sheet } from '../../../components/motion';
-import { patientFullName } from '../../../utils/patientName';
 
 // Predefined services catalog with fees
 interface ServiceItem {
@@ -239,7 +238,7 @@ export default function ExternalReviewPage() {
       const reviewData: ExternalReview = {
         id: editingReview?.id || uuidv4(),
         patientId: formData.patientId,
-        patientName: patientFullName(patient),
+        patientName: `${patient.firstName} ${patient.lastName}`,
         hospitalId: formData.hospitalId,
         hospitalName: hospital.name,
         folderNumber: formData.folderNumber || patient.hospitalNumber,

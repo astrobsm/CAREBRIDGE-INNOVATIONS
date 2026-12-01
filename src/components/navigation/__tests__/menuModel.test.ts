@@ -30,17 +30,23 @@ describe('practice menu: super_admin', () => {
 
   it('keeps top-level entries to a slim set', () => {
     const top = visibleMenu(owner).filter(g => !g.bottom && !g.defaultCollapsed).flatMap(g => g.items);
-    expect(top.length).toBeLessThanOrEqual(26);
+    // 28: External review and Pharmacy restored to the menu at the owner's request (2026-12-01).
+    expect(top.length).toBeLessThanOrEqual(28);
   });
 
   it('hides multi-hospital modules unless the setting is on', () => {
-    const multi = ['/hospitals', '/user-activity', '/external-review', '/billing/payroll', '/mdt',
-      '/tumour-board', '/pre-surgical-conference', '/blood-transfusion', '/referrals', '/pharmacy', '/communication/chat'];
+    const multi = ['/hospitals', '/user-activity', '/billing/payroll', '/mdt',
+      '/tumour-board', '/pre-surgical-conference', '/blood-transfusion', '/referrals', '/communication/chat'];
     const off = hrefs(owner);
     for (const h of multi) expect(off, h).not.toContain(h);
     const on = hrefs({ ...owner, multiSite: true });
     for (const h of multi) expect(on, h).toContain(h);
     expect(groupIds({ ...owner, multiSite: true })).toContain('network');
+  });
+
+  it('always shows External review (peripheral-hospital records for payment) to the owner', () => {
+    expect(hrefs(owner)).toContain('/external-review');
+    expect(hrefs(owner)).toContain('/pharmacy');
   });
 
   it('puts Family and Finance under Other apps at the bottom, not in the clinical menu', () => {
