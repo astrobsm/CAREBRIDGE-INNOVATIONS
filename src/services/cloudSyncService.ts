@@ -10,6 +10,7 @@ import { getCloudSession, hasCloudSession, setCloudSession, type CloudSession } 
 import { canPushUserRow, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
 import { mergeRealtimeUpdate } from './realtimeMerge';
 import { mergeChartCopies } from '../domains/medications/chartMerge';
+import { dayFromChartId } from '../domains/medications/chart';
 import type { DailyMedicationChart } from '../domains/medication-chart/types';
 import {
   EPOCH_ISO, recordTimestamp, planScopePurge, parseAccessPolicy, purgeKey, shouldReconcile,
@@ -1425,6 +1426,10 @@ export async function refreshRecordFromCloud(localTableName: string, id: string)
  * pull does): storing the server stamp would mark the chart changed again.
  */
 async function applyRemoteChart(remote: Record<string, unknown>, awaitPush = false, fromServerMerge = false): Promise<{ stored: Record<string, unknown>; pushed: boolean }> {
+  // The chart's day comes from its id: a cloud DATE column returns local midnight
+  // as the day before (UTC), which made today's chart look like yesterday's.
+  const idDay = dayFromChartId(remote.id as string | undefined);
+  if (idDay) remote = { ...remote, chartDate: idDay };
   let stored: Record<string, unknown> = remote;
   let toPush: Record<string, unknown> | null = null;
   suppressAudit();

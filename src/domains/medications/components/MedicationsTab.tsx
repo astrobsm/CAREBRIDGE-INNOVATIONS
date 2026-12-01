@@ -11,7 +11,7 @@
  * The logic is in the pure modules beside this folder (lines, chart, doses,
  * withdrawal, prescribe, reactionScreen); writes go through ../service.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { format } from 'date-fns';
@@ -151,8 +151,15 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const rxSig = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).join('|');
   const dayKey = format(now, 'yyyy-MM-dd');
   const chartSig = chart ? `${chart.id}:${Array.isArray(chart.scheduledMedications) ? chart.scheduledMedications.length : 'x'}:${Array.isArray(chart.administrations) ? 'a' : 'x'}` : 'none';
+  // Loop guard: at most 4 reconciliations a minute from this tab, so a chart that
+  // keeps changing under it can never make the page re-render in a loop.
+  const syncRuns = useRef<number[]>([]);
   useEffect(() => {
     if (!admission && !chart) return;
+    const t = Date.now();
+    syncRuns.current = syncRuns.current.filter(x => t - x < 60_000);
+    if (syncRuns.current.length >= 4) { console.warn('Medication chart: reconciliation paused for a minute (repeated changes).'); return; }
+    syncRuns.current.push(t);
     void syncDayChart(patient.id, user ?? null).catch(e => console.error('Medication chart reconciliation failed:', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patient.id, !!admission, rxSig, dayKey, chartSig]);
