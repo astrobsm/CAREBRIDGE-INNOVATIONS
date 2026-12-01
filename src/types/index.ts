@@ -1101,6 +1101,16 @@ export interface Medication {
    * an outright refusal; always tracked to the person (owner rule 2026-11-30).
    */
   safetyOverrides?: SafetyOverride[];
+  /**
+   * Where the patient gets it: the in-hospital pharmacy (the default, when
+   * absent) or bought outside, from the purchase list a doctor exported
+   * (src/domains/medications/sourcing.ts). The in-hospital pharmacy sees an
+   * outside line flagged and does not count it as to dispense.
+   */
+  sourcing?: 'in_hospital' | 'outside';
+  sourcingMarkedAt?: string;
+  sourcingMarkedBy?: string;
+  sourcingMarkedByName?: string;
 }
 
 /** A safety warning overridden with a typed reason, kept with the prescription line or the dose. */

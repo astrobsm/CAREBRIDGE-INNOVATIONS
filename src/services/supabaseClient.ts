@@ -169,6 +169,8 @@ export const TABLES = {
   fluidBalanceEntries: 'fluid_balance_entries',
   // Implant register corrections and additions (20261201100000)
   patientImplants: 'patient_implants',
+  // Consumable requests, dispensed by the in-hospital pharmacy (20261201120000)
+  consumableRequests: 'consumable_requests',
   
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
@@ -361,6 +363,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   fluidBalanceEntries: 'fluid_balance_entries',
   // Implant register corrections and additions (20261201100000)
   patientImplants: 'patient_implants',
+  // Consumable requests, dispensed by the in-hospital pharmacy (20261201120000)
+  consumableRequests: 'consumable_requests',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)

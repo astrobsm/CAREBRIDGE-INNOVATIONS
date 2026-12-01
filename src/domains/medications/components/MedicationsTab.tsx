@@ -4,6 +4,9 @@
  * resume for doctors), a new prescription, side effects and reactions, and
  * the withdrawn and completed history. A patient who is not admitted sees the
  * current medicines and "Record a dose given here", without overdue reminders.
+ * The Consumables section (requests to the in-hospital pharmacy) and the
+ * Purchase list (medicines and consumables for an outside pharmacy, PDF or
+ * share) sit with the current medicines.
  *
  * The logic is in the pure modules beside this folder (lines, chart, doses,
  * withdrawal, prescribe, reactionScreen); writes go through ../service.
@@ -14,7 +17,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { v4 as uuidv4 } from 'uuid';
-import { Pill, Plus, Clock, CheckCircle2, XCircle, AlertTriangle, PauseCircle, FileDown, Share2 } from 'lucide-react';
+import { Pill, Plus, Clock, CheckCircle2, XCircle, AlertTriangle, PauseCircle, ShoppingCart } from 'lucide-react';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Sheet } from '../../../components/motion';
@@ -37,6 +40,10 @@ import AdministerDoseForm, { type PrescribeRequest } from './AdministerDoseForm'
 import PrescribeForm from './PrescribeForm';
 import { shoppingItems } from '../shoppingList';
 import type { ShoppingPdfInput } from '../shoppingListPdf';
+import { isBuyingOutside } from '../sourcing';
+import PurchaseListSheet from './PurchaseListSheet';
+import ConsumablesSection from '../../consumables/components/ConsumablesSection';
+import { purchaseConsumables } from '../../consumables/purchaseList';
 
 interface Props {
   patient: Patient;
@@ -123,22 +130,17 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const lines = useMemo(() => patientLines(prescriptions, now), [prescriptions, now]);
   const hospital = useLiveQuery(() => (patient.hospitalId ? db.hospitals.get(patient.hospitalId) : undefined), [patient.hospitalId]);
   const toBuy = useMemo(() => shoppingItems(lines.active), [lines.active]);
-  // The medicines-to-buy list for the pharmacist or a relative (PDF, or shared to WhatsApp).
-  const listInput = (): ShoppingPdfInput => ({
-    items: toBuy,
+  // Consumable requests (cannulas, giving sets, dressings...): the section below and the purchase list.
+  const consumableRequests = useLiveQuery(() => db.consumableRequests.where('patientId').equals(patient.id).toArray(), [patient.id]);
+  const openConsumables = useMemo(() => purchaseConsumables(consumableRequests ?? [], now), [consumableRequests, now]);
+  const [purchaseOpen, setPurchaseOpen] = useState(false);
+  // The purchase list for an out-of-hospital pharmacy (PDF, or shared to WhatsApp): who prescribed and who requested.
+  const listBase = (): Omit<ShoppingPdfInput, 'items' | 'consumables'> => ({
     patient: { name: `${patient.firstName} ${patient.lastName}`.trim(), hospitalNumber: patient.hospitalNumber || '', age: ageYears ?? undefined, gender: patient.gender },
     hospitalName: hospital?.name || 'AstroHEALTH',
     prescribers: [...new Set(lines.active.map(l => nameOf(l.prescription.prescribedBy)).filter(Boolean))],
+    requesters: [...new Set(openConsumables.map(c => c.requestedByName || '').filter(Boolean))],
   });
-  const exportList = async (share: boolean) => {
-    try {
-      const m = await import('../shoppingListPdf');
-      if (share) await m.shareShoppingPdf(listInput()); else m.downloadShoppingPdf(listInput());
-    } catch (e) {
-      console.error('[medications] list export failed:', e);
-      toast.error('Could not make the medicines list');
-    }
-  };
   const chart = useMemo(() => (charts ? pickDayChart(charts, patient.id, now) : null), [charts, patient.id, now]);
   const doses = useMemo(() => chartDoses(chart, now), [chart, now]);
 
@@ -200,15 +202,10 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
         {doctor
           ? <button type="button" onClick={() => setMode({ kind: 'prescribe' })} className="btn btn-primary text-sm"><Plus size={16} /> New prescription</button>
           : <p className="text-sm text-gray-600">Prescriptions are written by a doctor. You can record doses and side effects here.</p>}
-        {toBuy.length > 0 && (
-          <>
-            <button type="button" onClick={() => void exportList(false)} className="btn btn-secondary text-sm" title="One line per medicine with dose and quantity, for the pharmacist or a relative">
-              <FileDown size={16} /> Medicines list (PDF)
-            </button>
-            <button type="button" onClick={() => void exportList(true)} className="btn btn-secondary text-sm" title="Share the list (WhatsApp and others)">
-              <Share2 size={16} /> Share list
-            </button>
-          </>
+        {(toBuy.length > 0 || openConsumables.length > 0) && (
+          <button type="button" onClick={() => setPurchaseOpen(true)} className="btn btn-secondary text-sm" title="Medicines and consumables for the patient to buy from an outside pharmacy: PDF or share (WhatsApp)">
+            <ShoppingCart size={16} /> Purchase list
+          </button>
         )}
         {!admission && <span className="text-xs text-gray-500">Not admitted: no dose reminders. Use "Record a dose given here" for a clinic dose.</span>}
       </div>
@@ -280,7 +277,9 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
                     <p className="font-medium text-gray-900">{l.med.name}</p>
                     <span className="text-sm text-gray-700">{[l.med.dosage, l.med.route, l.med.frequency].filter(Boolean).join(' · ')}</span>
                     {(l.med.category || categoryOfDrug(l.med.name)) && <span className="text-xs rounded-full px-2 py-0.5 bg-gray-100 text-gray-700">{categoryLabel(l.med.category || categoryOfDrug(l.med.name))}</span>}
-                    <span className={`text-xs rounded-full px-2 py-0.5 ${l.med.isDispensed ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{l.med.isDispensed ? 'Dispensed' : 'Awaiting pharmacy'}</span>
+                    {!l.med.isDispensed && isBuyingOutside(l.med)
+                      ? <span className="text-xs rounded-full px-2 py-0.5 bg-orange-100 text-orange-800" title={l.med.sourcingMarkedByName ? `Marked by ${l.med.sourcingMarkedByName}` : undefined}>Patient buying outside</span>
+                      : <span className={`text-xs rounded-full px-2 py-0.5 ${l.med.isDispensed ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{l.med.isDispensed ? 'Dispensed' : 'Awaiting pharmacy'}</span>}
                     {held && <span className="text-xs rounded-full px-2 py-0.5 bg-purple-100 text-purple-800">{l.med.heldKind === 'stop_requested' ? 'Stopped by nurse — awaiting doctor' : 'Held — awaiting senior review'}</span>}
                   </div>
                   <p className="text-xs text-gray-600">
@@ -305,6 +304,13 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
           </ul>
         )}
       </section>
+
+      {/* (c2) Consumables requested for the patient (to the in-hospital pharmacy) */}
+      <ConsumablesSection patientId={patient.id} hospitalId={admission?.hospitalId || patient.hospitalId} admissionId={admission?.id}
+        requests={consumableRequests ?? []} />
+
+      <PurchaseListSheet open={purchaseOpen} onClose={() => setPurchaseOpen(false)} medicines={toBuy} consumables={openConsumables}
+        doctor={doctor} base={listBase()} />
 
       {/* (e) Side effects and reactions */}
       <AdverseEventsPanel patient={patient} mode="patient" />

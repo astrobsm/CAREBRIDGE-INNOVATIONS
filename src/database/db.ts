@@ -129,6 +129,7 @@ import type { MdtEntry } from '../domains/mdt/records';
 import type { PatientImplantRecord } from '../domains/clinical/stagedCare/implants';
 import type { AdverseEvent } from '../domains/riskScores/records';
 import type { FluidBalanceEntry } from '../domains/fluids/types';
+import type { ConsumableRequest } from '../domains/consumables/types';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -337,6 +338,8 @@ export class AstroHEALTHDatabase extends Dexie {
   adverseEvents!: Table<AdverseEvent, string>;
   // The fluid balance chart: intake, output and a doctor's daily target (cloud: fluid_balance_entries).
   fluidBalanceEntries!: Table<FluidBalanceEntry, string>;
+  // Consumable requests for a patient, dispensed by the in-hospital pharmacy (cloud: consumable_requests).
+  consumableRequests!: Table<ConsumableRequest, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -648,6 +651,13 @@ export class AstroHEALTHDatabase extends Dexie {
     // (an unindexed `pathway` field), so that store is unchanged too.
     this.version(103).stores({
       patientImplants: 'id, patientId, hospitalId, derivedKey, status, createdAt, updatedAt',
+    });
+
+    // v104: consumable requests (cannulas, giving sets, dressings... for a
+    // patient, dispensed line by line by the in-hospital pharmacy). A new
+    // store only; every existing store string is unchanged.
+    this.version(104).stores({
+      consumableRequests: 'id, patientId, hospitalId, admissionId, status, requestedBy, createdAt, updatedAt',
     });
   }
 }

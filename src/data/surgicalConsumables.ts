@@ -10,6 +10,17 @@ export interface SurgicalConsumable {
   description: string;
   commonUses: string[];
   notes?: string;
+  /** Sizes / types to choose from when the item is requested ("20G (pink)", "14 Fr"). Never empty when present. */
+  variants?: string[];
+  /** The usual quantity when a ward requests it (default 1). */
+  defaultQuantity?: number;
+  /** A provisional price for the owner to confirm (stage5-inputs/consumable-prices-to-confirm.csv). */
+  priceToConfirm?: boolean;
+  /**
+   * The ward request list shows this newer item instead (with sizes). The old
+   * item stays for billing: its id and price are on bills and estimates.
+   */
+  supersededBy?: string;
 }
 
 export interface ConsumableCategory {
@@ -75,6 +86,195 @@ export const consumableCategories: ConsumableCategory[] = [
     description: 'General surgical consumables',
     icon: 'Box',
   },
+  // Ward consumables (requested for a patient and dispensed by the pharmacy).
+  {
+    id: 'iv_access',
+    name: 'IV Access',
+    description: 'Cannulas, scalp-vein sets, cannula fixators, bungs and three-way taps',
+    icon: 'Syringe',
+  },
+  {
+    id: 'infusion',
+    name: 'Infusion & Giving Sets',
+    description: 'Giving sets, paediatric burette (Soluset), blood giving sets and extension lines',
+    icon: 'Droplets',
+  },
+  {
+    id: 'syringes_needles',
+    name: 'Syringes & Needles',
+    description: 'Syringes of every size, insulin syringes and hypodermic needles',
+    icon: 'Syringe',
+  },
+  {
+    id: 'tubes_catheters',
+    name: 'Tubes & Catheters',
+    description: 'NG and feeding tubes, urinary catheters and bags, suction catheters',
+    icon: 'Activity',
+  },
+  {
+    id: 'oxygen',
+    name: 'Oxygen & Nebulisation',
+    description: 'Nasal cannulas, face masks and nebuliser kits',
+    icon: 'Wind',
+  },
+  {
+    id: 'bandages_tapes',
+    name: 'Bandages, Gauze & Tapes',
+    description: 'Crepe and gauze bandages, cotton wool, plasters and padding',
+    icon: 'Bandage',
+  },
+  {
+    id: 'specimens',
+    name: 'Specimens & Bedside Tests',
+    description: 'Specimen containers, blood bottles, swabs and glucose test strips',
+    icon: 'TestTube',
+  },
+];
+
+/** A ward consumable added 2026-12-01: its price is provisional until the owner confirms it. */
+const ward = (c: Omit<SurgicalConsumable, 'priceToConfirm' | 'commonUses'> & { commonUses?: string[] }): SurgicalConsumable => ({
+  commonUses: [], ...c, priceToConfirm: true,
+});
+
+/**
+ * Ward consumables: what the doctors and nurses request for a patient from
+ * the in-hospital pharmacy (src/domains/consumables). Sizes are variants. A
+ * few older items with sizes in their names (GEN-010 syringes, GEN-012
+ * cannulas, DRAIN-005 NG tubes...) point here with `supersededBy`; they stay
+ * for billing.
+ */
+const wardConsumables: SurgicalConsumable[] = [
+  // IV ACCESS
+  ward({ id: 'IV-001', category: 'iv_access', name: 'IV Cannula', unit: 'piece', unitPrice: 1500, defaultQuantity: 2,
+    variants: ['14G (orange)', '16G (grey)', '18G (green)', '20G (pink)', '22G (blue)', '24G (yellow)', '26G (violet)'],
+    description: 'Peripheral intravenous cannula', commonUses: ['IV access', 'Fluids', 'Blood transfusion'],
+    notes: '24G and 26G for infants and small children; 14G to 16G for rapid transfusion' }),
+  ward({ id: 'IV-002', category: 'iv_access', name: 'Scalp-Vein (Butterfly) Set', unit: 'piece', unitPrice: 500, defaultQuantity: 2,
+    variants: ['21G (green)', '23G (blue)', '25G (orange)', '27G (grey)'],
+    description: 'Winged infusion set', commonUses: ['Blood sampling', 'Short infusions', 'Paediatric IV access'] }),
+  ward({ id: 'IV-003', category: 'iv_access', name: 'IV Cannula Fixation Dressing', unit: 'piece', unitPrice: 800, defaultQuantity: 2,
+    description: 'Transparent cannula fixator dressing', commonUses: ['Securing a cannula'] }),
+  ward({ id: 'IV-004', category: 'iv_access', name: 'Injection Bung (Cannula Stopper)', unit: 'piece', unitPrice: 200, defaultQuantity: 2,
+    description: 'Luer-lock cap for a cannula between doses', commonUses: ['Intermittent IV medicines'] }),
+  ward({ id: 'IV-005', category: 'iv_access', name: 'Three-Way Tap', unit: 'piece', unitPrice: 800,
+    variants: ['Without extension', 'With extension line'],
+    description: 'Three-way stopcock', commonUses: ['Two infusions through one cannula'] }),
+
+  // INFUSION & GIVING SETS
+  ward({ id: 'INF-001', category: 'infusion', name: 'Infusion Giving Set (Adult)', unit: 'piece', unitPrice: 1200,
+    description: 'Standard IV giving set, 20 drops/mL', commonUses: ['IV fluids', 'IV infusions'] }),
+  ward({ id: 'INF-002', category: 'infusion', name: 'Paediatric Burette Set (Soluset)', unit: 'piece', unitPrice: 3500,
+    variants: ['100 mL', '150 mL'],
+    description: 'Burette (measured-volume) giving set, 60 drops/mL', commonUses: ['Children\'s fluids', 'Measured infusions'],
+    notes: 'Soluset: 60 drops = 1 mL' }),
+  ward({ id: 'INF-003', category: 'infusion', name: 'Blood Giving Set', unit: 'piece', unitPrice: 2000,
+    description: 'Blood transfusion set with filter', commonUses: ['Blood transfusion'] }),
+  ward({ id: 'INF-004', category: 'infusion', name: 'Extension Line', unit: 'piece', unitPrice: 800,
+    variants: ['50 cm', '100 cm', '150 cm'],
+    description: 'IV extension tubing', commonUses: ['Syringe pump infusions', 'Extra length on a line'] }),
+
+  // SYRINGES & NEEDLES
+  ward({ id: 'SYR-001', category: 'syringes_needles', name: 'Syringe', unit: 'piece', unitPrice: 150, defaultQuantity: 5,
+    variants: ['1 mL', '2 mL', '3 mL', '5 mL', '10 mL', '20 mL', '50 mL (Luer lock)'],
+    description: 'Sterile disposable syringe', commonUses: ['Injections', 'IV medicines', 'Irrigation'] }),
+  ward({ id: 'SYR-002', category: 'syringes_needles', name: 'Insulin Syringe', unit: 'piece', unitPrice: 150, defaultQuantity: 5,
+    variants: ['0.5 mL (50 units)', '1 mL (100 units)'],
+    description: 'U-100 insulin syringe with fixed needle', commonUses: ['Insulin', 'Small-volume injections'] }),
+  ward({ id: 'SYR-003', category: 'syringes_needles', name: 'Hypodermic Needle', unit: 'piece', unitPrice: 100, defaultQuantity: 10,
+    variants: ['18G (pink)', '19G (cream)', '20G (yellow)', '21G (green)', '22G (black)', '23G (blue)', '25G (orange)', '26G (brown)', '27G (grey)'],
+    description: 'Sterile hypodermic needle', commonUses: ['Drawing up', 'Injections', 'Local anaesthetic'] }),
+
+  // TUBES & CATHETERS
+  ward({ id: 'TUBE-001', category: 'tubes_catheters', name: 'Nasogastric Tube', unit: 'piece', unitPrice: 2500,
+    variants: ['6 Fr', '8 Fr', '10 Fr', '12 Fr', '14 Fr', '16 Fr', '18 Fr'],
+    description: 'Ryle\'s nasogastric tube', commonUses: ['Feeding', 'Decompression', 'Aspiration'],
+    notes: '6 to 10 Fr for infants and children' }),
+  ward({ id: 'TUBE-002', category: 'tubes_catheters', name: 'Fine-Bore Feeding Tube', unit: 'piece', unitPrice: 3500,
+    variants: ['6 Fr', '8 Fr', '10 Fr', '12 Fr'],
+    description: 'Fine-bore nasogastric feeding tube', commonUses: ['Enteral feeding'] }),
+  ward({ id: 'TUBE-003', category: 'tubes_catheters', name: 'Foley Catheter (2-Way)', unit: 'piece', unitPrice: 3000,
+    variants: ['6 Fr', '8 Fr', '10 Fr', '12 Fr', '14 Fr', '16 Fr', '18 Fr', '20 Fr', '22 Fr', '24 Fr'],
+    description: 'Urethral Foley catheter', commonUses: ['Urinary drainage', 'Output monitoring'],
+    notes: 'Write "all silicone" or "3-way" in the note if needed' }),
+  ward({ id: 'TUBE-004', category: 'tubes_catheters', name: 'Urine Drainage Bag (2 L)', unit: 'piece', unitPrice: 1500,
+    description: 'Urine bag with outlet valve', commonUses: ['Catheter drainage'] }),
+  ward({ id: 'TUBE-005', category: 'tubes_catheters', name: 'Suction Catheter', unit: 'piece', unitPrice: 500, defaultQuantity: 2,
+    variants: ['6 Fr', '8 Fr', '10 Fr', '12 Fr', '14 Fr', '16 Fr'],
+    description: 'Airway suction catheter', commonUses: ['Airway suction'] }),
+  ward({ id: 'TUBE-006', category: 'tubes_catheters', name: 'Yankauer Suction Tip', unit: 'piece', unitPrice: 1500,
+    description: 'Rigid oral suction tip', commonUses: ['Oral suction'] }),
+  ward({ id: 'TUBE-007', category: 'tubes_catheters', name: 'Suction Connecting Tubing', unit: 'piece', unitPrice: 2000,
+    description: 'Tubing from the suction machine', commonUses: ['Suction'] }),
+  ward({ id: 'TUBE-008', category: 'tubes_catheters', name: 'Lubricating Jelly (KY)', unit: 'tube', unitPrice: 1500,
+    description: 'Water-based lubricant', commonUses: ['Catheterisation', 'NG tube insertion'] }),
+
+  // OXYGEN & NEBULISATION
+  ward({ id: 'OXY-001', category: 'oxygen', name: 'Nasal Cannula (Oxygen Prongs)', unit: 'piece', unitPrice: 1500,
+    variants: ['Adult', 'Paediatric', 'Infant'], description: 'Nasal oxygen cannula', commonUses: ['Low-flow oxygen'] }),
+  ward({ id: 'OXY-002', category: 'oxygen', name: 'Simple Oxygen Face Mask', unit: 'piece', unitPrice: 1500,
+    variants: ['Adult', 'Paediatric'], description: 'Simple face mask with tubing', commonUses: ['Oxygen 5 to 10 L/min'] }),
+  ward({ id: 'OXY-003', category: 'oxygen', name: 'Non-Rebreather Mask', unit: 'piece', unitPrice: 3000,
+    variants: ['Adult', 'Paediatric'], description: 'Face mask with reservoir bag', commonUses: ['High-concentration oxygen'] }),
+  ward({ id: 'OXY-004', category: 'oxygen', name: 'Nebuliser Kit', unit: 'piece', unitPrice: 2500,
+    variants: ['Adult', 'Paediatric'], description: 'Nebuliser mask and chamber', commonUses: ['Nebulised medicines'] }),
+  ward({ id: 'OXY-005', category: 'oxygen', name: 'Venturi Mask Set', unit: 'piece', unitPrice: 4000,
+    description: 'Fixed-concentration oxygen mask with valves', commonUses: ['Controlled oxygen'] }),
+
+  // BANDAGES, GAUZE & TAPES
+  ward({ id: 'BAND-001', category: 'bandages_tapes', name: 'Crepe Bandage', unit: 'roll', unitPrice: 1500, defaultQuantity: 2,
+    variants: ['5 cm (2 inch)', '7.5 cm (3 inch)', '10 cm (4 inch)', '15 cm (6 inch)'],
+    description: 'Elastic crepe bandage', commonUses: ['Compression', 'Holding dressings'] }),
+  ward({ id: 'BAND-002', category: 'bandages_tapes', name: 'Gauze Roll Bandage', unit: 'roll', unitPrice: 800, defaultQuantity: 2,
+    variants: ['5 cm', '7.5 cm', '10 cm', '15 cm'], description: 'Open-weave gauze bandage', commonUses: ['Securing dressings'] }),
+  ward({ id: 'BAND-003', category: 'bandages_tapes', name: 'Gauze Swabs 10 × 10 cm', unit: 'pack', unitPrice: 500, defaultQuantity: 2,
+    variants: ['Sterile, pack of 5', 'Non-sterile, pack of 100'], description: 'Cotton gauze swabs', commonUses: ['Dressings', 'Cleaning'],
+    notes: 'Price is for the sterile pack of 5' }),
+  ward({ id: 'BAND-004', category: 'bandages_tapes', name: 'Cotton Wool', unit: 'roll', unitPrice: 1500,
+    variants: ['100 g', '200 g', '500 g'], description: 'Absorbent cotton wool', commonUses: ['Padding', 'Cleaning'] }),
+  ward({ id: 'BAND-005', category: 'bandages_tapes', name: 'Zinc Oxide Plaster', unit: 'roll', unitPrice: 1200,
+    variants: ['Small (2.5 cm)', 'Medium (5 cm)', 'Big (7.5 cm)'], description: 'Adhesive plaster roll', commonUses: ['Securing dressings and lines'] }),
+  ward({ id: 'BAND-006', category: 'bandages_tapes', name: 'Micropore Tape', unit: 'roll', unitPrice: 800,
+    variants: ['1.25 cm', '2.5 cm', '5 cm'], description: 'Paper surgical tape', commonUses: ['Fragile skin', 'Securing dressings'] }),
+  ward({ id: 'BAND-007', category: 'bandages_tapes', name: 'Plaster of Paris (POP) Bandage', unit: 'roll', unitPrice: 2000, defaultQuantity: 2,
+    variants: ['10 cm', '15 cm'], description: 'POP casting bandage', commonUses: ['Back slabs', 'Splints'] }),
+  ward({ id: 'BAND-008', category: 'bandages_tapes', name: 'Orthopaedic Padding (Velband)', unit: 'roll', unitPrice: 1500, defaultQuantity: 2,
+    variants: ['10 cm', '15 cm'], description: 'Undercast padding', commonUses: ['Under POP', 'Bulky dressings'] }),
+
+  // WOUND CARE
+  ward({ id: 'ANTI-008', category: 'antiseptics', name: 'Wound Clex Spray', unit: 'bottle', unitPrice: 3000,
+    description: 'Wound-Clex antiseptic wound cleanser, spray', commonUses: ['Wound cleansing at dressing changes'],
+    notes: 'The solution is ANTI-007' }),
+  ward({ id: 'ANTI-009', category: 'antiseptics', name: 'Savlon Solution', unit: 'bottle', unitPrice: 2500,
+    description: 'Chlorhexidine and cetrimide antiseptic', commonUses: ['Skin and wound cleansing'] }),
+  ward({ id: 'DRESS-022', category: 'dressings', name: 'Sofra-Tulle Gauze', unit: 'piece', unitPrice: 1000, defaultQuantity: 2,
+    description: 'Framycetin-impregnated tulle dressing', commonUses: ['Burns', 'Graft sites', 'Superficial wounds'] }),
+
+  // GLOVES
+  ward({ id: 'GLOVE-008', category: 'gloves', name: 'Examination Gloves (Pair)', unit: 'pair', unitPrice: 150, defaultQuantity: 4,
+    variants: ['Small', 'Medium', 'Large'], description: 'Non-sterile examination gloves', commonUses: ['Ward care', 'Dressings'] }),
+
+  // SPECIMENS & BEDSIDE TESTS
+  ward({ id: 'SPEC-001', category: 'specimens', name: 'Sterile Specimen Container', unit: 'piece', unitPrice: 500,
+    variants: ['Small', 'Medium', 'Big'], description: 'Universal sterile container', commonUses: ['Urine', 'Pus', 'Tissue for culture'] }),
+  ward({ id: 'SPEC-002', category: 'specimens', name: 'Blood Sample Bottle', unit: 'piece', unitPrice: 300, defaultQuantity: 2,
+    variants: ['EDTA (purple top)', 'Plain (red top)', 'Fluoride oxalate (grey top)', 'Sodium citrate (blue top)', 'Lithium heparin (green top)'],
+    description: 'Blood collection bottle', commonUses: ['Full blood count', 'Chemistry', 'Glucose', 'Clotting'] }),
+  ward({ id: 'SPEC-003', category: 'specimens', name: 'Wound Swab (Transport Medium)', unit: 'piece', unitPrice: 1000,
+    description: 'Sterile swab in transport medium', commonUses: ['Wound culture'] }),
+  ward({ id: 'SPEC-004', category: 'specimens', name: 'Blood Culture Bottle', unit: 'piece', unitPrice: 5000,
+    variants: ['Adult', 'Paediatric'], description: 'Blood culture bottle', commonUses: ['Sepsis work-up'] }),
+  ward({ id: 'SPEC-005', category: 'specimens', name: 'Histology Container with Formalin', unit: 'piece', unitPrice: 1500,
+    variants: ['Small (60 mL)', 'Big (250 mL)'], description: 'Pre-filled 10% formalin pot', commonUses: ['Biopsies', 'Excised tissue'] }),
+  ward({ id: 'SPEC-006', category: 'specimens', name: 'Glucose Test Strip', unit: 'strip', unitPrice: 300, defaultQuantity: 4,
+    description: 'Glucometer test strip', commonUses: ['Bedside blood glucose'] }),
+  ward({ id: 'SPEC-007', category: 'specimens', name: 'Lancet', unit: 'piece', unitPrice: 50, defaultQuantity: 4,
+    description: 'Finger-prick lancet', commonUses: ['Bedside blood glucose'] }),
+
+  // GENERAL
+  ward({ id: 'GEN-016', category: 'general', name: 'Adult Diaper', unit: 'piece', unitPrice: 800, defaultQuantity: 4,
+    variants: ['Medium', 'Large', 'Extra large'], description: 'Disposable adult diaper', commonUses: ['Incontinence', 'Bed-bound patients'] }),
+  ward({ id: 'GEN-017', category: 'general', name: 'Underpad (Incontinence Sheet)', unit: 'piece', unitPrice: 500, defaultQuantity: 4,
+    description: 'Disposable absorbent bed pad', commonUses: ['Bed protection', 'Wound exudate'] }),
 ];
 
 // Surgical Consumables Database
@@ -182,6 +382,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRESS-011',
+    variants: ['Small tube', 'Big tube'],
     category: 'dressings',
     name: 'Hera Wound Gel',
     unit: 'tube',
@@ -192,6 +393,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRESS-012',
+    variants: ['Small', 'Big'],
+    defaultQuantity: 2,
     category: 'dressings',
     name: 'Wound Care Honey Gauze',
     unit: 'piece',
@@ -460,6 +663,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRAIN-005',
+    supersededBy: 'TUBE-001',
     category: 'drains',
     name: 'Nasogastric Tube (16Fr/18Fr)',
     unit: 'piece',
@@ -470,6 +674,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRAIN-006',
+    supersededBy: 'TUBE-003',
     category: 'drains',
     name: 'Foley Catheter (16Fr/18Fr/20Fr)',
     unit: 'piece',
@@ -482,6 +687,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   // GLOVES & PPE
   {
     id: 'GLOVE-001',
+    variants: ['Size 6.0', 'Size 6.5', 'Size 7.0', 'Size 7.5', 'Size 8.0', 'Size 8.5'],
+    defaultQuantity: 2,
     category: 'gloves',
     name: 'Sterile Surgical Gloves (Pair)',
     unit: 'pair',
@@ -492,6 +699,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GLOVE-002',
+    supersededBy: 'GLOVE-008',
     category: 'gloves',
     name: 'Non-Sterile Examination Gloves',
     unit: 'box (100 pieces)',
@@ -658,6 +866,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   // GENERAL CONSUMABLES
   {
     id: 'GEN-001',
+    supersededBy: 'BAND-003',
     category: 'general',
     name: 'Gauze Swabs 10x10cm',
     unit: 'pack (100 pieces)',
@@ -668,6 +877,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-002',
+    supersededBy: 'BAND-002',
     category: 'general',
     name: 'Gauze Roll Bandage 7.5cm x 4m',
     unit: 'roll',
@@ -678,6 +888,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-003',
+    supersededBy: 'BAND-001',
     category: 'general',
     name: 'Crepe Bandage 10cm x 4.5m',
     unit: 'roll',
@@ -688,6 +899,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-004',
+    supersededBy: 'BAND-004',
     category: 'general',
     name: 'Cotton Wool Roll (500g)',
     unit: 'roll',
@@ -698,6 +910,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-005',
+    supersededBy: 'BAND-005',
     category: 'general',
     name: 'Adhesive Plaster Roll 5cm x 5m',
     unit: 'roll',
@@ -708,6 +921,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-006',
+    supersededBy: 'BAND-006',
     category: 'general',
     name: 'Micropore Tape 2.5cm x 9m',
     unit: 'roll',
@@ -718,6 +932,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-007',
+    variants: ['7.5 cm', '10 cm'],
     category: 'general',
     name: 'Elastic Adhesive Bandage',
     unit: 'roll',
@@ -748,6 +963,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-010',
+    supersededBy: 'SYR-001',
     category: 'general',
     name: 'Disposable Syringe 5ml/10ml/20ml',
     unit: 'box (100 pieces)',
@@ -758,6 +974,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-011',
+    supersededBy: 'SYR-003',
     category: 'general',
     name: 'Hypodermic Needles 21G/23G/25G',
     unit: 'box (100 pieces)',
@@ -768,6 +985,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-012',
+    supersededBy: 'IV-001',
     category: 'general',
     name: 'IV Cannula 18G/20G/22G',
     unit: 'piece',
@@ -778,6 +996,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-013',
+    supersededBy: 'INF-001',
     category: 'general',
     name: 'IV Giving Set',
     unit: 'piece',
@@ -788,6 +1007,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-014',
+    supersededBy: 'TUBE-004',
     category: 'general',
     name: 'Urine Collection Bag',
     unit: 'piece',
@@ -798,6 +1018,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GEN-015',
+    supersededBy: 'SPEC-001',
     category: 'general',
     name: 'Specimen Container (Sterile)',
     unit: 'piece',
@@ -840,6 +1061,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRESS-018',
+    supersededBy: 'DRESS-011',
     category: 'dressings',
     name: 'Hera Gel (Big)',
     unit: 'tube',
@@ -850,6 +1072,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRESS-019',
+    supersededBy: 'DRESS-011',
     category: 'dressings',
     name: 'Hera Gel (Small)',
     unit: 'tube',
@@ -860,6 +1083,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRESS-020',
+    supersededBy: 'DRESS-012',
     category: 'dressings',
     name: 'Woundcare Gauze (Small)',
     unit: 'pack',
@@ -870,6 +1094,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRESS-021',
+    supersededBy: 'DRESS-012',
     category: 'dressings',
     name: 'Woundcare Gauze (Big)',
     unit: 'pack',
@@ -928,6 +1153,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
     commonUses: ['Sterile field creation', 'Patient draping', 'Procedure isolation'],
     notes: 'Fluid-resistant; single-use',
   },
+  ...wardConsumables,
 ];
 
 // Helper functions

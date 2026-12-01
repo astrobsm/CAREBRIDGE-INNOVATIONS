@@ -12,6 +12,7 @@
 import type { Medication } from '../../types';
 import { calculateQuantity } from '../../data/prescribingCatalogue';
 import { isHeld } from './withdrawal';
+import { isBuyingOutside, lineRefOf } from './sourcing';
 import type { RxLine } from './lines';
 
 export interface ShoppingItem {
@@ -23,6 +24,11 @@ export interface ShoppingItem {
   quantity: string;
   dispensed: boolean;
   instructions?: string;
+  /** The line, for marking it "patient to buy outside" (sourcing.ts). */
+  prescriptionId: string;
+  lineRef: string;
+  /** A doctor marked it as bought outside. */
+  outside: boolean;
 }
 
 const ROUTE_WORD: Record<string, string> = {
@@ -48,6 +54,9 @@ export function shoppingItems(active: RxLine[]): ShoppingItem[] {
         quantity: quantityOf(m),
         dispensed: !!m.isDispensed,
         instructions: m.instructions?.trim() || undefined,
+        prescriptionId: l.prescription.id,
+        lineRef: lineRefOf(m),
+        outside: isBuyingOutside(m),
       };
     });
 }

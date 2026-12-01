@@ -31,6 +31,7 @@ import {
   Image as ImageIcon,
   ClipboardCheck,
   Users,
+  Package,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -523,6 +524,7 @@ const KIND_ICON: Record<TimelineKind, ReactNode> = {
   mdt: <Users size={16} className="text-cyan-700" />,
   risk: <Activity size={16} className="text-violet-700" />,
   adverse_event: <AlertTriangle size={16} className="text-red-600" />,
+  consumables: <Package size={16} className="text-teal-600" />,
 };
 
 const isTab = (t: string | null): t is HubTab => !!t && HUB_TABS.some(x => x.id === t);
@@ -630,7 +632,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photoRows,
-      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries, riskAssessments, adverseEvents,
+      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries, riskAssessments, adverseEvents, consumableRequests,
     ] = await Promise.all([
       db.clinicalEncounters.where('patientId').equals(pid).toArray(),
       db.surgeries.where('patientId').equals(pid).toArray(),
@@ -658,6 +660,7 @@ export default function PatientDetailsPage() {
       db.mdtEntries.where('patientId').equals(pid).toArray(),
       db.calculatorResults.where('patientId').equals(pid).toArray(),
       db.adverseEvents.where('patientId').equals(pid).toArray(),
+      db.consumableRequests.where('patientId').equals(pid).toArray(),
     ]);
     // The hub keeps only thumbnails; the gallery reads the full images itself.
     const photos: TimelinePhoto[] = photoRows.map(({ id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption }) => ({
@@ -667,7 +670,7 @@ export default function PatientDetailsPage() {
       encounters, surgeries, postOpNotes, investigations, labRequests, woundAssessments, monitoredWounds,
       treatmentPlans, appointments, admissions, dischargeSummaries, prescriptions, scannedDocuments,
       educationRecords, vitals, clerkingPlans, problems, planItems, progress, photos,
-      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries, riskAssessments, adverseEvents,
+      substanceAssessments, detoxEpisodes, detoxRecords, mdtEntries, riskAssessments, adverseEvents, consumableRequests,
     };
   }, [patientId]);
   const nutritionPlans = useLiveQuery(() => (patientId ? db.nutritionPlans.where('patientId').equals(patientId).toArray() : []), [patientId]);
