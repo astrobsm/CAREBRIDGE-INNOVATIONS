@@ -69,6 +69,7 @@ import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import MedicationsTab from '../../medications/components/MedicationsTab';
 import ReactionBanner from '../../medications/components/ReactionBanner';
+import AdmissionPlanBanner from '../../admissions/plan/components/AdmissionPlanBanner';
 import { patientLines } from '../../medications/lines';
 import FluidsTab from '../../fluids/components/FluidsTab';
 import type { TimelinePhoto } from '../patientTimeline';
@@ -869,6 +870,8 @@ export default function PatientDetailsPage() {
 
           {/* Allergies and drug reactions (confirmed in red, reported awaiting review in amber), for everyone who prescribes or gives a medicine. */}
           <ReactionBanner patient={patient} className="mt-3" />
+          {/* The admission plan drafted on admission, until the admitting doctor approves it. */}
+          {activeAdmission && <AdmissionPlanBanner patientId={patient.id} className="mt-3" />}
           {conditions.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Chronic conditions">
               <span className="text-xs font-semibold text-amber-700">Conditions:</span>
