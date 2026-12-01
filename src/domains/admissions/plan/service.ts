@@ -7,12 +7,15 @@
  * Medicines are changed only through the medication service: Stop is a
  * withdrawal ("Stopped on admission review"), Modify is the change-dose path
  * (withdraw "Dose changed", then a new prescription from the prescribe form).
+ * Both happen at once, when decided. Every other Stop is taken to the item's
+ * own record when the plan is approved (applyApprovedStops; what each one
+ * does is in ./stops.ts).
  */
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import { logAuditEvent } from '../../../services/auditService';
-import type { Admission, TreatmentPlan, User } from '../../../types';
+import type { Admission, User } from '../../../types';
 import type { ClerkingData } from '../../clinical/clerking/types';
 import type { FollowUpData } from '../../clinical/clerking/engine';
 import { canSign } from '../../clinical/clerking/lifecycle';
@@ -21,11 +24,20 @@ import { deriveImplantRegister } from '../../clinical/stagedCare/implants';
 import { DOSE_CHANGED } from '../../medications/withdrawal';
 import { lineText } from '../../medications/lines';
 import { withdrawMedication } from '../../medications/service';
+import { cancelConsumableRequest } from '../../consumables/service';
+import { finishInfusion, setFluidTarget } from '../../fluids/service';
+import { currentTarget, runningVolume } from '../../fluids/chart';
+import { investigationLabService } from '../../../services/investigationLabService';
 import {
   AdmissionPlanError, STOPPED_ON_ADMISSION, addOrder, applyDecision, approvePlan, buildDraftPlan, buildReviewItems, decisionFor,
   decisionLines, newReview, refreshReview, removeAddedOrder,
   type AdmissionPlan, type AdmissionReview, type NewOrderInput, type ReviewDecision, type ReviewItem, type ReviewSources,
 } from './admissionPlan';
+import {
+  cancelNote, cancelledLabRequest, consumableStopCheck, discontinueOrder, discontinuedNutritionPlan, fluidTargetStopCheck,
+  infusionStopCheck, investigationStopCheck, isInfusionItem, labRequestStopCheck, needsSourceChange, nutritionStopCheck,
+  planItemStopCheck, stopReason, withEffects,
+} from './stops';
 
 /** Fixed namespace: the plan id is uuidv5(admission id), the same on every device. */
 const PLAN_NAMESPACE = '6f1d3b52-8a4e-4c55-9c1e-2a7d0b9e4f31';
@@ -252,54 +264,132 @@ export async function saveProgress(planId: string, user: User): Promise<Admissio
 }
 
 /**
+ * Take one approved stop (or a modified order of another plan) to the item's
+ * own record, through that domain's own path, and say what happened. Each
+ * step first checks the record: anything already cancelled, resulted,
+ * dispensed or ended is left alone (./stops.ts), so it never cancels twice.
+ */
+async function applyToSource(patientId: string, item: ReviewItem, d: ReviewDecision, user: User, now: Date): Promise<string> {
+  const byName = nameOfUser(user) || undefined;
+  const reason = stopReason(d.note);
+  const note = cancelNote(reason, byName, now, item.source === 'treatment_plan' || item.source === 'nutrition' ? 'Discontinued' : 'Cancelled');
+  const id = item.ref!.id;
+  switch (item.source) {
+    case 'treatment_plan': {
+      const src = await db.treatmentPlans.get(id);
+      const modified = d.decision === 'modify';
+      const next = src && discontinueOrder(src, item.ref!.orderId!, modified ? cancelNote('Replaced by the admission plan', byName, now, 'Discontinued') : note, now);
+      if (!next) return `Already discontinued in its treatment plan`;
+      await db.treatmentPlans.put(next);
+      await syncRecord('treatmentPlans', asRecord(next));
+      return modified ? `The old order in "${src!.title}" is discontinued (this plan carries the new wording)` : `Discontinued in the treatment plan "${src!.title}"`;
+    }
+    case 'plan_item': {
+      const skip = planItemStopCheck(await db.clinicalPlanItems.get(id));
+      if (skip) return skip;
+      await updateTracked('plan', id, 'stopped', reason, user);
+      return 'Clerking item marked stopped';
+    }
+    case 'lab_request': {
+      const r = await db.labRequests.get(id);
+      const skip = labRequestStopCheck(r);
+      if (skip) return skip;
+      const next = cancelledLabRequest(r!, now);
+      await db.labRequests.put(next);
+      await syncRecord('labRequests', asRecord(next));
+      void logAuditEvent(user.id, 'status_change', 'lab_requests', id, { oldValue: { status: r!.status }, newValue: { status: 'cancelled', reason, by: byName } });
+      return 'Lab request cancelled';
+    }
+    case 'investigation': {
+      const skip = investigationStopCheck(await db.investigations.get(id));
+      if (skip) return skip;
+      await investigationLabService.updateStatus(id, 'cancelled', user.id, byName, note);
+      void logAuditEvent(user.id, 'status_change', 'investigations', id, { newValue: { status: 'cancelled', reason, by: byName } });
+      return 'Investigation request cancelled';
+    }
+    case 'consumables': {
+      const skip = consumableStopCheck(await db.consumableRequests.get(id));
+      if (skip) return skip;
+      await cancelConsumableRequest(id, reason, user);
+      return 'Consumables request cancelled';
+    }
+    case 'nutrition': {
+      const p = await db.nutritionPlans.get(id);
+      const skip = nutritionStopCheck(p);
+      if (skip) return skip;
+      const next = discontinuedNutritionPlan(p!, note, now);
+      await db.nutritionPlans.put(next);
+      await syncRecord('nutritionPlans', asRecord(next));
+      void logAuditEvent(user.id, 'status_change', 'nutrition_plans', id, { oldValue: { status: p!.status }, newValue: { status: 'discontinued', reason, by: byName } });
+      return 'Nutrition plan discontinued';
+    }
+    case 'fluids': {
+      if (isInfusionItem(item)) {
+        const e = await db.fluidBalanceEntries.get(id);
+        const skip = infusionStopCheck(e);
+        if (skip) return skip;
+        const given = Math.round(runningVolume(e!, now));
+        await finishInfusion(id, 'stopped', given, now.toISOString(), cancelNote(reason, byName, now, 'Stopped'));
+        return `Infusion stopped on the fluid chart (${given} mL given)`;
+      }
+      const entries = await db.fluidBalanceEntries.where('patientId').equals(patientId).toArray();
+      const target = entries.find(e => e.id === id);
+      const skip = fluidTargetStopCheck(id, currentTarget(entries));
+      if (skip) return skip;
+      await setFluidTarget({ patientId, hospitalId: target?.hospitalId, admissionId: target?.admissionId, kind: 'cleared', reason }, user);
+      return 'Fluid target cleared on the fluid chart';
+    }
+    default:
+      return 'Recorded on the admission plan only';
+  }
+}
+
+/**
+ * The approved plan's stops taken to their records (and a modified order of
+ * another plan discontinued there). Safe to run again: decisions that already
+ * have an effect are skipped and records already cancelled are left alone.
+ * Medicines were changed on the chart when decided.
+ */
+export async function applyApprovedStops(planId: string, user: User, now: Date = new Date()): Promise<{ plan: AdmissionPlan; sourceErrors: string[] }> {
+  assertDoctor(user);
+  const plan = await load(planId);
+  const review = plan.admissionReview;
+  if (review.state !== 'approved') throw new AdmissionPlanError('Approve the admission plan first.');
+  const effects: Record<string, string> = {};
+  const sourceErrors: string[] = [];
+  for (const item of review.items) {
+    const d = decisionFor(review, item.id);
+    if (!d || !needsSourceChange(item, d)) continue;
+    try {
+      effects[item.id] = await applyToSource(plan.patientId, item, d, user, now);
+    } catch (e) {
+      sourceErrors.push(`${item.title}: ${e instanceof Error ? e.message : 'could not be updated'}`);
+    }
+  }
+  if (!Object.keys(effects).length) return { plan, sourceErrors };
+  const next = await save(withEffects(plan, effects, now));
+  void logAuditEvent(user.id, 'update', 'treatment_plans', planId, { newValue: { admissionPlanStops: effects } });
+  return { plan: next, sourceErrors };
+}
+
+/**
  * Approve: every item decided. The plan becomes active with the approved
- * orders; then the stops and changes reach their sources where the app has a
- * path for it: an order of another treatment plan that was stopped or
- * modified is discontinued there (the admission plan now carries it), and an
- * accepted clerking treatment / investigation that was stopped is marked
- * stopped. Medicines were already changed on the chart when decided.
+ * orders; then every Stop reaches its own record (applyApprovedStops): lab
+ * requests, investigations and consumable requests cancelled, a running
+ * infusion stopped, a fluid target cleared, a nutrition plan discontinued, an
+ * order of another treatment plan discontinued, an accepted clerking item
+ * marked stopped. NPWT, staged-care pathways and clerking-plan lines are
+ * recorded on the plan only (no stop status in those records). Approving a
+ * plan that is already approved (another tab) only re-applies the stops.
  */
 export async function approveAdmissionPlan(planId: string, user: User): Promise<{ plan: AdmissionPlan; sourceErrors: string[] }> {
   assertDoctor(user);
   const plan = await load(planId);
+  if (plan.admissionReview.state === 'approved') return applyApprovedStops(planId, user);
   const now = new Date();
   const actor = actorOf(user);
   const approved = approvePlan(plan, { id: user.id, name: actor.name, role: String(user.role) }, now, uuidv4);
   await save(approved);
   void logAuditEvent(user.id, 'approve', 'treatment_plans', planId, { newValue: { admissionPlan: true, decisions: decisionLines(approved.admissionReview) } });
-
-  const sourceErrors: string[] = [];
-  const review = approved.admissionReview;
-  const plansToEnd = new Map<string, Set<string>>();
-  for (const item of review.items) {
-    const d = decisionFor(review, item.id);
-    if (!d || d.decision === 'continue') continue;
-    try {
-      if (item.source === 'treatment_plan' && item.ref?.orderId) {
-        const set = plansToEnd.get(item.ref.id) ?? new Set<string>();
-        set.add(item.ref.orderId);
-        plansToEnd.set(item.ref.id, set);
-      } else if (item.source === 'plan_item' && item.ref && d.decision === 'stop') {
-        await updateTracked('plan', item.ref.id, 'stopped', d.note || STOPPED_ON_ADMISSION, user);
-      }
-    } catch (e) {
-      sourceErrors.push(`${item.title}: ${e instanceof Error ? e.message : 'could not be updated'}`);
-    }
-  }
-  for (const [srcId, orderIds] of plansToEnd) {
-    try {
-      const src = await db.treatmentPlans.get(srcId);
-      if (!src) continue;
-      const next: TreatmentPlan = {
-        ...src,
-        orders: (src.orders ?? []).map(o => (orderIds.has(o.id) ? { ...o, status: 'discontinued' as const, endDate: now } : o)),
-        updatedAt: now,
-      };
-      await db.treatmentPlans.put(next);
-      await syncRecord('treatmentPlans', asRecord(next));
-    } catch (e) {
-      sourceErrors.push(`Treatment plan ${srcId}: ${e instanceof Error ? e.message : 'could not be updated'}`);
-    }
-  }
-  return { plan: approved, sourceErrors };
+  return applyApprovedStops(planId, user, now);
 }
