@@ -107,6 +107,8 @@ export const medicationCategories = [
   { value: 'antibiotics', label: 'Antibiotics' },
   { value: 'antiinflammatories', label: 'Anti-inflammatory/Steroids' },
   { value: 'vitamins', label: 'Vitamins & Minerals' },
+  { value: 'haematinics', label: 'Haematinics (Iron, Folate, B12)' },
+  { value: 'antioxidants', label: 'Antioxidants' },
   { value: 'anticoagulants', label: 'Anticoagulants/Antiplatelets' },
   { value: 'antipyretics', label: 'Antipyretics' },
   { value: 'antifungals', label: 'Antifungals' },

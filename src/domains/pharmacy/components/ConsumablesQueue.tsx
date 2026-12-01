@@ -29,15 +29,19 @@ const STATUS_LABEL: Record<ConsumableRequest['status'], string> = {
   pending: 'Pending', partially_dispensed: 'Partly dispensed', dispensed: 'Dispensed', cancelled: 'Cancelled',
 };
 
-export default function ConsumablesQueue() {
+/** `patientId`: only this patient's requests (the Pharmacy page opened from the patient). */
+export default function ConsumablesQueue({ patientId }: { patientId?: string } = {}) {
   const { user } = useAuth();
   const patientMap = usePatientMap();
-  const requests = useLiveQuery(() => db.consumableRequests.orderBy('createdAt').reverse().limit(500).toArray(), []);
+  const requests = useLiveQuery(() => (patientId
+    ? db.consumableRequests.where('patientId').equals(patientId).reverse().sortBy('createdAt')
+    : db.consumableRequests.orderBy('createdAt').reverse().limit(500).toArray()), [patientId]);
   const [filter, setFilter] = useState<Filter>('to_dispense');
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
 
   const shown = useMemo(() => (requests ?? []).filter(r => {
+    if (patientId && r.patientId !== patientId) return false;
     if (!matchesFilter(r, filter)) return false;
     if (!search.trim()) return true;
     const p = patientMap.get(r.patientId);

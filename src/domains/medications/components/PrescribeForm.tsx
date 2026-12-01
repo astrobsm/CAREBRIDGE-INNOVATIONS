@@ -24,7 +24,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import type { MedicationRoute, Patient } from '../../../types';
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
 import { catalogueDrug, drugsInCategory, medicationCategories, PRESCRIPTION_ROUTES, type CatalogueDrug } from '../../../data/prescribingCatalogue';
-import { drugRecord, routeChoices, routeLabel, type DrugRecord, type PatientFacts } from '../../../data/dosing';
+import { drugRecord, routeChoices, routeLabel, type CatalogueCategory, type DrugRecord, type PatientFacts } from '../../../data/dosing';
 import { getGFRForPatient, type GFRResult } from '../../../services/gfrCalculationService';
 import { getDrugDosingRecommendation } from '../../../services/renalDosingService';
 import { canSign } from '../../clinical/clerking/lifecycle';
@@ -107,9 +107,13 @@ function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events, facts, p
     onChange(sug ? applySuggestion(next, sug.suggestion, { force }) : withQuantity(next));
   };
 
-  /** The route for a newly picked drug: the prescriber's chosen route if the drug has it, else the drug's preferred route. */
+  /**
+   * The route for a newly picked drug: the prescriber's chosen route if the drug has it, else the route with
+   * its own dosing for the chosen category (oral acetylcysteine under Antioxidants), else the preferred route.
+   */
   const routeFor = (r: DrugRecord | undefined, fallback?: string): MedicationRoute => {
-    if (r) return (d.touched?.includes('route') && r.routes.some(x => x.route === d.route) ? d.route : r.routes[0].route);
+    if (r) return (d.touched?.includes('route') && r.routes.some(x => x.route === d.route) ? d.route
+      : (r.routes.find(x => d.category && x.byCategory?.[d.category as CatalogueCategory]) ?? r.routes[0]).route);
     return (fallback as MedicationRoute) || d.route;
   };
 

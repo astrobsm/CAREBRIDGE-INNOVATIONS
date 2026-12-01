@@ -26,6 +26,9 @@ import {
   Droplets,
   Scan,
   Printer,
+  ChevronDown,
+  ChevronUp,
+  Download,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -42,7 +45,8 @@ import { PatientSelector } from '../../../components/patient';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import LabRequestFormSheet from '../components/LabRequestFormSheet';
-import { buildLabRequestDraft, draftFromLabRequest, type LabRequestFormDraft } from '../labRequestFormSource';
+import { buildLabRequestDraft, draftFromLabRequest, draftFromLabRequests, type LabRequestFormDraft } from '../labRequestFormSource';
+import { groupByPatient, groupSummary, itemMatchesSearch, labRequestToItem } from '../labRequestGroups';
 
 const labRequestSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -388,16 +392,21 @@ export default function LaboratoryPage() {
     }
   };
 
-  const filteredRequests = useMemo(() => {
+  // One card per patient; the status filter and search work inside the cards.
+  const patientGroups = useMemo(() => {
     if (!labRequests) return [];
-    return labRequests.filter((req) => {
-      const patient = patientMap.get(req.patientId);
-      const matchesSearch = searchQuery === '' ||
-        (patient && patientFullName(patient).toLowerCase().includes(searchQuery.toLowerCase()));
-      const matchesStatus = statusFilter === 'all' || req.status === statusFilter;
-      return matchesSearch && matchesStatus;
-    });
+    const items = labRequests
+      .filter(req => statusFilter === 'all' || req.status === statusFilter)
+      .map(req => labRequestToItem(req, patientMap.get(req.patientId)))
+      .filter(item => itemMatchesSearch(item, searchQuery));
+    return groupByPatient(items);
   }, [labRequests, searchQuery, statusFilter, patientMap]);
+  const [openPatients, setOpenPatients] = useState<Set<string>>(new Set());
+  const togglePatient = (key: string) => setOpenPatients(prev => {
+    const next = new Set(prev);
+    if (next.has(key)) next.delete(key); else next.add(key);
+    return next;
+  });
 
   const openRequestForm = async (load: () => Promise<LabRequestFormDraft>) => {
     setFormDraft(null);
@@ -759,7 +768,7 @@ export default function LaboratoryPage() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by patient name..."
+              placeholder="Search by patient name, hospital number, test..."
               className="input pl-10"
             />
           </div>
@@ -779,148 +788,163 @@ export default function LaboratoryPage() {
         </div>
       </div>
 
-      {/* Lab Requests Table */}
-      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="card overflow-hidden">
-        <div className="overflow-x-auto -mx-px">
-          <table className="w-full min-w-[700px]">
-            <thead className="bg-gray-50 border-b border-gray-200">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Patient</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Tests</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Priority</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Requested</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-200">
-              {filteredRequests.length > 0 ? (
-                filteredRequests.map((request) => {
-                  const patient = patientMap.get(request.patientId);
-                  const displayName = patient ? patientFullName(patient, request.patientName || 'Unknown') : (request.patientName || 'Unknown');
-                  const displayHospNum = request.hospitalNumber || patient?.hospitalNumber || '';
-                  return (
-                    <tr key={request.id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-2">
-                          <User className="w-4 h-4 text-gray-400" />
-                          <div>
-                            <p className="font-medium">{displayName}</p>
-                            {displayHospNum && <p className="text-sm text-gray-500">{displayHospNum}</p>}
-                            {request.source === 'preoperative-planning' && (
-                              <span className="inline-block mt-0.5 px-1.5 py-0.5 bg-purple-100 text-purple-700 text-[10px] rounded font-medium">Pre-Op</span>
+      {/* Lab requests: one card per patient */}
+      <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.4 }} className="space-y-3" data-testid="lab-patient-cards">
+        {patientGroups.length > 0 ? (
+          patientGroups.map((group) => {
+            const open = openPatients.has(group.patientKey);
+            const patient = patientMap.get(group.patientId);
+            const outstandingTests = group.outstanding.reduce((n, i) => n + i.testCount, 0);
+            const panelId = `lab-card-${group.patientKey.replace(/[^A-Za-z0-9_-]/g, '_')}`;
+            return (
+              <div key={group.patientKey} className={`card overflow-hidden ${
+                group.topPriority === 'stat' ? 'border-red-200' : group.topPriority === 'urgent' ? 'border-orange-200' : ''
+              }`}>
+                <div className="p-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <button
+                    type="button"
+                    onClick={() => togglePatient(group.patientKey)}
+                    aria-expanded={open}
+                    aria-controls={panelId}
+                    className="flex-1 min-w-0 text-left flex items-start gap-2"
+                  >
+                    <span className="mt-0.5 text-gray-500">{open ? <ChevronUp size={18} /> : <ChevronDown size={18} />}</span>
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-2 flex-wrap">
+                        <User className="w-4 h-4 text-gray-400" />
+                        <span className="font-medium text-gray-900">{group.patientName}</span>
+                        {group.hospitalNumber && <span className="text-sm text-gray-500">({group.hospitalNumber})</span>}
+                        {group.topPriority === 'stat' && <span className="badge badge-danger">STAT</span>}
+                        {group.topPriority === 'urgent' && <span className="badge badge-warning">URGENT</span>}
+                      </span>
+                      <span className="block text-sm text-gray-600 mt-1">{groupSummary(group)}</span>
+                      <span className="block text-xs text-gray-500 mt-0.5">Latest request {format(group.latestRequestAt, 'MMM d, yyyy h:mm a')}</span>
+                    </span>
+                  </button>
+                  {group.outstanding.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => void openRequestForm(() => draftFromLabRequests(group.outstanding.map(i => i.source), patient))}
+                      className="px-3 py-1.5 text-sm bg-indigo-100 text-indigo-700 rounded-lg hover:bg-indigo-200 self-start sm:self-auto"
+                      title="One A4 request form with every outstanding test in this card, for the laboratory you choose"
+                    >
+                      <Download size={14} className="inline mr-1" />
+                      Request form ({outstandingTests})
+                    </button>
+                  )}
+                </div>
+                {open && (
+                  <div id={panelId} className="border-t border-gray-200 px-4 pb-4">
+                    {group.sections.map(section => (
+                      <section key={section.categoryKey} className="pt-3">
+                        <h4 className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                          {section.categoryLabel} <span className="font-normal normal-case">({section.items.length})</span>
+                        </h4>
+                        <div className="space-y-2">
+                          {section.items.map(({ source: request, id }) => (
+                            <div key={id} className="rounded-lg border border-gray-200 p-3 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {request.tests.map((test) => (
+                                    <span key={test.id} className="badge badge-secondary text-xs">{test.name}</span>
+                                  ))}
+                                  {request.source === 'preoperative-planning' && (
+                                    <span className="inline-block px-1.5 py-0.5 bg-purple-100 text-purple-700 text-[10px] rounded font-medium">Pre-Op</span>
+                                  )}
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2 mt-1 text-sm">
+                                  <span className={`badge ${
+                                    request.priority === 'stat' ? 'badge-danger' :
+                                    request.priority === 'urgent' ? 'badge-warning' : 'badge-secondary'
+                                  }`}>
+                                    {request.priority}
+                                  </span>
+                                  {getStatusBadge(request.status)}
+                                  <span className="text-gray-500">{format(new Date(request.requestedAt), 'MMM d, yyyy h:mm a')}</span>
+                                </div>
+                              </div>
+                          <div className="flex items-center gap-1">
+                            {/* One request form for all the tests, to the chosen laboratory */}
+                            <button
+                              type="button"
+                              onClick={() => void openRequestForm(() => draftFromLabRequest(request, patient))}
+                              className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+                              title="Lab request form (choose laboratory, print or share)"
+                              aria-label="Lab request form"
+                            >
+                              <Printer size={18} />
+                            </button>
+                            {/* Download Request Form - always available */}
+                            <ExportButtonWithModal
+                              generateA4PDF={async () => {
+                                const options = await getLabRequestFormOptions(request);
+                                return getLabRequestFormPDFDoc(options);
+                              }}
+                              generateThermalPDF={() => generateLabRequestThermalPDF(request)}
+                              fileNamePrefix={`Lab_Request_${patientMap.get(request.patientId)?.firstName || 'Patient'}`}
+                              buttonText=""
+                              buttonClassName="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                              modalTitle="Export Lab Request Form"
+                            />
+                            {/* Collect Sample - only for pending requests */}
+                            {request.status === 'pending' && (
+                              <button
+                                onClick={() => openCollectionModal(request)}
+                                className="p-2 text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
+                                title="Collect Sample"
+                              >
+                                <Syringe size={18} />
+                              </button>
                             )}
+                            {/* Upload Results - for collected or processing requests */}
+                            {(request.status === 'collected' || request.status === 'processing') && (
+                              <button
+                                onClick={() => openResultModal(request)}
+                                className="p-2 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
+                                title="Upload Results"
+                              >
+                                <Upload size={18} />
+                              </button>
+                            )}
+                            {/* Update Results - for completed requests with missing test results */}
+                            {request.status === 'completed' && request.tests.some(t => !t.result) && (
+                              <button
+                                onClick={() => openResultModal(request)}
+                                className="p-2 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
+                                title="Add Remaining Results"
+                              >
+                                <Upload size={18} />
+                              </button>
+                            )}
+                            {/* Download Lab Report PDF - when results are available */}
+                            <ExportButtonWithModal
+                              generateA4PDF={async () => {
+                                const options = await getLabResultOptions(request);
+                                return getLabResultPDFDoc(options);
+                              }}
+                              generateThermalPDF={() => generateLabResultThermalPDF(request)}
+                              fileNamePrefix={`Lab_Report_${patientMap.get(request.patientId)?.firstName || 'Patient'}`}
+                              buttonText=""
+                              buttonClassName="p-2 text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
+                              modalTitle="Export Lab Report"
+                            />
                           </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex flex-wrap gap-1 max-w-xs">
-                          {request.tests.slice(0, 3).map((test) => (
-                            <span key={test.id} className="badge badge-secondary text-xs">
-                              {test.name}
-                            </span>
+                            </div>
                           ))}
-                          {request.tests.length > 3 && (
-                            <span className="badge badge-info text-xs">
-                              +{request.tests.length - 3} more
-                            </span>
-                          )}
                         </div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <span className={`badge ${
-                          request.priority === 'stat' ? 'badge-danger' :
-                          request.priority === 'urgent' ? 'badge-warning' : 'badge-secondary'
-                        }`}>
-                          {request.priority}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4">{getStatusBadge(request.status)}</td>
-                      <td className="px-6 py-4 text-sm text-gray-500">
-                        {format(new Date(request.requestedAt), 'MMM d, yyyy h:mm a')}
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center gap-1">
-                          {/* One request form for all the tests, to the chosen laboratory */}
-                          <button
-                            type="button"
-                            onClick={() => void openRequestForm(() => draftFromLabRequest(request, patient))}
-                            className="p-2 text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
-                            title="Lab request form (choose laboratory, print or share)"
-                            aria-label="Lab request form"
-                          >
-                            <Printer size={18} />
-                          </button>
-                          {/* Download Request Form - always available */}
-                          <ExportButtonWithModal
-                            generateA4PDF={async () => {
-                              const options = await getLabRequestFormOptions(request);
-                              return getLabRequestFormPDFDoc(options);
-                            }}
-                            generateThermalPDF={() => generateLabRequestThermalPDF(request)}
-                            fileNamePrefix={`Lab_Request_${patientMap.get(request.patientId)?.firstName || 'Patient'}`}
-                            buttonText=""
-                            buttonClassName="p-2 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                            modalTitle="Export Lab Request Form"
-                          />
-                          {/* Collect Sample - only for pending requests */}
-                          {request.status === 'pending' && (
-                            <button
-                              onClick={() => openCollectionModal(request)}
-                              className="p-2 text-sky-600 hover:bg-sky-50 rounded-lg transition-colors"
-                              title="Collect Sample"
-                            >
-                              <Syringe size={18} />
-                            </button>
-                          )}
-                          {/* Upload Results - for collected or processing requests */}
-                          {(request.status === 'collected' || request.status === 'processing') && (
-                            <button
-                              onClick={() => openResultModal(request)}
-                              className="p-2 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors"
-                              title="Upload Results"
-                            >
-                              <Upload size={18} />
-                            </button>
-                          )}
-                          {/* Update Results - for completed requests with missing test results */}
-                          {request.status === 'completed' && request.tests.some(t => !t.result) && (
-                            <button
-                              onClick={() => openResultModal(request)}
-                              className="p-2 text-amber-600 hover:bg-amber-50 rounded-lg transition-colors"
-                              title="Add Remaining Results"
-                            >
-                              <Upload size={18} />
-                            </button>
-                          )}
-                          {/* Download Lab Report PDF - when results are available */}
-                          <ExportButtonWithModal
-                            generateA4PDF={async () => {
-                              const options = await getLabResultOptions(request);
-                              return getLabResultPDFDoc(options);
-                            }}
-                            generateThermalPDF={() => generateLabResultThermalPDF(request)}
-                            fileNamePrefix={`Lab_Report_${patientMap.get(request.patientId)?.firstName || 'Patient'}`}
-                            buttonText=""
-                            buttonClassName="p-2 text-teal-600 hover:bg-teal-50 rounded-lg transition-colors"
-                            modalTitle="Export Lab Report"
-                          />
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              ) : (
-                <tr>
-                  <td colSpan={6} className="px-6 py-12 text-center">
-                    <FlaskConical className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                    <p className="text-gray-500">No lab requests found</p>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+                      </section>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        ) : (
+          <div className="card px-6 py-12 text-center">
+            <FlaskConical className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+            <p className="text-gray-500">No lab requests found</p>
+          </div>
+        )}
       </motion.div>
 
       {/* New Lab Request Modal */}
