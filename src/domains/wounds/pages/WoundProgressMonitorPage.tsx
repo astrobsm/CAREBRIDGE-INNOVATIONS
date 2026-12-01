@@ -50,10 +50,10 @@ import {
 } from '../../../utils/clinicalPdfGenerators';
 import type { CalibratedMeasurement } from '../../../services/woundMeasurementEngine';
 import { detectCalibrationMarker } from '../../../services/woundMeasurementEngine';
-import { tissuePercentTotal, tissueTotalWarning } from '../../../services/guidedTrace';
+import { patchComposition, tissuePercentTotal, tissueTotalWarning } from '../../../services/guidedTrace';
 import type { TracerCalibration } from '../../../components/clinical/WoundTracer';
 import {
-  computePlanimetry, measureTrace, tissueComposition, traceDimensionsCm,
+  computePlanimetry, measureTrace, traceDimensionsCm,
   type Point, type Trace, type TissueRemainder, type SurfaceKind,
 } from '../../../services/planimetry';
 import GroupedSelect from '../../../components/common/GroupedSelect';
@@ -109,6 +109,14 @@ interface TraceSource {
   detected?: { pixelsPerCm: number; method: string; label: string } | null;
   /** The automatic outline, in this frame's pixels, offered as a starting point. */
   suggestedOutline?: Point[] | null;
+  /** The two-point scale line set on this frame, redrawn when tracing is reopened. */
+  scaleLine?: { a: Point; b: Point; cm: number } | null;
+  /**
+   * The tracing last used for the form: the outline and the labelled patches.
+   * Reopening "Trace the margin" starts from it, so the patches can be
+   * relabelled or added to.
+   */
+  traced?: { traces: Trace[]; remainder?: TissueRemainder } | null;
 }
 
 const WOUND_TYPES = [
@@ -1702,13 +1710,14 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       // area. An axis-aligned box would change with the photo's rotation.
       const dims = traceDimensionsCm(total.points, tracingPixelsPerCm);
 
-      // Tissue percentages follow the tracing only when tissue was actually
-      // traced, the remainder assigned, or every tissue step gone through
-      // (a tissue marked absent is then a real 0%); otherwise any earlier
-      // figures stand.
+      // Tissue percentages follow the tracing only when a patch was actually
+      // traced, the remainder assigned, or the review reached (a tissue with
+      // no patch is then a real 0%); otherwise any earlier figures stand.
+      // Each tissue is its labelled patches, plus the remainder when it was
+      // assigned to it, to one decimal (patchComposition).
       const tissueTraced = traces.some(t => t.role !== 'total');
       const composition = tissueTraced || tissuesReviewed || (remainder && remainder !== 'unassigned')
-        ? tissueComposition(traces, tracingPixelsPerCm, remainder ?? 'unassigned')
+        ? patchComposition(traces, tracingPixelsPerCm, remainder ?? 'unassigned')
         : null;
 
       setM(prev => ({
@@ -1769,9 +1778,14 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         // The outline is drawn into the saved frame by the tracer itself.
         hasContourOverlay: true,
         contourPointCount: total.points.length,
+        // The outline and the labelled patches themselves, in this frame's
+        // pixels, so the tissue split can be re-measured or reopened.
+        traces,
+        ...(remainder ? { tissueRemainder: remainder } : {}),
       });
 
-      setTraceSource(null);
+      // Kept, with the tracing, so "Trace the margin" reopens it as it was.
+      setTraceSource(prev => (prev ? { ...prev, traced: { traces, remainder } } : prev));
       // Back to the form to confirm and add the clinical layer.
       setMode('manual');
     },
@@ -1790,6 +1804,7 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       // short line, and area carries that error twice.
       pxPerCm: Math.round(c.pixelsPerCm * 100) / 100,
       scaleLabel: c.label,
+      scaleLine: c.line ?? null,
     } : prev));
     setScaleReliable(true);
     setCalibType(c.method);
@@ -1849,8 +1864,9 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
             )}
             <p className="text-[11px] text-gray-500">
               1. Set the scale: tap both ends of the marker and enter its length. 2. Trace the whole
-              wound margin, then each tissue in turn. Area, length, width, perimeter and the tissue
-              percentages fill in below as you go.
+              wound margin. 3. Trace any patches of slough, granulation and so on, in any order, and
+              say what each is. 4. Say what the untraced rest mostly is. Area, length, width, perimeter
+              and the tissue percentages fill in below as you go.
             </p>
             <Suspense fallback={<div className="h-48 bg-gray-50 rounded-xl animate-pulse" />}>
               <WoundTracer
@@ -1860,9 +1876,11 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
                 surfaceKinds={WOUND_TRACE_KINDS}
                 suggestedOutline={traceSource.suggestedOutline}
                 calibration={{ detected: traceSource.detected, onCalibrated: applyTracerScale }}
+                initialScaleLine={traceSource.scaleLine}
+                initialTraces={traceSource.traced?.traces}
                 guided
                 assignRemainder
-                initialRemainder="unassigned"
+                initialRemainder={traceSource.traced?.remainder ?? 'unassigned'}
                 onProgress={onTraceProgress}
                 onCancel={cancelTracing}
                 onComplete={applyTracedMeasurement}

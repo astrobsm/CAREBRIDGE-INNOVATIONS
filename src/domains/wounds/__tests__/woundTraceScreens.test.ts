@@ -74,8 +74,32 @@ describe('the screens draw from the decoded photograph', () => {
     expect(page).toMatch(/^\s+guided$/m);
     expect(page).toMatch(/onProgress=\{onTraceProgress\}/);
     expect(page).toMatch(/tissueTotalWarning\(tissuePercentTotal\(m\)\)/);
-    expect(tracer).toContain('None — skip');
-    expect(tracer).toContain('Retrace this step');
+    expect(tracer).toContain('Retrace outline');
+    // No forced per-tissue steps: patches in any order, labelled as each closes.
+    expect(tracer).not.toContain('None — skip');
+    expect(tracer).toContain('What is this?');
+    expect(tracer).toContain('Trace the patches');
+    expect(tracer).toContain('Leave unassigned');
+    expect(tracer).toContain('Done — fill the form');
+  });
+
+  it('a patch is labelled after it closes, and can be relabelled or deleted', () => {
+    expect(tracer).toMatch(/if \(drawingPatches\) \{ setPending\(points\); return; \}/);
+    expect(tracer).toMatch(/relabelPatch\(traces, selectedId, kind/);
+    expect(tracer).toMatch(/deletePatch\(traces, selectedId\)/);
+    expect(tracer).toContain('Delete patch');
+    expect(tracer).toContain('Discard');
+  });
+
+  it('the remainder must be chosen before the review, and the fields use the same figures', () => {
+    expect(tracer).toMatch(/s !== 'review' \|\| !assignRemainder \|\| remainderChosen/);
+    expect(page).toMatch(/patchComposition\(traces, tracingPixelsPerCm, remainder \?\? 'unassigned'\)/);
+  });
+
+  it('the labelled patches are kept with the photo, and reopen with the tracing', () => {
+    expect(page).toMatch(/tissueRemainder: remainder/);
+    expect(page).toMatch(/initialTraces=\{traceSource\.traced\?\.traces\}/);
+    expect(page).toMatch(/initialScaleLine=\{traceSource\.scaleLine\}/);
   });
 
   it('the tracer draws freehand or by tapped points, switchable at any time', () => {

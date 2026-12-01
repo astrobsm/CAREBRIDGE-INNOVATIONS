@@ -12,6 +12,8 @@
  * and are auto-converted to snake_case on sync.
  */
 
+import type { TissueRemainder, Trace } from '../../services/planimetry';
+
 export type WoundMonitorStatus = 'active' | 'healed' | 'archived';
 
 export type HealingStatus =
@@ -97,6 +99,14 @@ export interface WoundAssessmentPhoto {
   hasContourOverlay?: boolean;
   /** Number of points in the traced margin, 0 when nothing was outlined. */
   contourPointCount?: number;
+  /**
+   * The tracing behind the figures, in this image's pixels: the outline
+   * (role 'total') and each labelled patch (role = its tissue). Kept in the
+   * photos JSONB, so no column is needed.
+   */
+  traces?: Trace[];
+  /** What the untraced part of the outline was counted as. */
+  tissueRemainder?: TissueRemainder;
 }
 
 /** Local signs of wound infection, offered as checkboxes at assessment time. */

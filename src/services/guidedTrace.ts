@@ -1,14 +1,16 @@
 /**
  * Guided tracing: two-point calibration, click-point polygons, and the tissue
- * percentages that follow from tracing each tissue in turn.
+ * percentages that follow from labelled patches.
  *
  * The flow this supports, as the clinician sees it:
  *  1. Tap one end of the reference marker, then the other. A straight line is
  *     drawn; its length in centimetres is typed in, and the scale follows.
- *  2. Trace the whole wound margin, then each tissue in turn (granulation,
- *     slough, necrotic, epithelialised), or mark a tissue as absent.
- *  3. Each tissue's area is computed and entered as a percentage of the whole
- *     wound, with a running total.
+ *  2. Trace the whole wound margin.
+ *  3. Trace patches in any order — slough here, granulation there, wherever
+ *     they lie — and say what each one is as it closes. Each adds to its
+ *     tissue's running total, as cm² and as a share of the wound.
+ *  4. Say what the untraced remainder mostly is (or leave it unassigned), and
+ *     the four tissue percentages follow.
  *
  * Everything here is pure: image-pixel points in, numbers out. The drawing is
  * in WoundTracer; the area arithmetic is planimetry's.
@@ -17,9 +19,10 @@
 import {
   areaPx,
   pointInPolygon,
-  tissueComposition,
+  roundToTotal,
   WOUND_TISSUES,
   type Point,
+  type SurfaceKind,
   type TissueComposition,
   type TissueRemainder,
   type Trace,
@@ -140,107 +143,272 @@ export function tissueTotalWarning(totalPercent: number): string | null {
     : null;
 }
 
-export interface GuidedTissueSummary {
-  /** Per tissue: patches traced, area inside the margin, and % of the whole wound. */
-  tissues: Record<WoundTissue, { patches: number; areaCm2: number | null; percent: number }>;
-  /** The four tissue percentages as they will be entered (sum ≤ 100). */
-  fields: Record<TissueFieldKey, number>;
-  /** Sum of the entered percentages. */
+/**
+ * Percentages to `decimals` places that sum to exactly `total`, by largest
+ * remainder: 12.5 + 87.5 stays 100, and three equal thirds become
+ * 33.4 + 33.3 + 33.3 rather than 99.9.
+ */
+export function roundPercentsToTotal(values: number[], total = 100, decimals = 1): number[] {
+  const f = 10 ** decimals;
+  return roundToTotal(values, total * f).map(v => v / f);
+}
+
+/** One labelled patch, and what it adds to its tissue. */
+export interface PatchShare {
+  id: string;
+  role: SurfaceKind;
+  /** The patch as drawn. */
+  drawnAreaCm2: number | null;
+  /** What it adds: the part inside the wound margin not already labelled. */
+  countedAreaCm2: number | null;
+  /** That counted part as a share of the whole wound (one decimal, not rounded to a total). */
+  countedPercent: number;
+  /** Share of the drawn patch lying outside the wound margin (0–1). */
+  outsideFraction: number;
+  /** Share of the drawn patch over area another patch had already labelled (0–1). */
+  overlapFraction: number;
+}
+
+export interface TissueTally {
+  /** Patches labelled with this tissue. */
+  patches: number;
+  /** Their counted area, and its share of the wound before the remainder. */
+  tracedAreaCm2: number | null;
   tracedPercent: number;
-  /** Part of the wound no tissue tracing covers (after any remainder is assigned). */
+  /** The untraced remainder added to this tissue, when it was assigned here. */
+  remainderAreaCm2: number | null;
+  remainderPercent: number;
+  /** What is entered in the assessment: traced plus any remainder. */
+  areaCm2: number | null;
+  percent: number;
+}
+
+export interface PatchComposition {
+  woundAreaCm2: number | null;
+  patches: PatchShare[];
+  tissues: Record<WoundTissue, TissueTally>;
+  /** Part of the wound no patch covers. */
+  untracedAreaCm2: number | null;
   untracedPercent: number;
-  /**
-   * The percentages as each tissue's tracing covers the wound on its own. Where
-   * tracings of different tissues overlap, this exceeds 100 — the overlap has
-   * been counted twice by the clinician, and is given to the smaller patch.
-   */
-  overlapTotalPercent: number;
-  overHundred: boolean;
-  /** Some tissue tracing extends beyond the wound margin; only the part inside counts. */
+  /** Sum of the traced shares (before the remainder). */
+  tracedPercent: number;
+  remainder: TissueRemainder;
+  /** The four percentages as entered. With `unassignedPercent` they sum to exactly 100. */
+  percent: Record<WoundTissue, number>;
+  unassignedPercent: number;
+  fields: Record<TissueFieldKey, number>;
+  /** Area a later patch drew over that was already labelled, counted once. */
+  overlapAreaCm2: number | null;
+  overlapPercent: number;
+  /** Some patch extends beyond the wound margin; only the part inside counts. */
   outsideOutline: boolean;
   warnings: string[];
 }
 
+const isTissueRole = (r: string): r is WoundTissue => (WOUND_TISSUES as readonly string[]).includes(r);
+
 /**
- * The tissue figures for a guided tracing.
+ * The tissue figures from labelled patches traced in any order.
  *
- * Percentages are of the whole wound outline, clipped to it — a patch that
- * overshoots the margin counts only for the part inside (tissueComposition).
- * Returns null without a single outline to measure against.
+ * Each patch adds to its tissue the part of it that lies inside the wound
+ * margin and that no other patch has already labelled:
+ *  - a patch drawn over the margin counts only for the part inside;
+ *  - where a later patch overlaps an earlier one, the overlap keeps the label
+ *    it already had: the later patch adds only the new area, and the overlap
+ *    is reported so the clinician can check it;
+ *  - a patch drawn wholly inside another is an island: that spot takes the
+ *    island's label, and the surrounding patch counts round it (a slough
+ *    island on a granulation bed, whichever was traced first).
+ * Whatever no patch covers is the untraced remainder: added to one tissue when
+ * the clinician says what it mostly is, or left unassigned.
+ *
+ * Areas come from the drawn polygon itself; only the share of a patch lost to
+ * the margin or to another patch is found by sampling, so a patch clear of
+ * both counts its exact area. Percentages are given to one decimal and,
+ * with the unassigned part, sum to exactly 100 by largest remainder.
+ *
+ * Patches of a surface that is not one of the four recorded tissues (raw, on
+ * a donor site) count as untraced. Null without a single closed outline.
  */
-export function guidedTissueSummary(
+export function patchComposition(
   traces: Trace[],
   pixelsPerCm: number | null,
   remainder: TissueRemainder = 'unassigned',
-  options: { samples?: number } = {},
-): GuidedTissueSummary | null {
-  const composition = tissueComposition(traces, pixelsPerCm, remainder, options);
-  if (!composition) return null;
-  const outline = traces.find(t => t.role === 'total')!.points;
+  options: { samplesPerPatch?: number } = {},
+): PatchComposition | null {
+  const outlines = traces.filter(t => t.role === 'total');
+  if (outlines.length !== 1) return null;
+  const outline = outlines[0].points;
+  const outlinePx = outline.length >= 3 ? areaPx(outline) : 0;
+  if (!(outlinePx > 0)) return null;
 
-  const patches = WOUND_TISSUES.map(k => traces.filter(t => t.role === k && t.points.length >= 3));
+  const scaleOk = pixelsPerCm !== null && Number.isFinite(pixelsPerCm) && pixelsPerCm > 0;
+  const toCm2 = (px: number): number | null => (scaleOk ? round2(px / (pixelsPerCm! * pixelsPerCm!)) : null);
 
-  // Each tissue's own coverage of the wound, ignoring the others: the figure
-  // that tells whether tracings of different tissues overlap.
+  const patches = traces
+    .filter(t => t.role !== 'total' && isTissueRole(t.role) && t.points.length >= 3)
+    .map(t => ({ trace: t, px: areaPx(t.points), box: bounds(t.points) }))
+    .filter(p => p.px > 0);
+
+  // Which patch lies wholly inside which: an island is drawn within its bed.
+  const within = patches.map((a, i) => patches.map((b, j) =>
+    i !== j && a.px < b.px && a.trace.points.every(q => pointInPolygon(q, b.trace.points))));
+  const depth = within.map(row => row.filter(Boolean).length);
+  // Who keeps a spot two patches both cover: the innermost, then the earlier.
+  const rank = patches.map((_, i) => i)
+    .sort((a, b) => depth[b] - depth[a] || a - b)
+    .reduce<number[]>((r, idx, pos) => { r[idx] = pos; return r; }, []);
+
+  const target = options.samplesPerPatch ?? 10000;
+  const shares = patches.map((p, i) => {
+    const { minX, maxX, minY, maxY } = p.box;
+    const step = Math.max(Math.sqrt(((maxX - minX) * (maxY - minY)) / target), 0.25);
+    let n = 0, outside = 0, overlap = 0, kept = 0;
+    for (let y = minY + step / 2; y < maxY; y += step) {
+      for (let x = minX + step / 2; x < maxX; x += step) {
+        const q = { x, y };
+        if (!pointInPolygon(q, p.trace.points)) continue;
+        n++;
+        if (!pointInPolygon(q, outline)) { outside++; continue; }
+        const claimant = patches.findIndex((o, j) => rank[j] < rank[i] && inBox(q, o.box) && pointInPolygon(q, o.trace.points));
+        if (claimant < 0) kept++;
+        // An island inside this patch takes its spot: not an overlap.
+        else if (!within[claimant][i]) overlap++;
+      }
+    }
+    const keptPx = n ? p.px * (kept / n) : 0;
+    return {
+      p, keptPx,
+      // A patch clear of the margin and of every other patch counts its exact
+      // drawn area; only a partly lost one is a sampled estimate.
+      estimated: n > 0 && kept < n,
+      outsideFraction: n ? outside / n : 0,
+      overlapFraction: n ? overlap / n : 0,
+      overlapPx: n ? p.px * (overlap / n) : 0,
+    };
+  });
+
+  // Sampling can leave the counted patches a hair over the whole wound. The
+  // excess is estimation error, so it comes off the estimated patches, never
+  // off one whose area is exact.
+  const keptSum = shares.reduce((a, s) => a + s.keptPx, 0);
+  if (keptSum > outlinePx) {
+    const excess = keptSum - outlinePx;
+    const estimatedSum = shares.reduce((a, s) => a + (s.estimated ? s.keptPx : 0), 0);
+    for (const s of shares) {
+      const weight = estimatedSum > 0 ? (s.estimated ? s.keptPx / estimatedSum : 0) : s.keptPx / keptSum;
+      s.keptPx = Math.max(0, s.keptPx - excess * weight);
+    }
+  }
+
+  const tracedPx = Object.fromEntries(WOUND_TISSUES.map(k => [k, 0])) as Record<WoundTissue, number>;
+  const counts = Object.fromEntries(WOUND_TISSUES.map(k => [k, 0])) as Record<WoundTissue, number>;
+  for (const s of shares) {
+    const k = s.p.trace.role as WoundTissue;
+    tracedPx[k] += s.keptPx;
+    counts[k]++;
+  }
+  const tracedSum = WOUND_TISSUES.reduce((a, k) => a + tracedPx[k], 0);
+  const untracedPx = Math.max(0, outlinePx - tracedSum);
+
+  const traced = roundPercentsToTotal([...WOUND_TISSUES.map(k => tracedPx[k]), untracedPx]);
+  const finalPx = WOUND_TISSUES.map(k => tracedPx[k] + (remainder === k ? untracedPx : 0));
+  const final = roundPercentsToTotal([...finalPx, remainder === 'unassigned' ? untracedPx : 0]);
+
+  const tissues = Object.fromEntries(WOUND_TISSUES.map((k, i) => {
+    const toRemainder = remainder === k;
+    return [k, {
+      patches: counts[k],
+      tracedAreaCm2: toCm2(tracedPx[k]),
+      tracedPercent: traced[i],
+      remainderAreaCm2: toRemainder ? toCm2(untracedPx) : (scaleOk ? 0 : null),
+      remainderPercent: toRemainder ? Math.round((final[i] - traced[i]) * 10) / 10 : 0,
+      areaCm2: toCm2(finalPx[i]),
+      percent: final[i],
+    }];
+  })) as Record<WoundTissue, TissueTally>;
+
+  const percent = Object.fromEntries(WOUND_TISSUES.map((k, i) => [k, final[i]])) as Record<WoundTissue, number>;
+  const fields = Object.fromEntries(WOUND_TISSUES.map((k, i) => [TISSUE_FIELD[k], final[i]])) as Record<TissueFieldKey, number>;
+
+  const overlapPx = shares.reduce((a, s) => a + s.overlapPx, 0);
+  const overlapPercent = Math.round((overlapPx / outlinePx) * 1000) / 10;
+  const outsideOutline = shares.some(s => s.outsideFraction > 0.02);
+
+  const warnings: string[] = [];
+  if (overlapPercent >= 0.5) {
+    const amount = scaleOk ? `${toCm2(overlapPx)!.toFixed(2)} cm² (${overlapPercent}% of the wound)` : `${overlapPercent}% of the wound`;
+    warnings.push(
+      `Patches overlap: ${amount} was drawn over area already labelled. It is counted once, ` +
+      'for the patch traced first, so nothing is double-counted. Check the overlapping patch.',
+    );
+  }
+  if (outsideOutline) {
+    warnings.push('Part of a patch lies outside the wound margin; only the part inside the margin is counted.');
+  }
+
+  return {
+    woundAreaCm2: toCm2(outlinePx),
+    patches: shares.map(s => ({
+      id: s.p.trace.id,
+      role: s.p.trace.role as SurfaceKind,
+      drawnAreaCm2: toCm2(s.p.px),
+      countedAreaCm2: toCm2(s.keptPx),
+      countedPercent: Math.round((s.keptPx / outlinePx) * 1000) / 10,
+      outsideFraction: s.outsideFraction,
+      overlapFraction: s.overlapFraction,
+    })),
+    tissues,
+    untracedAreaCm2: toCm2(untracedPx),
+    untracedPercent: traced[WOUND_TISSUES.length],
+    tracedPercent: Math.round(traced.slice(0, WOUND_TISSUES.length).reduce((a, v) => a + v, 0) * 10) / 10,
+    remainder,
+    percent,
+    unassignedPercent: final[WOUND_TISSUES.length],
+    fields,
+    overlapAreaCm2: toCm2(overlapPx),
+    overlapPercent,
+    outsideOutline,
+    warnings,
+  };
+}
+
+/**
+ * The patch a tap lands on: the innermost (smallest) one containing it, so an
+ * island can be picked out of its bed. Null when the tap is on no patch.
+ */
+export function patchAtPoint(traces: Trace[], p: Point): Trace | null {
+  let best: Trace | null = null, bestArea = Infinity;
+  for (const t of traces) {
+    if (t.role === 'total' || t.points.length < 3 || !pointInPolygon(p, t.points)) continue;
+    const a = areaPx(t.points);
+    if (a < bestArea) { best = t; bestArea = a; }
+  }
+  return best;
+}
+
+/** Give a patch a new label. The label text follows the role. */
+export function relabelPatch(traces: Trace[], id: string, role: SurfaceKind, label?: string): Trace[] {
+  return traces.map(t => (t.id === id && t.role !== 'total' ? { ...t, role, label: label ?? t.label } : t));
+}
+
+/** Remove a patch; the outline cannot be removed this way. */
+export function deletePatch(traces: Trace[], id: string): Trace[] {
+  return traces.filter(t => t.id !== id || t.role === 'total');
+}
+
+function bounds(points: Point[]) {
   let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-  for (const p of outline) {
+  for (const p of points) {
     if (p.x < minX) minX = p.x;
     if (p.x > maxX) maxX = p.x;
     if (p.y < minY) minY = p.y;
     if (p.y > maxY) maxY = p.y;
   }
-  const target = options.samples ?? 40000;
-  const step = Math.max(Math.sqrt(((maxX - minX) * (maxY - minY)) / target), 0.5);
-  const own = WOUND_TISSUES.map(() => 0);
-  let inWound = 0;
-  if (patches.some(p => p.length)) {
-    for (let y = minY + step / 2; y < maxY; y += step) {
-      for (let x = minX + step / 2; x < maxX; x += step) {
-        const q = { x, y };
-        if (!pointInPolygon(q, outline)) continue;
-        inWound++;
-        patches.forEach((list, i) => {
-          if (list.some(t => pointInPolygon(q, t.points))) own[i]++;
-        });
-      }
-    }
-  }
-  const overlapTotalPercent = inWound > 0
-    ? Math.round(own.reduce((s, n) => s + n, 0) / inWound * 1000) / 10
-    : 0;
-
-  const outsideOutline = patches.some(list =>
-    list.some(t => t.points.some(p => !pointInPolygon(p, outline))));
-
-  const fields = tissueFieldsFromComposition(composition);
-  const tracedPercent = WOUND_TISSUES.reduce((s, k) => s + composition.percent[k], 0);
-  const overHundred = overlapTotalPercent > 100.5;
-
-  const warnings: string[] = [];
-  if (overHundred) {
-    warnings.push(
-      `The tissue tracings overlap: on their own they add up to ${overlapTotalPercent}% of the wound. ` +
-      'Each overlapping spot is counted once, for the smaller patch, so the entered figures total 100% or less.',
-    );
-  }
-  if (outsideOutline) {
-    warnings.push('Part of a tissue tracing lies outside the wound margin; only the part inside the margin is counted.');
-  }
-
-  const tissues = Object.fromEntries(WOUND_TISSUES.map((k, i) => [k, {
-    patches: patches[i].length,
-    areaCm2: composition.areaCm2[k],
-    percent: composition.percent[k],
-  }])) as GuidedTissueSummary['tissues'];
-
-  return {
-    tissues,
-    fields,
-    tracedPercent,
-    untracedPercent: composition.unassignedPercent,
-    overlapTotalPercent,
-    overHundred,
-    outsideOutline,
-    warnings,
-  };
+  return { minX, maxX, minY, maxY };
 }
+
+const inBox = (q: Point, b: ReturnType<typeof bounds>) =>
+  q.x >= b.minX && q.x <= b.maxX && q.y >= b.minY && q.y <= b.maxY;
+
+const round2 = (v: number) => Math.round(v * 100) / 100;

@@ -21,8 +21,10 @@
  *  - `calibration`: the scale is set on this same canvas by tapping the two
  *    ends of the reference marker and typing the line's length in cm. A
  *    detected green marker is offered as a shortcut, never imposed.
- *  - `guided`: the outline, then each tissue, one step at a time, each traced
- *    or marked absent, with its share of the wound shown as it is traced.
+ *  - `guided`: the outline, then patches traced in any order and labelled as
+ *    each one closes (granulation, slough, necrotic, epithelialised), with a
+ *    running total per tissue; then what the untraced remainder mostly is;
+ *    then a review before the figures are used.
  *
  * Coordinates are kept in IMAGE pixel space, never display space. The canvas is
  * scaled by CSS to fit the screen, and a trace recorded in display pixels would
@@ -41,7 +43,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom';
 import {
   ArrowLeft, ArrowRight, Check, Circle, Hand, MousePointerClick, Pencil, Redo2, RotateCcw, Ruler,
-  SkipForward, Trash2, Undo2, Wand2, ZoomIn, ZoomOut,
+  Trash2, Undo2, Wand2, X, ZoomIn, ZoomOut,
 } from 'lucide-react';
 import {
   computePlanimetry,
@@ -58,12 +60,15 @@ import {
   type WoundTissue,
 } from '../../services/planimetry';
 import {
-  guidedTissueSummary,
+  deletePatch,
   isNearPoint,
   MIN_CALIBRATION_LINE_PX,
   parseLengthCm,
+  patchAtPoint,
+  patchComposition,
   pixelsPerCmFromPoints,
   polygonFromClicks,
+  relabelPatch,
   SCALE_QUICK_PICKS,
 } from '../../services/guidedTrace';
 
@@ -128,7 +133,13 @@ export interface WoundTracerProps {
     detected?: { pixelsPerCm: number; method: string; label: string } | null;
     onCalibrated: (result: TracerCalibration) => void;
   };
-  /** Trace the outline, then each surface kind, one step at a time. */
+  /** The scale line set earlier on this photo, redrawn when tracing is reopened. */
+  initialScaleLine?: { a: Point; b: Point; cm: number } | null;
+  /**
+   * Guided steps: the outline; then patches traced in any order, each labelled
+   * as it closes; then what the untraced remainder is (with `assignRemainder`);
+   * then a review.
+   */
   guided?: boolean;
   /** Called whenever the traces or the remainder change, for live figures. */
   onProgress?: (state: { traces: Trace[]; remainder: TissueRemainder }) => void;
@@ -137,7 +148,7 @@ export interface WoundTracerProps {
     traces: Trace[];
     annotatedDataUrl: string;
     remainder?: TissueRemainder;
-    /** Guided tracing reached the end: every tissue was traced or marked absent. */
+    /** Guided tracing reached the review: the patches and the remainder were gone through. */
     tissuesReviewed?: boolean;
   }) => void;
 }
@@ -162,6 +173,22 @@ const STYLE: Record<TraceRole, { stroke: string; fill: string; label: string }> 
 
 const CAL_COLOUR = '#0E9F6E';
 
+/** A patch drawn but not yet labelled: white, so it reads as "not yet anything". */
+const PENDING_STYLE = { stroke: '#FFFFFF', fill: 'rgba(255,255,255,0.28)', label: 'Unlabelled' };
+
+/** The guided steps after the scale. */
+type GuidedStep = 'wound' | 'patches' | 'remainder' | 'review';
+
+const STEP_TITLE: Record<GuidedStep, string> = {
+  wound: 'Wound',
+  patches: 'Patches',
+  remainder: 'Remainder',
+  review: 'Review',
+};
+
+/** One undoable change to the traces, tagged with the step it was made in. */
+interface HistoryEntry { traces: Trace[]; scope: GuidedStep | 'free' }
+
 const DEFAULT_KINDS: SurfaceKind[] = ['raw', 'slough', 'epithelialised'];
 
 function readDrawMethod(): DrawMethod {
@@ -183,6 +210,7 @@ export default function WoundTracer({
   assignRemainder = false,
   initialRemainder = 'granulation',
   calibration,
+  initialScaleLine = null,
   guided = false,
   onProgress,
   onCancel,
@@ -203,10 +231,14 @@ export default function WoundTracer({
   const [traces, setTraces] = useState<Trace[]>(initialTraces ?? []);
   const [current, setCurrent] = useState<Point[]>([]);
   const [hover, setHover] = useState<Point | null>(null);
+  const startedWithOutline = !!initialTraces?.some(t => t.role === 'total');
   const [role, setRole] = useState<TraceRole>(
-    initialTraces?.some(t => t.role === 'total') ? (surfaceKinds[0] ?? 'total') : 'total',
+    startedWithOutline ? (surfaceKinds[0] ?? 'total') : 'total',
   );
-  const [redoStack, setRedoStack] = useState<Trace[]>([]);
+  // Undo / redo: snapshots of the traces, each tagged with the step it was
+  // made in, so undo on one step never reaches back into another.
+  const [past, setPast] = useState<HistoryEntry[]>([]);
+  const [future, setFuture] = useState<HistoryEntry[]>([]);
   const [imageReady, setImageReady] = useState(false);
 
   // Calibration: two tapped ends of the reference, then its length.
@@ -218,18 +250,28 @@ export default function WoundTracer({
   const [dragEnd, setDragEnd] = useState<'a' | 'b' | null>(null);
   const [lengthPromptOpen, setLengthPromptOpen] = useState(false);
   const [lengthInput, setLengthInput] = useState('');
-  const [calLine, setCalLine] = useState<{ a: Point; b: Point; cm: number } | null>(null);
+  const [calLine, setCalLine] = useState<{ a: Point; b: Point; cm: number } | null>(initialScaleLine);
 
-  // Guided steps: the outline, each surface kind, then a review.
-  const steps = useMemo<TraceRole[]>(() => ['total', ...surfaceKinds], [surfaceKinds]);
-  const reviewIndex = steps.length;
-  const [stepIndex, setStepIndex] = useState(() =>
-    guided && initialTraces?.some(t => t.role === 'total') ? 1 : 0);
-  const [skipped, setSkipped] = useState<Set<TraceRole>>(() => new Set());
-  const [reachedReview, setReachedReview] = useState(false);
+  // Guided steps: the outline, the labelled patches, the remainder, a review.
+  const steps = useMemo<GuidedStep[]>(
+    () => (assignRemainder ? ['wound', 'patches', 'remainder', 'review'] : ['wound', 'patches', 'review']),
+    [assignRemainder],
+  );
+  // Reopened with an outline: straight to the patches, the remainder as it was.
+  const [step, setStep] = useState<GuidedStep>(guided && startedWithOutline ? 'patches' : 'wound');
+  const [remainderChosen, setRemainderChosen] = useState(guided && startedWithOutline);
+  // A patch just closed, waiting for its label; or an existing patch tapped.
+  const [pending, setPending] = useState<Point[] | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectTap, setSelectTap] = useState<Point | null>(null);
 
-  const activeRole: TraceRole | null = guided ? (steps[stepIndex] ?? null) : role;
   const hasTotal = traces.some(t => t.role === 'total');
+  /** The role a shape drawn now will take; on the patches step it is chosen after. */
+  const activeRole: TraceRole | null = guided ? (step === 'wound' ? 'total' : null) : role;
+  const drawingPatches = guided && step === 'patches';
+  const historyScope: HistoryEntry['scope'] = guided ? step : 'free';
+  const effectiveRemainder: TissueRemainder = guided ? (remainderChosen ? remainder : 'unassigned') : remainder;
+  const tissueKinds = surfaceKinds.filter(isWoundTissue);
 
   const setDrawMethod = (m: DrawMethod) => {
     setDrawMethodState(m);
@@ -255,7 +297,10 @@ export default function WoundTracer({
   const onProgressRef = useRef(onProgress);
   onProgressRef.current = onProgress;
   // The scale is a dependency too: recalibrating changes every figure.
-  useEffect(() => { onProgressRef.current?.({ traces, remainder }); }, [traces, remainder, pixelsPerCm]);
+  // In guided tracing the remainder counts only once it has been chosen.
+  useEffect(() => {
+    onProgressRef.current?.({ traces, remainder: effectiveRemainder });
+  }, [traces, effectiveRemainder, pixelsPerCm]);
 
   /**
    * Pointer event to image pixel coordinates.
@@ -304,7 +349,7 @@ export default function WoundTracer({
     // frame and a 4000px one.
     const weight = Math.max(2, canvas.width / 400);
 
-    const drawRing = (points: Point[], style: typeof STYLE[TraceRole], closed: boolean) => {
+    const drawRing = (points: Point[], style: { stroke: string; fill: string }, closed: boolean) => {
       if (points.length < 2) return;
       ctx.beginPath();
       ctx.moveTo(points[0].x, points[0].y);
@@ -361,7 +406,36 @@ export default function WoundTracer({
 
     // Outline first so patch fills sit above it.
     for (const t of traces.filter(t => t.role === 'total')) drawRing(t.points, STYLE.total, true);
-    for (const t of traces.filter(t => t.role !== 'total')) drawRing(t.points, STYLE[t.role], true);
+    const patchList = traces.filter(t => t.role !== 'total');
+    for (const t of patchList) drawRing(t.points, STYLE[t.role], true);
+
+    if (transient && guided) {
+      const fontPx = Math.max(12, Math.round(canvas.width / 55));
+      // Patch numbers, matching the list under the photo.
+      ctx.font = `700 ${fontPx}px system-ui, sans-serif`;
+      patchList.forEach((t, i) => {
+        const c = t.points.reduce((a, p) => ({ x: a.x + p.x / t.points.length, y: a.y + p.y / t.points.length }), { x: 0, y: 0 });
+        const text = String(i + 1);
+        const w = ctx.measureText(text).width;
+        ctx.fillStyle = 'rgba(0,0,0,0.6)';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, Math.max(w, fontPx) * 0.75, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.fillText(text, c.x - w / 2, c.y + fontPx * 0.36);
+      });
+      const selected = selectedId ? patchList.find(t => t.id === selectedId) : null;
+      if (selected) {
+        ctx.setLineDash([weight * 3, weight * 2]);
+        drawRing(selected.points, { stroke: '#FFFFFF', fill: 'rgba(255,255,255,0.12)' }, true);
+        ctx.setLineDash([]);
+      }
+      if (pending) {
+        ctx.setLineDash([weight * 3, weight * 2]);
+        drawRing(pending, PENDING_STYLE, true);
+        ctx.setLineDash([]);
+      }
+    }
 
     // The scale line stays on the frame: it is part of the evidence.
     if (stage === 'calibrate') {
@@ -371,8 +445,8 @@ export default function WoundTracer({
       drawCalibration(calLine.a, calLine.b, calLine.cm);
     }
 
-    if (transient && current.length && activeRole) {
-      const style = STYLE[activeRole];
+    const style = drawingPatches ? PENDING_STYLE : activeRole ? STYLE[activeRole] : null;
+    if (transient && current.length && style) {
       if (drawMethod === 'points') {
         drawRing(hover ? [...current, hover] : current, style, false);
         current.forEach((p, i) => dot(p, i === 0 ? weight * 2 : weight * 1.4, i === 0 ? '#fff' : style.stroke));
@@ -388,31 +462,68 @@ export default function WoundTracer({
         drawRing(current, style, false);
       }
     }
-  }, [traces, current, hover, activeRole, drawMethod, stage, calA, calB, lengthInput, calLine]);
+  }, [traces, current, hover, activeRole, drawingPatches, guided, selectedId, pending, drawMethod, stage, calA, calB, lengthInput, calLine]);
 
   useEffect(() => { if (imageReady) redraw(); }, [imageReady, redraw]);
 
-  /** Store a closed ring under the active role. */
+  // ── Changes, undo and redo ────────────────────────────────────────────────
+
+  /** Replace the traces as one undoable change. */
+  const changeTraces = useCallback((next: Trace[], scope: HistoryEntry['scope'] = historyScope) => {
+    setPast(p => [...p, { traces, scope }]);
+    setFuture([]);
+    setTraces(next);
+  }, [traces, historyScope]);
+
+  /**
+   * A ring has closed. On the patches step it waits for its label; otherwise
+   * it is stored under the active role.
+   */
   const commitRing = useCallback((points: Point[]) => {
+    if (drawingPatches) { setPending(points); return; }
     const r = activeRole;
     if (!r) return;
     const trace: Trace = {
       id: crypto.randomUUID(), role: r, points,
       label: r === 'total' ? (outlineLabel ?? STYLE.total.label) : STYLE[r].label,
     };
-    setTraces(prev => (
-      // In guided mode a new outline replaces the old one: there is only ever
-      // one denominator.
-      guided && r === 'total' ? [...prev.filter(t => t.role !== 'total'), trace] : [...prev, trace]
-    ));
-    setRedoStack([]);
-    if (r !== 'total') setSkipped(prev => { const n = new Set(prev); n.delete(r); return n; });
+    // In guided mode a new outline replaces the old one: there is only ever
+    // one denominator.
+    changeTraces(guided && r === 'total' ? [...traces.filter(t => t.role !== 'total'), trace] : [...traces, trace]);
 
     // After the outline, patches are the likely next action. The chosen patch
     // type then STAYS selected, so several patches of the same surface can be
     // added one after another without reselecting each time.
     if (!guided) setRole(prev => (prev === 'total' ? (surfaceKinds[0] ?? 'total') : prev));
-  }, [activeRole, guided, outlineLabel, surfaceKinds]);
+  }, [drawingPatches, activeRole, guided, outlineLabel, surfaceKinds, traces, changeTraces]);
+
+  /** Label the patch that has just closed. */
+  const labelPending = (kind: SurfaceKind) => {
+    if (!pending) return;
+    changeTraces([...traces, { id: crypto.randomUUID(), role: kind, points: pending, label: STYLE[kind].label }]);
+    setPending(null);
+  };
+
+  const relabelSelected = (kind: SurfaceKind) => {
+    if (!selectedId) return;
+    changeTraces(relabelPatch(traces, selectedId, kind, STYLE[kind].label));
+    setSelectedId(null);
+  };
+
+  const deleteSelected = () => {
+    if (!selectedId) return;
+    changeTraces(deletePatch(traces, selectedId));
+    setSelectedId(null);
+  };
+
+  /** A tap on the patches step: pick out the patch under it, if any. */
+  const selectPatchAt = (p: Point): boolean => {
+    const hit = patchAtPoint(traces, p);
+    if (!hit) return false;
+    setSelectedId(hit.id);
+    setSelectTap(p);
+    return true;
+  };
 
   /** Close the tapped-points shape. */
   const closeShape = useCallback(() => {
@@ -423,7 +534,11 @@ export default function WoundTracer({
   }, [current, commitRing]);
 
   const canDrawNow = (): boolean => {
-    if (stage !== 'trace' || !activeRole) return false;
+    if (stage !== 'trace') return false;
+    // A closed patch waits for its label, and a tapped one for a decision,
+    // before anything else is drawn.
+    if (drawingPatches) return hasTotal && !pending && !selectedId;
+    if (!activeRole) return false;
     // Patches need an outline to be a share of.
     if (activeRole !== 'total' && !hasTotal) return false;
     return true;
@@ -448,6 +563,9 @@ export default function WoundTracer({
 
     if (drawMethod === 'points') {
       if (current.length >= 3 && isNearPoint(p, current[0], touchRadius())) { closeShape(); return; }
+      // The first tap of a shape, on an existing patch, picks that patch out;
+      // "Draw a new patch from here" then starts the shape at that spot.
+      if (drawingPatches && !current.length && selectPatchAt(p)) return;
       setCurrent(prev => [...prev, p]);
       return;
     }
@@ -494,11 +612,13 @@ export default function WoundTracer({
     const points = strokeRef.current;
     strokeRef.current = [];
     setCurrent([]);
+    // A tap, not a stroke: on the patches step it picks out the patch under it.
+    if (drawingPatches && points.length && isTap(points, touchRadius())) { selectPatchAt(points[0]); return; }
     if (points.length < 3) return;
     const simplified = simplify(points);
     if (simplified.length < 3) return;
     commitRing(simplified);
-  }, [dragEnd, commitRing]);
+  }, [dragEnd, commitRing, drawingPatches, touchRadius, traces]);
 
   const onPointerLeave = () => {
     setHover(null);
@@ -571,74 +691,76 @@ export default function WoundTracer({
   );
 
   const summary = useMemo(
-    () => (guided ? guidedTissueSummary(traces, pixelsPerCm, assignRemainder ? remainder : 'unassigned') : null),
-    [guided, traces, pixelsPerCm, assignRemainder, remainder],
+    () => (guided ? patchComposition(traces, pixelsPerCm, effectiveRemainder) : null),
+    [guided, traces, pixelsPerCm, effectiveRemainder],
   );
 
   const applySuggestedOutline = () => {
     if (!suggestedOutline || suggestedOutline.length < 3) return;
-    setTraces(prev => [
-      ...prev.filter(t => t.role !== 'total'),
+    changeTraces([
+      ...traces.filter(t => t.role !== 'total'),
       {
         id: crypto.randomUUID(), role: 'total', points: suggestedOutline,
         label: outlineLabel ?? STYLE.total.label,
       },
     ]);
-    setRedoStack([]);
     if (!guided) setRole(surfaceKinds[0] ?? 'total');
   };
 
-  // ── Undo / redo ───────────────────────────────────────────────────────────
-
   const undoPoint = () => setCurrent(prev => prev.slice(0, -1));
 
-  /** In guided mode, undo takes back the last trace of THIS step only. */
-  const undoableIndex = (list: Trace[]): number => {
-    if (!guided) return list.length - 1;
-    for (let i = list.length - 1; i >= 0; i--) if (list[i].role === activeRole) return i;
-    return -1;
-  };
-  const canUndo = (drawMethod === 'points' && current.length > 0) || undoableIndex(traces) >= 0;
+  // Undo takes back the last change made on THIS step: adding, labelling or
+  // deleting a patch on the patches step; the outline on the wound step.
+  const lastPast = past[past.length - 1];
+  const lastFuture = future[future.length - 1];
+  const canUndo = (drawMethod === 'points' && current.length > 0) || lastPast?.scope === historyScope;
+  const canRedo = lastFuture?.scope === historyScope;
 
   const undo = () => {
     if (drawMethod === 'points' && current.length) { undoPoint(); return; }
-    const i = undoableIndex(traces);
-    if (i < 0) return;
-    const removed = traces[i];
-    setTraces(traces.filter((_, j) => j !== i));
-    setRedoStack(r => [...r, removed]);
+    if (!lastPast || lastPast.scope !== historyScope) return;
+    setFuture(f => [...f, { traces, scope: lastPast.scope }]);
+    setPast(p => p.slice(0, -1));
+    setTraces(lastPast.traces);
+    setSelectedId(null);
   };
 
-  const redoable = guided ? redoStack.filter(t => t.role === activeRole) : redoStack;
   const redo = () => {
-    const t = redoable[redoable.length - 1];
-    if (!t) return;
-    setRedoStack(prev => { const i = prev.lastIndexOf(t); return prev.filter((_, j) => j !== i); });
-    setTraces(prev => (t.role === 'total' && guided ? [...prev.filter(x => x.role !== 'total'), t] : [...prev, t]));
+    if (!lastFuture || lastFuture.scope !== historyScope) return;
+    setPast(p => [...p, { traces, scope: lastFuture.scope }]);
+    setFuture(f => f.slice(0, -1));
+    setTraces(lastFuture.traces);
+    setSelectedId(null);
   };
 
-  /** Throw away this step's traces and draw it again. */
-  const retraceStep = () => {
-    if (!activeRole) return;
+  /** Throw away the outline and draw it again; the patches stay. */
+  const retraceOutline = () => {
     setCurrent([]);
-    setRedoStack(prev => [...prev, ...traces.filter(t => t.role === activeRole)]);
-    setTraces(prev => prev.filter(t => t.role !== activeRole));
+    changeTraces(traces.filter(t => t.role !== 'total'));
+  };
+
+  const clearAll = () => {
+    setCurrent([]); setPending(null); setSelectedId(null); setRole('total');
+    // Undoable from the wound step, where clearing leaves the clinician.
+    changeTraces([], guided ? 'wound' : 'free');
+    if (guided) { setStep('wound'); setRemainderChosen(false); }
   };
 
   // ── Steps ─────────────────────────────────────────────────────────────────
 
-  const goToStep = (i: number) => {
-    setCurrent([]);
-    setHover(null);
-    const next = Math.max(0, Math.min(reviewIndex, i));
-    setStepIndex(next);
-    if (next === reviewIndex) setReachedReview(true);
+  const stepIndex = steps.indexOf(step);
+  const canReach = (s: GuidedStep): boolean => {
+    if (s === 'wound') return true;
+    if (!hasTotal || pending) return false;
+    return s !== 'review' || !assignRemainder || remainderChosen;
   };
 
-  const skipStep = () => {
-    if (!activeRole || activeRole === 'total') return;
-    setSkipped(prev => new Set(prev).add(activeRole));
-    goToStep(stepIndex + 1);
+  const goToStep = (s: GuidedStep) => {
+    if (!canReach(s)) return;
+    setCurrent([]);
+    setHover(null);
+    setSelectedId(null);
+    setStep(s);
   };
 
   const complete = () => {
@@ -652,20 +774,23 @@ export default function WoundTracer({
     onComplete({
       traces,
       annotatedDataUrl,
-      ...(assignRemainder ? { remainder } : {}),
-      ...(guided ? { tissuesReviewed: reachedReview || stepIndex === reviewIndex } : {}),
+      ...(assignRemainder ? { remainder: effectiveRemainder } : {}),
+      ...(guided ? { tissuesReviewed: step === 'review' } : {}),
     });
   };
 
   const fmtArea = (v: number | null) => (v === null ? '—' : `${v.toFixed(1)} cm²`);
+  const fmtArea2 = (v: number | null) => (v === null ? '—' : `${v.toFixed(2)} cm²`);
   const tracedKinds = surfaceKinds.filter(k => result.surfaces[k].patches > 0);
+  const patches = traces.filter(t => t.role !== 'total');
+  const selected = selectedId ? patches.find(t => t.id === selectedId) ?? null : null;
+  const remainderLabel = (r: TissueRemainder) => (r === 'unassigned' ? 'unassigned' : STYLE[r].label.toLowerCase());
 
-  const stepStatus = (r: TraceRole): string => {
-    if (r === 'total') return hasTotal ? '✓' : '';
-    const n = traces.filter(t => t.role === r).length;
-    if (n && summary && isWoundTissue(r)) return `${summary.tissues[r].percent}%`;
-    if (n) return `×${n}`;
-    return skipped.has(r) ? 'none' : '';
+  const stepStatus = (s: GuidedStep): string => {
+    if (s === 'wound') return hasTotal ? '✓' : '';
+    if (s === 'patches') return patches.length ? `×${patches.length}` : '';
+    if (s === 'remainder') return remainderChosen ? remainderLabel(remainder) : '';
+    return '';
   };
 
   const instruction = (): string => {
@@ -678,21 +803,125 @@ export default function WoundTracer({
         ? `Now draw around each patch of ${STYLE[role as SurfaceKind]?.label.toLowerCase() ?? 'tissue'} — one at a time, as many as there are. A patch drawn inside another is treated as an island within it. ${how}`
         : 'Outline traced. Adjust it, or save.';
     }
-    if (stepIndex === reviewIndex) return 'Check the figures, then use them. Any step can be reopened above.';
-    if (activeRole === 'total') {
+    if (step === 'wound') {
       return hasTotal
-        ? 'Outline traced. Retrace it if it does not follow the edge, or go on to the tissues.'
+        ? 'Outline traced. Retrace it if it does not follow the edge, or go on to the patches.'
         : (outlineInstruction ?? `Trace the whole wound margin. ${how}`);
     }
-    const label = STYLE[activeRole as SurfaceKind].label.toLowerCase();
-    return `Trace each area of ${label} — one or more patches. ${how} If there is none, choose "None — skip".`;
+    if (step === 'patches') {
+      return 'Trace any patch of tissue, in any order, and say what it is as it closes. Each adds to its '
+        + `tissue's total. Tap a traced patch to relabel or delete it. ${how}`;
+    }
+    if (step === 'remainder') return 'What is the part you did not trace mostly? Its area is added to that tissue.';
+    return 'Check the figures, then use them. Fields stay editable afterwards.';
   };
 
   // ── Render ────────────────────────────────────────────────────────────────
 
   const toolBtn = 'p-2 rounded-lg border border-gray-300 text-gray-600 hover:bg-gray-50 disabled:opacity-40';
   const inCalibration = stage === 'calibrate';
-  const activeHasTraces = !!activeRole && traces.some(t => t.role === activeRole);
+  const chipOffset = calibration ? 2 : 1;
+  // Drawing tools are for the steps that draw.
+  const drawStep = !guided || step === 'wound' || step === 'patches';
+  const nextStep = steps[stepIndex + 1] as GuidedStep | undefined;
+  const prevStep = steps[stepIndex - 1] as GuidedStep | undefined;
+
+  /** Back and next, for every guided step but the review (which has its own). */
+  const stepNav = (
+    <div className="flex flex-wrap items-center gap-2">
+      {prevStep && (
+        <button type="button" onClick={() => goToStep(prevStep)} disabled={!!pending}
+          className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1 disabled:opacity-40">
+          <ArrowLeft className="w-4 h-4" /> Back
+        </button>
+      )}
+      {step === 'wound' && hasTotal && (
+        <button type="button" onClick={retraceOutline}
+          className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1">
+          <RotateCcw className="w-4 h-4" /> Retrace outline
+        </button>
+      )}
+      {nextStep && (
+        <div className="ml-auto">
+          <button type="button" onClick={() => goToStep(nextStep)} disabled={!canReach(nextStep)}
+            className="px-3 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium flex items-center gap-1 disabled:opacity-40">
+            Next: {STEP_TITLE[nextStep]}
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+
+  /** The label chooser for a closed patch, or the edit sheet for a tapped one. */
+  const sheet = guided && (pending || selected) && typeof document !== 'undefined'
+    ? createPortal(
+      <div className="fixed inset-x-0 bottom-0 z-[90] flex justify-center p-3 pointer-events-none">
+        <div role="dialog" aria-label={pending ? 'What is this patch?' : 'Edit patch'}
+          className="pointer-events-auto w-full sm:max-w-md rounded-2xl bg-white shadow-2xl border p-3 space-y-2.5">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-semibold text-gray-900">
+                {pending ? 'What is this?' : `Patch ${patches.indexOf(selected!) + 1}: ${STYLE[selected!.role].label}`}
+              </h3>
+              <p className="text-xs text-gray-500 tabular-nums">
+                {pending
+                  ? 'Choose what the patch you just traced is.'
+                  : (() => {
+                    const share = summary?.patches.find(p => p.id === selected!.id);
+                    return share ? `Counts ${fmtArea2(share.countedAreaCm2)} · ${share.countedPercent}% of the wound. Change its label, or delete it.` : 'Change its label, or delete it.';
+                  })()}
+              </p>
+            </div>
+            {!pending && (
+              <button type="button" onClick={() => setSelectedId(null)} aria-label="Close"
+                className="p-1 rounded-lg text-gray-500 hover:bg-gray-100">
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {surfaceKinds.map(k => {
+              const current = !pending && selected?.role === k;
+              return (
+                <button key={k} type="button"
+                  onClick={() => (pending ? labelPending(k) : relabelSelected(k))}
+                  aria-pressed={current}
+                  className={`py-2.5 px-3 rounded-xl border-2 text-sm font-semibold flex items-center gap-2 ${current ? 'ring-2 ring-offset-1 ring-gray-800' : ''}`}
+                  style={{ borderColor: STYLE[k].stroke, backgroundColor: STYLE[k].fill }}>
+                  <Circle className="w-3.5 h-3.5 shrink-0" fill={STYLE[k].stroke} strokeWidth={0} />
+                  {STYLE[k].label}
+                </button>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {pending ? (
+              <button type="button" onClick={() => setPending(null)}
+                className="flex-1 py-2 rounded-lg border text-sm flex items-center justify-center gap-1">
+                <X className="w-4 h-4" /> Discard
+              </button>
+            ) : (
+              <>
+                <button type="button" onClick={deleteSelected}
+                  className="flex-1 py-2 rounded-lg border border-red-300 text-red-700 text-sm flex items-center justify-center gap-1">
+                  <Trash2 className="w-4 h-4" /> Delete patch
+                </button>
+                {drawMethod === 'points' && selectTap && (
+                  <button type="button"
+                    onClick={() => { const p = selectTap; setSelectedId(null); setCurrent([p]); }}
+                    className="flex-1 py-2 rounded-lg border text-sm">
+                    Draw a new patch from here
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>,
+      document.body,
+    )
+    : null;
 
   // The length prompt is portalled to the page body: the tracer sits inside a
   // modal whose transform would otherwise trap a fixed-position dialog.
@@ -827,41 +1056,36 @@ export default function WoundTracer({
       {!inCalibration && guided && (
         <div className="space-y-2">
           <ol className="flex flex-wrap gap-1.5" aria-label="Tracing steps">
-            {steps.map((r, i) => {
-              const status = stepStatus(r);
-              const reachable = i === 0 || hasTotal;
+            {calibration && (
+              <li>
+                <button type="button" onClick={startRecalibration}
+                  className="px-2.5 py-1 rounded-full text-xs font-medium border flex items-center gap-1.5 bg-white text-gray-700 border-gray-300">
+                  1. Scale {pixelsPerCm ? <span className="text-[11px] opacity-80">✓</span> : null}
+                </button>
+              </li>
+            )}
+            {steps.map((s, i) => {
+              const status = stepStatus(s);
+              const reachable = canReach(s);
+              const here = s === step;
               return (
-                <li key={r}>
-                  <button type="button" onClick={() => reachable && goToStep(i)} disabled={!reachable}
-                    aria-current={i === stepIndex ? 'step' : undefined}
+                <li key={s}>
+                  <button type="button" onClick={() => goToStep(s)} disabled={!reachable && !here}
+                    aria-current={here ? 'step' : undefined}
                     className={`px-2.5 py-1 rounded-full text-xs font-medium border flex items-center gap-1.5 disabled:opacity-40 ${
-                      i === stepIndex ? 'border-transparent text-gray-900' : 'bg-white text-gray-700 border-gray-300'}`}
-                    style={i === stepIndex ? { backgroundColor: STYLE[r].stroke } : undefined}>
-                    <Circle className="w-2.5 h-2.5" fill={STYLE[r].stroke} strokeWidth={0} />
-                    {i + 1}. {r === 'total' ? (outlineLabel ?? 'Whole wound') : STYLE[r].label}
+                      here ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-700 border-gray-300'}`}>
+                    {i + chipOffset}. {s === 'wound' ? (outlineLabel ?? STEP_TITLE.wound) : STEP_TITLE[s]}
                     {status && <span className="tabular-nums text-[11px] opacity-80">{status}</span>}
                   </button>
                 </li>
               );
             })}
-            <li>
-              <button type="button" onClick={() => hasTotal && goToStep(reviewIndex)} disabled={!hasTotal}
-                aria-current={stepIndex === reviewIndex ? 'step' : undefined}
-                className={`px-2.5 py-1 rounded-full text-xs font-medium border disabled:opacity-40 ${
-                  stepIndex === reviewIndex ? 'bg-teal-600 text-white border-teal-600' : 'bg-white text-gray-700 border-gray-300'}`}>
-                {reviewIndex + 1}. Review
-              </button>
-            </li>
           </ol>
           <div className="text-sm font-semibold text-gray-900">
-            {stepIndex === reviewIndex
-              ? `Step ${reviewIndex + 1} of ${reviewIndex + 1}: Review`
-              : `Step ${stepIndex + 1} of ${reviewIndex + 1}: ${activeRole === 'total' ? `Trace the ${(outlineLabel ?? 'whole wound margin').toLowerCase()}` : STYLE[activeRole as SurfaceKind].label}`}
-            {isWoundTissue(activeRole) && summary && (
-              <span className="ml-2 font-normal text-gray-600 tabular-nums">
-                {fmtArea(summary.tissues[activeRole].areaCm2)} · {summary.tissues[activeRole].percent}% of wound
-              </span>
-            )}
+            {`Step ${stepIndex + chipOffset} of ${steps.length + chipOffset - 1}: `}
+            {step === 'wound' ? `Trace the ${(outlineLabel ?? 'whole wound margin').toLowerCase()}`
+              : step === 'patches' ? 'Trace the patches'
+                : step === 'remainder' ? 'The untraced remainder' : 'Review'}
           </div>
         </div>
       )}
@@ -888,6 +1112,111 @@ export default function WoundTracer({
 
       {!inCalibration && <p className="text-xs text-gray-500">{instruction()}</p>}
 
+      {/* The remainder choice and the review sit above the photo, where they
+          are seen first, each with its own way on. */}
+      {summary && step === 'remainder' && (
+        <div className="rounded-xl border bg-white p-3 space-y-2.5">
+          <p className="text-sm text-gray-800" data-testid="untraced-row">
+            Untraced: <span className="font-semibold tabular-nums">
+              {fmtArea2(summary.untracedAreaCm2)} ({summary.untracedPercent}%)
+            </span>{' '}of the wound.
+          </p>
+          <div role="radiogroup" aria-label="The untraced remainder is" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {tissueKinds.map(k => {
+              const on = remainderChosen && remainder === k;
+              return (
+                <button key={k} type="button" role="radio" aria-checked={on}
+                  onClick={() => { setRemainder(k); setRemainderChosen(true); }}
+                  className={`py-2.5 px-3 rounded-xl border-2 text-sm font-medium flex items-center gap-2 text-left ${on ? 'ring-2 ring-offset-1 ring-gray-800' : ''}`}
+                  style={{ borderColor: STYLE[k].stroke, backgroundColor: on ? STYLE[k].fill : undefined }}>
+                  <Circle className="w-3.5 h-3.5 shrink-0" fill={STYLE[k].stroke} strokeWidth={0} />
+                  Mostly {STYLE[k].label.toLowerCase()}
+                </button>
+              );
+            })}
+            <button type="button" role="radio" aria-checked={remainderChosen && remainder === 'unassigned'}
+              onClick={() => { setRemainder('unassigned'); setRemainderChosen(true); }}
+              className={`py-2.5 px-3 rounded-xl border-2 border-gray-300 text-sm font-medium text-left ${remainderChosen && remainder === 'unassigned' ? 'ring-2 ring-offset-1 ring-gray-800 bg-gray-50' : ''}`}>
+              Leave unassigned
+            </button>
+          </div>
+          {remainderChosen ? (
+            <p className="text-xs text-gray-700 tabular-nums">
+              Entered: {tissueKinds.map(k => `${STYLE[k].label} ${summary.tissues[k].percent}%`).join(' · ')}
+              {summary.unassignedPercent > 0 ? ` · Unassigned ${summary.unassignedPercent}%` : ''}
+            </p>
+          ) : (
+            <p className="text-xs text-amber-700">Choose one to go on.</p>
+          )}
+          {stepNav}
+        </div>
+      )}
+
+      {/* Guided review: per tissue, what was traced, what the remainder added, and the final %. */}
+      {summary && step === 'review' && (
+        <div className="rounded-xl border bg-white p-3 overflow-x-auto">
+          <table className="w-full text-xs tabular-nums" data-testid="review-table">
+            <thead>
+              <tr className="text-left text-[11px] uppercase tracking-wide text-gray-400">
+                <th className="py-1 font-medium">Tissue</th>
+                <th className="py-1 pl-2 font-medium text-right">Traced</th>
+                <th className="py-1 pl-2 font-medium text-right">Remainder</th>
+                <th className="py-1 pl-2 font-medium text-right">Final</th>
+              </tr>
+            </thead>
+            <tbody>
+              {tissueKinds.map(k => {
+                const s = summary.tissues[k];
+                return (
+                  <tr key={k} className="border-t" data-testid={`review-row-${k}`}>
+                    <td className="py-1.5">
+                      <span className="inline-block w-2.5 h-2.5 rounded-full mr-1.5 align-middle" style={{ backgroundColor: STYLE[k].stroke }} />
+                      {STYLE[k].label}
+                    </td>
+                    <td className="py-1.5 pl-2 text-right">
+                      {fmtArea2(s.tracedAreaCm2)}{s.patches ? ` (${s.patches})` : ''}
+                    </td>
+                    <td className="py-1.5 pl-2 text-right">
+                      {summary.remainder === k ? `+${fmtArea2(s.remainderAreaCm2)}` : '—'}
+                    </td>
+                    <td className="py-1.5 pl-2 text-right font-semibold text-gray-900">{s.percent}%</td>
+                  </tr>
+                );
+              })}
+              {summary.unassignedPercent > 0 && (
+                <tr className="border-t text-gray-500">
+                  <td className="py-1.5">Unassigned</td>
+                  <td className="py-1.5 pl-2 text-right">{fmtArea2(summary.untracedAreaCm2)}</td>
+                  <td className="py-1.5 pl-2 text-right">—</td>
+                  <td className="py-1.5 pl-2 text-right">{summary.unassignedPercent}%</td>
+                </tr>
+              )}
+              <tr className="border-t font-semibold text-gray-900">
+                <td className="py-1.5">Total entered</td>
+                <td />
+                <td />
+                <td className="py-1.5 pl-2 text-right">
+                  {Math.round(tissueKinds.reduce((a, k) => a + summary.tissues[k].percent, 0) * 10) / 10}%
+                </td>
+              </tr>
+            </tbody>
+          </table>
+          {summary.warnings.map((w, i) => (
+            <p key={i} className="mt-1 text-[11px] text-amber-700">{w}</p>
+          ))}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={() => goToStep('patches')}
+              className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1">
+              <ArrowLeft className="w-4 h-4" /> Back to edit
+            </button>
+            <button type="button" onClick={complete} disabled={!canComplete(result, guided, pixelsPerCm)}
+              className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2">
+              <Check className="w-4 h-4" /> Done — fill the form
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Draw / move, drawing method, zoom, and undo. Zooming in switches to
           Move so the clinician can pan to the edge they want before drawing. */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -912,7 +1241,7 @@ export default function WoundTracer({
           <ZoomIn className="w-4 h-4" />
         </button>
 
-        {!inCalibration && (
+        {!inCalibration && drawStep && (
           <span className="inline-flex rounded-lg border border-gray-300 overflow-hidden" role="group" aria-label="Drawing method">
             <button type="button" onClick={() => setDrawMethod('freehand')} aria-pressed={drawMethod === 'freehand'}
               className={`px-2.5 py-1.5 text-xs flex items-center gap-1 ${drawMethod === 'freehand' ? 'bg-gray-800 text-white' : 'text-gray-700'}`}>
@@ -932,21 +1261,18 @@ export default function WoundTracer({
           </button>
         )}
 
-        {!inCalibration && (
+        {!inCalibration && drawStep && (
           <div className="ml-auto flex gap-1">
             <button onClick={undo} disabled={!canUndo} className={toolBtn}
-              title={drawMethod === 'points' && current.length ? 'Undo last point' : guided ? 'Undo last trace in this step' : 'Undo last trace'}
+              title={drawMethod === 'points' && current.length ? 'Undo last point' : guided ? 'Undo the last change in this step' : 'Undo last trace'}
               aria-label="Undo">
               <Undo2 className="w-4 h-4" />
             </button>
-            <button onClick={redo} disabled={!redoable.length} className={toolBtn} title="Redo" aria-label="Redo">
+            <button onClick={redo} disabled={!canRedo} className={toolBtn} title="Redo" aria-label="Redo">
               <Redo2 className="w-4 h-4" />
             </button>
             <button
-              onClick={() => {
-                setTraces([]); setRedoStack([]); setCurrent([]); setRole('total');
-                setSkipped(new Set()); setStepIndex(0); setReachedReview(false);
-              }}
+              onClick={clearAll}
               disabled={!traces.length}
               className={toolBtn}
               title="Clear all traces" aria-label="Clear all traces">
@@ -1002,36 +1328,28 @@ export default function WoundTracer({
         />
       </div>
 
-      {/* Guided: back / skip / next under the photo, where the thumb is. */}
-      {!inCalibration && guided && (
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" onClick={() => goToStep(stepIndex - 1)} disabled={stepIndex === 0}
-            className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1 disabled:opacity-40">
-            <ArrowLeft className="w-4 h-4" /> Back
-          </button>
-          {activeHasTraces && (
-            <button type="button" onClick={retraceStep}
-              className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1">
-              <RotateCcw className="w-4 h-4" /> Retrace this step
-            </button>
-          )}
-          <div className="ml-auto flex gap-2">
-            {activeRole && activeRole !== 'total' && !activeHasTraces && (
-              <button type="button" onClick={skipStep}
-                className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1">
-                <SkipForward className="w-4 h-4" /> None — skip
-              </button>
-            )}
-            {stepIndex < reviewIndex && (
-              <button type="button" onClick={() => goToStep(stepIndex + 1)}
-                disabled={!hasTotal || (activeRole !== 'total' && !activeHasTraces && !(activeRole && skipped.has(activeRole)))}
-                className="px-3 py-2 rounded-lg bg-teal-600 text-white text-sm font-medium flex items-center gap-1 disabled:opacity-40">
-                Next{stepIndex + 1 < steps.length ? `: ${STYLE[steps[stepIndex + 1]].label}` : ': Review'}
-                <ArrowRight className="w-4 h-4" />
-              </button>
-            )}
-          </div>
-        </div>
+      {/* Guided: back / next under the photo, where the thumb is. */}
+      {!inCalibration && guided && drawStep && stepNav}
+
+      {/* The patches traced so far, each one tappable to relabel or delete. */}
+      {!inCalibration && drawingPatches && patches.length > 0 && (
+        <ol className="flex flex-wrap gap-1.5" aria-label="Traced patches">
+          {patches.map((t, i) => {
+            const share = summary?.patches.find(p => p.id === t.id);
+            return (
+              <li key={t.id}>
+                <button type="button" onClick={() => { setSelectedId(t.id); setSelectTap(null); }} disabled={!!pending}
+                  className={`px-2 py-1 rounded-lg border-2 text-xs flex items-center gap-1.5 bg-white disabled:opacity-40 ${t.id === selectedId ? 'ring-2 ring-gray-800' : ''}`}
+                  style={{ borderColor: STYLE[t.role].stroke }}>
+                  <Circle className="w-2.5 h-2.5" fill={STYLE[t.role].stroke} strokeWidth={0} />
+                  {i + 1}. {STYLE[t.role].label}
+                  {share && <span className="tabular-nums text-gray-500">{fmtArea2(share.countedAreaCm2)}</span>}
+                  {share && share.overlapFraction > 0.02 && <span className="text-amber-700">overlaps</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ol>
       )}
 
       {/* Running totals — the numbers that will be recorded. */}
@@ -1066,27 +1384,29 @@ export default function WoundTracer({
             )}
           </div>
 
-          {summary && (
+          {/* Guided, while drawing: each tissue's cumulative total, and what is left. */}
+          {summary && drawStep && (
             <div className="mt-3 pt-3 border-t space-y-1.5">
-              {surfaceKinds.filter(isWoundTissue).map(k => {
+              {tissueKinds.map(k => {
                 const s = summary.tissues[k];
                 return (
                   <div key={k} className="flex items-center gap-2 text-xs" data-testid={`tissue-row-${k}`}>
                     <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: STYLE[k].stroke }} />
                     <span className="text-gray-700">{STYLE[k].label}</span>
                     <span className="text-gray-400">
-                      {s.patches ? `${s.patches} patch${s.patches === 1 ? '' : 'es'}` : skipped.has(k) ? 'none' : 'not yet traced'}
+                      {s.patches ? `${s.patches} patch${s.patches === 1 ? '' : 'es'}` : 'none traced'}
                     </span>
                     <span className="ml-auto tabular-nums text-gray-800">
-                      {fmtArea(s.areaCm2)} · {s.percent}%
+                      {fmtArea2(s.tracedAreaCm2)} · {s.tracedPercent}%
                     </span>
                   </div>
                 );
               })}
-              <div className="flex items-center gap-2 text-xs pt-1 border-t">
-                <span className="text-gray-600 font-medium">Running total</span>
-                <span className={`ml-auto tabular-nums font-medium ${summary.overHundred ? 'text-amber-700' : 'text-gray-900'}`}>
-                  {summary.tracedPercent}% of the wound
+              <div className="flex items-center gap-2 text-xs pt-1 border-t" data-testid="untraced-row">
+                <span className="w-2.5 h-2.5 rounded-full shrink-0 border border-gray-400" />
+                <span className="text-gray-600 font-medium">Untraced</span>
+                <span className="ml-auto tabular-nums font-medium text-gray-900">
+                  {fmtArea2(summary.untracedAreaCm2)} ({summary.untracedPercent}%)
                 </span>
               </div>
               {summary.warnings.map((w, i) => (
@@ -1125,7 +1445,7 @@ export default function WoundTracer({
             </div>
           )}
 
-          {assignRemainder && hasTotal && (!guided || stepIndex === reviewIndex) && (
+          {assignRemainder && hasTotal && !guided && (
             <div className="mt-3 pt-3 border-t space-y-2">
               <label className="flex flex-wrap items-center gap-2 text-xs">
                 <span className="text-gray-600">Untraced part of the wound counts as</span>
@@ -1171,7 +1491,8 @@ export default function WoundTracer({
           className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium">
           Cancel
         </button>
-        {!inCalibration && (!guided || hasTotal) && (
+        {/* Guided tracing is used from the review, once everything has been gone through. */}
+        {!inCalibration && !guided && (
           <button
             onClick={complete}
             disabled={!canComplete(result, guided, pixelsPerCm)}
@@ -1183,6 +1504,7 @@ export default function WoundTracer({
       </div>
 
       {lengthPrompt}
+      {sheet}
     </div>
   );
 }
@@ -1191,8 +1513,8 @@ export default function WoundTracer({
  * Whether the figures can be used.
  *
  * Free tracing keeps its strict rule: any planimetry problem blocks. Guided
- * tracing clips tissue to the margin and gives overlaps to the smaller patch —
- * both explained on screen — so only problems with the outline or the scale
+ * tracing clips patches to the margin and counts an overlap once, for the
+ * patch traced first (an island takes its spot) — both explained on screen — so only problems with the outline or the scale
  * block there.
  */
 function canComplete(
@@ -1239,3 +1561,9 @@ const Metric: React.FC<{ label: string; value: string; strong?: boolean }> = ({ 
     </div>
   </div>
 );
+
+/** A pointer that went down and up without travelling: a tap, not a stroke. */
+function isTap(points: Point[], radius: number): boolean {
+  const [first] = points;
+  return points.every(p => Math.hypot(p.x - first.x, p.y - first.y) <= radius);
+}
