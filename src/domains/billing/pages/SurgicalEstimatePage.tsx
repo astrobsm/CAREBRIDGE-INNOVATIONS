@@ -34,7 +34,9 @@ import {
 import ScanToText from '../../../components/common/ScanToText';
 import { db } from '../../../database';
 import { surgicalProcedures, complexityLevels, procedureMatches } from '../../../data/surgicalFees';
-import { surgicalConsumables } from '../../../data/surgicalConsumables';
+import { pickableConsumables } from '../../../data/surgicalConsumables';
+
+const surgicalConsumables = pickableConsumables();
 import { numberToWords } from '../../../utils/pdfUtils';
 import type { Patient } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
