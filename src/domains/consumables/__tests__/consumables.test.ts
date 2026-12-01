@@ -346,14 +346,18 @@ describe('migration and wiring', () => {
 });
 
 describe('Woundcare Gauze is Wound Care Honey Gauze (owner, 2026-12-01)', () => {
-  it('lists Honey Gauze once, in every picker; the old ids still resolve for old bills', () => {
-    const names = (list: { name: string }[]) => list.map(c => c.name).filter(n => /gauze/i.test(n) && /wound ?care/i.test(n));
-    expect(names(pickableConsumables())).toEqual(['Wound Care Honey Gauze']);
-    expect(names(getConsumablesByCategory('dressings'))).toEqual(['Wound Care Honey Gauze']);
-    expect(names(searchConsumables('gauze'))).toEqual(['Wound Care Honey Gauze']);
+  const names = (list: { name: string }[]) => list.map(c => c.name).filter(n => /gauze/i.test(n) && /wound ?care/i.test(n));
+  it('ward requests: one Honey Gauze item with Small and Big', () => {
     expect(names(requestableItems())).toEqual(['Wound Care Honey Gauze']);
-    expect(getConsumableById('DRESS-020')?.retired).toBe(true);
-    expect(getConsumableById('DRESS-021')?.supersededBy).toBe('DRESS-012');
+    expect(requestableItem('DRESS-012')?.variants).toEqual(['Small', 'Big']);
+  });
+  it('billing and estimates: Honey Gauze by size at the old prices, no other wound-care gauze', () => {
+    const sized = ['Wound Care Honey Gauze (Small)', 'Wound Care Honey Gauze (Big)'];
+    expect(names(pickableConsumables())).toEqual(sized);
+    expect(names(getConsumablesByCategory('dressings'))).toEqual(sized);
+    expect(names(searchConsumables('gauze'))).toEqual(sized);
+    expect(getConsumableById('DRESS-020')?.unitPrice).toBe(4000);
+    expect(getConsumableById('DRESS-021')?.unitPrice).toBe(7000);
   });
 
   it('the billing pages pick from the list without retired items', () => {

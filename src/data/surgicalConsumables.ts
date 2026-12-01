@@ -22,10 +22,11 @@ export interface SurgicalConsumable {
    */
   supersededBy?: string;
   /**
-   * The same product as `supersededBy`, listed twice by mistake: hidden from
-   * every picker (billing and estimates too), kept only so old bills resolve.
+   * Left out of the billing and estimate pickers because it is billed by size
+   * through other items (e.g. Wound Care Honey Gauze: DRESS-020 Small and
+   * DRESS-021 Big carry the prices). Still on the ward request list.
    */
-  retired?: boolean;
+  hiddenFromBilling?: boolean;
 }
 
 export interface ConsumableCategory {
@@ -398,6 +399,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'DRESS-012',
+    hiddenFromBilling: true, // billed by size: DRESS-020 (Small) and DRESS-021 (Big)
     variants: ['Small', 'Big'],
     defaultQuantity: 2,
     category: 'dressings',
@@ -1089,24 +1091,23 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   {
     id: 'DRESS-020',
     supersededBy: 'DRESS-012',
-    retired: true, // owner, 2026-12-01: the same product as Wound Care Honey Gauze
     category: 'dressings',
-    name: 'Woundcare Gauze (Small)',
+    // Owner, 2026-12-01: "Woundcare Gauze" is Wound Care Honey Gauze; bill at the old prices.
+    name: 'Wound Care Honey Gauze (Small)',
     unit: 'pack',
     unitPrice: 4000,
-    description: 'Specialised wound-care gauze, small size',
+    description: 'Medical-grade honey-impregnated gauze dressing, small size',
     commonUses: ['Wound packing', 'Dressing changes', 'Exudate absorption'],
     notes: 'Locally supplied; sterile',
   },
   {
     id: 'DRESS-021',
     supersededBy: 'DRESS-012',
-    retired: true, // owner, 2026-12-01: the same product as Wound Care Honey Gauze
     category: 'dressings',
-    name: 'Woundcare Gauze (Big)',
+    name: 'Wound Care Honey Gauze (Big)',
     unit: 'pack',
     unitPrice: 7000,
-    description: 'Specialised wound-care gauze, large size',
+    description: 'Medical-grade honey-impregnated gauze dressing, large size',
     commonUses: ['Large wound packing', 'Burn dressings', 'Heavy-exudate wounds'],
     notes: 'Locally supplied; sterile',
   },
@@ -1164,8 +1165,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
 ];
 
 // Helper functions
-/** Everything that may be picked for a bill or estimate (retired duplicates left out). */
-export const pickableConsumables = (): SurgicalConsumable[] => surgicalConsumables.filter(c => !c.retired);
+/** Everything that may be picked for a bill or estimate (items billed by size elsewhere left out). */
+export const pickableConsumables = (): SurgicalConsumable[] => surgicalConsumables.filter(c => !c.hiddenFromBilling);
 
 export function getConsumablesByCategory(categoryId: string): SurgicalConsumable[] {
   return pickableConsumables().filter(c => c.category === categoryId);
