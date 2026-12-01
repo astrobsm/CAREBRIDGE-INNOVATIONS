@@ -1417,8 +1417,14 @@ export async function refreshRecordFromCloud(localTableName: string, id: string)
  * the device has (a dose not yet uploaded, or overwritten in the cloud by a
  * stale copy from another device), the merged chart is pushed so the cloud
  * heals (awaited when `awaitPush`).
+ *
+ * `fromServerMerge`: the remote copy is what merge_medication_chart returned
+ * for this device's own upload. It differs from the device's copy only in
+ * the server's updated_at stamp (and key order) unless something was added
+ * elsewhere, so a copy that differs only in timestamps is left alone (as the
+ * pull does): storing the server stamp would mark the chart changed again.
  */
-async function applyRemoteChart(remote: Record<string, unknown>, awaitPush = false): Promise<{ stored: Record<string, unknown>; pushed: boolean }> {
+async function applyRemoteChart(remote: Record<string, unknown>, awaitPush = false, fromServerMerge = false): Promise<{ stored: Record<string, unknown>; pushed: boolean }> {
   let stored: Record<string, unknown> = remote;
   let toPush: Record<string, unknown> | null = null;
   suppressAudit();
@@ -1426,6 +1432,7 @@ async function applyRemoteChart(remote: Record<string, unknown>, awaitPush = fal
     await db.transaction('rw', db.medicationCharts, async () => {
       const local = remote.id ? await db.medicationCharts.get(String(remote.id)) : undefined;
       if (!local) { await db.medicationCharts.put(remote as unknown as DailyMedicationChart); return; }
+      if (fromServerMerge && isEchoOnly(local as unknown as Record<string, unknown>, remote)) { stored = local as unknown as Record<string, unknown>; return; }
       const m = mergeChartCopies(local, remote as unknown as DailyMedicationChart, new Date());
       stored = m.chart as unknown as Record<string, unknown>;
       // Nothing new either way and the device copy is the newer: left as it is (no rewrite every pull).
@@ -1442,16 +1449,79 @@ async function applyRemoteChart(remote: Record<string, unknown>, awaitPush = fal
   return { stored, pushed: !!toPush };
 }
 
+/** The server-side merge: supabase/migrations/20261201160000_medication_chart_merge_rpc.sql. */
+const CHART_MERGE_RPC = 'merge_medication_chart';
+/** After the function was found missing, the old path is used for this long before asking again. */
+const CHART_MERGE_RPC_RECHECK_MS = 5 * 60_000;
+let chartMergeRpcMissingUntil = 0;
+
+/** PostgREST has no such function (PGRST202), or Postgres has none (42883): the SQL has not been run yet. */
+export function isMissingFunctionError(error: { code?: string } | null | undefined): boolean {
+  return error?.code === 'PGRST202' || error?.code === '42883';
+}
+
+/** Test hook: forget that the function was found missing. */
+export function resetChartMergeRpcState(): void {
+  chartMergeRpcMissingUntil = 0;
+}
+
+/**
+ * Upload one medication chart through merge_medication_chart: the server
+ * locks the cloud row, merges this copy into it (the same rules as
+ * mergeCharts) and returns the stored row, so a write landing between a read
+ * and an upsert can no longer be overwritten. The returned row is stored
+ * through applyRemoteChart, so the device converges on it.
+ *
+ *  - 'merged':  uploaded and merged;
+ *  - 'missing': the function does not exist yet (the owner has not run the
+ *               SQL): the caller uses the old read-merge-upsert / upsert;
+ *  - 'failed':  any other error (RLS, network, payment pause): not uploaded;
+ *               the push engine retries it.
+ */
+async function mergeChartInCloud(record: Record<string, unknown>): Promise<'merged' | 'missing' | 'failed'> {
+  if (!supabase) return 'failed';
+  if (Date.now() < chartMergeRpcMissingUntil) return 'missing';
+  const id = record.id ? String(record.id) : '';
+  if (!id) return 'failed';
+  const cloudTableName = TABLES.medicationCharts;
+  const p_row = stripExcludedColumns(cloudTableName, stripSecretColumns(cloudTableName, convertToSupabase(record)));
+  // Our own write comes back as a realtime UPDATE: do not re-apply it (see handleRealtimePayload).
+  markRecentlySynced(id);
+  try {
+    const { data, error, status } = await supabase.rpc(CHART_MERGE_RPC, { p_row });
+    if (error) {
+      if (isSupabasePaymentError(error, status)) { pauseSupabaseForPayment(error, cloudTableName); return 'failed'; }
+      if (isMissingFunctionError(error)) {
+        chartMergeRpcMissingUntil = Date.now() + CHART_MERGE_RPC_RECHECK_MS;
+        console.warn(`[CloudSync] ${CHART_MERGE_RPC} is not in the database yet; medication charts use the read-merge-upsert path.`);
+        return 'missing';
+      }
+      console.error(`[CloudSync] ${CHART_MERGE_RPC} failed for ${id}:`, error.message, error.code, error.details, error.hint);
+      return 'failed';
+    }
+    if (data && typeof data === 'object' && !Array.isArray(data)) {
+      await applyRemoteChart(convertFromSupabase(data as Record<string, unknown>), false, true);
+    }
+    return 'merged';
+  } catch (err) {
+    console.error(`[CloudSync] ${CHART_MERGE_RPC} failed for ${id}:`, err);
+    return 'failed';
+  }
+}
+
 /**
  * Upload the device's copy of a medication chart without overwriting doses
- * recorded elsewhere: the cloud row is read and merged in first (and the
- * merged chart pushed); with no cloud row, or the cloud not reachable for the
- * read, the device's copy is pushed as it is (syncRecord: nothing when
+ * recorded elsewhere: through merge_medication_chart (mergeChartInCloud).
+ * Until that function exists, the cloud row is read and merged in first (and
+ * the merged chart pushed); with no cloud row, or the cloud not reachable for
+ * the read, the device's copy is pushed as it is (syncRecord: nothing when
  * offline; the push engine retries it).
  */
 export async function pushMedicationChart(id: string): Promise<void> {
   let merged = false;
   if (isSupabaseConfigured() && supabase && navigator.onLine && !isSupabasePaymentPaused() && hasCloudSession()) {
+    const local = await db.medicationCharts.get(id);
+    if (local && (await mergeChartInCloud(local as unknown as Record<string, unknown>)) !== 'missing') return;
     try {
       const { data, error } = await supabase.from(TABLES.medicationCharts).select('*').eq('id', id).maybeSingle();
       if (!error && data) {
@@ -1609,6 +1679,9 @@ function reportDuplicateHospitalNumber(recordId: unknown, error: { message?: str
   );
 }
 
+/** Test hook: the push engine for one table. */
+export const pushTableForTests = (localTableName: string, cloudTableName: string) => pushTable(localTableName, cloudTableName);
+
 // Push a single table to cloud (only dirty / recently-modified records)
 async function pushTable(localTableName: string, cloudTableName: string): Promise<void> {
   if (!supabase) return;
@@ -1655,6 +1728,30 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
     // Enhanced logging for users table
     if (localTableName === 'users') {
       console.log(`[CloudSync] Pushing ${localRecords.length} dirty users to cloud:`, localRecords.map((u: any) => u.username || u.email || u.id));
+    }
+
+    // Medication charts: one merge_medication_chart call per chart (merged
+    // under the row lock, never a whole-row overwrite). Only while the
+    // function does not exist yet do the rest go through the upsert below.
+    if (localTableName === 'medicationCharts') {
+      let failed = 0;
+      let i = 0;
+      for (; i < localRecords.length; i++) {
+        const result = await mergeChartInCloud(localRecords[i] as Record<string, unknown>);
+        if (result === 'missing') break;
+        if (result === 'failed') failed++;
+        if (isSupabasePaymentPaused()) return;
+      }
+      if (i === localRecords.length) {
+        if (failed > 0) {
+          console.warn(`[CloudSync] Merged ${localRecords.length - failed}/${localRecords.length} medication charts (${failed} failed)`);
+        } else {
+          setLastPushTime(localTableName, new Date().toISOString());
+          console.log(`[CloudSync] Merged ${localRecords.length} dirty medication charts`);
+        }
+        return;
+      }
+      localRecords = localRecords.slice(i);
     }
 
     // Our own push comes back as a realtime UPDATE: do not re-apply it (see handleRealtimePayload).
@@ -2012,6 +2109,9 @@ export async function syncRecord(localTableName: string, record: Record<string, 
   const cloudTableName = getCloudTableName(localTableName);
   if (!cloudTableName) return;
   if (cloudTableName === TABLES.users && !canPushUserRow(getCloudSession(), record)) return;
+  // A medication chart is merged on the server, never upserted whole (the
+  // upsert below only until merge_medication_chart exists).
+  if (localTableName === 'medicationCharts' && (await mergeChartInCloud(record)) !== 'missing') return;
 
   try {
     let preparedRecord = stripExcludedColumns(
