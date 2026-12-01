@@ -9,6 +9,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getCloudSession, hasCloudSession, setCloudSession, type CloudSession } from './cloudSession';
 import { canPushUserRow, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
 import { mergeRealtimeUpdate } from './realtimeMerge';
+import { mergeChartCopies } from '../domains/medications/chartMerge';
+import type { DailyMedicationChart } from '../domains/medication-chart/types';
 import {
   EPOCH_ISO, recordTimestamp, planScopePurge, parseAccessPolicy, purgeKey, shouldReconcile,
   keptUnsyncedMessage, type PurgeMark, type CachedAccessPolicy,
@@ -1396,12 +1398,73 @@ export async function refreshRecordFromCloud(localTableName: string, id: string)
     const { data, error } = await supabase.from(cloudTableName).select('*').eq('id', id).maybeSingle();
     if (error || !data) return null;
     const record = convertFromSupabase(data as Record<string, unknown>);
+    // A medication chart is merged with the device's copy (doses never replaced).
+    if (localTableName === 'medicationCharts') return (await applyRemoteChart(record)).stored;
     suppressAudit();
     try { await (db as any)[localTableName].put(record); } finally { resumeAudit(); }
     return record;
   } catch {
     return null;
   }
+}
+
+/**
+ * A medication chart from elsewhere (pull, realtime event, refresh) stored as
+ * the MERGE of it and the device's copy (domains/medications/chartMerge.ts):
+ * a dose recorded on either copy is never lost to a whole-row overwrite. Read
+ * and written in one Dexie transaction, so a dose recorded on this device in
+ * the meantime is part of the merge. When the remote copy lacked something
+ * the device has (a dose not yet uploaded, or overwritten in the cloud by a
+ * stale copy from another device), the merged chart is pushed so the cloud
+ * heals (awaited when `awaitPush`).
+ */
+async function applyRemoteChart(remote: Record<string, unknown>, awaitPush = false): Promise<{ stored: Record<string, unknown>; pushed: boolean }> {
+  let stored: Record<string, unknown> = remote;
+  let toPush: Record<string, unknown> | null = null;
+  suppressAudit();
+  try {
+    await db.transaction('rw', db.medicationCharts, async () => {
+      const local = remote.id ? await db.medicationCharts.get(String(remote.id)) : undefined;
+      if (!local) { await db.medicationCharts.put(remote as unknown as DailyMedicationChart); return; }
+      const m = mergeChartCopies(local, remote as unknown as DailyMedicationChart, new Date());
+      stored = m.chart as unknown as Record<string, unknown>;
+      // Nothing new either way and the device copy is the newer: left as it is (no rewrite every pull).
+      const remoteNewer = new Date(String(remote.updatedAt ?? 0)).getTime() > new Date(String(local.updatedAt ?? 0)).getTime();
+      if (!m.localMissing && !m.remoteMissing && !remoteNewer) { stored = local as unknown as Record<string, unknown>; return; }
+      await db.medicationCharts.put(m.chart);
+      if (m.remoteMissing) toPush = stored;
+    });
+  } finally { resumeAudit(); }
+  if (toPush) {
+    const push = syncRecord('medicationCharts', toPush);
+    if (awaitPush) await push; else void push;
+  }
+  return { stored, pushed: !!toPush };
+}
+
+/**
+ * Upload the device's copy of a medication chart without overwriting doses
+ * recorded elsewhere: the cloud row is read and merged in first (and the
+ * merged chart pushed); with no cloud row, or the cloud not reachable for the
+ * read, the device's copy is pushed as it is (syncRecord: nothing when
+ * offline; the push engine retries it).
+ */
+export async function pushMedicationChart(id: string): Promise<void> {
+  let merged = false;
+  if (isSupabaseConfigured() && supabase && navigator.onLine && !isSupabasePaymentPaused() && hasCloudSession()) {
+    try {
+      const { data, error } = await supabase.from(TABLES.medicationCharts).select('*').eq('id', id).maybeSingle();
+      if (!error && data) {
+        await applyRemoteChart(convertFromSupabase(data as Record<string, unknown>), true);
+        merged = true;
+      }
+    } catch {
+      // Not reachable for the read: push the device's copy (below).
+    }
+  }
+  if (merged) return;
+  const local = await db.medicationCharts.get(id);
+  if (local) await syncRecord('medicationCharts', local as unknown as Record<string, unknown>);
 }
 
 // Pull a single table from cloud
@@ -1459,6 +1522,16 @@ async function pullTable(cloudTableName: string, localTableName: string, orderCo
       for (const record of records) {
         try {
           const localRecord = await (db as any)[localTableName].get(record.id);
+
+          // A medication chart is never replaced by the cloud's copy, whichever
+          // is newer: the two are merged (doses on either kept), and a merge the
+          // cloud lacked is pushed back.
+          if (localRecord && localTableName === 'medicationCharts') {
+            if (isEchoOnly(localRecord, record as Record<string, unknown>)) { skipped++; continue; }
+            await applyRemoteChart(record as Record<string, unknown>);
+            updated++;
+            continue;
+          }
           
           if (!localRecord) {
             // Record doesn't exist locally, add it. A pulled patient is a
@@ -1742,7 +1815,10 @@ function handleRealtimePayload(local: string, payload: any): void {
             const existing = await (db as any)[local].get(incomingId);
             if (existing) record = mergeRealtimeUpdate(existing, record as Record<string, unknown>);
           }
-          await (db as any)[local].put(record);
+          // A medication chart: merged with the device's copy, never put over it (a
+          // stale copy from another device must not remove a dose recorded here).
+          if (local === 'medicationCharts') await applyRemoteChart(record as Record<string, unknown>);
+          else await (db as any)[local].put(record);
           resumeAudit();
         } catch (err) {
           resumeAudit();
