@@ -47,7 +47,7 @@ import {
 } from '../../../data/nonTheaterServices';
 import { surgicalProcedures, calculateSurgicalFeeEstimate, procedureMatches } from '../../../data/surgicalFees';
 import { billableActivities, type BillableActivity, type BillingCategory } from '../../../data/billingActivities';
-import { surgicalConsumables, type SurgicalConsumable } from '../../../data/surgicalConsumables';
+import { pickableConsumables, type SurgicalConsumable } from '../../../data/surgicalConsumables';
 import { PatientSelector } from '../../../components/patient';
 import { usePatientMap } from '../../../services/patientHooks';
 import { downloadInvoicePDF, shareInvoiceViaWhatsApp } from '../../../utils/billingPdfGenerator';
@@ -84,7 +84,7 @@ const getBillableActivitiesByCategory = (category: BillingCategory): BillableAct
 
 // Get consumables by category
 const getConsumablesByCategory = (categoryId: string): SurgicalConsumable[] => {
-  return surgicalConsumables.filter(c => c.category === categoryId);
+  return pickableConsumables().filter(c => c.category === categoryId);
 };
 
 const serviceCategories = [

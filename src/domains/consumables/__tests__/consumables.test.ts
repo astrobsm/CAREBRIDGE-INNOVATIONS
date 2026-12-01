@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { consumableCategories, getConsumableById, surgicalConsumables } from '../../../data/surgicalConsumables';
+import { consumableCategories, getConsumableById, getConsumablesByCategory, pickableConsumables, searchConsumables, surgicalConsumables } from '../../../data/surgicalConsumables';
 import {
   OTHER_ITEM_ID, defaultQuantityOf, quickQuantities, requestCategories, requestableItem, requestableItems, searchRequestable, unitText, variantFromQuery,
 } from '../catalogue';
@@ -342,5 +342,23 @@ describe('migration and wiring', () => {
     const sync = read('src/services/cloudSyncService.ts');
     expect(sync).toContain("await pullTable(TABLES.consumableRequests, 'consumableRequests');");
     expect(sync).toContain("await pushTable('consumableRequests', TABLES.consumableRequests);");
+  });
+});
+
+describe('Woundcare Gauze is Wound Care Honey Gauze (owner, 2026-12-01)', () => {
+  it('lists Honey Gauze once, in every picker; the old ids still resolve for old bills', () => {
+    const names = (list: { name: string }[]) => list.map(c => c.name).filter(n => /gauze/i.test(n) && /wound ?care/i.test(n));
+    expect(names(pickableConsumables())).toEqual(['Wound Care Honey Gauze']);
+    expect(names(getConsumablesByCategory('dressings'))).toEqual(['Wound Care Honey Gauze']);
+    expect(names(searchConsumables('gauze'))).toEqual(['Wound Care Honey Gauze']);
+    expect(names(requestableItems())).toEqual(['Wound Care Honey Gauze']);
+    expect(getConsumableById('DRESS-020')?.retired).toBe(true);
+    expect(getConsumableById('DRESS-021')?.supersededBy).toBe('DRESS-012');
+  });
+
+  it('the billing pages pick from the list without retired items', () => {
+    for (const f of ['src/domains/billing/pages/BillingPage.tsx', 'src/domains/billing/pages/SurgicalEstimatePage.tsx']) {
+      expect(readFileSync(resolve(__dirname, '../../../..', f), 'utf8')).toContain('pickableConsumables');
+    }
   });
 });

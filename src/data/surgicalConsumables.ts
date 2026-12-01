@@ -21,6 +21,11 @@ export interface SurgicalConsumable {
    * item stays for billing: its id and price are on bills and estimates.
    */
   supersededBy?: string;
+  /**
+   * The same product as `supersededBy`, listed twice by mistake: hidden from
+   * every picker (billing and estimates too), kept only so old bills resolve.
+   */
+  retired?: boolean;
 }
 
 export interface ConsumableCategory {
@@ -1084,6 +1089,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   {
     id: 'DRESS-020',
     supersededBy: 'DRESS-012',
+    retired: true, // owner, 2026-12-01: the same product as Wound Care Honey Gauze
     category: 'dressings',
     name: 'Woundcare Gauze (Small)',
     unit: 'pack',
@@ -1095,6 +1101,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   {
     id: 'DRESS-021',
     supersededBy: 'DRESS-012',
+    retired: true, // owner, 2026-12-01: the same product as Wound Care Honey Gauze
     category: 'dressings',
     name: 'Woundcare Gauze (Big)',
     unit: 'pack',
@@ -1157,8 +1164,11 @@ export const surgicalConsumables: SurgicalConsumable[] = [
 ];
 
 // Helper functions
+/** Everything that may be picked for a bill or estimate (retired duplicates left out). */
+export const pickableConsumables = (): SurgicalConsumable[] => surgicalConsumables.filter(c => !c.retired);
+
 export function getConsumablesByCategory(categoryId: string): SurgicalConsumable[] {
-  return surgicalConsumables.filter(c => c.category === categoryId);
+  return pickableConsumables().filter(c => c.category === categoryId);
 }
 
 export function getConsumableById(id: string): SurgicalConsumable | undefined {
@@ -1167,7 +1177,7 @@ export function getConsumableById(id: string): SurgicalConsumable | undefined {
 
 export function searchConsumables(query: string): SurgicalConsumable[] {
   const lowerQuery = query.toLowerCase();
-  return surgicalConsumables.filter(c =>
+  return pickableConsumables().filter(c =>
     c.name.toLowerCase().includes(lowerQuery) ||
     c.description.toLowerCase().includes(lowerQuery) ||
     c.commonUses.some(use => use.toLowerCase().includes(lowerQuery))
