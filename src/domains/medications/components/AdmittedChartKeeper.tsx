@@ -43,9 +43,18 @@ export default function AdmittedChartKeeper() {
   }, [allowed, dayKey]);
 
   const done = useRef(new Map<string, string>());
+  const runs = useRef(new Map<string, number[]>());
   useEffect(() => {
     if (!signatures?.length || !user) return;
-    const changed = signatures.filter(([id, sig]) => done.current.get(id) !== sig).map(([id]) => id);
+    const t = Date.now();
+    const changed = signatures.filter(([id, sig]) => done.current.get(id) !== sig).map(([id]) => id)
+      // Loop guard: at most 4 reconciliations a minute per patient.
+      .filter(id => {
+        const recent = (runs.current.get(id) ?? []).filter(x => t - x < 60_000);
+        if (recent.length >= 4) { runs.current.set(id, recent); return false; }
+        runs.current.set(id, [...recent, t]);
+        return true;
+      });
     for (const [id, sig] of signatures) done.current.set(id, sig);
     if (changed.length) void keepAdmittedCharts(changed, user);
   }, [signatures, user]);
