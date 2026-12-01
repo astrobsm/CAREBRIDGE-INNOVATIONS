@@ -19,6 +19,8 @@ import {
 import TreatmentTimeline from '../components/TreatmentTimeline';
 import VoiceRecorder from '../components/VoiceRecorder';
 import { patientFullName } from '../../../utils/patientName';
+import AdmissionPlanReview from '../../admissions/plan/components/AdmissionPlanReview';
+import { isAdmissionPlanRecord } from '../../admissions/plan/admissionPlan';
 
 const TreatmentPlanDetailPage: React.FC = () => {
   const { planId = '' } = useParams<{ planId: string }>();
@@ -85,6 +87,9 @@ const TreatmentPlanDetailPage: React.FC = () => {
       </div>
     );
   }
+
+  // An admission plan (drafted on admission): the admitting doctor's review.
+  if (isAdmissionPlanRecord(plan)) return <AdmissionPlanReview plan={plan} />;
 
   const handleAttend = async () => {
     if (!activeSession || !user) return;

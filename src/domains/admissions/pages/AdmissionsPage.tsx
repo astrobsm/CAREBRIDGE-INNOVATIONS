@@ -49,6 +49,8 @@ import { Sheet } from '../../../components/motion';
 import { saveRiskAssessment } from '../../riskScores/service';
 import { riskRecordId } from '../../riskScores/riskAssessments';
 import { patientFullName } from '../../../utils/patientName';
+import { ensureAdmissionPlan } from '../plan/service';
+import AdmissionPlanBanner from '../plan/components/AdmissionPlanBanner';
 
 const admissionSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -261,6 +263,14 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
 
       await db.admissions.add(admission);
       syncRecord('admissions', admission as unknown as Record<string, unknown>);
+      // Draft the admission plan: the current prescriptions, orders, investigations and pathways,
+      // for the admitting doctor to continue, modify or stop. Never blocks the admission.
+      let planDrafted = false;
+      try {
+        planDrafted = (await ensureAdmissionPlan(admission, user)).created;
+      } catch (planError) {
+        console.error('Error drafting the admission plan:', planError);
+      }
       // The admission's Caprini and Braden in the one risk history (calculatorResults).
       const ra = admission.riskAssessments;
       const raAt = new Date().toISOString();
@@ -322,7 +332,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
         }
       }
       
-      toast.success(`Patient admitted successfully! Admission #${admission.admissionNumber}`);
+      toast.success(`Patient admitted successfully! Admission #${admission.admissionNumber}${planDrafted ? ' · admission plan drafted for review' : ''}`);
       setShowModal(false);
       setAdmissionStep('details');
       setRiskAssessments({});
@@ -581,6 +591,9 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                     />
                   </div>
                 )}
+
+                {/* Admission plan: awaiting the admitting doctor's review, or approved */}
+                {admission.status === 'active' && <AdmissionPlanBanner admission={admission} compact className="pt-2 border-t" />}
 
                 {/* Treatment Plan Link */}
                 {admission.treatmentPlanId && (

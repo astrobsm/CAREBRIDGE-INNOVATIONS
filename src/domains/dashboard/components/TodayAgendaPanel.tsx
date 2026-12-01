@@ -40,6 +40,7 @@ import { useStagedCareTasks } from '../../clinical/components/stagedCare/useStag
 import WardShareSheet from '../../ward-share/components/WardShareSheet';
 import { useFluidAlertTasks } from '../../fluids/useFluidPicture';
 import { patientFullName } from '../../../utils/patientName';
+import { admissionReviewTasks } from '../../admissions/plan/admissionPlan';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
 const fullName = (p?: Pick<Patient, 'firstName' | 'lastName'>) =>
@@ -142,6 +143,12 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   ], [admissions, admittedRx, admittedCharts, heldRx, now, today, mayReview]);
   // Staged care (doctors): pathways whose gates appear met, and stage reviews due.
   const stagedCareTasks = useStagedCareTasks({ enabled: mayReview, problems, today, now });
+  // Admission plans drafted on admission and awaiting the admitting doctor (doctors only).
+  const pendingAdmissionPlans = useLiveQuery(() => db.treatmentPlans.where('status').equals('pending_review').toArray(), []);
+  const admissionPlanTasks = useMemo(
+    () => (mayReview ? admissionReviewTasks(pendingAdmissionPlans ?? [], admissions ?? []) : []),
+    [mayReview, pendingAdmissionPlans, admissions],
+  );
   const tasks = useMemo(() => {
     const appts = appointments ?? [];
     const diary = mergeDiaryEntries(appts, bookings ?? []);
@@ -177,10 +184,11 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
       medicationTasks,
       fluidTasks,
       stagedCareTasks,
+      admissionPlanTasks,
     });
   }, [today, day, now, appointments, bookings, surgeries, patients, planItems, problems, reviewable, mayReview,
     reminders, treatmentSessions, npwtSessions, complications, followUps, mdtEntries, hospitalNames, byId, wardRoundTasks,
-    riskRows, admissions, adverseEvents, medicationTasks, fluidTasks, stagedCareTasks]);
+    riskRows, admissions, adverseEvents, medicationTasks, fluidTasks, stagedCareTasks, admissionPlanTasks]);
   const groups = groupTasks(tasks, today);
   const taskCount = view === 'today' ? groups.overdue.length + groups.today.length : groups.later.length;
 
@@ -329,7 +337,7 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
               className="pressable text-xs px-2.5 py-1.5 rounded-lg border border-teal-700 text-teal-800 whitespace-nowrap">Share link</button>
           </span>
         )}
-        {t.source === 'ward_round_shared' && (
+        {(t.source === 'ward_round_shared' || t.source === 'admission_plan_review') && (
           <Link to={t.href} className="pressable text-xs px-2.5 py-1.5 rounded-lg border border-amber-500 text-amber-800 whitespace-nowrap">Review</Link>
         )}
         {t.done && (

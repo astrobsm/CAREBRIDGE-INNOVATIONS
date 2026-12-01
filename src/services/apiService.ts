@@ -437,6 +437,10 @@ export const AdmissionAPI = {
     await db.admissions.add(newAdmission);
     syncRecord('admissions', newAdmission as unknown as Record<string, unknown>);
     syncToCloud('admissions', newAdmission as unknown as Record<string, unknown>, 'create');
+    // The admission plan for the admitting doctor's review (idempotent; never blocks the admission).
+    await import('../domains/admissions/plan/service')
+      .then(m => m.ensureAdmissionPlan(newAdmission))
+      .catch(e => console.error('Error drafting the admission plan:', e));
     return newAdmission;
   },
 

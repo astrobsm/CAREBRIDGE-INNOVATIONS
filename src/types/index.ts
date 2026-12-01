@@ -831,7 +831,7 @@ export interface TreatmentPlan {
   id: string;
   patientId: string;
   relatedEntityId?: string; // woundId, burnId, surgeryId, etc.
-  relatedEntityType?: 'wound' | 'burn' | 'surgery' | 'general';
+  relatedEntityType?: 'wound' | 'burn' | 'surgery' | 'general' | 'admission';
   title: string;
   description?: string;
   clinicalGoals: TreatmentGoal[];
@@ -840,8 +840,16 @@ export interface TreatmentPlan {
   startDate: Date;
   expectedEndDate?: Date;
   actualEndDate?: Date;
-  status: 'active' | 'completed' | 'on_hold' | 'discontinued' | 'scheduled';
+  /** 'pending_review': an admission plan drafted on admission, awaiting the admitting doctor (src/domains/admissions/plan). */
+  status: 'active' | 'completed' | 'on_hold' | 'discontinued' | 'scheduled' | 'pending_review';
   phase?: string; // 'initial', 'week_1', 'week_2', 'week_3', 'week_4', 'monthly_follow_up'
+  /**
+   * The admission plan review (relatedEntityType 'admission'): the items
+   * imported on admission, the doctor's decisions and the approval. Supabase
+   * treatment_plans.admission_review JSONB (migration
+   * 20261201140000_treatment_plan_admission_review.sql).
+   */
+  admissionReview?: import('../domains/admissions/plan/admissionPlan').AdmissionReview;
   // Scheduling pattern for auto-generating TreatmentSession rows
   scheduleRule?: {
     intervalDays?: number; // every N days (1, 2, 7, etc.)

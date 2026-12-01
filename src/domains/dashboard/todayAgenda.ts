@@ -197,7 +197,8 @@ export type TaskSource =
   | 'mdt_recommendations' | 'mdt_harmonisation'
   | 'risk_reassessment' | 'adverse_event'
   | 'ward_round_due' | 'ward_round_shared'
-  | 'medication_overdue' | 'medication_review' | 'fluid_alert' | 'staged_care';
+  | 'medication_overdue' | 'medication_review' | 'fluid_alert' | 'staged_care'
+  | 'admission_plan_review';
 
 export type TaskDone =
   | { kind: 'plan_item'; id: string }
@@ -296,6 +297,8 @@ export interface TaskInput {
   fluidTasks?: TodayTask[];
   /** Staged care (doctors): "Ready for definitive surgery?" and stage reviews due (stagedCare/pathwayEngine.ts), already built. */
   stagedCareTasks?: TodayTask[];
+  /** Admission plans awaiting the admitting doctor's review (admissions/plan/admissionPlan.ts admissionReviewTasks), already built. */
+  admissionPlanTasks?: TodayTask[];
 }
 
 type ComplicationEntryInput = Pick<ProblemProgressEntry, 'id' | 'patientId' | 'problemId' | 'at' | 'kind' | 'complication'>;
@@ -515,6 +518,8 @@ export function gatherTasks(input: TaskInput): TodayTask[] {
   for (const t of input.fluidTasks ?? []) push(t);
   // Staged care pathways: gates met, or a stage review due.
   for (const t of input.stagedCareTasks ?? []) push(t);
+  // Admission plans drafted on admission, awaiting the admitting doctor.
+  for (const t of input.admissionPlanTasks ?? []) push(t);
 
   return out.sort((a, b) => a.dueDay.localeCompare(b.dueDay) || a.title.localeCompare(b.title));
 }
