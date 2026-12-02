@@ -46,12 +46,20 @@ export interface UnmappedResult {
   reason: 'no-matching-analyte' | 'non-numeric' | 'implausible';
 }
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /** Resolve a lab test name to a canonical analyte, or null. */
 export function matchAnalyte(testName: string): AnalyteDef | null {
   const name = String(testName || '').toLowerCase().trim();
   if (!name) return null;
   for (const { synonym, def } of SYNONYM_INDEX) {
-    if (name === synonym || name.includes(synonym)) return def;
+    if (name === synonym) return def;
+    // A short synonym ("k", "na", "hb") must stand as a word of its own:
+    // matched as a substring, "k" made "Mystery marker" a potassium result.
+    // (results/labPanels.resolveAnalyte matches short names the same way.)
+    if (synonym.length <= 3) {
+      if (new RegExp(`(^|[^a-z0-9])${escapeRe(synonym)}($|[^a-z0-9])`).test(name)) return def;
+    } else if (name.includes(synonym)) return def;
   }
   return null;
 }

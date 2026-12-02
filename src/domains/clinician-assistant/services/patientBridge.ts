@@ -20,16 +20,12 @@
  */
 
 import { db } from '../../../database';
-import { resolvePercentages } from './parse/labParser';
-import {
-  toAnalyte,
-  toPercentage,
-  isPercentageResult,
-  type UnmappedResult,
-  type PercentageResult,
-} from './analyteMapping';
-import { emptyExtraction, type Extraction } from './engine/context';
-import { emptyPatient, type PatientContext, type Observation, type Sex } from './engine/types';
+import type { UnmappedResult } from './analyteMapping';
+import type { Extraction } from './engine/context';
+import { emptyPatient, type PatientContext, type Sex } from './engine/types';
+import { extractionFromRecords, vitalsToObservations } from './recordExtraction';
+
+export { vitalsToObservations };
 
 export type { UnmappedResult };
 
@@ -66,30 +62,6 @@ const time = (v: unknown): number => {
 };
 
 /**
- * Vital signs the engine can correlate against laboratory findings — fever
- * driving an infective interpretation, hypoxia driving a respiratory one.
- */
-function vitalsToObservations(v: Record<string, unknown>): Observation[] {
-  const out: Observation[] = [];
-  // Observation.value is a string: the type carries qualitative findings
-  // ("clear", "growth") as well as numeric ones, so the unit travels in the
-  // value text rather than a separate field.
-  const add = (key: string, label: string, value: unknown, unit: string) => {
-    const n = typeof value === 'number' ? value : parseFloat(String(value ?? ''));
-    if (Number.isFinite(n)) {
-      out.push({ key, label, value: String(n), rawText: `${n} ${unit}`, confidence: 1, edited: false });
-    }
-  };
-  add('temperature', 'Temperature', v.temperature, 'degC');
-  add('pulse', 'Pulse', v.pulse ?? v.heartRate, 'bpm');
-  add('sbp', 'Systolic BP', v.bloodPressureSystolic, 'mmHg');
-  add('dbp', 'Diastolic BP', v.bloodPressureDiastolic, 'mmHg');
-  add('rr', 'Respiratory rate', v.respiratoryRate, '/min');
-  add('spo2', 'SpO2', v.oxygenSaturation, '%');
-  return out;
-}
-
-/**
  * Assemble everything the engine needs for one patient, straight from the local
  * mirror. Each read degrades independently: a patient with no recorded lab
  * results still yields a valid context, and the UI reports what was found
@@ -98,9 +70,12 @@ function vitalsToObservations(v: Record<string, unknown>): Observation[] {
 export async function buildFromPatientRecord(patientId: string | number): Promise<BridgeResult> {
   const pid = String(patientId);
 
-  const [patientRow, labRows, vitalRows] = await Promise.all([
+  const [patientRow, labRows, investigationRows, vitalRows] = await Promise.all([
     db.patients.get(pid).catch(() => undefined),
     db.labRequests.where('patientId').equals(pid).toArray().catch(() => []),
+    // Results entered on the Results / lab pages live on investigations, not
+    // lab requests: read both (recordExtraction.ts).
+    db.investigations.where('patientId').equals(pid).toArray().catch(() => []),
     db.vitalSigns.where('patientId').equals(pid).toArray().catch(() => []),
   ]);
 
@@ -118,61 +93,13 @@ export async function buildFromPatientRecord(patientId: string | number): Promis
     collectedAt: new Date().toISOString(),
   };
 
-  const extraction: Extraction = emptyExtraction();
-  const unmapped: UnmappedResult[] = [];
-  const percentages: PercentageResult[] = [];
-  let investigationCount = 0;
-
-  // ── Lab results ──
-  // Newest request last so that, where the same analyte was measured more than
-  // once, the most recent value is the one the engine ends up interpreting.
-  const orderedLabs = [...labRows].sort((a, b) => time(a.requestedAt) - time(b.requestedAt));
-
-  for (const request of orderedLabs) {
-    for (const t of request.tests || []) {
-      const testName = t?.name ?? '';
-      const value = t?.result ?? '';
-      const unit = t?.unit ?? '';
-      // A requested-but-unresulted test carries no information for the engine.
-      if (!testName || value === '' || value == null) continue;
-
-      // A differential percentage is not an analyte. Held back and converted to
-      // an absolute count below, once the white cell count is known — filing
-      // "LYM% 14.36" as a cell count would be a hundredfold error.
-      if (isPercentageResult(String(testName), String(unit))) {
-        const pct = toPercentage(String(testName), value);
-        if (pct) { percentages.push(pct); continue; }
-      }
-
-      const { analyte, reason } = toAnalyte(testName, value, unit);
-      if (analyte) {
-        extraction.analytes.push(analyte);
-        investigationCount++;
-      } else {
-        unmapped.push({
-          testName: String(testName),
-          value: String(value),
-          unit: String(unit),
-          reason: reason!,
-        });
-      }
-    }
-  }
-
-  // ── Differential percentages → absolute counts ──
-  // resolvePercentages is the engine's own routine: it derives the absolute
-  // count from the white cell count and detects a lost decimal point in the
-  // differential. Reusing it keeps one implementation of that logic.
-  if (percentages.length) {
-    const parseResult = {
-      analytes: extraction.analytes,
-      percentages,
-      observations: extraction.observations,
-    };
-    const derived = resolvePercentages(parseResult as never, patient, 'patient-record', 1);
-    extraction.analytes.push(...derived);
-    investigationCount += derived.length;
-  }
+  // ── Lab results: lab requests AND investigations, latest value per analyte ──
+  // Mapped with the engine's own dictionary; differential percentages are
+  // converted to absolute counts by the engine's resolvePercentages.
+  const mapped = extractionFromRecords(patient, labRows, investigationRows);
+  const extraction: Extraction = mapped.extraction;
+  const unmapped: UnmappedResult[] = mapped.unmapped;
+  const investigationCount = mapped.analyteCount;
 
   // ── Vital signs: most recent set only ──
   const latestVitals = [...vitalRows].sort(

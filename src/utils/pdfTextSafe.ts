@@ -102,6 +102,8 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
   [/℅/g, 'c/o'],
 ];
 
+const SUPERSCRIPT_DIGITS: Record<string, string> = { '⁰': '0', '¹': '1', '²': '2', '³': '3', '⁴': '4', '⁵': '5', '⁶': '6', '⁷': '7', '⁸': '8', '⁹': '9' };
+
 /**
  * Convert a value to something jsPDF's standard fonts can actually render.
  * Safe to call on any type; non-strings are coerced, null/undefined become ''.
@@ -109,6 +111,9 @@ const REPLACEMENTS: Array<[RegExp, string]> = [
 export function pdfSafe(input: unknown): string {
   if (input === null || input === undefined) return '';
   let s = typeof input === 'string' ? input : String(input);
+  // Powers of ten in units ("×10⁹/L", "10¹²/L") become "10^9": dropping or
+  // flattening the superscript would print "x10/L" or "x109/L".
+  s = s.replace(/10([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_m, d: string) => `10^${[...d].map(c => SUPERSCRIPT_DIGITS[c] ?? '').join('')}`);
   for (const [re, rep] of REPLACEMENTS) s = s.replace(re, rep);
   // Catch-all: drop anything still outside Latin-1. Accented letters survive;
   // remaining emoji and exotic symbols do not.

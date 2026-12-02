@@ -91,6 +91,8 @@ export function hubQuickActions(patientId: string): HubLink[] {
     { id: 'pharmacy', label: 'Pharmacy', href: `/pharmacy?patientId=${q(patientId)}` },
     // Cannulas, giving sets, syringes, dressings... for the in-hospital pharmacy (opens the request sheet).
     { id: 'consumables', label: 'Request consumables', href: `${base}?tab=medications&consumables=1` },
+    // Critical case analysis (App rules offline, or Claude), case summary PDF and addressed medical report letters.
+    { id: 'scribe', label: 'Medical scribe', href: `${base}/scribe` },
   ];
 }
 
