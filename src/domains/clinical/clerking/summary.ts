@@ -16,7 +16,7 @@
  */
 import type { ClerkingData, Question, Suggestion } from './types';
 import type { FollowUpData, PatientContext } from './engine';
-import { bmiOf, childHistoryQuestions, formatDuration, isVisible, questionsForComplaint, redFlags, showGynaecology } from './engine';
+import { bmiOf, childHistoryQuestions, formatDuration, isVisible, questionsForComplaint, redFlags, sharedSections, showGynaecology } from './engine';
 import { complicationFlags, conditionChangeLines, positiveComplications } from './conditionFollowUp';
 import { COMORBIDITIES, FAMILY_QUESTIONS, GYN_QUESTIONS, PSH_QUESTIONS, SOCIAL_QUESTIONS } from './history';
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from './examination';
@@ -90,6 +90,8 @@ export interface ClerkingFacts {
   informant: string | null;
   reliability: string | null;
   complaints: Array<{ complaint: string; duration: string | null; features: string[] }>;
+  /** Patient-level and combination answers, stated once for all the complaints (smart clerking). */
+  patientFactors?: string[];
   systemsReview: { positive: string[]; negative: string[] };
   pastMedical: { conditions: string[]; denies: string[]; unknown: string[]; other: string | null };
   pastSurgical: string[];
@@ -168,6 +170,12 @@ function examFacts(exam: ClerkingData['exam'] = {}): Array<{ section: string; fi
     .filter(s => s.findings.length);
 }
 
+/** The answered patient-level and combination questions, once ("diabetes control: HbA1c over 9%"). No key when none. */
+function patientFactorFacts(complaints: ClerkingData['complaints'], vitals?: Record<string, unknown> | null): { patientFactors?: string[] } {
+  const lines = sharedSections(complaints, vitals).flatMap(s => answerLines(s.questions, s.answers));
+  return lines.length ? { patientFactors: dedupe(lines) } : {};
+}
+
 /** What was documented in an initial clerking, item by item. */
 export function clerkingFacts({ ctx, data, suggestions = [], planLines }: ClerkingSummaryInput): ClerkingFacts {
   const h = data.history || {};
@@ -187,6 +195,7 @@ export function clerkingFacts({ ctx, data, suggestions = [], planLines }: Clerki
       features.push(...priorTreatmentLines(c.priorTreatment, { withBy: false }).map(lcFirst));
       return { complaint: clean(c.label), duration: formatDuration(c.duration), features: dedupe(features) };
     }),
+    ...patientFactorFacts(data.complaints || [], data.vitals),
     systemsReview: {
       positive: Object.entries(ros).filter(([, v]) => v === 'present').map(([k]) => lcFirst(k)),
       negative: Object.entries(ros).filter(([, v]) => v === 'absent').map(([k]) => lcFirst(k)),
@@ -265,6 +274,7 @@ export function renderClerkingFacts(f: ClerkingFacts): string {
     p1.push(`The history was obtained from ${src}${f.reliability ? ` and was considered ${lcFirst(f.reliability)}` : ''}.`);
   } else if (f.reliability) p1.push(`The history was considered ${lcFirst(f.reliability)}.`);
   for (const c of f.complaints) if (c.features.length) p1.push(`${ucFirst(lcFirst(c.complaint))} — ${c.features.join('; ')}.`);
+  if (f.patientFactors?.length) p1.push(`Relevant to ${f.complaints.length > 1 ? 'all the complaints' : 'the presentation'}: ${f.patientFactors.join('; ')}.`);
   const { positive, negative } = f.systemsReview;
   if (positive.length || negative.length) {
     p1.push(`On systems review${positive.length ? ` there was ${listJoin(positive)}` : ''}${positive.length && negative.length ? ';' : ''}${negative.length ? ` ${listJoin(negative)} ${negative.length === 1 ? 'was' : 'were'} denied` : ''}.`);
@@ -353,9 +363,10 @@ export function followUpFacts({ ctx, data, suggestions = [], planLines }: Follow
     kind: 'follow_up',
     patient: ctx && (ageDescriptor(ctx) || sexWord(ctx.sex)) ? { age: ageDescriptor(ctx), sex: sexWord(ctx.sex), description: patientPhrase(ctx) } : null,
     intervalHistory: clean(data.symptoms) || null,
-    newComplaints: (data.newComplaints || []).map(c => ({
+    newComplaints: (data.newComplaints || []).map((c, i) => ({
       complaint: clean(c.label), duration: formatDuration(c.duration),
-      features: dedupe(questionsForComplaint(c).flatMap(m => answerLines(m.questions, c.answers))),
+      // Patient-level answers are stated once, with the first new complaint.
+      features: dedupe([...questionsForComplaint(c).flatMap(m => answerLines(m.questions, c.answers)), ...(i === 0 ? patientFactorFacts(data.newComplaints, data.vitals).patientFactors ?? [] : [])]),
     })),
     problems: (data.problems || []).filter(p => RESPONSE_PHRASE[p.status]).map(p => ({ problem: clean(p.label), response: p.status, note: clean(p.note) || null })),
     notReviewed: (data.problems || []).filter(p => !RESPONSE_PHRASE[p.status]).map(p => clean(p.label)),

@@ -22,6 +22,12 @@ import { hasPriorTreatment, inSituText, priorKeyValues, priorSuggestionId, prior
 import { pathwayNarrativeLines } from '../stagedCare/pathwayNarrative';
 import type { PathwayReview } from '../stagedCare/pathwayEngine';
 import { labText, labValues, steadyHbLower, whoAnaemiaHb, type PatientLabs } from './labs';
+import { expandedValues } from './profiles';
+import {
+  combinationsFor, comboModule, complaintModules, isVisible, ownAnswers, sharedAnswers, sharedQuestionsFor, visibleOptions,
+} from './smart';
+
+export { isVisible, visibleOptions };
 
 /** ageMonths, when known, is the exact age (an 8-month-old has ageYears 0). */
 export interface PatientContext {
@@ -44,17 +50,50 @@ const asList = (v: Answer): string[] =>
 
 /**
  * Questions to show for a complaint: general analysis + its modules
- * (deduplicated), then any Claude-drafted modules on a free-text complaint,
+ * (deduplicated), tailored to the complaint and ordered (smart.ts,
+ * profiles.ts), then any Claude-drafted modules on a free-text complaint,
  * titled as AI-drafted so they are never mistaken for a template.
+ * Patient-level questions are left out (asked once: sharedSections) unless
+ * `shared: 'include'`. Pass the entry's answers so a hidden question that
+ * already has an answer is still shown.
  */
-export function questionsForComplaint(entry: Pick<ComplaintEntry, 'complaintId' | 'aiFields'>): Array<{ title: string; questions: Question[]; aiDrafted?: boolean }> {
-  const complaint = COMPLAINT_BY_ID[entry.complaintId];
-  const ids = ['general', ...(complaint?.modules || [])];
-  const fixed = [...new Set(ids)].map(id => MODULES[id]).filter(Boolean).map(m => ({ title: m.title, questions: m.questions }));
-  const ai = (entry.aiFields?.modules || []).map(m => ({
-    title: `${m.title} — AI-drafted fields${entry.aiFields!.status === 'approved' ? ' (approved)' : ''}`, questions: m.questions, aiDrafted: true,
-  }));
-  return [...fixed, ...ai];
+export function questionsForComplaint(
+  entry: Pick<ComplaintEntry, 'complaintId' | 'aiFields'> & { answers?: ComplaintEntry['answers'] },
+  opts: { shared?: 'exclude' | 'include' } = {},
+): Array<{ id?: string; title: string; questions: Question[]; aiDrafted?: boolean }> {
+  return complaintModules(entry, opts);
+}
+
+export interface SharedSection {
+  /** 'patient', or 'combo:<rule id>'. */
+  id: string;
+  title: string;
+  /** Combination sections: what brought it in ("Leg ulcer + Fever"), why it matters, and whether it still applies. */
+  because?: string;
+  why?: string;
+  applies?: boolean;
+  questions: Question[];
+  answers: Record<string, any>;
+  /** Dismissed by the clinician (and holding no answers). */
+  dismissed?: boolean;
+}
+
+/**
+ * The sections asked once for the whole clerking: the patient-level
+ * questions ("About the patient") and each combination section that applies
+ * or holds answers, with the answers to read them against.
+ */
+export function sharedSections(complaints: ComplaintEntry[], vitals?: Record<string, unknown> | null): SharedSection[] {
+  if (!complaints.length) return [];
+  const answers = sharedAnswers(complaints);
+  const out: SharedSection[] = [];
+  const patient = sharedQuestionsFor(complaints);
+  if (patient.length) out.push({ id: 'patient', title: 'About the patient (asked once for all complaints)', questions: patient, answers });
+  for (const c of combinationsFor(complaints, vitals)) {
+    const m = comboModule(c.rule.id);
+    if (m) out.push({ id: `combo:${c.rule.id}`, title: c.rule.title, because: c.because, why: c.rule.why, applies: c.applies, questions: m.questions, answers, dismissed: c.dismissed && !c.answered });
+  }
+  return out;
 }
 
 /** Examination sections relevant to the chosen complaints (general first); the child additions for a child under 16. */
@@ -67,22 +106,6 @@ export function examSectionsFor(data: Pick<ClerkingData, 'complaints'>, ctx?: Pa
 /** The child history questions (paediatric add-on), shown for a child under 16; answers in history.paediatric. */
 export const childHistoryQuestions = (ctx?: PatientContext | null): Question[] => (isPaediatricCtx(ctx) ? PAEDIATRIC_ADDON.history.questions : []);
 
-export function isVisible(q: Question, answers: Record<string, any>): boolean {
-  if (!q.showIf) return true;
-  return asList(answers[q.showIf.q]).some(a => q.showIf!.in.includes(a));
-}
-
-/** The options offered for a question, given the answers so far (Question.optionsIf). */
-export function visibleOptions(q: Question, answers: Record<string, any>): string[] {
-  const all = q.options ?? [];
-  if (!q.optionsIf) return all;
-  const allowed = asList(answers[q.optionsIf.q])
-    .map(k => q.optionsIf!.options[k])
-    .find(Boolean);
-  if (!allowed) return all;
-  const keep = new Set([...allowed, ...asList(answers[q.id])]);
-  return all.filter(o => keep.has(o));
-}
 
 export function showGynaecology(ctx: PatientContext): boolean {
   const sex = (ctx.sex || '').toLowerCase();
@@ -197,7 +220,8 @@ export function valuesForKey(key: string, data: ClerkingData, flags: Record<stri
   switch (scope) {
     // The patient's entered results (Results tab), in canonical units: objective, specific findings.
     case 'lab': return labKeyValues(rest.join('.'), data, ctx);
-    case 'c': return data.complaints.flatMap(c => asList(c.answers?.[rest[0]] as Answer));
+    // A complaint's answer, with the generic option a tailored one stands for ("Sacrum" → "Lower back / sacrum") and what other answers imply (profiles.ts).
+    case 'c': return [...new Set(data.complaints.flatMap(c => expandedValues(rest[0], c.answers)))];
     case 'exam': return asList(data.exam?.[rest[0]]?.[rest[1]] as Answer);
     case 'pmh': return asList(h.pmh?.[rest[0]]?.status);
     // A comorbidity's detail (specialty audit batch 4a), e.g. pmhx.sickle_cell.genotype, pmhx.hiv.cd4_count: background history.
@@ -414,6 +438,7 @@ export function redFlags(data: ClerkingData, ctx: PatientContext): Flag[] {
     }
   };
   for (const c of data.complaints) for (const m of questionsForComplaint(c)) check(m.questions, c.answers, c.label);
+  for (const s of sharedSections(data.complaints, data.vitals)) if (!s.dismissed) check(s.questions.filter(q => isVisible(q, s.answers)), s.answers, s.id === 'patient' ? 'Patient' : s.title);
   for (const [sid, answers] of Object.entries(data.exam || {})) if (EXAM_SECTIONS[sid]) check(EXAM_SECTIONS[sid].questions, answers, EXAM_SECTIONS[sid].title);
   check(VITALS_CONTEXT, data.vitals as any, 'Vitals');
   if (showGynaecology(ctx)) check(GYN_QUESTIONS, data.history?.gyn, 'Gynaecological history');
@@ -471,6 +496,11 @@ export function completeness(data: ClerkingData, ctx: PatientContext): Completen
     const unanswered = questionsForComplaint(c).flatMap(m => m.questions).filter(q => isVisible(q, c.answers) && !isAnswered(c.answers[q.id] as Answer));
     if (unanswered.length) out.push({ section: c.label, missing: `${unanswered.length} question(s) not answered`, essential: false });
   }
+  for (const s of sharedSections(data.complaints, data.vitals)) {
+    if (s.dismissed) continue;
+    const left = s.questions.filter(q => isVisible(q, s.answers) && !isAnswered(s.answers[q.id] as Answer)).length;
+    if (left) out.push({ section: s.id === 'patient' ? 'About the patient' : s.title, missing: `${left} question(s) not answered`, essential: false });
+  }
   if (!data.allergyStatus || data.allergyStatus === 'not_asked') out.push({ section: 'Allergies', missing: 'Allergy status (state NKDA explicitly if none)', essential: true });
   if (!data.medicationStatus) out.push({ section: 'Drug history', missing: 'Medication status', essential: true });
   const pmh = data.history?.pmh || {};
@@ -505,6 +535,22 @@ function answeredLines(qs: Question[], answers: Record<string, any> | undefined)
     const v = answers[q.id];
     return `${q.label}: ${Array.isArray(v) ? v.join(', ') : v}${q.unit ? ` ${q.unit}` : ''}`;
   });
+}
+
+/**
+ * The answered patient-level and combination questions, once:
+ * "About the patient:" then each combination section ("Infection and sepsis
+ * screen (Leg ulcer + Fever):"). Empty when nothing is answered.
+ */
+export function sharedNarrativeLines(complaints: ComplaintEntry[], vitals?: Record<string, unknown> | null): string[] {
+  const L: string[] = [];
+  for (const s of sharedSections(complaints, vitals)) {
+    const lines = answeredLines(s.questions, s.answers);
+    if (!lines.length) continue;
+    L.push(s.id === 'patient' ? 'About the patient (all complaints):' : `${s.title} (${s.because}):`);
+    L.push(...lines.map(l => `  • ${l}`));
+  }
+  return L;
 }
 
 /** "1 day", "3 days", "1 week": the unit agrees with the number. Null when no value. */
@@ -552,6 +598,7 @@ export function generateNarrative({ patientLabel, ctx, data, suggestions = [], a
     lines.push(...priorTreatmentLines(c.priorTreatment));
     L.push(...(lines.length ? lines.map(l => `  • ${l}`) : [`  • details ${ND}`]));
   }
+  L.push(...sharedNarrativeLines(data.complaints, data.vitals));
 
   sec('Review of systems');
   const ros = h.ros || {};
@@ -690,6 +737,7 @@ export function generateFollowUpNarrative(fu: FollowUpData, author?: string, at?
     L.push(`• ${c.label} — ${durationText(c)}`);
     for (const m of questionsForComplaint(c)) for (const l of answeredLines(m.questions, c.answers)) L.push(`    ${l}`);
   }
+  L.push(...sharedNarrativeLines(fu.newComplaints, fu.vitals).map(l => (l.startsWith('  ') ? `  ${l}` : l)));
   if (fu.symptoms) L.push('', 'INTERVAL HISTORY', fu.symptoms);
   const vitals = VITALS.filter(v => isAnswered(fu.vitals?.[v.id] as Answer)).map(v => `${v.label} ${fu.vitals[v.id]}${v.unit ? ` ${v.unit}` : ''}`);
   L.push('', `VITALS: ${vitals.length ? vitals.join(', ') : ND}`);
@@ -746,10 +794,12 @@ export function aiPayload(data: ClerkingData, ctx: PatientContext) {
     age: ctx.ageYears ?? null,
     sex: ctx.sex || null,
     complaints: data.complaints.map(c => ({
-      complaint: c.label, duration: formatDuration(c.duration), answers: strip(c.answers as any),
+      complaint: c.label, duration: formatDuration(c.duration), answers: strip(ownAnswers(c.answers)),
       // Who operated is never sent; what was done, where and with what outcome is.
       ...(c.priorTreatment && hasPriorTreatment(c.priorTreatment) ? { previous_treatment: priorTreatmentLines(c.priorTreatment, { withBy: false }) } : {}),
     })),
+    // Patient-level and combination answers, once (they are kept on every complaint).
+    shared_answers: (() => { const sh = strip(sharedAnswers(data.complaints)); return Object.keys(sh).length ? sh : undefined; })(),
     comorbidities: Object.fromEntries(Object.entries(data.history?.pmh || {}).filter(([, v]: any) => v?.status).map(([k, v]: any) => [k, v.status])),
     social: strip(data.history?.social),
     gyn: showGynaecology(ctx) ? strip(data.history?.gyn) : undefined,
