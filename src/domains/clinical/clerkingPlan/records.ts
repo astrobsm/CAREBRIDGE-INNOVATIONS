@@ -19,6 +19,7 @@ import type { FinalLine, LineDecision } from './finalPlan';
 import type { Interpretation, ResultValue } from './results';
 import type { PlanLine, RulesPlan } from './types';
 import type { DermRheumConsultRecord } from '../../derm-rheum/store';
+import type { SafetyOverride } from '../../../types';
 
 export type ClerkingPlanSource = 'initial' | 'follow_up' | 'wound_review';
 export type ClerkingPlanStatus = 'draft' | 'approved';
@@ -45,6 +46,13 @@ export interface PlanApproval {
   draftedByName?: string;
   draftedByRole?: string;
   changes?: PlanChanges;
+  /**
+   * The prescribing safety check (medications/safety) confirmed at approval:
+   * the note (alerts) and each medicine planned despite a contraindication,
+   * with the reason, who and when. Inside the approvals JSONB, so no migration.
+   */
+  safetyNote?: string;
+  safetyOverrides?: SafetyOverride[];
 }
 
 export interface PlanShare {

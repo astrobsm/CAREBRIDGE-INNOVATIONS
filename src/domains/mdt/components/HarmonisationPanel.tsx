@@ -13,6 +13,8 @@ import { medText } from '../medParse';
 import { needsDecision, decisionFor } from '../reconcile';
 import { MED_SOURCE_LABEL, type FlagSeverity, type LineApproval, type MdtEntry, type MedLineValues, type ProposedLine, type SafetyFlag } from '../records';
 import { approveHarmonisation, canApproveMdt, downloadPrescriptionPdf, previewApproval, refreshProposal, type ApprovalPreview } from '../service';
+import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../medications/safety/components/PrescribingSafetyGate';
 
 const ACTION_STYLE: Record<string, string> = {
   start: 'bg-emerald-100 text-emerald-800', change: 'bg-amber-100 text-amber-900', stop: 'bg-red-100 text-red-800', continue: 'bg-gray-100 text-gray-700',
@@ -92,6 +94,14 @@ export default function HarmonisationPanel({ entry }: { entry: MdtEntry }) {
   useEffect(() => { setApprovals([]); setAck(new Set()); setPreview(null); }, [entry.id, h.proposedAt]);
   const decide = (lineId: string, a: LineApproval | null) => { setApprovals(xs => [...xs.filter(x => x.lineId !== lineId), ...(a ? [a] : [])]); setPreview(null); };
   const undecided = useMemo(() => h.lines.filter(l => needsDecision(l) && !decisionFor(approvals, l.id)).length, [h.lines, approvals]);
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) over the medicines this approval starts or changes.
+  const newLines = useMemo(() => h.lines.map(l => {
+    const a = decisionFor(approvals, l.id);
+    if (a?.decision === 'rejected') return null;
+    const v = a?.decision === 'edited' ? { ...l, ...a.edited } : l;
+    return v.action === 'start' || v.action === 'change' ? { key: l.id, name: v.drug, route: v.route } : null;
+  }).filter((x): x is { key: string; name: string; route: string | undefined } => !!x), [h.lines, approvals]);
+  const safety = usePrescribingSafety(entry.patientId, newLines);
 
   if (h.status === 'not_needed') return <p className="text-sm text-gray-600">The MDT prescribed nothing: the patient's current medicines are unchanged.</p>;
 
@@ -125,7 +135,9 @@ export default function HarmonisationPanel({ entry }: { entry: MdtEntry }) {
     if (!user) return;
     setBusy(true);
     try {
-      await approveHarmonisation(entry.id, approvals, [...ack], user);
+      if (!safety.ready) { toast.error(safety.problems[0] || 'Complete the prescribing safety check first'); return; }
+      const overridesByDrug = Object.fromEntries(newLines.map(l => [l.name.trim().toLowerCase(), safety.overridesFor(l.key)]));
+      await approveHarmonisation(entry.id, approvals, [...ack], user, { overridesByDrug, note: safety.note() });
       toast.success('Medicines harmonised: prescription and chart updated');
     } catch (e) { toast.error(messageOf(e, 'Approval failed')); } finally { setBusy(false); }
   };
@@ -155,8 +167,9 @@ export default function HarmonisationPanel({ entry }: { entry: MdtEntry }) {
               <p className="text-sm font-semibold text-gray-900">On approval the app will:</p>
               <ul className="list-disc pl-5 text-xs text-gray-700 space-y-0.5">{preview.changeSet.describe.map((d, i) => <li key={i}>{d}</li>)}</ul>
               {preview.problems.length > 0 && <p className="text-xs text-red-700">{preview.problems.join(' · ')}</p>}
+              <PrescribingSafetyGate safety={safety} autoOpen />
               <div className="flex gap-2">
-                <button type="button" className="btn btn-primary text-sm" disabled={busy || preview.problems.length > 0 || preview.mustAcknowledge.some(f => !ack.has(f.id))} onClick={() => void approve()}>Approve harmonised prescription</button>
+                <button type="button" className="btn btn-primary text-sm" disabled={busy || preview.problems.length > 0 || preview.mustAcknowledge.some(f => !ack.has(f.id)) || !safety.ready} onClick={() => void approve()}>Approve harmonised prescription</button>
                 <button type="button" className="btn btn-secondary text-sm" onClick={() => setPreview(null)}>Back</button>
               </div>
               {preview.mustAcknowledge.some(f => !ack.has(f.id)) && <p className="text-xs text-red-700">Tick each major / contraindicated flag above to confirm you have reviewed it.</p>}

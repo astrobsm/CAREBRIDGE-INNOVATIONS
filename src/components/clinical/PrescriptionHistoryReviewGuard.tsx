@@ -25,11 +25,20 @@ import { db } from '../../database';
 import type { Prescription } from '../../types';
 import { Pill, CheckCircle2, XCircle, ChevronDown, ChevronUp, ShieldCheck, AlertTriangle, Clock, LayoutList } from 'lucide-react';
 import { format } from 'date-fns';
+import type { PrescribingSafety } from '../../domains/medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../domains/medications/safety/components/PrescribingSafetyGate';
 
 interface Props {
   patientId: string;
   onAcknowledgementChange?: (allAcked: boolean, summary: RxAckSummary) => void;
   className?: string;
+  /**
+   * The prescribing safety check (usePrescribingSafety) for the medicines
+   * being written: shown inside this card, so the history review and the
+   * safety check are one step; "acknowledged" then also needs the check
+   * done and confirmed, and every finding overridden / acknowledged.
+   */
+  safety?: PrescribingSafety;
 }
 
 export interface RxAckSummary {
@@ -88,7 +97,7 @@ function toLines(rxs: Prescription[]): Line[] {
   return lines.sort((a, b) => b.prescribedAt.getTime() - a.prescribedAt.getTime());
 }
 
-export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledgementChange, className = '' }: Props) {
+export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledgementChange, className = '', safety }: Props) {
   const prescriptions = useLiveQuery(
     () => (patientId ? db.prescriptions.where('patientId').equals(patientId).toArray() : Promise.resolve([] as Prescription[])),
     [patientId],
@@ -174,7 +183,7 @@ export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledg
     return () => obs.disconnect();
   }, [viewMode, allLines.length]);
 
-  const allAcked = useMemo(() => {
+  const historyAcked = useMemo(() => {
     if (totalLines === 0) return true;
     return (
       acked.active.size === buckets.active.length &&
@@ -182,16 +191,28 @@ export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledg
       acked.discontinued.size === buckets.discontinued.length
     );
   }, [acked, buckets, totalLines]);
+  const safetyReady = safety ? safety.ready : true;
+  const allAcked = historyAcked && safetyReady;
 
+  // Notify the parent only when the acknowledgement's content changes. Parents
+  // pass an inline callback that sets their state; depending on it re-ran this
+  // effect on every parent render and looped (as PreviousPlansReviewGuard did).
+  const onAckRef = useRef(onAcknowledgementChange);
+  onAckRef.current = onAcknowledgementChange;
+  const lastAckKey = useRef<string | null>(null);
   useEffect(() => {
-    onAcknowledgementChange?.(allAcked, {
+    const ackedLines = [...acked.active, ...acked.dispensed, ...acked.discontinued];
+    const key = JSON.stringify([allAcked, buckets.active.length, buckets.dispensed.length, buckets.discontinued.length, [...ackedLines].sort()]);
+    if (key === lastAckKey.current) return;
+    lastAckKey.current = key;
+    onAckRef.current?.(allAcked, {
       activeCount: buckets.active.length,
       dispensedCount: buckets.dispensed.length,
       discontinuedCount: buckets.discontinued.length,
-      ackedLines: [...acked.active, ...acked.dispensed, ...acked.discontinued],
+      ackedLines,
       acknowledgedAt: new Date(),
     });
-  }, [allAcked, acked, buckets, onAcknowledgementChange]);
+  }, [allAcked, acked, buckets]);
 
   const toggleItem = (bucket: Bucket, key: string) => {
     setAcked((prev) => {
@@ -210,9 +231,12 @@ export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledg
 
   if (totalLines === 0) {
     return (
-      <div className={`bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm text-gray-600 flex items-center gap-2 ${className}`}>
-        <Pill size={16} className="text-gray-400" />
-        No prior prescriptions on record for this patient.
+      <div className={`space-y-2 ${className}`}>
+        {safety && <PrescribingSafetyGate safety={safety} autoOpen />}
+        <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm text-gray-600 flex items-center gap-2">
+          <Pill size={16} className="text-gray-400" />
+          No prior prescriptions on record for this patient.
+        </div>
       </div>
     );
   }
@@ -264,6 +288,7 @@ export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledg
           <span className="text-xs text-gray-600">{totalAcked} / {totalLines} drugs ticked</span>
         </div>
       </div>
+      {safety && <div className="px-3 pt-3"><PrescribingSafetyGate safety={safety} autoOpen /></div>}
       {viewMode === 'timeline' ? (
         <div className="p-3">
           <div className="text-xs text-gray-600 mb-2 flex items-center gap-1">
@@ -329,7 +354,7 @@ export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledg
               </button>
             </div>
           </div>
-          {!allAcked && (
+          {!historyAcked && (
             <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 flex items-start gap-2 mt-2">
               <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
               <span>Tick every medication line to confirm review for duplicates, interactions, allergies and contraindications before issuing a new prescription.</span>
@@ -381,7 +406,7 @@ export default function PrescriptionHistoryReviewGuard({ patientId, onAcknowledg
           sentinelRef={(el) => (sentinelRefs.current.discontinued = el)}
         />
 
-        {!allAcked && (
+        {!historyAcked && (
           <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2 flex items-start gap-2">
             <AlertTriangle size={14} className="flex-shrink-0 mt-0.5" />
             <span>Tick every medication line to confirm review for duplicates, interactions, allergies and contraindications before issuing a new prescription.</span>

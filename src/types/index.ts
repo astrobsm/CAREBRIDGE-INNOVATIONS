@@ -137,6 +137,13 @@ export interface Patient {
   // audit trail; mergedInto is the id of the registration that was kept.
   mergedInto?: string;
   mergedAt?: Date;
+  /**
+   * The prescribing safety check (allergies and conditions such as G6PD
+   * deficiency, sulphonamide allergy, peptic ulcer disease) answered before
+   * any medicine is prescribed: src/domains/medications/safety. Synced as the
+   * JSONB column patients.prescribing_safety.
+   */
+  prescribingSafety?: import('../domains/medications/safety/safetyItems').PrescribingSafetyProfile;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -899,6 +906,8 @@ export interface TreatmentOrder {
   status: 'active' | 'completed' | 'discontinued';
   startDate: Date;
   endDate?: Date;
+  /** A medication order planned despite a prescribing safety contraindication: the reason, who, when (medications/safety). */
+  safetyOverrides?: SafetyOverride[];
 }
 
 export interface TreatmentProgress {

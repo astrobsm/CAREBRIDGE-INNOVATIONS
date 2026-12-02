@@ -30,6 +30,8 @@ import { db } from '../../database';
 import type { TreatmentPlan, TreatmentOrder, TreatmentGoal, TreatmentProgress } from '../../types';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Sheet } from '../motion';
+import { usePrescribingSafety } from '../../domains/medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../domains/medications/safety/components/PrescribingSafetyGate';
 
 interface TreatmentPlanCardProps {
   patientId: string;
@@ -176,6 +178,7 @@ export default function TreatmentPlanCard({
     register: registerOrder,
     handleSubmit: handleSubmitOrder,
     reset: resetOrder,
+    watch: watchOrder,
     formState: { errors: orderErrors },
   } = useForm<OrderFormData>({
     resolver: zodResolver(orderSchema),
@@ -185,6 +188,10 @@ export default function TreatmentPlanCard({
       duration: '7 days',
     },
   });
+  // A medication order goes through the prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…).
+  const orderIsMedication = watchOrder('category') === 'medication';
+  const orderText = watchOrder('order') || '';
+  const orderSafety = usePrescribingSafety(patientId, orderIsMedication && orderText.trim() ? [{ key: 'order', name: orderText }] : []);
 
   const {
     register: registerGoal,
@@ -250,12 +257,18 @@ export default function TreatmentPlanCard({
 
   const onSubmitOrder = async (data: OrderFormData) => {
     if (!selectedPlanId) return;
+    if (data.category === 'medication' && !orderSafety.ready) {
+      toast.error(orderSafety.problems[0] || 'Complete the prescribing safety check first');
+      return;
+    }
 
     try {
       const plan = await db.treatmentPlans.get(selectedPlanId);
       if (!plan) throw new Error('Plan not found');
+      const safetyOverrides = data.category === 'medication' ? orderSafety.overridesFor('order') : [];
 
       const newOrder: TreatmentOrder = {
+        ...(safetyOverrides.length ? { safetyOverrides } : {}),
         id: uuidv4(),
         category: data.category as TreatmentOrder['category'],
         order: data.order,
@@ -275,6 +288,7 @@ export default function TreatmentPlanCard({
       toast.success('Order added successfully!');
       setShowAddOrderModal(false);
       resetOrder();
+      orderSafety.reset();
     } catch (error) {
       console.error('Error adding order:', error);
       toast.error('Failed to add order');
@@ -782,6 +796,8 @@ export default function TreatmentPlanCard({
                       <p className="text-sm text-red-500 mt-1">{orderErrors.order.message}</p>
                     )}
                   </div>
+
+                  {orderIsMedication && <PrescribingSafetyGate safety={orderSafety} autoOpen />}
 
                   <div>
                     <label className="label">Instructions</label>

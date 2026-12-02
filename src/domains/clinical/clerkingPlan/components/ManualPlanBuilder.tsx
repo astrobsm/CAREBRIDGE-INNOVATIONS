@@ -17,6 +17,8 @@ import {
   FREQUENCY_PLAIN, PROCEDURE_TIMINGS, WHO_DRESSES, type BuilderContext, type CounselTopic, type TestPick,
 } from '../manualPlan';
 import { PLAN_SECTIONS, type PlanLine, type PlanSection } from '../types';
+import { usePrescribingSafety } from '../../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../../medications/safety/components/PrescribingSafetyGate';
 
 export interface ManualPlanBuilderProps {
   ctx: BuilderContext;
@@ -24,6 +26,8 @@ export interface ManualPlanBuilderProps {
   existing: PlanLine[];
   onAdd: (lines: PlanLine[]) => Promise<void>;
   onClose: () => void;
+  /** The patient: a medicine goes through the prescribing safety check before it is added. */
+  patientId?: string;
 }
 
 type Tab = 'investigations' | 'medications' | 'procedures' | 'wound' | 'counselling' | 'referrals' | 'follow_up' | 'free';
@@ -88,7 +92,7 @@ const AddButton: React.FC<{ onClick: () => void; disabled?: boolean; dup?: boole
 
 const searchable = (t: string, q: string) => !q.trim() || t.toLowerCase().includes(q.toLowerCase().trim());
 
-export default function ManualPlanBuilder({ ctx, existing, onAdd, onClose }: ManualPlanBuilderProps) {
+export default function ManualPlanBuilder({ ctx, existing, onAdd, onClose, patientId }: ManualPlanBuilderProps) {
   const [tab, setTab] = useState<Tab>('investigations');
   const [busy, setBusy] = useState(false);
   const idsFor = (section: PlanSection, n: number) => newManualIds(section, n, existing);
@@ -117,7 +121,7 @@ export default function ManualPlanBuilder({ ctx, existing, onAdd, onClose }: Man
       </nav>
       <div className="flex-1 overflow-y-auto p-3 space-y-3 sm:max-h-[70vh]">
         {tab === 'investigations' && <InvestigationsTab existing={existing} busy={busy} add={add} idsFor={idsFor} />}
-        {tab === 'medications' && <MedicationsTab ctx={ctx} existing={existing} busy={busy} add={add} idsFor={idsFor} />}
+        {tab === 'medications' && <MedicationsTab ctx={ctx} existing={existing} busy={busy} add={add} idsFor={idsFor} patientId={patientId} />}
         {tab === 'procedures' && <ProceduresTab existing={existing} busy={busy} add={add} idsFor={idsFor} />}
         {tab === 'wound' && <WoundTab existing={existing} busy={busy} add={add} idsFor={idsFor} />}
         {tab === 'counselling' && <CounsellingTab existing={existing} busy={busy} add={add} idsFor={idsFor} />}
@@ -207,7 +211,7 @@ function InvestigationsTab({ existing, busy, add, idsFor }: TabProps) {
 
 // ── Medications ────────────────────────────────────────────────────────────
 
-function MedicationsTab({ ctx, existing, busy, add, idsFor }: TabProps & { ctx: BuilderContext }) {
+function MedicationsTab({ ctx, existing, busy, add, idsFor, patientId }: TabProps & { ctx: BuilderContext; patientId?: string }) {
   const cats = useMemo(() => drugCategories(), []);
   const [cat, setCat] = useState<DrugCategory | ''>('');
   const [q, setQ] = useState('');
@@ -233,6 +237,15 @@ function MedicationsTab({ ctx, existing, busy, add, idsFor }: TabProps & { ctx: 
   const candidate = drug && dose.trim() && freq.trim()
     ? medicationLine({ drug, route, formulation: formulation || undefined, dose, frequency: freq, duration, weightBasis, note }, ctx, idsFor('medications', 1)[0]) : null;
   const dups = candidate ? duplicatesOf(candidate, existing) : [];
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) for the medicine about to be added.
+  const safety = usePrescribingSafety(patientId, drug ? [{ key: 'candidate', name: drug.genericName, route }] : []);
+  const safetyBlocks = !!patientId && !!candidate && !safety.ready;
+  /** A contraindication planned through: its reason goes with the line's cautions (clinician copy). */
+  const withSafety = (line: PlanLine): PlanLine => {
+    const o = safety.overridesFor('candidate');
+    if (!o.length || !line.medication) return line;
+    return { ...line, medication: { ...line.medication, cautions: [...line.medication.cautions, ...o.map(x => `Planned despite: ${x.message} Reason: "${x.reason}" (${x.byName || 'prescriber'}).`)] } };
+  };
   const dbFreq = new Set(o ? (ctx.facts.isChild && drug?.dosage.pediatric ? drug.dosage.pediatric.frequency : drug!.dosage.adult.frequency) : []);
 
   return (
@@ -270,7 +283,8 @@ function MedicationsTab({ ctx, existing, busy, add, idsFor }: TabProps & { ctx: 
       )}
       <Preview line={candidate} />
       <Dups lines={dups} />
-      <AddButton disabled={busy || !candidate} dup={!!dups.length} onClick={() => candidate && add([candidate], () => { setDrugId(''); setQ(''); })} testId="manual-add-medicine">Add medicine</AddButton>
+      {patientId && drug && <PrescribingSafetyGate safety={safety} autoOpen />}
+      <AddButton disabled={busy || !candidate || safetyBlocks} dup={!!dups.length} onClick={() => candidate && add([withSafety(candidate)], () => { setDrugId(''); setQ(''); safety.reset(); })} testId="manual-add-medicine">Add medicine</AddButton>
     </div>
   );
 }

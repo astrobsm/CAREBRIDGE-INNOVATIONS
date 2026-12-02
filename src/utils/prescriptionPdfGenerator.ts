@@ -44,6 +44,31 @@ export interface PrescriptionPDFOptions {
   status: 'pending' | 'dispensed' | 'partially_dispensed' | 'cancelled';
   notes?: string;
   diagnosis?: string;
+  /**
+   * The positives of the patient's prescribing safety check ("G6PD deficient ·
+   * Sulpha allergy · Peptic ulcer disease"): a red box under the patient
+   * (medications/safety prescribingAlertsText).
+   */
+  prescribingAlerts?: string;
+}
+
+/** The red "Prescribing alerts" box; returns the new y. */
+function addPrescribingAlerts(doc: jsPDF, yPos: number, pageWidth: number, text?: string): number {
+  if (!text) return yPos;
+  const lines = doc.splitTextToSize(text, pageWidth - 75) as string[];
+  const h = 6 + lines.length * 4.5;
+  yPos += 4;
+  doc.setFillColor(254, 226, 226); // Red-100
+  doc.setDrawColor(220, 38, 38);
+  doc.roundedRect(15, yPos, pageWidth - 30, h, 2, 2, 'FD');
+  doc.setTextColor(153, 27, 27);
+  doc.setFontSize(9);
+  doc.setFont(PDF_FONTS.primary, 'bold');
+  doc.text('Prescribing alerts:', 20, yPos + 5);
+  doc.setFont(PDF_FONTS.primary, 'normal');
+  doc.text(lines, 55, yPos + 5);
+  doc.setTextColor(...PDF_COLORS.dark);
+  return yPos + h;
 }
 
 export function generatePrescriptionPDF(options: PrescriptionPDFOptions): void {
@@ -62,6 +87,7 @@ export function generatePrescriptionPDF(options: PrescriptionPDFOptions): void {
     status,
     notes,
     diagnosis,
+    prescribingAlerts,
   } = options;
 
   const doc = createSafePDF('p', 'mm', 'a4');
@@ -117,6 +143,7 @@ export function generatePrescriptionPDF(options: PrescriptionPDFOptions): void {
 
   // Patient information box
   yPos = addPatientInfoBox(doc, yPos, patient);
+  yPos = addPrescribingAlerts(doc, yPos, pageWidth, prescribingAlerts);
 
   // Diagnosis if provided
   if (diagnosis) {
@@ -483,6 +510,7 @@ export function getPrescriptionPDFDoc(options: PrescriptionPDFOptions): jsPDF {
     status,
     notes,
     diagnosis,
+    prescribingAlerts,
   } = options;
 
   const doc = createSafePDF('p', 'mm', 'a4');
@@ -538,6 +566,7 @@ export function getPrescriptionPDFDoc(options: PrescriptionPDFOptions): jsPDF {
 
   // Patient information box
   yPos = addPatientInfoBox(doc, yPos, patient);
+  yPos = addPrescribingAlerts(doc, yPos, pageWidth, prescribingAlerts);
 
   // Diagnosis if provided
   if (diagnosis) {

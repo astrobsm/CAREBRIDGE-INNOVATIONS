@@ -103,8 +103,14 @@ export interface PlanApprovalProvenance {
   changes?: PlanChanges;
 }
 
-/** Approve: a new version with the approver, time, final lines and the rules it was checked against. Doctors only; audited. */
-export async function approvePlan(id: string, user: User, provenance: PlanApprovalProvenance = {}): Promise<ClerkingPlanRecord> {
+/**
+ * Approve: a new version with the approver, time, final lines and the rules it was checked against. Doctors only; audited.
+ * `safety`: the prescribing safety check done for the plan's medicines (note and overrides), kept on the approval.
+ */
+export async function approvePlan(
+  id: string, user: User, provenance: PlanApprovalProvenance = {},
+  safety?: Pick<PlanApproval, 'safetyNote' | 'safetyOverrides'>,
+): Promise<ClerkingPlanRecord> {
   if (!canApprovePlan(user)) throw new ClerkingError('Only a doctor can approve the plan. It goes for approval with your clerking.', 403);
   const r = await db.clerkingPlans.get(id);
   if (!r) throw new Error('Plan not found');
@@ -116,6 +122,8 @@ export async function approvePlan(id: string, user: User, provenance: PlanApprov
     lines, hardRules: r.rulesPlan.hardRules, rulesInputsHash: r.rulesPlan.inputsHash, protocolVersion: r.rulesPlan.protocolVersion,
     engineVersion: RULES_ENGINE_VERSION, includesAi: lines.some(l => l.source.kind === 'ai'),
     ...(provenance.draftedBy ? provenance : {}),
+    ...(safety?.safetyNote ? { safetyNote: safety.safetyNote } : {}),
+    ...(safety?.safetyOverrides?.length ? { safetyOverrides: safety.safetyOverrides } : {}),
   };
   const next = await put({ ...r, approvals: [...r.approvals, approval], planVersion: approval.version, status: 'approved' });
   void logAuditEvent(user.id, 'approve', 'clerking_plans', id, {

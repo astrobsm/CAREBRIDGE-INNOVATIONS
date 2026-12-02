@@ -81,6 +81,8 @@ import PreviousPlansReviewGuard, { type AckSummary } from '../../../components/c
 import StructuredEncountersPanel from '../components/clerking/StructuredEncounters';
 import { patientContext, patientIdentifiers, patientLabelOf } from '../services/clerkingService';
 import PrescriptionHistoryReviewGuard, { type RxAckSummary } from '../../../components/clinical/PrescriptionHistoryReviewGuard';
+import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
+import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBadges';
 import type {
   ClinicalEncounter,
   Diagnosis,
@@ -282,6 +284,9 @@ export default function EnhancedFollowUpPage() {
 
   // ── Prescriptions ─────────────────────────────────────────────────
   const [medications, setMedications] = useState<MedEntry[]>([]);
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…), shown inside the history review.
+  const rxSafety = usePrescribingSafety(patientId, medications.map(m => ({ key: m.id, name: m.name, route: m.route })));
+  const rxScreenByKey = useMemo(() => new Map(rxSafety.result.meds.map(m => [m.key, m])), [rxSafety.result]);
 
   // ── Follow-Up ─────────────────────────────────────────────────────
   const [followUpDate, setFollowUpDate] = useState('');
@@ -631,6 +636,10 @@ export default function EnhancedFollowUpPage() {
       toast.error('Please review and acknowledge the prescription history before issuing a new prescription.');
       return;
     }
+    if (medications.some(m => m.name.trim()) && !rxSafety.ready) {
+      toast.error(rxSafety.problems[0] || 'Complete the prescribing safety check first');
+      return;
+    }
     const unclassified = wounds.findIndex(w => w.location && (!w.chronicity || !w.classification.trim()));
     if (unclassified >= 0) {
       const w = wounds[unclassified];
@@ -736,20 +745,25 @@ export default function EnhancedFollowUpPage() {
           patientId: patient.id,
           encounterId,
           hospitalId: encounterHospital.hospitalId || user.hospitalId || '',
-          medications: medications.map(m => ({
-            id: m.id,
-            name: m.name,
-            dosage: m.dosage,
-            frequency: m.frequency,
-            route: m.route as Medication['route'],
-            duration: m.duration,
-            quantity: 0,
-            instructions: m.instructions,
-            isDispensed: false,
-          })),
+          medications: medications.map(m => {
+            const safetyOverrides = rxSafety.overridesFor(m.id);
+            return {
+              id: m.id,
+              name: m.name,
+              dosage: m.dosage,
+              frequency: m.frequency,
+              route: m.route as Medication['route'],
+              duration: m.duration,
+              quantity: 0,
+              instructions: m.instructions,
+              isDispensed: false,
+              ...(safetyOverrides.length ? { safetyOverrides } : {}),
+            };
+          }),
           status: 'pending',
           prescribedBy: user.id,
           prescribedAt: now,
+          notes: rxSafety.note(),
         };
         await db.prescriptions.put(prescription);
         syncRecord('prescriptions', prescription).catch(console.error);
@@ -1671,7 +1685,7 @@ export default function EnhancedFollowUpPage() {
                   {medications.map((med, idx) => (
                     <div key={med.id} className="border border-gray-200 rounded-lg p-3">
                       <div className="flex items-center justify-between mb-2">
-                        <span className="text-sm font-medium text-gray-700">Medication #{idx + 1}</span>
+                        <span className="text-sm font-medium text-gray-700 flex flex-wrap items-center gap-2">Medication #{idx + 1} <DrugSafetyChip screen={rxScreenByKey.get(med.id)} /></span>
                         <button type="button" onClick={() => setMedications(prev => prev.filter((_, i) => i !== idx))} className="text-red-400 hover:text-red-600">
                           <Trash2 size={14} />
                         </button>
@@ -1730,6 +1744,7 @@ export default function EnhancedFollowUpPage() {
                           setRxHistoryAcknowledged(allAcked);
                           setRxAckSummary(summary);
                         }}
+                        safety={rxSafety}
                       />
                     </div>
                   )}

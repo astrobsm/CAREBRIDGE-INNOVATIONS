@@ -14,6 +14,8 @@ import { AsyncButton, useActionStatus, type ActionStatusApi } from '../../../../
 import { approvePlan, appointmentProposals, bookPlanAppointments, canApprovePlan, downloadClinicianPdf, latestApproval, shareWithPatient, type AppointmentProposal } from '../service';
 import type { ClerkingPlanRecord } from '../records';
 import { PLAN_SECTIONS, type PlanLine, type RulesPlan } from '../types';
+import { usePrescribingSafety } from '../../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../../medications/safety/components/PrescribingSafetyGate';
 
 interface Props {
   record: ClerkingPlanRecord | null;
@@ -37,6 +39,12 @@ export const ApprovePanel: React.FC<Props> = ({ record, finalLines, rules, ensur
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
   useEffect(() => { setDates(Object.fromEntries(proposals.map(p => [p.key, p.date]))); }, [proposals.map(p => p.key).join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // The plan's medicines through the prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) before approval.
+  const planMeds = useMemo(() => finalLines.filter(l => l.section === 'medications')
+    .map(l => ({ key: l.id, name: l.medication?.drug || l.text, route: l.medication?.route })), [finalLines]);
+  const safety = usePrescribingSafety(planMeds.length ? record?.patientId : null, planMeds);
+  const safetyBlocks = mayApprove && planMeds.length > 0 && !safety.ready;
+
   const approveFx = useActionStatus();
   const bookFx = useActionStatus();
   // fx: optional button feedback (tick on success, shake on failure); visual only.
@@ -51,7 +59,10 @@ export const ApprovePanel: React.FC<Props> = ({ record, finalLines, rules, ensur
     if (!r) throw new Error('Could not save the plan');
     const aiCount = finalLines.filter(l => l.source.kind === 'ai').length;
     if (aiCount && !window.confirm(`${aiCount} AI-drafted line(s) are in the final plan. You have checked each one?`)) throw new Error('Approval cancelled');
-    await approvePlan(r.id, user);
+    if (planMeds.length && !safety.ready) throw new Error(safety.problems[0] || 'Complete the prescribing safety check first');
+    await approvePlan(r.id, user, {}, planMeds.length
+      ? { safetyNote: safety.note(), safetyOverrides: planMeds.flatMap(m => safety.overridesFor(m.key)) }
+      : undefined);
   }, 'Plan approved', approveFx);
 
   const previewPatientCopy = () => run('preview', () => shareWithPatient(record!.id, 'download', user!), 'Patient copy downloaded');
@@ -75,10 +86,13 @@ export const ApprovePanel: React.FC<Props> = ({ record, finalLines, rules, ensur
           <p className="mt-2 rounded-lg bg-amber-50 border border-amber-200 p-2 text-amber-900" data-testid="plan-awaits-doctor">
             Draft plan. A doctor approves it when they approve your clerking: until then nothing is sent to the patient, booked or requested.
           </p>
-        ) : <AsyncButton type="button" busy={busy === 'approve'} status={approveFx.status} workingLabel="Approving…" doneLabel="Approved" errorLabel="Plan not approved"
-          disabled={!!busy || (!!approval && !changed)} onClick={approve} className="mt-2 w-full py-2 rounded-lg bg-green-700 text-white font-semibold disabled:opacity-50" data-testid="approve-plan">
+        ) : <>
+          {planMeds.length > 0 && (!approval || changed) && <PrescribingSafetyGate safety={safety} className="mt-2" />}
+          <AsyncButton type="button" busy={busy === 'approve'} status={approveFx.status} workingLabel="Approving…" doneLabel="Approved" errorLabel="Plan not approved"
+          disabled={!!busy || (!!approval && !changed) || safetyBlocks} onClick={approve} className="mt-2 w-full py-2 rounded-lg bg-green-700 text-white font-semibold disabled:opacity-50" data-testid="approve-plan">
           {approval ? (changed ? `Approve changes (version ${approval.version + 1})` : 'Approved') : 'Approve plan'}
-        </AsyncButton>}
+        </AsyncButton>
+        </>}
       </div>
 
       {!approval && <p className="text-gray-600 bg-gray-50 rounded p-2">Nothing is sent to the patient and no appointment is booked until the plan is approved.</p>}

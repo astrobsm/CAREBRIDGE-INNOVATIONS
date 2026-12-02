@@ -316,7 +316,7 @@ export const ClerkingPlanPanel: React.FC<ClerkingPlanPanelProps> = React.memo(fu
 
           {manualOpen && (
             <Suspense fallback={<div className="rounded-lg border border-indigo-200 p-3 space-y-2"><p className="text-xs text-gray-500">Loading the lists…</p><SkeletonText lines={4} /></div>}>
-              <ManualPlanBuilder ctx={builderCtx} existing={planLines} onAdd={addManualLines} onClose={() => setManualOpen(false)} />
+              <ManualPlanBuilder ctx={builderCtx} existing={planLines} onAdd={addManualLines} onClose={() => setManualOpen(false)} patientId={p.patientId} />
             </Suspense>
           )}
 

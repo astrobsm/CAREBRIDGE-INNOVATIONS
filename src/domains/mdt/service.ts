@@ -21,7 +21,7 @@ import { pushMedicationChart, syncRecord } from '../../services/cloudSyncService
 import { mergeCharts } from '../medications/chartMerge';
 import { logAuditEvent } from '../../services/auditService';
 import { proxyVisionJsonText } from '../../services/aiProxy';
-import type { Prescription, User } from '../../types';
+import type { Prescription, SafetyOverride, User } from '../../types';
 import type { ClinicalPlanItem } from '../clinical/clerking/records';
 import { actorOf } from '../clinical/services/clerkingService';
 import { ClerkingError } from '../clinical/clerking/lifecycle';
@@ -38,6 +38,7 @@ import { previewFrom, type ApprovalPreview } from './approval';
 import { MDT_SCAN_SYSTEM_PROMPT, MDT_SCAN_USER_TEXT, normaliseMdtScan, type MdtScanResult } from './scan';
 import type { Harmonisation, LineApproval, MdtEntry } from './records';
 import { confirmedReactions } from '../riskScores/adverseEvents';
+import { prescribingAlertsText } from '../medications/safety/safetyItems';
 import { patientFullName } from '../../utils/patientName';
 
 const asRecord = (r: unknown) => r as Record<string, unknown>;
@@ -209,8 +210,15 @@ export async function previewApproval(e: MdtEntry, approvals: LineApproval[], us
  * Approve: writes the harmonised prescription, marks the prescriptions it
  * replaces as superseded, ends / adds today's chart rows, and records the
  * approval on the entry — one transaction, then mirrored and audited.
+ *
+ * `safety`: the prescribing safety check (medications/safety) done in the
+ * panel — the contraindications prescribed through, by drug name, are kept on
+ * the new lines (Medication.safetyOverrides) and the note on the prescription.
  */
-export async function approveHarmonisation(entryId: string, approvals: LineApproval[], acknowledgedFlagIds: string[], user: User): Promise<MdtEntry> {
+export async function approveHarmonisation(
+  entryId: string, approvals: LineApproval[], acknowledgedFlagIds: string[], user: User,
+  safety?: { overridesByDrug: Record<string, SafetyOverride[]>; note?: string },
+): Promise<MdtEntry> {
   if (!canApproveMdt(user)) throw new ClerkingError('Only a doctor can approve the medication harmonisation.', 403);
   const e = await db.mdtEntries.get(entryId);
   if (!e) throw new Error('MDT entry not found');
@@ -221,7 +229,15 @@ export async function approveHarmonisation(entryId: string, approvals: LineAppro
   if (preview.problems.length) throw new ClerkingError(preview.problems[0], 400);
   const unacked = preview.mustAcknowledge.filter(f => !acknowledgedFlagIds.includes(f.id));
   if (unacked.length) throw new ClerkingError(`Acknowledge the safety flag first: ${unacked[0].message}`, 400);
-  const { prescription, superseded, charts } = preview.changeSet;
+  const { superseded, charts } = preview.changeSet;
+  const prescription: Prescription = safety ? {
+    ...preview.changeSet.prescription,
+    medications: preview.changeSet.prescription.medications.map(m => {
+      const o = safety.overridesByDrug[(m.name || '').trim().toLowerCase()] ?? [];
+      return o.length ? { ...m, safetyOverrides: [...(m.safetyOverrides ?? []), ...o] } : m;
+    }),
+    notes: [preview.changeSet.prescription.notes, safety.note].filter(Boolean).join('\n'),
+  } : preview.changeSet.prescription;
   const approvedAt = now.toISOString();
   const harmonisation: Harmonisation = {
     ...e.harmonisation, status: 'approved', approvals, approvedAt, approvedBy: user.id, approvedByName: actor.name, approvedByRole: user.role,
@@ -260,6 +276,7 @@ export async function prescriptionPdf(e: MdtEntry) {
   const [patient, hospital] = await Promise.all([db.patients.get(e.patientId), e.hospitalId ? db.hospitals.get(e.hospitalId) : Promise.resolve(undefined)]);
   const d = buildPrescriptionDocument({
     entry: e, harmonisation: h, final: h.final, hospitalName: hospital?.name, date: new Date(h.approvedAt ?? Date.now()),
+    prescribingAlerts: prescribingAlertsText(patient) || undefined,
     patient: { name: patient ? patientFullName(patient).trim() : 'Patient', hospitalNumber: patient?.hospitalNumber || '', age: h.basis.ageYears || undefined, gender: patient?.gender },
   });
   return { doc: renderReviewDocument(d), fileName: d.fileName };
