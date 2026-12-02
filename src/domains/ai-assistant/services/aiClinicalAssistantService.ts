@@ -5,11 +5,17 @@
 // clinician-facing content (summaries, problem lists, differentials, notes).
 // All output is explicitly a draft requiring clinician review and is NOT
 // written back into the clinical record automatically.
+//
+// Privacy: what is sent to Claude carries no name, hospital number, phone or
+// email. The record is described by age and sex, every remaining identifier
+// is scrubbed (deidentifyText), and the patient's name is put back into the
+// reply on this device only.
 // ---------------------------------------------------------------------------
 
 import { differenceInYears, format } from 'date-fns';
 import { db } from '../../../database';
 import { proxyChat } from '../../../services/aiProxy';
+import { deidentifyText } from '../../clinical/clerking/aiSuggestions';
 import type {
   Patient,
   VitalSigns,
@@ -96,7 +102,7 @@ export interface AIDraftResult {
   source: 'anthropic';
 }
 
-interface PatientContext {
+export interface PatientContext {
   patient: Patient;
   vitals: VitalSigns[];
   encounters: ClinicalEncounter[];
@@ -139,14 +145,49 @@ async function gatherContext(patientId: string): Promise<PatientContext | null> 
   return { patient, vitals, encounters, prescriptions, investigations, surgeries, admissions };
 }
 
-function buildContextText(ctx: PatientContext): string {
+/**
+ * Everything that could identify the patient in free text: their names,
+ * hospital number, phone numbers and email, and the next of kin's name and
+ * phone. Each name part is listed on its own as well, so "Ezinne" is caught
+ * when only one name was written in a note.
+ */
+export function assistantIdentifiers(patient: Partial<Patient>): string[] {
+  const kin = patient.nextOfKin;
+  const parts = (s?: string) => String(s || '').split(/\s+/).map(x => x.trim()).filter(x => x.length >= 3);
+  // The same fields as clerkingService.patientIdentifiers (not imported: that
+  // module pulls in the sync service), plus the next of kin.
+  const all = [
+    patient.firstName, patient.lastName, patient.middleName, patient.hospitalNumber,
+    patient.phone, (patient as { alternatePhone?: string }).alternatePhone, patient.email,
+    kin?.name, ...parts(kin?.name), kin?.phone,
+  ].map(v => String(v || '').trim()).filter(v => v.length >= 2);
+  // Longest first, so a full name is replaced before its parts.
+  return [...new Set(all)].sort((a, b) => b.length - a.length);
+}
+
+/** The prompt exactly as it leaves the device: de-identified. Pure. */
+export function buildDeidentifiedPrompt(ctx: PatientContext, instruction: string): string {
+  const text = `${instruction}\n\nUse this patient record:\n\n${buildContextText(ctx)}`;
+  return deidentifyText(text, assistantIdentifiers(ctx.patient));
+}
+
+/** Put the patient's name and hospital number back into the reply, on this device. Pure. */
+export function reidentifyDraft(content: string, patient: Partial<Patient>): string {
+  const name = patientFullName(patient as Patient) || 'the patient';
+  return content
+    .replace(/\[PATIENT\]/g, name)
+    .replace(/\[HOSPITAL-NO\]/g, patient.hospitalNumber || '[hospital no.]');
+}
+
+export function buildContextText(ctx: PatientContext): string {
   const { patient, vitals, encounters, prescriptions, investigations, surgeries, admissions } = ctx;
   const age = patient.dateOfBirth
     ? differenceInYears(new Date(), new Date(patient.dateOfBirth))
     : 'Unknown';
 
   const lines: string[] = [];
-  lines.push(`PATIENT: ${patientFullName(patient)}, ${age}y ${patient.gender}, Hosp# ${patient.hospitalNumber}`);
+  // Age and sex only: no name or hospital number leaves the device.
+  lines.push(`PATIENT: ${age}y ${patient.gender ?? ''}`.trimEnd());
   if (patient.allergies?.length) lines.push(`Allergies: ${patient.allergies.join(', ')}`);
   if (patient.chronicConditions?.length) lines.push(`Chronic conditions: ${patient.chronicConditions.join(', ')}`);
   if (patient.comorbidities?.length)
@@ -202,7 +243,8 @@ const SYSTEM_PROMPT =
   'You produce concise, professional DRAFT documentation to support (never replace) clinician judgement. ' +
   'Use only the information provided; do not invent results. Where data is missing, say so. ' +
   'Prefer WHO-adapted and BNF-consistent guidance. Keep output clinically actionable and clearly structured. ' +
-  'Do NOT include any preamble like "Here is"; output only the requested content.';
+  'Do NOT include any preamble like "Here is"; output only the requested content. ' +
+  'The record is de-identified: refer to the patient as [PATIENT] (or "the patient") and never guess a name.';
 
 /** Generate a DRAFT for a patient in the requested mode. Online-only. */
 export async function generateAIDraft(
@@ -216,12 +258,12 @@ export async function generateAIDraft(
   if (!ctx) throw new Error('Patient not found.');
 
   const def = AI_DRAFT_MODES.find((m) => m.value === mode)!;
-  const contextText = buildContextText(ctx);
-  const userPrompt = `${def.instruction}\n\nUse this patient record:\n\n${contextText}`;
+  const userPrompt = buildDeidentifiedPrompt(ctx, def.instruction);
 
-  const content = await proxyChat({ system: SYSTEM_PROMPT, prompt: userPrompt });
+  const reply = await proxyChat({ system: SYSTEM_PROMPT, prompt: userPrompt });
 
-  if (!content) throw new Error('The AI returned an empty response. Please try again.');
+  if (!reply) throw new Error('The AI returned an empty response. Please try again.');
 
+  const content = reidentifyDraft(reply, ctx.patient);
   return { mode, label: def.label, content, generatedAt: new Date(), source: 'anthropic' };
 }
