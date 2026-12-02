@@ -15,10 +15,48 @@
  * Tissue and exudate vocabularies are the Monitor's own (wounds/monitorTypes),
  * so a review and a monitored assessment describe a wound in the same words.
  */
-import type { EncounterSection } from '../../data/encounterModel';
+import type { EncounterAnswers, EncounterSection, FieldOption } from '../../data/encounterModel';
 import { DURATION_FIELD, SYSTEMIC_FIELD } from '../../data/encounterModel';
 import type { ExudateAmount, ExudateType, TissueType } from '../../../wounds/monitorTypes';
+import type { OptionGroup } from '../../../../data/anatomy';
+import {
+  ACUTE_WOUND_TYPES, CHRONIC_WOUND_TYPES, aetiologyCodeOf, type WoundChronicity,
+} from '../../../../data/woundClassification';
 import { namespaced } from './answers';
+
+/**
+ * Wound classification, shared with every wound module
+ * (src/data/woundClassification.ts): Acute or Chronic first, then the wound
+ * type from that list. The coarse `core.wound_aetiology` the decision rules
+ * read is filled in from the type (`derive`), and stays editable.
+ */
+export const WOUND_CHRONICITY_FIELD = 'core.wound_chronicity';
+export const WOUND_TYPE_FIELDS: Record<WoundChronicity, string> = {
+  acute: 'core.wound_type_acute',
+  chronic: 'core.wound_type_chronic',
+};
+/** The "none of these" answer of the wound-type lists; described in the free-text box. */
+export const OTHER_WOUND_TYPE = 'other';
+
+const typeOptions = (groups: OptionGroup[]): FieldOption[] => [
+  ...groups.flatMap(g => g.options.map(o => ({ value: o, label: o, group: g.label }))),
+  { value: OTHER_WOUND_TYPE, label: 'Other (describe below)', group: 'Other' },
+];
+
+/** The chronicity and wound type answered, or nulls. */
+export function woundClassificationFrom(a: EncounterAnswers): { chronicity: WoundChronicity | null; type: string | null } {
+  const c = a[WOUND_CHRONICITY_FIELD];
+  const chronicity = c === 'acute' || c === 'chronic' ? c : null;
+  const t = chronicity ? a[WOUND_TYPE_FIELDS[chronicity]] : null;
+  return { chronicity, type: typeof t === 'string' && t ? t : null };
+}
+
+/** The aetiology code for the chosen wound type; none for "Other", which the clinician picks. */
+export function deriveWoundAetiology(a: EncounterAnswers): string | undefined {
+  const { chronicity, type } = woundClassificationFrom(a);
+  if (!chronicity || !type || type === OTHER_WOUND_TYPE) return undefined;
+  return aetiologyCodeOf(type, chronicity);
+}
 
 const TISSUE: { value: TissueType; label: string }[] = [
   { value: 'epithelial', label: 'Epithelial' },
@@ -46,7 +84,28 @@ export const WOUND_ASSESSMENT: EncounterSection = {
   intent: 'Cause, size, tissue, moisture, edge and readiness for repair. Measure on the WoundProgress Monitor and pull the result in.',
   fields: [
     {
+      id: WOUND_CHRONICITY_FIELD, label: 'Classification', narrativeLabel: 'Wound', kind: 'select', important: true,
+      options: [
+        { value: 'acute', label: 'Acute', hint: 'Injury, burn, surgical or acute infective wound, expected to heal in order and on time' },
+        { value: 'chronic', label: 'Chronic', hint: 'Ulcer or wound failing to heal (about 4–6 weeks or more), usually from an underlying disease' },
+      ],
+    },
+    {
+      id: WOUND_TYPE_FIELDS.acute, label: 'Acute wound type', narrativeLabel: 'Wound type', kind: 'select',
+      display: 'dropdown', important: true, allowOther: true,
+      showWhen: { field: WOUND_CHRONICITY_FIELD, equals: ['acute'] },
+      options: typeOptions(ACUTE_WOUND_TYPES),
+    },
+    {
+      id: WOUND_TYPE_FIELDS.chronic, label: 'Chronic wound type', narrativeLabel: 'Wound type', kind: 'select',
+      display: 'dropdown', important: true, allowOther: true,
+      showWhen: { field: WOUND_CHRONICITY_FIELD, equals: ['chronic'] },
+      options: typeOptions(CHRONIC_WOUND_TYPES),
+    },
+    {
       id: 'core.wound_aetiology', label: 'Wound aetiology', kind: 'select', important: true,
+      help: 'Filled in from the wound type; change it if it does not fit.',
+      derive: deriveWoundAetiology,
       options: [
         { value: 'traumatic', label: 'Traumatic (acute)' },
         { value: 'surgical', label: 'Surgical / dehisced surgical wound' },

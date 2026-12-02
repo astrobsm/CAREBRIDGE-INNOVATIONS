@@ -31,6 +31,13 @@ export interface Question {
   placeholder?: string;
   /** Show only when another question in the same scope has one of these answers. */
   showIf?: { q: string; in: string[] };
+  /**
+   * Options narrowed by another question in the same scope: while `q` holds
+   * one of the keys, only that key's options are offered (plus the saved
+   * answer, so it is never hidden). With `q` unanswered or holding any other
+   * value, every option is offered. Engine: visibleOptions.
+   */
+  optionsIf?: { q: string; options: Record<string, string[]> };
   /** Answers that are red flags (highlighted, surfaced in the summary). */
   redFlags?: string[];
   hint?: string;

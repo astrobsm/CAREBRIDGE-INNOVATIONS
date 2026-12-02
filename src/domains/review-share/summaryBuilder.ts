@@ -537,7 +537,7 @@ function woundsSection(b: PatientRecordBundle): SnapSection {
   const orphanIds = [...new Set(all.filter(a => !ids.has(a.woundId)).map(a => a.woundId))];
   for (const w of [...wounds, ...orphanIds.map(id => ({ id, label: 'Wound', patientId: b.patient.id, createdAt: '', updatedAt: '' } as MonitoredWound))]) {
     const series = all.filter(a => a.woundId === w.id).sort((a, c) => (toIso(a.assessedAt ?? a.createdAt) ?? '').localeCompare(toIso(c.assessedAt ?? c.createdAt) ?? ''));
-    const fields = recordFields(w, { first: ['woundType', 'etiology', 'anatomicalLocation', 'bodySide', 'stage', 'cause', 'dateOfInjury', 'dateFirstSeen', 'status'], skip: ['label', 'sourceWoundId'] });
+    const fields = recordFields(w, { first: ['woundChronicity', 'woundType', 'etiology', 'anatomicalLocation', 'bodySide', 'stage', 'cause', 'dateOfInjury', 'dateFirstSeen', 'status'], skip: ['label', 'sourceWoundId'] });
     const areas = series.filter(a => typeof a.areaCm2 === 'number');
     if (areas.length >= 2) {
       const an = computeHealingAnalytics(series);

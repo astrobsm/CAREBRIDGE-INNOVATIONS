@@ -9,7 +9,17 @@
  */
 import React from 'react';
 import { Check } from 'lucide-react';
-import type { EncounterAnswers, EncounterField } from '../data/encounterModel';
+import type { EncounterAnswers, EncounterField, FieldOption } from '../data/encounterModel';
+
+/** Options in their groups, in the order the groups first appear; ungrouped under ''. */
+function groupOptions(options: FieldOption[]): Array<[string, FieldOption[]]> {
+  const groups = new Map<string, FieldOption[]>();
+  for (const o of options) {
+    const key = o.group ?? '';
+    groups.set(key, [...(groups.get(key) ?? []), o]);
+  }
+  return [...groups.entries()];
+}
 
 
 export const EncounterFieldInput: React.FC<{
@@ -36,7 +46,25 @@ export const EncounterFieldInput: React.FC<{
       </label>
       {field.help && <p className="text-xs text-gray-500 mt-0.5 mb-1.5">{field.help}</p>}
 
-      {(field.kind === 'select' || field.kind === 'multiselect') && (
+      {field.kind === 'select' && field.display === 'dropdown' && (
+        <select
+          value={selected[0] ?? ''}
+          onChange={e => onChange(e.target.value || null)}
+          aria-label={field.label}
+          className="w-full mt-1 border rounded-lg px-3 py-2 text-sm bg-white"
+        >
+          <option value="">Select…</option>
+          {/* A saved answer no longer in the list is still shown, not lost. */}
+          {selected[0] && !(field.options ?? []).some(o => o.value === selected[0]) && (
+            <option value={selected[0]}>{selected[0]}</option>
+          )}
+          {groupOptions(field.options ?? []).map(([group, opts]) => (group
+            ? <optgroup key={group} label={group}>{opts.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
+            : opts.map(o => <option key={o.value} value={o.value}>{o.label}</option>)))}
+        </select>
+      )}
+
+      {(field.kind === 'select' || field.kind === 'multiselect') && field.display !== 'dropdown' && (
         <div className="flex flex-wrap gap-1.5 mt-1">
           {(field.options ?? []).map(o => {
             const on = selected.includes(o.value);

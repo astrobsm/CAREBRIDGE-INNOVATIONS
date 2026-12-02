@@ -819,6 +819,8 @@ export interface WoundAssessmentPDFOptions {
   hospitalEmail?: string;
   assessedBy: string;
   woundType: string;
+  /** Acute or chronic (src/data/woundClassification.ts). */
+  classification?: string;
   location: string;
   etiology: string;
   dimensions: {
@@ -851,6 +853,7 @@ export function generateWoundAssessmentPDF(options: WoundAssessmentPDFOptions): 
     hospitalEmail,
     assessedBy,
     woundType,
+    classification,
     location,
     etiology,
     dimensions,
@@ -908,37 +911,49 @@ export function generateWoundAssessmentPDF(options: WoundAssessmentPDFOptions): 
 
   // Wound details box
   yPos = addSectionTitle(doc, yPos, 'Wound Details');
+  // The wound type and aetiology can be long ("Diabetic foot ulcer — neuroischaemic"),
+  // so each has its own line, cut to the box rather than running over the next field.
+  const detailRight = pageWidth - 20;
+  const fitTo = (text: string, x: number, right: number): string => {
+    const lines = doc.splitTextToSize(String(text ?? ''), right - x) as string[];
+    return lines.length > 1 ? `${lines[0].replace(/\s+$/, '')}…` : (lines[0] ?? '');
+  };
   doc.setFillColor(254, 243, 199);
-  doc.roundedRect(15, yPos, pageWidth - 30, 25, 2, 2, 'F');
-  
+  doc.roundedRect(15, yPos, pageWidth - 30, 39, 2, 2, 'F');
+
   doc.setTextColor(...PDF_COLORS.dark);
   doc.setFontSize(9);
   doc.setFont(PDF_FONTS.primary, 'bold');
   doc.text('Type:', 20, yPos + 6);
   doc.setFont(PDF_FONTS.primary, 'normal');
-  doc.text(woundType, 35, yPos + 6);
-  
-  doc.setFont(PDF_FONTS.primary, 'bold');
-  doc.text('Location:', 80, yPos + 6);
-  doc.setFont(PDF_FONTS.primary, 'normal');
-  doc.text(location, 100, yPos + 6);
-  
-  doc.setFont(PDF_FONTS.primary, 'bold');
-  doc.text('Etiology:', 20, yPos + 13);
-  doc.setFont(PDF_FONTS.primary, 'normal');
-  doc.text(etiology, 42, yPos + 13);
-  
-  doc.setFont(PDF_FONTS.primary, 'bold');
-  doc.text('Phase:', 80, yPos + 13);
-  doc.setFont(PDF_FONTS.primary, 'normal');
-  doc.text(phase, 96, yPos + 13);
+  doc.text(fitTo(woundType, 35, detailRight), 35, yPos + 6);
 
   doc.setFont(PDF_FONTS.primary, 'bold');
-  doc.text('Assessment Date:', 20, yPos + 20);
+  doc.text('Classification:', 20, yPos + 13);
   doc.setFont(PDF_FONTS.primary, 'normal');
-  doc.text(format(assessmentDate, 'MMM d, yyyy h:mm a'), 55, yPos + 20);
+  doc.text(classification || 'Not recorded', 46, yPos + 13);
 
-  yPos += 32;
+  doc.setFont(PDF_FONTS.primary, 'bold');
+  doc.text('Phase:', 100, yPos + 13);
+  doc.setFont(PDF_FONTS.primary, 'normal');
+  doc.text(fitTo(phase, 116, detailRight), 116, yPos + 13);
+
+  doc.setFont(PDF_FONTS.primary, 'bold');
+  doc.text('Location:', 20, yPos + 20);
+  doc.setFont(PDF_FONTS.primary, 'normal');
+  doc.text(fitTo(location, 40, detailRight), 40, yPos + 20);
+
+  doc.setFont(PDF_FONTS.primary, 'bold');
+  doc.text('Etiology:', 20, yPos + 27);
+  doc.setFont(PDF_FONTS.primary, 'normal');
+  doc.text(fitTo(etiology, 42, detailRight), 42, yPos + 27);
+
+  doc.setFont(PDF_FONTS.primary, 'bold');
+  doc.text('Assessment Date:', 20, yPos + 34);
+  doc.setFont(PDF_FONTS.primary, 'normal');
+  doc.text(format(assessmentDate, 'MMM d, yyyy h:mm a'), 55, yPos + 34);
+
+  yPos += 46;
 
   // Dimensions box
   yPos = addSectionTitle(doc, yPos, 'Wound Dimensions');

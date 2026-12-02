@@ -91,6 +91,7 @@ import {
 } from '../../../services/mdtService';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
+import { woundClassLabel } from '../../../data/woundClassification';
 
 type TabType = 'meetings' | 'plans' | 'harmonize' | 'approvals';
 
@@ -1585,7 +1586,7 @@ export default function MDTPage() {
                         <div className="space-y-2">
                           {patientWounds.map(wound => (
                             <div key={wound.id} className="text-sm border-l-2 border-orange-300 pl-3">
-                              <span className="font-medium">{wound.type} - {wound.location}</span>
+                              <span className="font-medium">{wound.classification ? woundClassLabel(wound.chronicity, wound.classification) : wound.type} - {wound.location}</span>
                               <p className="text-gray-600">Size: {wound.length}x{wound.width}{wound.depth ? `x${wound.depth}` : ''}cm</p>
                               <p className="text-orange-600">Progress: {wound.healingProgress}</p>
                             </div>

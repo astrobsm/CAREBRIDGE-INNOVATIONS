@@ -6,14 +6,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComplaintEntry, Question } from '../../clerking/types';
 import { COMPLAINT_BY_ID, searchComplaints } from '../../clerking/complaints';
-import { isVisible } from '../../clerking/engine';
+import { isVisible, visibleOptions } from '../../clerking/engine';
 
 type Answers = Record<string, any>;
 
 const isRed = (q: Question, v: any) =>
   !!q.redFlags && (Array.isArray(v) ? v : [v]).some(x => q.redFlags!.includes(String(x)));
 
-export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: any) => void }> = ({ q, value, onChange }) => {
+export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: any) => void; options?: string[] }> = ({ q, value, onChange, options = q.options ?? [] }) => {
   const red = isRed(q, value);
   const answered = value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0);
   const base = `w-full rounded-lg border px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 ${red ? 'border-red-400 bg-red-50 text-red-800' : answered ? 'border-green-300 bg-white' : 'border-gray-300 bg-white'}`;
@@ -23,7 +23,7 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
     control = (
       <select className={base} value={value ?? ''} onChange={e => onChange(e.target.value || undefined)}>
         <option value="">— select —</option>
-        {q.options!.map(o => <option key={o} value={o}>{o}</option>)}
+        {options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
     );
   } else if (q.type === 'multiselect') {
@@ -36,7 +36,7 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
     };
     control = (
       <div className="flex flex-wrap gap-1.5">
-        {q.options!.map(o => {
+        {options.map(o => {
           const on = list.includes(o);
           const flag = q.redFlags?.includes(o);
           return (
@@ -76,7 +76,7 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
 export const QuestionGrid: React.FC<{ questions: Question[]; answers: Answers; onChange: (id: string, v: any) => void }> = ({ questions, answers, onChange }) => (
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
     {questions.filter(q => isVisible(q, answers)).map(q => (
-      <QuestionField key={q.id} q={q} value={answers[q.id]} onChange={v => onChange(q.id, v)} />
+      <QuestionField key={q.id} q={q} value={answers[q.id]} onChange={v => onChange(q.id, v)} options={visibleOptions(q, answers)} />
     ))}
   </div>
 );

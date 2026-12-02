@@ -685,7 +685,12 @@ export interface Wound {
   patientId: string;
   encounterId?: string;
   location: string;
+  /** Coarse type; with a classification it is derived from it (legacyWoundType). */
   type: WoundType;
+  /** Acute or chronic (src/data/woundClassification.ts). Device-only until `wounds` has the column. */
+  chronicity?: 'acute' | 'chronic';
+  /** The wound type picked for that chronicity, e.g. "Sickle cell leg ulcer". Device-only, as above. */
+  classification?: string;
   etiology: string;
   length: number; // cm
   width: number; // cm

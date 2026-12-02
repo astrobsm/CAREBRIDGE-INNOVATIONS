@@ -44,20 +44,23 @@ import { PatientSelector } from '../../../components/patient';
 import type { Patient } from '../../../types';
 import NPWTPatientEducation from '../components/NPWTPatientEducation';
 import type { 
-  NPWTSession, 
-  WoundType, 
-  WoundClass, 
+  NPWTSession,
+  WoundClass,
   NPWTCycleType,
   NPWTAgentsUsed,
   CleaningAgentsUsed,
 } from '../types';
-import { WOUND_TYPES, WOUND_CLASSES } from '../types';
+import { WOUND_TYPES, WOUND_CLASSES, npwtWoundTypeFor } from '../types';
+import WoundClassificationPicker from '../../../components/common/WoundClassificationPicker';
+import { woundClassLabel, type WoundChronicity } from '../../../data/woundClassification';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 
 // Form validation schema
 const npwtFormSchema = z.object({
-  woundType: z.string().min(1, 'Wound type is required'),
+  // Acute or chronic, then the wound type; the NPWT WoundType is derived on save.
+  woundChronicity: z.string().min(1, 'Choose whether the wound is acute or chronic'),
+  woundClassification: z.string().trim().min(1, 'Wound type is required'),
   woundClass: z.string().min(1, 'Wound class is required'),
   woundLocation: z.string().min(1, 'Wound location is required'),
   length: z.number().min(0.1, 'Length is required'),
@@ -150,7 +153,8 @@ export default function NPWTPage() {
     handleSubmit,
     reset,
     watch,
-    formState: { errors },
+    setValue,
+    formState: { errors, isSubmitted },
   } = useForm<NPWTFormData>({
     resolver: zodResolver(npwtFormSchema) as any,
     defaultValues: {
@@ -211,7 +215,9 @@ export default function NPWTPage() {
         id: uuidv4(),
         patientId: selectedPatient.id,
         hospitalId: user?.hospitalId || 'hospital-1',
-        woundType: data.woundType as WoundType,
+        woundType: npwtWoundTypeFor(data.woundClassification, data.woundChronicity as WoundChronicity),
+        woundChronicity: data.woundChronicity as WoundChronicity,
+        woundClassification: data.woundClassification,
         woundClass: data.woundClass as WoundClass,
         woundLocation: data.woundLocation,
         dimensions: {
@@ -518,7 +524,9 @@ export default function NPWTPage() {
           filteredSessions.map((session) => {
             const patient = patients.find(p => p.id === session.patientId);
             const isOverdue = new Date(session.nextChangeDate) < new Date();
-            const woundTypeLabel = WOUND_TYPES.find(w => w.value === session.woundType)?.label || session.woundType;
+            const woundTypeLabel = session.woundClassification
+              ? woundClassLabel(session.woundChronicity, session.woundClassification)
+              : WOUND_TYPES.find(w => w.value === session.woundType)?.label || session.woundType;
 
             return (
               <motion.div
@@ -640,15 +648,21 @@ export default function NPWTPage() {
                     Wound Information
                   </h3>
                   <div className="form-grid-2">
-                    <div>
-                      <label className="label">Wound Type *</label>
-                      <select {...register('woundType')} className={`input ${errors.woundType ? 'input-error' : ''}`}>
-                        <option value="">Select wound type</option>
-                        {WOUND_TYPES.map((type) => (
-                          <option key={type.value} value={type.value}>{type.label}</option>
-                        ))}
-                      </select>
-                      {errors.woundType && <p className="text-sm text-red-500 mt-1">{errors.woundType.message}</p>}
+                    <div className="md:col-span-2">
+                      <WoundClassificationPicker
+                        required
+                        chronicity={(watch('woundChronicity') || '') as WoundChronicity | ''}
+                        woundType={watch('woundClassification') || ''}
+                        onChange={({ chronicity, woundType }) => {
+                          setValue('woundChronicity', chronicity, { shouldValidate: isSubmitted });
+                          setValue('woundClassification', woundType, { shouldValidate: isSubmitted });
+                        }}
+                      />
+                      {(errors.woundChronicity || errors.woundClassification) && (
+                        <p className="text-sm text-red-500 mt-1">
+                          {(errors.woundChronicity || errors.woundClassification)?.message}
+                        </p>
+                      )}
                     </div>
                     <div>
                       <label className="label">Wound Class *</label>

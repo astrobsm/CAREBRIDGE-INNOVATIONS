@@ -298,7 +298,10 @@ export const woundCareReview: ProcedureModule = {
   // The core tetanus question for every open wound: the Green Book counts a
   // chronic wound with devitalised or necrotic tissue as tetanus-prone, and
   // chronic ulcers are a recognised source of tetanus in low-income settings.
-  carryForward: ['core.wound_aetiology', 'core.wound_site', f('abpi')],
+  carryForward: [
+    'core.wound_chronicity', 'core.wound_type_acute', 'core.wound_type_chronic',
+    'core.wound_aetiology', 'core.wound_site', f('abpi'),
+  ],
   planRules: [goals, compressionGate, causeSpecific, response],
   therapeuticAntibiotics: c => isOneOf(c.answers, f('contamination'), 'bite') ? 'Bite wound: antibiotic course (UKHSA 2020)' : null,
   consent: {

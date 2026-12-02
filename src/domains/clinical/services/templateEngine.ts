@@ -56,6 +56,32 @@ export function isVisible(field: EncounterField, answers: EncounterAnswers): boo
   return values.some(v => field.showWhen!.equals.includes(v));
 }
 
+/**
+ * Answers after a change, with every `derive` field brought up to date.
+ *
+ * A derived field is filled in while it is empty, or while it still holds
+ * what was derived from the answers before the change (so it follows the
+ * source); a value the clinician chose themselves is left alone. When the
+ * source is cleared, a value that was only ever derived is cleared with it.
+ * Pure.
+ */
+export function applyDerived(
+  fields: EncounterField[], prev: EncounterAnswers, next: EncounterAnswers,
+): EncounterAnswers {
+  let out = next;
+  for (const f of fields) {
+    if (!f.derive) continue;
+    const before = f.derive(prev);
+    const after = f.derive(out);
+    if (after === before) continue;
+    const current = out[f.id];
+    const untouched = current == null || current === '' || (before !== undefined && current === before);
+    if (!untouched) continue;
+    out = { ...out, [f.id]: after ?? null };
+  }
+  return out;
+}
+
 /** Every field in a template that is currently visible. */
 export function visibleFields(
   template: EncounterTemplate, answers: EncounterAnswers,

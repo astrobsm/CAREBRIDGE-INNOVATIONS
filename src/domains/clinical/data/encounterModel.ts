@@ -49,6 +49,8 @@ export interface FieldOption {
    */
   flag?: 'red' | 'amber';
   flagReason?: string;
+  /** Heading the option sits under when the field is shown as a dropdown. */
+  group?: string;
 }
 
 export interface EncounterField {
@@ -103,6 +105,19 @@ export interface EncounterField {
    * addition to `showWhen`. Must be a pure function of the answers.
    */
   visibleWhen?: (answers: EncounterAnswers) => boolean;
+  /**
+   * For a long single-choice list (e.g. every wound type): shown as a dropdown,
+   * grouped by `option.group`, rather than as a wall of buttons.
+   */
+  display?: 'dropdown';
+  /**
+   * The answer this field takes from other answers (e.g. the wound aetiology
+   * code from the wound type). Filled in by `applyDerived` while the field is
+   * empty or still holds the value derived before, so a clinician's own
+   * choice is never overwritten. Must be a pure function of the answers.
+   * Applied by the procedure review form.
+   */
+  derive?: (answers: EncounterAnswers) => string | undefined;
 }
 
 /** A threshold on a number field. `op` compares the answer against `value`. */

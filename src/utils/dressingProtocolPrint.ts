@@ -491,6 +491,8 @@ export interface DressingProtocolData {
   wardBed?: string;
   woundLocation: string;
   woundType: string;
+  /** Acute or chronic (src/data/woundClassification.ts). */
+  woundClassification?: string;
   woundDimensions: {
     length: number;
     width: number;
@@ -783,7 +785,12 @@ export function generateDressingProtocolHTML(data: DressingProtocolData): string
         <span class="label">Type:</span>
         <span class="value">${data.woundType}</span>
       </div>
-      
+      ${data.woundClassification ? `
+      <div class="row">
+        <span class="label">Classification:</span>
+        <span class="value">${data.woundClassification}</span>
+      </div>` : ''}
+
       <div class="dimensions-box">
         <div class="dim-title">Dimensions</div>
         <div class="dim-values">

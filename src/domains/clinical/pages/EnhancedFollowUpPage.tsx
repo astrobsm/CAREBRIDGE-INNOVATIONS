@@ -92,6 +92,10 @@ import type {
   Wound,
 } from '../../../types';
 import { patientFullName } from '../../../utils/patientName';
+import WoundClassificationPicker from '../../../components/common/WoundClassificationPicker';
+import {
+  aetiologyCodeOf, legacyWoundType, woundClassLabel, type WoundChronicity,
+} from '../../../data/woundClassification';
 
 // ── Schema ────────────────────────────────────────────────────────────
 const encounterSchema = z.object({
@@ -192,7 +196,11 @@ interface InvRequest {
 interface WoundEntry {
   id: string;
   location: string;
+  /** The app-wide WoundType, derived from the classification on save. */
   type: string;
+  /** Acute or chronic, then the wound type (src/data/woundClassification.ts). */
+  chronicity: WoundChronicity | '';
+  classification: string;
   length: string;
   width: string;
   depth: string;
@@ -210,6 +218,8 @@ const emptyWound = (): WoundEntry => ({
   id: uuidv4(),
   location: '',
   type: 'surgical',
+  chronicity: '',
+  classification: '',
   length: '',
   width: '',
   depth: '',
@@ -621,6 +631,14 @@ export default function EnhancedFollowUpPage() {
       toast.error('Please review and acknowledge the prescription history before issuing a new prescription.');
       return;
     }
+    const unclassified = wounds.findIndex(w => w.location && (!w.chronicity || !w.classification.trim()));
+    if (unclassified >= 0) {
+      const w = wounds[unclassified];
+      toast.error(!w.chronicity
+        ? `Wound #${unclassified + 1}: choose whether it is acute or chronic.`
+        : `Wound #${unclassified + 1}: choose the ${w.chronicity} wound type, or pick "Other" and describe it.`);
+      return;
+    }
     setIsSubmitting(true);
 
     try {
@@ -740,13 +758,20 @@ export default function EnhancedFollowUpPage() {
       // 5. Save wound assessments
       for (const w of wounds) {
         if (!w.location) continue;
+        const classification = w.classification.trim();
+        const chronicity = w.chronicity || undefined;
         const wound: Wound = {
           id: w.id,
           patientId: patient.id,
           encounterId,
           location: w.location,
-          type: w.type as Wound['type'],
-          etiology: '',
+          // The app-wide type enum, derived from the classification so it stays valid.
+          type: classification
+            ? legacyWoundType(aetiologyCodeOf(classification, chronicity))
+            : w.type as Wound['type'],
+          ...(chronicity ? { chronicity } : {}),
+          ...(classification ? { classification } : {}),
+          etiology: classification,
           length: w.length ? parseFloat(w.length) : 0,
           width: w.width ? parseFloat(w.width) : 0,
           depth: w.depth ? parseFloat(w.depth) : undefined,
@@ -1480,17 +1505,18 @@ export default function EnhancedFollowUpPage() {
                             className="w-full px-2 py-1.5 border rounded text-sm"
                           />
                         </div>
-                        <div>
-                          <label className="text-xs text-gray-500">Type</label>
-                          <select value={wound.type} onChange={(e) => { const u = [...wounds]; u[idx] = { ...u[idx], type: e.target.value }; setWounds(u); }} className="w-full px-2 py-1.5 border rounded text-sm">
-                            <option value="surgical">Surgical</option>
-                            <option value="traumatic">Traumatic</option>
-                            <option value="pressure_ulcer">Pressure Ulcer</option>
-                            <option value="diabetic_ulcer">Diabetic Ulcer</option>
-                            <option value="venous_ulcer">Venous Ulcer</option>
-                            <option value="burn">Burn</option>
-                            <option value="other">Other</option>
-                          </select>
+                        <div className="col-span-2 sm:col-span-3">
+                          <WoundClassificationPicker
+                            compact
+                            required
+                            chronicity={wound.chronicity}
+                            woundType={wound.classification}
+                            onChange={({ chronicity, woundType }) => {
+                              const u = [...wounds];
+                              u[idx] = { ...u[idx], chronicity, classification: woundType };
+                              setWounds(u);
+                            }}
+                          />
                         </div>
                         <div>
                           <label className="text-xs text-gray-500">Length (cm)</label>
@@ -1587,7 +1613,7 @@ export default function EnhancedFollowUpPage() {
                         {(patientWounds || []).map(w => (
                           <div key={w.id} className="text-xs p-2 bg-gray-50 rounded flex items-center gap-2">
                             <Scissors size={12} className="text-gray-400" />
-                            <span>{w.location} — {w.type}</span>
+                            <span>{w.location} — {w.classification ? woundClassLabel(w.chronicity, w.classification) : w.type}</span>
                             <span className={`px-1 rounded ${
                               w.healingProgress === 'improving' ? 'bg-green-100 text-green-700' :
                               w.healingProgress === 'deteriorating' ? 'bg-red-100 text-red-700' :

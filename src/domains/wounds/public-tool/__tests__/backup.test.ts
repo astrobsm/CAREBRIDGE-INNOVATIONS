@@ -114,7 +114,8 @@ describe('CSV export', () => {
     const lines = csv.slice(1).trim().split('\r\n');
     expect(lines).toHaveLength(3);
     expect(lines[0].split(',')).toHaveLength(CSV_HEADERS.length);
-    expect(lines[1]).toContain('CE bed 3,Lateral malleolus,Venous,2026-10-01,2026-10-01,5,3.2,12.5');
+    // Classification, then the wound type; an older "Venous" reads as chronic.
+    expect(lines[1]).toContain('CE bed 3,Lateral malleolus,Chronic,Venous,2026-10-01,2026-10-01,5,3.2,12.5');
     expect(lines[1]).toContain('"Sloughy base, ""watch"""');
     expect(lines[2]).toContain(',36,'); // (12.5 - 8) / 12.5
     expect(lines[1]).toContain(',yes,'); // photo kept
