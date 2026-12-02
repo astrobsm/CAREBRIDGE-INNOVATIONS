@@ -10,6 +10,7 @@
 import { computeHealingAnalytics, toProgressEntries } from '../services/woundAnalytics';
 import type { HealingAnalytics, WoundAssessment } from '../monitorTypes';
 import type { WoundProgressEntry } from '../services/aiWoundMeasurement';
+import { chronicityOf } from '../../../data/woundClassification';
 import type {
   NewAssessmentInput, NewPhotoInput, NewWoundInput, ToolAssessment, ToolPhoto, ToolWound,
 } from './types';
@@ -81,7 +82,13 @@ export function validateWound(input: NewWoundInput): NewWoundInput {
   if (patientLabel.length > MAX_LABEL) throw new ValidationError(`Keep the label under ${MAX_LABEL} characters.`);
   if (!site) throw new ValidationError('Choose the wound site.');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateFirstSeen)) throw new ValidationError('Enter the date first seen.');
-  return { patientLabel, site, aetiology: input.aetiology?.trim() || undefined, dateFirstSeen };
+  const aetiology = input.aetiology?.trim() || undefined;
+  // Only the two known values are kept; an older wound without one is read
+  // from its type where the type tells (a listed type, or an older code).
+  const chronicity = input.chronicity === 'acute' || input.chronicity === 'chronic'
+    ? input.chronicity
+    : chronicityOf(aetiology) ?? undefined;
+  return { patientLabel, site, aetiology, chronicity, dateFirstSeen };
 }
 
 /** Check and tidy a new assessment. Throws ValidationError. */

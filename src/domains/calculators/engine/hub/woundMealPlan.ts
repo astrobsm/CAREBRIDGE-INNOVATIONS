@@ -15,7 +15,14 @@ import { patientInfoToReportPatient } from '../../report/hubPatient';
 import type { CalculatorReport } from '../../report/types';
 import { mealPlanSections } from '../../../clinician-assistant/services/bedsideReports';
 import { NO_PLAN_MESSAGE, parseNum, sevenDayPlan, validateBody } from './nutritionCommon';
+import { woundClassLabel, type WoundChronicity } from '../../../../data/woundClassification';
 
+/**
+ * The calculator's former wound-type list, kept for older callers. The form
+ * now classifies the wound with WoundClassificationPicker (Acute / Chronic,
+ * then the type from src/data/woundClassification.ts); the figures do not
+ * depend on the type.
+ */
 export const WOUND_TYPES = [
   'Surgical wound',
   'Pressure ulcer',
@@ -35,6 +42,8 @@ export interface WoundMealInput {
   ageYears: string | number;
   sex: Sex;
   woundType: string;
+  /** Acute or chronic, chosen before the type. */
+  woundChronicity?: WoundChronicity;
   woundSize: 'small' | 'medium' | 'large';
   woundDepth: 'superficial' | 'partial' | 'full';
   healingStage: 'inflammatory' | 'proliferative' | 'remodeling';
@@ -209,7 +218,7 @@ export function woundMealHubReport(r: WoundMealResult, input: WoundMealInput, pa
     inputs: presentFields([
       field('Weight', input.weightKg, 'kg'), field('Height', input.heightCm, 'cm', 0), field('Age', input.ageYears, 'years', 0),
       { label: 'Sex', value: input.sex === 'male' ? 'Male' : 'Female' },
-      { label: 'Wound type', value: input.woundType },
+      { label: 'Wound type', value: woundClassLabel(input.woundChronicity, input.woundType) },
       { label: 'Size / depth', value: `${input.woundSize} / ${input.woundDepth}` },
       { label: 'Healing stage', value: r.healingStage },
       { label: 'Activity', value: input.activityLevel },

@@ -113,6 +113,9 @@ export const ANATOMICAL_SITES: OptionGroup[] = [
  *
  * Mechanism rather than appearance, because the cause is what determines
  * management and what a registry is later asked about.
+ *
+ * No longer used by the forms: wound classification (Acute / Chronic, then the
+ * wound type) now lives in src/data/woundClassification.ts.
  */
 export const WOUND_ETIOLOGIES: OptionGroup[] = [
   {

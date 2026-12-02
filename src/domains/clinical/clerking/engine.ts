@@ -72,6 +72,18 @@ export function isVisible(q: Question, answers: Record<string, any>): boolean {
   return asList(answers[q.showIf.q]).some(a => q.showIf!.in.includes(a));
 }
 
+/** The options offered for a question, given the answers so far (Question.optionsIf). */
+export function visibleOptions(q: Question, answers: Record<string, any>): string[] {
+  const all = q.options ?? [];
+  if (!q.optionsIf) return all;
+  const allowed = asList(answers[q.optionsIf.q])
+    .map(k => q.optionsIf!.options[k])
+    .find(Boolean);
+  if (!allowed) return all;
+  const keep = new Set([...allowed, ...asList(answers[q.id])]);
+  return all.filter(o => keep.has(o));
+}
+
 export function showGynaecology(ctx: PatientContext): boolean {
   const sex = (ctx.sex || '').toLowerCase();
   if (!sex.startsWith('f')) return false;

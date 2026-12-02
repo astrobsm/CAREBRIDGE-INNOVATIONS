@@ -6,9 +6,11 @@ import { Utensils, Calculator, AlertCircle, Apple, Droplet, Pill } from 'lucide-
 import { PatientCalculatorInfo } from '../../types';
 import { toSex } from '../../engine/calculationEngine';
 import {
-  WOUND_TYPES, computeWoundMeal, woundMealDays, woundMealHubReport,
+  computeWoundMeal, woundMealDays, woundMealHubReport,
   type WoundMealInput, type WoundMealResult,
 } from '../../engine/hub/woundMealPlan';
+import WoundClassificationPicker from '../../../../components/common/WoundClassificationPicker';
+import { woundClassLabel, type WoundChronicity } from '../../../../data/woundClassification';
 import { NO_PLAN_MESSAGE } from '../../engine/hub/nutritionCommon';
 import { hasComorbidity } from '../../report/hubPatient';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
@@ -25,6 +27,7 @@ export default function WoundMealPlanCalculator({ patientInfo }: Props) {
   const [age, setAge] = useState(patientInfo.age || '');
   // Elderly categories fold into sex: an elderly man uses the male equation.
   const [gender, setGender] = useState<'male' | 'female'>(toSex(patientInfo.gender));
+  const [woundChronicity, setWoundChronicity] = useState<WoundChronicity | ''>('');
   const [woundType, setWoundType] = useState('');
   const [woundSize, setWoundSize] = useState<'small' | 'medium' | 'large'>('medium');
   const [woundDepth, setWoundDepth] = useState<'superficial' | 'partial' | 'full'>('partial');
@@ -43,11 +46,10 @@ export default function WoundMealPlanCalculator({ patientInfo }: Props) {
   const [days, setDays] = useState<DayPlan[] | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
 
-  const woundTypes = WOUND_TYPES;
-
   const calculate = () => {
     const input: WoundMealInput = {
-      weightKg: weight, heightCm: height, ageYears: age, sex: gender, woundType, woundSize, woundDepth,
+      weightKg: weight, heightCm: height, ageYears: age, sex: gender, woundType,
+      ...(woundChronicity ? { woundChronicity } : {}), woundSize, woundDepth,
       healingStage, activityLevel, diabetic: isDiabetic, pvd: hasPVD, malnourished: isMalnourished,
       infected: isInfected, steroids: isOnSteroids, ckd: hasComorbidity(patientInfo, /kidney|renal|ckd/i),
     };
@@ -133,18 +135,13 @@ export default function WoundMealPlanCalculator({ patientInfo }: Props) {
       </div>
 
       <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">Wound Type *</label>
-          <select
-            value={woundType}
-            onChange={(e) => setWoundType(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-gray-900"
-          >
-            <option value="">Select wound type</option>
-            {woundTypes.map((type) => (
-              <option key={type} value={type}>{type}</option>
-            ))}
-          </select>
+        <div className="md:col-span-2">
+          <WoundClassificationPicker
+            required
+            chronicity={woundChronicity}
+            woundType={woundType}
+            onChange={({ chronicity, woundType: type }) => { setWoundChronicity(chronicity); setWoundType(type); }}
+          />
         </div>
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">Wound Size</label>
@@ -305,7 +302,7 @@ export default function WoundMealPlanCalculator({ patientInfo }: Props) {
               <div className="grid md:grid-cols-3 gap-4 text-sm">
                 <div>
                   <span className="text-gray-600">Type:</span>
-                  <span className="ml-2 font-semibold">{woundType}</span>
+                  <span className="ml-2 font-semibold">{woundClassLabel(calcInput?.woundChronicity, calcInput?.woundType ?? woundType)}</span>
                 </div>
                 <div>
                   <span className="text-gray-600">Healing Stage:</span>

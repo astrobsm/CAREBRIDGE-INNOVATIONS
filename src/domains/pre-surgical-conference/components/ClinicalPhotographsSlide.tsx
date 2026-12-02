@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
 import type { ClinicalEncounter, Wound } from '../../../types';
+import { woundClassLabel } from '../../../data/woundClassification';
 import { Camera, Maximize2, X, MapPin } from 'lucide-react';
 
 interface ClinicalPhotographsSlideProps {
@@ -42,14 +43,15 @@ export default function ClinicalPhotographsSlide({ encounters, wounds, patientNa
   // Collect photos from wounds
   wounds.forEach(wound => {
     if (wound.photos && wound.photos.length > 0) {
+      const kind = wound.classification ? woundClassLabel(wound.chronicity, wound.classification) : wound.type;
       wound.photos.forEach(photo => {
         allPhotos.push({
           id: photo.id,
           imageData: photo.url ?? photo.imageData ?? '',
-          description: wound.etiology || `${wound.type} wound`,
+          description: wound.classification ? kind : wound.etiology || `${wound.type} wound`,
           bodyLocation: wound.location,
           capturedAt: new Date(photo.capturedAt),
-          source: `Wound - ${wound.type}`,
+          source: `Wound - ${kind}`,
         });
       });
     }

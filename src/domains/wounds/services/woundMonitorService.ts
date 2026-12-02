@@ -204,6 +204,7 @@ export interface CreateWoundInput {
   hospitalNumber?: string;
   label?: string;
   woundType?: string;
+  woundChronicity?: 'acute' | 'chronic';
   anatomicalLocation?: string;
   bodySide?: string;
   etiology?: string;
@@ -224,6 +225,7 @@ export async function createWound(input: CreateWoundInput): Promise<MonitoredWou
     hospitalNumber: input.hospitalNumber,
     label: input.label || `${input.anatomicalLocation || 'Wound'}${input.woundType ? ` ${input.woundType}` : ''}`.trim(),
     woundType: input.woundType,
+    ...(input.woundChronicity ? { woundChronicity: input.woundChronicity } : {}),
     anatomicalLocation: input.anatomicalLocation,
     bodySide: input.bodySide,
     etiology: input.etiology,
@@ -283,8 +285,10 @@ export async function importLegacyWounds(): Promise<number> {
       const wound: MonitoredWound = {
         id: uuidv4(),
         patientId: old.patientId,
-        label: [old.location, old.type].filter(Boolean).join(' ').trim() || 'Imported wound',
-        woundType: old.type,
+        label: [old.location, old.classification || old.type].filter(Boolean).join(' ').trim() || 'Imported wound',
+        // A follow-up wound entry carries the fuller classification when one was picked.
+        woundType: old.classification || old.type,
+        ...(old.chronicity ? { woundChronicity: old.chronicity } : {}),
         anatomicalLocation: old.location,
         etiology: old.etiology,
         dateFirstSeen: createdAt,
@@ -347,6 +351,8 @@ interface LegacyWound {
   patientId: string;
   location?: string;
   type?: string;
+  classification?: string;
+  chronicity?: 'acute' | 'chronic';
   etiology?: string;
   length?: number;
   width?: number;

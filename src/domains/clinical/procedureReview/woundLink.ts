@@ -4,9 +4,37 @@
  * the clinician confirms or corrects them. Pure mapping; the form fetches.
  */
 import type { EncounterAnswers } from '../data/encounterModel';
-import type { WoundAssessment } from '../../wounds/monitorTypes';
+import type { MonitoredWound, WoundAssessment } from '../../wounds/monitorTypes';
+import { woundTypeInfo } from '../../../data/woundClassification';
+import { WOUND_CHRONICITY_FIELD, WOUND_TYPE_FIELDS, deriveWoundAetiology } from './core/wound';
 
 const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+
+const empty = (v: EncounterAnswers[string] | undefined) => v == null || v === '' || (Array.isArray(v) && !v.length);
+
+/**
+ * The monitored wound's classification (Acute / Chronic and the wound type),
+ * for the review's fields that are still empty: a review already classified
+ * keeps its own answers. An older or free-text wound type fills only what it
+ * tells (the chronicity, when known).
+ */
+export function answersFromMonitoredWound(w: Pick<MonitoredWound, 'woundChronicity' | 'woundType'>, current: EncounterAnswers = {}): EncounterAnswers {
+  const out: EncounterAnswers = {};
+  const info = woundTypeInfo(w.woundType);
+  const chronicity = w.woundChronicity ?? info?.chronicity;
+  if (!chronicity) return out;
+  const answeredChronicity = current[WOUND_CHRONICITY_FIELD];
+  if (!empty(answeredChronicity) && answeredChronicity !== chronicity) return out; // the review says otherwise
+  if (empty(answeredChronicity)) out[WOUND_CHRONICITY_FIELD] = chronicity;
+  const typeField = WOUND_TYPE_FIELDS[chronicity];
+  // Only a type on the list for that chronicity (info.group is set for listed types).
+  if (info?.group && info.chronicity === chronicity && empty(current[typeField])) out[typeField] = w.woundType!.trim();
+  if (empty(current['core.wound_aetiology'])) {
+    const code = deriveWoundAetiology({ ...current, ...out });
+    if (code) out['core.wound_aetiology'] = code;
+  }
+  return out;
+}
 
 /** Answers taken from a monitored assessment — only what it actually recorded. */
 export function answersFromWoundAssessment(w: WoundAssessment): EncounterAnswers {

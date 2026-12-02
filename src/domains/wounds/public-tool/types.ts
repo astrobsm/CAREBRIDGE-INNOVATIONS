@@ -24,8 +24,10 @@ export interface ToolWound {
   patientLabel: string;
   /** Anatomical site. */
   site: string;
-  /** Aetiology / cause. */
+  /** The wound type (src/data/woundClassification.ts), or older free wording. */
   aetiology?: string;
+  /** Acute or chronic; absent on wounds saved before the choice existed. */
+  chronicity?: 'acute' | 'chronic';
   /** yyyy-mm-dd */
   dateFirstSeen: string;
   createdAt: string; // ISO
@@ -89,6 +91,7 @@ export interface NewWoundInput {
   patientLabel: string;
   site: string;
   aetiology?: string;
+  chronicity?: 'acute' | 'chronic';
   dateFirstSeen: string;
 }
 

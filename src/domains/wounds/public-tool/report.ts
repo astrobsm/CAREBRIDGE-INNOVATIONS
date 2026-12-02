@@ -13,6 +13,7 @@ import { healingAlerts } from '../services/woundAnalytics';
 import { HEALING_STATUS_META } from '../monitorTypes';
 import { analyticsFor } from './store';
 import type { ToolAssessment, ToolWound } from './types';
+import { classificationOf } from './csv';
 
 export const PRACTICE_NAME = 'AstroHEALTH Services, Enugu';
 export const TOOL_NAME = 'AstroHEALTH Wound Measure';
@@ -136,7 +137,8 @@ export function buildWoundReport(
   const details: Array<[string, string]> = [
     ['Label', wound.patientLabel],
     ['Site', wound.site],
-    ['Aetiology', wound.aetiology || 'Not recorded'],
+    ['Classification', classificationOf(wound) || 'Not recorded'],
+    ['Wound type', wound.aetiology || 'Not recorded'],
     ['First seen', day(wound.dateFirstSeen)],
   ];
   details.forEach(([k, v], i) => {
@@ -145,9 +147,9 @@ export function buildWoundReport(
     doc.setFont('helvetica', 'bold');
     doc.text(`${k}:`, x, yy);
     doc.setFont('helvetica', 'normal');
-    doc.text(v.slice(0, 40), x + 22, yy);
+    doc.text(v.slice(0, 38), x + 28, yy);
   });
-  y += 15;
+  y += Math.ceil(details.length / 2) * 6 + 3;
 
   y = addSectionTitle(doc, y, 'Healing summary');
   const first = rows[0];

@@ -57,7 +57,9 @@ import {
   type Point, type Trace, type TissueRemainder, type SurfaceKind,
 } from '../../../services/planimetry';
 import GroupedSelect from '../../../components/common/GroupedSelect';
-import { ANATOMICAL_SITES, WOUND_ETIOLOGIES } from '../../../data/anatomy';
+import { ANATOMICAL_SITES } from '../../../data/anatomy';
+import WoundClassificationPicker from '../../../components/common/WoundClassificationPicker';
+import { chronicityOf, woundClassLabel, type WoundChronicity } from '../../../data/woundClassification';
 import {
   listWounds, getWoundTimeline, getMonitorDashboard, createWound, addAssessment,
   importLegacyWounds,
@@ -119,10 +121,8 @@ interface TraceSource {
   traced?: { traces: Trace[]; remainder?: TissueRemainder } | null;
 }
 
-const WOUND_TYPES = [
-  'Burn', 'Pressure Injury', 'Venous Ulcer', 'Diabetic Foot Ulcer', 'Surgical Wound',
-  'Traumatic Wound', 'Skin Graft Donor Site', 'Flap', 'Necrotizing Fasciitis', "Fournier's Gangrene",
-];
+// Wound types come from src/data/woundClassification.ts: Acute or Chronic
+// first, then the type for that choice (WoundClassificationPicker).
 const BODY_SIDES = ['Left', 'Right', 'Midline', 'Bilateral'];
 const TISSUE_TYPES: TissueType[] = ['epithelial', 'granulation', 'slough', 'necrotic', 'eschar'];
 const EXUDATE_AMOUNTS: ExudateAmount[] = ['none', 'light', 'moderate', 'heavy'];
@@ -331,6 +331,28 @@ const StatusBadge: React.FC<{ status?: HealingStatus }> = ({ status }) => {
   );
 };
 
+/** Acute or chronic, read from the type for wounds recorded before the choice existed. */
+const woundChronicityOf = (w: Pick<MonitoredWound, 'woundChronicity' | 'woundType'>): WoundChronicity | null =>
+  w.woundChronicity ?? chronicityOf(w.woundType);
+
+/** "Acute" or "Chronic" for the reports; empty when it cannot be told. */
+const classificationText = (w: Pick<MonitoredWound, 'woundChronicity' | 'woundType'>): string => {
+  const c = woundChronicityOf(w);
+  return c ? woundClassLabel(c, '') : '';
+};
+
+const ChronicityBadge: React.FC<{ wound: Pick<MonitoredWound, 'woundChronicity' | 'woundType'> }> = ({ wound }) => {
+  const c = woundChronicityOf(wound);
+  if (!c) return null;
+  return (
+    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium border ${
+      c === 'acute' ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-indigo-50 text-indigo-700 border-indigo-200'
+    }`}>
+      {c === 'acute' ? 'Acute' : 'Chronic'}
+    </span>
+  );
+};
+
 const WoundRow: React.FC<{ wound: MonitoredWoundSummary; onClick: () => void }> = ({ wound, onClick }) => {
   const name = patientName(wound);
   return (
@@ -342,6 +364,7 @@ const WoundRow: React.FC<{ wound: MonitoredWoundSummary; onClick: () => void }> 
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-medium text-gray-900 truncate">{wound.label || wound.woundType || 'Wound'}</span>
+            <ChronicityBadge wound={wound} />
             <StatusBadge status={wound.healingStatus} />
           </div>
           <div className="text-xs text-gray-500 mt-0.5 truncate">
@@ -474,6 +497,7 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
         <div>
           <div className="flex items-center gap-2 flex-wrap">
             <h2 className="text-lg font-semibold text-gray-900">{wound.label || wound.woundType || 'Wound'}</h2>
+            <ChronicityBadge wound={wound} />
             <StatusBadge status={analytics.status} />
           </div>
           <p className="text-sm text-gray-500">
@@ -934,6 +958,7 @@ function dressingData(
     hospitalNumber: patient.hospitalNumber || wound.hospitalNumber || '',
     woundLocation: [wound.anatomicalLocation, wound.bodySide].filter(Boolean).join(' ') || '—',
     woundType: wound.woundType || '—',
+    woundClassification: classificationText(wound),
     woundDimensions: {
       length: Number(a.lengthCm) || 0,
       width: Number(a.widthCm) || 0,
@@ -976,6 +1001,7 @@ function woundReportOptions(
     hospitalName: 'AstroHEALTH',
     assessedBy: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Clinical Staff',
     woundType: wound.woundType || 'Not recorded',
+    classification: classificationText(wound) || 'Not recorded',
     location: [wound.anatomicalLocation, wound.bodySide].filter(Boolean).join(' ') || 'Not recorded',
     etiology: wound.etiology || 'Not recorded',
     dimensions: {
@@ -1269,7 +1295,7 @@ const QuickRegisterPatient: React.FC<{
 const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated: (w: MonitoredWound) => void }> = ({ patient, onClose, onCreated }) => {
   const { user } = useAuth();
   const [form, setForm] = useState<Partial<MonitoredWound>>({
-    woundType: WOUND_TYPES[0], bodySide: 'Left', dateFirstSeen: new Date().toISOString().slice(0, 10),
+    bodySide: 'Left', dateFirstSeen: new Date().toISOString().slice(0, 10),
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -1277,6 +1303,9 @@ const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated
 
   const submit = async () => {
     if (saving) return;
+    const woundType = form.woundType?.trim() || '';
+    if (!form.woundChronicity) { setError('Choose whether the wound is acute or chronic.'); return; }
+    if (!woundType) { setError(`Choose the ${form.woundChronicity} wound type, or pick "Other" and describe it.`); return; }
     if (!form.anatomicalLocation?.trim()) { setError('Anatomical location is required.'); return; }
     setSaving(true);
     setError('');
@@ -1285,15 +1314,17 @@ const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated
         patientId: patient.id,
         hospitalId: patient.registeredHospitalId,
         hospitalNumber: patient.hospitalNumber,
-        label: form.label || `${form.anatomicalLocation} ${form.woundType}`.trim(),
-        woundType: form.woundType,
+        label: form.label || `${form.anatomicalLocation} ${woundType}`.trim(),
+        woundType,
+        woundChronicity: form.woundChronicity,
         anatomicalLocation: form.anatomicalLocation,
         bodySide: form.bodySide,
-        etiology: form.etiology,
+        // The wound type is the aetiology now; nutrition and other readers use `etiology`.
+        etiology: woundType,
         stage: form.stage,
         dateFirstSeen: form.dateFirstSeen,
         dateOfInjury: form.dateOfInjury,
-        cause: form.cause,
+        cause: form.cause?.trim() || undefined,
         createdBy: user?.id,
       });
       onCreated(wound);
@@ -1307,11 +1338,12 @@ const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated
   return (
     <Modal title="Register wound" onClose={onClose}>
       <div className="space-y-3">
-        <Field label="Wound type">
-          <select value={form.woundType} onChange={e => set({ woundType: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm">
-            {WOUND_TYPES.map(t => <option key={t}>{t}</option>)}
-          </select>
-        </Field>
+        <WoundClassificationPicker
+          chronicity={form.woundChronicity}
+          woundType={form.woundType}
+          onChange={({ chronicity, woundType }) => set({ woundChronicity: chronicity, woundType })}
+          required
+        />
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Site is picked from a list so the same wound is written the same
               way at every visit. "Left heel", "L heel" and "lt. heel" are one
@@ -1337,13 +1369,13 @@ const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated
           <Field label="Date first seen"><input type="date" value={form.dateFirstSeen || ''} onChange={e => set({ dateFirstSeen: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" /></Field>
           <Field label="Date of injury"><input type="date" value={form.dateOfInjury || ''} onChange={e => set({ dateOfInjury: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" /></Field>
         </div>
-        <Field label="Etiology / cause">
-          <GroupedSelect
+        <Field label="Cause / circumstances (optional)">
+          <input
+            type="text"
             value={form.cause || ''}
-            onChange={v => set({ cause: v })}
-            groups={WOUND_ETIOLOGIES}
-            placeholder="Select the cause…"
-            otherPlaceholder="Describe the cause"
+            onChange={e => set({ cause: e.target.value })}
+            placeholder="e.g. motorcycle accident 3 days ago; known sickle cell disease"
+            className="w-full border rounded-lg px-3 py-2 text-sm"
           />
         </Field>
         {error && <p className="text-sm text-red-600">{error}</p>}

@@ -24,7 +24,7 @@ import {
 import { useAuth } from '../../../../contexts/AuthContext';
 import type { Patient } from '../../../../types';
 import type { EncounterAnswers } from '../../data/encounterModel';
-import { isVisible } from '../../services/templateEngine';
+import { applyDerived, isVisible } from '../../services/templateEngine';
 import { EncounterFieldInput } from '../EncounterFieldInput';
 import { FlagBanner } from '../FlagBanner';
 import { PlanView } from '../scribe/ScribeTreatmentPlanPanel';
@@ -38,13 +38,13 @@ import { reviewPatientFrom } from '../../procedureReview/engine';
 import { carriedForward, priorReviewsFrom } from '../../procedureReview/records';
 import { counsellingGaps, emptyCounselling } from '../../procedureReview/consent';
 import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureReview/pdf';
-import { answersFromWoundAssessment, describeAssessment } from '../../procedureReview/woundLink';
+import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment } from '../../procedureReview/woundLink';
 import {
   markReviewInError, saveReview, submitReview, submitReviewPlan, type ReviewedEncounter,
 } from '../../procedureReview/procedureReviewService';
 import type { CounsellingRecord, ReviewPhase } from '../../procedureReview/types';
 import { getWoundTimeline, listWounds } from '../../../wounds/services/woundMonitorService';
-import type { WoundAssessment } from '../../../wounds/monitorTypes';
+import type { MonitoredWound, WoundAssessment } from '../../../wounds/monitorTypes';
 import { sharePDFOnWhatsApp } from '../../../../utils/whatsappShareUtils';
 import PatientPackPanel from '../../../patient-pack/components/PatientPackPanel';
 import { surgeryForPatientPack } from '../../../patient-pack/patientPackService';
@@ -98,7 +98,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const [enc, setEnc] = useState<ReviewedEncounter | undefined>(existing);
   const [busy, setBusy] = useState<string | null>(null);
   const [linkedWoundId, setLinkedWoundId] = useState<string | undefined>(stored?.linkedWoundId);
-  const [latestWound, setLatestWound] = useState<{ woundId: string; label: string; assessment: WoundAssessment } | null>(null);
+  const [latestWound, setLatestWound] = useState<{ woundId: string; label: string; wound: MonitoredWound; assessment: WoundAssessment } | null>(null);
 
   const module = moduleId ? getModule(moduleId) : undefined;
   const prior = useMemo(() => priorReviewsFrom(reviews, enc?.id), [reviews, enc?.id]);
@@ -137,7 +137,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       for (const w of wounds) {
         const [latest] = await getWoundTimeline(w.id);
         if (latest && !cancelled) {
-          setLatestWound({ woundId: w.id, label: [w.label, w.anatomicalLocation].filter(Boolean).join(' — ') || 'Wound', assessment: latest });
+          setLatestWound({ woundId: w.id, label: [w.label, w.anatomicalLocation].filter(Boolean).join(' — ') || 'Wound', wound: w, assessment: latest });
           return;
         }
       }
@@ -145,7 +145,10 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     return () => { cancelled = true; };
   }, [asksWound, patient.id]);
 
-  const setAnswer = (id: string, v: EncounterAnswers[string]) => setAnswers(a => ({ ...a, [id]: v }));
+  // A change also brings derived answers up to date (the wound aetiology from the wound type).
+  const fields = useMemo(() => computed?.reading.template.sections.flatMap(s => s.fields) ?? [], [computed]);
+  const setAnswer = (id: string, v: EncounterAnswers[string]) =>
+    setAnswers(a => applyDerived(fields, a, { ...a, [id]: v }));
   const toggle = (k: string) => setExcluded(prev => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   // ── Saving ────────────────────────────────────────────────────────────────
@@ -329,7 +332,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
             <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 text-sm text-sky-900 flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5"><Ruler className="w-4 h-4" /> WoundProgress Monitor: {latestWound.label} — {describeAssessment(latestWound.assessment)}</span>
               <button type="button" disabled={locked}
-                onClick={() => { setAnswers(a => ({ ...a, ...answersFromWoundAssessment(latestWound.assessment) })); setLinkedWoundId(latestWound.woundId); toast.success('Measurements pulled in — check them'); }}
+                onClick={() => { setAnswers(a => ({ ...a, ...answersFromMonitoredWound(latestWound.wound, a), ...answersFromWoundAssessment(latestWound.assessment) })); setLinkedWoundId(latestWound.woundId); toast.success('Measurements pulled in — check them'); }}
                 className="px-3 py-1.5 rounded-lg bg-sky-700 text-white text-xs disabled:opacity-50">Use these measurements</button>
             </div>
           )}

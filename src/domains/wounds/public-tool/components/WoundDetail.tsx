@@ -6,6 +6,7 @@ import { getWoundStore } from '../toolDb';
 import { analyticsFor, progressEntriesFor } from '../store';
 import { blobToBase64 } from '../backup';
 import { downloadBlob } from '../deviceStorage';
+import { classificationOf } from '../csv';
 import type { ToolAssessment, ToolWound } from '../types';
 import { Button, Card, fmtArea, fmtDate, usePhotoUrl } from './ui';
 
@@ -129,7 +130,7 @@ export default function WoundDetail({
             <h2 className="text-xl font-bold text-gray-900 break-words">{wound.patientLabel}</h2>
             <p className="text-gray-700 break-words">{wound.site}</p>
             <p className="text-sm text-gray-500 break-words">
-              {wound.aetiology || 'Aetiology not recorded'} · first seen {fmtDate(wound.dateFirstSeen)}
+              {[classificationOf(wound), wound.aetiology].filter(Boolean).join(' · ') || 'Wound type not recorded'} · first seen {fmtDate(wound.dateFirstSeen)}
             </p>
           </div>
           <button type="button" onClick={onEdit} aria-label="Edit wound details" className="w-11 h-11 rounded-xl text-gray-500 hover:bg-gray-100 flex items-center justify-center shrink-0">

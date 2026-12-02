@@ -3,7 +3,9 @@
  * AstroHEALTH Innovations in Healthcare
  */
 
-export type WoundType = 
+import { aetiologyCodeOf, chronicityOf, type WoundChronicity } from '../../../data/woundClassification';
+
+export type WoundType =
   | 'acute_traumatic'
   | 'surgical_dehiscence'
   | 'pressure_ulcer'
@@ -58,7 +60,12 @@ export interface NPWTSession {
   hospitalId: string;
   
   // Wound Information
+  /** Coarse NPWT type, derived from the classification (npwtWoundTypeFor). */
   woundType: WoundType;
+  /** Acute or chronic (src/data/woundClassification.ts). Device-only until npwt_sessions has the column. */
+  woundChronicity?: WoundChronicity;
+  /** The wound type picked for that chronicity, e.g. "Diabetic foot ulcer - neuropathic". Device-only, as above. */
+  woundClassification?: string;
   woundClass: WoundClass;
   woundLocation: string;
   dimensions: WoundDimensions;
@@ -137,7 +144,28 @@ export const WOUND_TYPES: { value: WoundType; label: string }[] = [
   { value: 'other', label: 'Other' },
 ];
 
-export const WOUND_CLASSES: { value: WoundClass; label: string; description: string }[] = [
+/**
+ * The NPWT wound type for a classified wound (Acute/Chronic + wound type), so
+ * sessions keep a valid WoundType for filters and older readers. Pure.
+ *
+ * "acute_traumatic" is only used for an acute wound: a chronic post-traumatic
+ * wound is a chronic wound.
+ */
+export function npwtWoundTypeFor(type: string, chronicity?: WoundChronicity | '' | null): WoundType {
+  const c = chronicity || chronicityOf(type);
+  switch (aetiologyCodeOf(type, c || null)) {
+    case 'traumatic': return c === 'chronic' ? 'chronic_wound' : 'acute_traumatic';
+    case 'surgical': return type.trim().toLowerCase() === 'wound dehiscence' ? 'surgical_dehiscence' : 'post_operative';
+    case 'pressure': return 'pressure_ulcer';
+    case 'diabetic': return 'diabetic_ulcer';
+    case 'venous': case 'mixed': return 'venous_ulcer';
+    case 'arterial': return 'arterial_ulcer';
+    case 'burn': return 'burn_wound';
+    default: return c === 'chronic' ? 'chronic_wound' : 'other';
+  }
+}
+
+export const WOUND_CLASSES:{ value: WoundClass; label: string; description: string }[] = [
   { value: 'clean', label: 'Class I - Clean', description: 'Uninfected operative wound' },
   { value: 'clean_contaminated', label: 'Class II - Clean-Contaminated', description: 'Operative wound with controlled contamination' },
   { value: 'contaminated', label: 'Class III - Contaminated', description: 'Open, fresh, accidental wounds' },

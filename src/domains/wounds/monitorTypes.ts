@@ -30,7 +30,14 @@ export interface MonitoredWound {
   hospitalId?: string;
   hospitalNumber?: string;
   label?: string;
+  /** The wound type, from src/data/woundClassification.ts (or older wording). */
   woundType?: string;
+  /**
+   * Acute or chronic, chosen before the type. Older wounds have none: read it
+   * as `woundChronicity ?? chronicityOf(woundType)`. Kept on the device only
+   * until monitored_wounds has a wound_chronicity column (cloudSyncService).
+   */
+  woundChronicity?: 'acute' | 'chronic';
   anatomicalLocation?: string;
   bodySide?: string;
   etiology?: string;

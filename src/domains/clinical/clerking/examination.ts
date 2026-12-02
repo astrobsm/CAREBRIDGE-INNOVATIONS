@@ -12,6 +12,7 @@ import { ORTHO_EXAM_SECTIONS } from './examinationOrtho';
 import { GENSURG_EXAM_SECTIONS } from './examinationGenSurg';
 import { MEDICINE_EXAM_SECTIONS } from './examinationMedicine';
 import { SPECIALTY_EXAM_SECTIONS } from './examinationSpecialties';
+import { WOUND_CHRONICITIES } from '../../../data/woundClassification';
 
 const NE = 'Not examined';
 const sel = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
@@ -19,6 +20,27 @@ const sel = (id: string, label: string, options: string[], extra: Partial<Questi
 const multi = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
   ({ id, label, type: 'multiselect', options: [...options, NE], ...extra });
 const num = (id: string, label: string, unit: string): Question => ({ id, label, type: 'number', unit });
+
+/** Working wound aetiologies offered for an acute wound. */
+export const ACUTE_AETIOLOGIES = ['Traumatic', 'Bite or sting', 'Burn', 'Surgical', 'Acute infection (abscess, necrotising infection)'];
+/** Working wound aetiologies offered for a chronic wound. */
+export const CHRONIC_AETIOLOGIES = [
+  'Venous', 'Arterial', 'Mixed arterial–venous', 'Diabetic neuropathic', 'Diabetic neuro-ischaemic',
+  'Neuropathic, not diabetic (leprosy, spinal cord injury)', 'Pressure', 'Sickle cell',
+  'Infective (Buruli / tropical / TB)', 'Malignant', 'Inflammatory (pyoderma, vasculitis)',
+  'Non-healing traumatic or surgical wound',
+];
+/**
+ * Every working aetiology, in the original order (labels older answers and the
+ * differentials already use), then the ones added with the acute / chronic split.
+ */
+const WOUND_AETIOLOGY_OPTIONS = [
+  'Venous', 'Arterial', 'Mixed arterial–venous', 'Diabetic neuropathic', 'Diabetic neuro-ischaemic', 'Pressure', 'Traumatic', 'Surgical', 'Burn',
+  'Sickle cell', 'Infective (Buruli / tropical / TB)', 'Malignant', 'Inflammatory (pyoderma, vasculitis)',
+  'Bite or sting', 'Acute infection (abscess, necrotising infection)',
+  'Neuropathic, not diabetic (leprosy, spinal cord injury)', 'Non-healing traumatic or surgical wound',
+  'Unknown',
+];
 
 export const VITALS: Array<{ id: string; label: string; unit: string; min: number; max: number; plausibleMin: number; plausibleMax: number }> = [
   // plausible = accepted with a confirmation; outside min/max = rejected as impossible
@@ -213,8 +235,13 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     sel('wound_infection', 'Infection signs', ['None', 'Local (redness, warmth, pus)', 'Spreading', 'Systemic (fever, tachycardia)'], { redFlags: ['Spreading', 'Systemic (fever, tachycardia)'] }),
     sel('wound_photo', 'Clinical photograph taken', ['Yes', 'No']),
     // Specialty audit batch 3: TIMERS (Atkin 2019), the IWII 2022 infection continuum, probe-to-bone and the 4-week healing check.
-    sel('wound_aetiology', 'Working aetiology', ['Venous', 'Arterial', 'Mixed arterial–venous', 'Diabetic neuropathic', 'Diabetic neuro-ischaemic', 'Pressure', 'Traumatic', 'Surgical', 'Burn',
-      'Sickle cell', 'Infective (Buruli / tropical / TB)', 'Malignant', 'Inflammatory (pyoderma, vasculitis)', 'Unknown']),
+    // Acute or chronic first (src/data/woundClassification.ts); the aetiology list then offers that kind's causes.
+    // The aetiology labels are matched by differentials.ts and differentialsGenSurg.ts: keep them as they are.
+    sel('wound_chronicity', 'Classification', WOUND_CHRONICITIES.map(c => c.label),
+      { hint: 'Acute: injury, burn, surgical or acute infective wound. Chronic: failing to heal in about 4–6 weeks, usually from an underlying disease.' }),
+    sel('wound_aetiology', 'Working aetiology', WOUND_AETIOLOGY_OPTIONS, {
+      optionsIf: { q: 'wound_chronicity', options: { Acute: [...ACUTE_AETIOLOGIES, 'Unknown', NE], Chronic: [...CHRONIC_AETIOLOGIES, 'Unknown', NE] } },
+    }),
     num('wound_granulation_pct', 'Granulation tissue', '%'),
     num('wound_slough_pct', 'Slough', '%'),
     num('wound_necrotic_pct', 'Necrotic tissue / eschar', '%'),
