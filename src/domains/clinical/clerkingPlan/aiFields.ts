@@ -12,7 +12,7 @@
  */
 import { proxyChat, type ProxyChatArgs } from '../../../services/aiProxy';
 import { deidentifyText } from '../clerking/aiSuggestions';
-import type { FieldType, Question, QuestionModule } from '../clerking/types';
+import type { FieldType, Question, QuestionModule, ShowIfCond } from '../clerking/types';
 import { aiErrorMessage, parseJsonObject, type Validation } from './aiPlan';
 import type { AiDraftedFields } from './types';
 
@@ -26,7 +26,12 @@ Return ONLY a JSON object of this exact shape:
   {"id": "examination", "title": string, "questions": [Question]}
 ]}
 where Question is:
-{"id": string (lower_snake_case, unique), "label": string, "type": "select"|"multiselect"|"text"|"number"|"textarea", "options": [string] (required for select / multiselect, 2–20 items, include "Unknown" or "Not examined" where sensible), "unit": string (numbers only), "showIf": {"q": question id in the same module, "in": [option]} (optional), "redFlags": [option] (optional, must be options), "hint": string (optional)}
+{"id": string (lower_snake_case, unique), "label": string, "type": "select"|"multiselect"|"text"|"number"|"textarea", "options": [string] (required for select / multiselect, 2–20 items, include "Unknown" or "Not examined" where sensible), "unit": string (numbers only), "showIf": {"q": question id in the same module, and one of "in": [option] | "notIn": [option] | "gte": number | "lte": number} (optional), "redFlags": [option] (optional, must be options), "hint": string (optional)}
+Make the fields specific to THIS condition, as a specialist asks them:
+- every option list is tailored to the condition (its typical sites, mechanisms, triggers, aggravating and relieving factors, previous treatments) — never a generic list that would suit any complaint, and nothing irrelevant to it;
+- use showIf for follow-ups that only matter after an answer: a "Yes" that needs details, a treatment given → its response ("notIn": ["None", "Unknown"]), a severe score → what was taken ("gte");
+- put the most discriminating and red-flag questions first in each module, mark red-flag answers in redFlags and say in the hint what a red flag means for management;
+- do not ask what the general history already covers for every patient (comorbidities such as diabetes, sickle cell disease or HIV, smoking, allergies, social history).
 At most 15 questions per module. No patient identifiers.`;
 
 const TYPES: FieldType[] = ['select', 'multiselect', 'text', 'number', 'textarea'];
@@ -67,10 +72,19 @@ export function validateFields(raw: unknown, condition: string): Validation<Ques
         else options = q.options.map((o: string) => o.trim().slice(0, 100));
       } else if (q.options !== undefined && !(Array.isArray(q.options) && q.options.length === 0)) errors.push(`${where}: options only for select / multiselect`);
       if (q.redFlags !== undefined && (!Array.isArray(q.redFlags) || !options || q.redFlags.some((r: unknown) => !options!.includes(String(r))))) errors.push(`${where}: red flags must be options`);
-      let showIf: Question['showIf'];
+      let showIf: ShowIfCond | undefined;
       if (q.showIf !== undefined) {
-        if (!q.showIf || !ids.has(q.showIf.q) || !Array.isArray(q.showIf.in) || !q.showIf.in.length) errors.push(`${where}: showIf must name a question in the same module`);
-        else showIf = { q: `${prefix}${q.showIf.q}`, in: q.showIf.in.map(String) };
+        const si = q.showIf;
+        const list = (v: unknown) => (Array.isArray(v) && v.length ? v.map(String) : null);
+        const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+        if (!si || !ids.has(si.q) || !(list(si.in) || list(si.notIn) || n(si.gte) != null || n(si.lte) != null)) errors.push(`${where}: showIf must name a question in the same module and an in / notIn / gte / lte condition`);
+        else {
+          showIf = { q: `${prefix}${si.q}` };
+          if (list(si.in)) showIf.in = list(si.in)!;
+          if (list(si.notIn)) showIf.notIn = list(si.notIn)!;
+          if (n(si.gte) != null) showIf.gte = n(si.gte)!;
+          if (n(si.lte) != null) showIf.lte = n(si.lte)!;
+        }
       }
       qs.push({
         id: `${prefix}${id}`, label: label ?? '', type: q.type, options,

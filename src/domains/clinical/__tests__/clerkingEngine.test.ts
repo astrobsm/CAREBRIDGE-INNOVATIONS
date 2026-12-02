@@ -12,6 +12,7 @@ import { normaliseAiSuggestions, AI_SYSTEM_PROMPT, deidentifyText } from '../cle
 import { PRIOR_KEY_OPTIONS } from '../stagedCare/priorTreatment';
 import { PAEDIATRIC_ADDON } from '../clerkingPlan/conditions';
 import { LAB_WINDOWS } from '../clerking/labs';
+import { showIfTargets } from '../clerking/smart';
 
 const DERIVED = ['fever', 'tachycardia', 'hypotension', 'tachypnoea', 'hypoxia', 'hyperglycaemia', 'very_high_glucose', 'hypoglycaemia', 'bradycardia',
   'severe_hypertension', 'altered_mentation', 'female_reproductive', 'age_over_40', 'age_under_16', 'age_under_40', 'age_over_50', 'age_over_60', 'male', 'female',
@@ -79,7 +80,7 @@ describe('clerking knowledge base integrity', () => {
 
   it('showIf references a question in the same module', () => {
     for (const m of Object.values(MODULES)) for (const q of m.questions) {
-      if (q.showIf) expect(m.questions.some(x => x.id === q.showIf!.q)).toBe(true);
+      for (const target of showIfTargets(q.showIf)) expect(m.questions.some(x => x.id === target), `${m.id}.${q.id} → ${target}`).toBe(true);
     }
   });
 });

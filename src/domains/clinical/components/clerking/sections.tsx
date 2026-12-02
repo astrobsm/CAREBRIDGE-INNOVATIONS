@@ -7,7 +7,8 @@ import React, { useState } from 'react';
 import type { ComplaintEntry } from '../../clerking/types';
 import { COMPLAINT_BY_ID } from '../../clerking/complaints';
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from '../../clerking/examination';
-import { questionsForComplaint } from '../../clerking/engine';
+import { isVisible, questionsForComplaint, sharedSections } from '../../clerking/engine';
+import { setComboDismissed, setSharedAnswer, syncShared } from '../../clerking/smart';
 import { ComplaintPicker, DurationInput, QuestionField, QuestionGrid, Section } from './fields';
 import type { PatientContext } from '../../clerking/engine';
 import { AiFieldsDrafter } from '../../clerkingPlan/components/AiFieldsDrafter';
@@ -23,7 +24,9 @@ export const ComplaintsEditor: React.FC<{
   aiDraft?: { ctx: PatientContext; identifiers: string[]; userName: string };
   /** The patient, for attaching an operation note to the treatment history. */
   patient?: { id: string; hospitalId?: string };
-}> = ({ complaints, onChange, pickerPlaceholder, aiDraft, patient }) => {
+  /** Vital signs so far: a temperature of 38 °C or more counts as fever for the combination sections. */
+  vitals?: Record<string, unknown>;
+}> = ({ complaints, onChange, pickerPlaceholder, aiDraft, patient, vitals }) => {
   const [openUid, setOpenUid] = useState<string | null>(complaints[0]?.uid ?? null);
   const setEntry = (u: string, patch: Partial<ComplaintEntry>) => onChange(complaints.map(c => (c.uid === u ? { ...c, ...patch } : c)));
   const move = (i: number, d: number) => {
@@ -32,6 +35,9 @@ export const ComplaintsEditor: React.FC<{
     next.splice(i + d, 0, x);
     onChange(next);
   };
+  // Asked once for all the complaints: patient-level questions and combination sections (clerking/smart.ts).
+  const shared = sharedSections(complaints, vitals);
+  const dismissedCombos = shared.filter(s => s.dismissed);
 
   return (
     <div className="space-y-3">
@@ -40,7 +46,8 @@ export const ComplaintsEditor: React.FC<{
         exclude={complaints.map(c => c.complaintId).filter(id => id !== 'other')}
         onPick={(complaintId, label) => {
           const entry: ComplaintEntry = { uid: uid(), complaintId, label, duration: { value: null, unit: 'days' }, answers: {} };
-          onChange([...complaints, entry]);
+          // The new complaint inherits the patient-level answers already given.
+          onChange(syncShared([...complaints, entry]));
           setOpenUid(entry.uid);
         }}
       />
@@ -48,8 +55,9 @@ export const ComplaintsEditor: React.FC<{
       {complaints.map((c, i) => {
         const open = openUid === c.uid;
         const modules = questionsForComplaint(c);
-        const total = modules.reduce((n, m) => n + m.questions.length, 0);
-        const answered = Object.values(c.answers).filter(v => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length;
+        const visible = modules.flatMap(m => m.questions).filter(q => isVisible(q, c.answers));
+        const total = visible.length;
+        const answered = visible.filter(q => { const v = c.answers[q.id]; return v !== undefined && v !== '' && !(Array.isArray(v) && !v.length); }).length;
         return (
           <div key={c.uid} className="border border-gray-200 rounded-xl bg-white">
             <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
@@ -62,7 +70,7 @@ export const ComplaintsEditor: React.FC<{
               <span className="flex gap-1">
                 {i > 0 && <button type="button" title="Move up" onClick={() => move(i, -1)} className="px-2 py-1 text-xs border rounded">↑</button>}
                 {i < complaints.length - 1 && <button type="button" title="Move down" onClick={() => move(i, 1)} className="px-2 py-1 text-xs border rounded">↓</button>}
-                <button type="button" title="Remove complaint" onClick={() => { if (answered === 0 || window.confirm(`Remove “${c.label}” and its answers?`)) onChange(complaints.filter(x => x.uid !== c.uid)); }}
+                <button type="button" title="Remove complaint" onClick={() => { if (answered === 0 || window.confirm(`Remove “${c.label}” and its answers?`)) onChange(syncShared(complaints).filter(x => x.uid !== c.uid)); }}
                   className="px-2 py-1 text-xs border rounded text-red-600">✕</button>
               </span>
             </div>
@@ -72,7 +80,7 @@ export const ComplaintsEditor: React.FC<{
                   <AiFieldsDrafter entry={c} ctx={aiDraft.ctx} identifiers={aiDraft.identifiers} userName={aiDraft.userName} onChange={aiFields => setEntry(c.uid, { aiFields })} />
                 )}
                 {modules.map(m => (
-                  <div key={m.title} className={m.aiDrafted ? 'rounded-lg border border-purple-300 bg-purple-50 p-2' : undefined}>
+                  <div key={m.id ?? m.title} className={m.aiDrafted ? 'rounded-lg border border-purple-300 bg-purple-50 p-2' : undefined}>
                     <h5 className={`text-xs font-semibold uppercase tracking-wide mb-2 ${m.aiDrafted ? 'text-purple-800' : 'text-green-700'}`}>{m.title}</h5>
                     <QuestionGrid questions={m.questions} answers={c.answers}
                       onChange={(id, v) => setEntry(c.uid, { answers: { ...c.answers, [id]: v } })} />
@@ -91,6 +99,37 @@ export const ComplaintsEditor: React.FC<{
           </div>
         );
       })}
+      {shared.filter(s => !s.dismissed).map(s => (s.id === 'patient' ? (
+        <div key={s.id} className="rounded-xl border border-sky-200 bg-sky-50/50 p-3">
+          <h5 className="text-xs font-semibold uppercase tracking-wide text-sky-800">{complaints.length > 1 ? 'About the patient — asked once for all the complaints' : 'About the patient'}</h5>
+          <p className="text-[11px] text-sky-700 mb-2">These describe the patient, not one complaint: answered once, kept with every complaint.</p>
+          <QuestionGrid questions={s.questions} answers={s.answers} onChange={(id, v) => onChange(setSharedAnswer(complaints, id, v))} />
+        </div>
+      ) : (
+        <div key={s.id} className="rounded-xl border border-amber-300 bg-amber-50/60 p-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <span>
+              <h5 className="text-xs font-semibold uppercase tracking-wide text-amber-900">{s.title}</h5>
+              <span className="block text-[11px] text-amber-800">{s.applies ? `Because ${s.because} ${s.because?.includes('+') ? 'were' : 'was'} selected.` : 'Kept because it was answered earlier.'} {s.why}</span>
+            </span>
+            {s.applies && (
+              <button type="button" onClick={() => onChange(setComboDismissed(complaints, s.id.slice(6), true))}
+                className="px-2 py-1 text-xs border border-amber-400 rounded text-amber-900 bg-white" title="Hide this section: not relevant for this patient">Not relevant — hide</button>
+            )}
+          </div>
+          <div className="mt-2">
+            <QuestionGrid questions={s.questions} answers={s.answers} onChange={(id, v) => onChange(setSharedAnswer(complaints, id, v))} />
+          </div>
+        </div>
+      )))}
+      {dismissedCombos.length > 0 && (
+        <p className="text-[11px] text-gray-500">
+          Hidden as not relevant:{' '}
+          {dismissedCombos.map(s => (
+            <button key={s.id} type="button" onClick={() => onChange(setComboDismissed(complaints, s.id.slice(6), false))} className="underline mr-2" title={`Because ${s.because}`}>{s.title} (show)</button>
+          ))}
+        </p>
+      )}
     </div>
   );
 };

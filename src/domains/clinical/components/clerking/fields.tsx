@@ -23,7 +23,8 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
     control = (
       <select className={base} value={value ?? ''} onChange={e => onChange(e.target.value || undefined)}>
         <option value="">— select —</option>
-        {options.map(o => <option key={o} value={o}>{o}</option>)}
+        {/* Red-flag answers are marked in the list, before they are chosen. */}
+        {options.map(o => <option key={o} value={o}>{q.redFlags?.includes(o) ? `${o}  ⚠ red flag` : o}</option>)}
       </select>
     );
   } else if (q.type === 'multiselect') {
@@ -41,8 +42,9 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
           const flag = q.redFlags?.includes(o);
           return (
             <button key={o} type="button" onClick={() => toggle(o)} aria-pressed={on}
-              className={`px-2.5 py-1 rounded-full text-xs border transition ${on ? (flag ? 'bg-red-600 text-white border-red-600' : 'bg-green-600 text-white border-green-600') : 'bg-white text-gray-700 border-gray-300 hover:border-green-500'}`}>
-              {o}
+              title={flag ? 'Red flag' : undefined}
+              className={`px-2.5 py-1 rounded-full text-xs border transition ${on ? (flag ? 'bg-red-600 text-white border-red-600' : 'bg-green-600 text-white border-green-600') : flag ? 'bg-white text-red-700 border-red-300 border-dashed hover:border-red-500' : 'bg-white text-gray-700 border-gray-300 hover:border-green-500'}`}>
+              {o}{flag && !on ? ' ⚠' : ''}
             </button>
           );
         })}

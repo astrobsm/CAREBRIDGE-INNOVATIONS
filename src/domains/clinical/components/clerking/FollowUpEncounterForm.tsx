@@ -424,7 +424,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
               <button type="button" onClick={() => setHasNew(true)} className={`px-3 py-1 text-xs rounded border ${hasNew === true ? 'bg-amber-600 text-white' : ''}`}>Yes</button>
               <button type="button" onClick={() => { setHasNew(false); setData(d => ({ ...d, newComplaints: [] })); }} className={`px-3 py-1 text-xs rounded border ${hasNew === false ? 'bg-green-600 text-white' : ''}`}>No</button>
             </div>
-            {hasNew && <ComplaintsEditor complaints={data.newComplaints} onChange={newComplaints => setData(d => ({ ...d, newComplaints }))} pickerPlaceholder="Type the new complaint…" patient={{ id: patientId, hospitalId }} />}
+            {hasNew && <ComplaintsEditor complaints={data.newComplaints} onChange={newComplaints => setData(d => ({ ...d, newComplaints }))} pickerPlaceholder="Type the new complaint…" patient={{ id: patientId, hospitalId }} vitals={data.vitals} />}
           </Section>
 
           <Section title="Vital signs"><VitalsEditor vitals={data.vitals} onChange={vitals => setData(d => ({ ...d, vitals }))} /></Section>

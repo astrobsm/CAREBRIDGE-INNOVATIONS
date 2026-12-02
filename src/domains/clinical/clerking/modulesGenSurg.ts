@@ -280,6 +280,12 @@ export const GENSURG_MODULES: Record<string, QuestionModule> = {
       { id: 'wh_nutrition', label: 'Eating', type: 'select', options: ['Eating well', 'Eating less than half of usual', 'Weight loss over 5% in 3 months', 'Unknown'],
         redFlags: ['Weight loss over 5% in 3 months'] },
       { id: 'wh_glucose', label: 'Diabetes control', type: 'select', options: ['Not diabetic', 'HbA1c under 7% / sugars normal', 'HbA1c 7–9%', 'HbA1c over 9% / sugars high', 'Not checked'] },
+      // Follow-ups (smart clerking): patient-level, asked once for all the complaints.
+      { id: 'wh_diabetes_meds', label: 'Diabetes treatment', type: 'multiselect', options: ['Diet only', 'Metformin', 'Sulfonylurea (glibenclamide, gliclazide)', 'Insulin', 'Other tablets', 'None / defaulted', 'Herbal', 'Unknown'],
+        showIf: { q: 'wh_glucose', notIn: ['Not diabetic'] }, scope: 'patient' },
+      { id: 'wh_dressing_allergy', label: 'Reactions to dressings, plasters or antiseptics', type: 'multiselect',
+        options: ['None', 'Adhesive plaster / tape', 'Povidone-iodine', 'Chlorhexidine', 'Silver dressings', 'Latex', 'Honey', 'Unknown'], scope: 'patient' },
+      { id: 'wound_tetanus', label: 'Tetanus immunisation up to date', type: 'select', options: YNU, scope: 'patient' },
       { id: 'wh_trismus', label: 'Jaw stiffness, neck stiffness or painful spasms since the wound', type: 'select', options: YNU, redFlags: ['Yes'] },
       { id: 'wh_surgery', label: 'Operations on this wound before', type: 'multiselect', options: ['None', 'Debridement', 'Skin graft', 'Flap', 'Amputation', 'Unknown'] },
     ],

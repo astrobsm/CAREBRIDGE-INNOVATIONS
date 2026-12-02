@@ -29,8 +29,23 @@ export interface Question {
   options?: string[];
   unit?: string;
   placeholder?: string;
-  /** Show only when another question in the same scope has one of these answers. */
-  showIf?: { q: string; in: string[] };
+  /**
+   * Show only when another question in the same scope is answered as stated
+   * (engine: isVisible). `{ q, in }`: one of these answers (any of a
+   * multi-answer); `{ q, notIn }`: answered with something other than these
+   * ("Response to treatment" unless the treatment was None / Unknown);
+   * `{ q, gte }` / `{ q, lte }`: a numeric answer at least / at most; `{ q }`
+   * alone: answered at all; `{ anyOf: [...] }`: any of several conditions.
+   */
+  showIf?: ShowIf;
+  /**
+   * 'patient': the question is about the patient, not the complaint
+   * (diabetes, sickle cell disease, carer, continence…). It is asked once
+   * for all the complaints, in the "About the patient" section, and its
+   * answer is kept in every complaint's answers (engine: setSharedAnswer).
+   * Questions in profiles.ts PATIENT_LEVEL_IDS are treated the same way.
+   */
+  scope?: 'patient';
   /**
    * Options narrowed by another question in the same scope: while `q` holds
    * one of the keys, only that key's options are offered (plus the saved
@@ -43,10 +58,49 @@ export interface Question {
   hint?: string;
 }
 
+/** One condition of Question.showIf. With no `in` / `notIn` / `gte` / `lte`: shown once `q` is answered. */
+export interface ShowIfCond {
+  q: string;
+  in?: string[];
+  notIn?: string[];
+  gte?: number;
+  lte?: number;
+}
+export type ShowIf = ShowIfCond | { anyOf: ShowIfCond[] };
+
 export interface QuestionModule {
   id: string;
   title: string;
   questions: Question[];
+}
+
+/**
+ * How a complaint (or its system) adapts a shared question without copying
+ * its module (profiles.ts). Option text the differential rules match on is
+ * never renamed: a profile only chooses which options are offered. A saved
+ * answer outside the offered list is still shown (engine: visibleOptions), and
+ * a hidden question that already has an answer is still shown.
+ */
+export interface QuestionTailor {
+  /** Replace the option list. */
+  options?: string[];
+  /** Add options (placed before None / Unknown / Other). */
+  addOptions?: string[];
+  /** Remove options. */
+  removeOptions?: string[];
+  /** Not asked for this complaint. */
+  hide?: boolean;
+  label?: string;
+  hint?: string;
+  showIf?: ShowIf;
+  /** Extra red-flag answers for this complaint. */
+  redFlags?: string[];
+}
+
+export interface ComplaintProfile {
+  tailor?: Record<string, QuestionTailor>;
+  /** Questions asked first within their module, in this order (the most discriminating and red-flag questions). */
+  first?: string[];
 }
 
 export interface Complaint {
@@ -89,6 +143,12 @@ export interface ComplaintEntry {
    * where things stand, and a proposed staged pathway. Inside the clerking JSONB.
    */
   priorTreatment?: PriorTreatment;
+  /**
+   * Combination sections (combinations.ts) the clinician dismissed as not
+   * relevant. Kept the same on every complaint of the clerking, like the
+   * answers to patient-level questions.
+   */
+  dismissedCombos?: string[];
 }
 
 export type FindingStatus = 'present' | 'absent' | 'not_assessed' | 'unable';
