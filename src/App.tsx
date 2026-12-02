@@ -47,6 +47,8 @@ import PharmacyPage from './domains/pharmacy/pages/PharmacyPage';
 const NutritionPlannerPage = lazy(() => import('./domains/nutrition/pages/NutritionPlannerPage'));
 // MDT entries (scan with Claude, medication harmonisation, prescription PDF): its own chunk.
 const MdtEntriesPage = lazy(() => import('./domains/mdt/components/MdtEntriesPage'));
+// Medical Scribe: case analysis (App rules or Claude), case summary PDF and report letters.
+const MedicalScribePage = lazy(() => import('./domains/clinical/pages/MedicalScribePage'));
 // Settings -> Owner sign-off (every item awaiting the owner's confirmation): its own chunk.
 const OwnerSignoffPage = lazy(() => import('./domains/owner-signoff/pages/OwnerSignoffPage'));
 import BillingPage from './domains/billing/pages/BillingPage';
@@ -252,6 +254,7 @@ function App() {
           <Route path=":patientId/encounter" element={<ClinicalEncounterPage />} />
           <Route path=":patientId/follow-up" element={<EnhancedFollowUpPage />} />
           <Route path=":patientId/clinical-summary" element={<PatientClinicalSummaryPage />} />
+          <Route path=":patientId/scribe" element={<Suspense fallback={<p className="p-6 text-sm text-gray-500">Loading the medical scribe…</p>}><MedicalScribePage /></Suspense>} />
           <Route path=":patientId/procedure-review" element={<ProcedureReviewPage />} />
           <Route path=":patientId/plan/:planId" element={<ClerkingPlanPage />} />
           <Route path=":patientId/mdt" element={<Suspense fallback={<p className="p-6 text-sm text-gray-500">Loading MDT entries…</p>}><MdtEntriesPage /></Suspense>} />

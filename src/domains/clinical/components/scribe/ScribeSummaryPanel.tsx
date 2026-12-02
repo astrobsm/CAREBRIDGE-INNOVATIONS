@@ -13,46 +13,17 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Copy, Download, FileText, Printer } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { db } from '../../../../database';
 import { createSafePDF } from '../../../../utils/pdfTextSafe';
-import { forPatient } from '../../scribe/scribeService';
-import { buildScribeSummary, type ScribeSources } from '../../scribe/scribeSummary';
+import { loadScribeSources } from '../../scribe/scribeSources';
+import { buildScribeSummary } from '../../scribe/scribeSummary';
 import { ScribeTreatmentPlanPanel } from './ScribeTreatmentPlanPanel';
 import { patientFullName } from '../../../../utils/patientName';
-
-/** Everything the scribe reads about one patient, from this device's database. */
-async function loadSources(patientId: string): Promise<ScribeSources | null> {
-  const patient = await db.patients.get(patientId);
-  if (!patient) return null;
-  const [admissions, encounters, rounds, prescriptions, investigations, vitals, surgeries, problems, planItems, scribe, mdtEntries] = await Promise.all([
-    db.admissions.where('patientId').equals(patientId).toArray(),
-    db.clinicalEncounters.where('patientId').equals(patientId).toArray(),
-    db.wardRounds.toArray(),
-    db.prescriptions.where('patientId').equals(patientId).toArray(),
-    db.investigations.where('patientId').equals(patientId).toArray(),
-    db.vitalSigns.where('patientId').equals(patientId).toArray(),
-    db.surgeries.where('patientId').equals(patientId).toArray(),
-    db.clinicalProblems.where('patientId').equals(patientId).toArray(),
-    db.clinicalPlanItems.where('patientId').equals(patientId).toArray(),
-    forPatient(patientId),
-    db.mdtEntries.where('patientId').equals(patientId).toArray(),
-  ]);
-  return {
-    patient, admissions, encounters, prescriptions, investigations, surgeries, scribe, mdtEntries,
-    problems: problems.filter(p => p.status !== 'withdrawn'),
-    planItems: planItems.filter(p => p.status !== 'withdrawn'),
-    vitals: vitals.sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime()),
-    wardRoundEntries: rounds.flatMap(r => (r.patients || []).filter(p => p.patientId === patientId).map(p => ({
-      date: r.roundDate, roundType: r.roundType, doctor: r.leadDoctorName, diagnosis: p.diagnosis, notes: p.notes, orders: p.orders,
-    }))),
-  };
-}
 
 const SECTIONS = ['keyPoints', 'findings', 'vitals', 'content', 'problems', 'meds', 'pending', 'plan'] as const;
 type SectionKey = typeof SECTIONS[number];
 
 export function ScribeSummaryPanel({ patientId }: { patientId: string }) {
-  const sources = useLiveQuery(() => loadSources(patientId), [patientId]);
+  const sources = useLiveQuery(() => loadScribeSources(patientId), [patientId]);
   const summary = sources ? buildScribeSummary(sources) : null;
   const [open, setOpen] = useState<Set<SectionKey>>(new Set(['keyPoints', 'findings', 'problems', 'plan']));
   const toggle = (k: SectionKey) => setOpen(prev => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });

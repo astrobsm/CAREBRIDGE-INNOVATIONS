@@ -262,7 +262,7 @@ export function addBrandedHeader(
   if (includeDate) {
     doc.setFontSize(PDF_FONT_SIZES.body);
     doc.setTextColor(0, 0, 0);
-    doc.text(`Generated: ${new Date().toLocaleString()}`, pageWidth - PDF_MARGINS.right, y, { align: 'right' });
+    doc.text(`Generated: ${new Date().toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}`, pageWidth - PDF_MARGINS.right, y, { align: 'right' });
   }
 
   // Reset text style

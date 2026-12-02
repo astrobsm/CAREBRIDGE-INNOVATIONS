@@ -2,7 +2,7 @@
 // Displays all clinical encounters with progress analysis and PDF export
 
 import { useState, useMemo } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
 import {
@@ -465,6 +465,12 @@ export default function PatientClinicalSummaryPage() {
       {patientId && <ClinicalOutcomesSummary patientId={patientId} />}
 
       {/* Medical scribe: the record as one note, and the treatment plan for consultant approval */}
+      {patientId && (
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-3">
+          <p className="text-sm text-indigo-900">Critical analysis of signs, vital-sign trends and results, a case summary PDF and addressed medical report letters.</p>
+          <Link to={`/patients/${encodeURIComponent(patientId)}/scribe`} className="btn btn-primary text-sm">Open the Medical Scribe</Link>
+        </div>
+      )}
       {patientId && <div className="mb-6"><ScribeSummaryPanel patientId={patientId} /></div>}
 
       {/* Progress Analysis */}
