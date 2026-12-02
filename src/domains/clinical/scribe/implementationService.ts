@@ -15,7 +15,7 @@ import { syncRecord } from '../../../services/cloudSyncService';
 import { logAuditEvent } from '../../../services/auditService';
 import { categoryToInvestigationFields, type CatalogItem } from '../../../services/investigationRequestService';
 import type { BNFDrug, DrugFormulation } from '../../../data/bnfDrugDatabase';
-import type { Investigation, InvestigationAttachment, InvestigationCategory, Prescription, User } from '../../../types';
+import type { Investigation, InvestigationAttachment, InvestigationCategory, Prescription, SafetyOverride, User } from '../../../types';
 import { actorOf } from '../services/clerkingService';
 import { assertCanLog } from './approval';
 import { medicationRoute } from './catalogMatch';
@@ -89,6 +89,8 @@ export async function getAttachment(id: string): Promise<ScribePlanAttachment | 
 export async function prescribeForPlanItem(p: {
   patientId: string; hospitalId?: string; drug: BNFDrug; formulation?: DrugFormulation;
   dose: string; frequency: string; duration?: string; instructions?: string; indication: string;
+  /** The prescribing safety check (medications/safety): contraindications prescribed through, and its note. */
+  safetyOverrides?: SafetyOverride[]; safetyNote?: string;
 }, user: User): Promise<Prescription> {
   const now = new Date();
   const rx: Prescription = {
@@ -97,9 +99,10 @@ export async function prescribeForPlanItem(p: {
       id: uuidv4(), name: p.drug.genericName, genericName: p.drug.genericName, dosage: p.dose,
       frequency: p.frequency, route: medicationRoute(p.formulation?.route), duration: p.duration || '',
       quantity: 1, instructions: p.instructions, isDispensed: false,
+      ...(p.safetyOverrides?.length ? { safetyOverrides: p.safetyOverrides } : {}),
     }],
     status: 'pending', prescribedBy: user.id, prescribedAt: now,
-    notes: `From the approved treatment plan: ${p.indication}`,
+    notes: [`From the approved treatment plan: ${p.indication}`, p.safetyNote].filter(Boolean).join('\n'),
   };
   await db.prescriptions.put(rx);
   await syncRecord('prescriptions', asRecord(rx));

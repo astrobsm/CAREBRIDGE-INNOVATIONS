@@ -599,6 +599,8 @@ class PatientService {
       genotype: data.genotype as Patient['genotype'] | undefined,
       allergies: (data.allergies as string[]) || [],
       chronicConditions: (data.chronic_conditions as string[]) || [],
+      // The prescribing safety check (JSONB): kept, so a cloud refresh does not make the prescriber ask it again.
+      ...(data.prescribing_safety ? { prescribingSafety: data.prescribing_safety as Patient['prescribingSafety'] } : {}),
       nextOfKin: data.next_of_kin as Patient['nextOfKin'] || { name: '', relationship: '', phone: '' },
       registeredHospitalId: data.registered_hospital_id as string || '',
       isActive: data.is_active as boolean ?? true,

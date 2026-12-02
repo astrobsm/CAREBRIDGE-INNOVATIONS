@@ -174,6 +174,8 @@ export interface PrescriptionDocInput {
   patient: PDFPatientInfo;
   hospitalName?: string;
   date: Date;
+  /** The prescribing safety check's positives ("G6PD deficient · Sulpha allergy"), from medications/safety. */
+  prescribingAlerts?: string;
 }
 
 const STATUS = (f: FinalMedLine) => f.action === 'start' ? 'NEW' : f.action === 'change' ? 'CHANGED' : 'Continue';
@@ -200,6 +202,7 @@ export function buildPrescriptionDocument(i: PrescriptionDocInput): ReviewDocume
       kind: 'flags', title: 'Allergies and weight',
       bullets: [
         `Allergies: ${allergies}`,
+        ...(i.prescribingAlerts ? [`Prescribing alerts: ${i.prescribingAlerts}`] : []),
         `Weight: ${h.basis.weightKg ? `${h.basis.weightKg} kg` : 'not recorded'}${h.basis.ageYears != null ? ` · Age ${h.basis.ageYears} years` : ''}`,
         ...(h.basis.egfr != null ? [`eGFR: ${h.basis.egfr} mL/min/1.73 m2`] : []),
         ...(h.basis.hepaticConcern ? [`Liver tests: ${h.basis.hepaticConcern}`] : []),

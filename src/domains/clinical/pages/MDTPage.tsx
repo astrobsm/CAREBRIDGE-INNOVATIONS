@@ -92,6 +92,9 @@ import {
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import { woundClassLabel } from '../../../data/woundClassification';
+import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../medications/safety/components/PrescribingSafetyGate';
+import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBadges';
 
 type TabType = 'meetings' | 'plans' | 'harmonize' | 'approvals';
 
@@ -139,6 +142,10 @@ export default function MDTPage() {
   const [diagnoses, setDiagnoses] = useState<string[]>(['']);
   const [recommendations, setRecommendations] = useState<TreatmentRecommendation[]>([]);
   const [medications, setMedications] = useState<MedicationRecommendation[]>([]);
+  // Recommended medicines (not those to discontinue) through the prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…).
+  const rxSafety = usePrescribingSafety(selectedPatientId || null,
+    medications.filter(m => m.action !== 'discontinue').map(m => ({ key: m.id, name: m.medicationName, route: m.route })));
+  const rxScreenByKey = useMemo(() => new Map(rxSafety.result.meds.map(m => [m.key, m])), [rxSafety.result]);
   const [shortTermGoals, setShortTermGoals] = useState<Goal[]>([]);
   const [longTermGoals, setLongTermGoals] = useState<Goal[]>([]);
 
@@ -812,6 +819,15 @@ export default function MDTPage() {
       toast.error('Please select a patient');
       return;
     }
+    if (rxSafety.result.meds.length > 0 && !rxSafety.ready) {
+      toast.error(rxSafety.problems[0] || 'Complete the prescribing safety check for the recommended medicines first');
+      return;
+    }
+    // A contraindication recommended through: the reason goes with the recommendation.
+    const checkedMedications = medications.map(m => {
+      const despite = rxSafety.overridesFor(m.id).map(o => `Recommended despite: ${o.message} Reason: "${o.reason}" (${o.byName || 'prescriber'})`);
+      return despite.length ? { ...m, specialInstructions: [m.specialInstructions, ...despite].filter(Boolean).join(' ') } : m;
+    });
 
     const teamMember: TeamMember = {
       id: user?.id || '',
@@ -829,7 +845,7 @@ export default function MDTPage() {
       clinicalFindings,
       diagnosis: diagnoses.filter(d => d.trim()),
       recommendations,
-      medications,
+      medications: checkedMedications,
       shortTermGoals,
       longTermGoals,
     });
@@ -2603,6 +2619,7 @@ export default function MDTPage() {
                   </div>
                   {medications.map((med, idx) => (
                     <div key={med.id} className="p-3 bg-gray-50 rounded-lg mb-2">
+                      <DrugSafetyChip screen={rxScreenByKey.get(med.id)} />
                       <div className="flex gap-2 mb-2 flex-wrap">
                         <div className="flex gap-1 flex-1 min-w-[150px]">
                           <input
@@ -2703,6 +2720,7 @@ export default function MDTPage() {
                       )}
                     </div>
                   ))}
+                  {rxSafety.result.meds.length > 0 && <PrescribingSafetyGate safety={rxSafety} autoOpen />}
                 </div>
 
                 {/* Goals */}

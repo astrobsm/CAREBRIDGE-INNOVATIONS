@@ -76,7 +76,9 @@ export type FlagSeverity = 'info' | 'caution' | 'major' | 'contraindicated';
 
 export type FlagKind =
   | 'duplicate_drug' | 'duplicate_class' | 'interaction' | 'allergy' | 'renal' | 'hepatic'
-  | 'dose_difference' | 'child_dose' | 'unreadable' | 'unmatched' | 'glucose' | 'adverse_reaction';
+  | 'dose_difference' | 'child_dose' | 'unreadable' | 'unmatched' | 'glucose' | 'adverse_reaction'
+  /** The prescribing safety check (medications/safety): a condition or allergy the patient was asked about. */
+  | 'prescribing_safety';
 
 export interface SafetyFlag {
   id: string;

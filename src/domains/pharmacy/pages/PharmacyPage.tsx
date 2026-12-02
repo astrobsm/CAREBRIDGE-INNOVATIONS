@@ -50,6 +50,12 @@ import { dispensableLines, isWithdrawn, withdrawnText } from '../../medications/
 // Allergies and drug reactions (same drug or a related one) and the tracked override of a warning: the shared engine.
 import { relatedReactionWarnings } from '../../medications/reactionAlerts';
 import { MIN_REASON, missingReasons, needsOverride, overrideText, overridesFor, prescribeSafety, reasonOk } from '../../medications/prescribe';
+import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../medications/safety/components/PrescribingSafetyGate';
+import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBadges';
+import { isScreenFlag, mergeScreenFlags, screenFlags } from '../../medications/safety/drugRules';
+import { confirmNote } from '../../medications/safety/gate';
+import { prescribingAlertsText } from '../../medications/safety/safetyItems';
 import { patientLines } from '../../medications/lines';
 import { loadMedContext, type MedContext } from '../../mdt/service';
 import { actorOf } from '../../clinical/services/clerkingService';
@@ -225,10 +231,14 @@ export default function PharmacyPage() {
     if (selectedPatientId) loadMedContext(selectedPatientId).then(c => { if (live) setMedCtx(c); }).catch(() => undefined);
     return () => { live = false; };
   }, [selectedPatientId]);
-  const rxFlags: SafetyFlag[] = useMemo(() => (medCtx ? prescribeSafety(
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…): its findings join the safety checks.
+  const rxSafety = usePrescribingSafety(selectedPatientId, medications.map(m => ({ key: `new:${m.id}`, name: m.name, route: m.route })));
+  const rxScreenByKey = useMemo(() => new Map(rxSafety.result.meds.map(m => [m.key, m])), [rxSafety.result]);
+  const rxFlags: SafetyFlag[] = useMemo(() => mergeScreenFlags(medCtx ? prescribeSafety(
     medications.map(m => ({ id: m.id, category: m.category, name: m.name, genericName: m.genericName, dosage: m.dosage, frequency: m.frequency, route: m.route, duration: m.duration, quantity: m.quantity, instructions: m.instructions })),
     patientLines(rxPrescriptions ?? []).active, medCtx.basis,
-  ) : []), [medCtx, medications, rxPrescriptions]);
+  ) : [], screenFlags(rxSafety.result)), [medCtx, medications, rxPrescriptions, rxSafety.result]);
+  const rxUnackedCautions = rxFlags.filter(f => isScreenFlag(f) && f.severity === 'caution' && !rxSafety.acknowledged.has(f.id));
   const pickedWarnings = currentMed.name ? relatedReactionWarnings(currentMed.name, { allergies: rxPatientAllergies, events: rxEvents ?? [] }) : [];
 
   // The dose suggestion from the shared dosing data (data/dosing), as on the patient's Medications tab.
@@ -275,9 +285,18 @@ export default function PharmacyPage() {
       toast.error('Please add at least one medication');
       return;
     }
+    // The prescribing safety check answered and confirmed in this session.
+    if (rxSafety.checkProblems.length) {
+      toast.error(rxSafety.checkProblems[0]);
+      return;
+    }
     // Never refused outright: a warning needs the prescriber's typed reason, kept on the line.
     if (missingReasons(rxFlags, overrideReasons).length) {
       toast.error(`Type the reason for each safety warning you prescribe through (at least ${MIN_REASON} characters)`);
+      return;
+    }
+    if (rxUnackedCautions.length) {
+      toast.error('Tick each prescribing safety caution to acknowledge it');
       return;
     }
 
@@ -305,7 +324,7 @@ export default function PharmacyPage() {
         status: 'pending',
         prescribedBy: user.id,
         prescribedAt: new Date(),
-        notes: data.notes,
+        notes: [data.notes?.trim(), confirmNote(rxSafety.alerts.filter(a => !a.uncertain).map(a => a.text))].filter(Boolean).join('\n'),
       };
 
       await db.prescriptions.add(prescription);
@@ -313,6 +332,7 @@ export default function PharmacyPage() {
       toast.success('Prescription created successfully!');
       setShowModal(false);
       setMedications([]);
+      rxSafety.reset();
       reset();
     } catch (error) {
       console.error('Error creating prescription:', error);
@@ -371,6 +391,7 @@ export default function PharmacyPage() {
       })),
       status: prescription.status,
       notes: prescription.notes,
+      prescribingAlerts: prescribingAlertsText(patient) || undefined,
     };
   };
 
@@ -1104,6 +1125,9 @@ export default function PharmacyPage() {
                     </div>
                   </div>
 
+                  {/* The prescribing safety check, before any medicine is added for this patient. */}
+                  {selectedPatientId && <PrescribingSafetyGate safety={rxSafety} autoOpen showFindings={false} />}
+
                   {/* Patient Orders History - shows previous prescriptions/investigations before making new one */}
                   {selectedPatientId && (
                     <PatientOrdersReview
@@ -1500,6 +1524,12 @@ export default function PharmacyPage() {
                               className={`input text-sm mt-1 ${overrideReasons[f.id] && !reasonOk(overrideReasons[f.id]) ? 'border-red-400' : ''}`}
                               placeholder={`To prescribe anyway, your reason (at least ${MIN_REASON} characters): kept with your name`} />
                           )}
+                          {isScreenFlag(f) && f.severity === 'caution' && (
+                            <label className="mt-1 flex items-center gap-2 text-xs font-medium">
+                              <input type="checkbox" className="h-4 w-4" checked={rxSafety.acknowledged.has(f.id)} onChange={() => rxSafety.toggleAck(f.id)} />
+                              I have read this caution
+                            </label>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1518,7 +1548,7 @@ export default function PharmacyPage() {
                               </span>
                               <div>
                                 <p className="font-medium text-gray-900">
-                                  {med.name} {med.dosage} <span className="text-gray-500">({med.genericName})</span>
+                                  {med.name} {med.dosage} <span className="text-gray-500">({med.genericName})</span> <DrugSafetyChip screen={rxScreenByKey.get(`new:${med.id}`)} />
                                 </p>
                                 <p className="text-sm text-gray-500">
                                   {med.route.toUpperCase()} • {med.frequency} • {med.duration} • Qty: {med.quantity}

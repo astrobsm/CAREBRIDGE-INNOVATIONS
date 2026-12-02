@@ -19,6 +19,9 @@
  */
 
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../medications/safety/components/PrescribingSafetyGate';
+import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBadges';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { v4 as uuidv4 } from 'uuid';
@@ -679,6 +682,10 @@ export default function SurgicalWorkflowPage() {
 
   // SECTION 12: POST-OP MEDS
   const [postOpMeds, setPostOpMeds] = useState<{ drug: string; dose: string; route: string; frequency: string; duration: string }[]>([]);
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) for the post-operative medicines.
+  const postOpKey = (m: { drug: string }, i: number) => `${i}:${m.drug}`;
+  const postOpSafety = usePrescribingSafety(patientId, postOpMeds.map((m, i) => ({ key: postOpKey(m, i), name: m.drug, route: m.route })));
+  const postOpScreenByKey = useMemo(() => new Map(postOpSafety.result.meds.map(m => [m.key, m])), [postOpSafety.result]);
 
   // ---- Load existing surgery data ----
   useEffect(() => {
@@ -1381,8 +1388,13 @@ export default function SurgicalWorkflowPage() {
       toast.error('Add at least one medication');
       return;
     }
+    if (!postOpSafety.ready) {
+      toast.error(postOpSafety.problems[0] || 'Complete the prescribing safety check first');
+      return;
+    }
     try {
-      for (const med of postOpMeds) {
+      for (const [i, med] of postOpMeds.entries()) {
+        const safetyOverrides = postOpSafety.overridesFor(postOpKey(med, i));
         const rx: Prescription = {
           id: uuidv4(),
           patientId,
@@ -1395,7 +1407,9 @@ export default function SurgicalWorkflowPage() {
             frequency: med.frequency as any,
             duration: med.duration,
             instructions: `Post-operative medication for ${selectedProcedure}`,
+            ...(safetyOverrides.length ? { safetyOverrides } : {}),
           }],
+          notes: postOpSafety.note(),
           diagnosis: postOpDiagnosis || selectedProcedure,
           prescribedBy: user?.id || '',
           prescribedByName: `${user?.firstName} ${user?.lastName}`,
@@ -3417,8 +3431,11 @@ export default function SurgicalWorkflowPage() {
                 <h3 className="text-sm font-bold text-gray-800 mb-2">Add Post-Operative Medications</h3>
                 {postOpMeds.map((med, i) => (
                   <div key={i} className="grid grid-cols-2 sm:grid-cols-6 gap-2 mb-2 text-sm">
-                    <input value={med.drug} onChange={e => { const u = [...postOpMeds]; u[i].drug = e.target.value; setPostOpMeds(u); }}
-                      placeholder="Drug name" className="border rounded px-2 py-1 col-span-2" />
+                    <div className="col-span-2">
+                      <input value={med.drug} onChange={e => { const u = [...postOpMeds]; u[i].drug = e.target.value; setPostOpMeds(u); }}
+                        placeholder="Drug name" className="border rounded px-2 py-1 w-full" />
+                      <DrugSafetyChip screen={postOpScreenByKey.get(postOpKey(med, i))} />
+                    </div>
                     <input value={med.dose} onChange={e => { const u = [...postOpMeds]; u[i].dose = e.target.value; setPostOpMeds(u); }}
                       placeholder="Dose" className="border rounded px-2 py-1" />
                     <select value={med.route} onChange={e => { const u = [...postOpMeds]; u[i].route = e.target.value; setPostOpMeds(u); }}
@@ -3483,6 +3500,9 @@ export default function SurgicalWorkflowPage() {
                   ))}
                 </div>
               </div>
+
+              {/* The prescribing safety check and each medicine's findings, before prescribing. */}
+              <PrescribingSafetyGate safety={postOpSafety} className="mb-4" />
 
               <div className="flex flex-wrap items-center justify-between gap-y-2">
                 <div className="flex gap-2">

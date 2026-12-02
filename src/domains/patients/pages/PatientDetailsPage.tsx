@@ -69,6 +69,7 @@ import RiskTrendPanel from '../../riskScores/components/RiskTrendPanel';
 import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import MedicationsTab from '../../medications/components/MedicationsTab';
 import ReactionBanner from '../../medications/components/ReactionBanner';
+import PrescribingAlertsStrip from '../../medications/safety/components/PrescribingAlertsStrip';
 import AdmissionPlanBanner from '../../admissions/plan/components/AdmissionPlanBanner';
 import { patientLines } from '../../medications/lines';
 import FluidsTab from '../../fluids/components/FluidsTab';
@@ -870,6 +871,8 @@ export default function PatientDetailsPage() {
 
           {/* Allergies and drug reactions (confirmed in red, reported awaiting review in amber), for everyone who prescribes or gives a medicine. */}
           <ReactionBanner patient={patient} className="mt-3" />
+          {/* The prescribing safety check's positives (G6PD deficient · Sulpha allergy · Peptic ulcer disease). */}
+          <PrescribingAlertsStrip patient={patient} className="mt-2" />
           {/* The admission plan drafted on admission, until the admitting doctor approves it. */}
           {activeAdmission && <AdmissionPlanBanner patientId={patient.id} className="mt-3" />}
           {conditions.length > 0 && (

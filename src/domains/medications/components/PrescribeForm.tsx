@@ -39,6 +39,11 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../../database';
 import type { AdverseEvent } from '../../riskScores/records';
 import { savePrescription } from '../service';
+import { usePrescribingSafety } from '../safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../safety/components/PrescribingSafetyGate';
+import { DrugSafetyChip } from '../safety/components/DrugSafetyBadges';
+import { isScreenFlag, mergeScreenFlags, screenFlags, type MedScreen } from '../safety/drugRules';
+import { confirmNote } from '../safety/gate';
 
 export const ALL_DRUGS = 'all_bnf';
 const SEARCH_ALL = '__search_all__';
@@ -79,9 +84,11 @@ interface LineProps {
   /** The patient's age / weight / eGFR, once loaded (null while loading: no suggestion yet). */
   facts: PatientFacts | null;
   patientId: string;
+  /** The prescribing safety screen for this line (badge; the reasons are in Safety checks). */
+  safetyScreen?: MedScreen;
 }
 
-function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events, facts, patientId }: LineProps) {
+function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events, facts, patientId, safetyScreen }: LineProps) {
   // The moment a drug is picked: a reaction or allergy to it, or to a related medicine.
   const related = useMemo(() => (d.name ? relatedReactionWarnings(d.name, { allergies, events }) : []), [d.name, allergies, events]);
   const [choices, setChoices] = useState<Choices | null>(null);
@@ -150,7 +157,7 @@ function LineEditor({ d, n, onChange, onRemove, gfr, allergies, events, facts, p
   return (
     <div className="rounded-xl border border-gray-200 p-3 space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-sm font-semibold text-gray-900">Medicine {n + 1}{d.name ? `: ${d.name}` : ''}</p>
+        <p className="text-sm font-semibold text-gray-900 flex flex-wrap items-center gap-2">Medicine {n + 1}{d.name ? `: ${d.name}` : ''} <DrugSafetyChip screen={safetyScreen} /></p>
         {onRemove && <button type="button" onClick={onRemove} className="p-1.5 text-gray-400 hover:text-red-600" aria-label="Remove this medicine"><Trash2 size={16} /></button>}
       </div>
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -288,9 +295,22 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
     return f.egfr == null && gfr ? { ...f, egfr: gfr.gfrCKDEPI } : f;
   }, [ctx, gfr]);
 
-  const flags = useMemo(() => (ctx ? prescribeSafety(drafts, active, ctx.basis) : []), [drafts, active, ctx]);
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…): answered and confirmed
+  // before anything is prescribed; its findings join the safety checks below (one step, one set of reasons).
+  const safety = usePrescribingSafety(patient.id, drafts.map(d => ({ key: `new:${d.id}`, name: d.name, route: d.route })));
+  const screenByLine = useMemo(() => new Map(safety.result.meds.map(m => [m.key, m])), [safety.result]);
+  const flags = useMemo(
+    () => mergeScreenFlags(ctx ? prescribeSafety(drafts, active, ctx.basis) : [], screenFlags(safety.result)),
+    [drafts, active, ctx, safety.result],
+  );
   const missing = missingReasons(flags, reasons);
-  const problems = [...draftProblems(drafts), ...(missing.length ? [`Type the reason for each warning you prescribe through (at least ${MIN_REASON} characters)`] : [])];
+  const unackedCautions = flags.filter(f => isScreenFlag(f) && f.severity === 'caution' && !safety.acknowledged.has(f.id));
+  const problems = [
+    ...safety.checkProblems,
+    ...draftProblems(drafts),
+    ...(missing.length ? [`Type the reason for each warning you prescribe through (at least ${MIN_REASON} characters)`] : []),
+    ...(unackedCautions.length ? ['Tick each prescribing safety caution to acknowledge it'] : []),
+  ];
 
   const save = async () => {
     if (!user || !doctor) return;
@@ -299,7 +319,8 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
     try {
       await savePrescription({
         drafts, patientId: patient.id, hospitalId: patient.hospitalId || patient.registeredHospitalId || user.hospitalId || '',
-        flags, reasons, notes, replaces,
+        flags, reasons, replaces,
+        notes: [notes.trim(), confirmNote(safety.alerts.filter(a => !a.uncertain).map(a => a.text))].filter(Boolean).join('\n'),
       }, user);
       toast.success('Prescribed: it is with the pharmacy for dispensing');
       onDone();
@@ -320,6 +341,7 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
       <div className="px-4 sm:px-6 py-4 space-y-4 overflow-y-auto flex-1">
         {!doctor && <p className="text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-2">Only a doctor can prescribe.</p>}
         {replaces && <p className="text-sm text-sky-900 bg-sky-50 rounded-lg px-3 py-2">{replaces.text} was withdrawn (dose changed). Enter the new dose below.</p>}
+        <PrescribingSafetyGate safety={safety} autoOpen={doctor} showFindings={false} />
         {ctx && ctx.basis.allergies.length > 0 && <p className="text-sm text-red-800"><AlertCircle size={14} className="inline mr-1" />Allergies: {ctx.basis.allergies.join(', ')}</p>}
         {gfr && (
           <p className={`text-sm rounded-lg px-3 py-2 border ${gfr.gfrCKDEPI < 30 ? 'bg-red-50 border-red-200 text-red-800' : gfr.gfrCKDEPI < 60 ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-green-50 border-green-200 text-green-800'}`}>
@@ -328,7 +350,7 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
         )}
 
         {drafts.map((d, n) => (
-          <LineEditor key={d.id} d={d} n={n} gfr={gfr} allergies={allergies} events={events} facts={facts} patientId={patient.id}
+          <LineEditor key={d.id} d={d} n={n} gfr={gfr} allergies={allergies} events={events} facts={facts} patientId={patient.id} safetyScreen={screenByLine.get(`new:${d.id}`)}
             onChange={x => setDrafts(ds => ds.map(y => (y.id === d.id ? x : y)))}
             onRemove={drafts.length > 1 ? () => setDrafts(ds => ds.filter(y => y.id !== d.id)) : undefined} />
         ))}
@@ -349,6 +371,12 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
                     <input id={`why-${f.id}`} value={reasons[f.id] ?? ''} onChange={e => setReasons(r => ({ ...r, [f.id]: e.target.value }))}
                       className={`input text-sm mt-1 ${reasons[f.id] && !reasonOk(reasons[f.id]) ? 'border-red-400' : ''}`} placeholder={`At least ${MIN_REASON} characters`} />
                   </div>
+                )}
+                {isScreenFlag(f) && f.severity === 'caution' && (
+                  <label className="mt-1 flex items-center gap-2 text-xs font-medium">
+                    <input type="checkbox" className="h-4 w-4" checked={safety.acknowledged.has(f.id)} onChange={() => safety.toggleAck(f.id)} />
+                    I have read this caution
+                  </label>
                 )}
               </div>
             ))}

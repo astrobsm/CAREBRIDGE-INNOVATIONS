@@ -31,6 +31,8 @@ import {
   type LocationFix, type LogInput,
 } from '../../scribe/implementationService';
 import { Sheet } from '../../../../components/motion';
+import { usePrescribingSafety } from '../../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../../medications/safety/components/PrescribingSafetyGate';
 
 interface Attachment { name: string; data: string }
 
@@ -86,6 +88,9 @@ export function ImplementationDialog({ planId, patientId, hospitalId, item, acti
   const [freq, setFreq] = useState<string>(guessDrug?.dosage?.adult?.frequency?.[0] || '');
   const [duration, setDuration] = useState(guessDrug?.dosage?.adult?.duration || '');
   const [instructions, setInstructions] = useState('');
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) for the drug chosen.
+  const rxSafety = usePrescribingSafety(item.kind === 'medication' ? patientId : null,
+    drug ? [{ key: 'rx', name: drug.genericName, route: drug.formulations[formIdx]?.route }] : []);
 
   // Investigation
   const guessInv = useMemo(() => investigationFromText(item.text), [item.text]);
@@ -143,10 +148,12 @@ export function ImplementationDialog({ planId, patientId, hospitalId, item, acti
       if (mode === 'prescribe') {
         if (!drug) throw new Error('Choose the drug');
         if (!dose.trim() || !freq) throw new Error('Give the dose and frequency');
+        if (!rxSafety.ready) throw new Error(rxSafety.problems[0] || 'Complete the prescribing safety check first');
         const form = drug.formulations[formIdx];
         const rx = await prescribeForPlanItem({
           patientId, hospitalId, drug, formulation: form, dose: dose.trim(), frequency: freq, duration: duration.trim(),
           instructions: instructions.trim() || undefined, indication: item.text,
+          safetyOverrides: rxSafety.overridesFor('rx'), safetyNote: rxSafety.note(),
         }, user);
         await send({ status: 'prescribed', note: note || null, prescription: {
           drug: drug.genericName, form: form ? form.form : undefined, dose: dose.trim(), route: rx.medications[0].route,
@@ -279,7 +286,8 @@ export function ImplementationDialog({ planId, patientId, hospitalId, item, acti
                   {(drug.contraindications || []).length > 0 && <p className="text-[11px] text-amber-800 flex gap-1"><AlertTriangle className="w-3.5 h-3.5 shrink-0" /> Contraindications: {drug.contraindications.slice(0, 4).join('; ')}</p>}
                 </>
               )}
-              <button onClick={() => save('prescribe')} disabled={saving || !drug} className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm disabled:opacity-50 flex items-center gap-2">
+              <PrescribingSafetyGate safety={rxSafety} autoOpen />
+              <button onClick={() => save('prescribe')} disabled={saving || !drug || !rxSafety.ready} className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm disabled:opacity-50 flex items-center gap-2">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />} Prescribe and log
               </button>
             </div>

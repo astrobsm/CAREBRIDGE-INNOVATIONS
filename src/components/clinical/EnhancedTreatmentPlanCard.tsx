@@ -40,6 +40,9 @@ import type {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { LineChart as RechartsLineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Legend } from 'recharts';
 import PrescriptionHistoryReviewGuard, { type RxAckSummary } from './PrescriptionHistoryReviewGuard';
+import { usePrescribingSafety } from '../../domains/medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../domains/medications/safety/components/PrescribingSafetyGate';
+import { DrugSafetyChip } from '../../domains/medications/safety/components/DrugSafetyBadges';
 import { Sheet } from '../motion';
 
 interface EnhancedTreatmentPlanCardProps {
@@ -1155,7 +1158,11 @@ export default function EnhancedTreatmentPlanCard({
   const [medications, setMedications] = useState<MedicationFormData[]>([]);
   const [rxHistoryAcked, setRxHistoryAcked] = useState(false);
   const [rxAckSummary, setRxAckSummary] = useState<RxAckSummary | null>(null);
-  
+  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) for the medicines on this prescription.
+  const rxSafetyKey = (m: MedicationFormData, i: number) => `${i}:${m.name}`;
+  const rxSafety = usePrescribingSafety(patientId, medications.map((m, i) => ({ key: rxSafetyKey(m, i), name: m.name, route: m.route })));
+  const rxScreenByKey = useMemo(() => new Map(rxSafety.result.meds.map(m => [m.key, m])), [rxSafety.result]);
+
   // Procedure form state
   const [selectedProcedureType, setSelectedProcedureType] = useState<ProcedureType | null>(null);
   const [procedureChecklist, setProcedureChecklist] = useState<{ item: string; completed: boolean }[]>([]);
@@ -1289,6 +1296,10 @@ export default function EnhancedTreatmentPlanCard({
       toast.error('Please review and acknowledge prescription history first.');
       return;
     }
+    if (!rxSafety.ready) {
+      toast.error(rxSafety.problems[0] || 'Complete the prescribing safety check first');
+      return;
+    }
 
     try {
       const auditNote = rxAckSummary
@@ -1299,21 +1310,25 @@ export default function EnhancedTreatmentPlanCard({
         patientId,
         hospitalId,
         encounterId: admissionId,
-        medications: medications.map(med => ({
-          id: uuidv4(),
-          name: med.name,
-          dosage: med.dosage,
-          frequency: med.frequency,
-          route: med.route as MedicationRoute,
-          duration: med.duration,
-          quantity: med.quantity,
-          instructions: med.instructions,
-          isDispensed: false,
-        })),
+        medications: medications.map((med, i) => {
+          const safetyOverrides = rxSafety.overridesFor(rxSafetyKey(med, i));
+          return {
+            id: uuidv4(),
+            name: med.name,
+            dosage: med.dosage,
+            frequency: med.frequency,
+            route: med.route as MedicationRoute,
+            duration: med.duration,
+            quantity: med.quantity,
+            instructions: med.instructions,
+            isDispensed: false,
+            ...(safetyOverrides.length ? { safetyOverrides } : {}),
+          };
+        }),
         status: 'pending',
         prescribedBy: clinicianId,
         prescribedAt: new Date(),
-        notes: `Linked to Treatment Plan${auditNote}`,
+        notes: `Linked to Treatment Plan${auditNote}\n${rxSafety.note()}`,
       };
 
       await db.prescriptions.add(prescription);
@@ -1332,6 +1347,7 @@ export default function EnhancedTreatmentPlanCard({
       setMedications([]);
       setRxHistoryAcked(false);
       setRxAckSummary(null);
+      rxSafety.reset();
       setShowMedicationModal(false);
       toast.success('Prescription created successfully!');
     } catch (error) {
@@ -2148,7 +2164,7 @@ export default function EnhancedTreatmentPlanCard({
       </Sheet>
 
       {/* Medication Modal */}
-      <Sheet open={showMedicationModal} onClose={() => { setShowMedicationModal(false); setMedications([]); }} label="Add Prescription" size="2xl">
+      <Sheet open={showMedicationModal} onClose={() => { setShowMedicationModal(false); setMedications([]); rxSafety.reset(); }} label="Add Prescription" size="2xl">
         {() => (
             <div onClick={e => e.stopPropagation()}>
               <div className="p-6">
@@ -2159,6 +2175,9 @@ export default function EnhancedTreatmentPlanCard({
                   </button>
                 </div>
 
+                {/* The prescribing safety check before the first medicine (inside the history review once there is one). */}
+                {medications.length === 0 && <PrescribingSafetyGate safety={rxSafety} autoOpen className="mb-4" />}
+
                 {/* Added Medications List */}
                 {medications.length > 0 && (
                   <div className="mb-6">
@@ -2167,7 +2186,7 @@ export default function EnhancedTreatmentPlanCard({
                       {medications.map((med, idx) => (
                         <div key={idx} className="flex items-center justify-between bg-blue-50 rounded-lg p-3">
                           <div>
-                            <p className="font-medium text-blue-900">{med.name}</p>
+                            <p className="font-medium text-blue-900 flex flex-wrap items-center gap-2">{med.name} <DrugSafetyChip screen={rxScreenByKey.get(rxSafetyKey(med, idx))} /></p>
                             <p className="text-sm text-blue-700">{med.dosage} • {med.frequency} • {med.route} • {med.duration}</p>
                           </div>
                           <button onClick={() => removeMedication(idx)} className="text-red-500 hover:text-red-700" title="Remove medication" aria-label="Remove medication">
@@ -2183,6 +2202,7 @@ export default function EnhancedTreatmentPlanCard({
                         setRxAckSummary(summary);
                       }}
                       className="mt-4"
+                      safety={rxSafety}
                     />
                     <button
                       onClick={submitPrescription}

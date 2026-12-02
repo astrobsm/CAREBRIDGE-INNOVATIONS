@@ -45,6 +45,9 @@ import {
 } from '../services/dischargeProcedures';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
+import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
+import PrescribingSafetyGate from '../../medications/safety/components/PrescribingSafetyGate';
+import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBadges';
 
 const medicationSchema = z.object({
   name: z.string().min(1, 'Medication name required'),
@@ -201,7 +204,11 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
   });
 
   const formValues = watch();
-  
+  // Discharge medicines through the prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…).
+  const dischargeMeds = (formValues.dischargeMedications ?? []).map((m, i) => ({ key: medicationFields[i]?.id ?? String(i), name: m?.name || '', route: m?.route }));
+  const rxSafety = usePrescribingSafety(admission.patientId, dischargeMeds);
+  const rxScreenByKey = new Map(rxSafety.result.meds.map(m => [m.key, m]));
+
   // Watch values for VoiceDictation
   const hospitalCourse = watch('hospitalCourse') || '';
   const proceduresPerformed = watch('proceduresPerformed') || '';
@@ -226,6 +233,11 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
   const onSubmit = async (data: DischargeFormData) => {
     if (!user) return;
+    if (data.dischargeMedications.some(m => m.name.trim()) && !rxSafety.ready) {
+      toast.error(rxSafety.problems[0] || 'Complete the prescribing safety check for the discharge medicines first');
+      setCurrentStep(3);
+      return;
+    }
     setIsSubmitting(true);
 
     try {
@@ -244,10 +256,14 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
       }));
 
       // Create discharge medications
-      const dischargeMedications: DischargeMedication[] = data.dischargeMedications.map(m => ({
-        ...m,
-        specialInstructions: m.specialInstructions || undefined,
-      }));
+      // A contraindication prescribed through: the reason goes with the line (shown on the summary).
+      const dischargeMedications: DischargeMedication[] = data.dischargeMedications.map((m, i) => {
+        const despite = rxSafety.overridesFor(medicationFields[i]?.id ?? String(i)).map(o => `Prescribed despite: ${o.message} Reason: "${o.reason}" (${o.byName || 'prescriber'})`);
+        return {
+          ...m,
+          specialInstructions: [m.specialInstructions, ...despite].filter(Boolean).join(' ') || undefined,
+        };
+      });
 
       // Create discharge summary
       const summary: DischargeSummary = {
@@ -630,7 +646,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                     {medicationFields.map((field, index) => (
                       <div key={field.id} className="p-4 bg-gray-50 rounded-lg">
                         <div className="flex items-center justify-between mb-3">
-                          <span className="text-sm font-medium text-gray-700">Medication {index + 1}</span>
+                          <span className="text-sm font-medium text-gray-700 flex flex-wrap items-center gap-2">Medication {index + 1} <DrugSafetyChip screen={rxScreenByKey.get(field.id)} /></span>
                           <button
                             type="button"
                             onClick={() => removeMedication(index)}
@@ -711,6 +727,9 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                     ))}
                   </div>
                 )}
+
+                {/* The prescribing safety check and each discharge medicine's findings. */}
+                {dischargeMeds.some(m => m.name.trim()) && <PrescribingSafetyGate safety={rxSafety} autoOpen />}
 
                 <div>
                   <label className="label">Medications Discontinued (comma-separated)</label>

@@ -38,6 +38,8 @@ import { relatedReactionWarnings } from '../reactionAlerts';
 import { resumeMedication, syncDayChart, withdrawMedication } from '../service';
 import AdministerDoseForm, { type PrescribeRequest } from './AdministerDoseForm';
 import PrescribeForm from './PrescribeForm';
+import PrescribingAlertsStrip from '../safety/components/PrescribingAlertsStrip';
+import PrescribingSafetySheet from '../safety/components/PrescribingSafetySheet';
 import { shoppingItems } from '../shoppingList';
 import type { ShoppingPdfInput } from '../shoppingListPdf';
 import { isBuyingOutside } from '../sourcing';
@@ -117,6 +119,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const doctor = canSign(user ? actorOf(user) : null);
   const [now, setNow] = useState(() => new Date());
   const [mode, setMode] = useState<Mode>(null);
+  const [safetyOpen, setSafetyOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(t); }, []);
 
@@ -232,6 +235,9 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
 
   return (
     <div className="p-3 sm:p-4 space-y-4">
+      {/* The prescribing safety check's positives (G6PD, sulpha allergy, peptic ulcer…). */}
+      <PrescribingAlertsStrip patient={patient} onOpen={doctor ? () => setSafetyOpen(true) : undefined} />
+      {safetyOpen && <PrescribingSafetySheet open patient={patient} onClose={() => setSafetyOpen(false)} onSaved={() => undefined} />}
       {/* (d) New prescription */}
       <div className="flex flex-wrap items-center gap-2">
         {doctor
