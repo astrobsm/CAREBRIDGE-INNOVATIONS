@@ -28,7 +28,8 @@ const item = (id: string) => {
 
 describe('generated items', () => {
   it('has every section, with the expected counts', () => {
-    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 46, C: 373, D: 47, E: 130, F: 36 });
+    // B: 46 ward items + 6 theatre items moved to per-piece pricing (3 Dec).
+    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 52, C: 373, D: 47, E: 130, F: 36 });
     const bySection = SIGNOFF_ITEMS.reduce<Record<string, number>>((a, i) => ({ ...a, [i.section]: (a[i.section] ?? 0) + 1 }), {});
     expect(bySection).toEqual(SIGNOFF_ITEM_COUNTS);
   });
@@ -181,10 +182,11 @@ describe('overrides: prices and fees applied once submitted', () => {
     expect(buildOverrides([changed]).prices).toEqual({ 'IV-001': 1800 });
   });
 
-  it('a provisional-price consumable is off bills until its price is confirmed, then billed at that price', () => {
+  it('a provisional-price consumable is billed at its provisional price (tagged to confirm), then at the confirmed price', () => {
     const cannula = getConsumableById('IV-001')!;
-    expect(isBillableConsumable(cannula, EMPTY_OVERRIDES)).toBe(false);
-    expect(billableConsumables(pickableConsumables(), EMPTY_OVERRIDES).some(c => c.id === 'IV-001')).toBe(false);
+    expect(isBillableConsumable(cannula, EMPTY_OVERRIDES)).toBe(true);
+    expect(billableConsumables(pickableConsumables(), EMPTY_OVERRIDES).find(c => c.id === 'IV-001'))
+      .toMatchObject({ unitPrice: 1500, priceToConfirm: true });
     const o = buildOverrides([sub(item('price:IV-001'), { kind: 'price', value: 1800 })]);
     const billed = billableConsumables(pickableConsumables(), o).find(c => c.id === 'IV-001');
     expect(billed).toMatchObject({ unitPrice: 1800, priceToConfirm: false });
