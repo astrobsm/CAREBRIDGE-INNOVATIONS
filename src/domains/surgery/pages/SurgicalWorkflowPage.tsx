@@ -2510,7 +2510,8 @@ export default function SurgicalWorkflowPage() {
                         }
                         setConsumableSearch('');
                       }} className="w-full text-left px-3 py-2 hover:bg-blue-50 text-sm border-b">
-                        {c.name} - {formatNaira(c.unitPrice)}
+                        {c.name} - {formatNaira(c.unitPrice)} / {c.unit}
+                        {c.priceToConfirm && <span className="ml-2 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-1">price to confirm</span>}
                       </button>
                     ))}
                   </div>
@@ -2542,6 +2543,7 @@ export default function SurgicalWorkflowPage() {
                           className={`text-left text-xs border rounded-lg px-3 py-2 ${already ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'hover:bg-blue-50 border-gray-200'}`}>
                           <div className="font-medium text-gray-900">{c.name}</div>
                           <div className="text-gray-600">{formatNaira(c.unitPrice)} / {c.unit}</div>
+                          {c.priceToConfirm && <div className="text-[10px] font-medium text-amber-700 mt-0.5">Provisional price — confirm in Settings → Owner sign-off</div>}
                           {already && <div className="text-[10px] text-emerald-700 mt-0.5">Added</div>}
                         </button>
                       );

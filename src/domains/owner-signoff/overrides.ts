@@ -2,8 +2,10 @@
  * The owner's submitted prices and fees, applied over the catalogues. Pure.
  *
  *   price:<consumable id>   a confirmed consumable price -> unitPrice; an item
- *                           with a provisional price (priceToConfirm) becomes
- *                           billable only once its price is confirmed.
+ *                           with a provisional price (priceToConfirm) is billed
+ *                           at that provisional price, tagged "price to
+ *                           confirm" in the pickers, until the owner confirms
+ *                           it (owner's decision, 3 Dec 2026).
  *   fee:<procedure id>      a confirmed surgeon's fee -> defaultFee (the range
  *                           widened to include it); "not offered" hides the
  *                           procedure from the billing and estimate pickers.
@@ -51,11 +53,13 @@ export function effectiveConsumable<T extends SurgicalConsumable>(c: T, o: Signo
 }
 
 /**
- * May the item go on a bill or estimate? Not when it is billed by size through
- * other items, nor while its price is provisional and not yet confirmed.
+ * May the item go on a bill or estimate? Not when it is billed by size (or per
+ * piece) through other items. A provisional price is billable: the picker tags
+ * it "price to confirm" (effectiveConsumable keeps priceToConfirm true until
+ * the owner confirms the price).
  */
-export const isBillableConsumable = (c: SurgicalConsumable, o: SignoffOverrides) =>
-  !c.hiddenFromBilling && (!c.priceToConfirm || o.prices[c.id] !== undefined);
+export const isBillableConsumable = (c: SurgicalConsumable, _o: SignoffOverrides) =>
+  !c.hiddenFromBilling;
 
 /** The billing / estimate picker's consumables, at the confirmed prices. */
 export const billableConsumables = (list: SurgicalConsumable[], o: SignoffOverrides): SurgicalConsumable[] =>

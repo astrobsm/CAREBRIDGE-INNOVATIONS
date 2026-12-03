@@ -86,8 +86,8 @@ const getBillableActivitiesByCategory = (category: BillingCategory): BillableAct
 };
 
 // Get consumables by category, at the owner's confirmed prices (an item with a
-// provisional price stays off bills until the owner confirms it: Settings ->
-// Owner sign-off).
+// provisional price is billed at it, flagged priceToConfirm, until the owner
+// confirms it: Settings -> Owner sign-off).
 const getConsumablesByCategory = (categoryId: string, overrides: SignoffOverrides): SurgicalConsumable[] => {
   return billableConsumables(pickableConsumables(), overrides).filter(c => c.category === categoryId);
 };
