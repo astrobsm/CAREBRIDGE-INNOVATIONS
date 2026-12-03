@@ -97,7 +97,10 @@ describe('the screens draw from the decoded photograph', () => {
   });
 
   it('the labelled patches are kept with the photo, and reopen with the tracing', () => {
-    expect(page).toMatch(/tissueRemainder: remainder/);
+    const edit = read('src/domains/wounds/services/assessmentEdit.ts');
+    expect(page).toMatch(/buildTracedPhoto\(\{/);
+    expect(edit).toMatch(/tissueRemainder: input\.remainder/);
+    expect(edit).toMatch(/sourceImageData: input\.sourceImageData/);
     expect(page).toMatch(/initialTraces=\{traceSource\.traced\?\.traces\}/);
     expect(page).toMatch(/initialScaleLine=\{traceSource\.scaleLine\}/);
   });

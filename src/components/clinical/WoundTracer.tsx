@@ -141,8 +141,16 @@ export interface WoundTracerProps {
    * then a review.
    */
   guided?: boolean;
-  /** Called whenever the traces or the remainder change, for live figures. */
-  onProgress?: (state: { traces: Trace[]; remainder: TissueRemainder }) => void;
+  /**
+   * Called whenever the traces or the remainder change, for live figures.
+   *
+   * `snapshot` returns the frame with the traces drawn on it, exactly as Done
+   * would save it (JPEG, no working aids), or null when nothing is on screen.
+   * It always draws the current state, so a caller may keep it and call it at
+   * any moment while the tracer is mounted — e.g. to keep the outline when the
+   * clinician leaves tracing without pressing Done.
+   */
+  onProgress?: (state: { traces: Trace[]; remainder: TissueRemainder; snapshot: () => string | null }) => void;
   onCancel: () => void;
   onComplete: (result: {
     traces: Trace[];
@@ -291,16 +299,6 @@ export default function WoundTracer({
     img.src = imageSrc;
     return () => { cancelled = true; };
   }, [source, imageSrc]);
-
-  // Live figures for the caller. The callback is read through a ref so a new
-  // function identity on each parent render does not re-fire it.
-  const onProgressRef = useRef(onProgress);
-  onProgressRef.current = onProgress;
-  // The scale is a dependency too: recalibrating changes every figure.
-  // In guided tracing the remainder counts only once it has been chosen.
-  useEffect(() => {
-    onProgressRef.current?.({ traces, remainder: effectiveRemainder });
-  }, [traces, effectiveRemainder, pixelsPerCm]);
 
   /**
    * Pointer event to image pixel coordinates.
@@ -465,6 +463,36 @@ export default function WoundTracer({
   }, [traces, current, hover, activeRole, drawingPatches, guided, selectedId, pending, drawMethod, stage, calA, calB, lengthInput, calLine]);
 
   useEffect(() => { if (imageReady) redraw(); }, [imageReady, redraw]);
+
+  // The latest redraw, so the snapshot below can stay one stable function and
+  // still draw whatever is on the canvas now.
+  const redrawRef = useRef(redraw);
+  redrawRef.current = redraw;
+
+  /** The frame as saved: the traces and the scale line, not the working aids. */
+  const snapshot = useCallback((): string | null => {
+    const canvas = canvasRef.current;
+    if (!canvas || !imgRef.current) return null;
+    try {
+      redrawRef.current(false);
+      const url = canvas.toDataURL('image/jpeg', 0.8);
+      redrawRef.current(true);
+      return url;
+    } catch (e) {
+      console.warn('[WoundTracer] Could not export the traced frame:', e);
+      return null;
+    }
+  }, []);
+
+  // Live figures for the caller. The callback is read through a ref so a new
+  // function identity on each parent render does not re-fire it.
+  const onProgressRef = useRef(onProgress);
+  onProgressRef.current = onProgress;
+  // The scale is a dependency too: recalibrating changes every figure.
+  // In guided tracing the remainder counts only once it has been chosen.
+  useEffect(() => {
+    onProgressRef.current?.({ traces, remainder: effectiveRemainder, snapshot });
+  }, [traces, effectiveRemainder, pixelsPerCm, snapshot]);
 
   // ── Changes, undo and redo ────────────────────────────────────────────────
 
@@ -764,13 +792,10 @@ export default function WoundTracer({
   };
 
   const complete = () => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
     // The saved frame carries the traces and the scale line, not the
     // working aids.
-    redraw(false);
-    const annotatedDataUrl = canvas.toDataURL('image/jpeg', 0.8);
-    redraw(true);
+    const annotatedDataUrl = snapshot();
+    if (!annotatedDataUrl) return;
     onComplete({
       traces,
       annotatedDataUrl,

@@ -12,7 +12,7 @@
  * and are auto-converted to snake_case on sync.
  */
 
-import type { TissueRemainder, Trace } from '../../services/planimetry';
+import type { Point, TissueRemainder, Trace } from '../../services/planimetry';
 
 export type WoundMonitorStatus = 'active' | 'healed' | 'archived';
 
@@ -114,6 +114,34 @@ export interface WoundAssessmentPhoto {
   traces?: Trace[];
   /** What the untraced part of the outline was counted as. */
   tissueRemainder?: TissueRemainder;
+  /**
+   * The same frame WITHOUT the outline drawn on it, in the pixel space the
+   * traces are in (the prepared trace frame, JPEG). Lets a recorded
+   * assessment be re-traced and its figures adjusted later. Photos saved
+   * before this existed have none: they can only be replaced, not re-traced.
+   */
+  sourceImageData?: string;
+  /** The two-point scale line set on the frame, in the same pixels, redrawn when re-traced. */
+  scaleLine?: { a: Point; b: Point; cm: number } | null;
+}
+
+/** One field changed by an edit: its value before and after. */
+export interface AssessmentFieldChange {
+  field: string;
+  from: unknown;
+  to: unknown;
+}
+
+/**
+ * One edit to a recorded assessment. Only the fields that changed are listed,
+ * and photographs are summarised rather than copied, so the history stays small.
+ */
+export interface WoundAssessmentRevision {
+  at: string; // ISO
+  by?: string;
+  byName?: string;
+  reason?: string;
+  changes: AssessmentFieldChange[];
 }
 
 /** Local signs of wound infection, offered as checkboxes at assessment time. */
@@ -179,6 +207,11 @@ export interface WoundAssessment {
   dressingFrequency?: string;
   /** Serial clinical photographs for this assessment. */
   photos?: WoundAssessmentPhoto[];
+  /**
+   * Edits made after the assessment was first saved, oldest first. Synced to
+   * wound_assessments.revisions (JSONB). Absent on assessments never edited.
+   */
+  revisions?: WoundAssessmentRevision[];
 
   createdAt: string; // ISO
   updatedAt: string; // ISO
