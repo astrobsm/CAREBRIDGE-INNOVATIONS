@@ -6,7 +6,7 @@
  * For use in patient admission workflow
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle,
@@ -167,6 +167,8 @@ interface Props {
     hospitalNumber: string;
     gender: string;
   };
+  /** The allergies ticked in the admission details (step 1), shown for reference. */
+  recordedAllergies?: string[];
 }
 
 // ============================================
@@ -178,9 +180,12 @@ export default function DrugAllergyAssessment({
   initialAllergies = [],
   readOnly = false,
   patientInfo,
+  recordedAllergies = [],
 }: Props) {
   const [allergies, setAllergies] = useState<DrugAllergy[]>(initialAllergies);
-  const [nkda, setNkda] = useState(initialAllergies.length === 0);
+  // NKDA starts ticked only when step 1 lists no allergy other than NKDA.
+  const listed = recordedAllergies.filter(a => !/^(nil|none|nkda|nka|no known)/i.test(a.trim()));
+  const [nkda, setNkda] = useState(initialAllergies.length === 0 && listed.length === 0);
   const [showAddForm, setShowAddForm] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
@@ -281,13 +286,16 @@ export default function DrugAllergyAssessment({
     };
   }, [allergies, nkda]);
 
-  // Notify parent - call explicitly when allergies change
-  const notifyParent = () => {
-    if (onAssessmentComplete) {
-      onAssessmentComplete(assessment);
-    }
-  };
-  void notifyParent;
+  // Tell the parent when the clinician changes anything. (The old
+  // notifyParent was never called.) Not on opening: "NKDA" is the starting
+  // state, and an unreviewed default must not be saved as the answer.
+  const onCompleteRef = useRef(onAssessmentComplete);
+  onCompleteRef.current = onAssessmentComplete;
+  const firstRun = useRef(true);
+  useEffect(() => {
+    if (firstRun.current) { firstRun.current = false; return; }
+    if (!readOnly) onCompleteRef.current?.(assessment);
+  }, [assessment, readOnly]);
 
   const addAllergy = () => {
     if (!newAllergy.drugName || !newAllergy.reaction) return;
@@ -519,6 +527,14 @@ export default function DrugAllergyAssessment({
           PDF
         </button>
       </div>
+
+      {listed.length > 0 && (
+        <div className="bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">
+          <p className="font-medium">Allergies recorded in the admission details</p>
+          <p>{listed.join(', ')}</p>
+          <p className="text-xs mt-1">Add each drug allergy below with its reaction and severity.</p>
+        </div>
+      )}
 
       {/* NKDA Toggle */}
       <div className={`p-4 rounded-lg border-2 transition-colors ${

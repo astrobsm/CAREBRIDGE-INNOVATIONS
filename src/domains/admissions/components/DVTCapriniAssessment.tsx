@@ -6,7 +6,7 @@
  * For use in patient admission workflow
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle,
@@ -105,6 +105,12 @@ interface Props {
     hospitalNumber: string;
     gender: string;
   };
+  /** Factors suggested from the comorbidities (ticked on first open only, never over saved answers). */
+  prefillFactors?: string[];
+  /** Why each suggested factor was ticked ("From comorbidities: …"). */
+  prefillReasons?: Record<string, string>;
+  /** Comorbidity risks Caprini does not score (sickle cell disease, nephrotic syndrome, …). */
+  notes?: string[];
 }
 
 export default function DVTCapriniAssessment({
@@ -114,35 +120,50 @@ export default function DVTCapriniAssessment({
   initialSelectedFactors = [],
   readOnly = false,
   patientInfo,
+  prefillFactors = [],
+  prefillReasons = {},
+  notes = [],
 }: Props) {
   const [selectedFactors, setSelectedFactors] = useState<string[]>(initialSelectedFactors);
-  const [expandedCategories, setExpandedCategories] = useState<string[]>(['1-point', '2-point']);
+  // Open the 1- and 2-point groups, and any group holding a ticked or suggested factor.
+  const [expandedCategories, setExpandedCategories] = useState<string[]>(() => {
+    const ids = new Set([...initialSelectedFactors, ...prefillFactors]);
+    const withTicks = capriniRiskFactors.filter(f => ids.has(f.id)).map(f => f.category);
+    return Array.from(new Set(['1-point', '2-point', ...withTicks]));
+  });
   const [showRecommendations, setShowRecommendations] = useState(true);
   const [autoSelectDone, setAutoSelectDone] = useState(false);
 
-  // Auto-select age-related factors (only once on mount)
-  if (!autoSelectDone && patientAge && !readOnly) {
+  // Auto-select age-related factors (only once on mount); on a first open
+  // (nothing saved yet) also the factors suggested from the comorbidities.
+  if (!autoSelectDone && !readOnly) {
     const newFactors = [...initialSelectedFactors];
-    
+
     // Remove existing age factors first
-    const filtered = newFactors.filter(f => 
+    const filtered = newFactors.filter(f =>
       !['age-41-60', 'age-61-74', 'age-75'].includes(f)
     );
-    
+
     // Add appropriate age factor
-    if (patientAge >= 75) {
+    if (patientAge && patientAge >= 75) {
       if (!filtered.includes('age-75')) filtered.push('age-75');
-    } else if (patientAge >= 61) {
+    } else if (patientAge && patientAge >= 61) {
       if (!filtered.includes('age-61-74')) filtered.push('age-61-74');
-    } else if (patientAge >= 41) {
+    } else if (patientAge && patientAge >= 41) {
       if (!filtered.includes('age-41-60')) filtered.push('age-41-60');
     }
-    
+
     // Check BMI
     if (patientBMI && patientBMI > 25 && !filtered.includes('bmi-25')) {
       filtered.push('bmi-25');
     }
-    
+
+    if (initialSelectedFactors.length === 0) {
+      for (const f of prefillFactors) {
+        if (capriniRiskFactors.some(c => c.id === f) && !filtered.includes(f)) filtered.push(f);
+      }
+    }
+
     if (JSON.stringify(filtered) !== JSON.stringify(initialSelectedFactors)) {
       setSelectedFactors(filtered);
     }
@@ -275,13 +296,15 @@ export default function DVTCapriniAssessment({
     };
   }, [selectedFactors]);
 
-  // Notify parent - call explicitly when needed
-  const notifyParent = () => {
-    if (onAssessmentComplete) {
-      onAssessmentComplete(assessment);
-    }
-  };
-  void notifyParent;
+  // Tell the parent whenever the result changes. (Since Jan 2026 the
+  // notification was never called, so the admission saved no Caprini.) The
+  // callback is read through a ref so a new parent function each render
+  // cannot loop; only a change in the result triggers this.
+  const onCompleteRef = useRef(onAssessmentComplete);
+  onCompleteRef.current = onAssessmentComplete;
+  useEffect(() => {
+    if (!readOnly) onCompleteRef.current?.(assessment);
+  }, [assessment, readOnly]);
 
   const toggleFactor = (factorId: string) => {
     if (readOnly) return;
@@ -498,6 +521,13 @@ export default function DVTCapriniAssessment({
         </div>
       </div>
 
+      {notes.length > 0 && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+          <p className="text-xs font-semibold text-blue-800 mb-1">From comorbidities — risks Caprini does not score</p>
+          <ul className="text-xs text-blue-800 space-y-0.5">{notes.map(n => <li key={n}>• {n}</li>)}</ul>
+        </div>
+      )}
+
       {/* Risk Factors Selection */}
       <div className="space-y-2">
         {categories.map(category => {
@@ -557,7 +587,12 @@ export default function DVTCapriniAssessment({
                             disabled={readOnly}
                             className="w-4 h-4 text-primary-600 rounded"
                           />
-                          <span className="text-sm">{factor.factor}</span>
+                          <span className="text-sm">
+                            {factor.factor}
+                            {prefillReasons[factor.id] && selectedFactors.includes(factor.id) && (
+                              <span className="block text-xs text-blue-700">{prefillReasons[factor.id]} — confirm</span>
+                            )}
+                          </span>
                         </label>
                       ))}
                     </div>
