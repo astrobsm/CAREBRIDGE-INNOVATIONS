@@ -1372,6 +1372,7 @@ export default function SurgicalEstimatePage() {
                         <p className="text-xs text-gray-500">{consumable.description}</p>
                         <p className="text-xs text-gray-400 mt-0.5">
                           {formatCurrency(consumable.unitPrice)} / {consumable.unit}
+                          {consumable.priceToConfirm && <span className="ml-2 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-1">price to confirm</span>}
                         </p>
                       </div>
                       <button

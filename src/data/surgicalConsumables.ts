@@ -277,6 +277,20 @@ const wardConsumables: SurgicalConsumable[] = [
     description: 'Finger-prick lancet', commonUses: ['Bedside blood glucose'] }),
 
   // GENERAL
+  // PER-PIECE THEATRE ITEMS (2026-12-03): these were priced per box although a
+  // patient uses one or a few. Box price divided by the count, to confirm.
+  ward({ id: 'INST-008', category: 'instruments', name: 'Scalpel Blade No. 10', unit: 'piece', unitPrice: 80, defaultQuantity: 1,
+    description: 'Large curved blade for general incisions (fits No. 3 handle)', notes: 'Was billed per box of 100 (INST-001, ₦8,000)' }),
+  ward({ id: 'INST-009', category: 'instruments', name: 'Scalpel Blade No. 15', unit: 'piece', unitPrice: 80, defaultQuantity: 1,
+    description: 'Small curved blade for precision (fits No. 3 handle)', notes: 'Was billed per box of 100 (INST-002, ₦8,000)' }),
+  ward({ id: 'INST-010', category: 'instruments', name: 'Scalpel Blade No. 22', unit: 'piece', unitPrice: 80, defaultQuantity: 1,
+    description: 'Large curved blade for deep incisions (fits No. 4 handle)', notes: 'Was billed per box of 100 (INST-003, ₦8,000)' }),
+  ward({ id: 'INST-011', category: 'instruments', name: 'Surgical Needle (Cutting/Round)', unit: 'piece', unitPrice: 500, defaultQuantity: 1,
+    description: 'Sterile surgical needle', notes: 'Was billed per pack of 12 (INST-005, ₦6,000)' }),
+  ward({ id: 'GLOVE-009', category: 'gloves', name: 'Surgical Face Mask with Ties', unit: 'piece', unitPrice: 100, defaultQuantity: 1,
+    description: 'Disposable 3-ply surgical mask', notes: 'Was billed per box of 50 (GLOVE-003, ₦5,000)' }),
+  ward({ id: 'GLOVE-010', category: 'gloves', name: 'Surgical Cap/Head Cover', unit: 'piece', unitPrice: 40, defaultQuantity: 1,
+    description: 'Disposable head cover', notes: 'Was billed per box of 100 (GLOVE-004, ₦4,000)' }),
   ward({ id: 'GEN-016', category: 'general', name: 'Adult Diaper', unit: 'piece', unitPrice: 800, defaultQuantity: 4,
     variants: ['Medium', 'Large', 'Extra large'], description: 'Disposable adult diaper', commonUses: ['Incontinence', 'Bed-bound patients'] }),
   ward({ id: 'GEN-017', category: 'general', name: 'Underpad (Incontinence Sheet)', unit: 'piece', unitPrice: 500, defaultQuantity: 4,
@@ -707,6 +721,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   {
     id: 'GLOVE-002',
     supersededBy: 'GLOVE-008',
+    hiddenFromBilling: true,
     category: 'gloves',
     name: 'Non-Sterile Examination Gloves',
     unit: 'box (100 pieces)',
@@ -717,6 +732,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GLOVE-003',
+    supersededBy: 'GLOVE-009',
+    hiddenFromBilling: true,
     category: 'gloves',
     name: 'Surgical Face Mask with Ties',
     unit: 'box (50 pieces)',
@@ -727,6 +744,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GLOVE-004',
+    supersededBy: 'GLOVE-010',
+    hiddenFromBilling: true,
     category: 'gloves',
     name: 'Surgical Cap/Head Cover',
     unit: 'box (100 pieces)',
@@ -749,6 +768,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   // DISPOSABLE INSTRUMENTS
   {
     id: 'INST-001',
+    supersededBy: 'INST-008',
+    hiddenFromBilling: true,
     category: 'instruments',
     name: 'Scalpel Blade No. 10',
     unit: 'box (100 pieces)',
@@ -759,6 +780,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'INST-002',
+    supersededBy: 'INST-009',
+    hiddenFromBilling: true,
     category: 'instruments',
     name: 'Scalpel Blade No. 15',
     unit: 'box (100 pieces)',
@@ -769,6 +792,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'INST-003',
+    supersededBy: 'INST-010',
+    hiddenFromBilling: true,
     category: 'instruments',
     name: 'Scalpel Blade No. 22',
     unit: 'box (100 pieces)',
@@ -789,6 +814,8 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'INST-005',
+    supersededBy: 'INST-011',
+    hiddenFromBilling: true,
     category: 'instruments',
     name: 'Surgical Needle (Cutting/Round)',
     unit: 'pack (12 pieces)',
@@ -971,6 +998,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   {
     id: 'GEN-010',
     supersededBy: 'SYR-001',
+    hiddenFromBilling: true,
     category: 'general',
     name: 'Disposable Syringe 5ml/10ml/20ml',
     unit: 'box (100 pieces)',
@@ -982,6 +1010,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   {
     id: 'GEN-011',
     supersededBy: 'SYR-003',
+    hiddenFromBilling: true,
     category: 'general',
     name: 'Hypodermic Needles 21G/23G/25G',
     unit: 'box (100 pieces)',
