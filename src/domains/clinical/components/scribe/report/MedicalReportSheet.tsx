@@ -131,7 +131,7 @@ export function MedicalReportSheet({ open, onClose, analysis, patient, patientRe
             <legend className="text-sm font-medium text-gray-800 mb-1.5">Report type</legend>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {REPORT_TYPES.map(t => (
-                <label key={t.id} className={`rounded-lg border p-2.5 cursor-pointer text-sm ${type === t.id ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200'}`}>
+                <label key={t.id} className={`relative rounded-lg border p-2.5 cursor-pointer text-sm ${type === t.id ? 'border-indigo-500 bg-indigo-50' : 'border-gray-200'}`}>
                   <input type="radio" name="report-type" className="sr-only" checked={type === t.id} onChange={() => setType(t.id)} />
                   <span className="font-medium">{t.label}</span>
                   <span className="block text-xs text-gray-500">{t.hint}</span>
@@ -192,7 +192,7 @@ export function MedicalReportSheet({ open, onClose, analysis, patient, patientRe
             <legend className="text-sm font-medium text-gray-800 mb-1.5">Sections to include</legend>
             <div className="flex flex-wrap gap-2">
               {LETTER_SECTIONS.map(s => (
-                <label key={s.id} className={`text-xs px-2.5 py-1.5 rounded-full border cursor-pointer ${sections.includes(s.id) ? 'border-indigo-500 bg-indigo-50 text-indigo-900' : 'border-gray-200 text-gray-600'}`}>
+                <label key={s.id} className={`relative text-xs px-2.5 py-1.5 rounded-full border cursor-pointer ${sections.includes(s.id) ? 'border-indigo-500 bg-indigo-50 text-indigo-900' : 'border-gray-200 text-gray-600'}`}>
                   <input type="checkbox" className="sr-only" checked={sections.includes(s.id)} onChange={() => setSections(sections.includes(s.id) ? sections.filter(x => x !== s.id) : [...sections, s.id])} />
                   {s.label}
                 </label>
