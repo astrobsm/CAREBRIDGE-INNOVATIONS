@@ -74,6 +74,7 @@ import { registerNewPatient } from '../../patients/services/registration';
 import { useRegistrationHospital } from '../../patients/components/useRegistrationHospital';
 
 import { StoredWoundImage, pickImageSrc } from '../components/StoredWoundImage';
+import { PhotoSourceButtons } from '../components/PhotoSourceButtons';
 import { AssessmentPhotoThumb } from '../components/AssessmentPhotoThumb';
 import {
   buildRawFramePhoto, buildTracedPhoto, canRetrace, decideTracePhoto, describeChange,
@@ -1558,7 +1559,6 @@ const CaptureAssessmentModal: React.FC<{
   // A frame was captured for tracing after the current photo was set: the
   // photo no longer stands for it, so Save keeps the new frame instead.
   const newFrameRef = useRef(false);
-  const traceFileRef = useRef<HTMLInputElement>(null);
   const tracingPixelsPerCm = traceSource?.pxPerCm ?? null;
   // The figures as they were before tracing began, restored if it is cancelled:
   // the fields fill live while tracing, and a cancelled tracing leaves no trace.
@@ -1566,7 +1566,6 @@ const CaptureAssessmentModal: React.FC<{
   const [analyzing, setAnalyzing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const fileRef = useRef<HTMLInputElement>(null);
   // Editable measurement fields (auto-filled by AI, clinician confirms).
   const [m, setM] = useState<Partial<WoundAssessment>>(() => (existing ? { ...existing } : {}));
   const [scaleReliable, setScaleReliable] = useState(existing?.scaleReliable ?? false);
@@ -2310,23 +2309,14 @@ const CaptureAssessmentModal: React.FC<{
                 </p>
               )
             )}
-            <input
-              ref={traceFileRef} type="file" accept="image/*" capture="environment" className="hidden"
-              onChange={e => { const f = e.target.files?.[0]; if (f) prepareTraceImage(f); e.target.value = ''; }}
+            <PhotoSourceButtons
+              onFile={prepareTraceImage}
+              busy={analyzing}
+              busyText="Reading the marker…"
+              takeLabel={editing && savedPhoto ? 'Take a new photo' : 'Take photo'}
+              uploadLabel="Upload from device"
+              hint="The photo must show a marker of known length (the green bar, a ruler or a card) beside the wound, to set the scale."
             />
-            <button
-              onClick={() => traceFileRef.current?.click()}
-              disabled={analyzing}
-              className="w-full py-6 border-2 border-dashed border-teal-300 rounded-xl text-teal-700 hover:bg-teal-50 flex flex-col items-center gap-2 disabled:opacity-60"
-            >
-              {analyzing ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
-              <span className="text-sm font-medium">
-                {analyzing ? 'Reading the marker…' : editing && savedPhoto ? 'Take or upload a new photo' : 'Capture or upload wound photo'}
-              </span>
-              <span className="text-xs text-gray-500">
-                Include a marker of known length — the green bar, a ruler or a card — to set the scale
-              </span>
-            </button>
             {warnings.length > 0 && (
               <ul className="mt-2 space-y-1">
                 {warnings.map((w, i) => (
@@ -2357,18 +2347,12 @@ const CaptureAssessmentModal: React.FC<{
 
       {mode === 'photo' && (
         <div className="mb-4">
-          <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden"
-            onChange={e => { const f = e.target.files?.[0]; if (f) analyzePhoto(f); }} />
-          <button
-            onClick={() => fileRef.current?.click()} disabled={analyzing}
-            className="w-full py-6 border-2 border-dashed border-teal-300 rounded-xl text-teal-700 hover:bg-teal-50 flex flex-col items-center gap-2 disabled:opacity-60"
-          >
-            {analyzing ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
-            <span className="text-sm font-medium">{analyzing ? 'Analysing…' : 'Capture or upload wound photo'}</span>
-            <span className="text-xs text-gray-500">
-              Place the printed green marker flat beside the wound — it is what gives an accurate size
-            </span>
-          </button>
+          <PhotoSourceButtons
+            onFile={f => { void analyzePhoto(f); }}
+            busy={analyzing}
+            busyText="Analysing…"
+            hint="The photo must show the printed green marker flat beside the wound: it is what gives an accurate size."
+          />
           {!analyzing && traceSource && (
             <button
               type="button"

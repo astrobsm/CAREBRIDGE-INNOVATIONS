@@ -29,6 +29,7 @@ import {
   Info,
   AlertTriangle,
   ChevronRight,
+  ImagePlus,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
@@ -109,6 +110,7 @@ export default function CalibratedWoundCapture({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const uploadInputRef = useRef<HTMLInputElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
 
   // Cleanup camera on unmount
@@ -204,6 +206,8 @@ export default function CalibratedWoundCapture({
 
   const handleFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    // Cleared so choosing the same photo again still fires.
+    e.target.value = '';
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
@@ -584,29 +588,50 @@ export default function CalibratedWoundCapture({
                     </div>
                   </div>
                 </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {/* Listed first: the device camera app focuses better and
                       returns a far higher-resolution frame than a getUserMedia
                       preview, and it is the only option that works when the
                       browser denies camera access to the installed app. */}
                   <button
+                    type="button"
                     onClick={() => fileInputRef.current?.click()}
                     className="flex items-center justify-center gap-2 p-4 border-2 border-dashed border-primary rounded-lg text-primary font-medium hover:bg-primary/5"
                   >
-                    <Camera className="w-6 h-6" /> Take / choose photo
+                    <Camera className="w-6 h-6" /> Take photo
+                  </button>
+                  {/* A photo already on the device (gallery, files, WhatsApp):
+                      no `capture`, so the phone shows its picker, not the camera. */}
+                  <button
+                    type="button"
+                    onClick={() => uploadInputRef.current?.click()}
+                    className="flex items-center justify-center gap-2 p-4 border-2 border-dashed border-primary rounded-lg text-primary font-medium hover:bg-primary/5"
+                  >
+                    <ImagePlus className="w-6 h-6" /> Upload from device
                   </button>
                   <button
+                    type="button"
                     onClick={startCamera}
                     className="flex items-center justify-center gap-2 p-4 border-2 border-dashed border-gray-300 rounded-lg text-gray-600 font-medium hover:bg-gray-50"
                   >
                     <Upload className="w-6 h-6" /> Use live camera
                   </button>
                 </div>
+                <p className="mt-2 text-xs text-gray-500 text-center">
+                  An uploaded photo must show the reference marker (ruler, card or green bar) beside the wound; you mark its two ends next.
+                </p>
                 <input
                   ref={fileInputRef}
                   type="file"
                   accept="image/*"
                   capture="environment"
+                  className="hidden"
+                  onChange={handleFileUpload}
+                />
+                <input
+                  ref={uploadInputRef}
+                  type="file"
+                  accept="image/*"
                   className="hidden"
                   onChange={handleFileUpload}
                 />
