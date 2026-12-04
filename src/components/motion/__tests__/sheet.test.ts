@@ -158,7 +158,9 @@ const BATCH_1: Record<string, { sheets: number; rawAllowed?: number; why?: strin
   'src/domains/post-op-care/components/PostOpCarePlanModal.tsx': { sheets: 1 },
   'src/domains/post-op-care/components/PostOpMonitoringModal.tsx': { sheets: 1 },
   'src/domains/wounds/components/WoundCalibrationPicker.tsx': { sheets: 1 },
-  'src/domains/wounds/pages/WoundProgressMonitorPage.tsx': { sheets: 1, rawAllowed: 1, why: 'the full-screen photo viewer (a dark lightbox, not a sheet)' },
+  // The Wound Monitor's dialogs share one Modal (a Sheet), moved out of the page
+  // so the batch flow uses it too; the page itself is checked below.
+  'src/domains/wounds/components/monitorUi.tsx': { sheets: 1 },
   'src/domains/investigations/pages/InvestigationsPage.tsx': { sheets: 3 },
   'src/domains/investigations/pages/UnifiedLabPage.tsx': { sheets: 3 },
   'src/components/investigations/InvestigationApprovalPanel.tsx': { sheets: 1 },
@@ -242,6 +244,14 @@ describe('batch-1, batch-2 and batch-3 dialogs stay on the shared Sheet', () => 
       expect((src.match(/<Sheet\b/g) || []).length).toBeGreaterThanOrEqual(rule.sheets);
     });
   }
+
+  it('the Wound Monitor page opens its dialogs through the shared Modal', () => {
+    const src = read('src/domains/wounds/pages/WoundProgressMonitorPage.tsx');
+    // Allowed: the full-screen photo viewer (a dark lightbox, not a sheet).
+    expect(src.split('\n').filter(l => /fixed inset-0/.test(l)).length).toBeLessThanOrEqual(1);
+    expect(src).toMatch(/import \{[^}]*\bModal\b[^}]*\} from '\.\.\/components\/monitorUi'/);
+    expect(read('src/domains/wounds/components/BatchMeasureFlow.tsx')).toMatch(/import \{[^}]*\bModal\b[^}]*\} from '\.\/monitorUi'/);
+  });
 
   it('dialogs showing a one-time password close only from their own buttons', () => {
     const src = read('src/domains/auth/pages/UsersManagementPage.tsx');
