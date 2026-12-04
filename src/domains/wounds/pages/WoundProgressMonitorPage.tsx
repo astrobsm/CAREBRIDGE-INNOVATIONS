@@ -25,7 +25,6 @@ import {
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
 import { db } from '../../../database';
-import { Sheet } from '../../../components/motion';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import type { Patient } from '../../../types';
@@ -33,7 +32,7 @@ import { aiWoundMeasurement, type WoundProgressEntry, type AiWoundAssessment } f
 import { analyzeWoundWithAI } from '../services/aiWoundVision';
 import {
   REFERENCE_PHOTO_MAX_PX, TRACE_FRAME_MAX_PX,
-  renderReferencePhoto, downscaleDataUrl, prepareTraceFrame, contourCmFromPx,
+  renderReferencePhoto, downscaleDataUrl, prepareTraceFrame,
   dataUrlBytes, formatBytes,
 } from '../services/capturedFrame';
 import { toProgressEntries } from '../services/woundAnalytics';
@@ -50,15 +49,8 @@ import {
 } from '../../../utils/clinicalPdfGenerators';
 import type { CalibratedMeasurement } from '../../../services/woundMeasurementEngine';
 import { detectCalibrationMarker } from '../../../services/woundMeasurementEngine';
-import { patchComposition, tissuePercentTotal, tissueTotalWarning } from '../../../services/guidedTrace';
 import type { TracerCalibration } from '../../../components/clinical/WoundTracer';
-import {
-  computePlanimetry, measureTrace, traceDimensionsCm,
-  type Point, type Trace, type TissueRemainder, type SurfaceKind,
-} from '../../../services/planimetry';
-import GroupedSelect from '../../../components/common/GroupedSelect';
-import { ANATOMICAL_SITES } from '../../../data/anatomy';
-import WoundClassificationPicker from '../../../components/common/WoundClassificationPicker';
+import type { Point, Trace, TissueRemainder, SurfaceKind } from '../../../services/planimetry';
 import { chronicityOf, woundClassLabel, type WoundChronicity } from '../../../data/woundClassification';
 import {
   listWounds, getWoundTimeline, getMonitorDashboard, createWound, addAssessment, updateAssessment,
@@ -81,6 +73,13 @@ import {
   lastRevision, latestAssessment, photoRecordIndex, primaryPhoto, tracingKey,
   type AssessmentPatch, type LiveTracing,
 } from '../services/assessmentEdit';
+import { assessmentFieldValues, measurementFromTraces } from '../services/assessmentForm';
+import { blankNewWound, newWoundProblem, newWoundRecord, type NewWoundDetails } from '../services/woundRegistration';
+import { listBatchDrafts, loadBatchDraft } from '../services/batchDraftStore';
+import { savedTimeLabel, summariseDraft, type DraftSummary } from '../services/batchCapture';
+import { Field, Modal } from '../components/monitorUi';
+import { AssessmentFieldsForm } from '../components/AssessmentFieldsForm';
+import { NewWoundFields } from '../components/NewWoundFields';
 import { patientFullName } from '../../../utils/patientName';
 
 const WoundHealingMap = lazy(() => import('../components/WoundHealingMap'));
@@ -91,6 +90,8 @@ const CalibratedWoundCapture = lazy(() => import('../components/CalibratedWoundC
 // Only loaded when the clinician chooses to trace. The scale is set inside
 // it, by tapping the two ends of the reference marker.
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
+// "Measure several wounds": only loaded when the batch is opened.
+const BatchMeasureFlow = lazy(() => import('../components/BatchMeasureFlow'));
 
 /**
  * The tissues traced on a wound bed — the four the assessment records as
@@ -150,11 +151,8 @@ const fmtDateTime = (iso?: string) =>
   iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 // Wound types come from src/data/woundClassification.ts: Acute or Chronic
-// first, then the type for that choice (WoundClassificationPicker).
-const BODY_SIDES = ['Left', 'Right', 'Midline', 'Bilateral'];
-const TISSUE_TYPES: TissueType[] = ['epithelial', 'granulation', 'slough', 'necrotic', 'eschar'];
-const EXUDATE_AMOUNTS: ExudateAmount[] = ['none', 'light', 'moderate', 'heavy'];
-const EXUDATE_TYPES: ExudateType[] = ['serous', 'sanguineous', 'serosanguineous', 'purulent'];
+// first, then the type for that choice (WoundClassificationPicker, inside
+// NewWoundFields). The form's option lists live with AssessmentFieldsForm.
 
 type View =
   | { kind: 'dashboard' }
@@ -237,6 +235,20 @@ const DashboardView: React.FC<{
   const [showPicker, setShowPicker] = useState(false);
 
   const [imported, setImported] = useState(0);
+  // Unfinished "Measure several wounds" batches kept on this phone (e.g. after a reload).
+  const [batches, setBatches] = useState<Array<DraftSummary & { patient: Patient }>>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    void listBatchDrafts().then(async list => {
+      const withPatients = await Promise.all(list.map(async s => {
+        const patient = await db.patients.get(s.patientId);
+        return patient ? { ...s, patient } : null;
+      }));
+      if (!cancelled) setBatches(withPatients.filter(Boolean) as Array<DraftSummary & { patient: Patient }>);
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -276,6 +288,20 @@ const DashboardView: React.FC<{
           module. Each opens with its recorded measurements as the first assessment.
         </div>
       )}
+      {batches.map(b => (
+        <div key={b.patientId} className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-amber-900 flex flex-wrap items-center gap-2">
+          <span className="flex-1 min-w-[12rem]">
+            Unfinished wound batch for <strong>{patientName(b.patient)}</strong>: {b.remaining} wound
+            {b.remaining === 1 ? '' : 's'} still to measure, kept on this phone ({savedTimeLabel(b.updatedAt)}).
+          </span>
+          <button
+            onClick={() => onPickPatient(b.patient)}
+            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-medium"
+          >
+            Open patient
+          </button>
+        </div>
+      ))}
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-gray-800">Monitored wounds</h2>
         <div className="flex items-center gap-2">
@@ -424,6 +450,10 @@ const PatientView: React.FC<{
   const [wounds, setWounds] = useState<MonitoredWound[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
+  // "Measure several wounds": open, and whether to go straight back into an unfinished batch.
+  const [batch, setBatch] = useState<{ resume: boolean } | null>(null);
+  // An unfinished batch kept on this phone for this patient.
+  const [pendingBatch, setPendingBatch] = useState<DraftSummary | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -432,6 +462,13 @@ const PatientView: React.FC<{
   }, [patient.id]);
 
   useEffect(() => { load(); }, [load]);
+
+  const checkBatch = useCallback(async () => {
+    const d = await loadBatchDraft(patient.id);
+    setPendingBatch(d ? summariseDraft(d) : null);
+  }, [patient.id]);
+
+  useEffect(() => { if (!batch) void checkBatch(); }, [batch, checkBatch]);
 
   return (
     <div className="space-y-4">
@@ -443,19 +480,47 @@ const PatientView: React.FC<{
           <h2 className="text-lg font-semibold text-gray-900">{patientName(patient)}</h2>
           {patient.hospitalNumber && <p className="text-sm text-gray-500">{patient.hospitalNumber}</p>}
         </div>
-        <button
-          onClick={() => setShowForm(true)}
-          className="flex items-center gap-2 px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-medium"
-        >
-          <Plus className="w-4 h-4" /> Register wound
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            onClick={() => setBatch({ resume: false })}
+            className="flex items-center gap-2 px-3 py-2 border border-teal-600 text-teal-700 hover:bg-teal-50 rounded-lg text-sm font-medium"
+          >
+            <Camera className="w-4 h-4" /> Measure several wounds
+          </button>
+          <button
+            onClick={() => setShowForm(true)}
+            className="flex items-center gap-2 px-3 py-2 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-sm font-medium"
+          >
+            <Plus className="w-4 h-4" /> Register wound
+          </button>
+        </div>
       </div>
+
+      {pendingBatch && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-amber-900 flex flex-wrap items-center gap-2">
+          <span className="flex-1 min-w-[12rem]">
+            Unfinished batch on this phone: {pendingBatch.remaining} of {pendingBatch.items} wound
+            {pendingBatch.items === 1 ? '' : 's'} still to measure ({pendingBatch.photos} photo
+            {pendingBatch.photos === 1 ? '' : 's'}, saved {savedTimeLabel(pendingBatch.updatedAt)}).
+          </span>
+          <button
+            onClick={() => setBatch({ resume: true })}
+            className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-xs font-medium"
+          >
+            Continue
+          </button>
+        </div>
+      )}
 
       {loading ? (
         <div className="h-24 rounded-xl bg-gray-100 animate-pulse" />
       ) : !wounds.length ? (
         <div className="bg-white rounded-xl border p-8 text-center text-gray-500">
           No wounds recorded for this patient yet.
+          <p className="text-xs mt-2">
+            Several wounds to record? Use <strong>Measure several wounds</strong>: photograph and name
+            each, then trace them one after another.
+          </p>
         </div>
       ) : (
         <ul className="space-y-2">
@@ -469,6 +534,19 @@ const PatientView: React.FC<{
           onClose={() => setShowForm(false)}
           onCreated={w => { setShowForm(false); load(); onOpenWound(w); }}
         />
+      )}
+
+      {batch && (
+        <Suspense fallback={null}>
+          <BatchMeasureFlow
+            patient={patient}
+            wounds={wounds}
+            resume={batch.resume}
+            onClose={() => setBatch(null)}
+            onSaved={load}
+            onOpenWound={onOpenWound}
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -1420,39 +1498,21 @@ const QuickRegisterPatient: React.FC<{
 
 const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated: (w: MonitoredWound) => void }> = ({ patient, onClose, onCreated }) => {
   const { user } = useAuth();
-  const [form, setForm] = useState<Partial<MonitoredWound>>({
-    bodySide: 'Left', dateFirstSeen: new Date().toISOString().slice(0, 10),
-  });
+  const [form, setForm] = useState<NewWoundDetails>(() => blankNewWound());
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const set = (patch: Partial<MonitoredWound>) => setForm(f => ({ ...f, ...patch }));
+  const set = (patch: Partial<NewWoundDetails>) => setForm(f => ({ ...f, ...patch }));
 
   const submit = async () => {
     if (saving) return;
-    const woundType = form.woundType?.trim() || '';
-    if (!form.woundChronicity) { setError('Choose whether the wound is acute or chronic.'); return; }
-    if (!woundType) { setError(`Choose the ${form.woundChronicity} wound type, or pick "Other" and describe it.`); return; }
-    if (!form.anatomicalLocation?.trim()) { setError('Anatomical location is required.'); return; }
+    // What must be filled in, and the record written, are shared with the
+    // batch flow (services/woundRegistration).
+    const problem = newWoundProblem(form);
+    if (problem) { setError(problem); return; }
     setSaving(true);
     setError('');
     try {
-      const wound = await createWound({
-        patientId: patient.id,
-        hospitalId: patient.registeredHospitalId,
-        hospitalNumber: patient.hospitalNumber,
-        label: form.label || `${form.anatomicalLocation} ${woundType}`.trim(),
-        woundType,
-        woundChronicity: form.woundChronicity,
-        anatomicalLocation: form.anatomicalLocation,
-        bodySide: form.bodySide,
-        // The wound type is the aetiology now; nutrition and other readers use `etiology`.
-        etiology: woundType,
-        stage: form.stage,
-        dateFirstSeen: form.dateFirstSeen,
-        dateOfInjury: form.dateOfInjury,
-        cause: form.cause?.trim() || undefined,
-        createdBy: user?.id,
-      });
+      const wound = await createWound(newWoundRecord(patient, form, { createdBy: user?.id }));
       onCreated(wound);
     } catch (e: any) {
       setError(e?.message || 'Could not create the wound.');
@@ -1464,46 +1524,7 @@ const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated
   return (
     <Modal title="Register wound" onClose={onClose}>
       <div className="space-y-3">
-        <WoundClassificationPicker
-          chronicity={form.woundChronicity}
-          woundType={form.woundType}
-          onChange={({ chronicity, woundType }) => set({ woundChronicity: chronicity, woundType })}
-          required
-        />
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          {/* Site is picked from a list so the same wound is written the same
-              way at every visit. "Left heel", "L heel" and "lt. heel" are one
-              site to a clinician and three to a database. */}
-          <div className="sm:col-span-2">
-            <Field label="Anatomical location *">
-              <GroupedSelect
-                value={form.anatomicalLocation || ''}
-                onChange={v => set({ anatomicalLocation: v })}
-                groups={ANATOMICAL_SITES}
-                placeholder="Select the site…"
-                otherPlaceholder="Describe the site"
-              />
-            </Field>
-          </div>
-          <Field label="Body side">
-            <select value={form.bodySide} onChange={e => set({ bodySide: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm">
-              {BODY_SIDES.map(s => <option key={s}>{s}</option>)}
-            </select>
-          </Field>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Date first seen"><input type="date" value={form.dateFirstSeen || ''} onChange={e => set({ dateFirstSeen: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" /></Field>
-          <Field label="Date of injury"><input type="date" value={form.dateOfInjury || ''} onChange={e => set({ dateOfInjury: e.target.value })} className="w-full border rounded-lg px-3 py-2 text-sm" /></Field>
-        </div>
-        <Field label="Cause / circumstances (optional)">
-          <input
-            type="text"
-            value={form.cause || ''}
-            onChange={e => set({ cause: e.target.value })}
-            placeholder="e.g. motorcycle accident 3 days ago; known sickle cell disease"
-            className="w-full border rounded-lg px-3 py-2 text-sm"
-          />
-        </Field>
+        <NewWoundFields form={form} onChange={set} />
         {error && <p className="text-sm text-red-600">{error}</p>}
         <div className="flex gap-2 pt-1">
           <button onClick={onClose} className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium">Cancel</button>
@@ -1744,32 +1765,8 @@ const CaptureAssessmentModal: React.FC<{
       const guidedPhoto = pendingPhotoRef.current ? await pendingPhotoRef.current : null;
       const photoToSave = keepTracedFrame(guidedPhoto ?? photo);
 
-      const fields = {
-        lengthCm: numOrNull(m.lengthCm),
-        widthCm: numOrNull(m.widthCm),
-        depthCm: numOrNull(m.depthCm),
-        areaCm2: area,
-        perimeterCm: numOrNull(m.perimeterCm),
-        granulationPct: numOrNull(m.granulationPct),
-        sloughPct: numOrNull(m.sloughPct),
-        necroticPct: numOrNull(m.necroticPct),
-        epithelialPct: numOrNull(m.epithelialPct),
-        healingStage: m.healingStage,
-        clinicalDescription: m.clinicalDescription,
-        calibrationType: calibType || undefined,
-        scaleReliable,
-        contourCm: m.contourCm,
-        // Bedside clinical layer
-        tissueTypes: m.tissueTypes,
-        exudateAmount: m.exudateAmount,
-        exudateType: m.exudateType,
-        odor: m.odor,
-        painLevel: numOrNull(m.painLevel),
-        periWoundCondition: m.periWoundCondition,
-        infectionSigns: m.infectionSigns,
-        dressingType: m.dressingType,
-        dressingFrequency: m.dressingFrequency,
-      };
+      // The measured and bedside values, as the batch flow saves them too.
+      const fields = assessmentFieldValues(m, { areaCm2: area, calibrationType: calibType, scaleReliable });
 
       if (existing) {
         // The first photo is the one shown and edited; any others stay.
@@ -1945,43 +1942,13 @@ const CaptureAssessmentModal: React.FC<{
    */
   const fillFromTraces = useCallback(
     (traces: Trace[], remainder: TissueRemainder | undefined, tissuesReviewed = false) => {
-      const total = traces.find(t => t.role === 'total');
-      if (!total) return null;
+      // The geometry is measurementFromTraces (services/assessmentForm), shared
+      // with the batch flow so both measure a tracing identically.
+      const measured = measurementFromTraces(traces, remainder, tracingPixelsPerCm, tissuesReviewed);
+      if (!measured) return null;
       editedRef.current = true;
-
-      const geometry = measureTrace(total.points, tracingPixelsPerCm);
-      const planimetry = computePlanimetry(traces, tracingPixelsPerCm);
-
-      // Length and width by caliper over the traced outline — the longest axis
-      // and the widest span across it — converted by the same scale as the
-      // area. An axis-aligned box would change with the photo's rotation.
-      const dims = traceDimensionsCm(total.points, tracingPixelsPerCm);
-
-      // Tissue percentages follow the tracing only when a patch was actually
-      // traced, the remainder assigned, or the review reached (a tissue with
-      // no patch is then a real 0%); otherwise any earlier figures stand.
-      // Each tissue is its labelled patches, plus the remainder when it was
-      // assigned to it, to one decimal (patchComposition).
-      const tissueTraced = traces.some(t => t.role !== 'total');
-      const composition = tissueTraced || tissuesReviewed || (remainder && remainder !== 'unassigned')
-        ? patchComposition(traces, tracingPixelsPerCm, remainder ?? 'unassigned')
-        : null;
-
-      setM(prev => ({
-        ...prev,
-        areaCm2: planimetry.totalAreaCm2 ?? prev.areaCm2,
-        perimeterCm: geometry.perimeterCm ?? prev.perimeterCm,
-        lengthCm: dims ? round(dims.lengthCm) : prev.lengthCm,
-        widthCm: dims ? round(dims.widthCm) : prev.widthCm,
-        contourCm: tracingPixelsPerCm ? contourCmFromPx(total.points, tracingPixelsPerCm) : prev.contourCm,
-        ...(composition ? {
-          granulationPct: composition.percent.granulation,
-          sloughPct: composition.percent.slough,
-          necroticPct: composition.percent.necrotic,
-          epithelialPct: composition.percent.epithelialised,
-        } : {}),
-      }));
-      return total;
+      setM(measured.apply);
+      return measured.total;
     },
     [tracingPixelsPerCm],
   );
@@ -2192,27 +2159,10 @@ const CaptureAssessmentModal: React.FC<{
     setWarnings([]);
   }, []);
 
-  const setField = (k: keyof WoundAssessment, v: string) => {
+  /** A change typed into the form, marking the record as clinician-edited. */
+  const editForm = (update: (prev: Partial<WoundAssessment>) => Partial<WoundAssessment>) => {
     editedRef.current = true;
-    setM(prev => ({ ...prev, [k]: v === '' ? undefined : Number(v) }));
-  };
-
-  /** Set a non-numeric field, marking the record as clinician-edited. */
-  const setValue = <K extends keyof WoundAssessment>(k: K, v: WoundAssessment[K]) => {
-    editedRef.current = true;
-    setM(prev => ({ ...prev, [k]: v }));
-  };
-
-  /** Toggle membership of one of the multi-select clinical lists. */
-  const toggleIn = (k: 'tissueTypes' | 'infectionSigns', value: string) => {
-    editedRef.current = true;
-    setM(prev => {
-      const current = (prev[k] as string[] | undefined) ?? [];
-      const next = current.includes(value)
-        ? current.filter(x => x !== value)
-        : [...current, value];
-      return { ...prev, [k]: next.length ? next : undefined };
-    });
+    setM(update);
   };
 
   return (
@@ -2464,126 +2414,8 @@ const CaptureAssessmentModal: React.FC<{
         ) : null
       )}
 
-      {/* Editable measurements (shared by both modes) */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
-        <NumField label="Length (cm)" value={m.lengthCm} onChange={v => setField('lengthCm', v)} />
-        <NumField label="Width (cm)" value={m.widthCm} onChange={v => setField('widthCm', v)} />
-        <NumField label="Area (cm²) *" value={m.areaCm2} onChange={v => setField('areaCm2', v)} />
-        <NumField label="Perimeter (cm)" value={m.perimeterCm} onChange={v => setField('perimeterCm', v)} />
-        <NumField label="Granulation %" value={m.granulationPct} onChange={v => setField('granulationPct', v)} />
-        <NumField label="Slough %" value={m.sloughPct} onChange={v => setField('sloughPct', v)} />
-        <NumField label="Necrotic %" value={m.necroticPct} onChange={v => setField('necroticPct', v)} />
-        <NumField label="Epithelial %" value={m.epithelialPct} onChange={v => setField('epithelialPct', v)} />
-      </div>
-      {tissueTotalWarning(tissuePercentTotal(m)) && (
-        <p className="-mt-2 mb-4 text-xs text-amber-700 flex gap-1.5" role="alert">
-          <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
-          {tissueTotalWarning(tissuePercentTotal(m))}
-        </p>
-      )}
-
-      {/* ── Bedside clinical assessment (merged in from the Wounds module) ── */}
-      <div className="border-t pt-4 mb-4">
-        <h4 className="text-sm font-semibold text-gray-800 mb-3">Clinical assessment</h4>
-
-        <div className="mb-3">
-          <span className="text-xs font-medium text-gray-600 mb-1.5 block">Tissue types present</span>
-          <div className="flex flex-wrap gap-1.5">
-            {TISSUE_TYPES.map(t => (
-              <Chip key={t} active={!!m.tissueTypes?.includes(t)} onClick={() => toggleIn('tissueTypes', t)}>
-                {t}
-              </Chip>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          <Field label="Exudate amount">
-            <select
-              value={m.exudateAmount || ''}
-              onChange={e => setValue('exudateAmount', (e.target.value || undefined) as ExudateAmount | undefined)}
-              className="w-full border rounded-lg px-3 py-2 text-sm"
-            >
-              <option value="">Not recorded</option>
-              {EXUDATE_AMOUNTS.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </Field>
-          <Field label="Exudate type">
-            <select
-              value={m.exudateType || ''}
-              onChange={e => setValue('exudateType', (e.target.value || undefined) as ExudateType | undefined)}
-              className="w-full border rounded-lg px-3 py-2 text-sm"
-            >
-              <option value="">Not recorded</option>
-              {EXUDATE_TYPES.map(o => <option key={o} value={o}>{o}</option>)}
-            </select>
-          </Field>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 mb-3">
-          <Field label={`Pain score — ${m.painLevel ?? 0}/10`}>
-            <input
-              type="range" min={0} max={10} step={1}
-              value={m.painLevel ?? 0}
-              onChange={e => setValue('painLevel', Number(e.target.value))}
-              className="w-full"
-            />
-          </Field>
-          <label className="flex items-end gap-2 pb-2">
-            <input
-              type="checkbox" checked={!!m.odor}
-              onChange={e => setValue('odor', e.target.checked)}
-              className="w-4 h-4 rounded border-gray-300"
-            />
-            <span className="text-sm text-gray-700">Malodour present</span>
-          </label>
-        </div>
-
-        <div className="mb-3">
-          <span className="text-xs font-medium text-gray-600 mb-1.5 block">Signs of infection</span>
-          <div className="flex flex-wrap gap-1.5">
-            {INFECTION_SIGNS.map(s => (
-              <Chip key={s} tone="red" active={!!m.infectionSigns?.includes(s)} onClick={() => toggleIn('infectionSigns', s)}>
-                {s}
-              </Chip>
-            ))}
-          </div>
-        </div>
-
-        <Field label="Peri-wound skin">
-          <input
-            value={m.periWoundCondition || ''}
-            onChange={e => setValue('periWoundCondition', e.target.value || undefined)}
-            className="w-full border rounded-lg px-3 py-2 text-sm"
-            placeholder="Intact / macerated / erythematous / excoriated…"
-          />
-        </Field>
-
-        <div className="grid grid-cols-2 gap-3 mt-3">
-          <Field label="Dressing in use">
-            <input
-              value={m.dressingType || ''}
-              onChange={e => setValue('dressingType', e.target.value || undefined)}
-              className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Hera Gel + foam"
-            />
-          </Field>
-          <Field label="Change frequency">
-            <input
-              value={m.dressingFrequency || ''}
-              onChange={e => setValue('dressingFrequency', e.target.value || undefined)}
-              className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Daily"
-            />
-          </Field>
-        </div>
-      </div>
-
-      <Field label="Clinical description (optional)">
-        <textarea
-          value={m.clinicalDescription || ''}
-          onChange={e => { editedRef.current = true; setM(prev => ({ ...prev, clinicalDescription: e.target.value })); }}
-          rows={2} className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Wound bed, edges, exudate, periwound skin…"
-        />
-      </Field>
+      {/* The measurements and the bedside clinical layer, shared with the batch flow. */}
+      <AssessmentFieldsForm m={m} onChange={editForm} />
 
       {existing && (
         <div className="mt-3">
@@ -2609,54 +2441,7 @@ const CaptureAssessmentModal: React.FC<{
   );
 };
 
-// ── Small shared primitives ─────────────────────────────────────────────────
-
-const Chip: React.FC<{
-  active: boolean;
-  onClick: () => void;
-  tone?: 'teal' | 'red';
-  children: React.ReactNode;
-}> = ({ active, onClick, tone = 'teal', children }) => {
-  const on = tone === 'red'
-    ? 'bg-red-600 text-white border-red-600'
-    : 'bg-teal-600 text-white border-teal-600';
-  return (
-    <button
-      type="button" onClick={onClick}
-      className={`px-2.5 py-1 rounded-full text-xs font-medium border capitalize transition-colors ${
-        active ? on : 'bg-white text-gray-600 border-gray-300 hover:border-gray-400'
-      }`}
-    >
-      {children}
-    </button>
-  );
-};
-
-const Field: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
-  <label className="block">
-    <span className="text-xs font-medium text-gray-600 mb-1 block">{label}</span>
-    {children}
-  </label>
-);
-
-const NumField: React.FC<{ label: string; value: any; onChange: (v: string) => void }> = ({ label, value, onChange }) => (
-  <Field label={label}>
-    <input type="number" step="0.1" value={value ?? ''} onChange={e => onChange(e.target.value)} className="w-full border rounded-lg px-2 py-1.5 text-sm tabular-nums" />
-  </Field>
-);
-
-/** The page's dialogs. `picker`: a pick-from-a-list view, so it may be swiped away and its search box is not unsaved work. */
-const Modal: React.FC<{ title: string; onClose: () => void; children: React.ReactNode; wide?: boolean; picker?: boolean }> = ({ title, onClose, children, wide, picker }) => (
-  <Sheet onClose={onClose} label={title} size={wide ? '2xl' : 'lg'} scroll="content" className="max-h-[calc(100vh-2rem)]" closeOnBackdrop={false} dragToDismiss={picker} hasUnsavedInput={picker ? false : undefined}>
-    {close => (<>
-      <div className="flex items-center justify-between p-4 border-b">
-        <h3 className="font-semibold text-gray-900">{title}</h3>
-        <button onClick={close} className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-400" aria-label="Close"><X className="w-4 h-4" /></button>
-      </div>
-      <div className="p-4 overflow-y-auto">{children}</div>
-    </>)}
-  </Sheet>
-);
+// Chip, Field, NumField and Modal live in components/monitorUi (shared with the batch flow).
 
 const VisionRow: React.FC<{ label: string; value: string }> = ({ label, value }) => (
   <p className="text-xs text-gray-700"><span className="text-gray-500">{label}:</span> {value}</p>
@@ -2734,6 +2519,5 @@ function mentionsOdour(ai: AiWoundAssessment): boolean | undefined {
 }
 
 function round(v: number): number { return Math.round(v * 10) / 10; }
-function numOrNull(v: any): number | null { const n = Number(v); return Number.isFinite(n) ? n : null; }
 
 export default WoundProgressMonitorPage;

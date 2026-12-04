@@ -246,7 +246,8 @@ describe('wiring: every wound-classifying module uses the shared classification'
   const ROOT = process.cwd();
   const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
   const PICKER = [
-    'src/domains/wounds/pages/WoundProgressMonitorPage.tsx',
+    // The Wound Monitor's registration fields (shared by "Register wound" and the batch flow).
+    'src/domains/wounds/components/NewWoundFields.tsx',
     'src/domains/wounds/public-tool/components/WoundForm.tsx',
     'src/domains/clinical/pages/EnhancedFollowUpPage.tsx',
     'src/domains/npwt/pages/NPWTPage.tsx',

@@ -174,6 +174,30 @@ export function prepareTraceFrame(
 }
 
 /**
+ * Decode a stored frame (a data URL) back into a canvas, for tracing on it
+ * again. Rejects with a plain message when it cannot be opened.
+ */
+export function decodeImageToCanvas(src: string): Promise<HTMLCanvasElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx || !canvas.width || !canvas.height) {
+        reject(new Error('The photograph could not be opened for tracing.'));
+        return;
+      }
+      ctx.drawImage(img, 0, 0);
+      resolve(canvas);
+    };
+    img.onerror = () => reject(new Error('The photograph could not be opened for tracing.'));
+    img.src = src;
+  });
+}
+
+/**
  * The traced outline in cm, centred on its area-weighted centroid — the form
  * the serial healing map overlays visit on visit.
  */

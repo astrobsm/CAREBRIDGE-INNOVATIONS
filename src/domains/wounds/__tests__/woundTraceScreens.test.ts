@@ -43,6 +43,10 @@ describe('the screens draw from the decoded photograph', () => {
   const page = read('src/domains/wounds/pages/WoundProgressMonitorPage.tsx');
   const tracer = read('src/components/clinical/WoundTracer.tsx');
   const picker = read('src/domains/wounds/components/WoundCalibrationPicker.tsx');
+  // Moved out of the page so the batch flow ("Measure several wounds") shares
+  // them: the figures a tracing fills, and the assessment form.
+  const form = read('src/domains/wounds/services/assessmentForm.ts');
+  const fields = read('src/domains/wounds/components/AssessmentFieldsForm.tsx');
 
   it('the assessment passes the decoded frame to the tracer, where the scale is also set', () => {
     expect((page.match(/source=\{traceSource\.canvas\}/g) || []).length).toBe(1);
@@ -73,7 +77,8 @@ describe('the screens draw from the decoded photograph', () => {
   it('the assessment traces in guided steps, filling the fields as it goes', () => {
     expect(page).toMatch(/^\s+guided$/m);
     expect(page).toMatch(/onProgress=\{onTraceProgress\}/);
-    expect(page).toMatch(/tissueTotalWarning\(tissuePercentTotal\(m\)\)/);
+    expect(fields).toMatch(/tissueTotalWarning\(tissuePercentTotal\(m\)\)/);
+    expect(page).toMatch(/<AssessmentFieldsForm m=\{m\} onChange=\{editForm\} \/>/);
     expect(tracer).toContain('Retrace outline');
     // No forced per-tissue steps: patches in any order, labelled as each closes.
     expect(tracer).not.toContain('None — skip');
@@ -93,7 +98,8 @@ describe('the screens draw from the decoded photograph', () => {
 
   it('the remainder must be chosen before the review, and the fields use the same figures', () => {
     expect(tracer).toMatch(/s !== 'review' \|\| !assignRemainder \|\| remainderChosen/);
-    expect(page).toMatch(/patchComposition\(traces, tracingPixelsPerCm, remainder \?\? 'unassigned'\)/);
+    expect(form).toMatch(/patchComposition\(traces, tracingPixelsPerCm, remainder \?\? 'unassigned'\)/);
+    expect(page).toMatch(/measurementFromTraces\(traces, remainder, tracingPixelsPerCm, tissuesReviewed\)/);
   });
 
   it('the labelled patches are kept with the photo, and reopen with the tracing', () => {
@@ -115,8 +121,8 @@ describe('the screens draw from the decoded photograph', () => {
   it('a traced wound records its tissues and caliper dimensions', () => {
     expect(page).toMatch(/surfaceKinds=\{WOUND_TRACE_KINDS\}/);
     expect(page).toMatch(/assignRemainder/);
-    expect(page).toMatch(/traceDimensionsCm\(total\.points, tracingPixelsPerCm\)/);
-    expect(page).toMatch(/granulationPct: composition\.percent\.granulation/);
+    expect(form).toMatch(/traceDimensionsCm\(total\.points, tracingPixelsPerCm\)/);
+    expect(form).toMatch(/granulationPct: composition\.percent\.granulation/);
   });
 
   it('an auto-measured photo can be traced, with the detected outline offered not imposed', () => {
