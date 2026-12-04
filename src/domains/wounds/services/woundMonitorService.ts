@@ -20,7 +20,16 @@
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
+import { logAuditEvent } from '../../../services/auditService';
 import {
+  EDITABLE_ASSESSMENT_FIELDS,
+  diffAssessment,
+  woundStatusAfterEdit,
+  type AssessmentPatch,
+} from './assessmentEdit';
+import {
+  type AssessmentFieldChange,
+  type WoundAssessmentRevision,
   type MonitoredWound,
   type WoundAssessment,
   type HealingStatus,
@@ -45,7 +54,10 @@ export type {
   ExudateAmount,
   ExudateType,
   TissueType,
+  AssessmentFieldChange,
+  WoundAssessmentRevision,
 } from '../monitorTypes';
+export type { AssessmentPatch } from './assessmentEdit';
 
 // The pure healing analytics live in ./woundAnalytics so they can be unit-tested
 // without importing the sync layer (which touches `window` at module scope).
@@ -412,6 +424,93 @@ export async function addAssessment(
   }
 
   return assessment;
+}
+
+export interface AssessmentEditor {
+  /** User id of whoever made the edit. */
+  by?: string;
+  byName?: string;
+  reason?: string;
+}
+
+/**
+ * Adjust a recorded assessment.
+ *
+ * Only the editable fields are taken from the patch (identity, the original
+ * assessor and createdAt never change). The fields that actually changed are
+ * appended to the assessment's revision history with who, when and why, and
+ * the edit is written to the audit log. An edit that changes nothing writes
+ * nothing.
+ *
+ * The parent wound is bumped as addAssessment does, and its auto-heal is
+ * re-evaluated: see woundStatusAfterEdit.
+ */
+export async function updateAssessment(
+  id: string,
+  patch: AssessmentPatch,
+  editor: AssessmentEditor = {},
+): Promise<{ assessment: WoundAssessment; changes: AssessmentFieldChange[] }> {
+  const before = await db.woundAssessments.get(id);
+  if (!before) throw new Error('Assessment not found. It may have been removed on another device.');
+
+  const clean: AssessmentPatch = {};
+  for (const field of EDITABLE_ASSESSMENT_FIELDS) {
+    if (field in patch) (clean as Record<string, unknown>)[field] = patch[field];
+  }
+  const changes = diffAssessment(before, clean);
+  if (!changes.length) return { assessment: before, changes };
+
+  const ts = nowIso();
+  const reason = editor.reason?.trim();
+  const revision: WoundAssessmentRevision = {
+    at: ts,
+    ...(editor.by ? { by: editor.by } : {}),
+    ...(editor.byName ? { byName: editor.byName } : {}),
+    ...(reason ? { reason } : {}),
+    changes,
+  };
+  const assessment: WoundAssessment = {
+    ...before,
+    ...clean,
+    id: before.id,
+    woundId: before.woundId,
+    patientId: before.patientId,
+    createdAt: before.createdAt,
+    updatedAt: ts,
+    revisions: [...(before.revisions || []), revision],
+  };
+  await db.woundAssessments.put(assessment);
+  syncRecord('woundAssessments', assessment as unknown as Record<string, unknown>);
+
+  try {
+    const wound = await db.monitoredWounds.get(before.woundId);
+    if (wound) {
+      const timeline = await getWoundTimeline(before.woundId);
+      const status = woundStatusAfterEdit({
+        woundStatus: wound.status,
+        beforeArea: before.areaCm2,
+        afterArea: assessment.areaCm2,
+        isLatest: timeline[0]?.id === id,
+      });
+      const woundPatch: Partial<MonitoredWound> = { updatedAt: ts };
+      if (status) woundPatch.status = status;
+      await db.monitoredWounds.update(before.woundId, woundPatch);
+      const updated = await db.monitoredWounds.get(before.woundId);
+      if (updated) syncRecord('monitoredWounds', updated as unknown as Record<string, unknown>);
+    }
+  } catch (e) {
+    console.warn('[WoundMonitor] Failed to bump parent wound after edit:', e);
+  }
+
+  void logAuditEvent(editor.by || 'system', 'update', 'wound_assessment', id, {
+    oldValue: Object.fromEntries(changes.map(c => [c.field, c.from])),
+    newValue: {
+      ...Object.fromEntries(changes.map(c => [c.field, c.to])),
+      ...(reason ? { reason } : {}),
+    },
+  });
+
+  return { assessment, changes };
 }
 
 /** Change a wound's lifecycle status (e.g. archive, mark healed, reopen). */

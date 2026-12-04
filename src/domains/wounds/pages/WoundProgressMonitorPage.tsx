@@ -61,7 +61,7 @@ import { ANATOMICAL_SITES } from '../../../data/anatomy';
 import WoundClassificationPicker from '../../../components/common/WoundClassificationPicker';
 import { chronicityOf, woundClassLabel, type WoundChronicity } from '../../../data/woundClassification';
 import {
-  listWounds, getWoundTimeline, getMonitorDashboard, createWound, addAssessment,
+  listWounds, getWoundTimeline, getMonitorDashboard, createWound, addAssessment, updateAssessment,
   importLegacyWounds,
   computeHealingAnalytics, healingAlerts, HEALING_STATUS_META, INFECTION_SIGNS,
   type MonitoredWound, type WoundAssessment, type HealingStatus, type MonitoredWoundSummary,
@@ -74,6 +74,12 @@ import { registerNewPatient } from '../../patients/services/registration';
 import { useRegistrationHospital } from '../../patients/components/useRegistrationHospital';
 
 import { StoredWoundImage, pickImageSrc } from '../components/StoredWoundImage';
+import { AssessmentPhotoThumb } from '../components/AssessmentPhotoThumb';
+import {
+  buildRawFramePhoto, buildTracedPhoto, canRetrace, decideTracePhoto, describeChange,
+  lastRevision, latestAssessment, photoRecordIndex, primaryPhoto, tracingKey,
+  type AssessmentPatch, type LiveTracing,
+} from '../services/assessmentEdit';
 import { patientFullName } from '../../../utils/patientName';
 
 const WoundHealingMap = lazy(() => import('../components/WoundHealingMap'));
@@ -119,7 +125,28 @@ interface TraceSource {
    * relabelled or added to.
    */
   traced?: { traces: Trace[]; remainder?: TissueRemainder } | null;
+  /**
+   * The frame as a JPEG without anything drawn on it, when it was reopened
+   * from a saved photo: reused as is rather than re-encoded on every save.
+   */
+  sourceImageData?: string;
+  /** When a reopened saved photo was taken, kept on the re-traced copy. */
+  takenAt?: string;
 }
+
+/** JPEG quality of the stored unannotated frame (the traced copy uses the same). */
+const SOURCE_FRAME_QUALITY = 0.8;
+
+/** A datetime-local value (local time, to the minute) for an ISO time. */
+function toLocalInput(iso?: string): string {
+  const d = iso ? new Date(iso) : new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+const fmtDateTime = (iso?: string) =>
+  iso ? new Date(iso).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '—';
 
 // Wound types come from src/data/woundClassification.ts: Acute or Chronic
 // first, then the type for that choice (WoundClassificationPicker).
@@ -452,6 +479,8 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
   const [assessments, setAssessments] = useState<WoundAssessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [capturing, setCapturing] = useState(false);
+  // The recorded assessment being adjusted, if any (same modal, edit mode).
+  const [editing, setEditing] = useState<WoundAssessment | null>(null);
   const { user } = useAuth();
 
   const load = useCallback(async () => {
@@ -469,7 +498,7 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
     [entries],
   );
   const alerts = healingAlerts(analytics);
-  const latest = assessments.find(a => a.assessedAt) || assessments[0];
+  const latest = latestAssessment(assessments);
 
   // Every photograph across the wound's timeline, oldest first, each still
   // paired with the assessment it was measured from.
@@ -486,6 +515,15 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
   }, [assessments]);
 
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  const [openHistory, setOpenHistory] = useState<string | null>(null);
+
+  /** Open the viewer on this assessment's photo. */
+  const openPhotoOf = (a: WoundAssessment) => {
+    const photo = primaryPhoto(a);
+    if (!photo) return;
+    const i = photoRecordIndex(photoRecords, a.id, photo.id);
+    if (i >= 0) setViewerIndex(i);
+  };
 
   return (
     <div className="space-y-4">
@@ -573,9 +611,26 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
 
         {/* Right: latest clinical assessment */}
         <div className="bg-white rounded-xl border p-4">
-          <h3 className="text-sm font-semibold text-gray-700 mb-3">Latest clinical assessment</h3>
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <h3 className="text-sm font-semibold text-gray-700">Latest clinical assessment</h3>
+            {latest && (
+              <button
+                onClick={() => setEditing(latest)}
+                className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-teal-700 hover:bg-teal-50"
+              >
+                <Pencil className="w-3.5 h-3.5" /> Edit
+              </button>
+            )}
+          </div>
           {latest ? (
             <div className="space-y-2.5">
+              {/* The photograph the figures were measured from. */}
+              <AssessmentPhotoThumb
+                photo={primaryPhoto(latest)}
+                alt={`Wound photograph, ${fmtDateTime(latest.assessedAt)}`}
+                onOpen={() => openPhotoOf(latest)}
+                size="lg"
+              />
               {latest.infectionSigns?.length ? (
                 <div className="flex items-start gap-1.5 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-2 py-1.5">
                   <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
@@ -608,8 +663,9 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
                 </p>
               )}
               {latest.assessedAt && (
-                <p className="text-xs text-gray-400">Assessed {new Date(latest.assessedAt).toLocaleString()}</p>
+                <p className="text-xs text-gray-400">Assessed {fmtDateTime(latest.assessedAt)}</p>
               )}
+              <EditedNote assessment={latest} />
             </div>
           ) : (
             <p className="text-sm text-gray-400">No assessment recorded yet.</p>
@@ -673,10 +729,16 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
           <ul className="divide-y">
             {assessments.map(a => (
               <li key={a.id} className="py-2.5 flex items-start justify-between gap-3">
-                <div className="min-w-0">
+                <AssessmentPhotoThumb
+                  photo={primaryPhoto(a)}
+                  alt={`Wound photograph, ${fmtDateTime(a.assessedAt)}`}
+                  onOpen={() => openPhotoOf(a)}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-gray-800 tabular-nums">{fmtArea(a.areaCm2)}</div>
                   <div className="text-xs text-gray-400">
-                    {a.assessedAt ? new Date(a.assessedAt).toLocaleString() : '—'}
+                    {fmtDateTime(a.assessedAt)}
                     {a.scaleReliable === false && ' • uncalibrated'}
                   </div>
                   {/* Clinical shorthand, so the timeline reads as a record of
@@ -706,23 +768,39 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
                       </span>
                     )}
                   </div>
+                  <EditedNote
+                    assessment={a}
+                    expanded={openHistory === a.id}
+                    onToggle={() => setOpenHistory(openHistory === a.id ? null : a.id)}
+                  />
                 </div>
-                {a.lengthCm != null && a.widthCm != null && (
-                  <div className="text-xs text-gray-500 tabular-nums shrink-0">
-                    {Number(a.lengthCm).toFixed(1)} × {Number(a.widthCm).toFixed(1)} cm
-                  </div>
-                )}
+                <div className="flex flex-col items-end gap-1 shrink-0">
+                  {a.lengthCm != null && a.widthCm != null && (
+                    <div className="text-xs text-gray-500 tabular-nums">
+                      {Number(a.lengthCm).toFixed(1)} × {Number(a.widthCm).toFixed(1)} cm
+                    </div>
+                  )}
+                  <button
+                    onClick={() => setEditing(a)}
+                    className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-teal-700 hover:bg-teal-50"
+                    aria-label={`Edit the assessment of ${fmtDateTime(a.assessedAt)}`}
+                  >
+                    <Pencil className="w-3.5 h-3.5" /> Edit
+                  </button>
+                </div>
               </li>
             ))}
           </ul>
         )}
       </div>
 
-      {capturing && (
+      {(capturing || editing) && (
         <CaptureAssessmentModal
+          key={editing?.id ?? 'new'}
           wound={wound}
-          onClose={() => setCapturing(false)}
-          onSaved={() => { setCapturing(false); load(); }}
+          existing={editing ?? undefined}
+          onClose={() => { setCapturing(false); setEditing(null); }}
+          onSaved={() => { setCapturing(false); setEditing(null); load(); }}
         />
       )}
 
@@ -916,6 +994,53 @@ const ViewerFact: React.FC<{ label: string; value: string; tone?: string }> = ({
     <div className={`capitalize ${tone || 'text-white'}`}>{value}</div>
   </div>
 );
+
+/**
+ * "Edited <date> by <name>", for an assessment changed after it was saved,
+ * with the list of changes when expanded. Nothing for one never edited.
+ */
+const EditedNote: React.FC<{ assessment: WoundAssessment; expanded?: boolean; onToggle?: () => void }> = ({
+  assessment, expanded, onToggle,
+}) => {
+  const last = lastRevision(assessment);
+  if (!last) return null;
+  const revisions = assessment.revisions || [];
+  return (
+    <div className="mt-1 text-[11px] text-gray-500">
+      <span>
+        Edited {fmtDateTime(last.at)}{last.byName ? ` by ${last.byName}` : ''}
+        {revisions.length > 1 ? ` (${revisions.length} edits)` : ''}
+      </span>
+      {onToggle && (
+        <button onClick={onToggle} className="ml-1.5 text-teal-700 hover:underline" aria-expanded={!!expanded}>
+          {expanded ? 'Hide changes' : 'Show changes'}
+        </button>
+      )}
+      {expanded && (
+        <ol className="mt-1 space-y-1.5 border-l-2 border-gray-200 pl-2">
+          {[...revisions].reverse().map((r, i) => (
+            <li key={`${r.at}-${i}`}>
+              <div className="text-gray-600">
+                {fmtDateTime(r.at)}{r.byName ? ` — ${r.byName}` : ''}
+                {r.reason ? <span className="italic">: “{r.reason}”</span> : null}
+              </div>
+              <ul className="mt-0.5 space-y-0.5">
+                {r.changes.map((c, j) => {
+                  const d = describeChange(c);
+                  return (
+                    <li key={j}>
+                      <span className="text-gray-600">{d.label}:</span> {d.from} → {d.to}
+                    </li>
+                  );
+                })}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+};
 
 const ClinicalFact: React.FC<{ label: string; value?: string | null }> = ({ label, value }) => (
   <div>
@@ -1392,12 +1517,47 @@ const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated
 
 // ── Capture assessment (reuses aiWoundMeasurement) ──────────────────────────
 
-const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => void; onSaved: () => void }> = ({ wound, onClose, onSaved }) => {
+/**
+ * New assessment, or — given `existing` — edit a recorded one: the same form,
+ * prefilled with everything saved, the saved photo kept, and "Trace the margin"
+ * reopened on the saved frame so the outline can be adjusted.
+ */
+const CaptureAssessmentModal: React.FC<{
+  wound: MonitoredWound;
+  existing?: WoundAssessment;
+  onClose: () => void;
+  onSaved: () => void;
+}> = ({ wound, existing, onClose, onSaved }) => {
   const { user } = useAuth();
-  const [mode, setMode] = useState<'trace' | 'photo' | 'guided' | 'manual'>('trace');
+  const editing = !!existing;
+  // The photo saved with the assessment being edited (the first one; any
+  // others, e.g. from an imported record, are kept as they are).
+  const savedPhoto = existing?.photos?.[0] ?? null;
+  const [mode, setMode] = useState<'trace' | 'photo' | 'guided' | 'manual'>(editing ? 'manual' : 'trace');
+  // Edit mode: when the visit happened, and why it is being changed.
+  const initialAssessedLocal = useMemo(
+    () => (existing ? toLocalInput(existing.assessedAt || existing.createdAt) : ''),
+    [existing],
+  );
+  const [assessedLocal, setAssessedLocal] = useState(initialAssessedLocal);
+  const [reason, setReason] = useState('');
 
   // Tracing: the captured frame and the scale read from its marker.
   const [traceSource, setTraceSource] = useState<TraceSource | null>(null);
+  // The tracing as last reported by the tracer, with a way to export it drawn
+  // on the frame — so leaving "Trace the margin" without Done keeps it.
+  const liveTraceRef = useRef<(LiveTracing & { snapshot: () => string | null }) | null>(null);
+  // The tracing the current photo already shows (set by Done, or applied on leaving).
+  const appliedTraceKeyRef = useRef<string | null>(null);
+  // A guided-capture photo still being downscaled; Save waits for it.
+  const pendingPhotoRef = useRef<Promise<WoundAssessmentPhoto | null> | null>(null);
+  // The saved frame is reopened for tracing once by itself; after that, on request.
+  const savedTraceOpenedRef = useRef(false);
+  // The unannotated frame as JPEG, encoded once per captured frame.
+  const frameJpegCache = useRef(new WeakMap<HTMLCanvasElement, string>());
+  // A frame was captured for tracing after the current photo was set: the
+  // photo no longer stands for it, so Save keeps the new frame instead.
+  const newFrameRef = useRef(false);
   const traceFileRef = useRef<HTMLInputElement>(null);
   const tracingPixelsPerCm = traceSource?.pxPerCm ?? null;
   // The figures as they were before tracing began, restored if it is cancelled:
@@ -1408,18 +1568,19 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
   const [error, setError] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
   // Editable measurement fields (auto-filled by AI, clinician confirms).
-  const [m, setM] = useState<Partial<WoundAssessment>>({});
-  const [scaleReliable, setScaleReliable] = useState(false);
-  const [calibType, setCalibType] = useState('reference-card');
+  const [m, setM] = useState<Partial<WoundAssessment>>(() => (existing ? { ...existing } : {}));
+  const [scaleReliable, setScaleReliable] = useState(existing?.scaleReliable ?? false);
+  const [calibType, setCalibType] = useState(existing ? (existing.calibrationType ?? '') : 'reference-card');
   // Optional Vision enrichment layer — supplements the on-device measurement.
   const [visionState, setVisionState] = useState<'idle' | 'running' | 'done' | 'unavailable'>('idle');
   const [vision, setVision] = useState<AiWoundAssessment | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   // The captured frame, kept as the reference behind the measurement.
-  const [photo, setPhoto] = useState<WoundAssessmentPhoto | null>(null);
+  const [photo, setPhoto] = useState<WoundAssessmentPhoto | null>(savedPhoto);
   // Set once the clinician edits a field, so the async enrichment never
-  // overwrites something a human has already typed.
-  const editedRef = useRef(false);
+  // overwrites something a human has already typed. A recorded assessment
+  // being edited counts as typed from the start.
+  const editedRef = useRef(editing);
 
   const analyzePhoto = async (file: File) => {
     setAnalyzing(true);
@@ -1427,7 +1588,8 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
     setVision(null);
     setVisionState('idle');
     setWarnings([]);
-    editedRef.current = false;
+    // Editing a recorded assessment: the Vision pass must not overwrite it.
+    editedRef.current = editing;
 
     let result: Awaited<ReturnType<typeof aiWoundMeasurement.measureWound>>;
     let dataUrl = '';
@@ -1470,6 +1632,9 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       const autoScale = result.scaleReliable && result.measurements?.calibrationFactor
         ? result.measurements.calibrationFactor * tRatio
         : null;
+      liveTraceRef.current = null;
+      appliedTraceKeyRef.current = null;
+      newFrameRef.current = false; // the photo set below is this frame's
       setTraceSource({
         ...traceFrame,
         pxPerCm: autoScale ? round(autoScale) : null,
@@ -1496,7 +1661,7 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         hasContourOverlay: shot.contourDrawn,
         contourPointCount: shot.points,
       });
-      setM({
+      const measured: Partial<WoundAssessment> = {
         lengthCm: round(result.length),
         widthCm: round(result.width),
         areaCm2: round(result.area),
@@ -1507,7 +1672,9 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         epithelialPct: result.tissue ? round(result.tissue.epithelial) : undefined,
         aiConfidence: result.confidence,
         contourCm: result.contourCm,
-      });
+      };
+      // Editing keeps the recorded clinical layer; only the measurement is new.
+      setM(prev => (editing ? { ...prev, ...measured } : measured));
     } catch (e: any) {
       setError(e?.message || 'Could not analyse the image. Try manual entry.');
       setMode('manual');
@@ -1565,15 +1732,23 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       setError('A wound area is required. Photograph with the green marker, use Guided capture, or enter the size manually.');
       return;
     }
+    if (editing && !assessedLocal) {
+      setError('Enter the date and time of the assessment.');
+      return;
+    }
     setSaving(true);
     setError('');
     try {
-      await addAssessment({
-        woundId: wound.id,
-        patientId: wound.patientId,
-        assessedBy: user?.id,
+      // The photograph is taken from what is on screen NOW. A tracing not yet
+      // confirmed with Done is applied here, before the tracer closes with the
+      // modal; a guided frame still being prepared is waited for.
+      const guidedPhoto = pendingPhotoRef.current ? await pendingPhotoRef.current : null;
+      const photoToSave = keepTracedFrame(guidedPhoto ?? photo);
+
+      const fields = {
         lengthCm: numOrNull(m.lengthCm),
         widthCm: numOrNull(m.widthCm),
+        depthCm: numOrNull(m.depthCm),
         areaCm2: area,
         perimeterCm: numOrNull(m.perimeterCm),
         granulationPct: numOrNull(m.granulationPct),
@@ -1582,8 +1757,7 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         epithelialPct: numOrNull(m.epithelialPct),
         healingStage: m.healingStage,
         clinicalDescription: m.clinicalDescription,
-        aiConfidence: Number(m.aiConfidence) || 0,
-        calibrationType: calibType,
+        calibrationType: calibType || undefined,
         scaleReliable,
         contourCm: m.contourCm,
         // Bedside clinical layer
@@ -1596,9 +1770,39 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         infectionSigns: m.infectionSigns,
         dressingType: m.dressingType,
         dressingFrequency: m.dressingFrequency,
-        photos: photo ? [photo] : undefined,
-        assessedAt: new Date().toISOString(),
-      });
+      };
+
+      if (existing) {
+        // The first photo is the one shown and edited; any others stay.
+        const otherPhotos = (existing.photos ?? []).slice(1);
+        const photos = photoToSave ? [photoToSave, ...otherPhotos] : otherPhotos;
+        const patch: AssessmentPatch = {
+          ...fields,
+          aiConfidence: m.aiConfidence == null ? undefined : Number(m.aiConfidence),
+          photos: photos.length ? photos : undefined,
+          // Unchanged to the minute keeps the stored time exactly.
+          assessedAt: assessedLocal === initialAssessedLocal
+            ? existing.assessedAt
+            : new Date(assessedLocal).toISOString(),
+        };
+        const { changes } = await updateAssessment(existing.id, patch, {
+          by: user?.id,
+          byName: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || undefined,
+          reason,
+        });
+        if (changes.length) toast.success(`Assessment updated (${changes.length} change${changes.length === 1 ? '' : 's'}).`);
+        else toast('Nothing was changed.');
+      } else {
+        await addAssessment({
+          ...fields,
+          woundId: wound.id,
+          patientId: wound.patientId,
+          assessedBy: user?.id,
+          aiConfidence: Number(m.aiConfidence) || 0,
+          photos: photoToSave ? [photoToSave] : undefined,
+          assessedAt: new Date().toISOString(),
+        });
+      }
       onSaved();
     } catch (e: any) {
       setError(e?.message || 'Could not save the assessment.');
@@ -1614,6 +1818,7 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
    */
   const applyGuidedMeasurement = useCallback((result: CalibratedMeasurement) => {
     editedRef.current = true;
+    newFrameRef.current = false;
     const t = result.tissueComposition;
     setScaleReliable(true);
     setCalibType(result.calibration?.method || 'manual_points');
@@ -1635,11 +1840,13 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
     // a hand-calibrated measurement is preserved exactly like an automatic one.
     const source = result.annotatedImageDataUrl || result.imageDataUrl;
     if (source) {
-      downscaleDataUrl(source, REFERENCE_PHOTO_MAX_PX)
+      // Kept as a promise too: Save waits for it, so pressing Save at once
+      // cannot store the assessment without its frame.
+      const job: Promise<WoundAssessmentPhoto | null> = downscaleDataUrl(source, REFERENCE_PHOTO_MAX_PX)
         .then(shot => {
-          if (!shot) return;
+          if (!shot) return null;
           const ratio = shot.width / Math.max(1, shot.originalWidth);
-          setPhoto({
+          const kept: WoundAssessmentPhoto = {
             id: crypto.randomUUID(),
             imageData: shot.dataUrl,
             takenAt: new Date().toISOString(),
@@ -1653,9 +1860,13 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
             // The outline is baked into annotatedImageDataUrl by the guided
             // component itself; the unannotated fallback carries none.
             hasContourOverlay: Boolean(result.annotatedImageDataUrl),
-          });
+          };
+          setPhoto(kept);
+          return kept;
         })
-        .catch(e => console.warn('[WoundMonitor] Could not keep guided frame:', e));
+        .catch(e => { console.warn('[WoundMonitor] Could not keep guided frame:', e); return null; });
+      pendingPhotoRef.current = job;
+      void job.then(() => { if (pendingPhotoRef.current === job) pendingPhotoRef.current = null; });
     }
 
     // Drop back to the form so the clinician confirms and adds the clinical layer.
@@ -1707,6 +1918,11 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       const frame = prepareTraceFrame(canvas, TRACE_FRAME_MAX_PX);
       const ratio = frame.width / canvas.width;
 
+      // A new frame: nothing traced on it has been kept yet, and it replaces
+      // the photo held so far (kept even if it is never traced).
+      liveTraceRef.current = null;
+      appliedTraceKeyRef.current = null;
+      newFrameRef.current = true;
       setTraceSource({
         ...frame,
         pxPerCm: null,
@@ -1773,14 +1989,16 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
 
   /** Live figures while tracing: the fields fill as each part is traced. */
   const onTraceProgress = useCallback(
-    ({ traces, remainder }: { traces: Trace[]; remainder: TissueRemainder }) => {
+    ({ traces, remainder, snapshot }: { traces: Trace[]; remainder: TissueRemainder; snapshot: () => string | null }) => {
+      // Remembered whatever was traced, so leaving tracing without Done keeps it.
+      liveTraceRef.current = { traces, remainder, pxPerCm: tracingPixelsPerCm, snapshot };
       if (!traces.some(t => t.role === 'total')) return;
       if (!preTraceRef.current) {
         setM(prev => { preTraceRef.current = prev; return prev; });
       }
       fillFromTraces(traces, remainder);
     },
-    [fillFromTraces],
+    [fillFromTraces, tracingPixelsPerCm],
   );
 
   const cancelTracing = useCallback(() => {
@@ -1789,40 +2007,172 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
       setM(before);
       preTraceRef.current = null;
     }
+    liveTraceRef.current = null;
+    appliedTraceKeyRef.current = null;
+    newFrameRef.current = false;
     setTraceSource(null);
   }, []);
 
-  const applyTracedMeasurement = useCallback(
-    ({ traces, annotatedDataUrl, remainder, tissuesReviewed }: {
-      traces: Trace[]; annotatedDataUrl: string; remainder?: TissueRemainder; tissuesReviewed?: boolean;
-    }) => {
-      const total = fillFromTraces(traces, remainder, tissuesReviewed);
-      if (!total) return;
-      preTraceRef.current = null;
+  /** The current frame as an unannotated JPEG, the pixel space its traces are in. */
+  const frameJpeg = (ts: TraceSource): string => {
+    if (ts.sourceImageData) return ts.sourceImageData;
+    const cached = frameJpegCache.current.get(ts.canvas);
+    if (cached) return cached;
+    const url = ts.canvas.toDataURL('image/jpeg', SOURCE_FRAME_QUALITY);
+    frameJpegCache.current.set(ts.canvas, url);
+    return url;
+  };
 
-      setPhoto({
+  /**
+   * The stored photo for a tracing on the current frame: the frame with the
+   * outline and patches drawn on (`annotated`), the same frame without them,
+   * the traces, the scale and the scale line — everything needed to show the
+   * evidence now and to re-trace it later.
+   */
+  const tracedPhotoFor = (
+    traces: Trace[], remainder: TissueRemainder | undefined, annotated: string | null,
+  ): WoundAssessmentPhoto | null => {
+    if (!traceSource) return null;
+    return buildTracedPhoto({
+      id: crypto.randomUUID(),
+      takenAt: traceSource.takenAt ?? new Date().toISOString(),
+      traces,
+      remainder,
+      annotatedDataUrl: annotated,
+      sourceImageData: frameJpeg(traceSource),
+      widthPx: traceSource.width,
+      heightPx: traceSource.height,
+      pixelsPerCm: tracingPixelsPerCm,
+      calibrationMethod: calibType,
+      scaleReliable,
+      scaleLine: traceSource.scaleLine,
+    });
+  };
+
+  /** Record that `photo` now shows this tracing, and reopen tracing from it. */
+  const markTracingKept = (traces: Trace[], remainder: TissueRemainder | undefined, kept: WoundAssessmentPhoto) => {
+    preTraceRef.current = null;
+    newFrameRef.current = false;
+    appliedTraceKeyRef.current = tracingKey({ traces, remainder, pxPerCm: tracingPixelsPerCm });
+    setPhoto(kept);
+    // Kept, with the tracing, so "Trace the margin" reopens it as it was.
+    setTraceSource(prev => (prev ? { ...prev, traced: { traces, remainder } } : prev));
+  };
+
+  /**
+   * Keep what is on the tracing screen before it closes (another tab, or
+   * Save): a wound outline not yet confirmed with Done is applied exactly as
+   * Done would, and a captured frame with nothing traced is still kept rather
+   * than lost. Returns the photo to save — computed here, not read back from
+   * state, so Save never stores a stale one.
+   */
+  const keepTracedFrame = (current: WoundAssessmentPhoto | null): WoundAssessmentPhoto | null => {
+    const live = mode === 'trace' && traceSource ? liveTraceRef.current : null;
+    const decision = decideTracePhoto({
+      live,
+      appliedKey: appliedTraceKeyRef.current,
+      hasFrame: !!traceSource,
+      hasPhoto: !!current && !newFrameRef.current,
+    });
+    if (decision === 'apply-trace' && live && traceSource) {
+      fillFromTraces(live.traces, live.remainder);
+      const kept = tracedPhotoFor(live.traces, live.remainder, live.snapshot());
+      if (!kept) return current;
+      markTracingKept(live.traces, live.remainder, kept);
+      return kept;
+    }
+    if (decision === 'raw-frame' && traceSource) {
+      const kept = buildRawFramePhoto({
         id: crypto.randomUUID(),
-        imageData: annotatedDataUrl,
-        takenAt: new Date().toISOString(),
+        takenAt: traceSource.takenAt ?? new Date().toISOString(),
+        sourceImageData: frameJpeg(traceSource),
+        widthPx: traceSource.width,
+        heightPx: traceSource.height,
         pixelsPerCm: tracingPixelsPerCm,
         calibrationMethod: calibType,
         scaleReliable,
-        // The outline is drawn into the saved frame by the tracer itself.
-        hasContourOverlay: true,
-        contourPointCount: total.points.length,
-        // The outline and the labelled patches themselves, in this frame's
-        // pixels, so the tissue split can be re-measured or reopened.
-        traces,
-        ...(remainder ? { tissueRemainder: remainder } : {}),
       });
+      newFrameRef.current = false;
+      setPhoto(kept);
+      return kept;
+    }
+    return current;
+  };
 
-      // Kept, with the tracing, so "Trace the margin" reopens it as it was.
-      setTraceSource(prev => (prev ? { ...prev, traced: { traces, remainder } } : prev));
-      // Back to the form to confirm and add the clinical layer.
-      setMode('manual');
-    },
-    [fillFromTraces, tracingPixelsPerCm, calibType, scaleReliable],
-  );
+  /** Change tab, keeping any tracing on screen first (see keepTracedFrame). */
+  const switchMode = (next: typeof mode) => {
+    if (next === mode) return;
+    if (mode === 'trace') keepTracedFrame(photo);
+    setMode(next);
+  };
+
+  const applyTracedMeasurement = ({ traces, annotatedDataUrl, remainder, tissuesReviewed }: {
+    traces: Trace[]; annotatedDataUrl: string; remainder?: TissueRemainder; tissuesReviewed?: boolean;
+  }) => {
+    const total = fillFromTraces(traces, remainder, tissuesReviewed);
+    if (!total) return;
+    // The outline is drawn into the saved frame by the tracer itself; the
+    // outline, the labelled patches and the remainder are kept too, in this
+    // frame's pixels, so the split can be re-measured or reopened.
+    const kept = tracedPhotoFor(traces, remainder, annotatedDataUrl);
+    if (kept) markTracingKept(traces, remainder, kept);
+    // Back to the form to confirm and add the clinical layer.
+    setMode('manual');
+  };
+
+  /** Reopen the photo saved with the assessment being edited, for re-tracing. */
+  const openSavedForTracing = useCallback(async () => {
+    const p = savedPhoto;
+    if (!p?.sourceImageData) return;
+    setAnalyzing(true);
+    setError('');
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('The saved photograph could not be opened for tracing.'));
+        el.src = p.sourceImageData!;
+      });
+      const canvas = document.createElement('canvas');
+      canvas.width = img.naturalWidth || img.width;
+      canvas.height = img.naturalHeight || img.height;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('The saved photograph could not be opened for tracing.');
+      ctx.drawImage(img, 0, 0);
+      const traces = p.traces ?? [];
+      const pxPerCm = p.pixelsPerCm ?? null;
+      liveTraceRef.current = null;
+      newFrameRef.current = false;
+      // Reopened as saved: unless the tracing is changed, the saved photo stands.
+      appliedTraceKeyRef.current = traces.length
+        ? tracingKey({ traces, remainder: p.tissueRemainder, pxPerCm })
+        : null;
+      setTraceSource({
+        canvas,
+        dataUrl: p.sourceImageData,
+        width: canvas.width,
+        height: canvas.height,
+        pxPerCm,
+        scaleLabel: p.calibrationMethod ? p.calibrationMethod.replace(/_/g, ' ') : undefined,
+        detected: null,
+        scaleLine: p.scaleLine ?? null,
+        traced: traces.length ? { traces, remainder: p.tissueRemainder } : null,
+        sourceImageData: p.sourceImageData,
+        takenAt: p.takenAt,
+      });
+    } catch (e: any) {
+      setError(e?.message || 'The saved photograph could not be opened for tracing.');
+    } finally {
+      setAnalyzing(false);
+    }
+  }, [savedPhoto]);
+
+  // Editing: "Trace the margin" opens on the saved frame, with its tracing.
+  useEffect(() => {
+    if (mode !== 'trace' || traceSource || savedTraceOpenedRef.current || !canRetrace(savedPhoto)) return;
+    savedTraceOpenedRef.current = true;
+    void openSavedForTracing();
+  }, [mode, traceSource, savedPhoto, openSavedForTracing]);
 
   /**
    * The scale was set on the tracing canvas: by tapping the two ends of the
@@ -1867,10 +2217,31 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
   };
 
   return (
-    <Modal title="New assessment" onClose={onClose} wide>
+    <Modal
+      title={existing ? `Edit assessment — ${fmtDateTime(existing.assessedAt || existing.createdAt)}` : 'New assessment'}
+      onClose={onClose}
+      wide
+    >
+      {existing && (
+        <div className="mb-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <Field label="Date and time of assessment *">
+            <input
+              type="datetime-local"
+              value={assessedLocal}
+              max={toLocalInput()}
+              onChange={e => setAssessedLocal(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2 text-sm"
+            />
+          </Field>
+          <p className="text-xs text-gray-500 sm:self-end sm:pb-2">
+            Changes are saved to this assessment with your name and the time, and listed under it.
+            The healing analytics, map, chart and reports use the corrected figures.
+          </p>
+        </div>
+      )}
       <div className="flex flex-wrap gap-2 mb-4">
         {(['trace', 'photo', 'guided', 'manual'] as const).map(t => (
-          <button key={t} onClick={() => setMode(t)} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${mode === t ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
+          <button key={t} onClick={() => switchMode(t)} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${mode === t ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
             {t === 'trace' ? 'Trace the margin'
               : t === 'photo' ? 'Auto measure'
                 : t === 'guided' ? 'Guided capture' : 'Manual entry'}
@@ -1898,7 +2269,8 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
               1. Set the scale: tap both ends of the marker and enter its length. 2. Trace the whole
               wound margin. 3. Trace any patches of slough, granulation and so on, in any order, and
               say what each is. 4. Say what the untraced rest mostly is. Area, length, width, perimeter
-              and the tissue percentages fill in below as you go.
+              and the tissue percentages fill in below as you go. The photo with your outline is kept
+              when you press Done, change tab or save.
             </p>
             <Suspense fallback={<div className="h-48 bg-gray-50 rounded-xl animate-pulse" />}>
               <WoundTracer
@@ -1921,9 +2293,26 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
           </div>
         ) : (
           <div className="mb-4">
+            {editing && savedPhoto && (
+              canRetrace(savedPhoto) ? (
+                <button
+                  type="button"
+                  onClick={() => void openSavedForTracing()}
+                  disabled={analyzing}
+                  className="mb-2 w-full px-3 py-2 rounded-lg text-sm font-medium border border-teal-600 text-teal-700 hover:bg-teal-50 inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
+                >
+                  <Pencil className="w-4 h-4" /> Adjust the outline on the saved photo
+                </button>
+              ) : (
+                <p className="mb-2 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+                  This photo was saved with the outline drawn on it; take or upload the photo again to
+                  re-trace. The figures below can still be edited by hand.
+                </p>
+              )
+            )}
             <input
               ref={traceFileRef} type="file" accept="image/*" capture="environment" className="hidden"
-              onChange={e => { const f = e.target.files?.[0]; if (f) prepareTraceImage(f); }}
+              onChange={e => { const f = e.target.files?.[0]; if (f) prepareTraceImage(f); e.target.value = ''; }}
             />
             <button
               onClick={() => traceFileRef.current?.click()}
@@ -1932,7 +2321,7 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
             >
               {analyzing ? <Loader2 className="w-6 h-6 animate-spin" /> : <Camera className="w-6 h-6" />}
               <span className="text-sm font-medium">
-                {analyzing ? 'Reading the marker…' : 'Capture or upload wound photo'}
+                {analyzing ? 'Reading the marker…' : editing && savedPhoto ? 'Take or upload a new photo' : 'Capture or upload wound photo'}
               </span>
               <span className="text-xs text-gray-500">
                 Include a marker of known length — the green bar, a ruler or a card — to set the scale
@@ -2025,37 +2414,6 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
             </ul>
           )}
 
-          {/* What will be kept. Shown so it is obvious whether the marker made
-              it into frame — the one thing that decides if this measurement
-              can be trusted or re-checked later. */}
-          {photo?.imageData && (
-            <div className="mt-3 flex gap-3 items-start">
-              <img
-                src={photo.imageData}
-                alt="Photograph that will be saved with this assessment"
-                className="w-24 h-24 object-cover rounded-lg border"
-              />
-              <div className="text-xs text-gray-500 space-y-0.5">
-                <p className="text-gray-700 font-medium">Saved with this assessment</p>
-                <p>{photo.widthPx}×{photo.heightPx} px · {formatBytes(dataUrlBytes(photo.imageData))}</p>
-                {photo.pixelsPerCm ? <p>{photo.pixelsPerCm} px/cm</p> : null}
-                <p className={photo.scaleReliable ? 'text-green-600' : 'text-amber-600'}>
-                  {photo.scaleReliable
-                    ? 'Calibration marker found in frame'
-                    : 'No reliable marker in frame'}
-                </p>
-                {/* The outline is the thing to check before saving: if the cyan
-                    line does not follow the wound edge, the area is wrong no
-                    matter how good the calibration was. */}
-                <p className={photo.hasContourOverlay ? 'text-teal-600' : 'text-red-600'}>
-                  {photo.hasContourOverlay
-                    ? `Margin traced (${photo.contourPointCount} points) — check it follows the wound edge`
-                    : 'No wound margin detected — do not rely on this measurement'}
-                </p>
-              </div>
-            </div>
-          )}
-
           {vision && (
             <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50/60 p-3 space-y-1">
               <div className="flex items-center justify-between">
@@ -2077,6 +2435,49 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
             </div>
           )}
         </div>
+      )}
+
+      {/* What will be kept, whichever way it was captured. Shown so it is
+          obvious whether the marker made it into frame and the outline follows
+          the wound edge — what decides if this measurement can be trusted or
+          re-checked later. (The tracing and guided screens show the frame
+          themselves.) */}
+      {(mode === 'photo' || mode === 'manual') && (
+        photo ? (
+          <div className="mb-4 flex gap-3 items-start">
+            <AssessmentPhotoThumb photo={photo} alt="Photograph that will be saved with this assessment" />
+            <div className="text-xs text-gray-500 space-y-0.5">
+              <p className="text-gray-700 font-medium">Saved with this assessment</p>
+              {photo.widthPx && photo.heightPx ? (
+                <p>{photo.widthPx}×{photo.heightPx} px{photo.imageData ? ` · ${formatBytes(dataUrlBytes(photo.imageData))}` : ''}</p>
+              ) : null}
+              {photo.pixelsPerCm ? <p>{photo.pixelsPerCm} px/cm</p> : null}
+              <p className={photo.scaleReliable ? 'text-green-600' : 'text-amber-600'}>
+                {photo.scaleReliable
+                  ? 'Calibrated against a marker in frame'
+                  : 'No reliable marker in frame'}
+              </p>
+              {/* The outline is the thing to check before saving: if the cyan
+                  line does not follow the wound edge, the area is wrong no
+                  matter how good the calibration was. */}
+              {photo.hasContourOverlay === true && (
+                <p className="text-teal-600">
+                  Margin traced ({photo.contourPointCount} points) — check it follows the wound edge
+                </p>
+              )}
+              {photo.hasContourOverlay === false && (
+                <p className="text-red-600">No wound margin drawn on this photo — do not rely on it for the size</p>
+              )}
+            </div>
+          </div>
+        ) : editing ? (
+          <div className="mb-4 flex gap-3 items-center">
+            <AssessmentPhotoThumb photo={null} alt="" emptyText="No photo" />
+            <p className="text-xs text-gray-500">
+              No photo is saved with this assessment. Use Trace the margin or Auto measure to add one.
+            </p>
+          </div>
+        ) : null
       )}
 
       {/* Editable measurements (shared by both modes) */}
@@ -2200,11 +2601,24 @@ const CaptureAssessmentModal: React.FC<{ wound: MonitoredWound; onClose: () => v
         />
       </Field>
 
+      {existing && (
+        <div className="mt-3">
+          <Field label="Reason for change (optional)">
+            <input
+              value={reason}
+              onChange={e => setReason(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2 text-sm"
+              placeholder="e.g. Outline re-traced to include the undermined edge"
+            />
+          </Field>
+        </div>
+      )}
+
       {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
       <div className="flex gap-2 pt-3">
         <button onClick={onClose} className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium">Cancel</button>
         <button onClick={save} disabled={saving} className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2">
-          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Save assessment
+          {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : null} {existing ? 'Save changes' : 'Save assessment'}
         </button>
       </div>
     </Modal>

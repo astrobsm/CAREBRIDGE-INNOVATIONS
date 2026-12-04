@@ -32,6 +32,11 @@ describe('the wound monitor uses it for every stored photograph', () => {
   const page = readFileSync(join(process.cwd(), 'src/domains/wounds/pages/WoundProgressMonitorPage.tsx'), 'utf8');
   it('thumbnails and the viewer go through StoredWoundImage', () => {
     expect((page.match(/<StoredWoundImage/g) || []).length).toBe(2);
+    // The per-assessment thumbnails (latest panel, timeline, the form) go
+    // through the same component, via AssessmentPhotoThumb.
+    const thumb = readFileSync(join(process.cwd(), 'src/domains/wounds/components/AssessmentPhotoThumb.tsx'), 'utf8');
+    expect(thumb).toMatch(/<StoredWoundImage\s+src=\{pickImageSrc\(photo\.imageData, photo\.url\)\}/);
+    expect(page).not.toMatch(/<img\s/);
     expect(page).not.toMatch(/src=\{(r\.)?photo\.imageData \|\| (r\.)?photo\.url\}/);
   });
 });
