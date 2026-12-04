@@ -542,7 +542,7 @@ export default function AppointmentBookingForm({
                       {appointmentTypes.map(type => (
                         <label
                           key={type.value}
-                          className={`flex items-center gap-2 p-3 border rounded-xl cursor-pointer transition-all ${
+                          className={`relative flex items-center gap-2 p-3 border rounded-xl cursor-pointer transition-all ${
                             watchedType === type.value
                               ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500'
                               : 'border-gray-200 hover:border-gray-300'
@@ -571,7 +571,7 @@ export default function AppointmentBookingForm({
                       {priorityOptions.map(option => (
                         <label
                           key={option.value}
-                          className={`flex-1 flex items-center justify-center gap-2 p-3 border rounded-xl cursor-pointer transition-all ${
+                          className={`relative flex-1 flex items-center justify-center gap-2 p-3 border rounded-xl cursor-pointer transition-all ${
                             watch('priority') === option.value
                               ? `${option.color} border-current ring-2`
                               : 'border-gray-200 hover:border-gray-300'
@@ -745,7 +745,7 @@ export default function AppointmentBookingForm({
                       {durationOptions.map(option => (
                         <label
                           key={option.value}
-                          className={`px-4 py-2 border rounded-xl cursor-pointer transition-all ${
+                          className={`relative px-4 py-2 border rounded-xl cursor-pointer transition-all ${
                             watch('duration') === option.value
                               ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
                               : 'border-gray-200 hover:border-gray-300'
@@ -771,7 +771,7 @@ export default function AppointmentBookingForm({
                     </label>
                     <div className="grid grid-cols-3 gap-3">
                       <label
-                        className={`flex flex-col items-center gap-2 p-4 border rounded-xl cursor-pointer transition-all ${
+                        className={`relative flex flex-col items-center gap-2 p-4 border rounded-xl cursor-pointer transition-all ${
                           watchedLocationType === 'hospital'
                             ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500'
                             : 'border-gray-200 hover:border-gray-300'
@@ -787,7 +787,7 @@ export default function AppointmentBookingForm({
                         <span className="font-medium">Hospital</span>
                       </label>
                       <label
-                        className={`flex flex-col items-center gap-2 p-4 border rounded-xl cursor-pointer transition-all ${
+                        className={`relative flex flex-col items-center gap-2 p-4 border rounded-xl cursor-pointer transition-all ${
                           watchedLocationType === 'home'
                             ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500'
                             : 'border-gray-200 hover:border-gray-300'
@@ -803,7 +803,7 @@ export default function AppointmentBookingForm({
                         <span className="font-medium">Home Visit</span>
                       </label>
                       <label
-                        className={`flex flex-col items-center gap-2 p-4 border rounded-xl cursor-pointer transition-all ${
+                        className={`relative flex flex-col items-center gap-2 p-4 border rounded-xl cursor-pointer transition-all ${
                           watchedLocationType === 'telemedicine'
                             ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500'
                             : 'border-gray-200 hover:border-gray-300'

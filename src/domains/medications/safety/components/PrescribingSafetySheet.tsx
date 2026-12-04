@@ -61,6 +61,13 @@ function SheetBody({ patient, onCancel, onSaved }: { patient: Patient; onCancel:
   const missing = items.filter(i => !answerValid(i, draft[i.id]));
   const auto = SAFETY_ITEMS.filter(i => i.auto?.(facts));
 
+  /** Bring the first unanswered item into view inside the sheet. */
+  const showNextMissing = () => {
+    const first = missing[0];
+    if (!first) return;
+    document.getElementById(`rxs-item-${first.id}`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  };
+
   const set = (id: SafetyItemId, patch: Partial<AnswerInput>) =>
     setDraft(d => ({ ...d, [id]: { ...(d[id] ?? { answer: 'no' }), ...patch, ...(patch.answer ? { recordSource: undefined } : {}) } as AnswerInput }));
 
@@ -102,14 +109,14 @@ function SheetBody({ patient, onCancel, onSaved }: { patient: Patient; onCancel:
               const a = draft[i.id];
               const name = `rxs-${i.id}`;
               return (
-                <fieldset key={i.id} className={`rounded-xl border p-3 ${a?.answer === 'yes' ? 'border-red-300 bg-red-50/50' : !a ? 'border-amber-300' : 'border-gray-200'}`}>
+                <fieldset key={i.id} id={`rxs-item-${i.id}`} className={`relative min-w-0 scroll-mt-4 rounded-xl border p-3 ${a?.answer === 'yes' ? 'border-red-300 bg-red-50/50' : !a ? 'border-amber-300' : 'border-gray-200'}`}>
                   <legend className="sr-only">{i.label}</legend>
                   <p className="text-sm font-medium text-gray-900" aria-hidden>{i.label}</p>
                   {i.help && <p className="text-xs text-gray-600 mt-0.5">{i.help}</p>}
                   {a?.fromRecord && a.recordSource && <p className="text-xs text-amber-800 mt-1">From the patient record — confirm: {a.recordSource}</p>}
                   <div role="radiogroup" aria-label={i.label} className="flex flex-wrap gap-2 mt-2">
                     {i.options.map(o => (
-                      <label key={o} className={`cursor-pointer px-3 py-1.5 rounded-full border text-sm select-none ${a?.answer === o ? (o === 'yes' ? 'border-red-600 bg-red-600 text-white' : 'border-sky-600 bg-sky-50 text-sky-900') : 'border-gray-300 bg-white text-gray-700'}`}>
+                      <label key={o} className={`relative cursor-pointer focus-within:ring-2 focus-within:ring-sky-400 px-3 py-1.5 rounded-full border text-sm select-none ${a?.answer === o ? (o === 'yes' ? 'border-red-600 bg-red-600 text-white' : 'border-sky-600 bg-sky-50 text-sky-900') : 'border-gray-300 bg-white text-gray-700'}`}>
                         <input type="radio" className="sr-only" name={name} value={o} checked={a?.answer === o} onChange={() => set(i.id, { answer: o })} />
                         {ANSWER_LABEL[o]}
                       </label>
@@ -131,7 +138,13 @@ function SheetBody({ patient, onCancel, onSaved }: { patient: Patient; onCancel:
           I have confirmed these answers with the patient / record today.
         </label>
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs text-gray-600 truncate">{missing.length ? `${missing.length} item${missing.length === 1 ? '' : 's'} still to answer` : 'Every item answered'}</p>
+          {missing.length ? (
+            <button type="button" onClick={showNextMissing} className="text-xs text-amber-800 underline underline-offset-2 text-left">
+              {`${missing.length} item${missing.length === 1 ? '' : 's'} still to answer — show next`}
+            </button>
+          ) : (
+            <p className="text-xs text-gray-600">Every item answered</p>
+          )}
           <div className="flex gap-2">
             <button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button>
             <button type="button" onClick={save} disabled={busy || missing.length > 0 || !confirmed} className="btn btn-primary">Save and continue</button>

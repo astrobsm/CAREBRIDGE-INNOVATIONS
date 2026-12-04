@@ -703,7 +703,7 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                   {['emergency', 'outpatient', 'transfer', 'direct', 'referral'].map((source) => (
                     <label
                       key={source}
-                      className={`p-3 border rounded-lg cursor-pointer text-center text-sm transition-all ${
+                      className={`relative p-3 border rounded-lg cursor-pointer text-center text-sm transition-all ${
                         watch('admittedFrom') === source
                           ? 'border-emerald-500 bg-emerald-50 text-emerald-700'
                           : 'border-gray-200 hover:border-gray-300'
