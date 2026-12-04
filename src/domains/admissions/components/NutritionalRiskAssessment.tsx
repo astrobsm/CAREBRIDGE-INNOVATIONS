@@ -6,7 +6,7 @@
  * For use in patient admission workflow
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle,
@@ -95,6 +95,8 @@ interface Props {
     gender: string;
     age?: number;
   };
+  /** Comorbidity risks MUST does not score (cancer, CKD, HIV, liver disease, …). */
+  notes?: string[];
 }
 
 export default function NutritionalRiskAssessment({
@@ -105,11 +107,17 @@ export default function NutritionalRiskAssessment({
   initialScores = {},
   readOnly = false,
   patientInfo,
+  notes = [],
 }: Props) {
   const [weight, setWeight] = useState<number | undefined>(patientWeight);
   const [height, setHeight] = useState<number | undefined>(patientHeight);
   const [prevWeight, setPrevWeight] = useState<number | undefined>(previousWeight);
-  const [categoryScores, setCategoryScores] = useState<{ [key: string]: number }>(initialScores);
+  // A first open with a weight and height from the latest vitals: step 1 (BMI) is suggested.
+  const [categoryScores, setCategoryScores] = useState<{ [key: string]: number }>(() => {
+    if (Object.keys(initialScores).length || !patientWeight || !patientHeight) return initialScores;
+    const b = patientWeight / ((patientHeight / 100) ** 2);
+    return { 'bmi-score': b < 18.5 ? 2 : b <= 20 ? 1 : 0 };
+  });
   const [expandedSections, setExpandedSections] = useState<string[]>(['measurements', 'weight-loss']);
   const [showRecommendations, setShowRecommendations] = useState(true);
 
@@ -257,13 +265,14 @@ export default function NutritionalRiskAssessment({
     };
   }, [categoryScores, bmi, weight]);
 
-  // Notify parent - call when assessment is complete
-  const notifyParent = () => {
-    if (onAssessmentComplete && Object.keys(categoryScores).length === mustCategories.length) {
-      onAssessmentComplete(assessment);
-    }
-  };
-  void notifyParent;
+  // Tell the parent when every MUST step is scored and whenever it changes
+  // after that. (The old notifyParent was never called, so the admission
+  // saved no MUST.) The callback is read through a ref: no render loop.
+  const onCompleteRef = useRef(onAssessmentComplete);
+  onCompleteRef.current = onAssessmentComplete;
+  useEffect(() => {
+    if (!readOnly && mustCategories.every(c => categoryScores[c.id] !== undefined)) onCompleteRef.current?.(assessment);
+  }, [assessment, categoryScores, readOnly]);
 
   const handleScoreChange = (categoryId: string, score: number) => {
     if (readOnly) return;
@@ -472,6 +481,13 @@ export default function NutritionalRiskAssessment({
           />
         </div>
       </div>
+
+      {notes.length > 0 && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+          <p className="text-xs font-semibold text-blue-800 mb-1">From comorbidities — risks MUST does not score</p>
+          <ul className="text-xs text-blue-800 space-y-0.5">{notes.map(n => <li key={n}>• {n}</li>)}</ul>
+        </div>
+      )}
 
       {/* Anthropometric Measurements */}
       <div className="border rounded-lg overflow-hidden">

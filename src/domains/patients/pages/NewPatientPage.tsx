@@ -31,6 +31,9 @@ import { registrationScopeProblem } from '../services/registrationScope';
 import { registrationHospital } from '../registration';
 import { saveRiskAssessment } from '../../riskScores/service';
 import { riskRecordId } from '../../riskScores/riskAssessments';
+import MultiCheckSelect from '../../../components/common/MultiCheckSelect';
+import { parseLegacy } from '../../../components/common/multiCheckSelectLogic';
+import { ALLERGY_GROUPS, ALLERGY_OPTIONS, COMORBIDITY_GROUPS, COMORBIDITY_OPTIONS } from '../../../data/conditionLists';
 
 // Hospital options will be fetched from database
 
@@ -72,39 +75,8 @@ const dvtRiskFactors = [
   { id: 'spinal_cord_injury', label: 'Spinal cord injury (<1 month)', points: 5 },
 ];
 
-// Common comorbidities
-const commonComorbidities = [
-  'Hypertension',
-  'Diabetes Mellitus Type 1',
-  'Diabetes Mellitus Type 2',
-  'Coronary Artery Disease',
-  'Heart Failure',
-  'Atrial Fibrillation',
-  'Chronic Kidney Disease',
-  'COPD',
-  'Asthma',
-  'Stroke/CVA',
-  'Peripheral Vascular Disease',
-  'Hypothyroidism',
-  'Hyperthyroidism',
-  'Epilepsy',
-  'Depression',
-  'Anxiety',
-  'Rheumatoid Arthritis',
-  'Osteoarthritis',
-  'Osteoporosis',
-  'Cancer (specify)',
-  'HIV/AIDS',
-  'Hepatitis B',
-  'Hepatitis C',
-  'Sickle Cell Disease',
-  'Peptic Ulcer Disease',
-  'GERD',
-  'Liver Cirrhosis',
-  'Chronic Liver Disease',
-  'Dementia',
-  'Parkinson\'s Disease',
-];
+// Comorbidities: the shared list in src/data/conditionLists.ts (the old
+// 30-item list here is recognised by it — see conditionLists.test.ts).
 
 const patientSchema = z.object({
   // The name is the only thing a registration needs.
@@ -182,7 +154,6 @@ export default function NewPatientPage() {
   
   // Comorbidities State
   const [selectedComorbidities, setSelectedComorbidities] = useState<string[]>([]);
-  const [customComorbidity, setCustomComorbidity] = useState('');
   const [comorbiditiesExpanded, setComorbiditiesExpanded] = useState(true);
 
   // Pregnancy State (for females of childbearing age)
@@ -425,7 +396,8 @@ export default function NewPatientPage() {
         occupation: data.occupation,
         religion: data.religion,
         tribe: data.tribe,
-        allergies: data.allergies ? data.allergies.split(',').map(a => a.trim()) : [],
+        // parseLegacy keeps list labels that contain a comma whole.
+        allergies: parseLegacy(data.allergies, ALLERGY_OPTIONS),
         chronicConditions: data.chronicConditions ? data.chronicConditions.split(',').map(c => c.trim()) : [],
         nextOfKin: {
           name: data.nextOfKinName || '',
@@ -812,12 +784,24 @@ export default function NewPatientPage() {
           </div>
           <div className="card-body space-y-4">
             <div>
-              <label className="label">Known Allergies</label>
-              <div className="flex items-center gap-1">
-                <input {...register('allergies')} className="input flex-1" placeholder="Separate multiple allergies with commas" />
-                <ScanToText onTextRecognized={(t) => setValue('allergies', t)} iconOnly size="sm" />
+              {/* The form keeps a comma-joined string (as before); parseLegacy reads it back. */}
+              <div className="flex items-start gap-1">
+                <div className="flex-1">
+                  <MultiCheckSelect
+                    label="Known Allergies"
+                    hint="Drugs, materials, foods. “No known drug allergies” clears the others."
+                    options={ALLERGY_OPTIONS}
+                    groups={ALLERGY_GROUPS}
+                    value={parseLegacy(watch('allergies'), ALLERGY_OPTIONS)}
+                    onChange={(v) => setValue('allergies', v.join(', '), { shouldDirty: true })}
+                    placeholder="Select allergies…"
+                    tone="danger"
+                  />
+                </div>
+                <div className="pt-7">
+                  <ScanToText onTextRecognized={(t) => setValue('allergies', t)} iconOnly size="sm" />
+                </div>
               </div>
-              <p className="text-xs text-gray-500 mt-1">e.g., Penicillin, Peanuts, Latex</p>
             </div>
             <div>
               <label className="label">Chronic Conditions</label>
@@ -1344,76 +1328,15 @@ export default function NewPatientPage() {
                 </p>
               </div>
               
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                {commonComorbidities.map((condition) => (
-                  <label
-                    key={condition}
-                    className={`flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors ${
-                      selectedComorbidities.includes(condition)
-                        ? 'bg-blue-50 border-blue-300'
-                        : 'bg-white border-gray-200 hover:bg-gray-50'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={selectedComorbidities.includes(condition)}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedComorbidities([...selectedComorbidities, condition]);
-                        } else {
-                          setSelectedComorbidities(selectedComorbidities.filter(c => c !== condition));
-                        }
-                      }}
-                      className="w-4 h-4 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                    />
-                    <span className="text-sm text-gray-700">{condition}</span>
-                  </label>
-                ))}
-              </div>
-              
-              {/* Custom Comorbidity Input */}
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={customComorbidity}
-                  onChange={(e) => setCustomComorbidity(e.target.value)}
-                  placeholder="Add other condition not listed..."
-                  className="input flex-1"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (customComorbidity.trim() && !selectedComorbidities.includes(customComorbidity.trim())) {
-                      setSelectedComorbidities([...selectedComorbidities, customComorbidity.trim()]);
-                      setCustomComorbidity('');
-                    }
-                  }}
-                  className="btn btn-secondary"
-                >
-                  Add
-                </button>
-              </div>
-              
-              {/* Selected Comorbidities Summary */}
-              {selectedComorbidities.length > 0 && (
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {selectedComorbidities.map((condition) => (
-                    <span
-                      key={condition}
-                      className="inline-flex items-center gap-1 px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm"
-                    >
-                      {condition}
-                      <button
-                        type="button"
-                        onClick={() => setSelectedComorbidities(selectedComorbidities.filter(c => c !== condition))}
-                        className="ml-1 text-blue-600 hover:text-blue-800"
-                      >
-                        ×
-                      </button>
-                    </span>
-                  ))}
-                </div>
-              )}
+              {/* The shared list (src/data/conditionLists.ts); stored as Comorbidity { condition } as before. */}
+              <MultiCheckSelect
+                label="Pre-existing conditions"
+                options={COMORBIDITY_OPTIONS}
+                groups={COMORBIDITY_GROUPS}
+                value={selectedComorbidities}
+                onChange={setSelectedComorbidities}
+                placeholder="Select comorbidities…"
+              />
             </div>
           )}
         </motion.div>

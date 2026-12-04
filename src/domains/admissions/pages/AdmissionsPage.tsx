@@ -51,6 +51,10 @@ import { riskRecordId } from '../../riskScores/riskAssessments';
 import { patientFullName } from '../../../utils/patientName';
 import { ensureAdmissionPlan } from '../plan/service';
 import AdmissionPlanBanner from '../plan/components/AdmissionPlanBanner';
+import MultiCheckSelect from '../../../components/common/MultiCheckSelect';
+import { dedupe, parseLegacy } from '../../../components/common/multiCheckSelectLogic';
+import { ALLERGY_GROUPS, ALLERGY_OPTIONS, COMORBIDITY_GROUPS, COMORBIDITY_OPTIONS } from '../../../data/conditionLists';
+import { ageFromDob } from '../risk/ageGroups';
 
 const admissionSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -63,8 +67,9 @@ const admissionSchema = z.object({
   indicationForAdmission: z.string().min(1, 'Indication for admission is required'),
   severity: z.enum(['mild', 'moderate', 'severe', 'critical']),
   provisionalDiagnosis: z.string().optional(),
-  comorbidities: z.string().optional(),
-  allergies: z.string().optional(),
+  // Ticked from the shared list or typed ("other"): stored as string[] as before.
+  comorbidities: z.array(z.string()).optional(),
+  allergies: z.array(z.string()).optional(),
   primaryDoctor: z.string().optional(),
   primaryNurse: z.string().optional(),
   estimatedStayDays: z.number().min(1).optional(),
@@ -187,11 +192,36 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
       wardType: 'general',
       severity: 'moderate',
       estimatedStayDays: 3,
+      comorbidities: [],
+      allergies: [],
     },
   });
 
   const selectedPatientId = watch('patientId');
   const selectedPatient = patientMap.get(selectedPatientId);
+
+  // The patient record's comorbidities and chronic conditions (they feed the risk tools too).
+  const recordComorbidities = useMemo(() => {
+    if (!selectedPatient) return [] as string[];
+    const p = selectedPatient as typeof selectedPatient & { chronicConditions?: string[] };
+    return dedupe([
+      ...(p.comorbidities ?? []).map(c => String(c?.condition ?? '')),
+      ...(p.chronicConditions ?? []).map(String),
+    ]);
+  }, [selectedPatient]);
+
+  // The latest weight, height and BMI (vitals) for Caprini, MUST and MNA-SF.
+  const latestVitals = useLiveQuery(async () => {
+    if (!selectedPatientId) return null;
+    const rows = await db.vitalSigns.where('patientId').equals(selectedPatientId).toArray();
+    const withSize = rows.filter(v => v.weight || v.height || v.bmi)
+      .sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime());
+    if (!withSize.length) return null;
+    const weight = withSize.find(v => v.weight)?.weight;
+    const height = withSize.find(v => v.height)?.height;
+    const bmi = withSize[0].bmi ?? (weight && height ? Math.round((weight / ((height / 100) ** 2)) * 10) / 10 : undefined);
+    return { weight, height, bmi };
+  }, [selectedPatientId]);
 
   const filteredAdmissions = useMemo(() => {
     if (!admissions) return [];
@@ -249,8 +279,8 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
         indicationForAdmission: data.indicationForAdmission,
         severity: data.severity,
         provisionalDiagnosis: data.provisionalDiagnosis ? data.provisionalDiagnosis.split(',').map(d => d.trim()) : [],
-        comorbidities: data.comorbidities ? data.comorbidities.split(',').map(c => c.trim()) : [],
-        allergies: data.allergies ? data.allergies.split(',').map(a => a.trim()) : [],
+        comorbidities: dedupe(data.comorbidities ?? []),
+        allergies: dedupe(data.allergies ?? []),
         primaryDoctor: data.primaryDoctor || user.id,
         primaryNurse: data.primaryNurse,
         estimatedStayDays: data.estimatedStayDays,
@@ -271,17 +301,20 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
       } catch (planError) {
         console.error('Error drafting the admission plan:', planError);
       }
-      // The admission's Caprini and Braden in the one risk history (calculatorResults).
+      // The admission's Caprini and Braden in the one risk history (calculatorResults),
+      // only when they are the tools used (a child's paediatric tools stay in the admission's JSONB).
       const ra = admission.riskAssessments;
       const raAt = new Date().toISOString();
-      if (ra?.dvtCaprini && Number.isFinite(Number(ra.dvtCaprini.score))) {
+      const vteTool = ra?.toolSelection?.vte ?? 'caprini';
+      const pressureTool = ra?.toolSelection?.pressure ?? 'braden';
+      if (vteTool === 'caprini' && ra?.dvtCaprini && Number.isFinite(Number(ra.dvtCaprini.score))) {
         void saveRiskAssessment({
           id: riskRecordId('caprini', 'admission', admission.id), type: 'caprini', score: Number(ra.dvtCaprini.score), patientId: admission.patientId,
           hospitalId: admission.hospitalId, context: 'admission', admissionId: admission.id, at: raAt,
           inputs: Object.fromEntries(((ra.dvtCaprini.selectedFactors ?? []) as string[]).map(f => [f, true])), recommendations: ra.dvtCaprini.recommendations ?? [],
         }, user);
       }
-      if (ra?.pressureSore && Number.isFinite(Number(ra.pressureSore.totalScore))) {
+      if (pressureTool === 'braden' && ra?.pressureSore && Number.isFinite(Number(ra.pressureSore.totalScore))) {
         void saveRiskAssessment({
           id: riskRecordId('braden', 'admission', admission.id), type: 'braden', score: Number(ra.pressureSore.totalScore), patientId: admission.patientId,
           hospitalId: admission.hospitalId, context: 'admission', admissionId: admission.id, at: raAt,
@@ -762,14 +795,53 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                     <input {...register('provisionalDiagnosis')} className="input" placeholder="e.g., Appendicitis, Peritonitis" />
                   </div>
 
-                  <div className="grid md:grid-cols-2 gap-4">
+                  <div className="grid md:grid-cols-2 gap-4 items-start">
                     <div>
-                      <label className="label">Comorbidities (comma-separated)</label>
-                      <input {...register('comorbidities')} className="input" placeholder="e.g., Diabetes, Hypertension" />
+                      <MultiCheckSelect
+                        label="Comorbidities"
+                        hint="Tick from the list or add one that is not on it. They pre-fill the risk assessments."
+                        options={COMORBIDITY_OPTIONS}
+                        groups={COMORBIDITY_GROUPS}
+                        value={watch('comorbidities') ?? []}
+                        onChange={(v) => setValue('comorbidities', v, { shouldDirty: true })}
+                        placeholder="Select comorbidities…"
+                      />
+                      {recordComorbidities.length > 0 && (
+                        <p className="text-xs text-gray-500 mt-1">
+                          On the patient record: {recordComorbidities.join(', ')} (also used by the risk assessments).{' '}
+                          <button
+                            type="button"
+                            className="text-blue-700 hover:underline"
+                            onClick={() => setValue('comorbidities', dedupe([...(watch('comorbidities') ?? []), ...recordComorbidities]), { shouldDirty: true })}
+                          >
+                            Add them here
+                          </button>
+                        </p>
+                      )}
                     </div>
                     <div>
-                      <label className="label">Allergies (comma-separated)</label>
-                      <input {...register('allergies')} className="input" placeholder="e.g., Penicillin, NSAIDs" />
+                      <MultiCheckSelect
+                        label="Allergies"
+                        hint="Drugs, materials, foods. “No known drug allergies” clears the others."
+                        options={ALLERGY_OPTIONS}
+                        groups={ALLERGY_GROUPS}
+                        value={watch('allergies') ?? []}
+                        onChange={(v) => setValue('allergies', v, { shouldDirty: true })}
+                        placeholder="Select allergies…"
+                        tone="danger"
+                      />
+                      {(selectedPatient?.allergies?.length ?? 0) > 0 && (
+                        <p className="text-xs text-gray-500 mt-1">
+                          On the patient record: {selectedPatient!.allergies.join(', ')}.{' '}
+                          <button
+                            type="button"
+                            className="text-blue-700 hover:underline"
+                            onClick={() => setValue('allergies', parseLegacy([...(watch('allergies') ?? []), ...selectedPatient!.allergies], ALLERGY_OPTIONS), { shouldDirty: true })}
+                          >
+                            Add them here
+                          </button>
+                        </p>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -877,9 +949,15 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                         ? new Date().getFullYear() - new Date(selectedPatient.dateOfBirth).getFullYear() 
                         : 0,
                       gender: (selectedPatient.gender === 'male' ? 'Male' : selectedPatient.gender === 'female' ? 'Female' : selectedPatient.gender) as 'Male' | 'Female',
+                      ageDetail: ageFromDob(selectedPatient.dateOfBirth),
+                      weight: latestVitals?.weight,
+                      height: latestVitals?.height,
+                      bmi: latestVitals?.bmi,
                     }}
                     onAssessmentsComplete={(assessments) => setRiskAssessments(assessments)}
                     initialAssessments={riskAssessments}
+                    comorbidities={dedupe([...(watch('comorbidities') ?? []), ...recordComorbidities])}
+                    allergies={watch('allergies') ?? []}
                   />
 
                   {/* Action Buttons - Step 2 */}
@@ -1026,6 +1104,26 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
                     )}
                   </div>
                 </div>
+
+                {/* Risk assessments on admission (summary saved with the admission) */}
+                {(selectedAdmission.riskAssessments?.summary?.length ?? 0) > 0 && (
+                  <div className="space-y-2">
+                    <h3 className="font-medium text-gray-700 flex items-center gap-2">
+                      <Shield className="w-4 h-4" />
+                      Risk Assessments on Admission
+                    </h3>
+                    <div className="grid gap-1 text-sm">
+                      {selectedAdmission.riskAssessments!.summary!.map(r => (
+                        <div key={`${r.domain}-${r.toolId}`} className="flex items-start justify-between gap-3">
+                          <span className="text-gray-600">{r.toolName}</span>
+                          <span className={`text-right ${r.severity === 'high' ? 'text-red-600 font-medium' : r.severity === 'moderate' ? 'text-amber-700' : 'text-gray-800'}`}>
+                            {r.scoreText !== '—' ? `${r.scoreText} · ` : ''}{r.bandLabel}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {/* Location */}
                 <div className="bg-blue-50 rounded-xl p-4">

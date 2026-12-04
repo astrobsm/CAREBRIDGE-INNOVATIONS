@@ -1332,6 +1332,18 @@ export interface Admission {
     nutritional?: any;
     mealPlan?: any;
     drugAllergies?: any;
+    /**
+     * The tools used, chosen from the age (src/domains/admissions/risk):
+     * vte caprini | paedVte, pressure braden | bradenQ | neonatalSkin,
+     * nutrition must | strongKids (+ mnaSf from 65), falls morse | humptyDumpty.
+     */
+    toolSelection?: { vte?: string; pressure?: string; nutrition?: string; nutritionExtra?: string; falls?: string; ageGroup?: string; ageText?: string; overridden?: string[] };
+    /** Results of the item-based tools (paediatric VTE, Braden Q, STRONGkids, MNA-SF, Morse, Humpty Dumpty, neonatal check). */
+    itemTools?: Record<string, any>;
+    /** The comorbidities the tools were pre-filled from. */
+    comorbiditiesConsidered?: string[];
+    /** One row per tool: score, band, key recommendations. */
+    summary?: Array<{ domain: string; toolId: string; toolName: string; scoreText: string; bandLabel: string; severity: string; recommendations: string[]; notes: string[] }>;
     completedAt?: Date;
   };
   

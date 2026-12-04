@@ -6,7 +6,7 @@
  * For use in patient admission workflow
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   AlertTriangle,
@@ -124,6 +124,11 @@ interface Props {
     hospitalNumber: string;
     gender: string;
   };
+  /** Subscale scores suggested from the comorbidities (used only when nothing is saved yet). */
+  prefillScores?: { [key: string]: number };
+  prefillReasons?: Record<string, string>;
+  /** Comorbidity risks Braden does not score. */
+  notes?: string[];
 }
 
 export default function PressureSoreAssessment({
@@ -131,8 +136,13 @@ export default function PressureSoreAssessment({
   initialScores = {},
   readOnly = false,
   patientInfo,
+  prefillScores = {},
+  prefillReasons = {},
+  notes = [],
 }: Props) {
-  const [categoryScores, setCategoryScores] = useState<{ [key: string]: number }>(initialScores);
+  const [categoryScores, setCategoryScores] = useState<{ [key: string]: number }>(
+    () => (Object.keys(initialScores).length ? initialScores : { ...prefillScores }),
+  );
   const [expandedCategories, setExpandedCategories] = useState<string[]>(['sensory-perception', 'mobility']);
   const [showRecommendations, setShowRecommendations] = useState(true);
 
@@ -273,13 +283,14 @@ export default function PressureSoreAssessment({
     };
   }, [categoryScores]);
 
-  // Notify parent - call when all categories are complete
-  const notifyParent = () => {
-    if (onAssessmentComplete && Object.keys(categoryScores).length === bradenCategories.length) {
-      onAssessmentComplete(assessment);
-    }
-  };
-  void notifyParent;
+  // Tell the parent when every subscale is scored and whenever it changes
+  // after that. (The old notifyParent was never called, so the admission
+  // saved no Braden.) The callback is read through a ref: no render loop.
+  const onCompleteRef = useRef(onAssessmentComplete);
+  onCompleteRef.current = onAssessmentComplete;
+  useEffect(() => {
+    if (!readOnly && bradenCategories.every(c => categoryScores[c.id] !== undefined)) onCompleteRef.current?.(assessment);
+  }, [assessment, categoryScores, readOnly]);
 
   const handleScoreChange = (categoryId: string, score: number) => {
     if (readOnly) return;
@@ -482,6 +493,13 @@ export default function PressureSoreAssessment({
         </div>
       )}
 
+      {notes.length > 0 && (
+        <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
+          <p className="text-xs font-semibold text-blue-800 mb-1">From comorbidities — risks Braden does not score</p>
+          <ul className="text-xs text-blue-800 space-y-0.5">{notes.map(n => <li key={n}>• {n}</li>)}</ul>
+        </div>
+      )}
+
       {/* Category Assessments */}
       <div className="space-y-2">
         {bradenCategories.map(category => {
@@ -509,6 +527,9 @@ export default function PressureSoreAssessment({
                     <span className="px-2 py-0.5 text-xs bg-purple-100 text-purple-700 rounded-full">
                       {categoryScores[category.id]} - {selectedOption?.label}
                     </span>
+                  )}
+                  {prefillReasons[category.id] && categoryScores[category.id] === prefillScores[category.id] && (
+                    <span className="px-2 py-0.5 text-xs bg-blue-50 text-blue-700 rounded-full">{prefillReasons[category.id]} — confirm</span>
                   )}
                 </div>
                 {expandedCategories.includes(category.id) ? <ChevronUp size={18} /> : <ChevronDown size={18} />}

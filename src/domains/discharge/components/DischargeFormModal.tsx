@@ -34,6 +34,9 @@ import { generateDischargeBillSummary } from '../../../services/staffEarningsSer
 import { useAuth } from '../../../contexts/AuthContext';
 import { VoiceDictation } from '../../../components/common';
 import ScanToText from '../../../components/common/ScanToText';
+import MultiCheckSelect from '../../../components/common/MultiCheckSelect';
+import { parseLegacy } from '../../../components/common/multiCheckSelectLogic';
+import { COMORBIDITY_GROUPS, COMORBIDITY_OPTIONS } from '../../../data/conditionLists';
 import type { Admission, Patient, DischargeSummary, DischargeMedication, FollowUpAppointment } from '../../../types';
 import { generateDischargeSummaryPDF } from '../../../utils/dischargePdfGenerator';
 import { bookOnDischarge } from '../../surgery/journey/followUpBooking';
@@ -275,8 +278,9 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
         
         admittingDiagnosis: data.admittingDiagnosis,
         finalDiagnosis: data.finalDiagnosis.split(',').map(d => d.trim()),
-        comorbidities: data.comorbidities ? data.comorbidities.split(',').map(c => c.trim()) : [],
-        
+        // parseLegacy keeps list labels that contain a comma whole.
+        comorbidities: parseLegacy(data.comorbidities, COMORBIDITY_OPTIONS),
+
         hospitalCourse: data.hospitalCourse,
         // Date, surgeon and outcome come from the matching surgery record;
         // a line with no record keeps only its name (nothing is invented).
@@ -380,7 +384,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
         dischargeDate: new Date(),
         admittingDiagnosis: data.admittingDiagnosis,
         finalDiagnosis: data.finalDiagnosis.split(',').map(d => d.trim()),
-        comorbidities: data.comorbidities ? data.comorbidities.split(',').map(c => c.trim()) : [],
+        comorbidities: parseLegacy(data.comorbidities, COMORBIDITY_OPTIONS),
         hospitalCourse: data.hospitalCourse,
         conditionAtDischarge: data.conditionAtDischarge,
         dischargeDisposition: data.dischargeDisposition,
@@ -506,14 +510,21 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                 </div>
 
                 <div>
-                  <label className="label">Comorbidities (comma-separated)</label>
-                  <div className="flex items-center gap-1">
-                    <input
-                      {...register('comorbidities')}
-                      className="input flex-1"
-                      placeholder="Hypertension, Diabetes, etc."
-                    />
-                    <ScanToText onTextRecognized={(t) => setValue('comorbidities', t)} iconOnly size="sm" />
+                  {/* The form keeps a comma-joined string (as before); parseLegacy reads it back. */}
+                  <div className="flex items-start gap-1">
+                    <div className="flex-1">
+                      <MultiCheckSelect
+                        label="Comorbidities"
+                        options={COMORBIDITY_OPTIONS}
+                        groups={COMORBIDITY_GROUPS}
+                        value={parseLegacy(watch('comorbidities'), COMORBIDITY_OPTIONS)}
+                        onChange={(v) => setValue('comorbidities', v.join(', '), { shouldDirty: true })}
+                        placeholder="Select comorbidities…"
+                      />
+                    </div>
+                    <div className="pt-7">
+                      <ScanToText onTextRecognized={(t) => setValue('comorbidities', t)} iconOnly size="sm" />
+                    </div>
                   </div>
                 </div>
 
