@@ -40,9 +40,11 @@ describe('start-up', () => {
   it('main.tsx decides before loading the EMR, and imports nothing of it statically', () => {
     const staticImports = [...main.matchAll(/^import\s.*?from\s+['"]([^'"]+)['"]/gm)].map(m => m[1]);
     // The review viewer (/review/<token>) and the shared ward round (/ward-review/<token>) are
-    // switched the same way, and so is the home-care link (/home-care-link/<token>): import-free route modules, nothing else.
-    expect(staticImports).toEqual(['./domains/wounds/public-tool/route', './domains/review-share/route', './domains/ward-share/route', './domains/home-care/route']);
+    // switched the same way, and so are the home-care link (/home-care-link/<token>) and the
+    // home-care visit log (/home-care-visit/<token>): import-free route modules, nothing else.
+    expect(staticImports).toEqual(['./domains/wounds/public-tool/route', './domains/home-care/visits/route', './domains/review-share/route', './domains/ward-share/route', './domains/home-care/route']);
     expect(read('src/domains/home-care/route.ts')).not.toMatch(/^import\s/m);
+    expect(read('src/domains/home-care/visits/route.ts')).not.toMatch(/^import\s/m);
     expect(main).toMatch(/if \(isPublicWoundToolPath\(window\.location\.pathname\)\) \{\s*void import\('\.\/domains\/wounds\/public-tool\/boot'\);\s*\} else if/);
     expect(main).toMatch(/\} else \{\s*void import\('\.\/bootEmr'\);\s*\}/);
   });

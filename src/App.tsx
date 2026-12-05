@@ -121,6 +121,8 @@ const PublicWoundToolApp = lazy(() => import('./domains/wounds/public-tool/Wound
 // /review/<token> starts the viewer on its own (src/main.tsx); this route only
 // covers an in-app navigation to a link.
 const PublicReviewViewerApp = lazy(() => import('./domains/review-share/viewer/ReviewViewerApp'));
+// Home-care visit-log links (/home-care-visit/<token>): same arrangement.
+const PublicHomeCareVisitApp = lazy(() => import('./domains/home-care/visits/public/VisitLogApp'));
 // Shared ward-round links (/ward-review/<token>): same arrangement.
 const PublicWardReviewApp = lazy(() => import('./domains/ward-share/public/WardReviewApp'));
 // Home-care links (/home-care-link/<token>): same arrangement.
@@ -220,6 +222,7 @@ function App() {
 
       {/* Public view-only patient review link - No Login Required, anon RPC only */}
       <Route path="/review/*" element={<Suspense fallback={null}><PublicReviewViewerApp /></Suspense>} />
+      <Route path="/home-care-visit/*" element={<Suspense fallback={null}><PublicHomeCareVisitApp /></Suspense>} />
 
       {/* Public shared ward-round link - No Login Required, anon RPC only */}
       <Route path="/ward-review/*" element={<Suspense fallback={null}><PublicWardReviewApp /></Suspense>} />

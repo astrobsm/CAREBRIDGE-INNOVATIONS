@@ -22,6 +22,7 @@ import {
   activePatientCount, appointmentStart,
 } from '../today';
 import TodayAgendaPanel from './TodayAgendaPanel';
+import HomeCareDutyCard from '../../home-care/visits/components/HomeCareDutyCard';
 import { patientFullName } from '../../../utils/patientName';
 
 const label = (s?: string) => (s || '').replace(/[_-]+/g, ' ').replace(/^\w/, c => c.toUpperCase());
@@ -120,6 +121,8 @@ export default function TodayDashboard() {
       </div>
 
       <TodayAgendaPanel now={now} />
+
+      <HomeCareDutyCard />
 
       {/* Quick actions */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">

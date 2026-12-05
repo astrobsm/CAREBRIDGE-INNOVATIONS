@@ -19,6 +19,7 @@ import { canHomeCare } from '../permissions';
 import { loadSettings } from '../settings';
 import { STATUS_LABEL, type EnrolmentStatus } from '../types';
 import { btn, btnPrimary } from '../components/ui';
+import DutiesPanel from '../visits/components/DutiesPanel';
 
 const TONE: Partial<Record<EnrolmentStatus, string>> = {
   active: 'bg-teal-100 text-teal-900', completed: 'bg-gray-100 text-gray-700', withdrawn: 'bg-red-50 text-red-800',
@@ -40,6 +41,9 @@ export default function HomeCareListPage() {
     return new Map(rows.filter(Boolean).map(p => [p!.id, p!]));
   }, [enrolments]) ?? new Map();
   const canManage = canHomeCare(user?.role, 'manage');
+  const activeKey = enrolments.filter(e => e.status === 'active').map(e => `${e.id}@${e.updatedAt}`).join(',');
+  const active = useMemo(() => enrolments.filter(e => e.status === 'active'), [activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [showDuties, setShowDuties] = useState(() => typeof window !== 'undefined' && window.location.hash === '#duties');
 
   useEffect(() => { if (filterPatient) { setPatientId(filterPatient); setPicking(true); } }, [filterPatient]);
 
@@ -78,6 +82,16 @@ export default function HomeCareListPage() {
             <AsyncButton type="button" className={btnPrimary} busy={busy} disabled={!patientId} onClick={() => void enrol()}>Start enrolment</AsyncButton>
             <button type="button" className={btn} onClick={() => setPicking(false)}>Cancel</button>
           </div>
+        </div>
+      )}
+
+      {active.length > 0 && !filterPatient && (
+        <div className="rounded-xl border border-gray-200 bg-white p-3 space-y-2" id="duties">
+          <button type="button" className="w-full flex justify-between font-semibold" onClick={() => setShowDuties(s => !s)} aria-expanded={showDuties}>
+            <span>Duties and visits — all active patients</span><span className="text-sm text-teal-700">{showDuties ? 'Hide' : 'Show'}</span>
+          </button>
+          {showDuties && <DutiesPanel enrolments={active} canManage={canManage} showPatient settings={loadSettings()}
+            actor={{ id: user?.id ?? 'unknown', name: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Coordinator' }} />}
         </div>
       )}
 

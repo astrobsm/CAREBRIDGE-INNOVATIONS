@@ -233,6 +233,13 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('fluid_balance_entries',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('patient_implants',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('consumable_requests',               'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- home-care visits (20261206140000): visit-log links reached by anon only
+  -- through the app_home_care_visit_* functions; the log follows its link
+  ('home_care_visit_links',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('home_care_visit_link_log',          'parent',        NULL,         NULL,          'link_id',           'home_care_visit_links'),
+  ('home_care_visits',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('home_care_duty_events',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('home_care_reports',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('clinical_comments',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('investigation_approval_logs',       'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('keloid_care_plans',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
