@@ -16,7 +16,8 @@ import { addBrandedFooter, addBrandedHeader, addPatientInfoBox, addSectionTitle,
 import { PDF_FONTS, PDF_FONT_SIZES, PDF_MARGINS } from '../../utils/pdfConfig';
 import { createSafePDF } from '../../utils/pdfTextSafe';
 import { bullets, paragraph, signatureBlock } from '../surgery/utils/surgicalDocumentGenerator';
-import { documentHash, patientDocument, patientName, type PatientBasics } from './documents';
+import { agreementVersionFor, documentHash, patientDocument, patientName, type PatientBasics } from './documents';
+import { FEES_EXCLUSION_NOTICE } from './intake';
 import { nairaPdf } from './fees';
 import { SIGNER_CAPACITY_LABEL, type HomeCareEnrolment, type HomeCareSettings, type PatientLinkDocument } from './types';
 
@@ -39,13 +40,15 @@ function section(doc: jsPDF, y: number, title: string, lines: string[], asBullet
   return yy + 4;
 }
 
-function feeLines(d: PatientLinkDocument): string[] {
+/** The fee lines; `asSigned` (the agreement PDF) prints the exclusion only when the signed document carries it. */
+function feeLines(d: PatientLinkDocument, asSigned = false): string[] {
   const f = d.fees;
   return [
     ...f.lines.map(l => `${l.label}: ${nairaPdf(l.amount)}${l.note ? ` (${l.note})` : ''}`),
     `Per week: ${nairaPdf(f.perWeek)}`,
     `Whole package (${f.weeks} week${f.weeks === 1 ? '' : 's'}): ${nairaPdf(f.packageTotal)}`,
     `To pay before care starts: ${nairaPdf(f.requiredUpfront)} - ${f.upfrontLabel}`,
+    ...(asSigned && !f.excludedNotice ? [] : [`NOT INCLUDED: ${f.excludedNotice ?? FEES_EXCLUSION_NOTICE}`]),
   ];
 }
 
@@ -75,7 +78,7 @@ function header(doc: jsPDF, title: string, d: PatientLinkDocument, e: HomeCareEn
 
 /** The home-care plan (what the patient's link shows, minus the agreement). */
 export function renderPlanPdf(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date = new Date()): jsPDF {
-  const d = patientDocument(e, p, s, now);
+  const d = patientDocument(e, p, s, now, agreementVersionFor(e));
   const doc = createSafePDF('p', 'mm', 'a4');
   let y = header(doc, 'HOME-CARE PLAN', d, e, p);
   y = section(doc, y, 'Care team', d.team.map(m => `${m.role}${m.name ? ` - ${m.name}` : ''}${m.isLead ? ' (lead)' : ''}${m.visitsPerWeek ? `, ${m.visitsPerWeek} visit(s) a week` : ''}`));
@@ -89,7 +92,7 @@ export function renderPlanPdf(e: HomeCareEnrolment, p: PatientBasics, s: HomeCar
 
 /** The fee summary alone. */
 export function renderFeesPdf(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date = new Date()): jsPDF {
-  const d = patientDocument(e, p, s, now);
+  const d = patientDocument(e, p, s, now, agreementVersionFor(e));
   const doc = createSafePDF('p', 'mm', 'a4');
   let y = header(doc, 'HOME-CARE FEE SUMMARY', d, e, p);
   y = section(doc, y, 'Fees', feeLines(d));
@@ -105,7 +108,7 @@ export interface AgreementPdfResult { doc: jsPDF; hashMatches: boolean | null }
 
 /** The agreement; with the signature record when the enrolment holds one. */
 export function renderAgreementPdf(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date = new Date()): AgreementPdfResult {
-  const d = patientDocument(e, p, s, now);
+  const d = patientDocument(e, p, s, now, agreementVersionFor(e));
   const hash = documentHash(d);
   const signed = e.agreement ?? null;
   const hashMatches = signed ? signed.contentHash === hash : null;
@@ -114,7 +117,7 @@ export function renderAgreementPdf(e: HomeCareEnrolment, p: PatientBasics, s: Ho
   const w = width(doc);
   y = paragraph(doc as ReturnType<typeof createSafePDF>, pdfText(`${d.agreement.title} - version ${d.agreement.version}`), y, w) + 3;
   d.agreement.sections.forEach((sec, i) => { y = section(doc, y, `${i + 1}. ${sec.title}`, sec.paragraphs, false); });
-  y = section(doc, y, 'Fees in this agreement', feeLines(d));
+  y = section(doc, y, 'Fees in this agreement', feeLines(d, true));
 
   if (!signed) {
     y = section(doc, y, 'Statements to confirm', d.agreement.clauses.map(c => `[  ] ${c.text}`));

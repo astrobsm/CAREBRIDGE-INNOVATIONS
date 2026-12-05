@@ -17,7 +17,7 @@ import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
 import { isPublicHomeCareVisitPath } from './domains/home-care/visits/route';
 import { isPublicReviewPath } from './domains/review-share/route';
 import { isPublicWardReviewPath } from './domains/ward-share/route';
-import { isPublicHomeCareLinkPath } from './domains/home-care/route';
+import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/home-care/route';
 
 // /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
 // the same rule, three anonymous RPCs and nothing of the EMR.
@@ -31,6 +31,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
 } else if (isPublicHomeCareLinkPath(window.location.pathname)) {
   // /home-care-link/<token>: a team member's duty link or the patient's plan and agreement.
   void import('./domains/home-care/public/boot');
+} else if (isPublicHomeCareIntakePath(window.location.pathname)) {
+  // /home-care-apply and /home-care-join: the two OPEN forms (apply for home care; join the team).
+  void import('./domains/home-care/public/intakeBoot');
 } else if (isPublicReviewPath(window.location.pathname)) {
   void import('./domains/review-share/viewer/boot');
 } else {

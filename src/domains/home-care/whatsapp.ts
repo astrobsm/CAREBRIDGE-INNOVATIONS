@@ -46,4 +46,37 @@ export function pinText(pin: string, forWhat: string): string {
   return `Your PIN for the ${forWhat} link is ${pin}. Keep it private.`;
 }
 
+/** The open "apply for home care" link, for a patient or family. */
+export function applyInviteText(link: string, o: { practiceName: string; phone?: string }): string {
+  return [
+    'Hello,',
+    '',
+    `To ask ${o.practiceName} for care at home, please fill in our short application form here:`,
+    '',
+    link,
+    '',
+    'It takes about 10 minutes. We will call you to arrange a needs assessment before anything is agreed. The home care fees cover the visits and services in your plan; medicines and laboratory tests are charged separately, only if needed.',
+    '',
+    `This form is not for emergencies.${o.phone ? ` For anything urgent call ${o.phone} or go to the nearest hospital.` : ' In an emergency go to the nearest hospital.'}`,
+  ].join('\n');
+}
+
+/** The open "join our home care team" link, for nurses, physios and carers. */
+export function joinInviteText(link: string, o: { practiceName: string }): string {
+  return [
+    'Hello,',
+    '',
+    `${o.practiceName} is building its home care team: nurses, physiotherapists, carers, dietitians and other professionals.`,
+    '',
+    'If you would like to be considered for home visits, please create your profile here:',
+    '',
+    link,
+    '',
+    'We will check your registration and contact you. We never ask for bank or ID details on this form.',
+  ].join('\n');
+}
+
+/** A QR image of the link, from the same free QR service the booking page uses. */
+export const qrCodeUrl = (data: string, size = 300) => `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&data=${encodeURIComponent(data)}`;
+
 export const whatsAppUrl = wa;

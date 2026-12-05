@@ -18,7 +18,8 @@ import { syncRecord } from '../../services/cloudSyncService';
 import { logAuditEvent } from '../../services/auditService';
 import { generatePin, generateSalt, generateToken, hashPin, sha256Hex } from '../review-share/shareCrypto';
 import { ageProfile } from './ageProfile';
-import { documentHash, memberDocument, patientDocument, patientName, snapshotOf, type PatientBasics } from './documents';
+import { agreementVersionFor, documentHash, memberDocument, patientDocument, patientName, snapshotOf, type PatientBasics } from './documents';
+import { canSendPlan } from './lifecycle';
 import { withDerived, type SubmissionRow } from './model';
 import { homeCareLink } from './route';
 import type { HomeCareEnrolment, HomeCareSettings, LinkKind, LinkSnapshot, TeamMember } from './types';
@@ -86,20 +87,20 @@ export interface Deps {
   now: () => Date;
 }
 
-const defaultDeps = (): Deps => ({
+export const defaultDeps = (): Deps => ({
   supabase: defaultSupabase,
   online: () => (typeof navigator === 'undefined' ? true : navigator.onLine !== false),
   origin: typeof window !== 'undefined' ? window.location.origin : '',
   now: () => new Date(),
 });
 
-function ready(d: Deps): Sb {
+export function ready(d: Deps): Sb {
   if (!d.online()) throw new HomeCareError(OFFLINE_MESSAGE, 'offline');
   if (!d.supabase) throw new HomeCareError('Home-care links need the cloud connection, which is not configured on this installation.', 'not_configured');
   return d.supabase;
 }
 
-async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
+export async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T> {
   let res: { data: T; error: unknown };
   try { res = await p; } catch (e) { throw explainError(e); }
   if (res.error) throw explainError(res.error);
@@ -126,9 +127,12 @@ export async function patientBasics(patientId: string): Promise<PatientBasics | 
   };
 }
 
-/** The SHA-256 of the patient document as the plan stands now (to see whether a signature still covers it). */
+/**
+ * The SHA-256 of the patient document as the plan stands now (to see whether a
+ * signature still covers it), on the agreement version it was signed on.
+ */
 export function currentPatientHash(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date = new Date()): string {
-  return documentHash(patientDocument(e, p, s, now));
+  return documentHash(patientDocument(e, p, s, now, agreementVersionFor(e)));
 }
 
 // ── Links ──────────────────────────────────────────────────────────────────
@@ -163,6 +167,11 @@ export function buildSnapshot(i: Pick<CreateLinkInput, 'enrolment' | 'kind' | 'm
 }
 
 export async function createLink(i: CreateLinkInput, deps: Partial<Deps> = {}): Promise<CreatedLink> {
+  // The plan and its fees go to the patient only after the needs assessment.
+  if (i.kind === 'patient') {
+    const gate = canSendPlan(i.enrolment);
+    if (!gate.ok) throw new HomeCareError(gate.reason ?? 'Complete the needs assessment first.', 'server');
+  }
   const d = { ...defaultDeps(), ...deps };
   const sb = ready(d);
   const now = d.now();
