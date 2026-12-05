@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { patientFullName } from '../../../utils/patientName';
+import { SurgicalFitnessButton } from '../../surgery/fitness/components/SurgicalFitnessButton';
 
 const slideIcons: Record<string, React.ReactNode> = {
   FileText: <FileText size={18} />,
@@ -325,6 +326,13 @@ export default function PreSurgicalConferencePage() {
                 {patient.hospitalNumber} • {patient.gender} • {patient.phone}
               </p>
             </div>
+            {!isLoadingData && (() => {
+              // The next planned operation, so the fitness assessment is read against it.
+              const next = surgeries
+                .filter(s => ['scheduled', 'ready_for_preanaesthetic_review', 'incomplete_preparation'].includes(s.status))
+                .sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime())[0];
+              return <SurgicalFitnessButton patientId={patient.id} surgeryId={next?.id ?? null} />;
+            })()}
             {isLoadingData && (
               <div className="flex items-center gap-2 text-primary">
                 <div className="animate-spin w-5 h-5 border-2 border-primary border-t-transparent rounded-full" />

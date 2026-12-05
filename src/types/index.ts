@@ -5091,6 +5091,7 @@ export type CalculatorType =
   | 'corrected_calcium'
   | 'anion_gap'
   | 'creatinine_clearance'
+  | 'surgical_fitness'
   | 'other';
 
 export interface CalculatorResult {

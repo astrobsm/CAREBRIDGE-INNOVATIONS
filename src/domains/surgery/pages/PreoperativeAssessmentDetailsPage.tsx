@@ -32,6 +32,7 @@ import {
   rcriFactors,
 } from '../../../services/preoperativeService';
 import { patientFullName } from '../../../utils/patientName';
+import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
 
 export default function PreoperativeAssessmentDetailsPage() {
   const { assessmentId } = useParams<{ assessmentId: string }>();
@@ -115,7 +116,9 @@ export default function PreoperativeAssessmentDetailsPage() {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <SurgicalFitnessButton patientId={assessment.patientId} surgeryId={assessment.surgeryId ?? null}
+            surgery={assessment.surgeryId ? null : { procedureName: assessment.surgeryName, category: assessment.surgeryType }} />
           <button className="btn btn-outline btn-sm flex items-center gap-2" title="Print assessment">
             <Printer size={16} />
             Print

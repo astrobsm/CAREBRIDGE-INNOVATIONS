@@ -319,6 +319,53 @@ export const ANALYTES: AnalyteDef[] = [
     synonyms: ['25-hydroxyvitamin d', '25-oh vitamin d', '25 oh vitamin d', '25(oh)d', 'vitamin d3', 'vitamin d'], ref: { low: 20 },
     decimals: 0, plausible: { low: 1, high: 250 },
   }),
+  // Surgical fitness engine (surgery/fitness): lipid profile, prealbumin,
+  // HIV markers and HbS %. Module 'other': the fitness engine interprets them.
+  D({
+    key: 'tc', label: 'Total cholesterol', module: 'other', unitRule: 'cholesterol', unit: 'mmol/L',
+    synonyms: ['total cholesterol', 'serum cholesterol', 'cholesterol total', 'cholesterol'],
+    ref: { high: 5.2 }, decimals: 2, plausible: { low: 0.5, high: 30 },
+  }),
+  D({
+    key: 'ldl', label: 'LDL cholesterol', module: 'other', unitRule: 'cholesterol', unit: 'mmol/L',
+    synonyms: ['ldl cholesterol', 'ldl-cholesterol', 'ldl-c', 'low density lipoprotein', 'ldl'],
+    ref: { high: 3.0 }, decimals: 2, plausible: { low: 0.1, high: 25 },
+  }),
+  D({
+    key: 'hdl', label: 'HDL cholesterol', module: 'other', unitRule: 'cholesterol', unit: 'mmol/L',
+    synonyms: ['hdl cholesterol', 'hdl-cholesterol', 'hdl-c', 'high density lipoprotein', 'hdl'],
+    ref: { low: 1.0 }, decimals: 2, plausible: { low: 0.1, high: 10 },
+  }),
+  D({
+    key: 'tg', label: 'Triglycerides', module: 'other', unitRule: 'triglyceride', unit: 'mmol/L',
+    synonyms: ['triglycerides', 'triglyceride', 'triacylglycerol'],
+    ref: { high: 1.7 }, decimals: 2, plausible: { low: 0.1, high: 120 },
+  }),
+  D({
+    key: 'nonHdl', label: 'Non-HDL cholesterol', module: 'other', unitRule: 'cholesterol', unit: 'mmol/L',
+    synonyms: ['non-hdl cholesterol', 'non hdl cholesterol', 'non-hdl-c', 'non-hdl'],
+    ref: { high: 3.8 }, decimals: 2, plausible: { low: 0.1, high: 28 },
+  }),
+  D({
+    key: 'prealbumin', label: 'Prealbumin (transthyretin)', module: 'other', unitRule: 'prealbumin', unit: 'mg/L',
+    synonyms: ['prealbumin', 'pre-albumin', 'transthyretin'], ref: { low: 200, high: 400 },
+    decimals: 0, plausible: { low: 10, high: 1000 },
+  }),
+  D({
+    key: 'cd4', label: 'CD4 count', module: 'other', unitRule: 'cd4', unit: 'cells/µL',
+    synonyms: ['cd4 count', 'cd4+ count', 'cd4 cell count', 'absolute cd4', 'cd4'],
+    ref: { low: 500 }, decimals: 0, plausible: { low: 0, high: 5000 },
+  }),
+  D({
+    key: 'viralLoad', label: 'HIV viral load', module: 'other', unitRule: 'viralLoad', unit: 'copies/mL',
+    synonyms: ['hiv viral load', 'hiv-1 rna', 'hiv rna', 'viral load'], ref: { high: 50 },
+    decimals: 0, plausible: { low: 0, high: 100000000 },
+  }),
+  D({
+    key: 'hbsPercent', label: 'Haemoglobin S (%)', module: 'other', unitRule: 'percent', unit: '%',
+    synonyms: ['haemoglobin s %', 'hemoglobin s %', 'hbs %', 'hbs percent', 'sickle haemoglobin', 'sickle hemoglobin'],
+    decimals: 0, plausible: { low: 0, high: 100 },
+  }),
 
   // ─────────────────────────── LIVER ───────────────────────────
   D({

@@ -26,6 +26,7 @@ import AssessmentTab from './planner/AssessmentTab';
 import FoodDatabaseTab from './planner/FoodDatabaseTab';
 import MealPlanTab from './planner/MealPlanTab';
 import { usePlannerPatient } from './planner/usePlannerPatient';
+import { readMealPlanPreset } from '../../surgery/fitness/mealPlanHandoff';
 
 type TabType = 'assessment' | 'foods' | 'meal-plans' | 'calculator';
 
@@ -41,6 +42,8 @@ export default function NutritionPlannerPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedPatientId = searchParams.get('patientId') ?? '';
   const tabParam = searchParams.get('tab') as TabType | null;
+  // Targets handed over from the surgical fitness sheet (read once, on arrival).
+  const [preset] = useState(() => readMealPlanPreset(searchParams));
   const [activeTab, setActiveTab] = useState<TabType>(tabParam ?? (linkedPatientId ? 'meal-plans' : 'assessment'));
   const [patientId, setPatientId] = useState(linkedPatientId);
   const [foodCount, setFoodCount] = useState<number | null>(null);
@@ -124,6 +127,7 @@ export default function NutritionPlannerPage() {
                 allergies: (data?.patient.allergies ?? []).filter(Boolean),
               }}
               plans={data?.plans ?? []}
+              preset={preset && preset.energyKcal != null && patientId === linkedPatientId ? preset : null}
               onEditContext={() => setActiveTab('assessment')} />
           ))}
           {activeTab === 'calculator' && <CalculatorsTab patient={patient} context={context} />}

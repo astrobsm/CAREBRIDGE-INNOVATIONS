@@ -82,6 +82,7 @@ import {
 } from '../services/surgeryAttachments';
 import { syncRecord } from '../../../services/cloudSyncService';
 import ReadinessPanel from '../components/ReadinessPanel';
+import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
 import { useSurgeryReadiness, loadReadiness } from '../journey/readinessData';
 import WhoChecklistPanel from '../components/WhoChecklistPanel';
 import { startSurgeryDecision, overrideRecord, MIN_OVERRIDE_REASON } from '../journey/theatreGate';
@@ -1636,6 +1637,13 @@ export default function SurgicalWorkflowPage() {
             onSection={s => setActiveSection(s as SectionId)}
             defaultOpen={false}
           />
+        </div>
+      )}
+      {/* Surgical fitness: labs, vitals, conditions and the planned anaesthesia → proceed / optimise / postpone */}
+      {patientId && currentSurgery?.status !== 'completed' && (
+        <div className="px-3 pt-2 lg:max-w-7xl lg:mx-auto">
+          <SurgicalFitnessButton patientId={patientId} surgeryId={currentSurgeryId || null}
+            surgery={{ procedureName: selectedProcedure, category: surgeryCategory, type: surgeryType, anaesthesiaType }} />
         </div>
       )}
 
