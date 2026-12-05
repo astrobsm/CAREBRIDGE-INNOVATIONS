@@ -1055,6 +1055,10 @@ async function pullAllFromCloud(): Promise<void> {
   await pullTable(TABLES.ownerSignoffAnswers, 'ownerSignoffAnswers');
   await pullTable(TABLES.homeCareEnrolments, 'homeCareEnrolments');
   
+  // Home-care duty chases / commendations and weekly reports
+  await pullTable(TABLES.homeCareDutyEvents, 'homeCareDutyEvents');
+  await pullTable(TABLES.homeCareReports, 'homeCareReports');
+
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
   
@@ -1286,6 +1290,10 @@ async function pushAllToCloud(): Promise<void> {
   await pushTable('ownerSignoffAnswers', TABLES.ownerSignoffAnswers);
   await pushTable('homeCareEnrolments', TABLES.homeCareEnrolments);
   
+  // Home-care duty chases / commendations and weekly reports
+  await pushTable('homeCareDutyEvents', TABLES.homeCareDutyEvents);
+  await pushTable('homeCareReports', TABLES.homeCareReports);
+
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);
   

@@ -26,6 +26,10 @@ const syncSrc = read('src/services/cloudSyncService.ts');
 /** Dexie stores that are deliberately device-local and must never sync. */
 const LOCAL_ONLY_STORES = new Set([
   'syncStatus', // bookkeeping for the sync engine itself
+  // A read cache of the cloud-only home_care_visits (written only by the
+  // anonymous visit-link RPC; staff may only review). Refreshed by
+  // src/domains/home-care/visits/visitService.ts, never pushed.
+  'homeCareVisits',
 ]);
 
 // ── parse the sources ──────────────────────────────────────────────────────

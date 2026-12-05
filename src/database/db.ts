@@ -132,6 +132,8 @@ import type { FluidBalanceEntry } from '../domains/fluids/types';
 import type { ConsumableRequest } from '../domains/consumables/types';
 import type { OwnerSignoffAnswer } from '../domains/owner-signoff/types';
 import type { HomeCareEnrolment } from '../domains/home-care/types';
+import type { HomeCareDutyEvent, HomeCareVisit } from '../domains/home-care/visits/visitTypes';
+import type { HomeCareReport } from '../domains/home-care/reports/reportTypes';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -346,6 +348,13 @@ export class AstroHEALTHDatabase extends Dexie {
   ownerSignoffAnswers!: Table<OwnerSignoffAnswer, string>;
   // Home-care enrolments: team, plan, fees, payments, signed agreement (cloud: home_care_enrolments).
   homeCareEnrolments!: Table<HomeCareEnrolment, string>;
+  // Home-care visits recorded on the members' visit links: a device cache of
+  // the cloud-only home_care_visits (never pushed; see visits/visitService.ts).
+  homeCareVisits!: Table<HomeCareVisit, string>;
+  // WhatsApp chases and commendations of home-care duties (cloud: home_care_duty_events).
+  homeCareDutyEvents!: Table<HomeCareDutyEvent, string>;
+  // Weekly home-care reports to the patient / family (cloud: home_care_reports).
+  homeCareReports!: Table<HomeCareReport, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -678,6 +687,16 @@ export class AstroHEALTHDatabase extends Dexie {
     // every existing store string is unchanged.
     this.version(106).stores({
       homeCareEnrolments: 'id, patientId, hospitalId, status, createdAt, updatedAt',
+    });
+
+    // v108: home-care visits (a device cache of the cloud-only
+    // home_care_visits, refreshed by visits/visitService.ts), the WhatsApp
+    // chases / commendations, and the weekly patient reports (both synced).
+    // New stores only; every existing store string is unchanged.
+    this.version(108).stores({
+      homeCareVisits: 'id, enrolmentId, patientId, memberKey, status, createdAt, updatedAt',
+      homeCareDutyEvents: 'id, enrolmentId, patientId, memberKey, kind, dutyKey, createdAt, updatedAt',
+      homeCareReports: 'id, enrolmentId, patientId, status, periodEnd, createdAt, updatedAt',
     });
   }
 }
