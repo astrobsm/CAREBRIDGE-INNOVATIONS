@@ -32,6 +32,7 @@ import type { Readiness } from '../journey/readiness';
 import { useReadinessMap } from '../journey/readinessData';
 import { ReadinessItemRow } from '../components/ReadinessPanel';
 import { patientFullName } from '../../../utils/patientName';
+import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
 
 // Action dropdown component for each surgery row
 function SurgeryActionDropdown({ 
@@ -679,6 +680,9 @@ export default function SurgeryListPage() {
                             </button>
                           );
                         })()}
+                        {!['in-progress', 'completed', 'cancelled'].includes(surgery.status) && (
+                          <SurgicalFitnessButton variant="compact" className="mt-1" label="Fitness" patientId={surgery.patientId} surgeryId={surgery.id} />
+                        )}
                       </td>
                       <td className="px-6 py-4">
                         <span className={`inline-flex items-center justify-center w-8 h-8 rounded-full font-bold ${

@@ -28,6 +28,7 @@ import {
 import { PACKAGE_SECTIONS, type PackageItem, type PackageSectionId, type PreopPackage } from '../types';
 import ConsentSheet from './ConsentSheet';
 import { ImplantsInSituBanner } from '../../../clinical/components/stagedCare/PatientImplantsCard';
+import { SurgicalFitnessButton } from '../../fitness/components/SurgicalFitnessButton';
 
 const when = (iso?: string) => (iso ? format(new Date(iso), 'd MMM yyyy HH:mm') : '');
 
@@ -117,6 +118,9 @@ export default function PreopPackagePanel({ surgeryId }: { surgeryId: string }) 
           toast(r.pending ? 'The template has changed: review the update below' : 'Up to date');
         })} className="text-xs border rounded px-2 py-1 flex items-center gap-1"><RefreshCw className="w-3.5 h-3.5" />Check for template updates</button>
       </div>
+
+      {/* Surgical fitness: the investigations above, read against the planned procedure and anaesthesia. */}
+      <SurgicalFitnessButton variant="compact" patientId={surgery.patientId} surgeryId={surgeryId} label="Surgical fitness assessment" />
 
       {/* Implants in situ (the patient's implant register): plan around a spacer, nail or expander. */}
       <ImplantsInSituBanner patientId={surgery.patientId} />

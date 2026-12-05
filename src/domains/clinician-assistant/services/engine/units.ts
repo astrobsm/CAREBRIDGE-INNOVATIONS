@@ -72,7 +72,13 @@ export const UNIT_RULES: Record<string, UnitRule> = {
   totalProtein: { canonical: 'g/L', convert: { 'g/l': 1, 'g/dl': 10 } },
   prealbumin: { canonical: 'mg/L', convert: { 'mg/l': 1, 'mg/dl': 10, 'g/l': 1000 } },
   fibrinogen: { canonical: 'g/L', convert: { 'g/l': 1, 'mg/dl': 0.01 } },
-  ddimer: { canonical: 'mg/L FEU', convert: { 'mg/lfeu': 1, 'mg/l': 1, 'ug/ml': 1, 'ng/ml': 0.001, 'ug/mlfeu': 1, 'ng/mlfeu': 0.001, 'ug/l': 0.001 } },
+  // DDU (D-dimer units) are about half FEU: ×2 is the usual approximation (true ratio ≈ 1.74).
+  ddimer: { canonical: 'mg/L FEU', convert: { 'mg/lfeu': 1, 'mg/l': 1, 'ug/ml': 1, 'ng/ml': 0.001, 'ug/mlfeu': 1, 'ng/mlfeu': 0.001, 'ug/l': 0.001, 'ug/lfeu': 0.001, 'mg/lddu': 2, 'ug/mlddu': 2, 'ng/mlddu': 0.002, 'ug/lddu': 0.002 } },
+  // Lipids (surgical fitness engine): cholesterol 38.67 mg/dL per mmol/L, triglyceride 88.57.
+  cholesterol: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / 38.67 } },
+  triglyceride: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / 88.57 } },
+  cd4: { canonical: 'cells/µL', convert: { '/ul': 1, '/mm3': 1, '10^9/l': 1000, '10^6/l': 1 } },
+  viralLoad: { canonical: 'copies/mL', convert: { 'copies/ml': 1, 'cp/ml': 1 } },
   crp: { canonical: 'mg/L', convert: { 'mg/l': 1, 'mg/dl': 10 } },
   procalcitonin: { canonical: 'ng/mL', convert: { 'ng/ml': 1, 'ug/l': 1 } },
   ferritin: { canonical: 'ug/L', convert: { 'ug/l': 1, 'ng/ml': 1 } },

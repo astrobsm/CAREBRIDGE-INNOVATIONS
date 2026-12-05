@@ -63,7 +63,21 @@ async function rowsFor(name: string, patientId: string): Promise<Rec[]> {
   if (!t || !hasPatientIndex(t)) return [];
   const rows = (await t.where('patientId').equals(patientId).toArray()) as Rec[];
   // Belt and braces: the index answered, but never pass on a row for anyone else.
-  return rows.filter(r => r && r.patientId === patientId);
+  return rows.filter(r => r && r.patientId === patientId).map(r => forReview(name, r));
+}
+
+/**
+ * A saved surgical fitness assessment is shared as its verdict and note only:
+ * its inputValues hold the raw inputs and the redacted ECG / Doppler images,
+ * which a reviewer does not need and which would swell the snapshot.
+ */
+export function forReview(table: string, r: Rec): Rec {
+  if (table === 'calculatorResults' && r.calculatorType === 'surgical_fitness') {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { inputValues: _omit, ...rest } = r;
+    return rest;
+  }
+  return r;
 }
 
 export async function loadPatientRecords(patientId: string): Promise<PatientRecordBundle | null> {

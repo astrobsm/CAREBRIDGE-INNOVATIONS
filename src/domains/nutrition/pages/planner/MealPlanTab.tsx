@@ -41,6 +41,8 @@ interface Props {
   display: { name: string; hospitalNumber: string; phone: string; diagnoses: string[]; allergies: string[] };
   plans: NutritionPlan[];
   onEditContext: () => void;
+  /** Targets handed over from another module (the surgical fitness sheet). */
+  preset?: { energyKcal: number | null; proteinG: number | null; fluidMl: number | null; indication: string | null; restrictions: string[]; source: string } | null;
 }
 
 export default function MealPlanTab(props: Props) {
@@ -48,8 +50,8 @@ export default function MealPlanTab(props: Props) {
   const [targetWeight, setTargetWeight] = useState<number | null>(null);
   const [overrideBy, setOverrideBy] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
-  const [energyKcal, setEnergyKcal] = useState<number | null>(null);
-  const [proteinG, setProteinG] = useState<number | null>(null);
+  const [energyKcal, setEnergyKcal] = useState<number | null>(props.preset?.energyKcal ?? null);
+  const [proteinG, setProteinG] = useState<number | null>(props.preset?.proteinG ?? null);
   const [restrictions, setRestrictions] = useState<PlanRestrictions>(props.initialRestrictions);
   const [snacks, setSnacks] = useState<2 | 3 | undefined>(undefined);
   const [ons, setOns] = useState({ use: false, product: '', kcal: '', protein: '', unit: '200 mL bottle', max: '2' });
@@ -126,6 +128,11 @@ export default function MealPlanTab(props: Props) {
 
   return (
     <div className="space-y-4">
+      {props.preset && (
+        <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 text-sm">
+          <b>Targets from the {props.preset.source.toLowerCase()}:</b> {props.preset.energyKcal ?? '—'} kcal · {props.preset.proteinG ?? '—'} g protein{props.preset.fluidMl ? ` · ${props.preset.fluidMl} mL fluid` : ''} per day{props.preset.restrictions.length ? ` · ${props.preset.restrictions.join(', ')}` : ''}. Filled in below; change them if needed.
+        </div>
+      )}
       <div className="bg-white rounded-xl border p-4 space-y-3 text-sm">
         <div className="flex flex-wrap justify-between gap-2">
           <p>
