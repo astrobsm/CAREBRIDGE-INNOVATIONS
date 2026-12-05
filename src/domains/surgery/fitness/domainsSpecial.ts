@@ -59,7 +59,7 @@ export function sickleDomain(c: Ctx): DomainResult {
   }
   if (!minorLa) b.rec('Blood bank: extended phenotype-matched red cells (Rh C/E and Kell), sickle-negative' + (s.alloantibodies ? '; ALLOANTIBODIES on record — alert the blood bank early, allow time to find blood' : '') + '.', ['ash2020scd']);
   const crisisDays = daysSince(s.recentCrisis?.date, c.now);
-  if (crisisDays != null && crisisDays < 28) b.find('postpone', `Painful crisis / acute chest ${crisisDays} days ago: postpone elective surgery until recovered (practice convention, at least 4 weeks — owner to confirm).`, ['localStaleness']);
+  if (crisisDays != null && crisisDays < 28) b.find('postpone', `Painful crisis / acute chest ${crisisDays} days ago: postpone elective surgery until recovered (practice policy: at least 4 weeks).`, ['localStaleness']);
   if (s.priorStroke || s.tcdAbnormal) b.find('precaution', `${s.priorStroke ? 'Previous stroke' : 'Abnormal TCD'}: usually on a chronic transfusion programme — haematology plans the timing; avoid hypotension and hypocarbia.`, ['ash2020scd']);
   if (s.pulmonaryHypertension) b.find('precaution', 'Pulmonary hypertension (raised TR jet): high anaesthetic risk — cardiology / senior anaesthetist.', ['nhlbi2014']);
   if (s.nephropathy) b.rec('Sickle nephropathy: avoid NSAIDs or limit to a short course with monitoring; keep well hydrated.', ['nhlbi2014']);
@@ -208,7 +208,7 @@ export function electrolytesDomain(c: Ctx): DomainResult {
   }
   if (na != null) {
     b.why(describe(c, 'na'));
-    if (na < 125 || na > 155) b.find(el ? 'postpone' : 'precaution', `Na⁺ ${na} mmol/L: correct slowly and find the cause before elective surgery (accepted practice; owner to confirm thresholds).`, ['localElectrolytes']);
+    if (na < 125 || na > 155) b.find(el ? 'postpone' : 'precaution', `Na⁺ ${na} mmol/L: correct slowly and find the cause before elective surgery (accepted practice; practice policy).`, ['localElectrolytes']);
     else if (na < 130 || na > 150) b.find('precaution', `Na⁺ ${na} mmol/L: investigate; avoid hypotonic fluids.`, ['localElectrolytes']);
   }
   if (mg != null && mg < 0.6) b.find('precaution', `Magnesium ${mg} mmol/L: replace (arrhythmia, refeeding).`, ['esc2022', 'cg32']);
