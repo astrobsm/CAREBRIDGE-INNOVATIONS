@@ -217,6 +217,14 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('home_care_shares',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('home_care_share_access_log',        'parent',        NULL,         NULL,          'share_id',          'home_care_shares'),
   ('home_care_submissions',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- home care open links (20261206100000): anon reaches them only through
+  -- app_home_care_apply_submit / app_home_care_join_submit; an application
+  -- follows its patient once accepted (until then its hospital); the attempt
+  -- log and the public config have no client access at all
+  ('home_care_applications',            'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('home_care_team_profiles',           'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('home_care_intake_log',              'service_only',  NULL,         NULL,          NULL,                NULL),
+  ('home_care_public_config',           'service_only',  NULL,         NULL,          NULL,                NULL),
   ('external_reviews',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('referrals',                         'patient',       'patient_id', 'from_hospital_id', NULL,           NULL),
   ('patient_education_records',         'patient',       'patient_id', 'hospital_id', NULL,                NULL),

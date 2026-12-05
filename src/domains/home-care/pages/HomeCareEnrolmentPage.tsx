@@ -17,7 +17,7 @@ import { ageProfile, extraSafetyChecks } from '../ageProfile';
 import { feeSummaryText, patientName, type PatientBasics } from '../documents';
 import { feeSummary, naira, paidTotal } from '../fees';
 import { currentPatientHash, saveEnrolment } from '../homeCareService';
-import { STEPS, canComplete, canStart, canWithdraw, commencementChecklist, isEditable, stepIndex } from '../lifecycle';
+import { STEPS, assessmentState, canComplete, canSendPlan, canStart, canWithdraw, commencementChecklist, isEditable, stepIndex } from '../lifecycle';
 import { completeCare, startCare, withdrawCare } from '../model';
 import { canHomeCare } from '../permissions';
 import { prefillAddress, prefillPlan, dietSummary, type RecordFacts } from '../prefill';
@@ -27,6 +27,7 @@ import {
   FEE_BASIS_LABEL, HOME_SAFETY_CHECKS, STATUS_LABEL, type FeeBasis, type HomeCareEnrolment, type ManagementPlan,
 } from '../types';
 import { whatsAppUrl } from '../whatsapp';
+import AssessmentSection from '../components/AssessmentSection';
 import LinksSheet from '../components/LinksSheet';
 import PaymentSheet from '../components/PaymentSheet';
 import PlanEditor from '../components/PlanEditor';
@@ -92,6 +93,8 @@ export default function HomeCareEnrolmentPage() {
   const fees = feeSummary(e);
   const gaps = settingsGaps(settings);
   const step = stepIndex(e.status);
+  const assessment = assessmentState(e);
+  const sendGate = canSendPlan(e);
 
   const edit = (patch: Partial<HomeCareEnrolment>) => { setDraft(d => (d ? { ...d, ...patch } : d)); setDirty(true); };
 
@@ -164,7 +167,11 @@ export default function HomeCareEnrolmentPage() {
         <button type="button" className={btn} onClick={() => setSheet('settings')} aria-label="Settings"><Settings size={18} /></button>
       </div>
 
+      {e.applicationId && <p className="text-xs text-gray-600" data-testid="hc-from-application">From an online application{e.assessment?.source === 'application' ? ' (assessment prefilled from it)' : ''}.</p>}
+
       <ol className="flex gap-1 overflow-x-auto text-[11px]" aria-label="Progress">
+        <li className={`flex-none rounded-full px-2 py-1 ${assessment === 'complete' ? 'bg-teal-100 text-teal-900' : assessment === 'not_recorded' ? 'bg-gray-100 text-gray-500' : e.status === 'withdrawn' ? 'bg-gray-100 text-gray-500' : 'bg-amber-500 text-white'}`}
+          data-testid="hc-step-assessment">Needs assessment{assessment === 'not_recorded' ? ' (not recorded)' : ''}</li>
         {STEPS.map((s, i) => (
           <li key={s} className={`flex-none rounded-full px-2 py-1 ${e.status === 'withdrawn' ? 'bg-gray-100 text-gray-500' : i < step ? 'bg-teal-100 text-teal-900' : i === step ? 'bg-teal-700 text-white' : 'bg-gray-100 text-gray-500'}`}>{STATUS_LABEL[s]}</li>
         ))}
@@ -182,12 +189,16 @@ export default function HomeCareEnrolmentPage() {
             {checklist.map(c => (
               <li key={c.id} className="flex gap-2 text-sm">
                 {c.done ? <CheckCircle2 size={18} className="text-teal-700 flex-none" /> : <Circle size={18} className="text-gray-400 flex-none" />}
-                <span>{c.label}{!c.done && c.hint ? <span className="block text-xs text-gray-600">{c.hint}</span> : null}</span>
+                <span>{c.label}{!c.done && c.hint ? <span className="block text-xs text-gray-600">{c.hint}</span> : null}{c.warning ? <span className="block text-xs text-amber-800">{c.warning}</span> : null}</span>
               </li>
             ))}
           </ul>
         </div>
       )}
+
+      <AssessmentSection e={e} editable={editable} actor={actor}
+        onEdit={a => edit({ assessment: a })}
+        onAct={(fn, ok) => void act(fn, ok)} />
 
       <Section title="Team" summary={`${e.team.length} member(s)`} open={e.team.length === 0}>
         <TeamEditor e={e} disabled={!editable} ageGroup={profile.group} onChange={team => edit({ team })} />
@@ -277,11 +288,16 @@ export default function HomeCareEnrolmentPage() {
           <button type="button" className={btn} onClick={() => pdf('plan')}><FileText size={16} className="inline" /> Plan PDF</button>
           <button type="button" className={btn} onClick={() => pdf('fees')}><FileText size={16} className="inline" /> Fee summary PDF</button>
           <button type="button" className={btn} onClick={() => pdf('agreement')}><FileText size={16} className="inline" /> {e.agreement ? 'Signed agreement PDF' : 'Agreement PDF'}</button>
-          {basics && (
+          {basics && sendGate.ok && (
             <a className={btn + ' inline-flex items-center gap-1'} target="_blank" rel="noreferrer"
               href={whatsAppUrl(feeSummaryText(e, basics, settings), whatsappNumber(patient?.phone))}><MessageCircle size={16} /> Send summary to patient</a>
           )}
+          {basics && !sendGate.ok && (
+            <button type="button" className={btn + ' inline-flex items-center gap-1'} disabled title={sendGate.reason}><MessageCircle size={16} /> Send summary to patient</button>
+          )}
         </div>
+        {!sendGate.ok && <p className="text-xs text-amber-800 mt-1">{sendGate.reason}</p>}
+        {sendGate.warning && <p className="text-xs text-amber-800 mt-1">{sendGate.warning}</p>}
       </Section>
 
       {canManage && (e.status === 'active' || canWithdraw(e)) && (

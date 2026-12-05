@@ -4,12 +4,15 @@
  * paediatric-competence tick; when the plan includes HIV, whether this
  * member's duty link carries it (off by default for non-clinical roles).
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Trash2 } from 'lucide-react';
 import { db } from '../../../database/db';
+import { useOnline } from '../../review-share/components/ShareForReviewSheet';
 import { hivDefaultFor, hivOn } from '../conditions';
 import { naira } from '../fees';
+import { REGISTRATION_FLAG_TEXT, profileOptionLabel, registrationFlag, teamMemberFromProfile, type TeamProfileRow } from '../intakeMapping';
+import { listDirectory } from '../intakeService';
 import { paediatricCompetent } from '../lifecycle';
 import { newMember } from '../model';
 import { REGISTRATION_BODIES, TEAM_ROLES, TEAM_ROLE_LABEL, type HomeCareEnrolment, type TeamMember, type TeamRole } from '../types';
@@ -28,6 +31,24 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
   const [userId, setUserId] = useState('');
   const hiv = hivOn(e.plan.conditions);
   const child = ageGroup === 'child';
+  // The approved team directory (from /home-care-join): online only, best effort.
+  const online = useOnline();
+  const [directory, setDirectory] = useState<TeamProfileRow[]>([]);
+  const [profileId, setProfileId] = useState('');
+  useEffect(() => {
+    if (disabled || !online) return;
+    let live = true;
+    listDirectory().then(rows => { if (live) setDirectory(rows); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [disabled, online]);
+  const inTeam = new Set(e.team.map(m => m.profileId).filter(Boolean));
+  const addFromDirectory = () => {
+    const row = directory.find(r => r.id === profileId);
+    if (!row) return;
+    const m = teamMemberFromProfile(row, globalThis.crypto.randomUUID());
+    onChange([...e.team, { ...m, isLead: e.team.length === 0, shareHivInfo: hiv ? hivDefaultFor(m.role) : m.shareHivInfo }]);
+    setProfileId('');
+  };
 
   const set = (id: string, patch: Partial<TeamMember>) => onChange(e.team.map(m => {
     if (m.id !== id) return m;
@@ -61,7 +82,14 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
             {m.invite ? ` · invited ${new Date(m.invite.sentAt).toLocaleDateString('en-GB')}` : ' · not invited'}
             {m.response ? ` · ${m.response.decision === 'accept' ? 'accepted' : 'declined'}` : m.invite ? ' · awaiting answer' : ''}
             {m.feePerVisit != null ? ` · ${naira(m.feePerVisit)}/visit (${m.feeSource === 'member' ? 'their fee' : 'set here'})` : ''}
+            {m.profileId ? ' · from the team directory' : ''}
           </p>
+          {(() => {
+            const flag = registrationFlag(m.registrationExpiresOn);
+            return flag === 'expired' || flag === 'expiring'
+              ? <p className="text-sm font-semibold text-red-700" data-testid={`hc-reg-${flag}-${m.id}`}>{REGISTRATION_FLAG_TEXT[flag]} ({m.registrationExpiresOn}): check a current licence before visits.</p>
+              : null;
+          })()}
           <fieldset disabled={disabled} className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <Select label="Role" value={m.role} options={ROLE_OPTIONS} onChange={r => set(m.id, { role: r, shareHivInfo: m.shareHivInfo ?? hivDefaultFor(r) })} />
             <Text label="Name" value={m.name} onChange={v => set(m.id, { name: v })} />
@@ -99,6 +127,15 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
               options={active.map(u => ({ id: u.id, label: `${u.firstName} ${u.lastName} (${String(u.role).replace(/_/g, ' ')})` }))} onChange={setUserId} />
           </div>
           <button type="button" className={btn} onClick={add}><Plus size={16} className="inline mr-1" />Add</button>
+        </div>
+      )}
+      {!disabled && directory.length > 0 && (
+        <div className="rounded-lg border border-dashed border-teal-300 p-3 space-y-2" data-testid="hc-team-directory">
+          <p className="text-sm font-medium">From the team directory</p>
+          <Select label="Approved professional" value={profileId}
+            options={directory.filter(r => !inTeam.has(r.id)).map(r => ({ id: r.id, label: profileOptionLabel(r) }))} onChange={setProfileId} />
+          <p className="text-xs text-gray-600">Fills in their role, contact, registration, availability and the fee they asked for. Check and adjust before inviting.</p>
+          <button type="button" className={btn} onClick={addFromDirectory} disabled={!profileId}><Plus size={16} className="inline mr-1" />Add from directory</button>
         </div>
       )}
     </div>

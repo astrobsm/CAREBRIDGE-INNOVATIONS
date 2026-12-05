@@ -37,6 +37,8 @@ function enrolment(group: 'adult' | 'child' | 'older' = 'adult', patch: Partial<
     team: [member('nurse', { isLead: true }), member('care_assistant', { registrationNumber: undefined })],
     schedule: { startDate: '2026-12-10', durationWeeks: 4 },
     fees: { coordinationFee: { amount: 20000, basis: 'one_off' }, terms: 'full_package' },
+    // The needs assessment is done (see intake.test.ts for the step itself).
+    assessment: { source: 'direct', date: '2026-12-04', place: 'home', findings: 'Assessed at home', completedAt: NOW.toISOString(), completedBy: 'u1' },
     ...patch,
   }, NOW);
 }

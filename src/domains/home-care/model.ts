@@ -9,10 +9,10 @@
 import { ageRedFlags, extraSafetyChecks, type HomeCareAgeGroup } from './ageProfile';
 import { SICKLE_RED_FLAGS } from './conditions';
 import { feeSummary, paidTotal } from './fees';
-import { canComplete, canStart, canWithdraw, deriveStatus } from './lifecycle';
+import { assessmentProblem, canComplete, canStart, canWithdraw, deriveStatus } from './lifecycle';
 import { DEFAULT_DOCUMENTATION, DEFAULT_ESCALATION, DEFAULT_INFECTION_PREVENTION, DEFAULT_MONITORING_RECORD } from './standards';
 import type {
-  EnrolmentStatus, HomeCareEnrolment, HomeCarePayment, HomeCareSettings, MemberSubmissionPayload, PatientSubmissionPayload,
+  EnrolmentStatus, HomeCareEnrolment, HomeCarePayment, HomeCareSettings, MemberSubmissionPayload, NeedsAssessment, PatientSubmissionPayload,
   SignedAgreement, StatusEvent, TeamMember, TeamRole,
 } from './types';
 import { DEFAULT_REGISTRATION_BODY } from './types';
@@ -22,7 +22,11 @@ export interface Actor { id: string; name?: string }
 
 const iso = (d: Date) => d.toISOString();
 
-export function newEnrolment(o: { id: string; patientId: string; hospitalId?: string; actor: Actor; settings: HomeCareSettings; now: Date; ageGroup?: HomeCareAgeGroup }): HomeCareEnrolment {
+export function newEnrolment(o: {
+  id: string; patientId: string; hospitalId?: string; actor: Actor; settings: HomeCareSettings; now: Date; ageGroup?: HomeCareAgeGroup;
+  /** Prefilled from an application; a direct enrolment starts with an empty one. */
+  assessment?: NeedsAssessment; applicationId?: string;
+}): HomeCareEnrolment {
   const ts = iso(o.now);
   const e: HomeCareEnrolment = {
     id: o.id,
@@ -45,7 +49,9 @@ export function newEnrolment(o: { id: string; patientId: string; hospitalId?: st
       ? { coordinationFee: { amount: o.settings.defaultCoordinationFee, basis: o.settings.defaultCoordinationBasis }, terms: 'full_package' }
       : { terms: 'full_package' },
     payments: [],
-    history: [{ status: 'draft', at: ts, by: o.actor.id, byName: o.actor.name }],
+    assessment: o.assessment ?? { source: 'direct' },
+    ...(o.applicationId ? { applicationId: o.applicationId } : {}),
+    history: [{ status: 'draft', at: ts, by: o.actor.id, byName: o.actor.name, ...(o.applicationId ? { note: 'Created from an application.' } : {}) }],
     createdBy: o.actor.id,
     createdByName: o.actor.name,
     createdAt: ts,
@@ -142,6 +148,39 @@ export function acceptSignature(e: HomeCareEnrolment, sub: SubmissionRow, actor:
     acceptedAt: iso(now),
   };
   return withDerived({ ...e, agreement, history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: `Agreement signed by ${p.signer.name} (${p.signer.capacity.replace('_', ' ')}) accepted.` }] }, now, actor);
+}
+
+/** Mark the needs assessment complete (all its fields, checked). */
+export function completeAssessment(e: HomeCareEnrolment, a: NeedsAssessment, actor: Actor, now: Date): HomeCareEnrolment {
+  const problem = assessmentProblem(a);
+  if (problem) throw new Error(problem);
+  const assessment: NeedsAssessment = {
+    ...a, assessedBy: a.assessedBy || actor.id, assessedByName: a.assessedByName || actor.name,
+    completedAt: iso(now), completedBy: actor.id, completedByName: actor.name, quick: false,
+  };
+  return withDerived({ ...e, assessment, history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: 'Needs assessment completed.' }] }, now, actor);
+}
+
+/** Complete the assessment in one tap with a short note (e.g. the patient was assessed in clinic before the referral). */
+export function quickCompleteAssessment(e: HomeCareEnrolment, note: string, actor: Actor, now: Date): HomeCareEnrolment {
+  const problem = assessmentProblem(e.assessment, note);
+  if (problem) throw new Error(problem);
+  const prior = e.assessment ?? { source: 'direct' as const };
+  const assessment: NeedsAssessment = {
+    ...prior,
+    date: prior.date || iso(now).slice(0, 10),
+    findings: [prior.findings?.trim(), note.trim()].filter(Boolean).join('\n'),
+    assessedBy: prior.assessedBy || actor.id, assessedByName: prior.assessedByName || actor.name,
+    completedAt: iso(now), completedBy: actor.id, completedByName: actor.name, quick: true,
+  };
+  return withDerived({ ...e, assessment, history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: `Needs assessment completed: ${note.trim()}` }] }, now, actor);
+}
+
+/** Re-open a completed assessment (to correct it); the plan already sent stays as sent. */
+export function reopenAssessment(e: HomeCareEnrolment, actor: Actor, now: Date): HomeCareEnrolment {
+  if (!e.assessment?.completedAt) return e;
+  const { completedAt: _c, completedBy: _b, completedByName: _n, quick: _q, ...rest } = e.assessment;
+  return withDerived({ ...e, assessment: rest, history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: 'Needs assessment re-opened.' }] }, now, actor);
 }
 
 export function paymentProblem(p: Partial<HomeCarePayment>): string | null {

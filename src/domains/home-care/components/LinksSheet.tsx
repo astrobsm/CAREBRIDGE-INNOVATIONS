@@ -21,6 +21,7 @@ import { acceptMemberResponse, acceptSignature, type Actor, type SubmissionRow }
 import { initialsOf, memberInviteText, patientPlanText, pinText, whatsAppUrl } from '../whatsapp';
 import { SIGNER_CAPACITY_LABEL, TEAM_ROLE_LABEL, type HomeCareEnrolment, type HomeCareSettings, type MemberSubmissionPayload, type PatientSubmissionPayload } from '../types';
 import { naira } from '../fees';
+import { canSendPlan } from '../lifecycle';
 import { signatureSrc } from '../public/api';
 import { Num, Select, Text, btn, btnPrimary } from './ui';
 
@@ -48,6 +49,7 @@ export default function LinksSheet({ open, onClose, e, patient, patientPhone, se
 
   const member = e.team.find(m => m.id === to);
   const existing = to === 'patient' ? e.patientLink : member?.invite;
+  const sendGate = canSendPlan(e);
 
   const refresh = useCallback(async () => {
     try {
@@ -138,7 +140,9 @@ export default function LinksSheet({ open, onClose, e, patient, patientPhone, se
             <Num label="Valid for (days, 1–30)" value={days} onChange={setDays} />
             {existing && <p className="text-xs text-amber-800 bg-amber-50 rounded p-2">A link was already sent on {new Date(existing.sentAt).toLocaleDateString('en-GB')}. A new one replaces it: the old link stops working.</p>}
             {to === 'patient' && e.team.length === 0 && <p className="text-xs text-amber-800">The plan has no team yet.</p>}
-            <AsyncButton type="button" className={btnPrimary} busy={busy} disabled={!online || busy || (to !== 'patient' && !member)} onClick={() => void make()} workingLabel="Making the link…">
+            {to === 'patient' && !sendGate.ok && <p className="text-sm text-red-800 bg-red-50 rounded p-2" data-testid="hc-send-blocked">{sendGate.reason}</p>}
+            {to === 'patient' && sendGate.warning && <p className="text-xs text-amber-800 bg-amber-50 rounded p-2">{sendGate.warning}</p>}
+            <AsyncButton type="button" className={btnPrimary} busy={busy} disabled={!online || busy || (to !== 'patient' && !member) || (to === 'patient' && !sendGate.ok)} onClick={() => void make()} workingLabel="Making the link…">
               Make link and PIN
             </AsyncButton>
           </div>

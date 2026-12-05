@@ -22,7 +22,8 @@
  */
 
 import { hashOf } from '../surgery/preop/sha256';
-import { renderAgreement } from './agreement';
+import { AGREEMENT_VERSION, AGREEMENT_VERSION_V1, agreementVersionOr, renderAgreement } from './agreement';
+import { FEES_EXCLUSION_NOTICE } from './intake';
 import { ageConfirmations, agePrecautions, ageProfile, AGE_GROUP_TEXT, CLINICAL_FRAILTY_SCALE } from './ageProfile';
 import { safeguardingOf } from './settings';
 import { hivSharedWith, memberConditionBlocks, mentionsHiv, patientConditionSections, redactHiv, sickleOn } from './conditions';
@@ -224,7 +225,13 @@ export function planSections(e: HomeCareEnrolment, group: string = 'adult'): { t
   return out;
 }
 
-export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date): PatientLinkDocument {
+/**
+ * The agreement version a document is built on: the version the enrolment's
+ * agreement was signed on (so its hash still verifies), else the current one.
+ */
+export const agreementVersionFor = (e: Pick<HomeCareEnrolment, 'agreement'>) => agreementVersionOr(e.agreement?.agreementVersion);
+
+export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date, version: string = AGREEMENT_VERSION): PatientLinkDocument {
   const f = feeSummary(e);
   const profile = ageProfile(p.dateOfBirth, now);
   const sg = safeguardingOf(s);
@@ -239,7 +246,7 @@ export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeC
     packageTotal: naira(f.packageTotal), requiredUpfront: naira(f.requiredUpfront), upfrontLabel: f.upfrontLabel,
     nearestFacility: facilityLine(e) || 'as listed in the Care Plan',
     safeguardingLead: sg.lead ?? '', safeguardingPhone: sg.phone ?? '',
-  }, profile.group, { sickleCell: sickleOn(e.plan?.conditions) });
+  }, profile.group, { sickleCell: sickleOn(e.plan?.conditions) }, version);
   return {
     kind: 'patient',
     practice: { name: s.practiceName, address: s.practiceAddress || undefined, phone: s.practicePhone || undefined, email: s.practiceEmail || undefined, whatsapp: s.practiceWhatsApp || undefined },
@@ -255,6 +262,8 @@ export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeC
       lines: f.lines.map(l => ({ label: l.label, amount: l.amount, note: l.basis === 'per_visit' ? `per visit · ${l.note}` : l.note })),
       perWeek: f.perWeek, perVisitAverage: f.perVisitAverage, packageTotal: f.packageTotal, requiredUpfront: f.requiredUpfront,
       upfrontLabel: f.upfrontLabel, weeks: f.weeks,
+      // v1 documents are rebuilt exactly as they were signed (no notice in them).
+      ...(agreement.version === AGREEMENT_VERSION_V1 ? {} : { excludedNotice: FEES_EXCLUSION_NOTICE }),
     },
     payment: { bankName: s.bankName || undefined, accountName: s.accountName || undefined, accountNumber: s.accountNumber || undefined, note: s.paymentNote || undefined },
     agreement,
@@ -282,6 +291,8 @@ export function feeSummaryText(e: HomeCareEnrolment, p: PatientBasics, s: HomeCa
     `Per week: ${naira(f.perWeek)}`,
     `Package (${f.weeks} week${f.weeks === 1 ? '' : 's'}${f.weeksAssumed ? ', assumed' : ''}): ${naira(f.packageTotal)}`,
     `To pay before care starts: ${naira(f.requiredUpfront)} — ${f.upfrontLabel}.`,
+    '',
+    FEES_EXCLUSION_NOTICE,
   ];
   if (s.bankName && s.accountNumber) lines.push('', `Pay to: ${s.accountName} · ${s.bankName} · ${s.accountNumber}`);
   if (s.paymentNote) lines.push(s.paymentNote);
