@@ -7,7 +7,7 @@
  * Pure logic only (no cloud sync, no database).
  */
 import { describe, expect, it } from 'vitest';
-import { clauseIdsFor, renderAgreement, templatePlaceholders, AGREEMENT_VERSION, AGREEMENT_VERSION_V1, type AgreementVars } from '../agreement';
+import { clauseIdsFor, renderAgreement, templatePlaceholders, AGREEMENT_VERSION, AGREEMENT_VERSION_V1, AGREEMENT_VERSION_V2, type AgreementVars } from '../agreement';
 import { agreementVersionFor, documentHash, feeSummaryText, patientDocument, type PatientBasics } from '../documents';
 import {
   APPLY_CONDITIONS, APPLY_CONSENTS, CARE_NEEDS, COMPETENCIES, FEES_EXCLUSION_NOTICE, JOIN_CONSENTS, REFERENCE_PATTERN, WHAT_HAPPENS_NEXT,
@@ -292,8 +292,10 @@ describe('the fees exclusion everywhere fees appear, and the agreement version',
     expect(feeSummaryText(e, adult, DEFAULT_SETTINGS)).toContain(FEES_EXCLUSION_NOTICE);
   });
 
-  it('agreement v2 makes it a ticked key term; v1 is unchanged', () => {
-    expect(AGREEMENT_VERSION).toBe('HC-AGR-2026.12-v2');
+  it('agreement v2 makes it a ticked key term (kept in v3); v1 is unchanged', () => {
+    expect(AGREEMENT_VERSION_V2).toBe('HC-AGR-2026.12-v2');
+    expect(AGREEMENT_VERSION).toBe('HC-AGR-2026.12-v3');
+    expect(clauseIdsFor('adult', AGREEMENT_VERSION_V2)).toContain('meds_lab_excluded');
     expect(clauseIdsFor('adult')).toContain('meds_lab_excluded');
     expect(clauseIdsFor('adult', AGREEMENT_VERSION_V1)).not.toContain('meds_lab_excluded');
     expect(JSON.stringify(renderAgreement(vars, 'adult'))).toMatch(/laboratory/);

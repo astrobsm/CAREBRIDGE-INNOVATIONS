@@ -21,7 +21,7 @@ import { STEPS, assessmentState, canComplete, canSendPlan, canStart, canWithdraw
 import { completeCare, startCare, withdrawCare } from '../model';
 import { canHomeCare } from '../permissions';
 import { prefillAddress, prefillPlan, dietSummary, type RecordFacts } from '../prefill';
-import { renderAgreementPdf, renderFeesPdf, renderPlanPdf, homeCareFileName } from '../pdf';
+import { renderAgreementPdf, renderFeesPdf, renderPlanPdf, renderSignedCopyForStaff, homeCareFileName } from '../pdf';
 import { settingsGaps } from '../settings';
 import { useSharedSettings } from '../settingsService';
 import {
@@ -29,6 +29,7 @@ import {
 } from '../types';
 import { whatsAppUrl } from '../whatsapp';
 import AssessmentSection from '../components/AssessmentSection';
+import CapacityNoteSection from '../components/CapacityNoteSection';
 import LinksSheet from '../components/LinksSheet';
 import PaymentSheet from '../components/PaymentSheet';
 import PlanEditor from '../components/PlanEditor';
@@ -79,6 +80,7 @@ export default function HomeCareEnrolmentPage() {
   const actor = useMemo(() => ({ id: user?.id ?? 'unknown', name: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Coordinator' }), [user]);
   const canManage = canHomeCare(user?.role, 'manage');
   const canPay = canHomeCare(user?.role, 'payments');
+  const canCapacity = canHomeCare(user?.role, 'capacity');
   const basics: PatientBasics | null = patient ? {
     firstName: patient.firstName, lastName: patient.lastName, middleName: patient.middleName, hospitalNumber: patient.hospitalNumber,
     dateOfBirth: patient.dateOfBirth, gender: patient.gender, allergies: patient.allergies,
@@ -159,6 +161,17 @@ export default function HomeCareEnrolmentPage() {
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not make the PDF'); }
   };
 
+  /** The signer's copy with the signing certificate (the same PDF the signer downloads from the link). */
+  const signedCopy = async () => {
+    if (!basics) return;
+    try {
+      const r = await renderSignedCopyForStaff(e, basics, settings);
+      if (!r) return;
+      if (!r.documentMatches) toast('The plan changed after it was signed: the certificate says so.', { icon: '⚠️' });
+      r.doc.save(r.fileName);
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not make the PDF'); }
+  };
+
   const safety = [...HOME_SAFETY_CHECKS, ...extraSafetyChecks(profile.group)];
   const linkedDiet = nutritionPlans.find(n => n.id === e.diet.nutritionPlanId);
 
@@ -201,6 +214,9 @@ export default function HomeCareEnrolmentPage() {
           </ul>
         </div>
       )}
+
+      <CapacityNoteSection e={e} ageGroup={profile.group} canRecord={canCapacity && isEditable(e)} actor={actor} dirty={dirty}
+        onAct={(fn, ok) => void act(fn, ok)} />
 
       <AssessmentSection e={e} editable={editable} actor={actor}
         onEdit={a => edit({ assessment: a })}
@@ -306,6 +322,7 @@ export default function HomeCareEnrolmentPage() {
           <button type="button" className={btn} onClick={() => pdf('plan')}><FileText size={16} className="inline" /> Plan PDF</button>
           <button type="button" className={btn} onClick={() => pdf('fees')}><FileText size={16} className="inline" /> Fee summary PDF</button>
           <button type="button" className={btn} onClick={() => pdf('agreement')}><FileText size={16} className="inline" /> {e.agreement ? 'Signed agreement PDF' : 'Agreement PDF'}</button>
+          {e.agreement && <button type="button" className={btn} onClick={() => void signedCopy()} data-testid="hc-staff-signed-copy"><FileText size={16} className="inline" /> Signed copy + signing certificate</button>}
           {basics && sendGate.ok && (
             <a className={btn + ' inline-flex items-center gap-1'} target="_blank" rel="noreferrer"
               href={whatsAppUrl(feeSummaryText(e, basics, settings), whatsappNumber(patient?.phone))}><MessageCircle size={16} /> Send summary to patient</a>

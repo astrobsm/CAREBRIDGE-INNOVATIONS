@@ -39,6 +39,11 @@ export interface SentSubmission {
   submitted_at: string;
   status: 'pending' | 'accepted' | 'rejected';
   payload: MemberSubmissionPayload | PatientSubmissionPayload;
+  /** From 20261209100000_home_care_agreement_v3.sql on, for the signing certificate: what the server recorded. */
+  id?: string;
+  share_id?: string;
+  ip?: string | null;
+  user_agent?: string | null;
 }
 
 export type StatusResult = { needs_pin: boolean; expired_or_invalid: boolean };

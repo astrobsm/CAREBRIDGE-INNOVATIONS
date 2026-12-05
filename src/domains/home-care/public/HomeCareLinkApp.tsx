@@ -10,7 +10,13 @@
  *                  fees and payment instructions, the agreement -> who signs
  *                  (a child: a parent / legal guardian only), each key term
  *                  ticked, signature -> send ONCE.
- *   Once sent, the same link (with the PIN) shows a read-only copy.
+ *                  Agreement v3: a patient of 16 or 17 signs too (or the
+ *                  parent / guardian says why they cannot); a relative signing
+ *                  for an adult who cannot decide picks their place in the
+ *                  next-of-kin order and confirms no one higher is available.
+ *   Once sent, the same link (with the PIN) shows a read-only copy, and the
+ *   signer can download it as a PDF with its signing certificate
+ *   (signedCopyPdf.ts, loaded on demand).
  *   The patient's link also lists the weekly updates the practice has sent
  *   (WeeklyUpdates.tsx); an update with HIV information is never shown there.
  *
@@ -26,10 +32,11 @@ import { hashOf } from '../../surgery/preop/sha256';
 import { naira } from '../fees';
 import { homeCareTokenFromPath } from '../route';
 import {
-  CHILD_ASSENT, SIGNER_CAPACITY_LABEL, type ChildAssent, type MemberLinkDocument, type MemberSubmissionPayload,
-  type PatientLinkDocument, type PatientSubmissionPayload, type SignerCapacity,
+  CHILD_ASSENT, NEXT_OF_KIN_ORDER, SIGNER_CAPACITY_LABEL, type ChildAssent, type MemberLinkDocument, type MemberSubmissionPayload,
+  type NextOfKinRank, type PatientLinkDocument, type PatientSubmissionPayload, type SignerCapacity,
 } from '../types';
-import { LIMITS, memberPayloadProblem, patientPayloadProblem, problemInWords } from '../validate';
+import { LIMITS, memberPayloadProblem, patientPayloadProblem, patientRequirementsOf, problemInWords } from '../validate';
+import { recordFromPayload, type CertificateInput } from '../certificate';
 import { createLinkApi, envConfig, LinkApiError, signatureSrc, type LinkApi, type LinkMeta, type SentSubmission } from './api';
 import WeeklyUpdates from './WeeklyUpdates';
 
@@ -343,28 +350,49 @@ export function AgreementText({ doc }: { doc: PatientLinkDocument }) {
 interface SignForm {
   name: string; capacity: SignerCapacity | ''; relationship: string; reason: string; phone: string;
   parentalResponsibility: boolean; childAssent: ChildAssent | ''; lacksCapacity: '' | 'yes' | 'no'; capacityConcern: string; clauses: string[];
+  /** v3: a relative signing for an adult who cannot decide. */
+  kinRank?: NextOfKinRank | ''; noHigherKin?: boolean;
+  /** v3: the 16- or 17-year-old's own name, or that they cannot sign and why. */
+  ypName?: string; ypUnable?: boolean; ypReason?: string;
 }
 
-export function signFormToPayload(f: SignForm, signaturePng: string, doc: PatientLinkDocument, contentHash: string, device?: string): PatientSubmissionPayload {
+const PNG_PREFIX = /^data:image\/png;base64,/;
+
+/** v3: the relative is ranked in the next-of-kin order (an adult who cannot decide). */
+const kinRanked = (f: Pick<SignForm, 'capacity' | 'lacksCapacity'>, doc: PatientLinkDocument) =>
+  doc.signingRules?.nextOfKinOrder === true && doc.patient.ageGroup !== 'child' && f.capacity === 'relative' && f.lacksCapacity === 'yes';
+
+export function signFormToPayload(f: SignForm, signaturePng: string, doc: PatientLinkDocument, contentHash: string, device?: string, youngSignaturePng?: string): PatientSubmissionPayload {
   const child = doc.patient.ageGroup === 'child';
   const notPatient = f.capacity !== 'patient';
+  const ranked = kinRanked(f, doc);
+  const kin = ranked ? NEXT_OF_KIN_ORDER.find(k => k.id === f.kinRank) : undefined;
+  const teen = doc.signingRules?.youngPersonSigns === true;
   return {
     v: 1, kind: 'patient',
     signer: {
       name: f.name.trim(),
       capacity: (f.capacity || 'patient') as SignerCapacity,
-      ...(notPatient ? { relationship: f.relationship.trim(), reasonPatientNotSigning: f.reason.trim() } : {}),
+      // A ranked relative's relationship is their place in the order.
+      ...(notPatient ? { relationship: kin ? kin.label : f.relationship.trim(), reasonPatientNotSigning: f.reason.trim() } : {}),
       ...(f.phone.trim() ? { phone: f.phone.trim() } : {}),
       ...(child ? { parentalResponsibility: f.parentalResponsibility } : {}),
       ...(child && doc.patient.assentExpected && f.childAssent ? { childAssent: f.childAssent } : {}),
       ...(!child && notPatient ? { patientLacksCapacity: f.lacksCapacity === 'yes' } : {}),
       ...(!child && notPatient && f.lacksCapacity === 'yes' && f.capacityConcern.trim() ? { capacityConcern: f.capacityConcern.trim() } : {}),
+      ...(ranked && kin ? { kinRank: kin.id } : {}),
+      ...(ranked ? { noHigherKin: !!f.noHigherKin } : {}),
     },
     clauses: [...f.clauses],
-    signature: { mime: 'image/png', data: signaturePng.replace(/^data:image\/png;base64,/, '') },
+    signature: { mime: 'image/png', data: signaturePng.replace(PNG_PREFIX, '') },
     agreementVersion: doc.agreement.version,
     contentHash,
     ...(device ? { device } : {}),
+    ...(teen ? {
+      youngPerson: f.ypUnable
+        ? { unable: true, unableReason: (f.ypReason ?? '').trim(), ...((f.ypName ?? '').trim() ? { name: (f.ypName ?? '').trim() } : {}) }
+        : { name: (f.ypName ?? '').trim(), signature: { mime: 'image/png' as const, data: (youngSignaturePng ?? '').replace(PNG_PREFIX, '') } },
+    } : {}),
   };
 }
 
@@ -375,10 +403,14 @@ function SignFormView({ doc, contentHash, storeKey, store, busy, error, onSubmit
     const base: SignForm = {
       name: '', capacity: child ? 'parent_guardian' : '', relationship: '', reason: child ? 'The patient is a child (under 18).' : '', phone: '',
       parentalResponsibility: false, childAssent: '', lacksCapacity: '', capacityConcern: '', clauses: [],
+      kinRank: '', noHigherKin: false, ypName: doc.signingRules?.youngPersonSigns ? doc.patient.name : '', ypUnable: false, ypReason: '',
     };
     try { const raw = store?.getItem(storeKey); return raw ? { ...base, ...JSON.parse(raw), ...(child ? { capacity: 'parent_guardian' } : {}) } : base; } catch { return base; }
   });
   const [sig, setSig] = useState<SignatureValue>({ method: 'signature' });
+  // v3: the 16- or 17-year-old's own signature (never kept in storage either).
+  const [ypSig, setYpSig] = useState<SignatureValue>({ method: 'signature' });
+  const teen = doc.signingRules?.youngPersonSigns === true;
   const [problem, setProblem] = useState<string | null>(null);
   const set = (patch: Partial<SignForm>) => setF(prev => {
     const next = { ...prev, ...patch };
@@ -391,11 +423,10 @@ function SignFormView({ doc, contentHash, storeKey, store, busy, error, onSubmit
     if (!f.capacity) { setProblem('Choose who is signing.'); return; }
     if (!sig.imageDataUrl) { setProblem(problemInWords('signature')); return; }
     if (!f.capacity || (!child && f.capacity !== 'patient' && !f.lacksCapacity)) { setProblem(problemInWords('capacity question')); return; }
-    const payload = signFormToPayload(f, sig.imageDataUrl, doc, contentHash, describeDevice());
-    const p = patientPayloadProblem(payload, {
-      clauses: doc.agreement.clauses.map(c => c.id), contentHash, version: doc.agreement.version,
-      ageGroup: doc.patient.ageGroup, assentExpected: doc.patient.assentExpected,
-    });
+    if (kinRanked(f, doc) && !f.kinRank) { setProblem(problemInWords('kin order')); return; }
+    if (teen && !f.ypUnable && !ypSig.imageDataUrl) { setProblem(problemInWords('young person signature')); return; }
+    const payload = signFormToPayload(f, sig.imageDataUrl, doc, contentHash, describeDevice(), ypSig.imageDataUrl);
+    const p = patientPayloadProblem(payload, patientRequirementsOf(doc, contentHash));
     if (p) { setProblem(problemInWords(p)); return; }
     setProblem(null);
     onSubmit(payload);
@@ -404,7 +435,9 @@ function SignFormView({ doc, contentHash, storeKey, store, busy, error, onSubmit
   return (
     <form onSubmit={submit} className="space-y-3 rounded-xl border-2 border-teal-200 p-3" data-testid="hc-sign-form">
       <h2 className={h2}>Sign the agreement</h2>
-      {child && <p className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-sm text-amber-900">The patient is a child. A parent or legal guardian with parental responsibility must sign — not the child.</p>}
+      {child && <p className="rounded-lg bg-amber-50 border border-amber-200 p-2.5 text-sm text-amber-900">{teen
+        ? 'The patient is 16 or 17. A parent or legal guardian with parental responsibility signs and gives the legal consent; the patient signs as well, below.'
+        : 'The patient is a child. A parent or legal guardian with parental responsibility must sign — not the child.'}</p>}
       <fieldset>
         <legend className="text-sm font-medium">Who is signing?</legend>
         <div className="flex flex-wrap gap-2 mt-1">
@@ -420,8 +453,10 @@ function SignFormView({ doc, contentHash, storeKey, store, busy, error, onSubmit
         <input className={field} value={f.name} onChange={e => set({ name: e.target.value })} maxLength={LIMITS.nameMax} autoComplete="name" data-testid="hc-signer-name" /></label>
       {notPatient && (
         <>
-          <label className="block"><span className="text-sm font-medium">Relationship to the patient</span>
-            <input className={field} value={f.relationship} onChange={e => set({ relationship: e.target.value })} maxLength={LIMITS.relationshipMax} placeholder={child ? 'e.g. Mother, Father, Legal guardian' : 'e.g. Son, Daughter, Wife'} /></label>
+          {!kinRanked(f, doc) && (
+            <label className="block"><span className="text-sm font-medium">Relationship to the patient</span>
+              <input className={field} value={f.relationship} onChange={e => set({ relationship: e.target.value })} maxLength={LIMITS.relationshipMax} placeholder={child ? 'e.g. Mother, Father, Legal guardian' : 'e.g. Son, Daughter, Wife'} /></label>
+          )}
           <label className="block"><span className="text-sm font-medium">Why is the patient not signing?</span>
             <input className={field} value={f.reason} onChange={e => set({ reason: e.target.value })} maxLength={LIMITS.reasonMax} /></label>
         </>
@@ -459,6 +494,39 @@ function SignFormView({ doc, contentHash, storeKey, store, busy, error, onSubmit
             <input className={`${field} mt-2`} value={f.capacityConcern} onChange={e => set({ capacityConcern: e.target.value })} maxLength={LIMITS.reasonMax}
               placeholder="What makes you think so? (e.g. dementia, confused since the stroke, unconscious)" aria-label="Capacity concern" />
           )}
+          {kinRanked(f, doc) && (
+            <div className="mt-3 space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5" data-testid="hc-kin-order">
+              <p className="text-sm text-amber-950">When no one is legally authorised to act for the patient, the next of kin signs in this order. Choose your relationship:</p>
+              <div className="flex flex-col gap-1.5">
+                {NEXT_OF_KIN_ORDER.map((k, i) => (
+                  <button key={k.id} type="button" onClick={() => set({ kinRank: k.id })} aria-pressed={f.kinRank === k.id} data-testid={`hc-kin-${k.id}`}
+                    className={`min-h-[44px] px-3 rounded-lg border text-left text-sm ${f.kinRank === k.id ? 'bg-teal-800 border-teal-800 text-white' : 'bg-white border-gray-300'}`}>
+                    {i + 1}. {k.label}
+                  </button>
+                ))}
+              </div>
+              <Check checked={!!f.noHigherKin} onChange={v => set({ noHigherKin: v })} testId="hc-no-higher-kin">
+                No person higher in this list is available and willing to sign. (A legally authorised representative should choose &quot;{SIGNER_CAPACITY_LABEL.legal_representative}&quot; above instead.)
+              </Check>
+            </div>
+          )}
+        </fieldset>
+      )}
+      {teen && (
+        <fieldset className="space-y-2 rounded-lg border-2 border-teal-200 p-2.5" data-testid="hc-young-person">
+          <legend className="text-sm font-medium px-1">The patient&apos;s own signature (16 or 17 years old)</legend>
+          <p className="text-sm text-gray-700">You give the legal consent as parent or guardian. The patient signs here too, to show their own agreement after the care has been explained to them.</p>
+          <Check checked={!!f.ypUnable} onChange={v => set({ ypUnable: v })} testId="hc-yp-unable">The young person is unable to sign</Check>
+          {f.ypUnable ? (
+            <label className="block"><span className="text-sm font-medium">Why are they unable to sign?</span>
+              <input className={field} value={f.ypReason ?? ''} onChange={e => set({ ypReason: e.target.value })} maxLength={LIMITS.reasonMax} data-testid="hc-yp-reason" placeholder="e.g. too unwell after surgery; not at home today" /></label>
+          ) : (
+            <>
+              <label className="block"><span className="text-sm font-medium">The young person&apos;s full name</span>
+                <input className={field} value={f.ypName ?? ''} onChange={e => set({ ypName: e.target.value })} maxLength={LIMITS.nameMax} data-testid="hc-yp-name" /></label>
+              <SignaturePad label="The young person's signature" value={ypSig} onChange={setYpSig} />
+            </>
+          )}
         </fieldset>
       )}
       <label className="block"><span className="text-sm font-medium">Phone (optional)</span>
@@ -472,19 +540,54 @@ function SignFormView({ doc, contentHash, storeKey, store, busy, error, onSubmit
       <button type="submit" disabled={busy} className="w-full min-h-[52px] rounded-xl bg-teal-800 font-semibold text-white disabled:opacity-50" data-testid="hc-sign-submit">
         {busy ? 'Sending…' : 'Sign and send'}
       </button>
-      <p className="text-xs text-gray-500 text-center">Your name, the time, this device and a fingerprint (SHA-256) of the plan and agreement shown are recorded with your signature.</p>
+      <p className="text-xs text-gray-500 text-center">Your name, the time, this device and a fingerprint (SHA-256) of the plan and agreement shown are recorded with your signature. After signing you can download a copy with a signing certificate.</p>
     </form>
   );
 }
 
-function SignedCopy({ doc, submission, hash }: { doc: PatientLinkDocument; submission: SentSubmission; hash: string }) {
+/** The signing certificate's input from what the link shows (the frozen snapshot and the submission). */
+export function linkCertificateInput(doc: PatientLinkDocument, submission: SentSubmission, share: Pick<LinkMeta, 'shared_by'>, hashOk: boolean): CertificateInput {
+  const p = submission.payload as PatientSubmissionPayload;
+  return {
+    document: doc, documentMatches: hashOk, record: recordFromPayload(p), signedAt: submission.submitted_at,
+    device: p.device, ip: submission.ip ?? null, userAgent: submission.user_agent ?? null,
+    linkReference: submission.share_id ?? null, submissionReference: submission.id ?? null, linkSentBy: share.shared_by,
+    status: submission.status,
+  };
+}
+
+function SignedCopy({ doc, submission, hash, share, hashOk }: { doc: PatientLinkDocument; submission: SentSubmission; hash: string; share: LinkMeta; hashOk: boolean }) {
   const p = submission.payload as PatientSubmissionPayload;
   const src = signatureSrc(p.signature?.data);
+  const ypSrc = signatureSrc(p.youngPerson?.signature?.data);
+  const [making, setMaking] = useState(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
+  const download = async () => {
+    setMaking(true); setPdfError(null);
+    try {
+      const { renderSignedCopyPdf, signedCopyFileName } = await import('../signedCopyPdf');
+      const pdf = await renderSignedCopyPdf(linkCertificateInput(doc, submission, share, hashOk));
+      pdf.save(signedCopyFileName(doc.patient.name, submission.submitted_at));
+    } catch {
+      setPdfError('The copy could not be made on this device. Ask the coordinator to send it to you.');
+    } finally { setMaking(false); }
+  };
   return (
     <Block title="Signed copy" tone="teal">
       <p className="text-sm">Signed by <strong>{p.signer.name}</strong> ({SIGNER_CAPACITY_LABEL[p.signer.capacity] ?? p.signer.capacity}{p.signer.relationship ? `, ${p.signer.relationship}` : ''}) on {fmt(submission.submitted_at)}.</p>
       {p.signer.reasonPatientNotSigning && <p className="text-sm">Why the patient did not sign: {p.signer.reasonPatientNotSigning}</p>}
       {src && <img src={src} alt="Signature" className="h-24 border rounded bg-white" />}
+      {p.youngPerson && (p.youngPerson.unable
+        ? <p className="text-sm">The patient (16 or 17) was unable to sign: {p.youngPerson.unableReason}</p>
+        : <>
+          <p className="text-sm">Also signed by the patient, <strong>{p.youngPerson.name}</strong>.</p>
+          {ypSrc && <img src={ypSrc} alt="The young person's signature" className="h-24 border rounded bg-white" />}
+        </>)}
+      <button type="button" onClick={() => void download()} disabled={making} data-testid="hc-signed-copy-pdf"
+        className="w-full min-h-[48px] rounded-xl bg-teal-800 font-semibold text-white disabled:opacity-50">
+        {making ? 'Making the copy…' : 'Download the signed copy with its signing certificate (PDF)'}
+      </button>
+      {pdfError && <p role="alert" className="text-sm text-red-800">{pdfError}</p>}
       <p className="text-xs text-gray-600">Agreement version {p.agreementVersion} · SHA-256 {hash}</p>
       <p className="text-xs text-gray-600">{submission.status === 'accepted' ? 'Accepted by the practice.' : submission.status === 'rejected' ? 'The practice could not accept this signature; they will contact you.' : 'Received by the practice.'}</p>
       {doc.agreement.clauses.length > 0 && <Bullets items={doc.agreement.clauses.filter(c => p.clauses.includes(c.id)).map(c => `✓ ${c.text}`)} />}
@@ -610,7 +713,7 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
               {pin && token && <WeeklyUpdates api={api} token={token} pin={pin} />}
               <PatientPlan doc={doc} />
               <AgreementText doc={doc} />
-              {sub ? <SignedCopy doc={doc} submission={sub} hash={screen.share.content_hash} />
+              {sub ? <SignedCopy doc={doc} submission={sub} hash={screen.share.content_hash} share={screen.share} hashOk={screen.hashOk} />
                 : screen.hashOk && <SignFormView doc={doc} contentHash={screen.share.content_hash} storeKey={storeKey} store={store} busy={busy} error={submitError} onSubmit={p => void send(p)} />}
             </>
           )}

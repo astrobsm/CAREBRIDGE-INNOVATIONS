@@ -12,7 +12,7 @@ import { feeSummary, paidTotal } from './fees';
 import { assessmentProblem, canComplete, canStart, canWithdraw, deriveStatus } from './lifecycle';
 import { DEFAULT_DOCUMENTATION, DEFAULT_ESCALATION, DEFAULT_INFECTION_PREVENTION, DEFAULT_MONITORING_RECORD } from './standards';
 import type {
-  EnrolmentStatus, HomeCareEnrolment, HomeCarePayment, HomeCareSettings, MemberSubmissionPayload, NeedsAssessment, PatientSubmissionPayload,
+  CapacityNote, EnrolmentStatus, HomeCareEnrolment, HomeCarePayment, HomeCareSettings, MemberSubmissionPayload, NeedsAssessment, PatientSubmissionPayload,
   SignedAgreement, StatusEvent, TeamMember, TeamRole,
 } from './types';
 import { DEFAULT_REGISTRATION_BODY } from './types';
@@ -141,6 +141,8 @@ export function acceptSignature(e: HomeCareEnrolment, sub: SubmissionRow, actor:
     signedAt: sub.submitted_at,
     device: p.device,
     ip: sub.ip,
+    userAgent: sub.user_agent,
+    ...(p.youngPerson ? { youngPerson: { ...p.youngPerson } } : {}),
     shareId: sub.share_id,
     submissionId: sub.id,
     acceptedBy: actor.id,
@@ -148,6 +150,33 @@ export function acceptSignature(e: HomeCareEnrolment, sub: SubmissionRow, actor:
     acceptedAt: iso(now),
   };
   return withDerived({ ...e, agreement, history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: `Agreement signed by ${p.signer.name} (${p.signer.capacity.replace('_', ' ')}) accepted.` }] }, now, actor);
+}
+
+/** What is missing from a doctor's capacity note, or null. */
+export function capacityNoteProblem(n: { assessedByName?: string; assessedOn?: string; reason?: string }): string | null {
+  if (!n.assessedByName || n.assessedByName.trim().length < 2) return 'Name the doctor who assessed the patient\'s capacity.';
+  if (!n.assessedOn || !/^\d{4}-\d{2}-\d{2}$/.test(n.assessedOn)) return 'Enter the date of the capacity assessment.';
+  if (!n.reason || n.reason.trim().length < 3) return 'Say why the patient cannot make this decision.';
+  if (n.reason.length > 1000) return 'Keep the reason under 1000 characters.';
+  return null;
+}
+
+/**
+ * A doctor records why an adult patient cannot decide (who assessed, when,
+ * why). Kept in plan.capacityNote, which no link document reads, so it never
+ * changes what was signed.
+ */
+export function recordCapacityNote(e: HomeCareEnrolment, n: { assessedByName: string; assessedOn: string; reason: string }, actor: Actor, now: Date): HomeCareEnrolment {
+  const problem = capacityNoteProblem(n);
+  if (problem) throw new Error(problem);
+  const capacityNote: CapacityNote = {
+    assessedByName: n.assessedByName.trim(), assessedOn: n.assessedOn, reason: n.reason.trim(),
+    recordedBy: actor.id, recordedByName: actor.name, recordedAt: iso(now),
+  };
+  return withDerived({
+    ...e, plan: { ...e.plan, capacityNote },
+    history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: `Capacity note recorded (assessed by ${capacityNote.assessedByName} on ${capacityNote.assessedOn}).` }],
+  }, now, actor);
 }
 
 /** Mark the needs assessment complete (all its fields, checked). */

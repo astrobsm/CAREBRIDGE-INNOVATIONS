@@ -11,9 +11,20 @@
  * new version never alters an old signature.
  */
 
-/** v1: as first written. v2 (Dec 2026): medicines, laboratory tests and the other exclusions stated plainly, and a key term to tick for them. */
+/**
+ * v1: as first written. v2 (Dec 2026): medicines, laboratory tests and the
+ * other exclusions stated plainly, and a key term to tick for them. v3 (Dec
+ * 2026, after a review of Nigerian law; still a draft for the owner's lawyer):
+ * electronic signature and signing certificate, visit location / photographs
+ * / weekly updates, records kept abroad and assisted analysis (a new key
+ * term), retention, 16- and 17-year-olds co-signing, adults who cannot decide
+ * (the next-of-kin order), HIV non-disclosure, emergencies, and complaints /
+ * mediation / regulators. Liability and refunds are unchanged.
+ */
 export const AGREEMENT_VERSION_V1 = 'HC-AGR-2026.12-v1';
-export const AGREEMENT_VERSION = 'HC-AGR-2026.12-v2';
+export const AGREEMENT_VERSION_V2 = 'HC-AGR-2026.12-v2';
+export const AGREEMENT_VERSION_V3 = 'HC-AGR-2026.12-v3';
+export const AGREEMENT_VERSION = AGREEMENT_VERSION_V3;
 export const AGREEMENT_TITLE = 'Home Care Service Agreement and Consent';
 
 export const AGREEMENT_REVIEW_NOTICE = 'This agreement is a draft prepared for the practice. It must be reviewed and approved by the practice owner (and ideally a lawyer) before it is used with patients.';
@@ -45,8 +56,12 @@ export interface AgreementVars {
 /** Which patients a section or clause applies to (all when left out). */
 export type AgreementAgeGroup = 'child' | 'adult' | 'older' | 'unknown';
 
-/** Conditions that add a section (conditions.ts). */
-export interface AgreementOptions { sickleCell?: boolean }
+/**
+ * Conditions that add a section or a key term: sickle cell (conditions.ts);
+ * youngPerson = the Patient is 16 or 17 and co-signs (v3 on; older versions
+ * have nothing that depends on it).
+ */
+export interface AgreementOptions { sickleCell?: boolean; youngPerson?: boolean }
 
 interface TemplateSection {
   id: string;
@@ -259,7 +274,7 @@ const SECTIONS_V1: TemplateSection[] = [
   },
 ];
 
-interface TemplateClause { id: string; text: string; only?: AgreementAgeGroup[] }
+interface TemplateClause { id: string; text: string; only?: AgreementAgeGroup[]; needs?: keyof AgreementOptions }
 
 /** The key clauses the signer ticks one by one. Ids are checked by the server. */
 const CLAUSES_V1: TemplateClause[] = [
@@ -307,28 +322,168 @@ const MEDS_LAB_CLAUSE: TemplateClause = {
 
 const CLAUSES_V2: TemplateClause[] = CLAUSES_V1.flatMap(c => (c.id === 'fees_upfront' ? [c, MEDS_LAB_CLAUSE] : [c]));
 
+// ── Version 3: the owner's decisions after a review of Nigerian law ─────────
+// Built from v2: the sections named below are rewritten, five are added, and
+// the rest (liability, refunds, fees, …) are word for word as in v2. v1 and
+// v2 stay in AGREEMENT_TEMPLATES untouched.
+
+const ADULTS: AgreementAgeGroup[] = ['adult', 'older', 'unknown'];
+
+const V3_SECTION_TEXT: Record<string, string[]> = {
+  emergency: [
+    'The Care Team is present only during scheduled visits. Home care is not an emergency service and cannot replace a hospital. In an emergency — including difficulty breathing, chest pain, collapse, seizures, heavy bleeding, sudden weakness or confusion, or any situation the Client believes is life-threatening — the Client must call {{emergencyNumber}} and/or take the Patient to the nearest hospital ({{nearestFacility}}) immediately, and then inform the Coordinator on {{coordinatorPhone}}.',
+    'If an emergency happens while a member of the Care Team is with the Patient, the team member will give immediate life-saving care and arrange the Patient\'s transfer to hospital without waiting for written consent or for payment, and the Practice will inform the Client and the family as soon as possible. The cost of that care and of any transfer is billed afterwards under clause {{ref:extra_charges}}. A Patient who is able to decide may still refuse care, as clause {{ref:withdraw}} says.',
+    'The warning signs listed in the Care Plan, and the action to take for each, form part of this Agreement. The Client agrees to act on them without waiting for the next scheduled visit.',
+  ],
+  children: [
+    'The Patient is a child (under 18 years). The consent in this Agreement is given by a parent or legal guardian who has parental responsibility for the child, and the Agreement must be signed by that parent or guardian. The signer confirms that they hold parental responsibility and are entitled to consent to the child\'s care, and will tell the Practice at once of any court order or change affecting who may consent for the child.',
+    'Where the child is old enough to understand (usually from about 7 years), the Care Team will explain the care in words the child understands and seek the child\'s agreement (assent) as well as the parent\'s or guardian\'s consent, and will take the child\'s views into account. If a child strongly objects to a non-urgent part of the care, the team will pause and discuss it with the parent or guardian.',
+    'A parent, guardian or named responsible adult must be present for the whole of every visit. A team member will not start, and may end, a visit if no responsible adult is present, and such a visit may be charged as a late cancellation under clause {{ref:visits}}. The Care Team does not take over the parent\'s or guardian\'s responsibility for the child\'s supervision between or during visits.',
+    'Medicine doses for children depend on weight. The Client agrees to allow the child to be weighed as the Care Plan requires and to give medicines only as prescribed for the child\'s current weight.',
+  ],
+  older: [
+    'The Patient\'s ability to make their own decisions, and who may sign for the Patient if they cannot, are dealt with in clause {{ref:capacity}}.',
+    'The Care Team will help the Patient and family record any wishes about future care, including where the Patient would prefer to be cared for and whether they wish to be transferred to hospital if they become seriously unwell. These wishes will be respected as far as the law and the Patient\'s safety allow.',
+    'Because older people are at greater risk of falls, pressure injuries, sudden confusion (delirium), dehydration and medicine side effects, the Care Plan includes checks for these. The Client agrees to support the home falls-prevention measures in the Care Plan and to keep an up-to-date list of all medicines the Patient takes, including any bought without prescription or traditional remedies.',
+  ],
+  withdraw: [
+    'The Patient may refuse or stop any treatment immediately, at any time, without giving notice. To end home care altogether, the Client should where possible give {{terminationNoticeDays}} days\' notice to the Coordinator. The Practice will explain any risks of refusing or stopping care and, where appropriate, advise on other care. Refunds on withdrawal follow clause {{ref:refunds}}.',
+  ],
+  data: [
+    'The Practice is the data controller for the Patient\'s personal data processed for home care. Health information is sensitive personal data under the Nigeria Data Protection Act 2023. The Client consents to the Practice and the Care Team collecting, recording and using the Patient\'s personal and health information for the specific purposes of providing, coordinating, documenting, reviewing and billing the Patient\'s care, and to that information being shared within the Care Team and with the Patient\'s other treating clinicians where needed for the Patient\'s care.',
+    'Visit records: when a member of the Care Team taps "Arrive" or "Leave" on their visit link, the location of the team member\'s phone and the time are recorded, and compared with the location of the Patient\'s home in the Care Plan, to confirm that the visit took place. The Patient is never tracked.',
+    'Photographs: members of the Care Team may take clinical photographs during visits (for example of a wound, a dressing or the Patient\'s meals) for the Patient\'s care and records only, and only with the Patient\'s agreement at the time. Photographs are not published or used for teaching in a way that identifies the Patient without separate written consent.',
+    'Weekly updates: a progress update is sent each week to the Patient or to a reader the Patient names, and can also be read on the Patient\'s plan link. Information about HIV is included in an update only where the Patient has given written consent naming the reader, and is never shown on the plan link.',
+    'Information is not sold or used for marketing. The Patient has the rights given by the Act, including to be informed, to access and correct their information, to object, and to withdraw this consent for the future (which may mean the Practice can no longer provide home care). Requests and concerns may be made to the Practice at {{practiceEmail}} or {{practicePhone}}, and complaints may be made to the Nigeria Data Protection Commission.',
+  ],
+  sensitive: [
+    'Some health conditions (for example HIV, mental health conditions, or a genetic condition such as sickle cell disease) are especially sensitive. Information about them is sensitive personal data under the Nigeria Data Protection Act 2023. The Client gives explicit consent for such information to be shared only with the named members of the Care Team who need it to care for the Patient safely, and with no one else — including other family members and other team members — without the Patient\'s further consent, except where the law requires it.',
+    'In particular, as the HIV and AIDS (Anti-Discrimination) Act 2014 requires, the Patient\'s HIV status is never disclosed to relatives, in reports, or to anyone outside the clinicians treating the Patient, without the Patient\'s written consent naming the person to whom it may be disclosed.',
+    'A sensitive condition is never a reason for the Practice or any team member to refuse, delay or limit care. Every team member uses the same infection-prevention precautions for every patient.',
+  ],
+  complaints: [
+    'Concerns about the care should first be raised with the Coordinator. If they are not resolved, a complaint may be made through the Practice\'s complaints process to {{complaintsContact}} at {{practicePhone}} or {{practiceEmail}}. The Practice will acknowledge a complaint within 3 working days and give a written reply within 14 days. Raising a concern will not affect the Patient\'s care.',
+    'The Patient (or the Client) may also complain at any time, whether or not the Practice\'s process has been used: to the Medical and Dental Council of Nigeria (or the professional regulator of the team member concerned) about professional conduct; to the Nigeria Data Protection Commission about personal data; and to the Federal Competition and Consumer Protection Commission as a consumer.',
+  ],
+  law: [
+    'This Agreement is governed by the laws of the Federal Republic of Nigeria.',
+    'A dispute about this Agreement or the care will be dealt with in stages. First, it is raised through the Practice\'s complaints process in clause {{ref:complaints}}, and the Practice will reply in writing within 14 days. If it is not resolved, either party may refer it to mediation at the Enugu State Multi-Door Courthouse, or to another mediator both parties agree. If it is not resolved within 30 days after the mediation starts, either party may refer it to the courts of competent jurisdiction in {{disputeVenue}}.',
+    'Nothing in this clause prevents the Patient from complaining to a regulator at any time, as clause {{ref:complaints}} says.',
+  ],
+  entire: [
+    'This Agreement, the Care Plan and the fee summary together form the whole agreement between the parties. A change to the Care Plan that alters the services or the fees will be shared with the Client and agreed before it takes effect; a significant change will be signed again.',
+    'The Client confirms that they have read this Agreement (or had it read and explained to them), had the opportunity to ask questions, and sign it voluntarily. The Agreement is signed electronically, on a link protected by a PIN sent separately: the signer ticks each key term and signs on the screen. The parties agree that this electronic signature has the same effect as a handwritten signature, as Nigerian law on electronic signatures allows.',
+    'The signer\'s name, their relationship to the Patient, the date and time, the version of this text and a fingerprint (SHA-256) of the Care Plan and Agreement shown are recorded with the signature, together with the technical details the Practice\'s server records (such as the internet address and the device used). After signing, the signer can download a copy of the signed Agreement with a signing certificate setting out these details, and the Practice will provide a copy on request.',
+  ],
+};
+
+/** Sections new in v3, and the section each follows. */
+const V3_NEW_SECTIONS: { after: string; section: TemplateSection }[] = [
+  {
+    after: 'children',
+    section: {
+      id: 'young_person',
+      title: 'Young people aged 16 and 17',
+      only: ['child'],
+      needs: 'youngPerson',
+      paragraphs: [
+        'The Patient is 16 or 17 years old. The parent or legal guardian gives the legal consent to the care in this Agreement. The Patient also signs this Agreement, to show that the care has been explained to them and that they agree to it. If the Patient is unable to sign, the parent or guardian records the reason, and the Care Team will still explain the care to the Patient and take their views into account.',
+        'The Care Team will speak with the Patient directly about their care, respect their privacy as far as their safety allows, and involve them in decisions about their care. If the Patient and the parent or guardian disagree about a non-urgent part of the care, the team will pause and discuss it with them both.',
+      ],
+    },
+  },
+  {
+    after: 'young_person',
+    section: {
+      id: 'capacity',
+      title: 'Adults who cannot make their own decisions',
+      only: ADULTS,
+      paragraphs: [
+        'Every adult Patient is presumed able to make their own decisions, and will be involved in every decision about their care as far as they are able. A Patient who is able to decide but cannot sign may ask another person to sign at their direction, and the signer records this. Where the Patient is unable to understand, retain or weigh the information needed to decide, or to communicate a decision, a doctor of the Practice records in the Patient\'s records why the Patient cannot decide, who assessed this and when.',
+        'The person who signs for a Patient who cannot decide must be a person legally authorised to act for the Patient (for example under a court order or a valid power of attorney). Where there is none, the signer must be the Patient\'s next of kin in this order: first the Patient\'s spouse; then an adult child; then a parent; then an adult brother or sister. The signer states their relationship to the Patient and why the Patient is not signing, and confirms that no person higher in this order is available and willing to sign.',
+        'The signer must act in the Patient\'s best interests and take account of the Patient\'s known wishes and values. If the Patient regains the ability to decide, their own decision will be sought and followed.',
+      ],
+    },
+  },
+  {
+    after: 'data',
+    section: {
+      id: 'storage',
+      title: 'Where records are kept, and assisted analysis',
+      paragraphs: [
+        'The Practice keeps its records on secure cloud servers, which may be located outside Nigeria. The Practice chooses providers that apply appropriate security measures, and limits access to the records to its authorised staff.',
+        'The Practice may use an optional assisted-analysis service (a computer service that helps clinicians summarise or review notes). Only de-identified text is sent to it: never the Patient\'s name, phone number or address. What it produces is checked by a clinician and does not replace clinical judgement.',
+        'By ticking the key term on records kept abroad, the Client gives explicit consent, under the Nigeria Data Protection Act 2023, to the Patient\'s records being kept on servers that may be outside Nigeria and to de-identified text being sent to the assisted-analysis service. This consent may be withdrawn for the future by telling the Practice, which will then explain what this means for the Patient\'s care.',
+      ],
+    },
+  },
+  {
+    after: 'storage',
+    section: {
+      id: 'retention',
+      title: 'How long records are kept',
+      paragraphs: [
+        'The Practice keeps the Patient\'s home-care records, including photographs, visit records and signed documents, for 10 years after home care ends or, where the Patient is a child, until the Patient\'s 25th birthday if that is later. After that the records are securely deleted, or anonymised so that the Patient can no longer be identified.',
+      ],
+    },
+  },
+];
+
+const SECTIONS_V3: TemplateSection[] = (() => {
+  const out = SECTIONS_V2.map(s => (V3_SECTION_TEXT[s.id] ? { ...s, paragraphs: V3_SECTION_TEXT[s.id] } : s));
+  for (const n of V3_NEW_SECTIONS) out.splice(out.findIndex(s => s.id === n.after) + 1, 0, n.section);
+  return out;
+})();
+
+const V3_CLAUSE_TEXT: Record<string, string> = {
+  not_emergency: 'I understand home care is not an emergency service: in an emergency I will call {{emergencyNumber}} or go to the nearest hospital, and if an emergency happens during a visit the team will give life-saving care and arrange transfer to hospital first, and bill for it afterwards.',
+  data: 'I consent to the Patient\'s health information, the clinical photographs taken during visits and the weekly progress updates being processed and shared as described in clause {{ref:data}}, under the Nigeria Data Protection Act 2023.',
+  sensitive_sharing: 'I consent to sensitive health information being shared only with the named clinicians in the Care Team who need it, and I understand that the Patient\'s HIV status is never disclosed to anyone else without the Patient\'s written consent naming the person.',
+};
+
+const V3_NEW_CLAUSES: { after: string; clause: TemplateClause }[] = [
+  { after: 'read_understood', clause: { id: 'e_signature', text: 'I agree to sign this Agreement electronically, and I understand that my electronic signature has the same effect as a handwritten signature.' } },
+  { after: 'data', clause: { id: 'storage_abroad', text: 'I give explicit consent for the Patient\'s records to be kept on secure cloud servers that may be outside Nigeria, and for de-identified text (never the Patient\'s name, phone number or address) to be sent to the optional assisted-analysis service, as described in clause {{ref:storage}}.' } },
+  { after: 'responsible_adult', clause: { id: 'young_person', only: ['child'], needs: 'youngPerson', text: 'The Patient is 16 or 17: I give the legal consent as parent or guardian, and the Patient signs as well to show their own agreement (or I record why they are unable to).' } },
+];
+
+const CLAUSES_V3: TemplateClause[] = (() => {
+  const out = CLAUSES_V2.map(c => (V3_CLAUSE_TEXT[c.id] ? { ...c, text: V3_CLAUSE_TEXT[c.id] } : c));
+  for (const n of V3_NEW_CLAUSES) out.splice(out.findIndex(c => c.id === n.after) + 1, 0, n.clause);
+  return out;
+})();
+
 /** Every version ever sent, so an agreement signed on an older one is rebuilt exactly as signed. */
 export const AGREEMENT_TEMPLATES: Record<string, { sections: TemplateSection[]; clauses: TemplateClause[] }> = {
   [AGREEMENT_VERSION_V1]: { sections: SECTIONS_V1, clauses: CLAUSES_V1 },
-  [AGREEMENT_VERSION]: { sections: SECTIONS_V2, clauses: CLAUSES_V2 },
+  [AGREEMENT_VERSION_V2]: { sections: SECTIONS_V2, clauses: CLAUSES_V2 },
+  [AGREEMENT_VERSION_V3]: { sections: SECTIONS_V3, clauses: CLAUSES_V3 },
 };
 
 /** A known version, else the current one. */
 export const agreementVersionOr = (v: string | undefined | null) => (v && AGREEMENT_TEMPLATES[v] ? v : AGREEMENT_VERSION);
 
-const SECTIONS = SECTIONS_V2;
-const CLAUSES = CLAUSES_V2;
+/**
+ * Versions signed before the v3 signing rules (a 16- or 17-year-old co-signs;
+ * the next-of-kin order for an adult who cannot decide). Their documents carry
+ * no `signingRules`, so they hash and are checked exactly as before.
+ */
+export const hasSigningRules = (v: string) => v !== AGREEMENT_VERSION_V1 && v !== AGREEMENT_VERSION_V2;
+
+const SECTIONS = SECTIONS_V3;
+const CLAUSES = CLAUSES_V3;
 
 export const AGREEMENT_CLAUSE_IDS = CLAUSES.map(c => c.id);
 
 const applies = (only: AgreementAgeGroup[] | undefined, g: AgreementAgeGroup) => !only || only.includes(g);
-const sectionApplies = (s: TemplateSection, g: AgreementAgeGroup, o: AgreementOptions) => applies(s.only, g) && (!s.needs || !!o[s.needs]);
+const sectionApplies = (s: TemplateSection | TemplateClause, g: AgreementAgeGroup, o: AgreementOptions) => applies(s.only, g) && (!s.needs || !!o[s.needs]);
 
 /** The clause ids the signer must tick for a patient of this age group. */
-export const clauseIdsFor = (g: AgreementAgeGroup, version: string = AGREEMENT_VERSION) =>
-  AGREEMENT_TEMPLATES[agreementVersionOr(version)].clauses.filter(c => applies(c.only, g)).map(c => c.id);
+export const clauseIdsFor = (g: AgreementAgeGroup, version: string = AGREEMENT_VERSION, o: AgreementOptions = {}) =>
+  AGREEMENT_TEMPLATES[agreementVersionOr(version)].clauses.filter(c => sectionApplies(c, g, o)).map(c => c.id);
 /** The section ids shown for a patient of this age group. */
-export const sectionIdsFor = (g: AgreementAgeGroup, o: AgreementOptions = {}) => SECTIONS.filter(s => sectionApplies(s, g, o)).map(s => s.id);
+export const sectionIdsFor = (g: AgreementAgeGroup, o: AgreementOptions = {}, version: string = AGREEMENT_VERSION) =>
+  AGREEMENT_TEMPLATES[agreementVersionOr(version)].sections.filter(s => sectionApplies(s, g, o)).map(s => s.id);
 export const AGREEMENT_SECTION_IDS = SECTIONS.map(s => s.id);
 
 const PLACEHOLDER = /\{\{([a-zA-Z]+)\}\}/g;
@@ -343,9 +498,10 @@ export function fill(text: string, vars: AgreementVars, refs: Record<string, num
 }
 
 /** Placeholders the template uses (for tests). */
-export function templatePlaceholders(): string[] {
+export function templatePlaceholders(version: string = AGREEMENT_VERSION): string[] {
   const out = new Set<string>();
-  for (const t of [...SECTIONS.flatMap(s => s.paragraphs), ...CLAUSES.map(c => c.text)]) {
+  const t0 = AGREEMENT_TEMPLATES[agreementVersionOr(version)];
+  for (const t of [...t0.sections.flatMap(s => s.paragraphs), ...t0.clauses.map(c => c.text)]) {
     for (const m of t.matchAll(PLACEHOLDER)) out.add(m[1]);
   }
   return [...out].sort();
@@ -369,7 +525,7 @@ export function renderAgreement(vars: AgreementVars, group: AgreementAgeGroup = 
     version: v,
     title: AGREEMENT_TITLE,
     sections: sections.map((s, i) => ({ id: s.id, title: `${i + 1}. ${s.title}`, paragraphs: s.paragraphs.map(p => fill(p, vars, refs)) })),
-    clauses: t.clauses.filter(c => applies(c.only, group)).map(c => ({ id: c.id, text: fill(c.text, vars, refs) })),
+    clauses: t.clauses.filter(c => sectionApplies(c, group, opts)).map(c => ({ id: c.id, text: fill(c.text, vars, refs) })),
     reviewNotice: AGREEMENT_REVIEW_NOTICE,
   };
 }
