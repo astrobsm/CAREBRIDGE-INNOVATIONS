@@ -16,13 +16,14 @@
  * and which agreement sections and clauses apply.
  *
  * The patient document is deterministic (no clock; the age group only
- * changes at 18 and 65, when a new signature is right anyway): its SHA-256
+ * changes at 18 and 65 — and, from agreement v3, at 16, when the young person
+ * starts to co-sign — when a new signature is right anyway): its SHA-256
  * (contentHash) is what the signature covers, and recomputing it later tells
  * whether the plan changed after it was signed.
  */
 
 import { hashOf } from '../surgery/preop/sha256';
-import { AGREEMENT_VERSION, AGREEMENT_VERSION_V1, agreementVersionOr, renderAgreement } from './agreement';
+import { AGREEMENT_VERSION, AGREEMENT_VERSION_V1, agreementVersionOr, hasSigningRules, renderAgreement } from './agreement';
 import { FEES_EXCLUSION_NOTICE } from './intake';
 import { ageConfirmations, agePrecautions, ageProfile, AGE_GROUP_TEXT, CLINICAL_FRAILTY_SCALE } from './ageProfile';
 import { safeguardingOf } from './settings';
@@ -231,9 +232,15 @@ export function planSections(e: HomeCareEnrolment, group: string = 'adult'): { t
  */
 export const agreementVersionFor = (e: Pick<HomeCareEnrolment, 'agreement'>) => agreementVersionOr(e.agreement?.agreementVersion);
 
+/** From this age a child patient co-signs the agreement (v3 on). */
+export const YOUNG_PERSON_SIGNS_FROM = 16;
+
 export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date, version: string = AGREEMENT_VERSION): PatientLinkDocument {
   const f = feeSummary(e);
   const profile = ageProfile(p.dateOfBirth, now);
+  // v3: a patient of 16 or 17 signs too (so the document also changes at 16).
+  const rules = hasSigningRules(agreementVersionOr(version));
+  const youngPerson = rules && profile.group === 'child' && !!profile.age && profile.age.years >= YOUNG_PERSON_SIGNS_FROM;
   const sg = safeguardingOf(s);
   const coord = coordinatorOf(e);
   const members = (e.team ?? []).filter(m => m.response?.decision !== 'decline');
@@ -246,7 +253,7 @@ export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeC
     packageTotal: naira(f.packageTotal), requiredUpfront: naira(f.requiredUpfront), upfrontLabel: f.upfrontLabel,
     nearestFacility: facilityLine(e) || 'as listed in the Care Plan',
     safeguardingLead: sg.lead ?? '', safeguardingPhone: sg.phone ?? '',
-  }, profile.group, { sickleCell: sickleOn(e.plan?.conditions) }, version);
+  }, profile.group, { sickleCell: sickleOn(e.plan?.conditions), ...(youngPerson ? { youngPerson: true } : {}) }, version);
   return {
     kind: 'patient',
     practice: { name: s.practiceName, address: s.practiceAddress || undefined, phone: s.practicePhone || undefined, email: s.practiceEmail || undefined, whatsapp: s.practiceWhatsApp || undefined },
@@ -254,6 +261,8 @@ export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeC
       name: patientName(p), hospitalNumber: p.hospitalNumber || undefined, address: addressLine(e) || undefined,
       ageGroup: profile.group, assentExpected: profile.assentExpected,
     },
+    // v1 / v2 documents are rebuilt exactly as they were signed (no rules in them).
+    ...(rules ? { signingRules: { youngPersonSigns: youngPerson, nextOfKinOrder: profile.group !== 'child' } } : {}),
     safeguarding: sg,
     plan: planSections(e, profile.group),
     team: members.map(m => ({ role: roleName(m), name: m.name, visitsPerWeek: m.visitsPerWeek, feePerVisit: m.feePerVisit, isLead: !!m.isLead })),

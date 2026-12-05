@@ -19,7 +19,9 @@ import { bullets, paragraph, signatureBlock } from '../surgery/utils/surgicalDoc
 import { agreementVersionFor, documentHash, patientDocument, patientName, type PatientBasics } from './documents';
 import { FEES_EXCLUSION_NOTICE } from './intake';
 import { nairaPdf } from './fees';
-import { SIGNER_CAPACITY_LABEL, type HomeCareEnrolment, type HomeCareSettings, type PatientLinkDocument } from './types';
+import { NEXT_OF_KIN_ORDER, SIGNER_CAPACITY_LABEL, type HomeCareEnrolment, type HomeCareSettings, type PatientLinkDocument } from './types';
+import { recordFromAgreement, type CertificateInput } from './certificate';
+import { renderSignedCopyPdf, signedCopyFileName } from './signedCopyPdf';
 
 const when = (iso: string) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? iso : format(d, 'd MMM yyyy, HH:mm'); };
 const width = (doc: jsPDF) => doc.internal.pageSize.getWidth() - PDF_MARGINS.left * 2;
@@ -131,6 +133,10 @@ export function renderAgreementPdf(e: HomeCareEnrolment, p: PatientBasics, s: Ho
       ...(sg.parentalResponsibility != null ? [`Parental responsibility confirmed: ${sg.parentalResponsibility ? 'yes' : 'no'}`] : []),
       ...(sg.childAssent ? [`Child's assent: ${sg.childAssent}`] : []),
       ...(sg.patientLacksCapacity != null ? [`Patient unable to decide: ${sg.patientLacksCapacity ? `yes${sg.capacityConcern ? ` - ${sg.capacityConcern}` : ''}` : 'no'}`] : []),
+      ...(sg.kinRank ? [`Next-of-kin order: ${NEXT_OF_KIN_ORDER.find(k => k.id === sg.kinRank)?.label ?? sg.kinRank}${sg.noHigherKin ? ' - no one higher available and willing (confirmed)' : ''}`] : []),
+      ...(signed.youngPerson ? [signed.youngPerson.unable
+        ? `The patient (16 or 17) was unable to sign: ${signed.youngPerson.unableReason ?? ''}`
+        : `Also signed by the patient (16 or 17): ${signed.youngPerson.name ?? ''}`] : []),
       `Signed: ${when(signed.signedAt)}${signed.device ? ` on ${signed.device.slice(0, 80)}` : ''}`,
       `Accepted by the practice: ${signed.acceptedByName || signed.acceptedBy}, ${when(signed.acceptedAt)}`,
       `Agreement version: ${signed.agreementVersion}`,
@@ -158,5 +164,32 @@ export function renderAgreementPdf(e: HomeCareEnrolment, p: PatientBasics, s: Ho
   return { doc, hashMatches };
 }
 
-export const homeCareFileName = (kind: 'plan' | 'fees' | 'agreement', p: PatientBasics, now: Date = new Date()) =>
+/**
+ * The signer's copy with the signing certificate, as the staff see it: the
+ * same PDF the signer downloads from the link (signedCopyPdf.ts), with the
+ * plan and agreement rebuilt from the enrolment. If the plan has changed
+ * since it was signed, the certificate says so; its fingerprints are the
+ * signed ones either way.
+ */
+export function signedCopyInput(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date = new Date()): CertificateInput | null {
+  const a = e.agreement;
+  if (!a) return null;
+  const d = patientDocument(e, p, s, now, agreementVersionFor(e));
+  const hash = documentHash(d);
+  return {
+    document: d, documentMatches: hash === a.contentHash, ...(hash === a.contentHash ? {} : { documentHash: hash }),
+    record: recordFromAgreement(a), signedAt: a.signedAt, device: a.device, ip: a.ip, userAgent: a.userAgent,
+    linkReference: a.shareId, submissionReference: a.submissionId,
+    status: 'accepted', acceptedByName: a.acceptedByName || a.acceptedBy, acceptedAt: a.acceptedAt,
+  };
+}
+
+export async function renderSignedCopyForStaff(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date = new Date()): Promise<{ doc: jsPDF; fileName: string; documentMatches: boolean } | null> {
+  const input = signedCopyInput(e, p, s, now);
+  if (!input) return null;
+  const doc = await renderSignedCopyPdf(input);
+  return { doc, fileName: signedCopyFileName(patientName(p), input.signedAt), documentMatches: input.documentMatches };
+}
+
+export const homeCareFileName =(kind: 'plan' | 'fees' | 'agreement', p: PatientBasics, now: Date = new Date()) =>
   `home-care-${kind}-${patientName(p).replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${format(now, 'yyyy-MM-dd')}.pdf`;

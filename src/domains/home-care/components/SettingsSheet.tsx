@@ -90,13 +90,13 @@ export default function SettingsSheet({ open, onClose, hospitalId, actor, canMan
           <div className="grid grid-cols-2 gap-2">
             <Num label="Coordination fee (₦)" value={s.defaultCoordinationFee} onChange={v => set({ defaultCoordinationFee: v ?? 0 })} />
             <Select label="Charged" value={s.defaultCoordinationBasis} options={(Object.keys(FEE_BASIS_LABEL) as FeeBasis[]).map(b => ({ id: b, label: FEE_BASIS_LABEL[b] }))} onChange={v => set({ defaultCoordinationBasis: v })} />
-            <Num label="Visit cancellation notice (hours)" value={s.visitCancellationHours} onChange={v => set({ visitCancellationHours: v ?? 24 })} />
+            <Num label="Visit cancellation notice (hours)" value={s.visitCancellationHours} onChange={v => set({ visitCancellationHours: v ?? 12 })} />
             <Num label="Notice to end (days)" value={s.terminationNoticeDays} onChange={v => set({ terminationNoticeDays: v ?? 7 })} />
             <Num label="Refund within (days)" value={s.refundDays} onChange={v => set({ refundDays: v ?? 14 })} />
             <Text label="Emergency number" value={s.emergencyNumber} onChange={v => set({ emergencyNumber: v })} />
           </div>
           <Text label="Complaints go to" value={s.complaintsContact} onChange={v => set({ complaintsContact: v })} />
-          <Text label="Disputes heard in (state)" value={s.disputeVenue} onChange={v => set({ disputeVenue: v })} />
+          <Text label="Disputes heard in (city, state)" value={s.disputeVenue} onChange={v => set({ disputeVenue: v })} />
           <p className="text-sm font-semibold pt-2">Safeguarding (children and vulnerable adults)</p>
           <Text label="Named safeguarding lead" value={s.safeguardingLead} onChange={v => set({ safeguardingLead: v })} />
           <Text label="Safeguarding lead's phone" inputMode="tel" value={s.safeguardingPhone} onChange={v => set({ safeguardingPhone: v })} />

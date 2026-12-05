@@ -112,6 +112,17 @@ export const paediatricCompetent = (m: TeamMember) => !!m.paediatricCompetent ||
 export const membersLackingPaediatricCompetence = (e: Pick<Facts, 'team'>) =>
   activeMembers(e.team).filter(m => m.role !== 'care_assistant' && !paediatricCompetent(m));
 
+/**
+ * Agreement v3: an adult's agreement signed by someone other than the patient
+ * and no doctor's capacity note yet — warn (never block) and prompt a doctor
+ * to record who assessed the patient, when, and why they cannot decide.
+ */
+export function capacityNoteNeeded(e: Pick<Facts, 'agreement'> & { plan?: HomeCareEnrolment['plan'] }, ageGroup: HomeCareAgeGroup): boolean {
+  if (!e.agreement || ageGroup === 'child') return false;
+  if (e.agreement.signer?.capacity === 'patient') return false;
+  return !e.plan?.capacityNote;
+}
+
 export function commencementChecklist(e: Facts, currentHash?: string | null, ageGroup: HomeCareAgeGroup = 'adult'): ChecklistItem[] {
   const f = feeSummary(e);
   const members = activeMembers(e.team);

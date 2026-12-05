@@ -278,6 +278,25 @@ export interface ManagementPlan {
   conditions?: ConditionPlans;
   /** Risk tools scored with the admission tools (ITEM_TOOLS), by tool id. */
   riskTools?: Record<string, RiskToolResult>;
+  /**
+   * A doctor's note of why an adult patient cannot decide for themselves
+   * (agreement v3, clause "Adults who cannot make their own decisions"). Kept
+   * in the plan JSON (no server change) but never put in any link document,
+   * so it does not change what was signed.
+   */
+  capacityNote?: CapacityNote;
+}
+
+export interface CapacityNote {
+  /** The doctor who assessed the patient's capacity. */
+  assessedByName: string;
+  /** YYYY-MM-DD */
+  assessedOn: string;
+  /** Why the patient cannot make this decision. */
+  reason: string;
+  recordedBy: string;
+  recordedByName?: string;
+  recordedAt: string;
 }
 
 export interface RiskToolResult {
@@ -406,6 +425,30 @@ export const SIGNER_CAPACITY_LABEL: Record<SignerCapacity, string> = {
 export const CHILD_ASSENT = ['given', 'declined', 'unable'] as const;
 export type ChildAssent = typeof CHILD_ASSENT[number];
 
+/**
+ * Agreement v3: who may sign for an adult who cannot decide, when no one is
+ * legally authorised — next of kin in THIS order (the server checks the ids).
+ */
+export const NEXT_OF_KIN_ORDER = [
+  { id: 'spouse', label: 'Spouse (husband or wife)' },
+  { id: 'adult_child', label: 'Adult son or daughter' },
+  { id: 'parent', label: 'Parent' },
+  { id: 'adult_sibling', label: 'Adult brother or sister' },
+] as const;
+export type NextOfKinRank = typeof NEXT_OF_KIN_ORDER[number]['id'];
+
+/**
+ * Agreement v3: a patient of 16 or 17 signs as well as the parent / guardian
+ * (who gives the legal consent), or the parent / guardian says why they cannot.
+ */
+export interface YoungPersonSignature {
+  name?: string;
+  signature?: { mime: 'image/png'; data: string };
+  unable?: boolean;
+  /** Required when unable. */
+  unableReason?: string;
+}
+
 export interface SignerDetails {
   name: string;
   capacity: SignerCapacity;
@@ -421,6 +464,10 @@ export interface SignerDetails {
   patientLacksCapacity?: boolean;
   /** What makes the signer think so (required when patientLacksCapacity). */
   capacityConcern?: string;
+  /** v3, a relative signing for an adult who cannot decide: their place in NEXT_OF_KIN_ORDER. */
+  kinRank?: NextOfKinRank;
+  /** v3, with kinRank: no one higher in the order is available and willing to sign. */
+  noHigherKin?: boolean;
 }
 
 export interface SignedAgreement {
@@ -435,6 +482,10 @@ export interface SignedAgreement {
   signedAt: string;
   device?: string;
   ip?: string | null;
+  /** The browser the server saw (home_care_submissions.user_agent); absent on agreements accepted before v3. */
+  userAgent?: string | null;
+  /** v3: the 16- or 17-year-old patient's own signature (or why they could not sign). */
+  youngPerson?: YoungPersonSignature;
   shareId: string;
   submissionId: string;
   acceptedBy: string;
@@ -631,6 +682,13 @@ export interface PatientLinkDocument {
     /** A child of 7 or more: their assent is recorded too. */
     assentExpected: boolean;
   };
+  /**
+   * Agreement v3 on (absent on v1 / v2 documents, whose hash must not change):
+   * youngPersonSigns — the patient is 16 or 17 and signs too;
+   * nextOfKinOrder — a relative signing for an adult who cannot decide gives
+   * their place in NEXT_OF_KIN_ORDER and confirms no one higher is available.
+   */
+  signingRules?: { youngPersonSigns: boolean; nextOfKinOrder: boolean };
   safeguarding: { lead?: string; phone?: string };
   plan: { title: string; lines: string[] }[];
   team: { role: string; name: string; visitsPerWeek?: number; feePerVisit?: number; isLead?: boolean }[];
@@ -694,6 +752,8 @@ export interface PatientSubmissionPayload {
   agreementVersion: string;
   contentHash: string;
   device?: string;
+  /** Only when the document's signingRules.youngPersonSigns. */
+  youngPerson?: YoungPersonSignature;
 }
 
 export type SubmissionPayload = MemberSubmissionPayload | PatientSubmissionPayload;
