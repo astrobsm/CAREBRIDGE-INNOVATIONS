@@ -208,6 +208,8 @@ export const TABLES = {
   // Home-care duty chases / commendations and weekly reports (20261206140000)
   homeCareDutyEvents: 'home_care_duty_events',
   homeCareReports: 'home_care_reports',
+  // Shared home-care settings, one row per hospital (20261208100000)
+  homeCareSettings: 'home_care_settings',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
@@ -403,6 +405,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   // Home-care duty chases / commendations and weekly reports (20261206140000)
   homeCareDutyEvents: 'home_care_duty_events',
   homeCareReports: 'home_care_reports',
+  // Shared home-care settings, one row per hospital (20261208100000)
+  homeCareSettings: 'home_care_settings',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',

@@ -7,7 +7,7 @@ import { db, suppressAudit, resumeAudit } from '../database/db';
 import { supabase, isSupabaseConfigured, TABLES, LOCAL_TO_CLOUD_TABLE } from './supabaseClient';
 import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getCloudSession, hasCloudSession, setCloudSession, type CloudSession } from './cloudSession';
-import { canPushUserRow, mayPushSignoffAnswer, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
+import { canPushUserRow, mayPushHomeCareSettings, mayPushSignoffAnswer, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
 import { mergeRealtimeUpdate } from './realtimeMerge';
 import { mergeChartCopies } from '../domains/medications/chartMerge';
 import { dayFromChartId } from '../domains/medications/chart';
@@ -1058,6 +1058,7 @@ async function pullAllFromCloud(): Promise<void> {
   // Home-care duty chases / commendations and weekly reports
   await pullTable(TABLES.homeCareDutyEvents, 'homeCareDutyEvents');
   await pullTable(TABLES.homeCareReports, 'homeCareReports');
+  await pullTable(TABLES.homeCareSettings, 'homeCareSettings');
 
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
@@ -1293,6 +1294,7 @@ async function pushAllToCloud(): Promise<void> {
   // Home-care duty chases / commendations and weekly reports
   await pushTable('homeCareDutyEvents', TABLES.homeCareDutyEvents);
   await pushTable('homeCareReports', TABLES.homeCareReports);
+  await pushTable('homeCareSettings', TABLES.homeCareSettings);
 
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);
@@ -1740,6 +1742,12 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
     if (localTableName === 'ownerSignoffAnswers') {
       localRecords = localRecords.filter((r: any) => mayPushSignoffAnswer(getCloudSession(), r));
     }
+    // Shared home-care settings: only the device whose user changed them pushes
+    // them (a pulled copy is not re-sent; the server lets only members who may
+    // manage home care write, and keeps the newer copy).
+    if (localTableName === 'homeCareSettings') {
+      localRecords = localRecords.filter((r: any) => mayPushHomeCareSettings(getCloudSession(), r));
+    }
 
     if (localRecords.length === 0) {
       if (localTableName === 'users') {
@@ -2133,6 +2141,7 @@ export async function syncRecord(localTableName: string, record: Record<string, 
   if (!cloudTableName) return;
   if (cloudTableName === TABLES.users && !canPushUserRow(getCloudSession(), record)) return;
   if (localTableName === 'ownerSignoffAnswers' && !mayPushSignoffAnswer(getCloudSession(), record)) return;
+  if (localTableName === 'homeCareSettings' && !mayPushHomeCareSettings(getCloudSession(), record)) return;
   // A medication chart is merged on the server, never upserted whole (the
   // upsert below only until merge_medication_chart exists).
   if (localTableName === 'medicationCharts' && (await mergeChartInCloud(record)) !== 'missing') return;

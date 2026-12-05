@@ -25,6 +25,11 @@ import { nextPeriod } from './reportDue';
 import { renderReportPdf, reportFileName } from './reportPdf';
 import { hivConsentFor, hivReleaseProblem } from './hivConsent';
 import { approveReport, markReportSent, newReport, saveReportDraft } from './reportService';
+import { togglePhoto, weekPhotos } from './reportPhotos';
+import { MAX_REPORT_PHOTOS } from '../visits/photoRules';
+import { loadPhotoImages, refreshVisitPhotos } from '../visits/visitService';
+import { photoLabel, photoSrc, usePhotoImages } from '../visits/components/VisitPhotoGallery';
+import type { ReportPdfPhoto } from './reportPdf';
 import type { HomeCareReport, ReportContent } from './reportTypes';
 import { buildWeeklyDraft, PROGRESS_WORDS, reportText, type WeekData } from './weeklyDraft';
 
@@ -85,7 +90,8 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
       const d = await gatherWeek({ e, patient, period, settings, recipientName: recipient?.id === 'patient' ? undefined : recipient?.name });
       setWeek(d);
       const c: ReportContent = { ...buildWeeklyDraft(d, { includeHiv: hivToo }), hivConsent: consentFor(hivToo) };
-      setReport(r => (r && r.status === 'draft' ? { ...r, periodStart: period.start, periodEnd: period.end, content: c, includeHiv: hivToo, assisted: false } : newReport(e, period, c, { includeHiv: hivToo, assisted: false }, actor)));
+      // A rebuilt draft keeps the photos already ticked; a new one starts with none.
+      setReport(r => (r && r.status === 'draft' ? { ...r, periodStart: period.start, periodEnd: period.end, content: { ...c, photoIds: r.content.photoIds }, includeHiv: hivToo, assisted: false } : newReport(e, period, c, { includeHiv: hivToo, assisted: false }, actor)));
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not read the week'); } finally { setBusy(null); }
   };
 
@@ -94,7 +100,7 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
     setBusy('assisted');
     try {
       const c = await requestReportAssisted(week, report.content, patient, names, { includeHiv: report.includeHiv });
-      setReport({ ...report, content: { ...c, hivConsent: report.content.hivConsent }, assisted: true });
+      setReport({ ...report, content: { ...c, hivConsent: report.content.hivConsent, photoIds: report.content.photoIds }, assisted: true });
       toast.success('Suggested wording added. Read it through before approving.');
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Assisted analysis failed'); } finally { setBusy(null); }
   };
@@ -117,12 +123,37 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
     if (why) throw new Error(why);
     setReport(await approveReport(report, actor)); toast.success('Approved');
   });
-  const pdfOf = (r: HomeCareReport) => renderReportPdf(r.content, { practiceName: settings.practiceName, patientName: `${patient.firstName} ${patient.lastName}`, period: { start: r.periodStart, end: r.periodEnd } });
+  // The week's visit photos the clinician may tick (none by default); the list refreshed when online.
+  useEffect(() => { refreshVisitPhotos({ enrolmentId: e.id }).catch(() => 0); }, [e.id]);
+  const photosAll = useLiveQuery(() => db.homeCareVisitPhotos.where('enrolmentId').equals(e.id).toArray(), [e.id]);
+  const visitsAll = useLiveQuery(() => db.homeCareVisits.where('enrolmentId').equals(e.id).toArray(), [e.id]);
+  const offered = useMemo(() => (report ? weekPhotos(photosAll ?? [], visitsAll ?? [], e.id, { start: report.periodStart, end: report.periodEnd }) : []),
+    [photosAll, visitsAll, e.id, report]);
+  const chosen = report?.content.photoIds ?? [];
+  const shown = report?.status === 'sent' ? (photosAll ?? []).filter(p => chosen.includes(p.id)) : offered;
+  const photoError = usePhotoImages(shown);
+  const tick = (id: string) => {
+    if (!report || report.status === 'sent') return;
+    const t = togglePhoto(report.content.photoIds, id, offered.map(p => p.id));
+    if (t.refused) { toast.error(t.refused); return; }
+    setReport({ ...report, status: 'draft', content: { ...report.content, photoIds: t.ids } });
+  };
+  /** The ticked photos with their images (fetched when this device lacks them). */
+  const pdfPhotos = async (r: HomeCareReport): Promise<ReportPdfPhoto[]> => {
+    const ids = r.content.photoIds ?? [];
+    if (!ids.length) return [];
+    await loadPhotoImages(ids).catch(() => 0);
+    const rows = await db.homeCareVisitPhotos.bulkGet(ids);
+    const missing = rows.filter(p => !p?.data).length;
+    if (missing) toast.error(`${missing} photo${missing === 1 ? ' is' : 's are'} not on this device yet (offline): the PDF goes without ${missing === 1 ? 'it' : 'them'}.`);
+    return rows.filter(p => p?.data).map(p => ({ mime: p!.mime, data: p!.data!, width: p!.width, height: p!.height, label: photoLabel(p!) }));
+  };
+  const pdfOf = async (r: HomeCareReport) => renderReportPdf(r.content, { practiceName: settings.practiceName, patientName: `${patient.firstName} ${patient.lastName}`, period: { start: r.periodStart, end: r.periodEnd } }, await pdfPhotos(r));
   const send = () => run('send', async () => {
     if (!report) return;
     const why = releaseProblem(report);
     if (why) throw new Error(why);
-    const doc = pdfOf(report);
+    const doc = await pdfOf(report);
     await shareOnWhatsApp(doc, reportFileName(`${patient.firstName} ${patient.lastName}`, report.periodEnd), recipient?.phone);
     setReport(await markReportSent(report, { body: reportText(report.content), recipientName: recipient?.name, recipientPhone: recipient?.phone }, actor));
     toast.success('Sent and kept with the patient\'s home-care record');
@@ -185,6 +216,28 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
             ))}
             <p className="text-sm whitespace-pre-line">{content.closing}</p>
 
+            {shown.length > 0 && (
+              <fieldset className="space-y-1" data-testid="hc-report-photos">
+                <legend className="font-semibold text-sm">{sent ? 'Photos included' : `Visit photos this week — tick up to ${MAX_REPORT_PHOTOS} to include (none by default)`}</legend>
+                {!sent && <p className="text-xs text-gray-600">Ticked photos are printed in the PDF and shown with this update on the patient's link.</p>}
+                <div className="flex flex-wrap gap-2">
+                  {shown.map(p => {
+                    const src = photoSrc(p);
+                    const on = chosen.includes(p.id);
+                    return (
+                      <label key={p.id} className={`w-28 rounded-lg border p-1 text-xs ${on ? 'border-teal-600 bg-teal-50' : 'border-gray-200'}`}>
+                        {src ? <img src={src} alt={photoLabel(p)} className="h-24 w-full rounded object-cover bg-gray-100" /> : <span className="flex h-24 items-center justify-center bg-gray-100 rounded text-gray-500">{photoError ? 'Offline' : 'Loading…'}</span>}
+                        <span className="flex items-start gap-1 mt-1">
+                          {!sent && <input type="checkbox" checked={on} disabled={!canManage || !!busy} onChange={() => tick(p.id)} aria-label={`Include photo: ${photoLabel(p)}`} />}
+                          <span>{photoLabel(p)}</span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
+
             {!sent && canManage && (
               <div className="flex flex-wrap gap-2">
                 {hiv && report.status === 'draft' && (
@@ -207,7 +260,7 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
             {!online && <p className="text-xs text-gray-600">Offline: Assisted analysis needs the internet. The rules-based draft works offline.</p>}
             {sent && <p className="text-sm text-teal-800">Sent {report.sentAt ? new Date(report.sentAt).toLocaleString('en-GB') : ''}. A sent update cannot be changed.</p>}
             <div className="flex gap-2">
-              <button type="button" className={btn} onClick={() => pdfOf(report).save(reportFileName(`${patient.firstName} ${patient.lastName}`, report.periodEnd))}><FileDown size={16} className="inline" /> PDF</button>
+              <button type="button" className={btn} onClick={() => void pdfOf(report).then(d => d.save(reportFileName(`${patient.firstName} ${patient.lastName}`, report.periodEnd)))}><FileDown size={16} className="inline" /> PDF</button>
               <button type="button" className={btn} onClick={() => { setReport(null); setWeek(null); }}>{sent ? 'New update' : 'Start again'}</button>
             </div>
           </div>

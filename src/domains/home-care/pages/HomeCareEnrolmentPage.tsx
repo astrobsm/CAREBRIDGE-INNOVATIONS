@@ -22,7 +22,8 @@ import { completeCare, startCare, withdrawCare } from '../model';
 import { canHomeCare } from '../permissions';
 import { prefillAddress, prefillPlan, dietSummary, type RecordFacts } from '../prefill';
 import { renderAgreementPdf, renderFeesPdf, renderPlanPdf, homeCareFileName } from '../pdf';
-import { loadSettings, settingsGaps } from '../settings';
+import { settingsGaps } from '../settings';
+import { useSharedSettings } from '../settingsService';
 import {
   FEE_BASIS_LABEL, HOME_SAFETY_CHECKS, STATUS_LABEL, type FeeBasis, type HomeCareEnrolment, type ManagementPlan,
 } from '../types';
@@ -65,7 +66,7 @@ export default function HomeCareEnrolmentPage() {
   const nutritionPlans = useLiveQuery(() => (saved?.patientId ? db.nutritionPlans.where('patientId').equals(saved.patientId).toArray() : []), [saved?.patientId]) ?? [];
   const [draft, setDraft] = useState<HomeCareEnrolment | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [settings, setSettings] = useState(loadSettings);
+  const { settings } = useSharedSettings(user?.hospitalId);
   const [sheet, setSheet] = useState<'links' | 'pay' | 'settings' | 'visits' | 'report' | null>(null);
   const [params] = useSearchParams();
   useEffect(() => { if (params.get('report') === '1') setSheet('report'); }, [params]);
@@ -343,7 +344,7 @@ export default function HomeCareEnrolmentPage() {
       {sheet === 'pay' && <PaymentSheet open onClose={() => setSheet(null)} e={e} actor={actor} onEnrolment={persist} />}
       {sheet === 'visits' && basics && <VisitLinksSheet open onClose={() => setSheet(null)} e={saved} patient={basics} settings={settings} actor={actor} />}
       {sheet === 'report' && basics && patient && <WeeklyReportSheet open onClose={() => setSheet(null)} e={saved} patient={patient} settings={settings} actor={actor} />}
-      {sheet === 'settings' && <SettingsSheet open onClose={() => setSheet(null)} settings={settings} onSaved={setSettings} />}
+      {sheet === 'settings' && <SettingsSheet open onClose={() => setSheet(null)} hospitalId={user?.hospitalId} actor={actor} canManage={canManage} />}
     </div>
   );
 }

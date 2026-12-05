@@ -131,8 +131,8 @@ import type { AdverseEvent } from '../domains/riskScores/records';
 import type { FluidBalanceEntry } from '../domains/fluids/types';
 import type { ConsumableRequest } from '../domains/consumables/types';
 import type { OwnerSignoffAnswer } from '../domains/owner-signoff/types';
-import type { HomeCareEnrolment } from '../domains/home-care/types';
-import type { HomeCareDutyEvent, HomeCareVisit } from '../domains/home-care/visits/visitTypes';
+import type { HomeCareEnrolment, SharedHomeCareSettings } from '../domains/home-care/types';
+import type { HomeCareDutyEvent, HomeCareVisit, HomeCareVisitPhoto } from '../domains/home-care/visits/visitTypes';
 import type { HomeCareReport } from '../domains/home-care/reports/reportTypes';
 import type {
   FinanceBucket,
@@ -355,6 +355,11 @@ export class AstroHEALTHDatabase extends Dexie {
   homeCareDutyEvents!: Table<HomeCareDutyEvent, string>;
   // Weekly home-care reports to the patient / family (cloud: home_care_reports).
   homeCareReports!: Table<HomeCareReport, string>;
+  // The practice's home-care settings, one row per hospital (cloud: home_care_settings).
+  homeCareSettings!: Table<SharedHomeCareSettings, string>;
+  // Photos on home-care visits: a device cache of the cloud-only
+  // home_care_visit_photos (never pushed; see visits/visitService.ts).
+  homeCareVisitPhotos!: Table<HomeCareVisitPhoto, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -698,6 +703,12 @@ export class AstroHEALTHDatabase extends Dexie {
       homeCareDutyEvents: 'id, enrolmentId, patientId, memberKey, kind, dutyKey, createdAt, updatedAt',
       homeCareReports: 'id, enrolmentId, patientId, status, periodEnd, createdAt, updatedAt',
     });
+
+    // Shared home-care settings (synced) and the visit-photo cache (20261208100000).
+    this.version(109).stores({
+      homeCareSettings: 'id, hospitalId, updatedAt',
+      homeCareVisitPhotos: 'id, visitId, enrolmentId, patientId, createdAt',
+    });
   }
 }
 
@@ -715,6 +726,8 @@ const AUDIT_SKIP_TABLES = new Set([
   'syncStatus',
   'chatMessages',
   'webrtcSignaling',
+  // Base64 photos: a read cache of the cloud; an audit copy of each would double the device storage.
+  'homeCareVisitPhotos',
 ]);
 
 // Flag to suppress audit during bulk sync operations

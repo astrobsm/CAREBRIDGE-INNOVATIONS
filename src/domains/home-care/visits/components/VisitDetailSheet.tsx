@@ -8,6 +8,7 @@ import { explainError } from '../../homeCareService';
 import { distanceText, mapUrl } from '../geo';
 import { reviewVisit } from '../visitService';
 import { VISIT_FLAG_LABEL, VISIT_STATUS_LABEL, type HomeCareVisit, type StoredPoint } from '../visitTypes';
+import VisitPhotoGallery from './VisitPhotoGallery';
 
 const when = (s?: string | null) => (s ? new Date(s).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' }) : '—');
 
@@ -59,6 +60,7 @@ export default function VisitDetailSheet({ visit, onClose, canReview, actor, onC
         {v.wound && <p><strong>Wound:</strong> {[v.wound.lengthCm != null && `${v.wound.lengthCm}×${v.wound.widthCm ?? '?'}${v.wound.depthCm != null ? `×${v.wound.depthCm}` : ''} cm`, v.wound.exudate && `exudate ${v.wound.exudate}`, v.wound.infectionSigns?.length && `signs: ${v.wound.infectionSigns.join(', ')}`, v.wound.dressing, v.wound.note].filter(Boolean).join(' · ')}</p>}
         {v.medicines?.length ? <p><strong>Medicines:</strong> {v.medicines.map(m => `${m.name} ${m.given ? `given ${m.time}` : 'not given'}`).join('; ')}</p> : null}
         {v.redFlags?.some(r => r.present) && <div className="rounded-lg border border-red-300 bg-red-50 p-2">{v.redFlags.filter(r => r.present).map(r => <p key={r.id}><strong>{r.sign}</strong> → {r.action}</p>)}</div>}
+        <VisitPhotoGallery visitId={v.id} />
         {v.notes && <p><strong>Notes:</strong> {v.notes}</p>}
         {v.handover && <p><strong>SBAR:</strong> {(['s', 'b', 'a', 'r'] as const).map(k => v.handover?.[k] && `${k.toUpperCase()}: ${v.handover[k]}`).filter(Boolean).join(' · ')}</p>}
         <p><strong>Confirmed by:</strong> {v.confirmedByName || '—'}{v.confirmedByRelationship ? ` (${v.confirmedByRelationship})` : ''}</p>

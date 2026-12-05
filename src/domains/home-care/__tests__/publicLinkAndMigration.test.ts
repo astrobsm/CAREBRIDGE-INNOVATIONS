@@ -73,7 +73,7 @@ describe('the public home-care link does not reach the EMR', () => {
     expect(graph.packages.filter(p => /supabase|dexie/.test(p))).toEqual([]);
   });
 
-  it('calls only its three anonymous RPCs', () => {
+  it('calls only its four anonymous RPCs', () => {
     for (const f of graph.files.filter(x => /\.tsx?$/.test(x))) {
       const c = strip(readFileSync(join(ROOT, f), 'utf8'));
       expect(c, f).not.toMatch(/createClient\(|['"`]\/api\//);
@@ -81,8 +81,9 @@ describe('the public home-care link does not reach the EMR', () => {
       expect(c, f).not.toMatch(/dangerouslySetInnerHTML|innerHTML/);
       expect(c, f).not.toMatch(/localStorage|indexedDB/);
     }
+    for (const f of ['src/domains/home-care/public/WeeklyUpdates.tsx', 'src/domains/home-care/public/updateViews.ts']) expect(graph.files, f).toContain(f);
     const api = strip(readFileSync(join(ROOT, 'src/domains/home-care/public/api.ts'), 'utf8'));
-    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_link_open', 'app_home_care_link_status', 'app_home_care_link_submit']);
+    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_link_open', 'app_home_care_link_reports', 'app_home_care_link_status', 'app_home_care_link_submit']);
     expect(api).toMatch(/credentials: 'omit'/);
   });
 

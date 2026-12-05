@@ -28,6 +28,10 @@ export interface ReportContent {
   /** HIV information going to someone other than the patient: the clinician's
    *  confirmation that the patient agreed in writing (never printed). */
   hivConsent?: HivConsent;
+  /** Visit photos of the week the clinician chose to include (none unless
+   *  ticked; at most MAX_REPORT_PHOTOS): printed in the PDF and shown on the
+   *  patient's plan link with the report. */
+  photoIds?: string[];
 }
 
 export type ReportStatus = 'draft' | 'approved' | 'sent';

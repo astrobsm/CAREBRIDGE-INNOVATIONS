@@ -16,7 +16,7 @@ import { naira } from '../fees';
 import { saveEnrolment } from '../homeCareService';
 import { newEnrolment } from '../model';
 import { canHomeCare } from '../permissions';
-import { loadSettings } from '../settings';
+import { useSharedSettings } from '../settingsService';
 import { STATUS_LABEL, type EnrolmentStatus } from '../types';
 import { btn, btnPrimary } from '../components/ui';
 import DutiesPanel from '../visits/components/DutiesPanel';
@@ -35,6 +35,8 @@ const TONE: Partial<Record<EnrolmentStatus, string>> = {
 
 export default function HomeCareListPage() {
   const { user } = useAuth();
+  // The shared settings (and the device cache every loadSettings() caller reads), kept fresh.
+  const { settings: hcSettings } = useSharedSettings(user?.hospitalId);
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const filterPatient = params.get('patientId') || undefined;
@@ -80,7 +82,7 @@ export default function HomeCareListPage() {
       const actor = { id: user.id, name: [user.firstName, user.lastName].filter(Boolean).join(' ') };
       const e = newEnrolment({
         id: globalThis.crypto.randomUUID(), patientId, hospitalId: user.hospitalId ?? p?.registeredHospitalId ?? undefined, actor,
-        settings: loadSettings(), now: new Date(), ageGroup: ageProfile(p?.dateOfBirth).group,
+        settings: hcSettings, now: new Date(), ageGroup: ageProfile(p?.dateOfBirth).group,
       });
       await saveEnrolment({ ...e, coordinatorPhone: user.phone }, actor);
       navigate(`/home-care/${e.id}`);
@@ -137,7 +139,7 @@ export default function HomeCareListPage() {
           <button type="button" className="w-full flex justify-between font-semibold" onClick={() => setShowDuties(s => !s)} aria-expanded={showDuties}>
             <span>Duties and visits — all active patients</span><span className="text-sm text-teal-700">{showDuties ? 'Hide' : 'Show'}</span>
           </button>
-          {showDuties && <DutiesPanel enrolments={active} canManage={canManage} showPatient settings={loadSettings()}
+          {showDuties && <DutiesPanel enrolments={active} canManage={canManage} showPatient settings={hcSettings}
             actor={{ id: user?.id ?? 'unknown', name: [user?.firstName, user?.lastName].filter(Boolean).join(' ') || 'Coordinator' }} />}
         </div>
       )}

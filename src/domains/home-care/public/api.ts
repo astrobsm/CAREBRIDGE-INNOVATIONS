@@ -1,13 +1,29 @@
 /**
- * The public home-care link page's only server calls: three Postgres
+ * The public home-care link page's only server calls: four Postgres
  * functions through PostgREST, with plain fetch and the public anon key. No
  * supabase-js, no session, no cookies.
  *
  * The anon role has no access to any table; these SECURITY DEFINER functions
- * are all it can reach (supabase/migrations/20261205120000_home_care.sql).
+ * are all it can reach (supabase/migrations/20261205120000_home_care.sql; the
+ * weekly updates in 20261208100000_home_care_settings_photos_reports.sql).
  */
 
 import type { LinkKind, LinkSnapshot, MemberSubmissionPayload, PatientSubmissionPayload } from '../types';
+
+/** A weekly update as the patient's link shows it (never the clinician's notes). */
+export type LinkReport =
+  | { id: string; private: true; sent_at: string | null }
+  | {
+    id: string; private: false; sent_at: string | null; period_start: string; period_end: string;
+    title?: string | null; greeting?: string | null; closing?: string | null; progress?: string | null;
+    sections?: { id?: string; title?: string; lines?: unknown }[] | null; photo_count: number;
+  };
+
+export interface LinkReportPhoto { id: string; kind: string; caption: string | null; mime: string; data: string; taken_at: string | null }
+
+type ReportRefusal = { ok: false; error: 'invalid' | 'pin_required' | 'not_available' | 'not_found' | 'wrong_pin' | 'locked'; attempts_left?: number; locked_until?: string };
+export type ReportsResult = { ok: true; reports: LinkReport[] } | ReportRefusal;
+export type ReportPhotosResult = { ok: true; report_id: string; photos: LinkReportPhoto[] } | ReportRefusal;
 
 export interface LinkMeta {
   kind: LinkKind;
@@ -52,6 +68,7 @@ export class LinkApiError extends Error {
 export const RPC_STATUS = 'app_home_care_link_status';
 export const RPC_OPEN = 'app_home_care_link_open';
 export const RPC_SUBMIT = 'app_home_care_link_submit';
+export const RPC_REPORTS = 'app_home_care_link_reports';
 
 export function envConfig(): ApiConfig {
   return {
@@ -64,7 +81,7 @@ export function createLinkApi(cfg: ApiConfig) {
   const base = cfg.url.replace(/\/+$/, '');
   const doFetch = cfg.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 
-  async function rpc<T>(fn: typeof RPC_STATUS | typeof RPC_OPEN | typeof RPC_SUBMIT, body: Record<string, unknown>): Promise<T> {
+  async function rpc<T>(fn: typeof RPC_STATUS | typeof RPC_OPEN | typeof RPC_SUBMIT | typeof RPC_REPORTS, body: Record<string, unknown>): Promise<T> {
     if (!base || !cfg.anonKey) throw new LinkApiError('This page is not connected to the AstroHEALTH server.', false);
     let res: Response;
     try {
@@ -93,6 +110,11 @@ export function createLinkApi(cfg: ApiConfig) {
     open: (token: string, pin: string) => rpc<OpenResult>(RPC_OPEN, { p_token: token, p_pin: pin }),
     submit: (token: string, pin: string, payload: MemberSubmissionPayload | PatientSubmissionPayload) =>
       rpc<SubmitResult>(RPC_SUBMIT, { p_token: token, p_pin: pin, p_payload: payload }),
+    /** The patient link's sent weekly updates (a team member's link is refused). */
+    reports: (token: string, pin: string) => rpc<ReportsResult>(RPC_REPORTS, { p_token: token, p_pin: pin }),
+    /** The photos the clinician included in one update. */
+    reportPhotos: (token: string, pin: string, reportId: string) =>
+      rpc<ReportPhotosResult>(RPC_REPORTS, { p_token: token, p_pin: pin, p_report_id: reportId }),
   };
 }
 
