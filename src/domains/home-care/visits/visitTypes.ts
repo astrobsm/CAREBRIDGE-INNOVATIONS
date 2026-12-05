@@ -17,7 +17,7 @@ export const POOR_ACCURACY_M = 500;
 /** Device clock differs from the server clock by more than this: flagged. */
 export const CLOCK_SKEW_LIMIT_S = 600;
 /** Entered more than this long after leaving: flagged as a late entry. */
-export const LATE_ENTRY_HOURS = 12;
+export const LATE_ENTRY_HOURS = 6;
 /** A visit shorter than this share of the planned minutes: flagged as short. */
 export const SHORT_VISIT_SHARE = 0.5;
 /** Visits one link may record in a Lagos day (the server refuses more). */

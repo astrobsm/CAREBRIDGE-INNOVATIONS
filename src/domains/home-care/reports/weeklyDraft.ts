@@ -148,7 +148,7 @@ export function buildWeeklyDraft(d: WeekData, opts: { includeHiv: boolean }): Re
 
   sections.push({ id: 'billing', title: 'Medicines and tests', lines: [BILLING_NOTE] });
 
-  if (d.conditions.hiv && !opts.includeHiv) notices.push('HIV information is left out of this report. Tick "Include HIV information" only if the reader is the patient (or someone the patient has agreed may know).');
+  if (d.conditions.hiv && !opts.includeHiv) notices.push('HIV information is left out of this report. Tick "Include HIV information" only if the reader is the patient (or someone the patient has agreed in writing may know).');
   if (!completed.length) notices.push('No completed visits were recorded in this period: check the visit links and the duty tracker before sending.');
   return {
     title: `${d.practice.name} — weekly home-care update`,
