@@ -30,6 +30,14 @@ describe('baseline', () => {
     const a = assessFitness(i);
     expect(dom(a, 'anaemia').explanation.join(' ')).toMatch(/STALE|120 days/i);
   });
+  it('routine bloods go out of date after 14 days (practice decision, 5 Dec 2026)', async () => {
+    const { LAB_META } = await import('../context');
+    for (const k of ['hb', 'plt', 'inr', 'aptt', 'creatinine', 'urea', 'na', 'k'] as const) expect(LAB_META[k].staleDays, k).toBe(14);
+    expect(LAB_META.inr.staleDaysOnAnticoagulant).toBe(1);
+    expect(LAB_META.hba1c.staleDays).toBe(90);
+    expect(texts(assessFitness(withLabs(base(), { hb: 13.5 }, 20)), 'anaemia')).toMatch(/out of date/i);
+    expect(texts(assessFitness(withLabs(base(), { hb: 13.5 }, 10)), 'anaemia')).not.toMatch(/out of date/i);
+  });
 });
 
 describe('clotting profile and D-dimer', () => {
