@@ -131,6 +131,7 @@ import type { AdverseEvent } from '../domains/riskScores/records';
 import type { FluidBalanceEntry } from '../domains/fluids/types';
 import type { ConsumableRequest } from '../domains/consumables/types';
 import type { OwnerSignoffAnswer } from '../domains/owner-signoff/types';
+import type { HomeCareEnrolment } from '../domains/home-care/types';
 import type {
   FinanceBucket,
   FinanceIncome,
@@ -343,6 +344,8 @@ export class AstroHEALTHDatabase extends Dexie {
   consumableRequests!: Table<ConsumableRequest, string>;
   // The owner's answers to the sign-off items (Settings -> Owner sign-off; cloud: owner_signoff_answers).
   ownerSignoffAnswers!: Table<OwnerSignoffAnswer, string>;
+  // Home-care enrolments: team, plan, fees, payments, signed agreement (cloud: home_care_enrolments).
+  homeCareEnrolments!: Table<HomeCareEnrolment, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -669,6 +672,12 @@ export class AstroHEALTHDatabase extends Dexie {
     // store only; every existing store string is unchanged.
     this.version(105).stores({
       ownerSignoffAnswers: 'id, itemId, section, status, updatedAt',
+    });
+
+    // v106: home-care enrolments (src/domains/home-care). A new store only;
+    // every existing store string is unchanged.
+    this.version(106).stores({
+      homeCareEnrolments: 'id, patientId, hospitalId, status, createdAt, updatedAt',
     });
   }
 }

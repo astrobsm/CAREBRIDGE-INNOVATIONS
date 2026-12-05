@@ -123,6 +123,10 @@ const PublicWoundToolApp = lazy(() => import('./domains/wounds/public-tool/Wound
 const PublicReviewViewerApp = lazy(() => import('./domains/review-share/viewer/ReviewViewerApp'));
 // Shared ward-round links (/ward-review/<token>): same arrangement.
 const PublicWardReviewApp = lazy(() => import('./domains/ward-share/public/WardReviewApp'));
+// Home-care links (/home-care-link/<token>): same arrangement.
+const PublicHomeCareLinkApp = lazy(() => import('./domains/home-care/public/HomeCareLinkApp'));
+const HomeCareListPage = lazy(() => import('./domains/home-care/pages/HomeCareListPage'));
+const HomeCareEnrolmentPage = lazy(() => import('./domains/home-care/pages/HomeCareEnrolmentPage'));
 import ChildLoginPage from './domains/family/pages/child/ChildLoginPage';
 import ChildShell from './domains/family/pages/child/ChildShell';
 import ChildHome from './domains/family/pages/child/ChildHome';
@@ -219,6 +223,7 @@ function App() {
 
       {/* Public shared ward-round link - No Login Required, anon RPC only */}
       <Route path="/ward-review/*" element={<Suspense fallback={null}><PublicWardReviewApp /></Suspense>} />
+      <Route path="/home-care-link/*" element={<Suspense fallback={null}><PublicHomeCareLinkApp /></Suspense>} />
 
       {/* Family child self-service portal - No AstroHEALTH login required */}
       <Route path="/family/me/login" element={<ChildLoginPage />} />
@@ -344,6 +349,8 @@ function App() {
         <Route path="pharmacy" element={<PharmacyPage />} />
         <Route path="nutrition" element={<Suspense fallback={<p className="p-6 text-sm text-gray-500">Loading the nutrition planner…</p>}><NutritionPlannerPage /></Suspense>} />
         <Route path="billing" element={<BillingPage />} />
+        <Route path="home-care" element={<Suspense fallback={null}><HomeCareListPage /></Suspense>} />
+        <Route path="home-care/:id" element={<Suspense fallback={null}><HomeCareEnrolmentPage /></Suspense>} />
         <Route path="billing/payroll" element={<PayrollDashboardPage />} />
         <Route path="billing/surgical-estimate" element={<SurgicalEstimatePage />} />
         <Route path="shopping-checklist" element={<ShoppingChecklistPage />} />

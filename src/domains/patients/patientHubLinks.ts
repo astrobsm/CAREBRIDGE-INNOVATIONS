@@ -83,6 +83,8 @@ export function hubQuickActions(patientId: string): HubLink[] {
     { id: 'mdt', label: 'MDT entry', href: `${base}/mdt?new=1` },
     // Same link as the "Nutrition" module chip: the planner opens on this patient's 7-day meal plan.
     { id: 'nutrition_plan', label: 'Nutrition plan', href: `/nutrition?patientId=${q(patientId)}` },
+    // Enrol the patient for home care (team, plan, fees, agreement), or open their enrolments.
+    { id: 'home_care', label: 'Home care', href: `/home-care?patientId=${q(patientId)}` },
     // The medication chart: the patient's Medications tab, scrolled to Today's doses (give a dose, prescribe, withdraw).
     { id: 'medications', label: 'Medication chart', href: `${base}?tab=medications&chart=1` },
     // Intake / output, running bags and whether the patient is getting enough (the Fluids tab).

@@ -173,7 +173,9 @@ export const TABLES = {
   consumableRequests: 'consumable_requests',
   // The owner's sign-off answers (20261201180000)
   ownerSignoffAnswers: 'owner_signoff_answers',
-  
+  // Home-care enrolments (20261205120000)
+  homeCareEnrolments: 'home_care_enrolments',
+
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   
@@ -369,6 +371,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   consumableRequests: 'consumable_requests',
   // The owner's sign-off answers (20261201180000)
   ownerSignoffAnswers: 'owner_signoff_answers',
+  // Home-care enrolments (20261205120000)
+  homeCareEnrolments: 'home_care_enrolments',
   // Preoperative Assessments
   preoperativeAssessments: 'preoperative_assessments',
   // External Reviews (Admin only)
