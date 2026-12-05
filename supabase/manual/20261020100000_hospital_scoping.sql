@@ -211,6 +211,12 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('ward_round_share_access_log',       'parent',        NULL,         NULL,          'share_id',          'ward_round_shares'),
   ('ward_round_submissions',            'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('ward_round_submission_photos',      'parent',        NULL,         NULL,          'submission_id',     'ward_round_submissions'),
+  -- home care (20261205120000): enrolments sync; links reached by anon only
+  -- through the app_home_care_link_* functions; the log follows its link
+  ('home_care_enrolments',              'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('home_care_shares',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('home_care_share_access_log',        'parent',        NULL,         NULL,          'share_id',          'home_care_shares'),
+  ('home_care_submissions',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('external_reviews',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('referrals',                         'patient',       'patient_id', 'from_hospital_id', NULL,           NULL),
   ('patient_education_records',         'patient',       'patient_id', 'hospital_id', NULL,                NULL),

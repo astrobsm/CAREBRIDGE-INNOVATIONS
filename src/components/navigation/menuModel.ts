@@ -205,6 +205,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
       { name: 'Patient flow (ADT)', href: '/adt', icon: 'bed', permission: 'manage_admissions', keywords: 'admission discharge transfer ward' },
       { name: 'Admissions', href: '/admissions', icon: 'bed', permission: 'manage_admissions', keywords: 'admit inpatient' },
       { name: 'Ward rounds', href: '/ward-rounds', icon: 'clipboard', permission: 'create_encounters' },
+      // Under More to keep the top level slim (owner may promote it); also opened from the patient's quick actions.
+      { name: 'Home care', href: '/home-care', icon: 'heart', permission: 'view_patients', keywords: 'home visits nursing domiciliary community care team agreement' },
       { name: 'Doctor reviews', href: '/dr-reviews', icon: 'stethoscope', permission: 'create_encounters', keywords: 'review' },
     ],
   },

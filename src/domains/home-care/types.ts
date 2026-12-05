@@ -1,0 +1,627 @@
+/**
+ * Home care: the enrolment record and everything that travels with it.
+ *
+ * One enrolment = one patient cared for at home by a team. Everything except
+ * the patient is optional while it is a draft; the lifecycle (lifecycle.ts)
+ * says what is still missing before care may start.
+ *
+ * Stored on the device (Dexie homeCareEnrolments, v106) and synced to the
+ * cloud table home_care_enrolments. Nested parts are JSONB columns, so dates
+ * inside them are ISO strings, never Date objects.
+ *
+ * Type-only imports: shared by the EMR side, the public link page and the tests.
+ */
+
+import type { ConditionPlans } from './conditions';
+export type { ConditionPlans };
+
+// ── Team ───────────────────────────────────────────────────────────────────
+
+export const TEAM_ROLES = [
+  'nurse', 'doctor', 'physiotherapist', 'dietician', 'wound_care_nurse', 'care_assistant',
+  'occupational_therapist', 'pharmacist', 'phlebotomist', 'other',
+] as const;
+export type TeamRole = typeof TEAM_ROLES[number];
+
+export const TEAM_ROLE_LABEL: Record<TeamRole, string> = {
+  nurse: 'Nurse',
+  doctor: 'Doctor',
+  physiotherapist: 'Physiotherapist',
+  dietician: 'Dietician',
+  wound_care_nurse: 'Wound-care nurse',
+  care_assistant: 'Care assistant / caregiver',
+  occupational_therapist: 'Occupational therapist',
+  pharmacist: 'Pharmacist',
+  phlebotomist: 'Phlebotomist / lab',
+  other: 'Other',
+};
+
+/** The usual Nigerian registration body for each role (a suggestion; editable). */
+export const DEFAULT_REGISTRATION_BODY: Record<TeamRole, string> = {
+  nurse: 'NMCN',
+  doctor: 'MDCN',
+  physiotherapist: 'MRTB',
+  dietician: 'DIN / licensing body',
+  wound_care_nurse: 'NMCN',
+  care_assistant: '',
+  occupational_therapist: 'MRTB',
+  pharmacist: 'PCN',
+  phlebotomist: 'MLSCN',
+  other: '',
+};
+
+export const REGISTRATION_BODIES = [
+  { id: 'MDCN', label: 'MDCN — Medical and Dental Council of Nigeria' },
+  { id: 'NMCN', label: 'NMCN — Nursing and Midwifery Council of Nigeria' },
+  { id: 'MRTB', label: 'MRTB — Medical Rehabilitation Therapists Board' },
+  { id: 'PCN', label: 'PCN — Pharmacy Council of Nigeria' },
+  { id: 'MLSCN', label: 'MLSCN — Medical Laboratory Science Council of Nigeria' },
+  { id: 'DIN / licensing body', label: 'Dietitians (DIN / licensing body)' },
+] as const;
+
+/** A team member's own answer through their link, once the coordinator accepted it. */
+export interface MemberResponse {
+  decision: 'accept' | 'decline';
+  feePerVisit?: number;
+  availability?: string;
+  notes?: string;
+  declineReason?: string;
+  registrationBody?: string;
+  registrationNumber?: string;
+  respondedAt: string;
+  submissionId: string;
+  confirmations?: string[];
+  acceptedBy?: string;
+  acceptedAt?: string;
+}
+
+export interface MemberInvite {
+  shareId: string;
+  sentAt: string;
+  expiresAt: string;
+  sentBy?: string;
+}
+
+export interface TeamMember {
+  /** Stable key within the enrolment (also the link's recipient key). */
+  id: string;
+  role: TeamRole;
+  /** Free text when role is 'other', or a refinement ("Senior wound nurse"). */
+  roleDetail?: string;
+  /** 'app' = one of the app's users (userId set); 'external' = typed in. */
+  source: 'app' | 'external';
+  userId?: string;
+  name: string;
+  phone?: string;
+  email?: string;
+  profession?: string;
+  registrationBody?: string;
+  registrationNumber?: string;
+  /** The lead / coordinator of the home-care team. */
+  isLead?: boolean;
+  /** Competent in paediatric care (coordinator's record; the member confirms it on their link). */
+  paediatricCompetent?: boolean;
+  /** Include the HIV section in this member's duty link (default by role: conditions.ts). */
+  shareHivInfo?: boolean;
+  visitsPerWeek?: number;
+  /** Usual visit length in minutes. */
+  visitMinutes?: number;
+  /** Preferred days / times ("Mon, Wed, Fri mornings"). */
+  visitPattern?: string;
+  duties?: string;
+  /** Naira per visit: from the member's accepted response or entered by the coordinator. */
+  feePerVisit?: number;
+  feeSource?: 'member' | 'coordinator';
+  invite?: MemberInvite;
+  response?: MemberResponse;
+}
+
+// ── Address and home ───────────────────────────────────────────────────────
+
+export const HOME_SAFETY_CHECKS = [
+  { id: 'access', label: 'Safe access to the house (steps, lighting, gate, dogs secured)' },
+  { id: 'space', label: 'Enough space and light at the bedside to give care' },
+  { id: 'water', label: 'Clean running water and soap for hand washing' },
+  { id: 'power', label: 'Electricity or a backup for equipment and lighting' },
+  { id: 'toilet', label: 'Safe toilet / bathroom access (rails, non-slip)' },
+  { id: 'falls', label: 'Fall hazards removed (loose rugs, cables, clutter)' },
+  { id: 'storage', label: 'Medicines and supplies stored safely, out of reach of children' },
+  { id: 'sharps', label: 'Sharps and clinical waste can be disposed of safely' },
+  { id: 'adult', label: 'A responsible adult will be present during visits where needed' },
+  { id: 'signal', label: 'Phone signal / a way to call for help from the house' },
+  { id: 'pets', label: 'Pets kept away during visits' },
+  { id: 'smoke', label: 'No smoking near oxygen or during visits' },
+] as const;
+export type HomeSafetyCheckId = typeof HOME_SAFETY_CHECKS[number]['id'];
+
+export interface HomeAddress {
+  houseAddress?: string;
+  landmark?: string;
+  directions?: string;
+  lga?: string;
+  state?: string;
+  gps?: { lat: number; lng: number; accuracyM?: number; at: string };
+  accessNotes?: string;
+  /** Who will be at home during visits (name, relationship, phone). */
+  whoIsHome?: string;
+  /** HOME_SAFETY_CHECKS ids, plus the age-specific ones (ageProfile.ts). */
+  safety?: Partial<Record<HomeSafetyCheckId | (string & {}), boolean>>;
+  safetyNotes?: string;
+}
+
+// ── Schedule ───────────────────────────────────────────────────────────────
+
+export interface HomeCareSchedule {
+  /** YYYY-MM-DD */
+  startDate?: string;
+  /** YYYY-MM-DD; or durationWeeks. */
+  endDate?: string;
+  durationWeeks?: number;
+  /** YYYY-MM-DD: the first planned review of the plan. */
+  reviewDate?: string;
+  notes?: string;
+}
+
+// ── Management plan ────────────────────────────────────────────────────────
+
+export interface EscalationRule {
+  /** The red flag ("Temperature 38.5 °C or more"). */
+  sign: string;
+  /** What to do ("Call the coordinator now; if unreachable, go to hospital"). */
+  action: string;
+  urgency: 'call_coordinator' | 'same_day_review' | 'go_to_hospital';
+}
+
+export const ESCALATION_URGENCY_LABEL: Record<EscalationRule['urgency'], string> = {
+  call_coordinator: 'Call the coordinator',
+  same_day_review: 'Same-day review',
+  go_to_hospital: 'Go to hospital / call 112',
+};
+
+export interface EmergencyContact {
+  name: string;
+  relationship?: string;
+  phone: string;
+}
+
+export interface HomeMedication {
+  name: string;
+  dose?: string;
+  frequency?: string;
+  route?: string;
+  /** Who gives it: 'self', 'family', or a team role. */
+  givenBy?: string;
+  notes?: string;
+}
+
+export interface DisciplineIntervention {
+  role: TeamRole;
+  text: string;
+}
+
+export interface ManagementPlan {
+  problems?: string[];
+  allergies?: string[];
+  goals?: string[];
+  interventions?: DisciplineIntervention[];
+  medications?: HomeMedication[];
+  woundCare?: string;
+  equipment?: string[];
+  consumables?: string[];
+  monitoring?: {
+    vitalsFrequency?: string;
+    record?: string[];
+    notes?: string;
+  };
+  escalation?: EscalationRule[];
+  emergencyContacts?: EmergencyContact[];
+  nearestFacility?: { name?: string; address?: string; phone?: string };
+  infectionPrevention?: string[];
+  documentation?: string[];
+  reviewCriteria?: string;
+  dischargeCriteria?: string;
+  /** Children (under 18). */
+  paediatric?: PaediatricPlan;
+  /** Older people (65 and over). */
+  older?: OlderAdultPlan;
+  /** Sickle cell disease and HIV (conditions.ts). */
+  conditions?: ConditionPlans;
+  /** Risk tools scored with the admission tools (ITEM_TOOLS), by tool id. */
+  riskTools?: Record<string, RiskToolResult>;
+}
+
+export interface RiskToolResult {
+  answers: Record<string, number>;
+  score: number;
+  complete: boolean;
+  band?: string;
+  at: string;
+}
+
+export interface PaediatricPlan {
+  weightKg?: number;
+  /** YYYY-MM-DD */
+  weighedOn?: string;
+  weightCheckFrequency?: string;
+  /** Doses in the plan are weight-based (mg/kg) and are re-checked at each weighing. */
+  weightBasedDoses?: boolean;
+  dosingNotes?: string;
+  growthFeeding?: string;
+  development?: string;
+  school?: string;
+  immunisations?: string;
+  painTool?: 'FLACC' | 'Wong-Baker FACES' | 'Numeric 0–10';
+  /** Who has parental responsibility, and who the responsible adult at visits is. */
+  parentsGuardians?: string;
+  responsibleAdult?: string;
+}
+
+export interface OlderAdultPlan {
+  /** Clinical Frailty Scale 1–9. */
+  frailtyScore?: number;
+  fallsHistory?: string;
+  /** Braden score (6–23), from the Braden calculator. */
+  bradenScore?: number;
+  pressureCare?: string;
+  /** Usual cognition, and what a change would look like (delirium watch). */
+  cognition?: string;
+  capacityConcern?: string;
+  continence?: string;
+  nutritionHydration?: string;
+  medicinesReview?: string;
+  polypharmacy?: boolean;
+  /** Who administers medicines and keeps the medication-administration record. */
+  marKeptBy?: string;
+  hearingVisionAids?: string;
+  socialIsolation?: string;
+  carerStrain?: string;
+  carerSupport?: string;
+  advanceCarePlan?: string;
+  escalationWishes?: string;
+}
+
+// ── Diet (reuses the nutrition module) ─────────────────────────────────────
+
+export interface DietPlanLink {
+  /** A NutritionPlan row (db.nutritionPlans) for this patient. */
+  nutritionPlanId?: string;
+  /** Frozen at the time of linking, for the plan document and the links. */
+  summary?: string[];
+  instructions?: string;
+}
+
+// ── Fees and payments ──────────────────────────────────────────────────────
+
+export type FeeBasis = 'one_off' | 'per_week' | 'per_month';
+
+export const FEE_BASIS_LABEL: Record<FeeBasis, string> = {
+  one_off: 'once',
+  per_week: 'per week',
+  per_month: 'per month',
+};
+
+export interface FeeItem {
+  id: string;
+  label: string;
+  amount: number;
+  basis: FeeBasis;
+}
+
+export type PaymentTerms = 'full_package' | 'first_period';
+
+export interface HomeCareFees {
+  /** Practice coordination / admin fee. */
+  coordinationFee?: { amount: number; basis: FeeBasis };
+  /** Estimated consumables. */
+  consumables?: { amount: number; basis: FeeBasis };
+  otherItems?: FeeItem[];
+  terms?: PaymentTerms;
+  /** With 'first_period': how many weeks are paid before care starts (and then each period in advance). */
+  periodWeeks?: number;
+  notes?: string;
+}
+
+export const PAYMENT_METHODS = ['cash', 'transfer', 'pos'] as const;
+export type PaymentMethod = typeof PAYMENT_METHODS[number];
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = { cash: 'Cash', transfer: 'Bank transfer', pos: 'POS' };
+
+export interface HomeCarePayment {
+  id: string;
+  amount: number;
+  /** YYYY-MM-DD */
+  date: string;
+  method: PaymentMethod;
+  reference?: string;
+  receivedBy: string;
+  receivedByName?: string;
+  note?: string;
+  recordedAt: string;
+  /** Voided payments are kept, never deleted, and do not count. */
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+}
+
+// ── The signed agreement ───────────────────────────────────────────────────
+
+export const SIGNER_CAPACITIES = ['patient', 'parent_guardian', 'relative', 'legal_representative'] as const;
+export type SignerCapacity = typeof SIGNER_CAPACITIES[number];
+export const SIGNER_CAPACITY_LABEL: Record<SignerCapacity, string> = {
+  patient: 'The patient',
+  parent_guardian: 'Parent / legal guardian',
+  relative: 'Relative / next of kin',
+  legal_representative: 'Legally authorised representative',
+};
+
+export const CHILD_ASSENT = ['given', 'declined', 'unable'] as const;
+export type ChildAssent = typeof CHILD_ASSENT[number];
+
+export interface SignerDetails {
+  name: string;
+  capacity: SignerCapacity;
+  relationship?: string;
+  /** Why the patient is not signing (anyone but the patient). */
+  reasonPatientNotSigning?: string;
+  phone?: string;
+  /** Child: the signer confirms they hold parental responsibility. */
+  parentalResponsibility?: boolean;
+  /** Child of ASSENT_AGE or more: the child's own agreement. */
+  childAssent?: ChildAssent;
+  /** Adult signed for by someone else: does the patient lack capacity to decide? */
+  patientLacksCapacity?: boolean;
+  /** What makes the signer think so (required when patientLacksCapacity). */
+  capacityConcern?: string;
+}
+
+export interface SignedAgreement {
+  agreementVersion: string;
+  /** SHA-256 of canonicalJson(the plan + agreement document shown). */
+  contentHash: string;
+  signer: SignerDetails;
+  clauses: string[];
+  /** PNG data URL of the signature. */
+  signatureDataUrl: string;
+  /** Server time of the submission. */
+  signedAt: string;
+  device?: string;
+  ip?: string | null;
+  shareId: string;
+  submissionId: string;
+  acceptedBy: string;
+  acceptedByName?: string;
+  acceptedAt: string;
+}
+
+// ── Status ─────────────────────────────────────────────────────────────────
+
+export const ENROLMENT_STATUSES = [
+  'draft', 'team_invited', 'fees_received', 'plan_sent', 'signed', 'paid', 'active', 'completed', 'withdrawn',
+] as const;
+export type EnrolmentStatus = typeof ENROLMENT_STATUSES[number];
+
+export const STATUS_LABEL: Record<EnrolmentStatus, string> = {
+  draft: 'Draft',
+  team_invited: 'Team invited',
+  fees_received: 'Fees received',
+  plan_sent: 'Plan sent to patient',
+  signed: 'Signed by patient',
+  paid: 'Paid — ready to start',
+  active: 'Active',
+  completed: 'Completed',
+  withdrawn: 'Withdrawn',
+};
+
+export interface StatusEvent {
+  status: EnrolmentStatus | 'note';
+  at: string;
+  by?: string;
+  byName?: string;
+  note?: string;
+}
+
+export interface PatientLinkInfo {
+  shareId: string;
+  sentAt: string;
+  expiresAt: string;
+  contentHash: string;
+  sentBy?: string;
+}
+
+// ── The enrolment ──────────────────────────────────────────────────────────
+
+export interface HomeCareEnrolment {
+  id: string;
+  patientId: string;
+  hospitalId?: string;
+  /** Kept current from lifecycle.deriveStatus on every save (indexed). */
+  status: EnrolmentStatus;
+  coordinatorId?: string;
+  coordinatorName?: string;
+  coordinatorPhone?: string;
+  team: TeamMember[];
+  address: HomeAddress;
+  schedule: HomeCareSchedule;
+  plan: ManagementPlan;
+  diet: DietPlanLink;
+  fees: HomeCareFees;
+  payments: HomeCarePayment[];
+  /** Kept current on save (the server checks them before 'active'). */
+  requiredUpfront?: number;
+  paidTotal?: number;
+  patientLink?: PatientLinkInfo | null;
+  agreement?: SignedAgreement | null;
+  history: StatusEvent[];
+  notes?: string;
+  activatedAt?: string;
+  completedAt?: string;
+  withdrawnAt?: string;
+  withdrawnReason?: string;
+  createdBy: string;
+  createdByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+// ── Practice settings (per device) ─────────────────────────────────────────
+
+export interface HomeCareSettings {
+  practiceName: string;
+  practiceAddress: string;
+  practicePhone: string;
+  practiceEmail: string;
+  practiceWhatsApp: string;
+  /** Payment instructions shown on the patient link. */
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  paymentNote: string;
+  /** Default coordination fee for a new enrolment. */
+  defaultCoordinationFee: number;
+  defaultCoordinationBasis: FeeBasis;
+  /** Notice the patient gives to cancel a visit without charge (hours). */
+  visitCancellationHours: number;
+  /** Notice to end the agreement (days). */
+  terminationNoticeDays: number;
+  /** Refunds are made within this many days. */
+  refundDays: number;
+  /** Complaints go to this person / role. */
+  complaintsContact: string;
+  /** The national emergency number. */
+  emergencyNumber: string;
+  /** Where disputes are heard. */
+  disputeVenue: string;
+  /** The named safeguarding lead (children and vulnerable adults). */
+  safeguardingLead: string;
+  safeguardingPhone: string;
+}
+
+// ── The public links ───────────────────────────────────────────────────────
+
+export type LinkKind = 'member' | 'patient';
+
+/** What a team member's link shows: the minimum necessary information. */
+export interface MemberLinkDocument {
+  kind: 'member';
+  practice: { name: string; phone?: string; email?: string };
+  patient: {
+    name: string;
+    age?: string;
+    sex?: string;
+    address?: string;
+    landmark?: string;
+    lga?: string;
+    accessNotes?: string;
+    whoIsHome?: string;
+    diagnosisSummary: string[];
+    allergies: string[];
+    ageGroup: 'child' | 'adult' | 'older' | 'unknown';
+    weightKg?: number;
+  };
+  /** Age-specific precautions for this patient (children, older people). */
+  agePrecautions: { title: string; points: string[] }[];
+  /** Sickle cell (everyone) and HIV (only members it is shared with). */
+  conditions: { title: string; points: string[] }[];
+  safeguarding?: { lead?: string; phone?: string };
+  member: {
+    id: string;
+    name: string;
+    role: string;
+    duties?: string;
+    visitsPerWeek?: number;
+    visitMinutes?: number;
+    visitPattern?: string;
+    registrationBody?: string;
+    registrationNumber?: string;
+    feePerVisit?: number;
+    isLead?: boolean;
+    /** A registration number is required to accept (registered professions). */
+    registrationRequired: boolean;
+  };
+  schedule: { startDate?: string; endDate?: string; reviewDate?: string };
+  interventions: string[];
+  coordinator: { name?: string; phone?: string };
+  escalation: { sign: string; action: string; urgency: string }[];
+  nearestFacility?: string;
+  infectionPrevention: string[];
+  documentation: string[];
+  standards: { title: string; points: string[] }[];
+  confirmations: { id: string; text: string }[];
+}
+
+/** What the patient / relative link shows. */
+export interface PatientLinkDocument {
+  kind: 'patient';
+  practice: { name: string; address?: string; phone?: string; email?: string; whatsapp?: string };
+  patient: {
+    name: string;
+    hospitalNumber?: string;
+    address?: string;
+    /** Decides who may sign (a child: a parent or legal guardian only). */
+    ageGroup: 'child' | 'adult' | 'older' | 'unknown';
+    /** A child of 7 or more: their assent is recorded too. */
+    assentExpected: boolean;
+  };
+  safeguarding: { lead?: string; phone?: string };
+  plan: { title: string; lines: string[] }[];
+  team: { role: string; name: string; visitsPerWeek?: number; feePerVisit?: number; isLead?: boolean }[];
+  schedule: { startDate?: string; endDate?: string; reviewDate?: string; weeks: number; visitsPerWeek: number };
+  fees: {
+    lines: { label: string; amount: number; note?: string }[];
+    perWeek: number;
+    perVisitAverage: number;
+    packageTotal: number;
+    requiredUpfront: number;
+    upfrontLabel: string;
+    weeks: number;
+  };
+  payment: { bankName?: string; accountName?: string; accountNumber?: string; note?: string };
+  agreement: {
+    version: string;
+    title: string;
+    sections: { id: string; title: string; paragraphs: string[] }[];
+    clauses: { id: string; text: string }[];
+    reviewNotice: string;
+  };
+}
+
+export type LinkDocument = MemberLinkDocument | PatientLinkDocument;
+
+/** The frozen snapshot stored with a link. `document` is what the hash covers. */
+export interface LinkSnapshot {
+  v: 1;
+  kind: LinkKind;
+  snapshotAt: string;
+  contentHash: string;
+  document: LinkDocument;
+}
+
+/** A team member's submission. */
+export interface MemberSubmissionPayload {
+  v: 1;
+  kind: 'member';
+  decision: 'accept' | 'decline';
+  name: string;
+  phone: string;
+  registrationBody?: string;
+  registrationNumber?: string;
+  feePerVisit?: number;
+  availability?: string;
+  notes?: string;
+  declineReason?: string;
+  confirmations: string[];
+  device?: string;
+}
+
+/** The patient's (or relative's) signature. */
+export interface PatientSubmissionPayload {
+  v: 1;
+  kind: 'patient';
+  signer: SignerDetails;
+  clauses: string[];
+  signature: { mime: 'image/png'; data: string };
+  agreementVersion: string;
+  contentHash: string;
+  device?: string;
+}
+
+export type SubmissionPayload = MemberSubmissionPayload | PatientSubmissionPayload;
