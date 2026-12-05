@@ -349,6 +349,8 @@ function EditUserModal({ user, currentUser, hospitals, onClose, onSave }: EditUs
 export default function UsersManagementPage() {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedRole, setSelectedRole] = useState<string>('all');
+  // Deactivated accounts (old duplicates, leavers) are hidden unless asked for.
+  const [showInactive, setShowInactive] = useState(false);
   const [showBulkImport, setShowBulkImport] = useState(false);
   const [showAddUser, setShowAddUser] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
@@ -371,7 +373,7 @@ export default function UsersManagementPage() {
       (user.lastName || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
       (user.email || '').toLowerCase().includes(searchQuery.toLowerCase());
     const matchesRole = selectedRole === 'all' || user.role === selectedRole;
-    return matchesSearch && matchesRole;
+    return matchesSearch && matchesRole && (showInactive || user.isActive !== false);
   }) || [];
 
   // Get hospital name by ID
@@ -597,6 +599,10 @@ export default function UsersManagementPage() {
               </option>
             ))}
           </select>
+          <label className="flex items-center gap-2 text-sm text-gray-700 whitespace-nowrap px-2" data-testid="users-show-inactive">
+            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            Show inactive ({stats.inactive})
+          </label>
         </div>
       </div>
 
@@ -766,7 +772,7 @@ export default function UsersManagementPage() {
       {/* Pagination Info */}
       {filteredUsers.length > 0 && (
         <div className="text-sm text-gray-500 text-center">
-          Showing {filteredUsers.length} of {stats.total} users
+          Showing {filteredUsers.length} of {stats.total} users{!showInactive && stats.inactive > 0 ? ` (${stats.inactive} inactive hidden)` : ''}
         </div>
       )}
 
