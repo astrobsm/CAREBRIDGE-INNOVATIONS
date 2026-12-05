@@ -14,6 +14,7 @@
  */
 
 import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
+import { isPublicHomeCareVisitPath } from './domains/home-care/visits/route';
 import { isPublicReviewPath } from './domains/review-share/route';
 import { isPublicWardReviewPath } from './domains/ward-share/route';
 import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/home-care/route';
@@ -22,6 +23,9 @@ import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/
 // the same rule, three anonymous RPCs and nothing of the EMR.
 if (isPublicWoundToolPath(window.location.pathname)) {
   void import('./domains/wounds/public-tool/boot');
+} else if (isPublicHomeCareVisitPath(window.location.pathname)) {
+  // /home-care-visit/<token>: a team member's visit log (arrive, services, leave).
+  void import('./domains/home-care/visits/public/boot');
 } else if (isPublicWardReviewPath(window.location.pathname)) {
   void import('./domains/ward-share/public/boot');
 } else if (isPublicHomeCareLinkPath(window.location.pathname)) {

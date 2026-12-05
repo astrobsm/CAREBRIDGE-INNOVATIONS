@@ -29,9 +29,11 @@ const STATE_LABEL: Record<ReturnType<typeof linkState>, string> = {
   active: 'Open', locked: 'Locked (wrong PINs)', answered: 'Answered', expired: 'Expired', revoked: 'Withdrawn', replaced: 'Replaced by a newer link',
 };
 
-export default function LinksSheet({ open, onClose, e, patient, patientPhone, settings, actor, onEnrolment }: {
+export default function LinksSheet({ open, onClose, e, patient, patientPhone, settings, actor, onEnrolment, onVisitLinks }: {
   open: boolean; onClose: () => void; e: HomeCareEnrolment; patient: PatientBasics; patientPhone?: string;
   settings: HomeCareSettings; actor: Actor & { name: string }; onEnrolment: (next: HomeCareEnrolment) => Promise<void>;
+  /** Once care is active: open the team's visit-log links (visits/components/VisitLinksSheet). */
+  onVisitLinks?: () => void;
 }) {
   const online = useOnline();
   const [to, setTo] = useState<string>('patient');
@@ -114,6 +116,9 @@ export default function LinksSheet({ open, onClose, e, patient, patientPhone, se
     <Sheet open={open} onClose={() => { setMade(null); onClose(); }} label="Links and answers" size="lg">
       <div className="p-4 space-y-4" data-testid="hc-links">
         <h2 className="text-lg font-bold">Links and answers</h2>
+        {onVisitLinks && e.status === 'active' && (
+          <button type="button" className={btnPrimary} onClick={onVisitLinks} data-testid="hc-open-visit-links">Visit links — for recording visits</button>
+        )}
         {!online && <p className="rounded-lg bg-amber-50 border border-amber-200 p-2 text-sm">Links need an internet connection.</p>}
 
         {made ? (

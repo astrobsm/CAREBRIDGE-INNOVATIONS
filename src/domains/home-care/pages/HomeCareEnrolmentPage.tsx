@@ -5,7 +5,7 @@
  * PDFs, WhatsApp summary). Phone-first; every section folds.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
 import { ArrowLeft, CheckCircle2, Circle, FileText, Link2, MapPin, MessageCircle, Settings, Wallet } from 'lucide-react';
@@ -33,6 +33,9 @@ import PaymentSheet from '../components/PaymentSheet';
 import PlanEditor from '../components/PlanEditor';
 import SettingsSheet from '../components/SettingsSheet';
 import TeamEditor from '../components/TeamEditor';
+import DutiesPanel from '../visits/components/DutiesPanel';
+import VisitLinksSheet from '../visits/components/VisitLinksSheet';
+import WeeklyReportSheet from '../reports/WeeklyReportSheet';
 import { Area, Num, Section, Select, Text, Toggle, btn, btnPrimary, cleanLines } from '../components/ui';
 
 const BASIS = (Object.keys(FEE_BASIS_LABEL) as FeeBasis[]).map(id => ({ id, label: FEE_BASIS_LABEL[id] }));
@@ -63,7 +66,9 @@ export default function HomeCareEnrolmentPage() {
   const [draft, setDraft] = useState<HomeCareEnrolment | null>(null);
   const [dirty, setDirty] = useState(false);
   const [settings, setSettings] = useState(loadSettings);
-  const [sheet, setSheet] = useState<'links' | 'pay' | 'settings' | null>(null);
+  const [sheet, setSheet] = useState<'links' | 'pay' | 'settings' | 'visits' | 'report' | null>(null);
+  const [params] = useSearchParams();
+  useEffect(() => { if (params.get('report') === '1') setSheet('report'); }, [params]);
   const [endNote, setEndNote] = useState('');
   const saveStatus = useActionStatus();
   const [busy, setBusy] = useState(false);
@@ -109,8 +114,8 @@ export default function HomeCareEnrolmentPage() {
     try { await persist(e); saveStatus.done(); } catch (err) { saveStatus.error(); toast.error(err instanceof Error ? err.message : 'Could not save'); } finally { setBusy(false); }
   };
 
-  const act = async (fn: () => HomeCareEnrolment, ok: string) => {
-    try { await persist(fn()); toast.success(ok); setEndNote(''); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not do that'); }
+  const act = async (fn: () => HomeCareEnrolment, ok: string): Promise<boolean> => {
+    try { await persist(fn()); toast.success(ok); setEndNote(''); return true; } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not do that'); return false; }
   };
 
   const prefill = async () => {
@@ -199,6 +204,18 @@ export default function HomeCareEnrolmentPage() {
       <AssessmentSection e={e} editable={editable} actor={actor}
         onEdit={a => edit({ assessment: a })}
         onAct={(fn, ok) => void act(fn, ok)} />
+
+      {(e.status === 'active' || e.status === 'completed') && (
+        <Section id="duties" title="Duties and visits" summary="done · outstanding · overdue" open={e.status === 'active'}>
+          {canManage && (
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btn} onClick={() => setSheet('visits')} disabled={dirty}><Link2 size={16} className="inline" /> Visit links</button>
+              <button type="button" className={btn} onClick={() => setSheet('report')} disabled={dirty}><FileText size={16} className="inline" /> Weekly update</button>
+            </div>
+          )}
+          <DutiesPanel enrolments={[saved]} canManage={canManage} actor={actor} settings={settings} />
+        </Section>
+      )}
 
       <Section title="Team" summary={`${e.team.length} member(s)`} open={e.team.length === 0}>
         <TeamEditor e={e} disabled={!editable} ageGroup={profile.group} onChange={team => edit({ team })} />
@@ -316,14 +333,16 @@ export default function HomeCareEnrolmentPage() {
         {canPay && <button type="button" className={btn} onClick={() => setSheet('pay')} disabled={dirty} title={dirty ? 'Save first' : undefined}><Wallet size={16} className="inline" /> Payment</button>}
         {canManage && e.status !== 'active' && isEditable(e) && (
           <button type="button" className={btnPrimary} disabled={!gate.ok || dirty} title={gate.ok ? undefined : gate.missing.join('; ')}
-            onClick={() => void act(() => startCare(e, actor, new Date(), hash, profile.group), 'Home care started')}>Start care</button>
+            onClick={() => void act(() => startCare(e, actor, new Date(), hash, profile.group), 'Home care started').then(ok => { if (ok) setSheet('visits'); })}>Start care</button>
         )}
       </div>
 
       {sheet === 'links' && basics && (
-        <LinksSheet open onClose={() => setSheet(null)} e={e} patient={basics} patientPhone={patient?.phone} settings={settings} actor={actor} onEnrolment={persist} />
+        <LinksSheet open onClose={() => setSheet(null)} e={e} patient={basics} patientPhone={patient?.phone} settings={settings} actor={actor} onEnrolment={persist} onVisitLinks={() => setSheet('visits')} />
       )}
       {sheet === 'pay' && <PaymentSheet open onClose={() => setSheet(null)} e={e} actor={actor} onEnrolment={persist} />}
+      {sheet === 'visits' && basics && <VisitLinksSheet open onClose={() => setSheet(null)} e={saved} patient={basics} settings={settings} actor={actor} />}
+      {sheet === 'report' && basics && patient && <WeeklyReportSheet open onClose={() => setSheet(null)} e={saved} patient={patient} settings={settings} actor={actor} />}
       {sheet === 'settings' && <SettingsSheet open onClose={() => setSheet(null)} settings={settings} onSaved={setSettings} />}
     </div>
   );

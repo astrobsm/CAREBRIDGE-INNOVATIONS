@@ -1,0 +1,23 @@
+/**
+ * Where a team member's visit-log link lives: /home-care-visit/<token>.
+ * Its own path (not /home-care-link) because the visit page is a different
+ * app: many visits, a draft kept on the phone, GPS.
+ *
+ * No imports: src/main.tsx reads this before anything else loads.
+ */
+
+export const HOME_CARE_VISIT_PATH = '/home-care-visit';
+
+export function isPublicHomeCareVisitPath(pathname: string): boolean {
+  const p = (pathname || '').toLowerCase();
+  return p === HOME_CARE_VISIT_PATH || p.startsWith(`${HOME_CARE_VISIT_PATH}/`);
+}
+
+export function homeCareVisitTokenFromPath(pathname: string): string | null {
+  const m = /^\/home-care-visit\/([A-Za-z0-9_-]{32,128})\/?$/i.exec(pathname || '');
+  return m ? m[1] : null;
+}
+
+export function homeCareVisitLink(origin: string, token: string): string {
+  return `${origin.replace(/\/+$/, '')}${HOME_CARE_VISIT_PATH}/${token}`;
+}

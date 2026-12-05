@@ -205,6 +205,10 @@ export const TABLES = {
   substanceUseConsents: 'substance_use_consents',
   substanceUseClinicalSummaries: 'substance_use_clinical_summaries',
   
+  // Home-care duty chases / commendations and weekly reports (20261206140000)
+  homeCareDutyEvents: 'home_care_duty_events',
+  homeCareReports: 'home_care_reports',
+
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
   
@@ -396,6 +400,10 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   substanceUseConsents: 'substance_use_consents',
   substanceUseClinicalSummaries: 'substance_use_clinical_summaries',
   
+  // Home-care duty chases / commendations and weekly reports (20261206140000)
+  homeCareDutyEvents: 'home_care_duty_events',
+  homeCareReports: 'home_care_reports',
+
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
   
