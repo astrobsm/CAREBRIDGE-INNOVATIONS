@@ -825,7 +825,8 @@ BEGIN
   SELECT count(*) INTO v_global
     FROM public.home_care_intake_log
    WHERE form = p_form AND ok AND at > now() - interval '1 day';
-  IF v_global >= CASE p_form WHEN 'apply' THEN c_global_apply_per_day ELSE c_global_join_per_day END THEN
+  -- The CASE is bracketed: PL/pgSQL ends an IF condition at the first bare THEN.
+  IF v_global >= (CASE p_form WHEN 'apply' THEN c_global_apply_per_day ELSE c_global_join_per_day END) THEN
     RETURN 'rate_limited';
   END IF;
   RETURN NULL;
