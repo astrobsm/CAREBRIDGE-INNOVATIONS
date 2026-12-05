@@ -139,3 +139,164 @@ describe('the migration', () => {
     expect(sql).toMatch(/c_max_total CONSTANT INTEGER := 15;/);
   });
 });
+
+// ── The two OPEN forms: /home-care-apply and /home-care-join ────────────────
+
+const intake = walk('src/domains/home-care/public/intakeBoot.tsx');
+
+describe('the open home-care forms do not reach the EMR', () => {
+  it('finds the form modules (the walker works)', () => {
+    for (const f of ['src/domains/home-care/public/ApplyApp.tsx', 'src/domains/home-care/public/JoinApp.tsx', 'src/domains/home-care/public/intakeApi.ts', 'src/domains/home-care/intake.ts', 'src/domains/surgery/preop/components/SignaturePad.tsx']) {
+      expect(intake.files, f).toContain(f);
+    }
+  });
+
+  it.each([
+    [/^src\/database\//, 'the EMR database'],
+    [/^src\/services\//, 'any EMR service (cloud sync, Supabase client)'],
+    [/^src\/contexts\//, 'the EMR auth'],
+    [/^src\/bootEmr/, 'the EMR start-up'],
+    [/^src\/App\.tsx$/, 'the EMR app'],
+    [/^src\/domains\/home-care\/(homeCareService|intakeService|intakeMapping|model|documents|prefill|pdf|settings|lifecycle)\.ts$/, 'the coordinator side'],
+    [/^src\/domains\/home-care\/(pages|components)\//, 'the coordinator screens'],
+    [/^src\/domains\/home-care\/public\/(HomeCareLinkApp|api)\./, 'the PIN link page'],
+    [/^src\/domains\/patients\//, 'patient registration'],
+  ] as const)('never imports %s (%s)', (pattern, what) => {
+    expect(intake.files.filter(f => pattern.test(f)), `${what} is reachable from the open forms`).toEqual([]);
+  });
+
+  it('uses no supabase-js and no Dexie', () => {
+    expect(intake.packages.filter(p => /supabase|dexie/.test(p))).toEqual([]);
+  });
+
+  it('calls only its three anonymous RPCs, without cookies, and keeps nothing in localStorage', () => {
+    for (const f of intake.files.filter(x => /\.tsx?$/.test(x))) {
+      const c = strip(readFileSync(join(ROOT, f), 'utf8'));
+      expect(c, f).not.toMatch(/createClient\(|['"`]\/api\//);
+      expect(c, f).not.toMatch(/rest\/v1\/(?!rpc\/)/);
+      expect(c, f).not.toMatch(/dangerouslySetInnerHTML|innerHTML/);
+      expect(c, f).not.toMatch(/localStorage|indexedDB/);
+    }
+    const api = strip(readFileSync(join(ROOT, 'src/domains/home-care/public/intakeApi.ts'), 'utf8'));
+    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_apply_submit', 'app_home_care_join_submit', 'app_home_care_public_info']);
+    expect(api).toMatch(/credentials: 'omit'/);
+  });
+
+  it('never keeps the signature in the saved draft', () => {
+    for (const f of ['ApplyApp.tsx', 'JoinApp.tsx', 'intakeUi.tsx']) {
+      const c = strip(readFileSync(join(ROOT, 'src/domains/home-care/public', f), 'utf8'));
+      for (const m of c.matchAll(/setItem\(([^)]*)\)/g)) expect(m[1], f).not.toMatch(/sig|png/i);
+    }
+  });
+
+  it('main.tsx starts them before the EMR, from the import-free route module', () => {
+    const main = strip(readFileSync(join(ROOT, 'src/main.tsx'), 'utf8'));
+    expect(main).toMatch(/else if \(isPublicHomeCareIntakePath\(window\.location\.pathname\)\) \{\s*void import\('\.\/domains\/home-care\/public\/intakeBoot'\);/);
+    expect(main.indexOf('isPublicHomeCareIntakePath(window')).toBeLessThan(main.indexOf("import('./bootEmr')"));
+  });
+
+  it('App.tsx serves them outside the login guard, lazily', () => {
+    const app = readFileSync(join(ROOT, 'src/App.tsx'), 'utf8');
+    const guard = app.indexOf('<Route element={isAuthenticated ? <AgreementGuard><MainLayout />');
+    for (const path of ['/home-care-apply/*', '/home-care-join/*']) {
+      const i = app.indexOf(`<Route path="${path}"`);
+      expect(i, path).toBeGreaterThan(0);
+      expect(i, path).toBeLessThan(guard);
+    }
+    expect(app).not.toMatch(/^import .*home-care\/public/m);
+  });
+
+  it('Vercel sends them with no-store, noindex, no-referrer and no framing', () => {
+    const vercel = JSON.parse(readFileSync(join(ROOT, 'vercel.json'), 'utf8')) as { headers: { source: string; headers: { key: string; value: string }[] }[] };
+    for (const path of ['/home-care-apply', '/home-care-join']) {
+      const block = vercel.headers.find(h => h.source.startsWith(path));
+      expect(block, path).toBeDefined();
+      const h = Object.fromEntries(block!.headers.map(x => [x.key, x.value]));
+      expect(h).toMatchObject({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
+    }
+  });
+});
+
+describe('the applications migration', () => {
+  const file = 'supabase/migrations/20261206100000_home_care_applications.sql';
+  const sql = readFileSync(join(ROOT, file), 'utf8');
+  const fn = (name: string) => {
+    const i = sql.indexOf(`FUNCTION public.${name}(`);
+    expect(i, name).toBeGreaterThan(-1);
+    return sql.slice(i, sql.indexOf('$$;', i));
+  };
+  const sqlList = (body: string, name: string) => {
+    const m = body.match(new RegExp(`${name} CONSTANT TEXT\\[\\] := ARRAY\\[([^\\]]*)\\]`));
+    expect(m, name).not.toBeNull();
+    return [...m![1].matchAll(/'([a-z_]+)'/g)].map(x => x[1]).sort();
+  };
+
+  it('is the file the service names in its "not installed" message', () => {
+    expect(readFileSync(join(ROOT, 'src/domains/home-care/intakeService.ts'), 'utf8')).toContain(file);
+  });
+
+  it('creates the tables idempotently and adds the assessment to enrolments', () => {
+    for (const t of ['home_care_public_config', 'home_care_applications', 'home_care_team_profiles', 'home_care_intake_log']) {
+      expect(sql).toMatch(new RegExp(`CREATE TABLE IF NOT EXISTS public\\.${t}\\b`));
+    }
+    expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS assessment JSONB/);
+    expect(sql).toMatch(/ADD COLUMN IF NOT EXISTS application_id TEXT/);
+  });
+
+  it('gives anon only the three SECURITY DEFINER RPCs and no table', () => {
+    const anon = [...sql.matchAll(/GRANT EXECUTE ON FUNCTION public\.([a-z_]+)\([^)]*\) TO anon/g)].map(m => m[1]).sort();
+    expect(anon).toEqual(['app_home_care_apply_submit', 'app_home_care_join_submit', 'app_home_care_public_info']);
+    for (const f of anon) expect(fn(f)).toMatch(/SECURITY DEFINER/);
+    expect(sql).not.toMatch(/GRANT [^;]*ON (TABLE )?public\.home_care_[a-z_]+[^;]* TO [^;]*anon/i);
+  });
+
+  it('never lets anyone insert or delete an application or a profile directly', () => {
+    for (const t of ['home_care_applications', 'home_care_team_profiles']) {
+      expect(sql).toMatch(new RegExp(`ON public\\.${t} AS RESTRICTIVE FOR DELETE`));
+      expect(sql).toMatch(new RegExp(`ON public\\.${t} AS RESTRICTIVE FOR INSERT`));
+    }
+  });
+
+  it('rate-limits by IP and overall, and fakes success for bots', () => {
+    const gate = fn('app_home_care_intake_gate');
+    expect(gate).toMatch(/c_ip_per_hour CONSTANT INTEGER := 3;/);
+    expect(gate).toMatch(/c_ip_per_day CONSTANT INTEGER := 10;/);
+    expect(gate).toMatch(/c_global_apply_per_day CONSTANT INTEGER := 200;/);
+    expect(gate).toMatch(/pg_advisory_xact_lock/);
+    for (const f of ['app_home_care_apply_submit', 'app_home_care_join_submit']) {
+      expect(fn(f)).toMatch(/website/);
+      expect(fn(f)).toMatch(/c_min_fill_seconds CONSTANT INTEGER := 5;/);
+    }
+  });
+
+  it('checks the same ids as the forms, requires the meds / lab tick, and never asks about HIV', async () => {
+    const { APPLY_CONDITIONS, APPLY_CONSENTS, CARE_NEEDS, COMPETENCIES, JOIN_CONSENTS } = await import('../intake');
+    const { TEAM_ROLES } = await import('../types');
+    const apply = fn('app_home_care_apply_problem');
+    const join = fn('app_home_care_join_problem');
+    expect(sqlList(apply, 'care_needs')).toEqual(CARE_NEEDS.map(x => x.id).sort());
+    expect(sqlList(apply, 'conditions')).toEqual(APPLY_CONDITIONS.map(x => x.id).sort());
+    expect(sqlList(apply, 'consents')).toEqual(APPLY_CONSENTS.map(x => x.id).sort());
+    expect(sqlList(join, 'competencies')).toEqual(COMPETENCIES.map(x => x.id).sort());
+    expect(sqlList(join, 'consents')).toEqual(JOIN_CONSENTS.map(x => x.id).sort());
+    expect(sqlList(join, 'roles')).toEqual([...TEAM_ROLES].sort());
+    expect(apply).toMatch(/v_required := ARRAY\['data_processing', 'contact', 'accurate', 'meds_lab_excluded', 'not_emergency'\]/);
+    expect(apply).toMatch(/child applicant/);
+    expect(apply.toLowerCase()).not.toMatch(/'hiv'/);
+  });
+
+  it('re-checks the signature and the signer\'s name on the server', () => {
+    const common = fn('app_home_care_intake_common_problem');
+    expect(common).toMatch(/c_sig_min CONSTANT INTEGER := 200;/);
+    expect(common).toMatch(/signer name/);
+    expect(common).toMatch(/c_total_max CONSTANT INTEGER := 250000;/);
+  });
+
+  it('classifies the new tables for hospital scoping', () => {
+    const scoping = readFileSync(join(ROOT, 'supabase/manual/20261020100000_hospital_scoping.sql'), 'utf8');
+    for (const t of ['home_care_applications', 'home_care_team_profiles', 'home_care_intake_log', 'home_care_public_config']) {
+      expect(scoping, t).toContain(`'${t}'`);
+      expect(sql, t).toContain(`'${t}'`);
+    }
+  });
+});

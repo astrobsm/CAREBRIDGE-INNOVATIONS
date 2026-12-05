@@ -11,7 +11,9 @@
  * new version never alters an old signature.
  */
 
-export const AGREEMENT_VERSION = 'HC-AGR-2026.12-v1';
+/** v1: as first written. v2 (Dec 2026): medicines, laboratory tests and the other exclusions stated plainly, and a key term to tick for them. */
+export const AGREEMENT_VERSION_V1 = 'HC-AGR-2026.12-v1';
+export const AGREEMENT_VERSION = 'HC-AGR-2026.12-v2';
 export const AGREEMENT_TITLE = 'Home Care Service Agreement and Consent';
 
 export const AGREEMENT_REVIEW_NOTICE = 'This agreement is a draft prepared for the practice. It must be reviewed and approved by the practice owner (and ideally a lawyer) before it is used with patients.';
@@ -54,7 +56,7 @@ interface TemplateSection {
   needs?: keyof AgreementOptions;
 }
 
-const SECTIONS: TemplateSection[] = [
+const SECTIONS_V1: TemplateSection[] = [
   {
     id: 'parties',
     title: 'Parties and definitions',
@@ -257,8 +259,10 @@ const SECTIONS: TemplateSection[] = [
   },
 ];
 
+interface TemplateClause { id: string; text: string; only?: AgreementAgeGroup[] }
+
 /** The key clauses the signer ticks one by one. Ids are checked by the server. */
-const CLAUSES: { id: string; text: string; only?: AgreementAgeGroup[] }[] = [
+const CLAUSES_V1: TemplateClause[] = [
   { id: 'read_understood', text: 'I have read the Care Plan, the fee summary and this Agreement (or had them read and explained to me) and I understand them.' },
   { id: 'not_emergency', text: 'I understand home care is not an emergency service, and in an emergency I will call {{emergencyNumber}} or go to the nearest hospital.' },
   { id: 'fees_upfront', text: 'I agree to the fees and that {{requiredUpfront}} is paid before care starts, with later periods paid in advance.' },
@@ -274,13 +278,55 @@ const CLAUSES: { id: string; text: string; only?: AgreementAgeGroup[] }[] = [
   { id: 'older_wishes', only: ['older'], text: 'I understand how the Patient\'s capacity, representatives and wishes about future care are handled, and I will support the falls-prevention and medicine-safety measures in the plan.' },
 ];
 
+// ── Version 2: what the fees do NOT cover, said plainly ─────────────────────
+// Only these three sections change, and one key term is added; v1 stays
+// exactly as it was so agreements signed on it keep verifying (their text and
+// SHA-256 are rebuilt from AGREEMENT_TEMPLATES[v1]).
+
+const V2_SECTION_TEXT: Record<string, string[]> = {
+  exclusions: [
+    'The home care fees cover only the visits and services listed in the Care Plan and the fee summary. They do NOT include, and the Practice bills separately, only if and when they are needed: medicines; laboratory tests and other investigations; imaging (such as X-rays and scans); dressings, consumables and equipment beyond those listed in the Care Plan and the fee summary; specialist consultations; ambulance transport or transfer; and hospital admission or surgery.',
+    'Unless the Care Plan expressly includes them, the services also do not include round-the-clock or live-in care, emergency response, household tasks unrelated to the Patient\'s care, or care for any person other than the Patient. Any service outside the Care Plan will be agreed and priced in writing before it is provided.',
+  ],
+  fees: [
+    'The fees are set out in the fee summary attached to this Agreement. The total for the package is {{packageTotal}}. Fees are payable in advance. {{upfrontLabel}}: {{requiredUpfront}} must be paid, and the payment recorded by the Practice, before care starts. Care will not start until the Agreement is signed and that payment is received.',
+    'The fee covers the visits by the Care Team listed in the Care Plan, care coordination, and the consumables estimate shown. It does not cover medicines, laboratory tests or the other items listed in clause {{ref:exclusions}}, which are charged separately under clause {{ref:extra_charges}}. Payment is made to the Practice only, by the methods shown in the payment instructions; the Client should not pay any team member directly, and should obtain a receipt for every payment.',
+  ],
+  extra_charges: [
+    'Medicines, laboratory tests and other investigations, imaging, consumables beyond those listed in the Care Plan, specialist consultations, ambulance transport or transfer, and hospital admission are not included in the home care fees. They are charged separately, only if and when they are needed, at the price of the supplier or facility (or the Practice\'s price list where the Practice provides them).',
+    'Additional charges may also arise for extra or longer visits requested by the Client or needed because of a change in the Patient\'s condition, and for services outside the Care Plan. Where practicable, the Practice will tell the Client of any such charge, and obtain the Client\'s agreement, before incurring it. In an emergency, the care the Patient needs is given first and billed afterwards.',
+  ],
+};
+
+const SECTIONS_V2: TemplateSection[] = SECTIONS_V1.map(s => (V2_SECTION_TEXT[s.id] ? { ...s, paragraphs: V2_SECTION_TEXT[s.id] } : s));
+
+const MEDS_LAB_CLAUSE: TemplateClause = {
+  id: 'meds_lab_excluded',
+  text: 'I understand that medicines, laboratory tests and other investigations are not included in the home care fees and are charged separately, only if and when they are needed.',
+};
+
+const CLAUSES_V2: TemplateClause[] = CLAUSES_V1.flatMap(c => (c.id === 'fees_upfront' ? [c, MEDS_LAB_CLAUSE] : [c]));
+
+/** Every version ever sent, so an agreement signed on an older one is rebuilt exactly as signed. */
+export const AGREEMENT_TEMPLATES: Record<string, { sections: TemplateSection[]; clauses: TemplateClause[] }> = {
+  [AGREEMENT_VERSION_V1]: { sections: SECTIONS_V1, clauses: CLAUSES_V1 },
+  [AGREEMENT_VERSION]: { sections: SECTIONS_V2, clauses: CLAUSES_V2 },
+};
+
+/** A known version, else the current one. */
+export const agreementVersionOr = (v: string | undefined | null) => (v && AGREEMENT_TEMPLATES[v] ? v : AGREEMENT_VERSION);
+
+const SECTIONS = SECTIONS_V2;
+const CLAUSES = CLAUSES_V2;
+
 export const AGREEMENT_CLAUSE_IDS = CLAUSES.map(c => c.id);
 
 const applies = (only: AgreementAgeGroup[] | undefined, g: AgreementAgeGroup) => !only || only.includes(g);
 const sectionApplies = (s: TemplateSection, g: AgreementAgeGroup, o: AgreementOptions) => applies(s.only, g) && (!s.needs || !!o[s.needs]);
 
 /** The clause ids the signer must tick for a patient of this age group. */
-export const clauseIdsFor = (g: AgreementAgeGroup) => CLAUSES.filter(c => applies(c.only, g)).map(c => c.id);
+export const clauseIdsFor = (g: AgreementAgeGroup, version: string = AGREEMENT_VERSION) =>
+  AGREEMENT_TEMPLATES[agreementVersionOr(version)].clauses.filter(c => applies(c.only, g)).map(c => c.id);
 /** The section ids shown for a patient of this age group. */
 export const sectionIdsFor = (g: AgreementAgeGroup, o: AgreementOptions = {}) => SECTIONS.filter(s => sectionApplies(s, g, o)).map(s => s.id);
 export const AGREEMENT_SECTION_IDS = SECTIONS.map(s => s.id);
@@ -314,14 +360,16 @@ export interface RenderedAgreement {
 }
 
 /** The agreement for a patient of this age group: sections numbered in order, clause references resolved. */
-export function renderAgreement(vars: AgreementVars, group: AgreementAgeGroup = 'adult', opts: AgreementOptions = {}): RenderedAgreement {
-  const sections = SECTIONS.filter(s => sectionApplies(s, group, opts));
+export function renderAgreement(vars: AgreementVars, group: AgreementAgeGroup = 'adult', opts: AgreementOptions = {}, version: string = AGREEMENT_VERSION): RenderedAgreement {
+  const v = agreementVersionOr(version);
+  const t = AGREEMENT_TEMPLATES[v];
+  const sections = t.sections.filter(s => sectionApplies(s, group, opts));
   const refs: Record<string, number> = Object.fromEntries(sections.map((s, i) => [s.id, i + 1]));
   return {
-    version: AGREEMENT_VERSION,
+    version: v,
     title: AGREEMENT_TITLE,
     sections: sections.map((s, i) => ({ id: s.id, title: `${i + 1}. ${s.title}`, paragraphs: s.paragraphs.map(p => fill(p, vars, refs)) })),
-    clauses: CLAUSES.filter(c => applies(c.only, group)).map(c => ({ id: c.id, text: fill(c.text, vars, refs) })),
+    clauses: t.clauses.filter(c => applies(c.only, group)).map(c => ({ id: c.id, text: fill(c.text, vars, refs) })),
     reviewNotice: AGREEMENT_REVIEW_NOTICE,
   };
 }

@@ -1,8 +1,16 @@
 /**
  * The home-care lifecycle. Pure.
  *
- *   draft → team invited → fees received → plan sent to patient →
- *   signed by patient/relative → paid → active → completed | withdrawn
+ *   needs assessment → draft → team invited → fees received → plan sent
+ *   to patient → signed by patient/relative → paid → active → completed |
+ *   withdrawn
+ *
+ * The NEEDS ASSESSMENT comes first (the practice assesses, then fixes the
+ * fees and the plan): the plan cannot be sent to the patient until it is
+ * complete. It is not a stored status (the status column and its CHECK are
+ * unchanged); assessmentState() reads it from the record. An enrolment made
+ * before this step has no assessment: when it is past draft that is 'not
+ * recorded' — a warning, never a block — so nothing in progress breaks.
  *
  * Everything up to 'paid' is DERIVED from facts on the record (links sent,
  * fees in, signature accepted, payments recorded), so the status can never
@@ -18,9 +26,38 @@
 
 import { feeSummary, paidTotal, naira, activeMembers } from './fees';
 import type { HomeCareAgeGroup } from './ageProfile';
-import { TEAM_ROLE_LABEL, type EnrolmentStatus, type HomeCareEnrolment, type TeamMember } from './types';
+import { TEAM_ROLE_LABEL, type EnrolmentStatus, type HomeCareEnrolment, type NeedsAssessment, type TeamMember } from './types';
 
-export type Facts = Pick<HomeCareEnrolment, 'team' | 'fees' | 'schedule' | 'payments' | 'patientLink' | 'agreement' | 'status' | 'patientId'>;
+export type Facts = Pick<HomeCareEnrolment, 'team' | 'fees' | 'schedule' | 'payments' | 'patientLink' | 'agreement' | 'status' | 'patientId'> & Partial<Pick<HomeCareEnrolment, 'assessment'>>;
+
+// ── The needs assessment ───────────────────────────────────────────────────
+
+export type AssessmentState = 'complete' | 'pending' | 'not_recorded';
+
+/** complete; pending (blocks sending the plan); not_recorded (an older enrolment past draft: warn only). */
+export function assessmentState(e: Pick<Facts, 'status' | 'patientLink' | 'agreement'> & { assessment?: HomeCareEnrolment['assessment'] }): AssessmentState {
+  if (e.assessment?.completedAt) return 'complete';
+  if (!e.assessment && (e.status !== 'draft' || !!e.patientLink || !!e.agreement)) return 'not_recorded';
+  return 'pending';
+}
+
+/** What is still missing before the assessment can be marked complete (the one-tap route needs only a note). */
+export function assessmentProblem(a: NeedsAssessment | null | undefined, quickNote?: string): string | null {
+  if (quickNote !== undefined) return quickNote.trim().length >= 3 ? null : 'Write a short note (what was assessed, or why no separate assessment is needed).';
+  if (!a?.date || !/^\d{4}-\d{2}-\d{2}$/.test(a.date)) return 'Enter the date of the assessment.';
+  if (!a.place) return 'Say where the assessment was done (home, clinic or phone).';
+  if (!a.findings?.trim() || a.findings.trim().length < 3) return 'Write the findings and the needs identified.';
+  if (!a.careLevel) return 'Choose the care level recommended.';
+  return null;
+}
+
+/** The plan (with its fees) may be sent to the patient only after the assessment. */
+export function canSendPlan(e: Pick<Facts, 'status' | 'patientLink' | 'agreement'> & { assessment?: HomeCareEnrolment['assessment'] }): { ok: boolean; reason?: string; warning?: string } {
+  const st = assessmentState(e);
+  if (st === 'pending') return { ok: false, reason: 'Complete the needs assessment first: the fees and the plan are fixed after it.' };
+  if (st === 'not_recorded') return { ok: true, warning: 'No needs assessment is recorded for this enrolment (it was started before this step). Record one if you can.' };
+  return { ok: true };
+}
 
 const EXPLICIT: EnrolmentStatus[] = ['active', 'completed', 'withdrawn'];
 
@@ -64,6 +101,8 @@ export interface ChecklistItem {
   done: boolean;
   /** Plain-English help when not done. */
   hint?: string;
+  /** Done, but worth a warning (an older enrolment with no assessment recorded). */
+  warning?: string;
 }
 
 /** A member competent in paediatric care: ticked by the coordinator or confirmed on their link. */
@@ -85,9 +124,15 @@ export function commencementChecklist(e: Facts, currentHash?: string | null, age
     { id: 'paediatric', label: 'Team competent in paediatric care', done: lacking.length === 0, hint: `Not yet confirmed: ${lacking.map(m => m.name || TEAM_ROLE_LABEL[m.role]).join(', ')}.` },
     { id: 'guardian', label: 'Signed by a parent or legal guardian', done: !signed || e.agreement?.signer.capacity === 'parent_guardian', hint: 'A child\'s agreement must be signed by a parent or legal guardian: send it again for signing.' },
   ] : [];
+  const assessment = assessmentState(e);
   return [
     ...ageItems,
     { id: 'patient', label: 'Patient chosen', done: !!e.patientId },
+    {
+      id: 'assessment', label: 'Needs assessment done', done: assessment !== 'pending',
+      hint: 'Assess the patient\'s needs (home, clinic or phone) before fixing the fees and sending the plan.',
+      ...(assessment === 'not_recorded' ? { warning: 'Not recorded — this enrolment was started before the assessment step.' } : {}),
+    },
     { id: 'team', label: 'At least one team member', done: members.length > 0, hint: 'Add the nurse, doctor, physiotherapist… in Team.' },
     { id: 'lead', label: 'A lead / coordinator in the team', done: members.some(m => m.isLead), hint: 'Mark one member as lead.' },
     { id: 'responses', label: 'Every invited member has answered', done: awaitingResponse(e).length === 0, hint: `${awaitingResponse(e).length} invitation(s) awaiting an answer or your review.` },

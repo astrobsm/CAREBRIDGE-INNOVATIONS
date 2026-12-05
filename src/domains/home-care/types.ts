@@ -114,6 +114,56 @@ export interface TeamMember {
   feeSource?: 'member' | 'coordinator';
   invite?: MemberInvite;
   response?: MemberResponse;
+  /** Added from the team directory: the approved home_care_team_profiles row. */
+  profileId?: string;
+  /** YYYY-MM-DD: when their registration / licence expires (from the profile). */
+  registrationExpiresOn?: string;
+  /** Skills from their profile (intake.ts COMPETENCIES ids). */
+  competencies?: string[];
+}
+
+// ── Needs assessment (the first stage) ─────────────────────────────────────
+
+export const ASSESSMENT_PLACES = [
+  { id: 'home', label: 'At home' },
+  { id: 'clinic', label: 'In clinic' },
+  { id: 'phone', label: 'By phone / video' },
+] as const;
+export type AssessmentPlace = typeof ASSESSMENT_PLACES[number]['id'];
+
+export const CARE_LEVELS = [
+  { id: 'occasional', label: 'Occasional (1–2 visits a week)' },
+  { id: 'regular', label: 'Regular (3–5 visits a week)' },
+  { id: 'daily', label: 'Daily visits' },
+  { id: 'intensive', label: 'Intensive (several visits a day / long shifts)' },
+] as const;
+export type CareLevel = typeof CARE_LEVELS[number]['id'];
+
+/**
+ * The needs assessment: done (at home, in clinic or by phone) before the
+ * fees are finalised and the plan is sent. An enrolment from an application
+ * starts with it prefilled; a direct enrolment gets an empty one (and the
+ * coordinator may complete it in one tap with a short note).
+ */
+export interface NeedsAssessment {
+  source?: 'application' | 'direct';
+  /** YYYY-MM-DD */
+  date?: string;
+  assessedBy?: string;
+  assessedByName?: string;
+  place?: AssessmentPlace;
+  findings?: string;
+  needs?: string[];
+  careLevel?: CareLevel;
+  /** A home visit is (or was) needed for the assessment. */
+  homeVisit?: boolean;
+  /** Optional assessment-visit fee, told to the applicant before the visit. NOT added to the package automatically. */
+  visitFee?: number;
+  completedAt?: string;
+  completedBy?: string;
+  completedByName?: string;
+  /** Completed in one tap with a short note. */
+  quick?: boolean;
 }
 
 // ── Address and home ───────────────────────────────────────────────────────
@@ -450,6 +500,10 @@ export interface HomeCareEnrolment {
   paidTotal?: number;
   patientLink?: PatientLinkInfo | null;
   agreement?: SignedAgreement | null;
+  /** The needs assessment (missing on enrolments made before this step). */
+  assessment?: NeedsAssessment | null;
+  /** The application this enrolment came from (home_care_applications.id). */
+  applicationId?: string;
   history: StatusEvent[];
   notes?: string;
   activatedAt?: string;
@@ -573,6 +627,8 @@ export interface PatientLinkDocument {
     requiredUpfront: number;
     upfrontLabel: string;
     weeks: number;
+    /** Agreement v2 on: what the fees do NOT cover (medicines, laboratory…). Absent on v1 links, whose hash must not change. */
+    excludedNotice?: string;
   };
   payment: { bankName?: string; accountName?: string; accountNumber?: string; note?: string };
   agreement: {

@@ -301,6 +301,7 @@ export function PatientPlan({ doc }: { doc: PatientLinkDocument }) {
           <tr><td className="font-semibold pt-1">To pay before care starts</td><td className="text-right font-bold pt-1" data-testid="hc-upfront">{naira(f.requiredUpfront)}</td></tr>
         </tbody></table>
         <p className="text-xs text-gray-700">{f.upfrontLabel}. Care starts only after the agreement is signed and this payment is received.</p>
+        {f.excludedNotice && <p className="rounded-lg border-2 border-amber-400 bg-amber-50 p-2.5 text-sm font-medium text-amber-950" data-testid="hc-fees-excluded">{f.excludedNotice}</p>}
       </Block>
       {(doc.payment.accountNumber || doc.payment.note) && (
         <Block title="How to pay">

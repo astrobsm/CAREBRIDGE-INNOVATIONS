@@ -125,6 +125,9 @@ const PublicReviewViewerApp = lazy(() => import('./domains/review-share/viewer/R
 const PublicWardReviewApp = lazy(() => import('./domains/ward-share/public/WardReviewApp'));
 // Home-care links (/home-care-link/<token>): same arrangement.
 const PublicHomeCareLinkApp = lazy(() => import('./domains/home-care/public/HomeCareLinkApp'));
+// The two OPEN home-care forms (/home-care-apply, /home-care-join): same arrangement.
+const PublicHomeCareApplyApp = lazy(() => import('./domains/home-care/public/ApplyApp'));
+const PublicHomeCareJoinApp = lazy(() => import('./domains/home-care/public/JoinApp'));
 const HomeCareListPage = lazy(() => import('./domains/home-care/pages/HomeCareListPage'));
 const HomeCareEnrolmentPage = lazy(() => import('./domains/home-care/pages/HomeCareEnrolmentPage'));
 import ChildLoginPage from './domains/family/pages/child/ChildLoginPage';
@@ -224,6 +227,8 @@ function App() {
       {/* Public shared ward-round link - No Login Required, anon RPC only */}
       <Route path="/ward-review/*" element={<Suspense fallback={null}><PublicWardReviewApp /></Suspense>} />
       <Route path="/home-care-link/*" element={<Suspense fallback={null}><PublicHomeCareLinkApp /></Suspense>} />
+      <Route path="/home-care-apply/*" element={<Suspense fallback={null}><PublicHomeCareApplyApp /></Suspense>} />
+      <Route path="/home-care-join/*" element={<Suspense fallback={null}><PublicHomeCareJoinApp /></Suspense>} />
 
       {/* Family child self-service portal - No AstroHEALTH login required */}
       <Route path="/family/me/login" element={<ChildLoginPage />} />

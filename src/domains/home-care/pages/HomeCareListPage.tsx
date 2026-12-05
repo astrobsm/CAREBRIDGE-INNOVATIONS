@@ -2,11 +2,11 @@
  * /home-care — the practice's home-care enrolments, newest first, and
  * "Enrol a patient" (?patientId= opens it with that patient chosen).
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
-import { HeartHandshake, Plus } from 'lucide-react';
+import { HeartHandshake, Plus, Share2 } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton } from '../../../components/motion';
@@ -19,6 +19,14 @@ import { canHomeCare } from '../permissions';
 import { loadSettings } from '../settings';
 import { STATUS_LABEL, type EnrolmentStatus } from '../types';
 import { btn, btnPrimary } from '../components/ui';
+import ApplicationsPanel from '../components/ApplicationsPanel';
+import TeamProfilesPanel from '../components/TeamProfilesPanel';
+import ShareIntakeSheet, { type IntakeLinkKind } from '../components/ShareIntakeSheet';
+import { pendingCounts } from '../intakeService';
+import { useOnline } from '../../review-share/components/ShareForReviewSheet';
+
+type Tab = 'enrolments' | 'applications' | 'profiles';
+const TAB_LABEL: Record<Tab, string> = { enrolments: 'Enrolments', applications: 'Applications', profiles: 'Team profiles' };
 
 const TONE: Partial<Record<EnrolmentStatus, string>> = {
   active: 'bg-teal-100 text-teal-900', completed: 'bg-gray-100 text-gray-700', withdrawn: 'bg-red-50 text-red-800',
@@ -40,8 +48,21 @@ export default function HomeCareListPage() {
     return new Map(rows.filter(Boolean).map(p => [p!.id, p!]));
   }, [enrolments]) ?? new Map();
   const canManage = canHomeCare(user?.role, 'manage');
+  const online = useOnline();
+  const [tab, setTab] = useState<Tab>(params.get('tab') === 'applications' ? 'applications' : params.get('tab') === 'profiles' ? 'profiles' : 'enrolments');
+  const [pending, setPending] = useState<{ applications: number; profiles: number }>({ applications: 0, profiles: 0 });
+  const [sharing, setSharing] = useState<IntakeLinkKind | null>(null);
+  const setApplications = useCallback((n: number) => setPending(c => ({ ...c, applications: n })), []);
+  const setProfiles = useCallback((n: number) => setPending(c => ({ ...c, profiles: n })), []);
 
   useEffect(() => { if (filterPatient) { setPatientId(filterPatient); setPicking(true); } }, [filterPatient]);
+  // The badges: a quiet best effort (the tables may not be installed yet).
+  useEffect(() => {
+    if (!online || !canManage) return;
+    let live = true;
+    pendingCounts().then(c => { if (live) setPending(c); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [online, canManage]);
 
   const rows = useMemo(() => enrolments
     .filter(e => !filterPatient || e.patientId === filterPatient)
@@ -67,9 +88,35 @@ export default function HomeCareListPage() {
       <div className="flex items-center gap-2">
         <HeartHandshake className="text-teal-700" />
         <h1 className="text-xl font-bold flex-1">Home care</h1>
-        {canManage && !picking && <button type="button" className={btnPrimary} onClick={() => setPicking(true)}><Plus size={16} className="inline" /> Enrol a patient</button>}
+        {canManage && !picking && tab === 'enrolments' && <button type="button" className={btnPrimary} onClick={() => setPicking(true)}><Plus size={16} className="inline" /> Enrol a patient</button>}
       </div>
 
+      {canManage && (
+        <>
+          <div className="flex gap-1 border-b border-gray-200" role="tablist">
+            {(['enrolments', 'applications', 'profiles'] as const).map(t => {
+              const n = t === 'applications' ? pending.applications : t === 'profiles' ? pending.profiles : 0;
+              return (
+                <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} data-testid={`hc-tab-${t}`}
+                  className={`px-3 min-h-[44px] text-sm font-medium border-b-2 ${tab === t ? 'border-teal-700 text-teal-800' : 'border-transparent text-gray-600'}`}>
+                  {TAB_LABEL[t]}
+                  {n > 0 && <span className="ml-1 inline-block min-w-[20px] rounded-full bg-red-600 px-1.5 text-xs text-white" aria-label={`${n} to review`}>{n}</span>}
+                </button>
+              );
+            })}
+          </div>
+          {tab !== 'enrolments' && (
+            <button type="button" className={`${btn} inline-flex items-center gap-1`} onClick={() => setSharing(tab === 'applications' ? 'apply' : 'join')}>
+              <Share2 size={16} /> {tab === 'applications' ? 'Share the "apply for home care" link' : 'Share the "join our team" link'}
+            </button>
+          )}
+        </>
+      )}
+      {sharing && <ShareIntakeSheet kind={sharing} onClose={() => setSharing(null)} />}
+      {canManage && user && tab === 'applications' && <ApplicationsPanel user={{ ...user, hospitalId: user.hospitalId ?? undefined }} canManage={canManage} onPendingChange={setApplications} />}
+      {canManage && user && tab === 'profiles' && <TeamProfilesPanel user={{ ...user, hospitalId: user.hospitalId ?? undefined }} canManage={canManage} onPendingChange={setProfiles} />}
+
+      {tab === 'enrolments' && <>
       {picking && canManage && (
         <div className="rounded-xl border border-teal-200 bg-white p-3 space-y-2">
           <PatientSelector value={patientId} onChange={id => setPatientId(id)} label="Patient" />
@@ -108,6 +155,7 @@ export default function HomeCareListPage() {
           );
         })}
       </ul>
+      </>}
     </div>
   );
 }
