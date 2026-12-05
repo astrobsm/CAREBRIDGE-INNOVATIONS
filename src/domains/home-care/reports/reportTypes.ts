@@ -7,6 +7,8 @@
  * the enrolment row and race with the coordinator's open edits of the plan.
  */
 
+import type { HivConsent } from './hivConsent';
+
 export interface ReportSection {
   id: 'summary' | 'services' | 'progress' | 'concerns' | 'next' | 'family' | 'help' | 'billing' | (string & {});
   title: string;
@@ -23,6 +25,9 @@ export interface ReportContent {
   progress: Progress;
   /** For the clinician only (never printed): what was left out and why. */
   notices: string[];
+  /** HIV information going to someone other than the patient: the clinician's
+   *  confirmation that the patient agreed in writing (never printed). */
+  hivConsent?: HivConsent;
 }
 
 export type ReportStatus = 'draft' | 'approved' | 'sent';

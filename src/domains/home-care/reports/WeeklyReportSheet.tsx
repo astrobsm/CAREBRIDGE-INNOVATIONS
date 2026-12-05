@@ -23,6 +23,7 @@ import { requestReportAssisted } from './assistedClient';
 import { gatherWeek } from './gatherWeek';
 import { nextPeriod } from './reportDue';
 import { renderReportPdf, reportFileName } from './reportPdf';
+import { hivConsentFor, hivReleaseProblem } from './hivConsent';
 import { approveReport, markReportSent, newReport, saveReportDraft } from './reportService';
 import type { HomeCareReport, ReportContent } from './reportTypes';
 import { buildWeeklyDraft, PROGRESS_WORDS, reportText, type WeekData } from './weeklyDraft';
@@ -58,6 +59,13 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
 
   const hiv = hivOn(e.plan.conditions);
   const [includeHiv, setIncludeHiv] = useState(false);
+  // HIV to anyone but the patient needs the patient's written agreement for that named reader.
+  const toPatient = recipient?.id === 'patient';
+  const readerName = recipient?.name || recipient?.label || '';
+  const [consentOk, setConsentOk] = useState(false);
+  const hivAllowed = toPatient || (consentOk && !!recipient?.name?.trim());
+  const consentFor = (hivToo: boolean) => (hivToo && !toPatient ? hivConsentFor(readerName, actor.name) : undefined);
+  const chooseReader = (id: string) => { setTo(id); setConsentOk(false); setIncludeHiv(false); };
   const [week, setWeek] = useState<WeekData | null>(null);
   const [report, setReport] = useState<HomeCareReport | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -71,11 +79,12 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
   }), [patient, recipient, e.team, e.coordinatorName]);
 
   const build = async (hivToo = includeHiv) => {
+    if (hivToo && !hivAllowed) { toast.error('HIV information can go only to the patient, or to someone the patient has agreed in writing may know.'); return; }
     setBusy('build');
     try {
       const d = await gatherWeek({ e, patient, period, settings, recipientName: recipient?.id === 'patient' ? undefined : recipient?.name });
       setWeek(d);
-      const c = buildWeeklyDraft(d, { includeHiv: hivToo });
+      const c: ReportContent = { ...buildWeeklyDraft(d, { includeHiv: hivToo }), hivConsent: consentFor(hivToo) };
       setReport(r => (r && r.status === 'draft' ? { ...r, periodStart: period.start, periodEnd: period.end, content: c, includeHiv: hivToo, assisted: false } : newReport(e, period, c, { includeHiv: hivToo, assisted: false }, actor)));
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not read the week'); } finally { setBusy(null); }
   };
@@ -85,7 +94,7 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
     setBusy('assisted');
     try {
       const c = await requestReportAssisted(week, report.content, patient, names, { includeHiv: report.includeHiv });
-      setReport({ ...report, content: c, assisted: true });
+      setReport({ ...report, content: { ...c, hivConsent: report.content.hivConsent }, assisted: true });
       toast.success('Suggested wording added. Read it through before approving.');
     } catch (err) { toast.error(err instanceof Error ? err.message : 'Assisted analysis failed'); } finally { setBusy(null); }
   };
@@ -101,10 +110,18 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
     try { await f(); } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not save'); } finally { setBusy(null); }
   };
   const save = () => run('save', async () => { if (report) { setReport(await saveReportDraft(report)); toast.success('Draft saved'); } });
-  const approve = () => run('approve', async () => { if (report) { setReport(await approveReport(report, actor)); toast.success('Approved'); } });
+  const releaseProblem = (r: HomeCareReport) => hivReleaseProblem({ includeHiv: r.includeHiv, recipientIsPatient: toPatient, recipientName: recipient?.name, consent: r.content.hivConsent });
+  const approve = () => run('approve', async () => {
+    if (!report) return;
+    const why = releaseProblem(report);
+    if (why) throw new Error(why);
+    setReport(await approveReport(report, actor)); toast.success('Approved');
+  });
   const pdfOf = (r: HomeCareReport) => renderReportPdf(r.content, { practiceName: settings.practiceName, patientName: `${patient.firstName} ${patient.lastName}`, period: { start: r.periodStart, end: r.periodEnd } });
   const send = () => run('send', async () => {
     if (!report) return;
+    const why = releaseProblem(report);
+    if (why) throw new Error(why);
     const doc = pdfOf(report);
     await shareOnWhatsApp(doc, reportFileName(`${patient.firstName} ${patient.lastName}`, report.periodEnd), recipient?.phone);
     setReport(await markReportSent(report, { body: reportText(report.content), recipientName: recipient?.name, recipientPhone: recipient?.phone }, actor));
@@ -126,13 +143,22 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
                 <input type="date" className="w-full rounded-lg border border-gray-300 px-2 min-h-[40px]" value={period.end} min={period.start} onChange={ev => setPeriod(p => ({ ...p, end: ev.target.value || p.end }))} /></label>
             </div>
             <label className="block text-sm space-y-1"><span className="block text-gray-700">Send to</span>
-              <select className="w-full rounded-lg border border-gray-300 px-2 min-h-[40px]" value={to} onChange={ev => setTo(ev.target.value)}>
+              <select className="w-full rounded-lg border border-gray-300 px-2 min-h-[40px]" value={to} onChange={ev => chooseReader(ev.target.value)}>
                 {recipients.map(r => <option key={r.id} value={r.id}>{r.label}{r.name ? ` — ${r.name}` : ''}{r.phone ? '' : ' (no phone)'}</option>)}
               </select></label>
+            {hiv && !toPatient && (
+              <label className="flex gap-2 items-start text-sm" data-testid="hc-hiv-consent">
+                <input type="checkbox" className="mt-1" checked={consentOk} disabled={!recipient?.name?.trim()}
+                  onChange={ev => { setConsentOk(ev.target.checked); if (!ev.target.checked) setIncludeHiv(false); }} />
+                <span>{recipient?.name?.trim()
+                  ? `The patient has agreed in writing that ${recipient.name} may know their HIV status.`
+                  : 'This reader has no name recorded, so HIV information cannot be included.'}</span>
+              </label>
+            )}
             {hiv && (
               <label className="flex gap-2 items-start text-sm">
-                <input type="checkbox" className="mt-1" checked={includeHiv} onChange={ev => setIncludeHiv(ev.target.checked)} />
-                <span>Include HIV information — only if the reader is the patient, or someone the patient has agreed may know.</span>
+                <input type="checkbox" className="mt-1" checked={includeHiv} disabled={!hivAllowed} onChange={ev => setIncludeHiv(ev.target.checked)} />
+                <span>Include HIV information{toPatient ? ' (the reader is the patient)' : ' — only after confirming the patient\'s written agreement above'}.</span>
               </label>
             )}
             <AsyncButton type="button" className={btnPrimary} busy={busy === 'build'} disabled={!!busy} onClick={() => void build()} workingLabel="Reading the week…">Draft the update</AsyncButton>
@@ -163,7 +189,7 @@ export default function WeeklyReportSheet({ open, onClose, e, patient, settings,
               <div className="flex flex-wrap gap-2">
                 {hiv && report.status === 'draft' && (
                   <label className="flex gap-2 items-center text-sm w-full">
-                    <input type="checkbox" checked={report.includeHiv} disabled={!!busy} onChange={ev => { setIncludeHiv(ev.target.checked); void build(ev.target.checked); }} />
+                    <input type="checkbox" checked={report.includeHiv} disabled={!!busy || (!report.includeHiv && !hivAllowed)} onChange={ev => { setIncludeHiv(ev.target.checked); void build(ev.target.checked); }} />
                     Include HIV information (rebuilds the draft; your edits are lost)
                   </label>
                 )}
