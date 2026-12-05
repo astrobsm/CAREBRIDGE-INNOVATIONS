@@ -11,6 +11,9 @@
  *                review them (reviewed / queried with a note).
  *  Duty events   chases and commendations: device first (Dexie
  *                homeCareDutyEvents) and synced (home_care_duty_events).
+ *  Photos        written only by the anonymous photo RPC; the list (without
+ *                the images) is fetched with the visits and cached (Dexie
+ *                homeCareVisitPhotos); an image is fetched when first shown.
  */
 
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -26,12 +29,15 @@ import { homeCareVisitLink } from './route';
 import { visitLinkDays } from './schedule';
 import { visitDocument, visitSnapshotOf } from './visitDocument';
 import {
-  MAX_VISIT_LINK_DAYS, VISIT_LINK_GRACE_DAYS, type HomeCareDutyEvent, type HomeCareVisit, type VisitFlag, type VisitLinkSnapshot,
+  MAX_VISIT_LINK_DAYS, VISIT_LINK_GRACE_DAYS, type HomeCareDutyEvent, type HomeCareVisit, type HomeCareVisitPhoto, type VisitFlag, type VisitLinkSnapshot,
 } from './visitTypes';
 
 export const VISIT_LINKS_TABLE = 'home_care_visit_links';
 export const VISITS_TABLE = 'home_care_visits';
 export const VISITS_MIGRATION = 'supabase/migrations/20261206140000_home_care_visits.sql';
+export const PHOTOS_TABLE = 'home_care_visit_photos';
+/** Everything but the image itself (data), so the list stays small. */
+export const PHOTO_META_COLUMNS = 'id, visit_id, client_photo_id, enrolment_id, patient_id, member_key, member_name, kind, caption, mime, bytes, width, height, taken_at, created_at, updated_at';
 
 export const VISIT_LINK_COLUMNS = 'id, enrolment_id, patient_id, member_key, member_name, member_phone, member_role, created_by_name, created_at, expires_at, revoked_at, revoked_reason, access_count, last_accessed_at, locked_until, visit_count, last_visit_at';
 const VISIT_COLUMNS = 'id, client_visit_id, link_id, enrolment_id, patient_id, hospital_id, member_key, member_name, member_role, status, arrive, leave, duration_minutes, planned_minutes, device_submitted_at, submitted_at, clock_skew_seconds, services, vitals, wound, medicines, red_flags, urgent, notes, handover, confirmed_by_name, confirmed_by_relationship, signature, flags, review_note, reviewed_by_name, reviewed_at, created_at, updated_at';
@@ -167,8 +173,51 @@ export async function refreshVisits(q: { enrolmentId?: string; sinceDays?: numbe
   const rows = (await check(query.order('created_at', { ascending: false }).limit(1000))) as unknown as Record<string, unknown>[];
   const visits = (rows ?? []).map(visitFromRow);
   if (visits.length) await db.homeCareVisits.bulkPut(visits);
+  // The photos' list with the visits (best effort: the table may not be installed yet).
+  await refreshVisitPhotos({ enrolmentId: q.enrolmentId, sinceDays: q.sinceDays }, d).catch(() => 0);
   try { localStorage.setItem(VISITS_REFRESHED_KEY, d.now().toISOString()); } catch { /* ignore */ }
   return visits.length;
+}
+
+// ── Photos ─────────────────────────────────────────────────────────────────
+
+export function photoFromRow(r: Record<string, unknown>): HomeCareVisitPhoto {
+  const n = (v: unknown) => (typeof v === 'number' ? v : v == null ? null : Number(v));
+  return {
+    id: String(r.id), visitId: String(r.visit_id), clientPhotoId: String(r.client_photo_id ?? ''), enrolmentId: String(r.enrolment_id),
+    patientId: String(r.patient_id), memberKey: String(r.member_key ?? ''), memberName: (r.member_name as string | null) ?? null,
+    kind: String(r.kind ?? 'other'), caption: (r.caption as string | null) ?? null, mime: String(r.mime ?? 'image/jpeg'),
+    ...(typeof r.data === 'string' ? { data: r.data } : {}),
+    bytes: n(r.bytes) ?? 0, width: n(r.width), height: n(r.height), takenAt: (r.taken_at as string | null) ?? null,
+    createdAt: String(r.created_at), updatedAt: String(r.updated_at ?? r.created_at),
+  };
+}
+
+/** Fetch the photos' list (no images) into the device cache, keeping images already fetched. */
+export async function refreshVisitPhotos(q: { enrolmentId?: string; sinceDays?: number } = {}, deps: Partial<VisitDeps> = {}): Promise<number> {
+  const d = { ...defaults(), ...deps };
+  const sb = ready(d);
+  const since = new Date(d.now().getTime() - (q.sinceDays ?? 70) * 86_400_000).toISOString();
+  let query = sb.from(PHOTOS_TABLE).select(PHOTO_META_COLUMNS).gte('created_at', since);
+  if (q.enrolmentId) query = query.eq('enrolment_id', q.enrolmentId);
+  const rows = (await check(query.order('created_at', { ascending: false }).limit(2000))) as unknown as Record<string, unknown>[];
+  const photos = (rows ?? []).map(photoFromRow);
+  if (!photos.length) return 0;
+  const have = await db.homeCareVisitPhotos.bulkGet(photos.map(p => p.id));
+  await db.homeCareVisitPhotos.bulkPut(photos.map((p, i) => (have[i]?.data ? { ...p, data: have[i]!.data } : p)));
+  return photos.length;
+}
+
+/** Fetch the images of these photos that this device does not have yet. Returns how many arrived. */
+export async function loadPhotoImages(ids: string[], deps: Partial<VisitDeps> = {}): Promise<number> {
+  const have = await db.homeCareVisitPhotos.bulkGet(ids);
+  const need = ids.filter((_, i) => !have[i]?.data);
+  if (!need.length) return 0;
+  const sb = ready({ ...defaults(), ...deps });
+  const rows = (await check(sb.from(PHOTOS_TABLE).select(`${PHOTO_META_COLUMNS}, data`).in('id', need))) as unknown as Record<string, unknown>[];
+  const photos = (rows ?? []).map(photoFromRow);
+  if (photos.length) await db.homeCareVisitPhotos.bulkPut(photos);
+  return photos.length;
 }
 
 export const visitsRefreshedAt = (): string | null => { try { return localStorage.getItem(VISITS_REFRESHED_KEY); } catch { return null; } };

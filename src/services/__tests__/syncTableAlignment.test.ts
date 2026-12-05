@@ -30,6 +30,9 @@ const LOCAL_ONLY_STORES = new Set([
   // anonymous visit-link RPC; staff may only review). Refreshed by
   // src/domains/home-care/visits/visitService.ts, never pushed.
   'homeCareVisits',
+  // A read cache of the cloud-only home_care_visit_photos (written only by the
+  // anonymous photo RPC); refreshed by visits/visitService.ts, never pushed.
+  'homeCareVisitPhotos',
 ]);
 
 // ── parse the sources ──────────────────────────────────────────────────────

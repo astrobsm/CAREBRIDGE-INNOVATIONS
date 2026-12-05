@@ -549,6 +549,22 @@ export interface HomeCareSettings {
   safeguardingPhone: string;
 }
 
+/**
+ * The settings shared by every device of a hospital (Dexie homeCareSettings,
+ * synced to home_care_settings): one row per hospital, id = the hospital's id,
+ * or 'practice' when the user has no hospital. Last write wins by updatedAt.
+ */
+export interface SharedHomeCareSettings {
+  id: string;
+  hospitalId?: string;
+  settings: HomeCareSettings;
+  /** The app user who last changed them (set by the server too). */
+  updatedBy: string;
+  updatedByName?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ── The public links ───────────────────────────────────────────────────────
 
 export type LinkKind = 'member' | 'patient';

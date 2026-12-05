@@ -248,6 +248,11 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('home_care_visits',                  'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('home_care_duty_events',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('home_care_reports',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- home-care settings and visit photos (20261208100000): one settings row per
+  -- hospital ('practice' = no hospital, visible to every member); photos are
+  -- written by anon only through app_home_care_visit_photo_add
+  ('home_care_settings',                'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('home_care_visit_photos',            'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('clinical_comments',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('investigation_approval_logs',       'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('keloid_care_plans',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),

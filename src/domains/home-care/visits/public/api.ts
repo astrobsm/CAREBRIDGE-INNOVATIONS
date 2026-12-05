@@ -1,10 +1,13 @@
 /**
- * The visit page's only server calls: three Postgres functions through
+ * The visit page's only server calls: four Postgres functions through
  * PostgREST, with plain fetch and the public anon key. No supabase-js, no
- * session, no cookies (supabase/migrations/20261206140000_home_care_visits.sql).
+ * session, no cookies (supabase/migrations/20261206140000_home_care_visits.sql;
+ * the photo function in 20261208100000_home_care_settings_photos_reports.sql).
  */
 
+import type { VisitPhotoPayload } from '../photoRules';
 import type { OwnVisitSummary, VisitFlag, VisitLinkSnapshot, VisitPayload } from '../visitTypes';
+import type { PhotoAddResult } from './photoQueue';
 
 export interface VisitLinkMeta {
   member_name: string | null;
@@ -40,6 +43,7 @@ export class VisitApiError extends Error {
 export const RPC_VISIT_STATUS = 'app_home_care_visit_link_status';
 export const RPC_VISIT_OPEN = 'app_home_care_visit_open';
 export const RPC_VISIT_SUBMIT = 'app_home_care_visit_submit';
+export const RPC_VISIT_PHOTO = 'app_home_care_visit_photo_add';
 
 export function visitEnvConfig(): VisitApiConfig {
   return { url: String(import.meta.env.VITE_SUPABASE_URL || ''), anonKey: String(import.meta.env.VITE_SUPABASE_ANON_KEY || '') };
@@ -48,7 +52,7 @@ export function visitEnvConfig(): VisitApiConfig {
 export function createVisitApi(cfg: VisitApiConfig) {
   const base = cfg.url.replace(/\/+$/, '');
   const doFetch = cfg.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
-  async function rpc<T>(fn: typeof RPC_VISIT_STATUS | typeof RPC_VISIT_OPEN | typeof RPC_VISIT_SUBMIT, body: Record<string, unknown>): Promise<T> {
+  async function rpc<T>(fn: typeof RPC_VISIT_STATUS | typeof RPC_VISIT_OPEN | typeof RPC_VISIT_SUBMIT | typeof RPC_VISIT_PHOTO, body: Record<string, unknown>): Promise<T> {
     if (!base || !cfg.anonKey) throw new VisitApiError('This page is not connected to the AstroHEALTH server.', false);
     let res: Response;
     try {
@@ -70,6 +74,7 @@ export function createVisitApi(cfg: VisitApiConfig) {
     status: (token: string) => rpc<{ needs_pin: boolean; expired_or_invalid: boolean }>(RPC_VISIT_STATUS, { p_token: token }),
     open: (token: string, pin: string) => rpc<VisitOpenResult>(RPC_VISIT_OPEN, { p_token: token, p_pin: pin }),
     submit: (token: string, pin: string, payload: VisitPayload) => rpc<VisitSubmitResult>(RPC_VISIT_SUBMIT, { p_token: token, p_pin: pin, p_payload: payload }),
+    addPhoto: (token: string, pin: string, photo: VisitPhotoPayload) => rpc<PhotoAddResult>(RPC_VISIT_PHOTO, { p_token: token, p_pin: pin, p_photo: photo }),
   };
 }
 

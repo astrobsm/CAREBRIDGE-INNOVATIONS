@@ -304,6 +304,34 @@ export interface OwnVisitSummary {
   review_note: string | null;
 }
 
+// ── Photos on a visit (home_care_visit_photos) ─────────────────────────────
+
+/**
+ * A photo a team member added to their visit (wound, dressing, meal...),
+ * cached on the staff device (Dexie homeCareVisitPhotos). The list is fetched
+ * without the image; the image (data) arrives when the photo is first shown.
+ */
+export interface HomeCareVisitPhoto {
+  id: string;
+  visitId: string;
+  clientPhotoId: string;
+  enrolmentId: string;
+  patientId: string;
+  memberKey: string;
+  memberName?: string | null;
+  kind: string;
+  caption?: string | null;
+  mime: string;
+  /** Base64 (no data: prefix), once fetched. */
+  data?: string;
+  bytes: number;
+  width?: number | null;
+  height?: number | null;
+  takenAt?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 // ── Chases and commendations (home_care_duty_events) ───────────────────────
 
 export type DutyEventKind = 'chase' | 'commend';

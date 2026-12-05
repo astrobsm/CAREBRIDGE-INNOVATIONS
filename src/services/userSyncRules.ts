@@ -56,3 +56,15 @@ export function mayPushSignoffAnswer(session: CloudSession | null, record: { ans
   const by = String(record.submittedBy ?? record.answeredBy ?? '');
   return by !== '' && (by === session.appUserId || String(record.answeredBy ?? '') === session.appUserId);
 }
+
+/**
+ * May this session push this copy of the shared home-care settings? Only when
+ * this user made it (a copy pulled from another device is never sent back;
+ * the cloud lets only members who may manage home care write, and keeps the
+ * newer copy).
+ */
+export function mayPushHomeCareSettings(session: CloudSession | null, record: { updatedBy?: unknown }): boolean {
+  if (!session) return false;
+  const by = String(record.updatedBy ?? '');
+  return by !== '' && by === session.appUserId;
+}

@@ -12,12 +12,14 @@
  *     Leave   GPS + time, then send.
  *   The visit is kept on the phone (localStorage, never the PIN) until the
  *   server has it, so no signal loses nothing: "Send now" when back online.
+ *   Photos (optional, up to 4 a visit) are shrunk on the phone, kept in
+ *   IndexedDB until the visit has reached the server, then sent one by one.
  *
- * Talks to the server only through ./api.ts (three anonymous RPCs).
+ * Talks to the server only through ./api.ts (four anonymous RPCs).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, Lock, MapPin, Phone, ShieldAlert, WifiOff } from 'lucide-react';
+import { AlertTriangle, Camera, CheckCircle2, Lock, MapPin, Phone, ShieldAlert, WifiOff } from 'lucide-react';
 import SignaturePad, { type SignatureValue } from '../../../surgery/preop/components/SignaturePad';
 import { hashOf } from '../../../surgery/preop/sha256';
 import { checkPoint, distanceText, mapUrl } from '../geo';
@@ -32,6 +34,11 @@ import {
   arrivePayload, clearVisitDraft, completePayload, emptyVisitDraft, loadVisitDraft, raisedFlags, saveVisitDraft,
   visitDraftKey, type VisitDraft, type VitalField,
 } from './draft';
+import { photoProblemInWords } from '../photoRules';
+import { compressPhoto, type CompressedPhoto } from './compress';
+import { newClientPhotoId, photoKey, photoOutcome, photoPayloadOf, photoScope, photosToSend, type PendingPhoto, type PhotoAddResult, type PhotoStore } from './photoQueue';
+import { createIdbPhotoStore } from './photoStore';
+import VisitPhotos from './VisitPhotos';
 
 export const VISIT_PAGE_TITLE = 'AstroHEALTH — home-care visits';
 const INVALID = 'This visit link is not available. It may have expired, been replaced by a newer link, or been withdrawn. Please ask the coordinator for a new link.';
@@ -161,8 +168,8 @@ function Stamp({ label, stamp, home }: { label: string; stamp?: VisitStamp; home
   );
 }
 
-function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, onLeave, onSend, onDiscard }: {
-  doc: VisitLinkDocument; draft: VisitDraft; setDraft: (f: (d: VisitDraft) => VisitDraft) => void;
+function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, onLeave, onSend, onDiscard, photos }: {
+  doc: VisitLinkDocument; draft: VisitDraft; setDraft: (f: (d: VisitDraft) => VisitDraft) => void; photos?: ReactNode;
   sig: SignatureValue; setSig: (s: SignatureValue) => void; busy: boolean; error: string | null;
   onArrive: () => void; onLeave: () => void; onSend: () => void; onDiscard: () => void;
 }) {
@@ -279,6 +286,7 @@ function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, o
             onChange={e => set({ handover: { ...draft.handover, [k]: e.target.value } })} />
         ))}
       </fieldset>
+      {photos}
       <fieldset className="space-y-2">
         <legend className={h2}>Confirmed by the patient or family</legend>
         <div className="grid grid-cols-2 gap-2">
@@ -317,8 +325,9 @@ type Screen =
   | { name: 'loading' } | { name: 'pin'; message?: string } | { name: 'invalid' } | { name: 'error'; message: string }
   | { name: 'open'; link: VisitLinkMeta; doc: VisitLinkDocument; visits: OwnVisitSummary[]; hashOk: boolean };
 
-export default function VisitLogApp({ api: apiProp, pathname, storage, geolocation }: {
+export default function VisitLogApp({ api: apiProp, pathname, storage, geolocation, photoStore, compress = compressPhoto }: {
   api?: VisitApi; pathname?: string; storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null; geolocation?: Geolocation;
+  photoStore?: PhotoStore; compress?: (file: Blob) => Promise<CompressedPhoto>;
 }) {
   const api = useMemo(() => apiProp ?? createVisitApi(visitEnvConfig()), [apiProp]);
   const token = homeCareVisitTokenFromPath(pathname ?? window.location.pathname);
@@ -331,6 +340,34 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
   const [sig, setSig] = useState<SignatureValue>({ method: 'signature' });
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ at: string; flags: string[]; urgent?: boolean } | null>(null);
+  const photosDb = useMemo(() => photoStore ?? createIdbPhotoStore(), [photoStore]);
+  const scope = photoScope(token ?? '');
+  const [photos, setPhotos] = useState<PendingPhoto[]>([]);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const [sendingPhotos, setSendingPhotos] = useState(false);
+  const reloadPhotos = useCallback(async () => { try { setPhotos(await photosDb.list(scope)); } catch { /* nothing kept */ } }, [photosDb, scope]);
+  useEffect(() => { void reloadPhotos(); }, [reloadPhotos]);
+
+  /** Send the photos of visits the server already has (never the one being recorded). */
+  const sendPhotos = useCallback(async (currentVisitId?: string | null) => {
+    if (!token || !pinRef.current) return;
+    const queue = photosToSend(await photosDb.list(scope).catch(() => []), currentVisitId);
+    if (!queue.length) return;
+    setSendingPhotos(true);
+    let sent = 0;
+    try {
+      for (const p of queue) {
+        let r: PhotoAddResult;
+        try { r = await api.addPhoto(token, pinRef.current ?? '', photoPayloadOf(p)); } catch { setPhotoNote('No connection: the photos are kept on this phone. Send them when you have signal.'); break; }
+        const what = photoOutcome(r);
+        if (what === 'sent') { await photosDb.remove(p.key); sent++; continue; }
+        if (what === 'stop') { setPhotoNote('The photos could not be sent now (the link refused). They are kept on this phone.'); break; }
+        if (what === 'failed' && !r.ok) await photosDb.put({ ...p, error: photoProblemInWords(r.error === 'bad_payload' ? (r.detail ?? '') : r.error) });
+        if (what === 'retry' && !r.ok && r.error === 'limit') { setPhotoNote(photoProblemInWords('limit')); break; }
+      }
+      if (sent) setPhotoNote(`${sent} photo${sent === 1 ? '' : 's'} sent.`);
+    } finally { setSendingPhotos(false); await reloadPhotos(); }
+  }, [api, token, photosDb, scope, reloadPhotos]);
 
   const setDraft = useCallback((f: (d: VisitDraft) => VisitDraft) => {
     setDraftState(prev => {
@@ -355,11 +392,13 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
       if (r.ok) {
         pinRef.current = p;
         setScreen({ name: 'open', link: r.link, doc: r.snapshot.document, visits: r.visits ?? [], hashOk: hashOf(r.snapshot.document) === r.link.content_hash });
+        // Photos of visits sent earlier that did not get through: try again now.
+        void sendPhotos(loadVisitDraft(store, key)?.clientVisitId);
       } else refusal(r);
     } catch (e) {
       setScreen({ name: 'error', message: e instanceof VisitApiError ? e.message : 'Something went wrong. Please try again.' });
     } finally { setBusy(false); }
-  }, [api, token, refusal]);
+  }, [api, token, refusal, sendPhotos, store, key]);
 
   const start = useCallback(async () => {
     if (!token) { setScreen({ name: 'invalid' }); return; }
@@ -413,6 +452,7 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
         setDraftState(null);
         setSig({ method: 'signature' });
         setDone({ at: r.server_at, flags: r.flags ?? [], urgent: r.urgent });
+        void sendPhotos(null);
         const again = await api.open(token, pinRef.current ?? '').catch(() => null);
         if (again && again.ok) setScreen(s => (s.name === 'open' ? { ...s, visits: again.visits ?? [], link: again.link } : s));
       } else if (r.error === 'bad_payload') setError(visitProblemInWords(('detail' in r && r.detail) || ''));
@@ -425,10 +465,27 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
 
   const discard = () => {
     if (!window.confirm('Discard this visit? What you entered will be lost.')) return;
+    const id = draft?.clientVisitId;
+    if (id) void Promise.all(photos.filter(p => p.clientVisitId === id).map(p => photosDb.remove(p.key))).then(reloadPhotos);
     clearVisitDraft(store, key);
     setDraftState(null);
     setError(null);
   };
+
+  const currentId = draft?.clientVisitId ?? null;
+  const draftPhotos = photos.filter(p => p.clientVisitId === currentId);
+  const waiting = photos.filter(p => p.clientVisitId !== currentId);
+  const addPhoto = async (file: File) => {
+    const c = await compress(file);
+    // The visit's id is fixed now, so the photo stays with this visit.
+    const d = draft ?? emptyVisitDraft();
+    if (!draft) setDraft(() => d);
+    const id = newClientPhotoId();
+    await photosDb.put({ key: photoKey(scope, id), scope, clientVisitId: d.clientVisitId, clientPhotoId: id, kind: 'wound', caption: '', mime: c.mime, data: c.data, width: c.width, height: c.height, takenAt: new Date().toISOString() });
+    await reloadPhotos();
+  };
+  const changePhoto = (p: PendingPhoto) => { setPhotos(xs => xs.map(x => (x.key === p.key ? p : x))); void photosDb.put(p); };
+  const removePhoto = (p: PendingPhoto) => { void photosDb.remove(p.key).then(reloadPhotos); };
 
   if (screen.name === 'invalid') {
     return <Shell><div className="text-center space-y-3" data-testid="hcv-invalid"><ShieldAlert className="mx-auto text-gray-500" size={32} /><h1 className="text-lg font-bold">Link not available</h1><p className="text-sm text-gray-600">{INVALID}</p></div></Shell>;
@@ -459,8 +516,19 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
           <section className="space-y-2">
             <h2 className={h2}>{draft?.arrive ? 'Visit in progress' : 'Record a visit'}</h2>
             <VisitForm doc={doc} draft={draft ?? emptyVisitDraft()} setDraft={setDraft} sig={sig} setSig={setSig} busy={busy} error={error}
-              onArrive={() => void arrive()} onLeave={() => void leave()} onSend={() => void send()} onDiscard={discard} />
+              onArrive={() => void arrive()} onLeave={() => void leave()} onSend={() => void send()} onDiscard={discard}
+              photos={<VisitPhotos photos={draftPhotos} onAdd={addPhoto} onChange={changePhoto} onRemove={removePhoto} busy={busy} />} />
             <p className="text-xs text-gray-500">{screen.link.today_count} of {screen.link.daily_limit} visits recorded today on this link.</p>
+          </section>
+        )}
+        {(waiting.length > 0 || photoNote) && (
+          <section className="rounded-xl border border-amber-200 bg-amber-50 p-3 space-y-2 text-sm" data-testid="hcv-photos-waiting">
+            {waiting.length > 0 && <p className="flex items-center gap-2"><Camera size={16} />{waiting.length} photo{waiting.length === 1 ? '' : 's'} of an earlier visit waiting on this phone.</p>}
+            {waiting.filter(p => p.error).map(p => (
+              <p key={p.key} className="text-red-800">{p.error} <button type="button" className="underline" onClick={() => removePhoto(p)}>Remove it</button></p>
+            ))}
+            {photoNote && <p className="text-gray-700">{photoNote}</p>}
+            {waiting.some(p => !p.error) && <button type="button" className={`${big} bg-teal-800`} disabled={sendingPhotos} onClick={() => void sendPhotos(currentId)}>{sendingPhotos ? 'Sending photos…' : 'Send photos now'}</button>}
           </section>
         )}
         <section className="space-y-2">

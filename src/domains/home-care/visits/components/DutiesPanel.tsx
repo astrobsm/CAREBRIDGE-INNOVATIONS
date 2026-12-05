@@ -11,7 +11,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { AlertTriangle, ChevronLeft, ChevronRight, MessageCircle, RefreshCw, ThumbsUp } from 'lucide-react';
+import { AlertTriangle, Camera, ChevronLeft, ChevronRight, MessageCircle, RefreshCw, ThumbsUp } from 'lucide-react';
 import { db } from '../../../../database';
 import { whatsappNumber } from '../../../patients/patientTimeline';
 import type { HomeCareEnrolment } from '../../types';
@@ -49,6 +49,14 @@ export default function DutiesPanel({ enrolments, canManage, actor, settings, sh
   }, [patientKey]) ?? new Map();
   const nameOf = (pid: string) => { const p = patients.get(pid); return p ? `${p.firstName} ${p.lastName}` : 'Patient'; };
   const byEnrolment = useMemo(() => new Map(enrolments.map(e => [e.id, e])), [enrolments]);
+  // Photos per visit, from the cached list (no network; images are kept only once a sheet has opened them).
+  const enrolmentKey = enrolments.map(e => e.id).join(',');
+  const photoCounts = useLiveQuery(async () => {
+    const m = new Map<string, number>();
+    if (!enrolmentKey) return m;
+    await db.homeCareVisitPhotos.where('enrolmentId').anyOf(enrolmentKey.split(',')).each(p => { m.set(p.visitId, (m.get(p.visitId) ?? 0) + 1); });
+    return m;
+  }, [enrolmentKey]) ?? new Map<string, number>();
 
   const rows = board?.rows ?? [];
   const counts = countDuties(rows);
@@ -150,6 +158,7 @@ export default function DutiesPanel({ enrolments, canManage, actor, settings, sh
                   {r.urgent && <span className="text-xs font-semibold text-red-700">RED FLAG</span>}
                   {r.chases > 0 && <span className="text-xs text-gray-500">chased {r.chases}×</span>}
                   {r.commended && <span className="text-xs text-teal-700">commended</span>}
+                  {r.visit && (photoCounts.get(r.visit.id) ?? 0) > 0 && <span className="text-xs text-gray-600 inline-flex items-center gap-0.5" title="Photos on this visit" data-testid="hc-duty-photos"><Camera size={12} />{photoCounts.get(r.visit.id)}</span>}
                   {r.visit && <button type="button" className="text-xs underline text-teal-800" onClick={() => setOpen(r.visit!)}>View visit</button>}
                   {canManage && chaseable(r) && <button type="button" className={btn} onClick={() => send(r, 'chase')}><MessageCircle size={14} className="inline" /> Chase</button>}
                   {canManage && commendable(r) && !r.commended && <button type="button" className={btn} onClick={() => send(r, 'commend')}><ThumbsUp size={14} className="inline" /> Commend</button>}

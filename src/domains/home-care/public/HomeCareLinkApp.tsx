@@ -11,6 +11,8 @@
  *                  (a child: a parent / legal guardian only), each key term
  *                  ticked, signature -> send ONCE.
  *   Once sent, the same link (with the PIN) shows a read-only copy.
+ *   The patient's link also lists the weekly updates the practice has sent
+ *   (WeeklyUpdates.tsx); an update with HIV information is never shown there.
  *
  * The patient's page re-computes the SHA-256 of what it shows and refuses to
  * sign if it does not match the hash the link was made with. The form (never
@@ -29,6 +31,7 @@ import {
 } from '../types';
 import { LIMITS, memberPayloadProblem, patientPayloadProblem, problemInWords } from '../validate';
 import { createLinkApi, envConfig, LinkApiError, signatureSrc, type LinkApi, type LinkMeta, type SentSubmission } from './api';
+import WeeklyUpdates from './WeeklyUpdates';
 
 export const PAGE_TITLE = 'AstroHEALTH — home care';
 export const INVALID_MESSAGE = 'This home-care link is not available. It may have expired, been replaced by a newer link, or been withdrawn, or the address may be incomplete. Please ask the coordinator who sent it for a new link.';
@@ -604,6 +607,7 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
             </>
           ) : (
             <>
+              {pin && token && <WeeklyUpdates api={api} token={token} pin={pin} />}
               <PatientPlan doc={doc} />
               <AgreementText doc={doc} />
               {sub ? <SignedCopy doc={doc} submission={sub} hash={screen.share.content_hash} />

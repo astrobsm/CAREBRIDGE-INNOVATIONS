@@ -74,16 +74,21 @@ describe('the public visit-log page does not reach the EMR', () => {
     expect(graph.packages.filter(p => /supabase|dexie/.test(p))).toEqual([]);
   });
 
-  it('calls only its three anonymous RPCs', () => {
+  it('calls only its four anonymous RPCs', () => {
     for (const f of graph.files.filter(x => /\.tsx?$/.test(x))) {
       const c = strip(readFileSync(join(ROOT, f), 'utf8'));
       expect(c, f).not.toMatch(/createClient\(|['"`]\/api\//);
       expect(c, f).not.toMatch(/rest\/v1\/(?!rpc\/)/);
       expect(c, f).not.toMatch(/dangerouslySetInnerHTML|innerHTML/);
-      expect(c, f).not.toMatch(/indexedDB|sessionStorage/);
+      expect(c, f).not.toMatch(/sessionStorage/);
+      // Photos wait in IndexedDB (too big for localStorage), only through the photo store.
+      if (!f.endsWith('visits/public/photoStore.ts')) expect(c, f).not.toMatch(/indexedDB/);
+    }
+    for (const f of ['src/domains/home-care/visits/public/photoStore.ts', 'src/domains/home-care/visits/public/photoQueue.ts', 'src/domains/home-care/visits/public/compress.ts', 'src/domains/home-care/visits/photoRules.ts']) {
+      expect(graph.files, f).toContain(f);
     }
     const api = strip(readFileSync(join(ROOT, 'src/domains/home-care/visits/public/api.ts'), 'utf8'));
-    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_visit_link_status', 'app_home_care_visit_open', 'app_home_care_visit_submit']);
+    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_visit_link_status', 'app_home_care_visit_open', 'app_home_care_visit_photo_add', 'app_home_care_visit_submit']);
     expect(api).toMatch(/credentials: 'omit'/);
   });
 
