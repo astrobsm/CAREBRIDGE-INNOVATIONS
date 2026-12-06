@@ -77,7 +77,8 @@ export function buildLabRequestPdf(i: LabRequestFormInput) {
   };
 
   heading('Clinical information');
-  para([i.clinicalInfo?.trim() || 'Not given.']);
+  // One paragraph per line: the case first, then the reasons for the tests.
+  para((i.clinicalInfo?.trim() || 'Not given.').split('\n').map(l => l.trim()).filter(Boolean));
   if (i.fasting) { doc.setFont('helvetica', 'bold'); doc.text('Fasting sample required.', left, y); y += 7; }
 
   heading(`Tests requested (${i.tests.length})`);

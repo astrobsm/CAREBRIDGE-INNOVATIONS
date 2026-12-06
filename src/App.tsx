@@ -125,6 +125,8 @@ const PublicReviewViewerApp = lazy(() => import('./domains/review-share/viewer/R
 const PublicHomeCareVisitApp = lazy(() => import('./domains/home-care/visits/public/VisitLogApp'));
 // Shared ward-round links (/ward-review/<token>): same arrangement.
 const PublicWardReviewApp = lazy(() => import('./domains/ward-share/public/WardReviewApp'));
+// Surgery links (/surgery-link/<token>, anaesthetist or nurses): same arrangement.
+const PublicSurgeryLinkApp = lazy(() => import('./domains/surgery-share/public/SurgeryLinkApp'));
 // Consent links (/consent-link/<token>, the patient signs the surgical consent): same arrangement.
 const PublicConsentLinkApp = lazy(() => import('./domains/consent-share/public/ConsentLinkApp'));
 // Home-care links (/home-care-link/<token>): same arrangement.
@@ -231,6 +233,7 @@ function App() {
 
       {/* Public shared ward-round link - No Login Required, anon RPC only */}
       <Route path="/ward-review/*" element={<Suspense fallback={null}><PublicWardReviewApp /></Suspense>} />
+      <Route path="/surgery-link/*" element={<Suspense fallback={null}><PublicSurgeryLinkApp /></Suspense>} />
       <Route path="/consent-link/*" element={<Suspense fallback={null}><PublicConsentLinkApp /></Suspense>} />
       <Route path="/home-care-link/*" element={<Suspense fallback={null}><PublicHomeCareLinkApp /></Suspense>} />
       <Route path="/home-care-apply/*" element={<Suspense fallback={null}><PublicHomeCareApplyApp /></Suspense>} />

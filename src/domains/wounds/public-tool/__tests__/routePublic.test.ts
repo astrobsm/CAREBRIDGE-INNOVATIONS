@@ -41,9 +41,9 @@ describe('start-up', () => {
     const staticImports = [...main.matchAll(/^import\s.*?from\s+['"]([^'"]+)['"]/gm)].map(m => m[1]);
     // The review viewer (/review/<token>) and the shared ward round (/ward-review/<token>) are
     // switched the same way, and so are the home-care link (/home-care-link/<token>) and the
-    // home-care visit log (/home-care-visit/<token>) and the consent link (/consent-link/<token>):
-    // import-free route modules, nothing else.
-    expect(staticImports).toEqual(['./domains/wounds/public-tool/route', './domains/home-care/visits/route', './domains/review-share/route', './domains/ward-share/route', './domains/consent-share/route', './domains/home-care/route']);
+    // home-care visit log (/home-care-visit/<token>), the surgery links (/surgery-link/<token>) and the
+    // consent link (/consent-link/<token>): import-free route modules, nothing else.
+    expect(staticImports).toEqual(['./domains/wounds/public-tool/route', './domains/home-care/visits/route', './domains/review-share/route', './domains/ward-share/route', './domains/surgery-share/route', './domains/consent-share/route', './domains/home-care/route']);
     expect(read('src/domains/consent-share/route.ts')).not.toMatch(/^import\s/m);
     expect(read('src/domains/home-care/route.ts')).not.toMatch(/^import\s/m);
     expect(read('src/domains/home-care/visits/route.ts')).not.toMatch(/^import\s/m);

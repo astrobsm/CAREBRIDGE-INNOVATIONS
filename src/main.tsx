@@ -17,6 +17,7 @@ import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
 import { isPublicHomeCareVisitPath } from './domains/home-care/visits/route';
 import { isPublicReviewPath } from './domains/review-share/route';
 import { isPublicWardReviewPath } from './domains/ward-share/route';
+import { isPublicSurgeryLinkPath } from './domains/surgery-share/route';
 import { isPublicConsentLinkPath } from './domains/consent-share/route';
 import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/home-care/route';
 
@@ -29,6 +30,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
   void import('./domains/home-care/visits/public/boot');
 } else if (isPublicWardReviewPath(window.location.pathname)) {
   void import('./domains/ward-share/public/boot');
+} else if (isPublicSurgeryLinkPath(window.location.pathname)) {
+  // /surgery-link/<token>: an anaesthetist's review or the nurses' pre-op preparation.
+  void import('./domains/surgery-share/public/boot');
 } else if (isPublicConsentLinkPath(window.location.pathname)) {
   // /consent-link/<token>: the patient reads and signs the surgical consent on their phone.
   void import('./domains/consent-share/public/boot');

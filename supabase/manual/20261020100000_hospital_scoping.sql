@@ -211,6 +211,11 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('ward_round_share_access_log',       'parent',        NULL,         NULL,          'share_id',          'ward_round_shares'),
   ('ward_round_submissions',            'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('ward_round_submission_photos',      'parent',        NULL,         NULL,          'submission_id',     'ward_round_submissions'),
+  -- surgery links (20261211100000): anon only through app_surgery_share_*
+  ('surgery_shares',                    'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('surgery_share_access_log',          'parent',        NULL,         NULL,          'share_id',          'surgery_shares'),
+  ('surgery_share_submissions',         'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('surgery_share_submission_photos',   'parent',        NULL,         NULL,          'submission_id',     'surgery_share_submissions'),
   -- consent links (20261212100000): anon only through app_consent_share_*
   ('consent_shares',                    'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('consent_share_access_log',          'parent',        NULL,         NULL,          'share_id',          'consent_shares'),
