@@ -756,6 +756,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GLOVE-005',
+    variants: ['M', 'L', 'XL', 'XXL'],
     category: 'gloves',
     name: 'Sterile Surgical Gown',
     unit: 'piece',
@@ -1172,6 +1173,7 @@ export const surgicalConsumables: SurgicalConsumable[] = [
   },
   {
     id: 'GLOVE-006',
+    variants: ['M', 'L', 'XL', 'XXL'],
     category: 'gloves',
     name: 'Disposable Surgical Gown',
     unit: 'piece',
