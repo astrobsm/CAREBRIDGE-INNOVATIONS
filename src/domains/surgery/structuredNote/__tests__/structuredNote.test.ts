@@ -233,3 +233,32 @@ describe('the full post-op note PDF', () => {
     expect(structuredPdfParts({} as never)).toEqual({ operation: [], orders: [] });
   });
 });
+
+describe('the old free-text order fields now follow the structured orders', () => {
+  it('are blank when nothing was ordered: no default order text is invented', async () => {
+    const { legacyOrdersFrom } = await import('../format');
+    const o = legacyOrdersFrom(note({}));
+    expect(o).toEqual({ vitalSignsFrequency: '', position: '', dietInstructions: '', monitoringInstructions: [], ivFluids: undefined, drainCare: undefined, catheterCare: undefined });
+  });
+  it('carry the structured orders as text for older screens and the share summary', async () => {
+    const { legacyOrdersFrom } = await import('../format');
+    const o = legacyOrdersFrom(note({
+      observations: ['PULSE', 'BLOOD_PRESSURE'], observationFrequency: 'hourly for 6 hours',
+      wardPosition: 'HEAD_UP', headElevationDegrees: 30, positionRestrictions: ['LIMB_ELEVATED'],
+      feedingTiming: 'WHEN_AWAKE', dietType: 'CLEAR_FLUIDS', fluidPlan: 'MAINTENANCE', fluidType: 'Normal saline',
+      woundMonitoring: ['MONITOR_BLEEDING'], escalationTriggers: ['FEVER'], catheterPresent: false,
+    }, { drains: [{ drainType: 'REDIVAC', drainTypeOther: null, site: 'thigh', sizeFr: null, suction: null, fixation: null, monitoring: 'output 4-hourly', removalCriteria: '<30 mL/24 h' }] }));
+    expect(o.vitalSignsFrequency).toBe('Pulse, Blood pressure; hourly for 6 hours');
+    expect(o.position).toBe('Head up; head up 30°; Limb elevated');
+    expect(o.dietInstructions).toBe('When awake; Clear fluids');
+    expect(o.ivFluids).toBe('Maintenance; Normal saline');
+    expect(o.drainCare).toBe('Drain 1 (thigh); monitor: output 4-hourly; remove: <30 mL/24 h');
+    expect(o.catheterCare).toBeUndefined();
+    expect(o.monitoringInstructions).toEqual(['Monitor bleeding', 'Call the doctor: fever']);
+  });
+  it('the full form no longer has the free-text orders box or its default orders', async () => {
+    const { readFileSync } = await import('node:fs');
+    const src = readFileSync('src/domains/surgery/pages/PostOpNoteFormPage.tsx', 'utf8');
+    expect(src).not.toMatch(/Every 4 hours for 24 hours|Head elevated 30-45 degrees|register\('vitalSignsFrequency'\)|label="Drain Care"/);
+  });
+});
