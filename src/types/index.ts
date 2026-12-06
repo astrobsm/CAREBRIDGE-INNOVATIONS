@@ -4733,6 +4733,8 @@ export interface PostOperativeNote {
   indication: string;
   procedurePerformed: string;
   findings: string;
+  /** The structured operation note and post-op orders (cloud column structured_note). */
+  structuredNote?: import('../domains/surgery/structuredNote/types').StructuredPostOpNote;
   complications: string[];
   bloodLoss: number; // mL
   bloodTransfused?: number; // units

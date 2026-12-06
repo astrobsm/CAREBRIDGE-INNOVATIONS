@@ -4,7 +4,7 @@
 // Keeps the Anthropic key server-side so it is never shipped to the browser.
 // Configure the server env var (NON-VITE): ANTHROPIC_API_KEY. See _lib/claude.js.
 //
-// Body: { system?, prompt, max_tokens?, response_format?: { type: 'json_object' } }
+// Body: { system?, prompt, max_tokens?, response_format?: { type: 'json_object' }, effort?: 'low'|'medium'|'high' }
 // Returns: { content: string, provider: 'anthropic', model }
 // ---------------------------------------------------------------------------
 
@@ -15,6 +15,7 @@ import { askClaude, sendClaudeError, clampTokens, MAX_COMPLETION_TOKENS } from '
 export { clampTokens, MAX_COMPLETION_TOKENS };
 
 const MAX_PROMPT_CHARS = 200_000;
+const EFFORTS = ['low', 'medium', 'high'];
 
 export default async function handler(req, res, deps = {}) {
   // Only this app's own origin may spend the server's key (see _lib/sameOrigin).
@@ -30,7 +31,7 @@ export default async function handler(req, res, deps = {}) {
 
   try {
     const body = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {};
-    const { system = '', prompt = '', max_tokens, response_format } = body;
+    const { system = '', prompt = '', max_tokens, response_format, effort } = body;
 
     if (!prompt || typeof prompt !== 'string') {
       res.status(400).json({ error: 'Missing "prompt".' });
@@ -47,6 +48,8 @@ export default async function handler(req, res, deps = {}) {
         content: prompt,
         maxTokens: max_tokens,
         json: response_format?.type === 'json_object',
+        // Only the three known levels; anything else keeps the server default.
+        ...(EFFORTS.includes(effort) ? { effort } : {}),
       },
       deps.claude,
     );

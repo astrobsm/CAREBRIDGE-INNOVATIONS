@@ -15,6 +15,8 @@ export interface ProxyChatArgs {
   maxTokens?: number;
   /** Ask for a single JSON object back (the server extracts and validates it). */
   responseFormat?: { type: 'json_object' };
+  /** How hard Claude thinks (server default: medium). 'low' suits extraction. */
+  effort?: 'low' | 'medium' | 'high';
 }
 
 async function errorMessage(res: Response, fallback: string): Promise<string> {
@@ -53,6 +55,7 @@ export async function proxyChat(args: ProxyChatArgs): Promise<string> {
       prompt: args.prompt,
       max_tokens: args.maxTokens,
       response_format: args.responseFormat,
+      ...(args.effort ? { effort: args.effort } : {}),
     }),
   });
   if (!res.ok) throw new Error(await errorMessage(res, 'AI request failed'));
