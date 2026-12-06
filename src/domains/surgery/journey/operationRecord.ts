@@ -17,6 +17,7 @@ import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import { createPostOperativeNote, generateLabRequestsForSpecimens } from '../../../services/postOperativeNoteService';
 import type { StructuredPostOpNote } from '../structuredNote/types';
+import { legacyOrdersFrom } from '../structuredNote/format';
 import type {
   GradedComplication, IntraOperativeRecord, Patient, PostOperativeNote, PostOperativeSpecimen,
   PreoperativeAssessment, SpecimenType, Surgery,
@@ -209,6 +210,8 @@ export async function upsertPostOpNote(
       labRequests,
       ...checklist,
       structuredNote: fields.structured ?? existing.structuredNote,
+      // The older free-text order fields follow the structured orders.
+      ...(fields.structured ? legacyOrdersFrom(fields.structured) : {}),
       updatedAt: now,
     };
     await db.postOperativeNotes.put(note);
@@ -242,7 +245,7 @@ function defaultNoteArgs(
       indication: f.indication ?? f.preOperativeDiagnosis, procedurePerformed: f.procedurePerformed,
       findings: f.findings, complications, bloodLoss: f.bloodLoss, duration, specimens,
     },
-    { vitalSignsFrequency: '', monitoringInstructions: [], position: '', dietInstructions: '', medications: [] },
+    { vitalSignsFrequency: '', monitoringInstructions: [], position: '', dietInstructions: '', ...(f.structured ? legacyOrdersFrom(f.structured) : {}), medications: [] },
     {
       expectedRecoveryDays: 0, ambulation: { day0: '', day1: '', ongoing: '' }, oralIntake: { timing: '', type: '', progression: '' },
       followUpInstructions: '', warningSigns: [], whenToSeekHelp: [],

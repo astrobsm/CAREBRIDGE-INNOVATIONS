@@ -347,9 +347,12 @@ function addPostOpOrdersSection(doc: jsPDF, y: number, note: PostOperativeNote):
   void _pageWidth;
   
   y = addSectionHeader(doc, y, 'Post-Operative Orders');
-  
-  // Monitoring
   doc.setFontSize(PDF_FONT_SIZES.footnote);
+
+  // A structured note prints its orders in the structured section below;
+  // the old free-text lines are only for notes written before it.
+  if (!note.structuredNote) {
+  // Monitoring
   doc.setFont(PDF_FONTS.primary, 'bold');
   doc.text('Vital Signs:', 20, y);
   doc.setFont(PDF_FONTS.primary, 'normal');
@@ -377,6 +380,7 @@ function addPostOpOrdersSection(doc: jsPDF, y: number, note: PostOperativeNote):
     doc.setFont(PDF_FONTS.primary, 'normal');
     doc.text(note.ivFluids, 50, y);
     y += 6;
+  }
   }
   
   // Medications

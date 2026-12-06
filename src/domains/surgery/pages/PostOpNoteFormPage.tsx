@@ -38,7 +38,7 @@ import { format } from 'date-fns';
 import { StructuredPostOpNoteEditor } from '../structuredNote/StructuredPostOpNoteEditor';
 import { emptyStructuredNote, type StructuredPostOpNote } from '../structuredNote/types';
 import { blockingProblems, checkStructuredNote } from '../structuredNote/checks';
-import { specimensFromLegacy } from '../structuredNote/format';
+import { legacyOrdersFrom, specimensFromLegacy } from '../structuredNote/format';
 
 // Form schema
 const postOpNoteSchema = z.object({
@@ -58,11 +58,6 @@ const postOpNoteSchema = z.object({
     histopathologyRequest: z.boolean(),
     microbiologyRequest: z.boolean(),
   })),
-  vitalSignsFrequency: z.string(),
-  monitoringInstructions: z.array(z.string()),
-  position: z.string(),
-  dietInstructions: z.string(),
-  ivFluids: z.string().optional(),
   medications: z.array(z.object({
     name: z.string(),
     dose: z.string(),
@@ -71,8 +66,6 @@ const postOpNoteSchema = z.object({
     duration: z.string(),
     indication: z.string(),
   })),
-  drainCare: z.string().optional(),
-  catheterCare: z.string().optional(),
   expectedRecoveryDays: z.number().min(1),
   day0Ambulation: z.string(),
   day1Ambulation: z.string(),
@@ -95,7 +88,6 @@ export default function PostOpNoteFormPage() {
   const { user } = useAuth();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [complicationInput, setComplicationInput] = useState('');
-  const [monitoringInput, setMonitoringInput] = useState('');
   const [warningSignInput, setWarningSignInput] = useState('');
   const [seekHelpInput, setSeekHelpInput] = useState('');
   // Per-row BNF medication data for typeahead-driven dose/route/frequency
@@ -151,10 +143,6 @@ export default function PostOpNoteFormPage() {
       bloodLoss: 0,
       duration: 60,
       specimens: [],
-      vitalSignsFrequency: 'Every 4 hours for 24 hours',
-      monitoringInstructions: ['Monitor vital signs', 'Assess pain level', 'Check wound site'],
-      position: 'Head elevated 30-45 degrees',
-      dietInstructions: 'Clear fluids when fully awake, advance as tolerated',
       medications: [],
       expectedRecoveryDays: 14,
       day0Ambulation: 'Sit up with assistance',
@@ -180,7 +168,6 @@ export default function PostOpNoteFormPage() {
   });
 
   const complications = watch('complications') || [];
-  const monitoringInstructions = watch('monitoringInstructions') || [];
   const warningSigns = watch('warningSigns') || [];
   const whenToSeekHelp = watch('whenToSeekHelp') || [];
   
@@ -224,8 +211,6 @@ export default function PostOpNoteFormPage() {
     setValue('bloodLoss', typeof n.estimatedBloodLossMl === 'number' ? n.estimatedBloodLossMl : 0);
     setStructuredNote(next);
   };
-  const drainCare = watch('drainCare') || '';
-  const catheterCare = watch('catheterCare') || '';
   const followUpInstructions = watch('followUpInstructions') || '';
 
   // Harmonize medications with existing chart
@@ -332,14 +317,10 @@ export default function PostOpNoteFormPage() {
           })),
         },
         {
-          vitalSignsFrequency: data.vitalSignsFrequency,
-          monitoringInstructions: data.monitoringInstructions,
-          position: data.position,
-          dietInstructions: data.dietInstructions,
-          ivFluids: data.ivFluids,
+          // The old free-text orders box is gone (owner, 6 Dec 2026): these
+          // fields are written from the structured orders, blank if none given.
+          ...legacyOrdersFrom(structuredView),
           medications: data.medications,
-          drainCare: data.drainCare,
-          catheterCare: data.catheterCare,
         },
         {
           expectedRecoveryDays: data.expectedRecoveryDays,
@@ -701,126 +682,6 @@ export default function PostOpNoteFormPage() {
             hiddenFields={['procedurePerformed', 'postOpDiagnosis', 'findings', 'estimatedBloodLossMl']}
             hideSpecimens
           />
-        </div>
-
-        {/* Post-Op Orders */}
-        <div className="bg-white rounded-xl shadow-sm p-6 border">
-          <h2 className="text-lg font-semibold text-gray-900 mb-4">Post-Operative Orders</h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div>
-              <label className="label">Vital Signs Frequency</label>
-              <div className="flex items-center gap-1">
-                <input {...register('vitalSignsFrequency')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('vitalSignsFrequency', t)} iconOnly size="sm" />
-              </div>
-            </div>
-            <div>
-              <label className="label">Position</label>
-              <div className="flex items-center gap-1">
-                <input {...register('position')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('position', t)} iconOnly size="sm" />
-              </div>
-            </div>
-            <div className="md:col-span-2">
-              <label className="label">Diet Instructions</label>
-              <div className="flex items-center gap-1">
-                <input {...register('dietInstructions')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('dietInstructions', t)} iconOnly size="sm" />
-              </div>
-            </div>
-            <div className="md:col-span-2">
-              <label className="label">IV Fluids</label>
-              <div className="flex items-center gap-1">
-                <input {...register('ivFluids')} className="input flex-1" placeholder="e.g., Normal Saline 1L over 8 hours" />
-                <ScanToText onTextRecognized={(t) => setValue('ivFluids', t)} iconOnly size="sm" />
-              </div>
-            </div>
-            <div className="md:col-span-2">
-              <VoiceDictation
-                label="Drain Care"
-                value={drainCare}
-                onChange={(value) => setValue('drainCare', value)}
-                placeholder="Describe drain care instructions..."
-                rows={2}
-                medicalContext="postoperative"
-                showAIEnhance={true}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <VoiceDictation
-                label="Catheter Care"
-                value={catheterCare}
-                onChange={(value) => setValue('catheterCare', value)}
-                placeholder="Describe catheter care instructions..."
-                rows={2}
-                medicalContext="postoperative"
-                showAIEnhance={true}
-              />
-            </div>
-          </div>
-
-          {/* Monitoring Instructions */}
-          <div className="mt-4">
-            <label className="label">Monitoring Instructions</label>
-            <div className="flex gap-2 mb-2">
-              <input
-                type="text"
-                value={monitoringInput}
-                onChange={(e) => setMonitoringInput(e.target.value)}
-                onKeyPress={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    if (monitoringInput.trim()) {
-                      const current = watch('monitoringInstructions') || [];
-                      register('monitoringInstructions').onChange({
-                        target: { value: [...current, monitoringInput.trim()] },
-                      });
-                      setMonitoringInput('');
-                    }
-                  }
-                }}
-                placeholder="Type instruction and press Enter"
-                className="input flex-1"
-              />
-              <button
-                type="button"
-                onClick={() => {
-                  if (monitoringInput.trim()) {
-                    const current = watch('monitoringInstructions') || [];
-                    register('monitoringInstructions').onChange({
-                      target: { value: [...current, monitoringInput.trim()] },
-                    });
-                    setMonitoringInput('');
-                  }
-                }}
-                className="btn btn-secondary"
-                title="Add instruction"
-              >
-                <Plus size={16} />
-              </button>
-            </div>
-            {monitoringInstructions.length > 0 && (
-              <div className="space-y-1">
-                {monitoringInstructions.map((instruction, index) => (
-                  <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded">
-                    <span className="text-sm">{instruction}</span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        register('monitoringInstructions').onChange({
-                          target: { value: monitoringInstructions.filter((_, i) => i !== index) },
-                        });
-                      }}
-                      className="text-red-600 hover:text-red-700"
-                      title="Remove instruction"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
         {/* Medications */}

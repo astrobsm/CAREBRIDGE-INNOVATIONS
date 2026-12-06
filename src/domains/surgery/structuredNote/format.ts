@@ -83,3 +83,45 @@ export function specimensFromLegacy(list: { type: string; site: string; notes: s
     return { label: s.type || null, description: s.notes || s.type || null, site: s.site || null, destination: dest, destinationOther: null };
   });
 }
+
+const lab = (v: unknown) => (typeof v === 'string' && v ? vocabLabel(v) : '');
+const labs = (v: unknown) => (Array.isArray(v) ? (v as string[]).map(vocabLabel) : []);
+const txtOf = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+const sentence = (...parts: string[]) => parts.map(p => p.trim()).filter(Boolean).join('; ');
+
+/**
+ * The note's older free-text order fields (vital signs, position, diet, IV
+ * fluids, drain and catheter care, monitoring), written from the structured
+ * orders so older screens and the share summary read the same orders. Blank
+ * when nothing was ordered: no default text is ever invented.
+ */
+export function legacyOrdersFrom(s: StructuredPostOpNote) {
+  const n = s.note;
+  const obs = [...labs(n.observations).filter(x => x !== 'Other'), txtOf(n.observationsOther)].filter(Boolean);
+  const vitalSignsFrequency = sentence(obs.length ? `${obs.join(', ')}` : '', txtOf(n.observationFrequency));
+  const position = sentence(
+    lab(n.wardPosition) === 'Other' ? '' : lab(n.wardPosition),
+    typeof n.headElevationDegrees === 'number' ? `head up ${n.headElevationDegrees}°` : '',
+    [...labs(n.positionRestrictions).filter(x => x !== 'Other'), txtOf(n.positionRestrictionOther)].filter(Boolean).join(', '),
+  );
+  const dietInstructions = sentence(
+    lab(n.feedingTiming), typeof n.feedingAt === 'string' && n.feedingAt ? `from ${showTime(n.feedingAt)}` : '', lab(n.dietType),
+  );
+  const ivFluids = sentence(lab(n.fluidPlan), txtOf(n.fluidType), txtOf(n.fluidRate), txtOf(n.fluidNotes));
+  const drainCare = s.drains.map((d, i) => sentence(
+    `Drain ${i + 1}${d.site ? ` (${d.site})` : ''}`, d.monitoring ? `monitor: ${d.monitoring}` : '', d.removalCriteria ? `remove: ${d.removalCriteria}` : '',
+  )).join(' | ');
+  const catheterCare = n.catheterPresent === false ? '' : sentence(
+    txtOf(n.catheterType), lab(n.catheterAction),
+    typeof n.catheterRemovalAt === 'string' && n.catheterRemovalAt ? showTime(n.catheterRemovalAt) : '', txtOf(n.catheterMonitoring),
+  );
+  const monitoringInstructions = [
+    ...labs(n.woundMonitoring).filter(x => x !== 'Other'), txtOf(n.woundMonitoringOther),
+    ...labs(n.escalationTriggers).filter(x => x !== 'Other').map(x => `Call the doctor: ${x.toLowerCase()}`),
+    txtOf(n.escalationOther) ? `Call the doctor: ${txtOf(n.escalationOther)}` : '',
+  ].filter(Boolean);
+  return {
+    vitalSignsFrequency, position, dietInstructions, monitoringInstructions,
+    ivFluids: ivFluids || undefined, drainCare: drainCare || undefined, catheterCare: catheterCare || undefined,
+  };
+}
