@@ -170,7 +170,8 @@ export default function ConsentSheet({ surgeryId, open, onClose }: { surgeryId: 
                 )}
               </fieldset>
 
-              <div className="grid sm:grid-cols-2 gap-3">
+              {/* One pad per row: a full-width pad is easier to sign on a phone or tablet. */}
+              <div className="grid gap-3">
                 {roles.map(r => (
                   <div key={r} className="space-y-1">
                     <input value={names[r]} onChange={e => setNames(n => ({ ...n, [r]: e.target.value }))}
