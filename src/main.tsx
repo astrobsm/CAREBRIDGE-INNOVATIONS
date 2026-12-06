@@ -17,6 +17,7 @@ import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
 import { isPublicHomeCareVisitPath } from './domains/home-care/visits/route';
 import { isPublicReviewPath } from './domains/review-share/route';
 import { isPublicWardReviewPath } from './domains/ward-share/route';
+import { isPublicSurgeryLinkPath } from './domains/surgery-share/route';
 import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/home-care/route';
 
 // /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
@@ -28,6 +29,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
   void import('./domains/home-care/visits/public/boot');
 } else if (isPublicWardReviewPath(window.location.pathname)) {
   void import('./domains/ward-share/public/boot');
+} else if (isPublicSurgeryLinkPath(window.location.pathname)) {
+  // /surgery-link/<token>: an anaesthetist's review or the nurses' pre-op preparation.
+  void import('./domains/surgery-share/public/boot');
 } else if (isPublicHomeCareLinkPath(window.location.pathname)) {
   // /home-care-link/<token>: a team member's duty link or the patient's plan and agreement.
   void import('./domains/home-care/public/boot');
