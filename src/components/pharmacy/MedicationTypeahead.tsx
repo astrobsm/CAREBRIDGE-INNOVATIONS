@@ -10,6 +10,8 @@ interface MedicationTypeaheadProps {
   value: string;
   onChange: (medication: BNFMedication | null, customName?: string) => void;
   onCategoryChange?: (category: string) => void;
+  /** Called only when the prescriber changes the "Filter by Category" select (not when a drug is picked). */
+  onCategoryFilterChange?: (category: string) => void;
   placeholder?: string;
   className?: string;
   disabled?: boolean;
@@ -60,6 +62,7 @@ export default function MedicationTypeahead({
   value,
   onChange,
   onCategoryChange,
+  onCategoryFilterChange,
   placeholder = 'Type to search medications...',
   className = '',
   disabled = false,
@@ -201,6 +204,7 @@ export default function MedicationTypeahead({
     if (onCategoryChange) {
       onCategoryChange(newCategory);
     }
+    onCategoryFilterChange?.(newCategory);
   };
 
   return (

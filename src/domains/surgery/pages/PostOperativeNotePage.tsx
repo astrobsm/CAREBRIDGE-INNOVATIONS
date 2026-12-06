@@ -28,7 +28,7 @@ import { format } from 'date-fns';
 import jsPDF from 'jspdf';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
-import { getPostOpNotePDFBlob } from '../../../utils/postOpNotePdfGenerator';
+import { getPostOpNotePDFBlob, structuredPdfParts } from '../../../utils/postOpNotePdfGenerator';
 import { markPdfGenerated, markEducationDelivered } from '../../../services/postOperativeNoteService';
 import { ExportOptionsModal } from '../../../components/common/ExportOptionsModal';
 import { createThermalPDF, type ThermalDocumentSection } from '../../../utils/thermalPdfGenerator';
@@ -391,6 +391,17 @@ export default function PostOperativeNotePage() {
               Post-Operative Orders
             </h3>
             <div className="space-y-3">
+              {postOpNote.structuredNote ? (
+                // The structured orders (owner's spec); blank orders are left out.
+                structuredPdfParts(postOpNote).orders.map(sec => (
+                  <div key={sec.heading}>
+                    <p className="text-sm font-semibold text-gray-700">{sec.heading}</p>
+                    {sec.rows.map(([label, value]) => (
+                      <p key={label} className="text-sm"><span className="text-gray-500">{label}:</span> <span className="font-medium">{value}</span></p>
+                    ))}
+                  </div>
+                ))
+              ) : (<>
               <div>
                 <p className="text-sm text-gray-500">Vital Signs</p>
                 <p className="font-medium">{postOpNote.vitalSignsFrequency}</p>
@@ -403,7 +414,8 @@ export default function PostOperativeNotePage() {
                 <p className="text-sm text-gray-500">Diet</p>
                 <p className="font-medium">{postOpNote.dietInstructions}</p>
               </div>
-              {postOpNote.ivFluids && (
+              </>)}
+              {!postOpNote.structuredNote && postOpNote.ivFluids && (
                 <div>
                   <p className="text-sm text-gray-500">IV Fluids</p>
                   <p className="font-medium">{postOpNote.ivFluids}</p>

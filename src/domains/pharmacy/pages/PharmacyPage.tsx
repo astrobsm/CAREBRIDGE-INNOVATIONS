@@ -21,6 +21,8 @@ import {
   AlertCircle,
   Activity,
   MessageCircle,
+  Download,
+  Share2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -65,6 +67,10 @@ import ConsumablesQueue from '../components/ConsumablesQueue';
 import { toDispenseCount } from '../../consumables/requests';
 import { isBuyingOutside } from '../../medications/sourcing';
 import { patientFullName } from '../../../utils/patientName';
+// Category quick-pick: the drugs of the chosen category, filled for this patient's age and weight (shared dosing engine).
+import { bnfCategoryOptions, chipDoseText, drugsInBnfCategory, groupBySubcategory, lineDoseBasis, NO_CHILD_DOSE, patientDosingLine, pdfWeightText, quickPickFill, startRoute, type QuickPickFill } from '../categoryQuickPick';
+import { harmonisationBasis } from '../../mdt/currentMeds';
+import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
 
 /** A line's instructions on the prescription PDFs, with any warning prescribed through and its reason. */
 const pdfInstructions = (med: Medication) => [med.instructions, ...(med.safetyOverrides ?? []).map(o => `Prescribed despite: ${o.message} Reason: ${o.reason} (${o.byName || 'prescriber'})`)].filter(Boolean).join(' | ') || undefined;
@@ -91,6 +97,9 @@ interface MedicationEntry {
   instructions: string;
   // BNF medication reference
   bnfMedication?: BNFMedication | null;
+  /** How the suggested dose was worked out, kept while the dose is the suggested one (printed on the PDF). */
+  doseBasis?: string;
+  dosingWeightKg?: number;
 }
 
 export default function PharmacyPage() {
@@ -115,6 +124,15 @@ export default function PharmacyPage() {
   // The safety checks of the shared engine on the lines added, and the typed reason for each warning prescribed through.
   const [medCtx, setMedCtx] = useState<MedContext | null>(null);
   const [overrideReasons, setOverrideReasons] = useState<Record<string, string>>({});
+  // Category quick-pick: the category chosen in "Filter by Category", a search within it, and the fill of the drug picked.
+  const [quickCategory, setQuickCategory] = useState('');
+  const [quickFilter, setQuickFilter] = useState('');
+  const [pickFill, setPickFill] = useState<QuickPickFill | null>(null);
+  // The prescription just created: Download PDF / Share.
+  const [createdRx, setCreatedRx] = useState<Prescription | null>(null);
+  useEffect(() => {
+    if (!showModal) { setQuickCategory(''); setQuickFilter(''); setPickFill(null); }
+  }, [showModal]);
 
   const prescriptions = useLiveQuery(() => db.prescriptions.orderBy('prescribedAt').reverse().toArray(), []);
   
@@ -203,6 +221,13 @@ export default function PharmacyPage() {
       instructions: currentMed.instructions || '',
       bnfMedication: selectedBNFMed,
     };
+    // The dose basis only while the dose is still the suggested one.
+    const fill = pickFill && pickFill.name === currentMed.name ? pickFill : null;
+    const basis = lineDoseBasis(fill, med.dosage);
+    if (basis) {
+      med.doseBasis = basis;
+      if (fill?.weightKg) med.dosingWeightKg = fill.weightKg;
+    }
 
     setMedications([...medications, med]);
     // Reset form including typeahead
@@ -214,6 +239,7 @@ export default function PharmacyPage() {
     setSelectedBNFMed(null);
     setMedicationSearchValue('');
     setRxSuggestion(null);
+    setPickFill(null);
     toast.success(`${med.name} added to prescription`);
   };
 
@@ -261,7 +287,41 @@ export default function PharmacyPage() {
     const q = calculateQuantity(out.frequency || '', out.duration || '');
     return q > 0 ? { ...out, quantity: q } : out;
   };
-  const changeRoute = (route: MedicationRoute) => setCurrentMed(withSuggestion({ ...currentMed, route }, rxSuggestion));
+  const changeRoute = (route: MedicationRoute) => {
+    setCurrentMed(withSuggestion({ ...currentMed, route }, rxSuggestion));
+    if (selectedBNFMed && medCtx) setPickFill(quickPickFill(selectedBNFMed, patientFacts(medCtx.basis), { route }));
+  };
+  // This patient's age, weight and eGFR, for the doses.
+  const rxFacts = useMemo(() => patientFacts(medCtx?.basis), [medCtx]);
+  /**
+   * A drug picked from the category list or the search: the line filled with
+   * the drug, dose, how often, route, duration and quantity for this patient
+   * (every field stays editable). Without a patient yet, only the drug and route.
+   */
+  const pickMedication = (med: BNFMedication & { categoryId?: string }) => {
+    setSelectedBNFMed(med);
+    setMedicationSearchValue(med.name);
+    const category = med.categoryId || '';
+    if (!medCtx) {
+      setPickFill(null);
+      setRxSuggestion(null);
+      setCurrentMed({ ...currentMed, name: med.name, genericName: med.genericName, category, dosage: '', frequency: '', duration: '', instructions: med.specialInstructions || '', route: startRoute(med), quantity: 1 });
+      return;
+    }
+    const f = quickPickFill(med, rxFacts);
+    setPickFill(f);
+    setRxSuggestion(f.suggestion);
+    setCurrentMed({ ...currentMed, name: f.name, genericName: f.genericName, category, dosage: f.dosage, frequency: f.frequency, duration: f.duration, instructions: f.instructions, route: f.route, quantity: f.quantity });
+  };
+  const quickCategoryLabel = useMemo(() => bnfCategoryOptions().find(c => c.value === quickCategory)?.label ?? '', [quickCategory]);
+  const quickDrugs = useMemo(() => (quickCategory ? drugsInBnfCategory(quickCategory, quickFilter) : []), [quickCategory, quickFilter]);
+  const quickGroups = useMemo(() => groupBySubcategory(quickDrugs), [quickDrugs]);
+  // Each chip's dose for this patient (shown on the chip).
+  const quickFills = useMemo(() => {
+    const m = new Map<string, QuickPickFill>();
+    if (medCtx) for (const d of quickDrugs) m.set(d.name, quickPickFill(d, rxFacts));
+    return m;
+  }, [quickDrugs, rxFacts, medCtx]);
   const rxDaily = useMemo(() => {
     const r = drugRecord(currentMed.name, currentMed.genericName);
     if (!r || !medCtx || !currentMed.dosage || !currentMed.frequency || !currentMed.route) return null;
@@ -314,6 +374,8 @@ export default function PharmacyPage() {
         quantity: med.quantity,
         instructions: med.instructions,
         isDispensed: false,
+        ...(med.doseBasis ? { doseBasis: med.doseBasis } : {}),
+        ...(med.dosingWeightKg ? { dosingWeightKg: med.dosingWeightKg } : {}),
       }));
 
       const prescription: Prescription = {
@@ -331,6 +393,7 @@ export default function PharmacyPage() {
       await syncRecord('prescriptions', prescription as unknown as Record<string, unknown>);
       toast.success('Prescription created successfully!');
       setShowModal(false);
+      setCreatedRx(prescription);
       setMedications([]);
       rxSafety.reset();
       reset();
@@ -361,10 +424,14 @@ export default function PharmacyPage() {
     if (!patient) throw new Error('Patient information not found');
     
     const prescriber = await db.users.get(prescription.prescribedBy);
+    // The weight the doses used, else the latest recorded at the time of prescribing.
+    const vitals = await db.vitalSigns.where('patientId').equals(patient.id).toArray();
+    const latest = harmonisationBasis({ patient, vitals: vitals.filter(v => new Date(v.recordedAt).getTime() <= new Date(prescription.prescribedAt).getTime()), now: new Date(prescription.prescribedAt) });
     
     return {
       prescriptionId: prescription.id,
       prescribedDate: new Date(prescription.prescribedAt),
+      weightText: pdfWeightText(dispensableLines(prescription), latest),
       patient: {
         name: patientFullName(patient),
         hospitalNumber: patient.hospitalNumber,
@@ -388,6 +455,7 @@ export default function PharmacyPage() {
         quantity: med.quantity,
         instructions: pdfInstructions(med),
         isDispensed: med.isDispensed,
+        doseBasis: med.doseBasis,
       })),
       status: prescription.status,
       notes: prescription.notes,
@@ -511,6 +579,32 @@ export default function PharmacyPage() {
       items,
       preparedBy: dispenserName,
     });
+  };
+
+  /** The prescription's A4 PDF and its file name. */
+  const prescriptionPDF = async (prescription: Prescription) => {
+    const doc = getPrescriptionPDFDoc(await getPrescriptionPDFOptions(prescription));
+    const first = patientMap.get(prescription.patientId)?.firstName || 'Patient';
+    return { doc, fileName: `Prescription_${first}_${format(new Date(prescription.prescribedAt), 'yyyyMMdd_HHmm')}.pdf` };
+  };
+  const downloadPrescriptionPDF = async (prescription: Prescription) => {
+    try {
+      const { doc, fileName } = await prescriptionPDF(prescription);
+      doc.save(fileName);
+    } catch (error) {
+      console.error('Error creating prescription PDF:', error);
+      toast.error('Could not create the prescription PDF');
+    }
+  };
+  /** Shares the PDF file (the phone's share sheet: WhatsApp, email...); where that is not supported, opens it to download. */
+  const sharePrescriptionPDF = async (prescription: Prescription) => {
+    try {
+      const { doc, fileName } = await prescriptionPDF(prescription);
+      await sharePDFOnWhatsApp(doc.output('blob'), fileName);
+    } catch (error) {
+      console.error('Error sharing prescription PDF:', error);
+      toast.error('Could not share the prescription PDF');
+    }
   };
 
   const handleExportDrugInformation = async (prescription: Prescription) => {
@@ -1212,24 +1306,10 @@ export default function PharmacyPage() {
                         value={medicationSearchValue}
                         onChange={(med, customName) => {
                           if (med) {
-                            setSelectedBNFMed(med);
-                            setMedicationSearchValue(med.name);
-                            // The drug's dosing record (if any): its preferred route, and the dose for this patient.
-                            const rec = drugRecord(med.name, med.genericName);
-                            const firstRoute = (med.routes[0] as MedicationRoute) || 'oral';
-                            const route = rec && !rec.routes.some(x => x.route === firstRoute) ? rec.routes[0].route : firstRoute;
-                            setCurrentMed(withSuggestion({
-                              ...currentMed,
-                              name: med.name,
-                              genericName: med.genericName,
-                              category: (med as any).categoryId || '',
-                              dosage: '',
-                              frequency: '',
-                              duration: '',
-                              instructions: '',
-                              route,
-                            }, null));
+                            // The same fill as a drug picked from the category list.
+                            pickMedication(med);
                           } else if (customName) {
+                            setPickFill(null);
                             setSelectedBNFMed(null);
                             setMedicationSearchValue(customName);
                             setCurrentMed({
@@ -1250,8 +1330,68 @@ export default function PharmacyPage() {
                         }}
                         placeholder="Type medication name to search (e.g., Paracetamol, Amoxicillin)..."
                         showCategoryFilter={true}
+                        onCategoryFilterChange={(c) => { setQuickCategory(c); setQuickFilter(''); }}
                       />
                     </div>
+
+                    {/* The drugs of the chosen category: tap one to fill the line for this patient (as the post-op quick add). */}
+                    {quickCategory && (
+                      <div className="mb-4 rounded-lg border border-violet-200 bg-violet-50/40 p-3">
+                        <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                          <p className="text-sm font-semibold text-gray-800">{quickCategoryLabel}: tap a drug to fill the line</p>
+                          <input
+                            value={quickFilter}
+                            onChange={(e) => setQuickFilter(e.target.value)}
+                            className="input text-sm sm:max-w-xs"
+                            placeholder="Search this category..."
+                            aria-label="Search this category"
+                          />
+                        </div>
+                        {!selectedPatientId ? (
+                          <p className="mb-2 text-xs text-amber-700">Choose the patient first, so the doses fit their age and weight.</p>
+                        ) : !medCtx ? (
+                          <p className="mb-2 text-xs text-gray-500">Reading the patient's age and weight...</p>
+                        ) : (
+                          <p className="mb-2 text-xs text-gray-600">{patientDosingLine(rxFacts)}. Every field stays editable before you press Add.</p>
+                        )}
+                        <div className="max-h-72 overflow-y-auto space-y-3 pr-1">
+                          {quickGroups.length === 0 && <p className="text-xs text-gray-500">No drug in this category matches.</p>}
+                          {quickGroups.map(g => (
+                            <div key={g.id}>
+                              <p className="text-xs font-medium text-gray-500 mb-1">{g.name}</p>
+                              <div className="flex flex-wrap gap-2">
+                                {g.drugs.map(d => {
+                                  const f = quickFills.get(d.name);
+                                  const picked = currentMed.name === d.name;
+                                  return (
+                                    <button
+                                      type="button"
+                                      key={`${g.id}-${d.name}`}
+                                      disabled={!selectedPatientId || !medCtx}
+                                      onClick={() => pickMedication(d)}
+                                      title={f ? f.basis : d.genericName}
+                                      className={`text-xs px-3 py-1.5 rounded-full border text-left disabled:opacity-50 ${picked ? 'bg-violet-100 border-violet-400 text-violet-900' : 'bg-white border-gray-200 hover:bg-violet-50'}`}
+                                    >
+                                      <span className="font-medium">{d.name}</span>
+                                      {f && <span className={`ml-1 ${f.dosage ? 'text-gray-500' : 'text-amber-700'}`}>{chipDoseText(f)}</span>}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* How the picked drug's dose was filled, or why it was left blank, and what was assumed. */}
+                    {pickFill && pickFill.name === currentMed.name && (pickFill.assumption || !pickFill.dosage) && (
+                      <div className="mb-3 text-xs rounded-lg px-3 py-2 border bg-amber-50 border-amber-200 text-amber-900">
+                        {pickFill.status === 'no_child_dose' && <p className="font-semibold">{NO_CHILD_DOSE}</p>}
+                        {pickFill.status === 'not_in_dosing_list' && <p className="font-semibold">{pickFill.basis}</p>}
+                        {pickFill.assumption && <p>{pickFill.assumption}</p>}
+                      </div>
+                    )}
 
                     {/* An allergy or reaction to this drug or a related one, the moment it is picked. */}
                     {pickedWarnings.map(w => (
@@ -1281,6 +1421,7 @@ export default function PharmacyPage() {
                             type="button"
                             onClick={() => {
                               setSelectedBNFMed(null);
+                              setPickFill(null);
                               setMedicationSearchValue('');
                               setCurrentMed({ ...currentMed, name: '', genericName: '', dosage: '', frequency: '' });
                               setRxSuggestion(null);
@@ -1586,6 +1727,37 @@ export default function PharmacyPage() {
                 </div>
               </form>
             </div>
+        )}
+      </Sheet>
+
+      {/* The prescription just created: download or share it as a PDF. */}
+      <Sheet open={!!createdRx} onClose={() => setCreatedRx(null)} label="Prescription created" size="md">
+        {() => createdRx && (
+          <div className="p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-bold text-gray-900 flex items-center gap-2"><CheckCircle size={20} className="text-emerald-600" /> Prescription created</h2>
+              <button type="button" onClick={() => setCreatedRx(null)} className="p-2 hover:bg-gray-100 rounded-lg" title="Close"><X size={18} /></button>
+            </div>
+            <p className="text-sm text-gray-700">
+              {(() => { const p = patientMap.get(createdRx.patientId); return p ? patientFullName(p) : 'Patient'; })()} · {createdRx.medications.length} medication(s)
+            </p>
+            <ul className="text-sm text-gray-600 space-y-1">
+              {createdRx.medications.map(m => (
+                <li key={m.id}>
+                  <span className="font-medium text-gray-800">{m.name}</span> {m.dosage} · {m.route} · {m.frequency} · {m.duration} · Qty {m.quantity}
+                  {m.doseBasis && <span className="block text-xs text-gray-500">{m.doseBasis}</span>}
+                </li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className="btn btn-primary" onClick={() => downloadPrescriptionPDF(createdRx)}>
+                <Download size={16} /> Download PDF
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => sharePrescriptionPDF(createdRx)}>
+                <Share2 size={16} /> Share
+              </button>
+            </div>
+          </div>
         )}
       </Sheet>
     </div>

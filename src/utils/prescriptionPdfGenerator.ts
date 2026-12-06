@@ -27,6 +27,8 @@ export interface MedicationPDF {
   quantity: number;
   instructions?: string;
   isDispensed?: boolean;
+  /** How a suggested dose was worked out ("Suggested for 5 y, 18 kg: 15 mg/kg = 270 mg ..."). */
+  doseBasis?: string;
 }
 
 export interface PrescriptionPDFOptions {
@@ -50,6 +52,8 @@ export interface PrescriptionPDFOptions {
    * (medications/safety prescribingAlertsText).
    */
   prescribingAlerts?: string;
+  /** "Weight used for dosing: 18 kg" / "Weight: 64 kg (recorded 3 Dec 2026)" / "Weight: not recorded" (pharmacy/categoryQuickPick pdfWeightText). */
+  weightText?: string;
 }
 
 /** The red "Prescribing alerts" box; returns the new y. */
@@ -511,6 +515,7 @@ export function getPrescriptionPDFDoc(options: PrescriptionPDFOptions): jsPDF {
     notes,
     diagnosis,
     prescribingAlerts,
+    weightText,
   } = options;
 
   const doc = createSafePDF('p', 'mm', 'a4');
@@ -566,6 +571,14 @@ export function getPrescriptionPDFDoc(options: PrescriptionPDFOptions): jsPDF {
 
   // Patient information box
   yPos = addPatientInfoBox(doc, yPos, patient);
+  if (weightText) {
+    doc.setTextColor(...PDF_COLORS.dark);
+    doc.setFontSize(9);
+    doc.setFont(PDF_FONTS.primary, 'bold');
+    doc.text(weightText, 20, yPos + 4);
+    doc.setFont(PDF_FONTS.primary, 'normal');
+    yPos += 7;
+  }
   yPos = addPrescribingAlerts(doc, yPos, pageWidth, prescribingAlerts);
 
   // Diagnosis if provided
@@ -683,6 +696,16 @@ export function getPrescriptionPDFDoc(options: PrescriptionPDFOptions): jsPDF {
       doc.text(`Instructions: ${med.instructions}`, startX + 10, yPos);
       doc.setTextColor(...PDF_COLORS.dark);
       yPos += 5;
+    }
+
+    // How a suggested dose was worked out (weight-based doses show the mg/kg and the weight)
+    if (med.doseBasis) {
+      doc.setFontSize(7);
+      doc.setTextColor(...PDF_COLORS.gray);
+      const basisLines = doc.splitTextToSize(`Dose basis: ${med.doseBasis}`, pageWidth - 45) as string[];
+      doc.text(basisLines, startX + 10, yPos);
+      doc.setTextColor(...PDF_COLORS.dark);
+      yPos += basisLines.length * 3.5 + 2;
     }
   });
 

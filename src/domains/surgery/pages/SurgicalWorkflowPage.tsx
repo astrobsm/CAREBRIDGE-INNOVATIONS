@@ -51,6 +51,11 @@ import type {
   AnaesthesiaType
 } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
+import {
+  addLine, buildConsumablesPdf, consumablesPdfFileName, lineLabel, linesMissingSize, setLineSize, sizesFor,
+  type ConsumableLine,
+} from '../consumables/consumableList';
+import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
 
 // The WHO-aligned protocol library from the former Preoperative Planning
 // module. This is the single clinical source of truth for which investigations
@@ -83,6 +88,7 @@ import {
 import { syncRecord } from '../../../services/cloudSyncService';
 import ReadinessPanel from '../components/ReadinessPanel';
 import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
+import { ScanEcgTracingButton } from '../ecg/EcgTracingReader';
 import { useSurgeryReadiness, loadReadiness } from '../journey/readinessData';
 import WhoChecklistPanel from '../components/WhoChecklistPanel';
 import { startSurgeryDecision, overrideRecord, MIN_OVERRIDE_REASON } from '../journey/theatreGate';
@@ -637,7 +643,9 @@ export default function SurgicalWorkflowPage() {
 
   // SECTION 3: CONSUMABLES & BOM
   const [consumableSearch, setConsumableSearch] = useState('');
-  const [selectedConsumables, setSelectedConsumables] = useState<{ id: string; name: string; quantity: number; unitPrice: number }[]>([]);
+  const [selectedConsumables, setSelectedConsumables] = useState<ConsumableLine[]>([]);
+  /** Print the consumables list with prices (bill of materials) or without (for the nurses and the store). */
+  const [consumablesPdfWithCost, setConsumablesPdfWithCost] = useState(false);
 
   // SECTION 4: ESTIMATES
   const [surgeonId, setSurgeonId] = useState('');
@@ -764,6 +772,7 @@ export default function SurgicalWorkflowPage() {
     // Reopened on another device (no draft): fill from the stored record.
     const rec = currentSurgery?.intraOpRecord;
     setInvResults(d.invResults ?? { ...EMPTY_INV_RESULTS });
+    setSelectedConsumables(Array.isArray(d.selectedConsumables) ? d.selectedConsumables : []);
     setClinicalDetails(d.clinicalDetails ?? '');
     setSelectedInvestigations(d.selectedInvestigations ?? []);
     setRiskNotes(d.riskNotes ?? '');
@@ -804,7 +813,7 @@ export default function SurgicalWorkflowPage() {
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
     anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput,
-    sectionCompletion, structuredNote,
+    sectionCompletion, structuredNote, selectedConsumables,
   });
 
   const saveWorkflowDraft = useCallback(() => {
@@ -816,7 +825,7 @@ export default function SurgicalWorkflowPage() {
         preOpDiagnosis, postOpDiagnosis, operativeFindings,
         procedurePerformed, complications, postOpMeds,
         anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput,
-        sectionCompletion, structuredNote,
+        sectionCompletion, structuredNote, selectedConsumables,
       }));
     } catch { /* quota errors */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -824,7 +833,7 @@ export default function SurgicalWorkflowPage() {
     preAnaestheticNotes, airwayAssessment, conferenceNotes,
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
-    anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput, sectionCompletion, structuredNote]);
+    anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput, sectionCompletion, structuredNote, selectedConsumables]);
 
   // Auto-save draft on state changes
   useEffect(() => { saveWorkflowDraft(); }, [saveWorkflowDraft]);
@@ -1105,6 +1114,11 @@ export default function SurgicalWorkflowPage() {
       toast.error('Add at least one consumable');
       return;
     }
+    const unsized = linesMissingSize(selectedConsumables);
+    if (unsized.length) {
+      toast.error(`Choose the size for: ${unsized.map(l => l.name).join(', ')}`);
+      return;
+    }
     try {
       const bom: ConsumableBOM = {
         id: uuidv4(),
@@ -1115,7 +1129,7 @@ export default function SurgicalWorkflowPage() {
           const meta = getConsumableById(c.id);
           return {
             id: c.id,
-            name: c.name,
+            name: lineLabel(c),
             category: (meta?.category || 'other') as any,
             quantity: c.quantity,
             unit: meta?.unit || 'piece',
@@ -1141,6 +1155,31 @@ export default function SurgicalWorkflowPage() {
       toast.error('Failed to save consumables');
       console.error(err);
     }
+  };
+
+  /** The consumables list as a PDF, with or without prices. */
+  const consumablesPdf = () => {
+    if (!patient) return null;
+    const unsized = linesMissingSize(selectedConsumables);
+    if (unsized.length) { toast.error(`Choose the size for: ${unsized.map(l => l.name).join(', ')}`); return null; }
+    const doc = buildConsumablesPdf({
+      hospital: { name: hospital?.name || 'Hospital', address: hospital?.address, phone: hospital?.phone },
+      patient: { name: patientFullName(patient), hospitalNumber: patient.hospitalNumber },
+      procedure: selectedProcedure, operationDate: scheduledDate || null,
+      lines: selectedConsumables, includeCost: consumablesPdfWithCost, preparedBy: actorName(user),
+    });
+    return { doc, name: consumablesPdfFileName(patient.hospitalNumber, consumablesPdfWithCost) };
+  };
+  const downloadConsumablesPdf = () => {
+    const out = consumablesPdf();
+    if (!out) return;
+    out.doc.save(out.name);
+    toast.success(consumablesPdfWithCost ? 'Consumables list with costs downloaded' : 'Consumables list downloaded (no costs)');
+  };
+  const shareConsumablesPdf = async () => {
+    const out = consumablesPdf();
+    if (!out) return;
+    await sharePDFOnWhatsApp(out.doc.output('blob'), out.name);
   };
 
   const saveEstimatesSection = async () => {
@@ -2396,6 +2435,12 @@ export default function SurgicalWorkflowPage() {
                               rows={2} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
                             <input type="date" value={invResults.ecgDate} onChange={e => setInvResults(p => ({...p, ecgDate: e.target.value}))}
                               className="w-full border border-gray-200 rounded px-2 py-1 text-xs mt-1" />
+                            <ScanEcgTracingButton ageYears={patientAge || undefined} sex={patient?.gender}
+                              onUse={summary => setInvResults(p => ({
+                                ...p,
+                                ecg: p.ecg.trim() ? `${p.ecg.trim()}\n${summary}` : summary,
+                                ecgDate: p.ecgDate || format(new Date(), 'yyyy-MM-dd'),
+                              }))} />
                           </div>
                         </div>
 
@@ -2625,12 +2670,11 @@ export default function SurgicalWorkflowPage() {
                   <div className="border rounded-lg mt-1 max-h-40 overflow-y-auto bg-white shadow-lg">
                     {filteredConsumables.slice(0, 10).map(c => (
                       <button key={c.id} onClick={() => {
-                        if (!selectedConsumables.find(sc => sc.id === c.id)) {
-                          setSelectedConsumables(prev => [...prev, { id: c.id, name: c.name, quantity: 1, unitPrice: c.unitPrice }]);
-                        }
+                        setSelectedConsumables(prev => addLine(prev, c));
                         setConsumableSearch('');
                       }} className="w-full text-left px-3 py-2 hover:bg-blue-50 text-sm border-b">
                         {c.name} - {formatNaira(c.unitPrice)} / {c.unit}
+                        {!!c.variants?.length && <span className="ml-2 text-[10px] text-gray-500">{c.variants.length} sizes</span>}
                         {c.priceToConfirm && <span className="ml-2 text-[10px] font-medium text-amber-700 bg-amber-50 border border-amber-200 rounded px-1">price to confirm</span>}
                       </button>
                     ))}
@@ -2656,15 +2700,15 @@ export default function SurgicalWorkflowPage() {
                   <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-72 overflow-y-auto">
                     {categoryConsumables.map(c => {
                       const already = !!selectedConsumables.find(sc => sc.id === c.id);
+                      const sized = !!c.variants?.length;
                       return (
-                        <button key={c.id} onClick={() => {
-                          if (!already) setSelectedConsumables(prev => [...prev, { id: c.id, name: c.name, quantity: 1, unitPrice: c.unitPrice }]);
-                        }} disabled={already}
+                        <button key={c.id} onClick={() => setSelectedConsumables(prev => addLine(prev, c))} disabled={already && !sized}
                           className={`text-left text-xs border rounded-lg px-3 py-2 ${already ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'hover:bg-blue-50 border-gray-200'}`}>
                           <div className="font-medium text-gray-900">{c.name}</div>
                           <div className="text-gray-600">{formatNaira(c.unitPrice)} / {c.unit}</div>
                           {c.priceToConfirm && <div className="text-[10px] font-medium text-amber-700 mt-0.5">Provisional price — confirm in Settings → Owner sign-off</div>}
-                          {already && <div className="text-[10px] text-emerald-700 mt-0.5">Added</div>}
+                          {sized && <div className="text-[10px] text-gray-500 mt-0.5">Sizes: {c.variants!.join(', ')}</div>}
+                          {already && <div className="text-[10px] text-emerald-700 mt-0.5">{sized ? 'Added — tap to add another size' : 'Added'}</div>}
                         </button>
                       );
                     })}
@@ -2679,6 +2723,7 @@ export default function SurgicalWorkflowPage() {
                     <thead className="bg-gray-100">
                       <tr>
                         <th className="text-left p-2 border">Item</th>
+                        <th className="text-left p-2 border w-40">Size</th>
                         <th className="text-center p-2 border w-24">Qty</th>
                         <th className="text-right p-2 border w-32">Unit Price</th>
                         <th className="text-right p-2 border w-32">Total</th>
@@ -2686,15 +2731,37 @@ export default function SurgicalWorkflowPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {selectedConsumables.map((c, i) => (
-                        <tr key={c.id}>
+                      {selectedConsumables.map((c, i) => {
+                        const sizes = sizesFor(c.id);
+                        const custom = !!c.size && !sizes.includes(c.size);
+                        return (
+                        <tr key={`${c.id}-${i}`}>
                           <td className="p-2 border">{c.name}</td>
+                          <td className="p-2 border">
+                            {sizes.length > 0 && !custom ? (
+                              <select value={c.size ?? ''} aria-label={`Size of ${c.name}`}
+                                onChange={e => {
+                                  const v = e.target.value === '__other' ? ' ' : e.target.value;
+                                  setSelectedConsumables(prev => setLineSize(prev, i, v));
+                                }}
+                                className={`w-full border rounded px-1 py-0.5 ${c.size ? '' : 'border-amber-400 bg-amber-50 text-amber-900'}`}>
+                                <option value="">Choose size…</option>
+                                {sizes.map(sz => <option key={sz} value={sz}>{sz}</option>)}
+                                <option value="__other">Other…</option>
+                              </select>
+                            ) : (
+                              <input value={c.size ?? ''} aria-label={`Size of ${c.name}`} maxLength={40}
+                                placeholder={sizes.length ? 'Type the size' : 'Size (optional)'}
+                                onChange={e => setSelectedConsumables(prev => prev.map((l, j) => (j === i ? { ...l, size: e.target.value } : l)))}
+                                onBlur={e => setSelectedConsumables(prev => setLineSize(prev, i, e.target.value.trim()))}
+                                className="w-full border rounded px-1 py-0.5" />
+                            )}
+                          </td>
                           <td className="p-2 border text-center">
                             <input type="number" min={1} value={c.quantity}
                               onChange={e => {
-                                const upd = [...selectedConsumables];
-                                upd[i].quantity = parseInt(e.target.value) || 1;
-                                setSelectedConsumables(upd);
+                                const q = parseInt(e.target.value) || 1;
+                                setSelectedConsumables(prev => prev.map((l, j) => (j === i ? { ...l, quantity: q } : l)));
                               }}
                               className="w-16 text-center border rounded px-1 py-0.5" />
                           </td>
@@ -2707,14 +2774,31 @@ export default function SurgicalWorkflowPage() {
                             </button>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                       <tr className="bg-gray-50 font-bold">
-                        <td colSpan={3} className="p-2 border text-right">Total:</td>
+                        <td colSpan={4} className="p-2 border text-right">Total:</td>
                         <td className="p-2 border text-right">{formatNaira(consumablesTotal)}</td>
                         <td className="p-2 border"></td>
                       </tr>
                     </tbody>
                   </table>
+                  {linesMissingSize(selectedConsumables).length > 0 && (
+                    <p className="mt-2 text-xs text-amber-800">Choose the size for: {linesMissingSize(selectedConsumables).map(l => l.name).join(', ')}</p>
+                  )}
+                  <div className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-gray-200 bg-gray-50 p-3" data-testid="consumables-export">
+                    <label className="flex items-center gap-2 text-sm text-gray-800">
+                      <input type="checkbox" className="h-4 w-4" checked={consumablesPdfWithCost} onChange={e => setConsumablesPdfWithCost(e.target.checked)} />
+                      Include cost in the PDF
+                    </label>
+                    <button type="button" onClick={downloadConsumablesPdf} className="btn btn-secondary btn-sm">
+                      <Download className="w-4 h-4" /> Export list as PDF
+                    </button>
+                    <button type="button" onClick={() => void shareConsumablesPdf()} className="btn btn-secondary btn-sm">
+                      <Share2 className="w-4 h-4" /> Share PDF
+                    </button>
+                    <span className="text-xs text-gray-500">{consumablesPdfWithCost ? 'Prices and totals are printed.' : 'No prices: a list to prepare, with a Prepared column to tick.'}</span>
+                  </div>
                 </div>
               )}
 
