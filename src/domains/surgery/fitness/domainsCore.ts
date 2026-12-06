@@ -9,6 +9,7 @@ import { akiStage, calcLdl, ddimerCutoff, isthDic, rcri } from './calculators';
 import { DomainBuilder, describe, fmt, missingLab, ng45Needs, type Ctx } from './context';
 import { qtDrugs, hasAntiplatelet } from './medicines';
 import { confirmedDoppler, confirmedEcg } from './readings';
+import { ecgRuleFindings } from './ecgRules';
 import type { DomainResult } from './types';
 
 // ── ASA physical status (suggestion) ─────────────────────────────────────
@@ -196,24 +197,7 @@ export function cardiacDomain(c: Ctx, asa: number): DomainResult {
   } else {
     if (ecgAge != null && ecgAge > 365) b.find('precaution', `The ECG is ${ecgAge} days old (NICE NG45: within 12 months) — repeat.`, ['ng45']);
     b.why(`ECG (${ecg.origin === 'assisted' ? 'assisted reading, confirmed by clinician' : ecg.origin === 'machine' ? 'machine interpretation entered' : 'measured by clinician'}${ecg.at ? `, ${ecg.at.slice(0, 10)}` : ''}): ${[ecg.rate && `rate ${ecg.rate}`, ecg.rhythm && `rhythm ${ecg.rhythm}`, ecg.qtcMs && `QTc ${ecg.qtcMs} ms${ecg.qtcMethod ? ` (${ecg.qtcMethod})` : ''}`, ecg.avBlock && ecg.avBlock !== 'none' && `AV block ${ecg.avBlock}`].filter(Boolean).join(', ') || ecg.machineText || 'see reading'}.`);
-    if (ecg.rhythm === 'af' || ecg.rhythm === 'flutter') {
-      const newAf = ecg.newFinding !== false && !c.has('arrhythmia');
-      const fast = (ecg.rate ?? 0) >= 110;
-      b.find(newAf || fast ? 'optimise' : 'precaution', `${newAf ? 'New ' : ''}atrial ${ecg.rhythm === 'af' ? 'fibrillation' : 'flutter'}${fast ? ` with rate ${ecg.rate}` : ''}: rate control to resting HR <110, start anticoagulation by stroke risk, echo — ${newAf ? 'defer elective surgery for assessment' : 'continue rate control and plan anticoagulant interruption'} (ESC 2022).`, ['esc2022']);
-    }
-    if (ecg.avBlock === 'complete' || ecg.avBlock === 'mobitz2') b.find('postpone', `${ecg.avBlock === 'complete' ? 'Complete' : 'Mobitz II'} heart block: pacing indication — defer surgery and refer to cardiology for a pacemaker (ESC 2022, Rec Table 23, IIa C); temporary pacing only if surgery is urgent.`, ['esc2022']);
-    if (ecg.bundleBranchBlock === 'bifascicular') b.find('precaution', 'Bifascicular block: prophylactic pacing not indicated, but have transcutaneous pacing available (ESC 2022).', ['esc2022']);
-    if (ecg.acuteIschaemia) b.find('postpone', 'Acute ischaemia / injury pattern on the ECG: postpone elective surgery; urgent troponin and cardiology review.', ['esc2022']);
-    if (ecg.lvhStrain) b.find('precaution', 'LVH with strain: echocardiogram before intermediate/high-risk surgery; control blood pressure.', ['esc2022']);
-    if (ecg.oldInfarct && !c.has('ihd')) b.find('precaution', 'Q waves suggesting an old infarct with no recorded coronary disease: count as ischaemic heart disease (RCRI) and consider echo.', ['lee1999']);
-    if (ecg.qtcMs != null) {
-      const qt = qtDrugs(c.meds);
-      if (ecg.qtcMs > 500) {
-        b.find('optimise', `QTc ${ecg.qtcMs} ms (>500): high torsades risk — correct K⁺ (aim ≥4.0) and Mg²⁺, stop or replace QT-prolonging drugs${qt.length ? ` (${qt.join(', ')})` : ''}; avoid ondansetron, droperidol and haloperidol for PONV (FDA 2012), use alternatives; cardiology input.`, ['drew2010', 'fda2012ondansetron']);
-      } else if (ecg.qtcMs >= 470) {
-        b.find('precaution', `QTc ${ecg.qtcMs} ms (borderline-prolonged): check K⁺/Mg²⁺; avoid adding QT drugs${qt.length ? ` (already on ${qt.join(', ')})` : ''}; if ondansetron is used, single dose ≤4 mg with ECG monitoring.`, ['drew2010', 'fda2012ondansetron']);
-      }
-    }
+    for (const f of ecgRuleFindings(ecg, { knownArrhythmia: c.has('arrhythmia'), knownIhd: c.has('ihd'), qtDrugs: qtDrugs(c.meds) })) b.find(f.level, f.text, f.cites);
     if (ecg.rhythm === 'cannot_determine' || (!ecg.rhythm && !ecg.machineText)) b.why('Rhythm not confirmed from the ECG.');
   }
   // Lipids — never a reason to postpone.

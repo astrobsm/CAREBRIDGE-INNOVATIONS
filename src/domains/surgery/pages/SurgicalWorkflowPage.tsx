@@ -83,6 +83,7 @@ import {
 import { syncRecord } from '../../../services/cloudSyncService';
 import ReadinessPanel from '../components/ReadinessPanel';
 import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
+import { ScanEcgTracingButton } from '../ecg/EcgTracingReader';
 import { useSurgeryReadiness, loadReadiness } from '../journey/readinessData';
 import WhoChecklistPanel from '../components/WhoChecklistPanel';
 import { startSurgeryDecision, overrideRecord, MIN_OVERRIDE_REASON } from '../journey/theatreGate';
@@ -2326,6 +2327,12 @@ export default function SurgicalWorkflowPage() {
                               rows={2} className="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm" />
                             <input type="date" value={invResults.ecgDate} onChange={e => setInvResults(p => ({...p, ecgDate: e.target.value}))}
                               className="w-full border border-gray-200 rounded px-2 py-1 text-xs mt-1" />
+                            <ScanEcgTracingButton ageYears={patientAge || undefined} sex={patient?.gender}
+                              onUse={summary => setInvResults(p => ({
+                                ...p,
+                                ecg: p.ecg.trim() ? `${p.ecg.trim()}\n${summary}` : summary,
+                                ecgDate: p.ecgDate || format(new Date(), 'yyyy-MM-dd'),
+                              }))} />
                           </div>
                         </div>
 
