@@ -386,21 +386,76 @@ export function mergeRequestParts(parts: RequestFormPart[]): MergedRequestForm {
     seen.add(k);
     tests.push(t);
   }
-  const notes: string[] = [];
-  for (const p of parts) {
-    const n = (p.clinicalInfo ?? '').trim();
-    if (n && !notes.some(x => x.toLowerCase() === n.toLowerCase())) notes.push(n);
-  }
+  const clinicalInfo = tidyClinicalInfo(parts);
   const newest = [...parts].sort((a, b) => (b.requestedAt?.getTime() ?? 0) - (a.requestedAt?.getTime() ?? 0))[0];
   const refs = parts.map(p => p.reference).filter((r): r is string => !!r);
   return {
     priority: parts.reduce<LabPriority>((p, x) => (PRIORITY_RANK[x.priority] < PRIORITY_RANK[p] ? x.priority : p), 'routine'),
     tests,
-    clinicalInfo: notes.length ? notes.join('; ') : undefined,
+    clinicalInfo,
     fasting: parts.some(p => !!p.fasting),
     requestedAt: newest?.requestedAt,
     requestedBy: newest?.requestedBy,
     requestedByName: newest?.requestedByName,
     reference: refs.length ? (refs.length <= 3 ? refs.join(', ') : `${refs.slice(0, 3).join(', ')} +${refs.length - 3}`) : undefined,
   };
+}
+
+/** A test name compared loosely: case, punctuation and "(FBC)"-style abbreviations ignored. */
+const testKey = (s: string) => s.toLowerCase().replace(/\([^)]*\)/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+
+/**
+ * The clinical information of several requests, each fact once.
+ *
+ * Pre-operative requests are saved one per test as "Test — why this test —
+ * the case" (the test name leads so a generic test is never unnamed). Joined
+ * as they are, the case was repeated once per test. Here the case and any
+ * other note are printed once, and the reasons follow, grouped by reason:
+ *
+ *   SCALP TUMOUR EXCISED…; Pre-operative work-up: Extensive Skin Grafting
+ *   Reason for tests: Full Blood Count — assess haemoglobin…; Coagulation
+ *   Profile, Serum Electrolytes, Renal Function Tests — required for major surgery
+ */
+export function tidyClinicalInfo(parts: Pick<RequestFormPart, 'tests' | 'clinicalInfo'>[]): string | undefined {
+  const notes: string[] = [];
+  const reasons = new Map<string, { reason: string; tests: string[] }>();
+  const addNote = (n: string) => {
+    const t = n.trim().replace(/[;.\s]+$/, '');
+    if (!t) return;
+    const k = t.toLowerCase();
+    if (notes.some(x => x.toLowerCase() === k)) return;
+    notes.push(t);
+  };
+  for (const p of parts) {
+    const n = (p.clinicalInfo ?? '').trim();
+    if (!n) continue;
+    const segs = n.split(/\s+[—–-]\s+/).map(x => x.trim()).filter(Boolean);
+    const first = testKey(segs[0] ?? '');
+    const isTest = segs.length > 1 && !!first && p.tests.some(t => {
+      const k = testKey(t.name);
+      return !!k && (k === first || k.startsWith(first) || first.startsWith(k));
+    });
+    if (!isTest) { addNote(n); continue; }
+    const rest = segs.slice(1);
+    // "Test — reason — case": the reason is the segment right after the test name.
+    if (rest.length >= 2) {
+      const reason = rest[0].replace(/[;.\s]+$/, '');
+      const r = reasons.get(reason.toLowerCase()) ?? { reason, tests: [] };
+      if (!r.tests.some(x => x.toLowerCase() === segs[0].toLowerCase())) r.tests.push(segs[0]);
+      reasons.set(reason.toLowerCase(), r);
+      addNote(rest.slice(1).join(' — '));
+    } else {
+      addNote(rest[0]);
+    }
+  }
+  // A note already contained in a longer one adds nothing.
+  const kept = notes.filter(n => !notes.some(o => o !== n && o.toLowerCase().includes(n.toLowerCase())));
+  const lines: string[] = [];
+  if (kept.length) lines.push(kept.join('; '));
+  if (reasons.size) {
+    const list = [...reasons.values()];
+    const label = list.reduce((s, r) => s + r.tests.length, 0) === 1 ? 'Reason for the test' : 'Reasons for the tests';
+    lines.push(`${label}: ${list.map(r => `${r.tests.join(', ')} — ${r.reason}`).join('; ')}`);
+  }
+  return lines.length ? lines.join('\n') : undefined;
 }
