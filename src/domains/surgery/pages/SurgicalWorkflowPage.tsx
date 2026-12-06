@@ -52,7 +52,7 @@ import type {
 } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import {
-  addLine, buildConsumablesPdf, consumablesPdfFileName, lineLabel, linesMissingSize, setLineSize, sizesFor,
+  addLine, buildConsumablesPdf, consumablesPdfFileName, lineKey, lineLabel, linesMissingSize, setLineSize, sizesFor,
   type ConsumableLine,
 } from '../consumables/consumableList';
 import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
@@ -88,7 +88,7 @@ import {
 import { syncRecord } from '../../../services/cloudSyncService';
 import ReadinessPanel from '../components/ReadinessPanel';
 import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
-import { ScanEcgTracingButton } from '../ecg/EcgTracingReader';
+import { EcgTracingReader, ScanEcgTracingButton } from '../ecg/EcgTracingReader';
 import { useSurgeryReadiness, loadReadiness } from '../journey/readinessData';
 import WhoChecklistPanel from '../components/WhoChecklistPanel';
 import { startSurgeryDecision, overrideRecord, MIN_OVERRIDE_REASON } from '../journey/theatreGate';
@@ -678,6 +678,8 @@ export default function SurgicalWorkflowPage() {
   const [fitnessGrade, setFitnessGrade] = useState<'fit' | 'optimize' | 'defer'>('fit');
   // PIN-protected links for the anaesthetist (step 8) and the nurses (header).
   const [shareKind, setShareKind] = useState<SurgeryShareKind | null>(null);
+  /** A nurse's ECG photo opened in the ECG reader (from the nurses' link). */
+  const [linkEcgImage, setLinkEcgImage] = useState<string | null>(null);
 
   // SECTION 9: CONFERENCE
   const [conferenceNotes, setConferenceNotes] = useState('');
@@ -1361,7 +1363,8 @@ export default function SurgicalWorkflowPage() {
       results: invResults as unknown as Record<string, string>,
       requested: requiredInvestigations.filter(i => selectedInvestigations.includes(i.type)).map(i => i.name),
       vitals,
-      consumables: selectedConsumables.map(c => ({ id: c.id, name: c.name, quantity: c.quantity })),
+      // One line per item AND size (gloves 7.5 and 8.0 are two lines to prepare).
+      consumables: selectedConsumables.map(c => ({ id: lineKey(c), name: lineLabel(c), quantity: c.quantity })),
       currentReview: { asaClass, mallampati: mallampatiScore, airwayNotes: airwayAssessment, notes: preAnaestheticNotes, fitness: fitnessGrade },
       hospitalName: hospital?.name ?? null,
       sharedBy: actorName(user) || 'the surgeon',
@@ -3738,9 +3741,27 @@ export default function SurgicalWorkflowPage() {
           warning={shareKind === 'nurse' && selectedConsumables.length === 0 ? 'No consumables are listed in step 3 yet, so the nurses will see none to prepare. Add them first if you want the nurses to prepare them.' : null}
           currentResults={invResults as unknown as Record<string, string>}
           onAccept={sub => acceptSurgeryShare(sub)}
+          onReadEcg={src => { setShareKind(null); setLinkEcgImage(src); }}
           onClose={() => setShareKind(null)}
         />
       )}
+      {/* A nurse's ECG photo, read like a scanned tracing; the confirmed line goes into step 2's ECG box */}
+      <Sheet open={!!linkEcgImage} onClose={() => setLinkEcgImage(null)} label="Read the nurses' ECG photo" size="lg" closeOnBackdrop={false}>
+        {() => linkEcgImage && (
+          <div className="p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-lg font-bold text-gray-900">ECG photo from the nurses</h2>
+              <button type="button" onClick={() => setLinkEcgImage(null)} aria-label="Close"><X className="w-5 h-5" /></button>
+            </div>
+            <EcgTracingReader ageYears={patientAge || undefined} sex={patient?.gender} initialImage={linkEcgImage}
+              onUse={summary => {
+                setInvResults(p => ({ ...p, ecg: p.ecg.trim() ? `${p.ecg.trim()}\n${summary}` : summary, ecgDate: p.ecgDate || format(new Date(), 'yyyy-MM-dd') }));
+                setLinkEcgImage(null);
+                toast.success('ECG reading added to step 2 — save the step to keep it');
+              }} />
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 }
