@@ -23,7 +23,7 @@ const join = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).
 export interface PdfSection { heading: string; rows: [string, string][] }
 
 /** Every recorded value, section by section; blank fields are left out, not printed as "N/A". */
-export function structuredNoteSections(s: StructuredPostOpNote, skip: string[] = []): PdfSection[] {
+export function structuredNoteSections(s: StructuredPostOpNote, skip: string[] = [], opts: { omitSpecimens?: boolean } = {}): PdfSection[] {
   const out: PdfSection[] = [];
   for (const sec of SECTIONS) {
     const rows: [string, string][] = [];
@@ -44,7 +44,7 @@ export function structuredNoteSections(s: StructuredPostOpNote, skip: string[] =
         d.sizeFr && `${d.sizeFr} Fr`, d.suction && vocabLabel(d.suction), d.fixation && `fixed: ${d.fixation}`,
         d.monitoring && `monitor: ${d.monitoring}`, d.removalCriteria && `remove: ${d.removalCriteria}`,
       ) || '—']));
-      s.specimens.forEach((sp, i) => rows.push([`Specimen ${i + 1}`, join(
+      if (!opts.omitSpecimens) s.specimens.forEach((sp, i) => rows.push([`Specimen ${i + 1}`, join(
         sp.label, sp.description, sp.site && `site: ${sp.site}`,
         sp.destination && `to: ${sp.destination === 'OTHER' ? sp.destinationOther : vocabLabel(sp.destination)}`,
       ) || '—']));

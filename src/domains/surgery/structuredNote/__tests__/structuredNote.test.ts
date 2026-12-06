@@ -217,3 +217,19 @@ describe('requestStructuredNote', () => {
     vi.doUnmock('../../../../services/aiProxy');
   });
 });
+
+describe('the full post-op note PDF', () => {
+  it('prints theatre sections after Operative Details and orders after the orders, without repeating findings or specimens', async () => {
+    const { structuredPdfParts } = await import('../../../../utils/postOpNotePdfGenerator');
+    const s = note({ positions: ['SUPINE'], findings: 'ulcer', vtePlan: 'NOT_INDICATED', escalationTriggers: ['FEVER'] }, {
+      specimens: [{ label: 'A', description: 'edge', site: null, destination: 'HISTOPATHOLOGY', destinationOther: null }],
+    });
+    const parts = structuredPdfParts({ structuredNote: s } as never);
+    expect(parts.operation.map(p => p.heading)).toEqual(['Positioning', 'Hair removal']);
+    expect(parts.orders.map(p => p.heading)).toEqual(['VTE prophylaxis', 'When to call the doctor']);
+    const text = JSON.stringify(parts);
+    expect(text).not.toContain('ulcer');
+    expect(text).not.toContain('Specimen 1');
+    expect(structuredPdfParts({} as never)).toEqual({ operation: [], orders: [] });
+  });
+});

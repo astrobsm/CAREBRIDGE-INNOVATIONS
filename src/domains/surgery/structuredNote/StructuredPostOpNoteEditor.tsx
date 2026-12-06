@@ -27,6 +27,13 @@ interface Props {
   operationDate: string;
   /** The patient's own identifiers, removed before the text leaves the device. */
   identifiers: Array<string | null | undefined>;
+  /**
+   * Fields the host page already shows (e.g. the full form's own findings box).
+   * They are not drawn here, but Claude still fills them through onChange.
+   */
+  hiddenFields?: string[];
+  /** The host page has its own specimens list (with lab-request ticks). */
+  hideSpecimens?: boolean;
 }
 
 /** Fields shown only when their parent choice needs them (or they already hold a value). */
@@ -164,7 +171,7 @@ function RowList<T extends object>({ title, rows, cols, onChange, make, ordered,
   );
 }
 
-export function StructuredPostOpNoteEditor({ value, onChange, problems, operationDate, identifiers }: Props) {
+export function StructuredPostOpNoteEditor({ value, onChange, problems, operationDate, identifiers, hiddenFields = [], hideSpecimens = false }: Props) {
   const [busy, setBusy] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const n = value.note;
@@ -199,9 +206,9 @@ export function StructuredPostOpNoteEditor({ value, onChange, problems, operatio
           cols={[{ key: 'drainType', label: 'Type', vocab: 'drainType' }, { key: 'drainTypeOther', label: 'Other type' }, { key: 'site', label: 'Site (required)' },
             { key: 'sizeFr', label: 'Size (Fr)' }, { key: 'suction', label: 'Suction', vocab: 'suction' }, { key: 'fixation', label: 'Fixation' },
             { key: 'monitoring', label: 'Monitoring' }, { key: 'removalCriteria', label: 'Remove when' }]} />
-        <RowList title="Specimens" rows={value.specimens} onChange={specimens => onChange({ ...value, specimens })} make={emptySpecimen} flaggedPrefix="specimens" problemKeys={problemKeys}
+        {!hideSpecimens && <RowList title="Specimens" rows={value.specimens} onChange={specimens => onChange({ ...value, specimens })} make={emptySpecimen} flaggedPrefix="specimens" problemKeys={problemKeys}
           cols={[{ key: 'label', label: 'Label (required)' }, { key: 'description', label: 'Description (required)' }, { key: 'site', label: 'Site' },
-            { key: 'destination', label: 'Sent to', vocab: 'destination' }, { key: 'destinationOther', label: 'Other destination' }]} />
+            { key: 'destination', label: 'Sent to', vocab: 'destination' }, { key: 'destinationOther', label: 'Other destination' }]} />}
       </>
     ),
     oralMeds: (
@@ -256,7 +263,8 @@ export function StructuredPostOpNoteEditor({ value, onChange, problems, operatio
 
       {/* The fields */}
       {SECTIONS.map(sec => {
-        const specs = FIELDS.filter(f => f.section === sec.id).filter(f => !SHOW_IF[f.key] || SHOW_IF[f.key](n) || filled(n[f.key]));
+        const specs = FIELDS.filter(f => f.section === sec.id && !hiddenFields.includes(f.key))
+          .filter(f => !SHOW_IF[f.key] || SHOW_IF[f.key](n) || filled(n[f.key]));
         const count = FIELDS.filter(f => f.section === sec.id && filled(n[f.key]) && !(f.key === 'hairRemoval' && n[f.key] === 'NOT_RECORDED')).length;
         const flagged = FIELDS.some(f => f.section === sec.id && problemKeys.has(f.key));
         return (
