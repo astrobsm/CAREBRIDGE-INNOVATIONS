@@ -32,7 +32,7 @@ import { applyTemplate, newPackage, rebuildPackage } from './packageOps';
 import { addSignedConsent, freezeConsent, signingProblems, withdrawConsent, type ConsentSigningInput } from './consentRecord';
 import { consentFileName, renderConsentPdf } from './consentPdf';
 import { bundleItemsFor } from './investigationBundle';
-import { sha256Hex } from './sha256';
+import { hashOf, sha256Hex } from './sha256';
 import type { PreopPackage, SignedConsentRecord } from './types';
 import type { PlanLine } from '../../clinical/clerkingPlan/types';
 import type { ClerkingPlanRecord } from '../../clinical/clerkingPlan/records';
@@ -236,10 +236,18 @@ export async function downloadBlankConsent(surgeryId: string): Promise<void> {
  * Sign the consent on screen: validate, freeze and hash, render the signed
  * PDF, store it as the surgery's consent attachment (with the record id), and
  * record the version. An earlier signed version is superseded.
+ *
+ * expectDraftHash (a consent link's countersigning): refuse when the consent
+ * text on this device is no longer the text the patient read and signed.
  */
-export async function signConsent(surgeryId: string, input: ConsentSigningInput, user: User): Promise<SignedConsentRecord> {
+export async function signConsent(
+  surgeryId: string, input: ConsentSigningInput, user: User, opts: { expectDraftHash?: string } = {},
+): Promise<SignedConsentRecord> {
   const s = await db.surgeries.get(surgeryId);
   if (!s?.preopPackage) throw new Error('Build the pre-op package first');
+  if (opts.expectDraftHash !== undefined && (!s.preopPackage.consent || hashOf(s.preopPackage.consent) !== opts.expectDraftHash)) {
+    throw new Error('The consent text has changed since the link was sent, so the patient signed a different text. Send the patient a new link.');
+  }
   const c = await pdfContext(s);
   const problems = signingProblems(s.preopPackage.consent, input, c.ageYears);
   if (problems.length) throw new Error(`Complete first: ${problems.join('; ')}`);

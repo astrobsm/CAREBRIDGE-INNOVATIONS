@@ -15,7 +15,7 @@
  */
 import type { ConsentDraft } from '../../clinical/procedureReview/types';
 import { hashOf, sha256Hex } from './sha256';
-import type { ConsentSignature, FrozenConsentContent, PreopPackage, SignedConsentRecord } from './types';
+import type { ConsentSignature, FrozenConsentContent, PreopPackage, RemoteSigningRecord, SignedConsentRecord } from './types';
 
 export type SignatureInput = ConsentSignature & { imageDataUrl?: string };
 
@@ -33,6 +33,8 @@ export interface ConsentSigningInput {
   specimenAcknowledged: boolean;
   signatures: SignatureInput[];
   device: string;
+  /** Signed by the patient through a consent link, countersigned here. */
+  remote?: RemoteSigningRecord;
 }
 
 /** Nigeria: 18 is the age of consent to treatment; younger patients are consented by a parent or guardian. */
@@ -94,6 +96,7 @@ export function freezeConsent(args: {
       ...s, name: s.name.trim(), ...(imageDataUrl ? { imageHash: sha256Hex(imageDataUrl) } : {}),
     })),
     device: input.device, signedAt: args.at, clinician: args.clinician,
+    ...(input.remote ? { remote: input.remote } : {}),
   };
   return { content, contentHash: hashOf(content) };
 }

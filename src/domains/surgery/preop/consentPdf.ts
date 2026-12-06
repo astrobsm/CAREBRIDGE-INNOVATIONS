@@ -146,6 +146,12 @@ export function renderConsentPdf(i: ConsentPdfInput, signed?: SignedConsentPdf):
       ...(c.draft.specimen ? [`Tissue for laboratory examination acknowledged: ${yes(c.specimenAcknowledged)}`] : []),
       `Signed: ${when(c.signedAt)} on ${c.device}`,
       `Consenting clinician: ${c.clinician.name || c.clinician.id}`,
+      ...(c.remote ? [
+        `Signed by the ${c.signer === 'patient' ? 'patient' : 'representative'} on their own phone through a PIN-protected consent link, submitted ${when(c.remote.submittedAt)} (phone ${c.remote.signerPhone}); countersigned by the surgeon ${when(c.signedAt)}`,
+        `Teach-back in the ${c.signer === 'patient' ? 'patient' : 'representative'}'s own words: "${c.remote.teachBackText}"`,
+        ...(c.remote.questions ? [`Questions written on the link: "${c.remote.questions}"`] : []),
+        `On the link: ${c.remote.questionsChoice === 'speak_to_surgeon' ? 'asked to speak to the surgeon before signing' : 'no more questions'}${c.remote.surgeonAnswer ? `. Surgeon's note: ${c.remote.surgeonAnswer}` : ''}`,
+      ] : []),
     ], y, width);
     y += 4;
     const order: ConsentSignature['role'][] = ['patient', 'representative', 'witness', 'interpreter', 'surgeon'];
