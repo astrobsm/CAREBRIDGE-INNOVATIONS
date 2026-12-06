@@ -52,7 +52,7 @@ import type {
 } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import {
-  addLine, buildConsumablesPdf, consumablesPdfFileName, lineLabel, linesMissingSize, setLineSize, sizesFor,
+  addLine, buildConsumablesPdf, consumablesPdfFileName, lineKey, lineLabel, linesMissingSize, setLineSize, sizesFor,
   type ConsumableLine,
 } from '../consumables/consumableList';
 import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
@@ -88,7 +88,7 @@ import {
 import { syncRecord } from '../../../services/cloudSyncService';
 import ReadinessPanel from '../components/ReadinessPanel';
 import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
-import { ScanEcgTracingButton } from '../ecg/EcgTracingReader';
+import { EcgTracingReader, ScanEcgTracingButton } from '../ecg/EcgTracingReader';
 import { useSurgeryReadiness, loadReadiness } from '../journey/readinessData';
 import WhoChecklistPanel from '../components/WhoChecklistPanel';
 import { startSurgeryDecision, overrideRecord, MIN_OVERRIDE_REASON } from '../journey/theatreGate';
@@ -109,6 +109,11 @@ import { StructuredPostOpNoteEditor } from '../structuredNote/StructuredPostOpNo
 import { emptyStructuredNote, type StructuredPostOpNote } from '../structuredNote/types';
 import { blockingProblems, checkStructuredNote } from '../structuredNote/checks';
 import { legacySpecimens, specimensFromLegacy, structuredNoteSections } from '../structuredNote/format';
+import SurgeryShareSheet from '../../surgery-share/components/SurgeryShareSheet';
+import { buildSurgerySnapshot } from '../../surgery-share/snapshot';
+import { anaesthetistApplication, mergeResults, vitalRows } from '../../surgery-share/apply';
+import type { SurgerySubmissionRow } from '../../surgery-share/surgeryShareService';
+import type { AnaesthetistPayload, NursePayload, SurgeryShareKind } from '../../surgery-share/types';
 
 // Suppress unused-import warnings for types used as type annotations only
 void (undefined as unknown as ConsumableBOM);
@@ -671,6 +676,10 @@ export default function SurgicalWorkflowPage() {
   const [preAnaestheticNotes, setPreAnaestheticNotes] = useState('');
   const [airwayAssessment, setAirwayAssessment] = useState('');
   const [fitnessGrade, setFitnessGrade] = useState<'fit' | 'optimize' | 'defer'>('fit');
+  // PIN-protected links for the anaesthetist (step 8) and the nurses (header).
+  const [shareKind, setShareKind] = useState<SurgeryShareKind | null>(null);
+  /** A nurse's ECG photo opened in the ECG reader (from the nurses' link). */
+  const [linkEcgImage, setLinkEcgImage] = useState<string | null>(null);
 
   // SECTION 9: CONFERENCE
   const [conferenceNotes, setConferenceNotes] = useState('');
@@ -1338,6 +1347,61 @@ export default function SurgicalWorkflowPage() {
     }
   };
 
+  /** What a surgery link shows, from this page as it is now. */
+  const buildShareSnapshot = async (kind: SurgeryShareKind) => {
+    if (!patient || !patientId) throw new Error('The patient record is not loaded yet.');
+    const vitals = await db.vitalSigns.where('patientId').equals(patientId).toArray();
+    const surgeon = allUsers?.find(u => u.id === surgeonId);
+    return buildSurgerySnapshot({
+      kind,
+      patient: { name: patientFullName(patient), dateOfBirth: patient.dateOfBirth, gender: patient.gender, hospitalNumber: patient.hospitalNumber, allergies: patient.allergies },
+      surgery: {
+        procedure: selectedProcedure, date: scheduledDate || null, category: surgeryCategory, anaesthesia: anaesthesiaType,
+        surgeon: surgeon ? actorName(surgeon) : null,
+      },
+      conditions: comorbidityGuidance.map(p => p.name),
+      results: invResults as unknown as Record<string, string>,
+      requested: requiredInvestigations.filter(i => selectedInvestigations.includes(i.type)).map(i => i.name),
+      vitals,
+      // One line per item AND size (gloves 7.5 and 8.0 are two lines to prepare).
+      consumables: selectedConsumables.map(c => ({ id: lineKey(c), name: lineLabel(c), quantity: c.quantity })),
+      currentReview: { asaClass, mallampati: mallampatiScore, airwayNotes: airwayAssessment, notes: preAnaestheticNotes, fitness: fitnessGrade },
+      hospitalName: hospital?.name ?? null,
+      sharedBy: actorName(user) || 'the surgeon',
+      now: new Date(),
+    });
+  };
+
+  /**
+   * Accept what came back through a surgery link, on this device. The
+   * anaesthetist's review is saved as the pre-anaesthetic review; nurses'
+   * results fill step 2's boxes; their vital-sign sets become records (ids
+   * derived from the submission, so accepting twice never doubles them).
+   */
+  const acceptSurgeryShare = async (sub: SurgerySubmissionRow) => {
+    if (!user || !patient || !currentSurgery) throw new Error('Open this operation before accepting.');
+    if (sub.kind === 'anaesthetist') {
+      const a = anaesthetistApplication(sub.payload as AnaesthetistPayload, new Date(sub.submitted_at));
+      await savePreAnaestheticReviewRecord(currentSurgery, patient, {
+        asaClass: a.asaClass, mallampati: a.mallampati, airwayNotes: a.airwayNotes, notes: a.notes, fitness: a.fitness,
+      }, { id: user.id });
+      setAsaClass(a.asaClass); setMallampatiScore(a.mallampati); setAirwayAssessment(a.airwayNotes);
+      setPreAnaestheticNotes(a.notes); setFitnessGrade(a.fitness);
+      setSectionCompletion(prev => ({ ...prev, preanaesthetic: true }));
+      return;
+    }
+    const p = sub.payload as NursePayload;
+    const rows = vitalRows(sub.id, patient.id, p.vitals ?? [], user.id, sub.reviewer_name);
+    for (const r of rows) {
+      await db.vitalSigns.put(r);
+      void syncRecord('vitalSigns', r as unknown as Record<string, unknown>);
+    }
+    if (p.results && Object.keys(p.results).length) {
+      setInvResults(prev => mergeResults(prev as unknown as Record<string, string>, p.results).next as unknown as InvResultsState);
+      toast('Results added to step 2 — save the step to keep them', { icon: '🧪' });
+    }
+  };
+
   const saveConference = async () => {
     if (currentSurgeryId) await SurgeryOps.update(currentSurgeryId, { conferenceCompletedAt: new Date() });
     setSectionCompletion(prev => ({ ...prev, conference: true }));
@@ -1725,6 +1789,15 @@ export default function SurgicalWorkflowPage() {
         <div className="px-3 pt-2 lg:max-w-7xl lg:mx-auto">
           <SurgicalFitnessButton patientId={patientId} surgeryId={currentSurgeryId || null}
             surgery={{ procedureName: selectedProcedure, category: surgeryCategory, type: surgeryType, anaesthesiaType }} />
+        </div>
+      )}
+      {/* PIN-protected link for the nurses: results, 48 h vital signs, ECG photo, consumables to prepare */}
+      {patientId && currentSurgeryId && currentSurgery?.status !== 'completed' && (
+        <div className="px-3 pt-2 lg:max-w-7xl lg:mx-auto">
+          <button type="button" onClick={() => setShareKind('nurse')} data-testid="share-with-nurses"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-800 hover:bg-indigo-100">
+            <Share2 className="w-4 h-4" aria-hidden="true" /> Share with nurses (results, vitals, consumables)
+          </button>
         </div>
       )}
 
@@ -3153,6 +3226,12 @@ export default function SurgicalWorkflowPage() {
                   <button onClick={savePreAnaestheticReview} className="bg-blue-600 text-white px-6 py-2 rounded-lg hover:bg-blue-700 flex items-center gap-2">
                     <Save className="w-4 h-4" /> Save Review
                   </button>
+                  {currentSurgeryId && (
+                    <button type="button" onClick={() => setShareKind('anaesthetist')} data-testid="share-with-anaesthetist"
+                      className="border border-indigo-300 text-indigo-800 px-4 py-2 rounded-lg hover:bg-indigo-50 flex items-center gap-2">
+                      <Share2 className="w-4 h-4" aria-hidden="true" /> Share with anaesthetist
+                    </button>
+                  )}
                 </div>
                 <button onClick={goNext} className="text-blue-600 hover:text-blue-800 flex items-center gap-1">
                   Next: Conference <ChevronRight className="w-4 h-4" />
@@ -3643,6 +3722,43 @@ export default function SurgicalWorkflowPage() {
               <button type="button" onClick={() => setShowFollowUpPlanner(false)} aria-label="Close"><X className="w-5 h-5" /></button>
             </div>
             <FollowUpPlanner surgeryId={currentSurgeryId} onDone={() => setShowFollowUpPlanner(false)} />
+          </div>
+        )}
+      </Sheet>
+
+      {/* PIN-protected links: the anaesthetist (step 8) and the nurses (header) */}
+      {shareKind && currentSurgeryId && patientId && (
+        <SurgeryShareSheet
+          open={!!shareKind}
+          kind={shareKind}
+          surgeryId={currentSurgeryId}
+          patientId={patientId}
+          hospitalId={currentSurgery?.hospitalId || user?.hospitalId || null}
+          patientName={patientFullName(patient, 'Patient')}
+          procedureName={selectedProcedure}
+          operationDate={scheduledDate || null}
+          buildSnapshot={() => buildShareSnapshot(shareKind)}
+          warning={shareKind === 'nurse' && selectedConsumables.length === 0 ? 'No consumables are listed in step 3 yet, so the nurses will see none to prepare. Add them first if you want the nurses to prepare them.' : null}
+          currentResults={invResults as unknown as Record<string, string>}
+          onAccept={sub => acceptSurgeryShare(sub)}
+          onReadEcg={src => { setShareKind(null); setLinkEcgImage(src); }}
+          onClose={() => setShareKind(null)}
+        />
+      )}
+      {/* A nurse's ECG photo, read like a scanned tracing; the confirmed line goes into step 2's ECG box */}
+      <Sheet open={!!linkEcgImage} onClose={() => setLinkEcgImage(null)} label="Read the nurses' ECG photo" size="lg" closeOnBackdrop={false}>
+        {() => linkEcgImage && (
+          <div className="p-4">
+            <div className="flex items-center justify-between mb-2">
+              <h2 className="text-lg font-bold text-gray-900">ECG photo from the nurses</h2>
+              <button type="button" onClick={() => setLinkEcgImage(null)} aria-label="Close"><X className="w-5 h-5" /></button>
+            </div>
+            <EcgTracingReader ageYears={patientAge || undefined} sex={patient?.gender} initialImage={linkEcgImage}
+              onUse={summary => {
+                setInvResults(p => ({ ...p, ecg: p.ecg.trim() ? `${p.ecg.trim()}\n${summary}` : summary, ecgDate: p.ecgDate || format(new Date(), 'yyyy-MM-dd') }));
+                setLinkEcgImage(null);
+                toast.success('ECG reading added to step 2 — save the step to keep it');
+              }} />
           </div>
         )}
       </Sheet>
