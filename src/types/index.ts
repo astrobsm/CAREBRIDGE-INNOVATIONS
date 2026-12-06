@@ -1130,6 +1130,13 @@ export interface Medication {
    * outside line flagged and does not count it as to dispense.
    */
   sourcing?: 'in_hospital' | 'outside';
+  /**
+   * How the dose was worked out when it was the suggested one ("Suggested for 5 y, 18 kg:
+   * 15 mg/kg = 270 mg ..."), and the weight it used: printed on the prescription PDF
+   * (src/domains/pharmacy/categoryQuickPick.ts). Stored in the medications JSONB.
+   */
+  doseBasis?: string;
+  dosingWeightKg?: number;
   sourcingMarkedAt?: string;
   sourcingMarkedBy?: string;
   sourcingMarkedByName?: string;
