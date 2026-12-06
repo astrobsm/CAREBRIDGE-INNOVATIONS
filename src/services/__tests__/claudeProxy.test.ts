@@ -142,6 +142,14 @@ describe('the proxies', () => {
     expect(client.calls[0].model).toBe('claude-opus-5-5');
   });
 
+  it('/api/ai-chat passes a known effort level through and ignores anything else', async () => {
+    const client = fakeClient({ text: '{}' });
+    await chat.default(post({ prompt: 'p', effort: 'low' }), fakeRes(), { auth: okAuth, claude: { client, env: ENV } });
+    await chat.default(post({ prompt: 'p', effort: 'max' }), fakeRes(), { auth: okAuth, claude: { client, env: ENV } });
+    await chat.default(post({ prompt: 'p' }), fakeRes(), { auth: okAuth, claude: { client, env: ENV } });
+    expect(client.calls.map(c => c.output_config.effort)).toEqual(['low', 'medium', 'medium']);
+  });
+
   it('/api/ai-vision sends the image to Claude, OCR at low effort, analysis as JSON', async () => {
     const ocr = fakeClient({ text: 'Paracetamol 1 g' });
     const res = fakeRes();

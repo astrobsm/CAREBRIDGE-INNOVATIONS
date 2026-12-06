@@ -99,6 +99,10 @@ import type { GradedComplication, IntraOperativeRecord } from '../../../types';
 import { saveRiskAssessment } from '../../riskScores/service';
 import { riskRecordId } from '../../riskScores/riskAssessments';
 import { patientFullName } from '../../../utils/patientName';
+import { StructuredPostOpNoteEditor } from '../structuredNote/StructuredPostOpNoteEditor';
+import { emptyStructuredNote, type StructuredPostOpNote } from '../structuredNote/types';
+import { blockingProblems, checkStructuredNote } from '../structuredNote/checks';
+import { legacySpecimens, specimensFromLegacy, structuredNoteSections } from '../structuredNote/format';
 
 // Suppress unused-import warnings for types used as type annotations only
 void (undefined as unknown as ConsumableBOM);
@@ -680,6 +684,10 @@ export default function SurgicalWorkflowPage() {
   const [complications, setComplications] = useState('');
   const [intraopPhotos, setIntraopPhotos] = useState<{ name: string; data: string }[]>([]);
   const [specimens, setSpecimens] = useState<{ type: string; site: string; notes: string }[]>([]);
+  // The structured note (owner's spec, 6 Dec 2026). Procedure performed, post-op
+  // diagnosis, findings and blood loss stay in the states above (other tabs and
+  // the intra-op record read them); the editor sees them through structuredView.
+  const [structuredNote, setStructuredNote] = useState<StructuredPostOpNote>(emptyStructuredNote());
 
   // SECTION 12: POST-OP MEDS
   const [postOpMeds, setPostOpMeds] = useState<{ drug: string; dose: string; route: string; frequency: string; duration: string }[]>([]);
@@ -764,6 +772,14 @@ export default function SurgicalWorkflowPage() {
     setAnaesthesiaLog(d.anaesthesiaLog ?? rec?.anaesthesiaLog ?? []);
     setVitalSignsLog(d.vitalSignsLog ?? rec?.vitalSignsLog ?? []);
     setSpecimens(d.specimens ?? rec?.specimens ?? []);
+    setStructuredNote(d.structuredNote ?? { ...emptyStructuredNote(), specimens: specimensFromLegacy(d.specimens ?? rec?.specimens ?? []) });
+    // Reopened on another device: the saved note carries the structured fields.
+    if (!d.structuredNote && currentSurgeryId) {
+      void db.postOperativeNotes.where('surgeryId').equals(currentSurgeryId).toArray().then(notes => {
+        const saved = notes.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0]?.structuredNote;
+        if (saved) setStructuredNote(saved);
+      }).catch(() => { /* keep the empty form */ });
+    }
     setBloodLoss(d.bloodLoss ?? rec?.bloodLoss ?? currentSurgery?.bloodLoss ?? 0);
     setFluidInput(d.fluidInput ?? rec?.fluids ?? '');
     // Graded complications live on the surgery record, not in the draft.
@@ -781,7 +797,7 @@ export default function SurgicalWorkflowPage() {
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
     anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput,
-    sectionCompletion,
+    sectionCompletion, structuredNote,
   });
 
   const saveWorkflowDraft = useCallback(() => {
@@ -793,7 +809,7 @@ export default function SurgicalWorkflowPage() {
         preOpDiagnosis, postOpDiagnosis, operativeFindings,
         procedurePerformed, complications, postOpMeds,
         anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput,
-        sectionCompletion,
+        sectionCompletion, structuredNote,
       }));
     } catch { /* quota errors */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -801,7 +817,7 @@ export default function SurgicalWorkflowPage() {
     preAnaestheticNotes, airwayAssessment, conferenceNotes,
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
-    anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput, sectionCompletion]);
+    anaesthesiaLog, vitalSignsLog, specimens, bloodLoss, fluidInput, sectionCompletion, structuredNote]);
 
   // Auto-save draft on state changes
   useEffect(() => { saveWorkflowDraft(); }, [saveWorkflowDraft]);
@@ -1362,8 +1378,36 @@ export default function SurgicalWorkflowPage() {
     if (announce) toast.success('Intra-operative record saved');
   };
 
+  /** The structured note as the editor, the checks, the save and the PDF see it. */
+  const structuredView = useMemo<StructuredPostOpNote>(() => ({
+    ...structuredNote,
+    note: {
+      ...structuredNote.note,
+      procedureName: structuredNote.note.procedureName ?? (currentSurgery?.procedureName || null),
+      procedurePerformed: procedurePerformed || selectedProcedure || null,
+      postOpDiagnosis: postOpDiagnosis || null,
+      findings: operativeFindings || null,
+      estimatedBloodLossMl: bloodLoss > 0 ? bloodLoss : null,
+    },
+  }), [structuredNote, currentSurgery?.procedureName, procedurePerformed, selectedProcedure, postOpDiagnosis, operativeFindings, bloodLoss]);
+  const structuredProblems = useMemo(() => checkStructuredNote(structuredView), [structuredView]);
+  const onStructuredChange = (next: StructuredPostOpNote) => {
+    const n = next.note;
+    setProcedurePerformed(typeof n.procedurePerformed === 'string' ? n.procedurePerformed : '');
+    setPostOpDiagnosis(typeof n.postOpDiagnosis === 'string' ? n.postOpDiagnosis : '');
+    setOperativeFindings(typeof n.findings === 'string' ? n.findings : '');
+    setBloodLoss(typeof n.estimatedBloodLossMl === 'number' ? n.estimatedBloodLossMl : 0);
+    setSpecimens(legacySpecimens(next.specimens));
+    setStructuredNote(next);
+  };
+
   const savePostOpNotes = async () => {
     if (!currentSurgeryId || !patientId || !currentSurgery || !patient || !user) return;
+    const blocking = blockingProblems(structuredProblems);
+    if (blocking.length) {
+      toast.error(`Cannot save yet: ${blocking[0].message}${blocking.length > 1 ? ` (+${blocking.length - 1} more)` : ''}`);
+      return;
+    }
     try {
       await saveIntraOp(false);
       // The SAME db.postOperativeNotes record the full post-op note form
@@ -1373,6 +1417,7 @@ export default function SurgicalWorkflowPage() {
         preOperativeDiagnosis: preOpDiagnosis, postOperativeDiagnosis: postOpDiagnosis,
         procedurePerformed: procedurePerformed || selectedProcedure, findings: operativeFindings,
         complications: gradedComplications, bloodLoss, specimens,
+        structured: structuredView,
       }, user.id);
       setComplications(gradedComplications.map(complicationText).join('; '));
       setSectionCompletion(prev => ({ ...prev, postop: true }));
@@ -1519,16 +1564,13 @@ export default function SurgicalWorkflowPage() {
           ['Surgery End', surgeryEndTime ? format(new Date(surgeryEndTime), 'dd/MM/yyyy HH:mm') : 'N/A'],
         ],
       },
-      {
-        heading: 'Specimens',
-        rows: specimens.length > 0
-          ? specimens.map((s, i) => [`Specimen ${i + 1}`, `${s.type} from ${s.site}${s.notes ? ' - ' + s.notes : ''}`])
-          : [['Specimens', 'None']],
-      },
+      ...structuredNoteSections(structuredView, ['procedurePerformed', 'postOpDiagnosis', 'findings', 'estimatedBloodLossMl']),
+      // Structured specimens print in "Closure and dressing"; say "None" only when there are none.
+      ...(structuredView.specimens.length ? [] : [{ heading: 'Specimens', rows: [['Specimens', 'None']] as [string, string][] }]),
       {
         heading: 'Post-operative Medications',
         rows: postOpMeds.length > 0
-          ? postOpMeds.map((m, i) => [`Rx ${i + 1}`, `${m.drug} ${m.dose} ${m.route} ${m.frequency} x ${m.duration}`])
+          ? postOpMeds.map((m, i): [string, string] => [`Rx ${i + 1}`, `${m.drug} ${m.dose} ${m.route} ${m.frequency} x ${m.duration}`])
           : [['Medications', 'As prescribed']],
       },
     ]);
@@ -3318,56 +3360,25 @@ export default function SurgicalWorkflowPage() {
             <div className="bg-white rounded-lg shadow p-6">
               <h2 className="text-lg font-bold text-gray-900 mb-4">Post-Operative Notes</h2>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Pre-Operative Diagnosis</label>
-                  <input value={preOpDiagnosis} onChange={e => setPreOpDiagnosis(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2" />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Post-Operative Diagnosis</label>
-                  <input value={postOpDiagnosis} onChange={e => setPostOpDiagnosis(e.target.value)}
-                    className="w-full border rounded-lg px-3 py-2" />
-                </div>
-              </div>
-
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Procedure Performed</label>
-                <input value={procedurePerformed || selectedProcedure} onChange={e => setProcedurePerformed(e.target.value)}
+                <label className="block text-sm font-medium text-gray-700 mb-1">Pre-Operative Diagnosis</label>
+                <input value={preOpDiagnosis} onChange={e => setPreOpDiagnosis(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2" />
               </div>
 
               <div className="mb-4">
-                <label className="block text-sm font-medium text-gray-700 mb-1">Operative Findings</label>
-                <textarea value={operativeFindings} onChange={e => setOperativeFindings(e.target.value)} rows={4}
-                  className="w-full border rounded-lg px-3 py-2"
-                  placeholder="Detailed operative findings..." />
+                <StructuredPostOpNoteEditor
+                  value={structuredView}
+                  onChange={onStructuredChange}
+                  problems={structuredProblems}
+                  operationDate={format(currentSurgery?.actualStartTime ? new Date(currentSurgery.actualStartTime) : currentSurgery?.scheduledDate ? new Date(currentSurgery.scheduledDate) : new Date(), 'yyyy-MM-dd')}
+                  identifiers={[patient?.firstName, patient?.lastName, patient?.middleName, patient?.hospitalNumber, patient?.phone]}
+                />
               </div>
 
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Complications (Clavien–Dindo)</label>
                 <ComplicationsEditor value={gradedComplications} onChange={setGradedComplications} source="operation" />
-              </div>
-
-              {/* Specimens */}
-              <div className="mb-4">
-                <h3 className="text-sm font-bold text-gray-800 mb-2">Specimens Collected</h3>
-                {specimens.map((s, i) => (
-                  <div key={i} className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 text-sm">
-                    <input value={s.type} onChange={e => { const u = [...specimens]; u[i].type = e.target.value; setSpecimens(u); }}
-                      placeholder="Type" className="border rounded px-2 py-1" />
-                    <input value={s.site} onChange={e => { const u = [...specimens]; u[i].site = e.target.value; setSpecimens(u); }}
-                      placeholder="Site" className="border rounded px-2 py-1" />
-                    <input value={s.notes} onChange={e => { const u = [...specimens]; u[i].notes = e.target.value; setSpecimens(u); }}
-                      placeholder="Notes" className="border rounded px-2 py-1" />
-                    <button onClick={() => setSpecimens(prev => prev.filter((_, idx) => idx !== i))}
-                      className="text-red-500"><Trash2 className="w-4 h-4" /></button>
-                  </div>
-                ))}
-                <button onClick={() => setSpecimens(prev => [...prev, { type: '', site: '', notes: '' }])}
-                  className="text-sm text-blue-600 hover:text-blue-800 flex items-center gap-1">
-                  <Plus className="w-4 h-4" /> Add Specimen
-                </button>
               </div>
 
               {/* Intraoperative Photos */}

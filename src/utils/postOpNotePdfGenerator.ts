@@ -28,6 +28,59 @@ import { PDF_FONTS, PDF_FONT_SIZES } from './pdfConfig';
 import type { PostOperativeNote, Patient, Hospital } from '../types';
 import { createSafePDF } from './pdfTextSafe';
 import { patientFullName } from './patientName';
+import { structuredNoteSections, type PdfSection } from '../domains/surgery/structuredNote/format';
+
+/** Shown in Operative Details already; not repeated in the structured sections. */
+const SHOWN_IN_OPERATIVE_DETAILS = ['procedurePerformed', 'postOpDiagnosis', 'findings', 'estimatedBloodLossMl'];
+
+/**
+ * The structured note (owner's spec) split in two: what happened in theatre,
+ * printed after Operative Details, and the post-op orders, printed after the
+ * Post-Operative Orders. Specimens are left out: the specimens table prints them.
+ */
+export function structuredPdfParts(note: PostOperativeNote): { operation: PdfSection[]; orders: PdfSection[] } {
+  if (!note.structuredNote) return { operation: [], orders: [] };
+  const all = structuredNoteSections(note.structuredNote, SHOWN_IN_OPERATIVE_DETAILS, { omitSpecimens: true });
+  return {
+    operation: all.filter(s => !s.heading.startsWith('Orders: ')),
+    orders: all.filter(s => s.heading.startsWith('Orders: ')).map(s => ({ ...s, heading: s.heading.slice('Orders: '.length) })),
+  };
+}
+
+/** Label / value rows, wrapped, with a page break when the page is full. */
+function addStructuredSections(doc: jsPDF, y: number, title: string, sections: PdfSection[]): number {
+  if (!sections.length) return y;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const newPageIfNeeded = (need: number) => {
+    if (y + need > pageHeight - 25) {
+      doc.addPage();
+      doc.setFillColor(255, 255, 255);
+      doc.rect(0, 0, pageWidth, pageHeight, 'F');
+      y = 20;
+    }
+  };
+  newPageIfNeeded(30);
+  y = addSectionHeader(doc, y, title);
+  for (const sec of sections) {
+    newPageIfNeeded(14);
+    y = addSubsectionHeader(doc, y, sec.heading);
+    doc.setFontSize(PDF_FONT_SIZES.footnote);
+    for (const [label, value] of sec.rows) {
+      const lines = doc.splitTextToSize(value, pageWidth - 85);
+      newPageIfNeeded(lines.length * 4.5 + 1.5);
+      doc.setFont(PDF_FONTS.primary, 'normal');
+      doc.setTextColor(...PDF_COLORS.gray);
+      doc.text(`${label}:`, 20, y);
+      doc.setFont(PDF_FONTS.primary, 'bold');
+      doc.setTextColor(...PDF_COLORS.text);
+      doc.text(lines, 75, y);
+      y += lines.length * 4.5 + 1.5;
+    }
+    y += 2;
+  }
+  return y + 3;
+}
 
 // Format currency in Naira
 function formatNaira(amount: number): string {
@@ -603,6 +656,10 @@ export async function generatePostOpNotePDF(
   
   // Operative Details
   y = addOperativeDetailsSection(doc, y, note);
+
+  // Structured operation note (positioning, skin prep, incision, closure, drains...)
+  const structured = structuredPdfParts(note);
+  y = addStructuredSections(doc, y, 'Operation Record (structured)', structured.operation);
   
   // Check if we need a new page before specimens
   if (y > pageHeight - 60) {
@@ -625,6 +682,9 @@ export async function generatePostOpNotePDF(
   
   // Post-Op Orders
   y = addPostOpOrdersSection(doc, y, note);
+
+  // Structured post-op orders (VTE, antibiotics, observations, when to call the doctor...)
+  y = addStructuredSections(doc, y, 'Post-Operative Orders (structured)', structured.orders);
   
   // Recovery Plan
   y = addRecoveryPlanSection(doc, y, note);

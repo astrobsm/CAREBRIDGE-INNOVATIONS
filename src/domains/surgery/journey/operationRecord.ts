@@ -16,6 +16,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import { createPostOperativeNote, generateLabRequestsForSpecimens } from '../../../services/postOperativeNoteService';
+import type { StructuredPostOpNote } from '../structuredNote/types';
 import type {
   GradedComplication, IntraOperativeRecord, Patient, PostOperativeNote, PostOperativeSpecimen,
   PreoperativeAssessment, SpecimenType, Surgery,
@@ -129,6 +130,8 @@ export interface PostOpNoteFields {
   bloodLoss: number;
   durationMinutes?: number;
   specimens: { type: string; site: string; notes: string }[];
+  /** The structured note; undefined keeps what the note already has. */
+  structured?: StructuredPostOpNote;
 }
 
 const SPECIMEN_TYPES: SpecimenType[] = ['histology', 'mcs', 'biochemistry', 'cytology', 'frozen_section', 'other'];
@@ -184,7 +187,7 @@ export async function upsertPostOpNote(
     const args = full ?? defaultNoteArgs(surgery, patient, fields, specimens, complications, userId);
     note = await createPostOperativeNote(...args);
     // createPostOperativeNote adds and syncs; correct the checklist flags.
-    note = { ...note, ...checklist };
+    note = { ...note, ...checklist, ...(fields.structured ? { structuredNote: fields.structured } : {}) };
     await db.postOperativeNotes.put(note);
   } else {
     const labRequests = [
@@ -205,6 +208,7 @@ export async function upsertPostOpNote(
       specimensCollected: specimens.length > 0 || existing.specimensCollected,
       labRequests,
       ...checklist,
+      structuredNote: fields.structured ?? existing.structuredNote,
       updatedAt: now,
     };
     await db.postOperativeNotes.put(note);

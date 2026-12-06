@@ -5,7 +5,7 @@
  * Includes medication harmonization with existing medication chart.
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useForm, useFieldArray } from 'react-hook-form';
@@ -34,6 +34,11 @@ import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahea
 import type { BNFMedication } from '../../../data/bnfMedicationDatabase';
 import type { PostoperativeMedication } from '../../../types';
 import { patientFullName } from '../../../utils/patientName';
+import { format } from 'date-fns';
+import { StructuredPostOpNoteEditor } from '../structuredNote/StructuredPostOpNoteEditor';
+import { emptyStructuredNote, type StructuredPostOpNote } from '../structuredNote/types';
+import { blockingProblems, checkStructuredNote } from '../structuredNote/checks';
+import { specimensFromLegacy } from '../structuredNote/format';
 
 // Form schema
 const postOpNoteSchema = z.object({
@@ -183,6 +188,42 @@ export default function PostOpNoteFormPage() {
   const indication = watch('indication') || '';
   const procedurePerformed = watch('procedurePerformed') || '';
   const findings = watch('findings') || '';
+  const postOperativeDiagnosis = watch('postOperativeDiagnosis') || '';
+  const bloodLossValue = watch('bloodLoss');
+
+  // The structured note (owner's spec, 6 Dec 2026). Procedure performed,
+  // post-op diagnosis, findings and blood loss stay in this form's own fields
+  // (drawn above); the editor sees and fills them through structuredView.
+  const [structuredNote, setStructuredNote] = useState<StructuredPostOpNote>(emptyStructuredNote());
+  const [structuredLoadedFor, setStructuredLoadedFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!surgery?.id || structuredLoadedFor === surgery.id) return;
+    setStructuredLoadedFor(surgery.id);
+    void db.postOperativeNotes.where('surgeryId').equals(surgery.id).toArray().then(notes => {
+      const saved = notes.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime())[0]?.structuredNote;
+      if (saved) setStructuredNote(saved);
+    }).catch(() => { /* keep the empty form */ });
+  }, [surgery?.id, structuredLoadedFor]);
+  const structuredView = useMemo<StructuredPostOpNote>(() => ({
+    ...structuredNote,
+    note: {
+      ...structuredNote.note,
+      procedureName: structuredNote.note.procedureName ?? (surgery?.procedureName || null),
+      procedurePerformed: procedurePerformed || null,
+      postOpDiagnosis: postOperativeDiagnosis || null,
+      findings: findings || null,
+      estimatedBloodLossMl: typeof bloodLossValue === 'number' && bloodLossValue > 0 ? bloodLossValue : null,
+    },
+  }), [structuredNote, surgery?.procedureName, procedurePerformed, postOperativeDiagnosis, findings, bloodLossValue]);
+  const structuredProblems = useMemo(() => checkStructuredNote(structuredView), [structuredView]);
+  const onStructuredChange = (next: StructuredPostOpNote) => {
+    const n = next.note;
+    setValue('procedurePerformed', typeof n.procedurePerformed === 'string' ? n.procedurePerformed : '');
+    setValue('postOperativeDiagnosis', typeof n.postOpDiagnosis === 'string' ? n.postOpDiagnosis : '');
+    setValue('findings', typeof n.findings === 'string' ? n.findings : '');
+    setValue('bloodLoss', typeof n.estimatedBloodLossMl === 'number' ? n.estimatedBloodLossMl : 0);
+    setStructuredNote(next);
+  };
   const drainCare = watch('drainCare') || '';
   const catheterCare = watch('catheterCare') || '';
   const followUpInstructions = watch('followUpInstructions') || '';
@@ -262,6 +303,11 @@ export default function PostOpNoteFormPage() {
       toast.error('Missing required data');
       return;
     }
+    const blocking = blockingProblems(structuredProblems);
+    if (blocking.length) {
+      toast.error(`Cannot save yet: ${blocking[0].message}${blocking.length > 1 ? ` (+${blocking.length - 1} more)` : ''}`);
+      return;
+    }
 
     setIsSubmitting(true);
 
@@ -333,6 +379,12 @@ export default function PostOpNoteFormPage() {
         bloodLoss: data.bloodLoss,
         durationMinutes: data.duration,
         specimens: data.specimens.map((spec: any) => ({ type: spec.type || '', site: spec.site || '', notes: spec.description || spec.notes || '' })),
+        // This form keeps its own specimens list (with lab-request ticks); the
+        // structured note carries the same specimens so the workflow tab sees them.
+        structured: {
+          ...structuredView,
+          specimens: specimensFromLegacy(data.specimens.map((spec: any) => ({ type: spec.type || '', site: spec.site || '', notes: spec.description || '' }))),
+        },
       }, user.id, noteArgs);
 
       // Harmonize medications with existing chart
@@ -631,6 +683,24 @@ export default function PostOpNoteFormPage() {
               </div>
             </div>
           ))}
+        </div>
+
+        {/* Structured operation note and orders (owner's spec) */}
+        <div className="bg-white rounded-xl shadow-sm p-6 border">
+          <h2 className="text-lg font-semibold text-gray-900 mb-1">Structured operation note and orders</h2>
+          <p className="text-sm text-gray-600 mb-4">
+            Dictate or type the operation, then let Claude sort it into the fields below. Diagnosis, procedure,
+            findings and blood loss are filled into the boxes above; specimens stay in the Specimens list.
+          </p>
+          <StructuredPostOpNoteEditor
+            value={structuredView}
+            onChange={onStructuredChange}
+            problems={structuredProblems}
+            operationDate={format(surgery.actualStartTime ? new Date(surgery.actualStartTime) : surgery.scheduledDate ? new Date(surgery.scheduledDate) : new Date(), 'yyyy-MM-dd')}
+            identifiers={[patient.firstName, patient.lastName, patient.middleName, patient.hospitalNumber, patient.phone]}
+            hiddenFields={['procedurePerformed', 'postOpDiagnosis', 'findings', 'estimatedBloodLossMl']}
+            hideSpecimens
+          />
         </div>
 
         {/* Post-Op Orders */}
