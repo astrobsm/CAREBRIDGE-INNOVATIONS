@@ -5,12 +5,12 @@
  * a template update is shown as a diff and applied only on request; the
  * investigations are requested only when the clinician presses the button.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import {
-  ClipboardList, RefreshCw, Check, Pencil, Trash2, RotateCcw, Plus, FlaskConical, CalendarCheck, ShieldCheck, Printer, Ban, FileText, X,
+  ClipboardList, RefreshCw, Check, Pencil, Trash2, RotateCcw, Plus, FlaskConical, CalendarCheck, ShieldCheck, Printer, Ban, FileText, X, Smartphone,
 } from 'lucide-react';
 import { db } from '../../../../database';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -27,6 +27,8 @@ import {
 } from '../preopPackageService';
 import { PACKAGE_SECTIONS, type PackageItem, type PackageSectionId, type PreopPackage } from '../types';
 import ConsentSheet from './ConsentSheet';
+import ConsentShareSheet from '../../../consent-share/components/ConsentShareSheet';
+import { pendingConsentCount } from '../../../consent-share/consentShareService';
 import { ImplantsInSituBanner } from '../../../clinical/components/stagedCare/PatientImplantsCard';
 import { SurgicalFitnessButton } from '../../fitness/components/SurgicalFitnessButton';
 
@@ -49,6 +51,16 @@ export default function PreopPackagePanel({ surgeryId }: { surgeryId: string }) 
   const [consentOpen, setConsentOpen] = useState(false);
   const [followUpsOpen, setFollowUpsOpen] = useState(false);
   const [editConsent, setEditConsent] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  // Consents the patient signed through a link, waiting for the surgeon's countersignature (cloud; 0 offline).
+  const [linkPending, setLinkPending] = useState(0);
+  const hasConsent = !!pkg?.consent;
+  useEffect(() => {
+    if (!hasConsent) return;
+    let live = true;
+    void pendingConsentCount(surgeryId).then(n => { if (live) setLinkPending(n); });
+    return () => { live = false; };
+  }, [surgeryId, hasConsent, shareOpen]);
   const diff = useMemo(() => (pkg?.pendingTemplate ? templateDiff(pkg, pkg.pendingTemplate) : null), [pkg]);
   const cs = consentState(pkg);
   const actor = user ? { id: user.id, name: actorName(user) } : null;
@@ -202,6 +214,7 @@ export default function PreopPackagePanel({ surgeryId }: { surgeryId: string }) 
             <div className="flex flex-wrap gap-2 mt-2">
               <button type="button" onClick={() => setConsentOpen(true)} className="bg-green-600 text-white rounded px-3 py-1.5 text-xs flex items-center gap-1"><ShieldCheck className="w-3.5 h-3.5" />{cs.current ? 'Sign a new version' : 'Sign on screen'}</button>
               <button type="button" onClick={() => run(() => downloadBlankConsent(surgeryId))} className="border rounded px-3 py-1.5 text-xs flex items-center gap-1"><Printer className="w-3.5 h-3.5" />Print blank copy for paper signing</button>
+              <button type="button" onClick={() => setShareOpen(true)} className="border border-indigo-600 text-indigo-700 rounded px-3 py-1.5 text-xs flex items-center gap-1" data-testid="consent-send-to-patient"><Smartphone className="w-3.5 h-3.5" />Send to patient to sign{linkPending > 0 ? ` (${linkPending} to countersign)` : ''}</button>
               <button type="button" onClick={() => setEditConsent(e => !e)} className="border rounded px-3 py-1.5 text-xs flex items-center gap-1"><Pencil className="w-3.5 h-3.5" />{editConsent ? 'Done editing' : 'Edit the consent text'}</button>
               {(cs.current || pkg.consents.length > 0) && user && (
                 <button type="button" onClick={() => {
@@ -210,6 +223,7 @@ export default function PreopPackagePanel({ surgeryId }: { surgeryId: string }) 
                 }} className="border border-red-500 text-red-600 rounded px-3 py-1.5 text-xs flex items-center gap-1"><Ban className="w-3.5 h-3.5" />Record withdrawal of consent</button>
               )}
             </div>
+            {linkPending > 0 && <p className="text-xs text-indigo-800 font-semibold mt-1">The patient signed through the link: open "Send to patient to sign" to read their answers and countersign.</p>}
             <p className="text-[11px] text-gray-500 mt-1">Signed on paper? Upload the signed copy under Uploads: an uploaded signed consent also satisfies readiness.</p>
             {editConsent && (
               <div className="mt-2 space-y-2">
@@ -234,6 +248,7 @@ export default function PreopPackagePanel({ surgeryId }: { surgeryId: string }) 
       </section>
 
       <ConsentSheet surgeryId={surgeryId} open={consentOpen} onClose={() => setConsentOpen(false)} />
+      {shareOpen && <ConsentShareSheet surgeryId={surgeryId} open={shareOpen} onClose={() => setShareOpen(false)} />}
       <Sheet open={followUpsOpen} onClose={() => setFollowUpsOpen(false)} label="Follow-up visits" size="lg" closeOnBackdrop={false}>
         {() => (
           <div className="p-4">

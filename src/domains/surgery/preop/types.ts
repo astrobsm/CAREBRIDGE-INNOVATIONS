@@ -70,6 +70,25 @@ export interface ConsentSignature {
   imageHash?: string;
 }
 
+/**
+ * A consent the patient signed on their own phone through a consent link
+ * (src/domains/consent-share), countersigned by the surgeon on the staff
+ * device. Absent for on-screen signing, so older records hash as before.
+ */
+export interface RemoteSigningRecord {
+  linkId: string;
+  submissionId: string;
+  /** When the patient pressed Submit (the server's time). */
+  submittedAt: string;
+  signerPhone: string;
+  /** The patient's own words: what operation and its main risks. */
+  teachBackText: string;
+  questions?: string;
+  questionsChoice: 'none' | 'speak_to_surgeon';
+  /** The surgeon's note on answering the questions (required when the patient asked to speak to the surgeon). */
+  surgeonAnswer?: string;
+}
+
 /** The consent as signed: frozen, and hashed. */
 export interface FrozenConsentContent {
   surgeryId: string;
@@ -95,6 +114,7 @@ export interface FrozenConsentContent {
   device: string;
   signedAt: string;
   clinician: { id: string; name?: string };
+  remote?: RemoteSigningRecord;
 }
 
 export interface SignedConsentRecord {
