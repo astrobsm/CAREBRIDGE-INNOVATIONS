@@ -10,7 +10,7 @@
  * can show exactly what was read before normalisation.
  */
 import { SYNONYM_INDEX, ANALYTE_BY_KEY, refForPatient, type AnalyteDef } from '../engine/referenceRanges';
-import { toCanonical, round } from '../engine/units';
+import { toCanonical, round, unitRuleFor } from '../engine/units';
 import type { Analyte, Observation, PatientContext } from '../engine/types';
 
 /** Repair the character confusions Tesseract makes inside numeric tokens. */
@@ -296,7 +296,8 @@ export function parseLabValues(
       }
     }
 
-    const conv = toCanonical(def.unitRule, chosen.value, chosen.unit || undefined);
+    // The row's own label decides BUN vs urea ("BUN 14 mg/dL" is 5.0 mmol/L urea, not 2.3).
+    const conv = toCanonical(unitRuleFor(def, line.slice(0, hit.endIndex)), chosen.value, chosen.unit || undefined);
 
     // Plausibility guard against OCR misreads (decimal point loss is the classic).
     const plaus = def.plausible;

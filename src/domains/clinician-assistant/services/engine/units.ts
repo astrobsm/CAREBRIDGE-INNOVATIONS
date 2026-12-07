@@ -67,7 +67,8 @@ export const UNIT_RULES: Record<string, UnitRule> = {
   creatinine: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': CREATININE_UMOL_PER_MGDL, 'mg/l': CREATININE_UMOL_PER_MGDL / 10, 'mmol/l': 1000 } },
   // Urea in mg/dL is urea itself; "BUN mg/dL" (blood urea nitrogen) is matched first so it is not read as urea mg/dL.
   urea: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'bunmg/dl': 1 / BUN_MGDL_PER_MMOL, 'mg/dl': 1 / UREA_MGDL_PER_MMOL, 'g/l': 100 / UREA_MGDL_PER_MMOL } },
-  bun: { canonical: 'mmol/L', convert: { 'mg/dl': 1 / BUN_MGDL_PER_MMOL, 'mmol/l': 1 } },
+  // A row NAMED "BUN" / "blood urea nitrogen": mg/dL is BUN mg/dL (÷ 2.8014), not urea mg/dL (unitRuleFor).
+  bun: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'bunmg/dl': 1 / BUN_MGDL_PER_MMOL, 'mg/dl': 1 / BUN_MGDL_PER_MMOL } },
   glucose: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / GLUCOSE_MGDL_PER_MMOL } },
   lactate: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / LACTATE_MGDL_PER_MMOL } },
   bilirubinTotal: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': BILIRUBIN_UMOL_PER_MGDL } },
@@ -111,6 +112,24 @@ export const UNIT_RULES: Record<string, UnitRule> = {
   vitaminD: { canonical: 'ng/mL', convert: { 'ng/ml': 1, 'ug/l': 1, 'nmol/l': 0.4006 } },
   hba1c: { canonical: '%', convert: { '%': 1 } },
 };
+
+/**
+ * A printed or typed result NAME that means blood urea nitrogen (BUN), not urea:
+ * "BUN", "Blood urea nitrogen", "Urea nitrogen", "Urea-N". "bun" is one of
+ * urea's synonyms, so such a row resolves to urea; its mg/dL is BUN mg/dL.
+ */
+export const isBunName = (name: string | null | undefined): boolean =>
+  /\bbun\b|\burea[\s-]*nitrogen\b|\burea[\s-]*n\b(?![a-z])/i.test(String(name ?? ''));
+
+/**
+ * The unit rule for an analyte as the slip names it: a urea row named BUN takes
+ * the BUN rule (mg/dL ÷ 2.8014 → urea mmol/L) instead of urea's (mg/dL ÷ 6.006).
+ * Every place a named row is converted (parsed slips, scanned slips, stored
+ * results) goes through here.
+ */
+export function unitRuleFor(def: { unitRule: string }, name?: string | null): string {
+  return def.unitRule === 'urea' && isBunName(name) ? 'bun' : def.unitRule;
+}
 
 /**
  * Convert a raw (value, unit) pair into the canonical unit for `ruleKey`.

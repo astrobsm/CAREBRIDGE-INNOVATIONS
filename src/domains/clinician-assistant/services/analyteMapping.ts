@@ -10,7 +10,7 @@
  */
 
 import { ANALYTES, type AnalyteDef } from './engine/referenceRanges';
-import { toCanonical } from './engine/units';
+import { toCanonical, unitRuleFor } from './engine/units';
 import type { Analyte } from './engine/types';
 
 /**
@@ -92,7 +92,7 @@ export function toAnalyte(
   const numeric = typeof rawValue === 'number' ? rawValue : parseFloat(String(rawValue).replace(/[^0-9.+-]/g, ''));
   if (!Number.isFinite(numeric)) return { analyte: null, reason: 'non-numeric' };
 
-  const { value, unit } = toCanonical(def.unitRule, numeric, String(rawUnit || ''));
+  const { value, unit } = toCanonical(unitRuleFor(def, testName), numeric, String(rawUnit || ''));
 
   // The engine's own plausibility guard. A transcription slip that puts
   // haemoglobin at 740 g/L must not reach the interpreter as a real value.

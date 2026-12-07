@@ -26,6 +26,7 @@ import {
   loadGlucoseUnitPreference,
   type GlucoseUnit,
 } from '../../../services/glucoseEntry';
+import UnitNumberField from '../../../components/common/UnitNumberField';
 import {
   ArrowLeft,
   Save,
@@ -1186,19 +1187,35 @@ export default function EnhancedFollowUpPage() {
                       </div>
                       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
                         {[
-                          { key: 'temperature', label: 'Temp (°C)', icon: <Thermometer size={14} />, placeholder: '36.5' },
+                          { key: 'temperature', label: 'Temp', icon: <Thermometer size={14} />, placeholder: '36.5', analyte: 'temperature' as const, stored: '°C' },
                           { key: 'pulse', label: 'Pulse (bpm)', icon: <Heart size={14} />, placeholder: '72' },
                           { key: 'respiratoryRate', label: 'RR (/min)', icon: <Wind size={14} />, placeholder: '18' },
                           { key: 'systolic', label: 'BP Sys', icon: <Droplets size={14} />, placeholder: '120' },
                           { key: 'diastolic', label: 'BP Dia', icon: <Droplets size={14} />, placeholder: '80' },
                           { key: 'oxygenSaturation', label: 'SpO₂ (%)', icon: <Activity size={14} />, placeholder: '98' },
-                          { key: 'weight', label: 'Weight (kg)', icon: null, placeholder: '70' },
+                          { key: 'weight', label: 'Weight', icon: null, placeholder: '70', analyte: 'weight' as const, stored: 'kg' },
                           { key: 'painScore', label: 'Pain (0-10)', icon: null, placeholder: '3' },
                         ].map(field => (
                           <div key={field.key}>
                             <label className="text-xs text-gray-500 flex items-center gap-1 mb-0.5">
                               {field.icon} {field.label}
                             </label>
+                            {'analyte' in field && field.analyte ? (
+                              // Kept (and saved) in °C / kg as always; typed in °C/°F or kg/lb.
+                              <UnitNumberField
+                                analyte={field.analyte}
+                                storedUnit={field.stored}
+                                step="any"
+                                value={(entry as any)[field.key]}
+                                onChange={(t) => {
+                                  const updated = [...vitalEntries];
+                                  updated[idx] = { ...updated[idx], [field.key]: t };
+                                  setVitalEntries(updated);
+                                }}
+                                placeholder={field.placeholder}
+                                className="w-full min-w-0 px-2 py-1.5 border border-gray-200 rounded text-sm"
+                              />
+                            ) : (
                             <input
                               type="number"
                               step="any"
@@ -1211,6 +1228,7 @@ export default function EnhancedFollowUpPage() {
                               placeholder={field.placeholder}
                               className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm"
                             />
+                            )}
                           </div>
                         ))}
 

@@ -5,6 +5,7 @@ import { getFamilyClient } from '../../../services/familyClient';
 import { useFamilyCtx } from '../context';
 import { subscribeFamilyChanges } from '../hooks/useFamilyRealtime';
 import type { Child, HealthRecord } from '../types';
+import UnitNumberField from '../../../components/common/UnitNumberField';
 
 interface Row extends HealthRecord { child?: Child | null }
 
@@ -99,7 +100,7 @@ export default function FamilyHealth() {
     const parts: string[] = [];
     if (r.systolic_bp && r.diastolic_bp) parts.push(`BP ${r.systolic_bp}/${r.diastolic_bp}`);
     if (r.heart_rate) parts.push(`HR ${r.heart_rate}`);
-    if (r.fasting_blood_sugar) parts.push(`FBS ${r.fasting_blood_sugar}`);
+    if (r.fasting_blood_sugar) parts.push(`FBS ${r.fasting_blood_sugar} mg/dL`);
     if (r.temperature_c) parts.push(`T ${r.temperature_c}°C`);
     return parts.join(' · ');
   }
@@ -149,12 +150,14 @@ export default function FamilyHealth() {
             <label>Heart rate (bpm)
               <input type="number" placeholder="72" className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" value={form.heart_rate} onChange={(e)=>setForm({...form,heart_rate:e.target.value})}/>
             </label>
-            <label>Temperature (°C)
-              <input type="number" step="0.1" placeholder="36.6" className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" value={form.temperature_c} onChange={(e)=>setForm({...form,temperature_c:e.target.value})}/>
+            <label>Temperature
+              {/* Saved in °C as always; typed in °C or °F. */}
+              <UnitNumberField analyte="temperature" storedUnit="°C" step="0.1" placeholder="36.6" className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" selectClassName="mt-1 shrink-0 border border-gray-300 rounded-md bg-white px-1 py-1.5 text-xs text-gray-700" value={form.temperature_c} onChange={(t)=>setForm({...form,temperature_c:t})}/>
             </label>
           </div>
-          <label className="text-sm md:col-span-2">Fasting blood sugar (mg/dL, optional)
-            <input type="number" step="0.1" placeholder="90" className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" value={form.fasting_blood_sugar} onChange={(e)=>setForm({...form,fasting_blood_sugar:e.target.value})}/>
+          <label className="text-sm md:col-span-2">Fasting blood sugar (optional)
+            {/* Saved in mg/dL as always (this record has always kept mg/dL); typed in mg/dL or mmol/L. */}
+            <UnitNumberField analyte="glucose" storedUnit="mg/dL" step="0.1" placeholder="90" className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" selectClassName="mt-1 shrink-0 border border-gray-300 rounded-md bg-white px-1 py-1.5 text-xs text-gray-700" value={form.fasting_blood_sugar} onChange={(t)=>setForm({...form,fasting_blood_sugar:t})}/>
           </label>
 
           <label className="text-sm md:col-span-2">Symptoms

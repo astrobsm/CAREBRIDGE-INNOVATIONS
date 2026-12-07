@@ -16,6 +16,8 @@ import {
 } from '../../clerking/conditionFollowUp';
 import type { FollowUpItem } from '../../clerkingPlan/conditions';
 import { Section } from './fields';
+import { analyteForQuestion } from '../../clerking/questionUnits';
+import { ClerkingUnitInput } from './ClerkingUnitInput';
 
 const SEV_TONE: Record<string, string> = { routine: 'bg-gray-100 text-gray-700', urgent: 'bg-amber-100 text-amber-900', emergency: 'bg-red-100 text-red-800' };
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -25,11 +27,18 @@ const ItemField: React.FC<{ item: FollowUpItem; value: ItemValue | undefined; la
   const numeric = item.kind === 'measure' || item.kind === 'score';
   const options = item.options ?? (numeric ? undefined : ['Yes', 'No']);
   const change = last && value !== undefined && value !== '' ? describeChange(item, last, value, at) : null;
+  // A measure in a unit of a shared analyte (creatinine, bilirubin, weight...) can be typed in any of its units; stored as before.
+  const analyte = item.kind === 'measure' ? analyteForQuestion(item.label, item.unit) : undefined;
   return (
     <div className="py-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-sm text-gray-800">{item.label}</span>
-        {numeric ? (
+        {numeric && analyte ? (
+          <span className="inline-flex items-center gap-1">
+            <ClerkingUnitInput analyte={analyte} storedUnit={item.unit!} value={value} placeholderStored={last?.value} ariaLabel={item.label}
+              className="w-24 rounded border border-gray-300 px-2 py-1 text-sm" onChange={onChange} />
+          </span>
+        ) : numeric ? (
           <span className="inline-flex items-center gap-1">
             <input type="number" inputMode="decimal" aria-label={item.label} className="w-24 rounded border border-gray-300 px-2 py-1 text-sm"
               placeholder={last ? String(last.value) : ''} value={value === undefined ? '' : String(value)}

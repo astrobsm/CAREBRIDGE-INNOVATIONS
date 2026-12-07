@@ -10,6 +10,8 @@ import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from '../../clerking/examinatio
 import { isVisible, questionsForComplaint, sharedSections } from '../../clerking/engine';
 import { setComboDismissed, setSharedAnswer, syncShared } from '../../clerking/smart';
 import { ComplaintPicker, DurationInput, QuestionField, QuestionGrid, Section } from './fields';
+import { analyteForQuestion } from '../../clerking/questionUnits';
+import { ClerkingUnitInput } from './ClerkingUnitInput';
 import type { PatientContext } from '../../clerking/engine';
 import { AiFieldsDrafter } from '../../clerkingPlan/components/AiFieldsDrafter';
 import { PriorTreatmentEditor } from '../stagedCare/PriorTreatmentEditor';
@@ -155,15 +157,27 @@ export const VitalsEditor: React.FC<{ vitals: Record<string, any>; onChange: (ne
   return (
     <div className="space-y-3">
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        {VITALS.map(v => (
-          <label key={v.id} className="block">
-            <span className="block text-xs font-medium text-gray-600 mb-1">{v.label} <span className="text-gray-400">({v.unit})</span></span>
-            <input type="number" inputMode="decimal" step="any" value={vitals[v.id] ?? ''} onBlur={() => check(v.id)}
-              onChange={e => onChange({ ...vitals, [v.id]: e.target.value === '' ? undefined : Number(e.target.value) })}
-              className={`w-full rounded-lg border px-2.5 py-2 text-sm ${errors[v.id] ? 'border-red-400 bg-red-50' : vitals[v.id] !== undefined ? 'border-green-300' : 'border-gray-300'}`} />
-            {errors[v.id] && <span className="block text-[11px] text-red-600 mt-0.5">{errors[v.id]}</span>}
-          </label>
-        ))}
+        {VITALS.map(v => {
+          const cls = `w-full rounded-lg border px-2.5 py-2 text-sm ${errors[v.id] ? 'border-red-400 bg-red-50' : vitals[v.id] !== undefined ? 'border-green-300' : 'border-gray-300'}`;
+          // Temperature, weight, height and the random glucose: typed in any unit, stored in the unit shown (°C, kg, cm, mmol/L) as before.
+          const analyte = analyteForQuestion(v.label, v.unit);
+          return (
+            <label key={v.id} className="block">
+              <span className="block text-xs font-medium text-gray-600 mb-1">{v.label} {!analyte && <span className="text-gray-400">({v.unit})</span>}</span>
+              {analyte ? (
+                <span className="flex items-center gap-1">
+                  <ClerkingUnitInput analyte={analyte} storedUnit={v.unit} value={vitals[v.id]} onBlur={() => check(v.id)} className={cls}
+                    onChange={n => onChange({ ...vitals, [v.id]: n })} />
+                </span>
+              ) : (
+                <input type="number" inputMode="decimal" step="any" value={vitals[v.id] ?? ''} onBlur={() => check(v.id)}
+                  onChange={e => onChange({ ...vitals, [v.id]: e.target.value === '' ? undefined : Number(e.target.value) })}
+                  className={cls} />
+              )}
+              {errors[v.id] && <span className="block text-[11px] text-red-600 mt-0.5">{errors[v.id]}</span>}
+            </label>
+          );
+        })}
       </div>
       {bmi && <p className="text-xs text-gray-600">BMI: <strong>{bmi.toFixed(1)}</strong> kg/m²</p>}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

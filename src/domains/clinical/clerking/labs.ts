@@ -16,6 +16,7 @@ import { allSeries, buildSeries, resultTime, withResults, type Series } from '..
 import type { Flag, Sex } from '../../results/labPanels';
 import type { Investigation } from '../../../types';
 import type { DifferentialRule } from './types';
+import { isMicromolUnit } from '../../../utils/units/analytes';
 
 export interface LabValue {
   /** In the analyte's canonical unit. */
@@ -94,7 +95,7 @@ const SHORT: Record<string, string> = {
  */
 const EXTRA: Array<{ key: string; name: RegExp; unit?: RegExp; label: string; unitLabel: string }> = [
   { key: 'ketones', name: /ketone|hydroxybut|\bbhb\b/, unit: /^$|mmol/i, label: 'Ketones', unitLabel: 'mmol/L' },
-  { key: 'bilirubin', name: /^x:(total |serum |t\.? ?)?bilirubin( \(total\)| total)?$|^x:tsb$|^x:sbr$/, unit: /^(µ|u)mol\/l$/i, label: 'Bilirubin', unitLabel: 'µmol/L' },
+  { key: 'bilirubin', name: /^x:(total |serum |t\.? ?)?bilirubin( \(total\)| total)?$|^x:tsb$|^x:sbr$/, unit: /^(µ|μ|u)mol\/l$/i, label: 'Bilirubin', unitLabel: 'µmol/L' },
 ];
 
 const MALARIA_NAME = /malaria|plasmodium|\bmps?\b|\brdt\b|blood film for/i;
@@ -216,7 +217,7 @@ export function labText(key: string, v?: LabValue): string {
   const date = new Date(v.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   if (key === 'malaria') return `${v.label || 'Malaria test'} ${v.value ? 'positive' : 'negative'} (${date})`;
   if (key === 'creatinine_ratio') return `${v.label} (${fmt(v.value)}×, ${date})`;
-  const unit = v.unit === 'umol/L' ? 'µmol/L' : v.unit;
+  const unit = isMicromolUnit(v.unit) ? 'µmol/L' : v.unit;
   return `${v.label || key} ${v.comparator || ''}${fmt(v.value)}${unit ? ` ${unit}` : ''} (${date})`;
 }
 

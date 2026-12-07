@@ -39,6 +39,8 @@ import { compressPhoto, type CompressedPhoto } from './compress';
 import { newClientPhotoId, photoKey, photoOutcome, photoPayloadOf, photoScope, photosToSend, type PendingPhoto, type PhotoAddResult, type PhotoStore } from './photoQueue';
 import { createIdbPhotoStore } from './photoStore';
 import VisitPhotos from './VisitPhotos';
+import { LocalUnitNumberField } from '../../../../components/common/UnitNumberInput';
+import type { AnalyteId } from '../../../../utils/units';
 
 export const VISIT_PAGE_TITLE = 'AstroHEALTH — home-care visits';
 const INVALID = 'This visit link is not available. It may have expired, been replaced by a newer link, or been withdrawn. Please ask the coordinator for a new link.';
@@ -179,6 +181,14 @@ function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, o
     <label className="block"><span className="text-xs font-medium">{label}</span>
       <input className={field} inputMode="decimal" value={draft.vitals[k]} placeholder={ph} onChange={e => set({ vitals: { ...draft.vitals, [k]: e.target.value } })} /></label>
   );
+  // With a unit selector: still kept (and sent) in `stored` (°C, mmol/L), exactly as typed in that unit.
+  // The storage-free box: this page writes storage only through its draft helper, so the unit is not remembered here.
+  const vitalUnit = (k: VitalField, label: string, ph: string, analyte: AnalyteId, stored: string) => (
+    <label className="block"><span className="text-xs font-medium">{label}</span>
+      <LocalUnitNumberField textInput analyte={analyte} storedUnit={stored} className={field} value={draft.vitals[k]} placeholder={ph}
+        selectClassName="shrink-0 border border-gray-300 rounded-md bg-white px-1 py-2 text-xs text-gray-700"
+        onChange={t => set({ vitals: { ...draft.vitals, [k]: t } })} /></label>
+  );
   if (!draft.arrive) {
     return (
       <div className="space-y-2" data-testid="hcv-start">
@@ -205,8 +215,8 @@ function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, o
         <legend className={h2}>Vital signs</legend>
         <div className="grid grid-cols-3 gap-2">
           {vital('sbp', 'BP systolic', '120')}{vital('dbp', 'BP diastolic', '80')}{vital('hr', 'Pulse /min', '80')}
-          {vital('temp', 'Temp °C', '36.8')}{vital('spo2', 'SpO₂ %', '98')}{vital('rr', 'Resp /min', '16')}
-          {vital('glucose', 'Glucose mmol/L', '5.5')}{vital('pain', `Pain 0–10 (${doc.painTool})`, '0')}
+          {vitalUnit('temp', 'Temp', '36.8', 'temperature', '°C')}{vital('spo2', 'SpO₂ %', '98')}{vital('rr', 'Resp /min', '16')}
+          {vitalUnit('glucose', 'Glucose', '5.5', 'glucose', 'mmol/L')}{vital('pain', `Pain 0–10 (${doc.painTool})`, '0')}
         </div>
       </fieldset>
       {doc.woundCare && (

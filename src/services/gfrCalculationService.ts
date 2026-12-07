@@ -12,6 +12,8 @@
  * - Height: cm or inches
  */
 
+import { isMicromolUnit } from '../utils/units/analytes';
+
 export type CKDStage = 'G1' | 'G2' | 'G3a' | 'G3b' | 'G4' | 'G5';
 
 // Unit types for various parameters
@@ -186,7 +188,8 @@ export function normalizeCreatinine(creatinine: number, unit: CreatinineUnit = '
       return convertCreatinineToMgDL(creatinine);
     case 'mg/dL':
     default:
-      return creatinine;
+      // A caller passing an untyped string ("UMOL/L", " µmol/l") is still micromolar.
+      return isMicromolUnit(unit) ? convertCreatinineToMgDL(creatinine) : creatinine;
   }
 }
 
@@ -552,8 +555,10 @@ export async function getGFRForPatient(patientId: string): Promise<GFRResult | n
         );
         if (creatTest?.result) {
           creatinine = parseFloat(creatTest.result);
-          if (creatTest.unit?.toLowerCase().includes('umol') || creatTest.unit?.toLowerCase().includes('μmol')) {
-            creatinineUnit = 'μmol/L';
+          // Micro sign (U+00B5), Greek mu (U+03BC) and "umol" are the same unit: a
+          // stored "µmol/L" must not fall through to mg/dL.
+          if (isMicromolUnit(creatTest.unit)) {
+            creatinineUnit = 'µmol/L';
           }
           break;
         }

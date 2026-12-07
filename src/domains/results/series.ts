@@ -71,7 +71,7 @@ export function buildSeries(investigations: Investigation[], opts: { sex?: Sex }
       let value = parsed.value;
       let flag = flagOfResult(r);
       if (def) {
-        const factor = unitFactor(def, r.unit || parsed.unit);
+        const factor = unitFactor(def, r.unit || parsed.unit, r.parameter || r.parameterName);
         if (factor == null) continue; // a unit we cannot put on this scale
         value = Math.round(value * factor * 1000) / 1000;
         if (!flag) flag = gradeValue(def, value, { sex: opts.sex, printed: undefined, comparator: parsed.comparator }).flag;
@@ -94,7 +94,7 @@ export function buildSeries(investigations: Investigation[], opts: { sex?: Sex }
       // range is the fallback.
       const printed = parseRange(r.referenceRange);
       if (printed && t >= (rangeAt.get(key) ?? -Infinity)) {
-        const f = def ? unitFactor(def, r.unit || parsed.unit) ?? 1 : 1;
+        const f = def ? unitFactor(def, r.unit || parsed.unit, r.parameter || r.parameterName) ?? 1 : 1;
         const scale = (n?: number) => (n == null ? undefined : Math.round(n * f * 1000) / 1000);
         s.range = { low: scale(printed.low), high: scale(printed.high) };
         rangeAt.set(key, t);

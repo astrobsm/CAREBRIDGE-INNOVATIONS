@@ -4,25 +4,93 @@
 // ============================================
 
 import type { LRINECScore } from '../types';
+import { unitDef, type AnalyteId } from '../../../utils/units/analytes';
 
 // ============================================
 // LRINEC Score Calculator
 // Wong CH, et al. Crit Care Med. 2004
 // ============================================
+
+/** The LRINEC results that come in more than one common unit, and the shared analyte each is. */
+const LRINEC_ANALYTE = { crp: 'crp', hemoglobin: 'hb', creatinine: 'creatinine', glucose: 'glucose' } as const satisfies Record<string, AnalyteId>;
+export type LRINECUnitItem = keyof typeof LRINEC_ANALYTE;
+
+/**
+ * The unit each result is in. Default (omitted): the units the score was
+ * published in and this function has always taken — CRP mg/L, Hb g/dL,
+ * creatinine µmol/L, glucose mmol/L. WBC (×10⁹/L = ×10³/µL) and sodium
+ * (mmol/L = mEq/L) have one number whatever the unit is called.
+ */
+export type LRINECUnits = Partial<Record<LRINECUnitItem, string>>;
+
+/**
+ * Wong 2004 cut-offs, written in each unit as published (MDCalc gives the
+ * same conventional figures). A value is compared in the unit it was typed
+ * in, so a boundary value scores as the criterion says in that unit:
+ * creatinine 1.6 mg/dL scores 0 (≤ 1.6) even though 1.6 × 88.4 = 141.4 µmol/L,
+ * and 180 mg/dL glucose scores 0 (≤ 180).
+ */
+const LRINEC_CUTS = {
+  crp: { 'mg/L': 150, 'mg/dL': 15 },                       // ≥ → 4
+  hemoglobin: { 'g/dL': [11, 13.5], 'g/L': [110, 135] },   // < first → 2; ≤ second → 1
+  creatinine: { 'µmol/L': 141, 'mg/dL': 1.6 },             // > → 2
+  glucose: { 'mmol/L': 10, 'mg/dL': 180 },                 // > → 1
+} as const;
+
+/** The unit of an LRINEC item, matched leniently (µ/μ/u); throws on a unit the item does not have. */
+function lrinecUnit<K extends LRINECUnitItem>(item: K, unit: string | undefined): keyof (typeof LRINEC_CUTS)[K] {
+  const cuts = LRINEC_CUTS[item];
+  const fallback = Object.keys(cuts)[0];
+  const id = unit == null ? fallback : unitDef(LRINEC_ANALYTE[item], unit)?.id;
+  if (!id || !(id in cuts)) throw new Error(`LRINEC: "${unit}" is not a unit for ${item}`);
+  return id as keyof (typeof LRINEC_CUTS)[K];
+}
+
+/** The points one LRINEC result scores, in the unit it is given in (default: the published SI unit). */
+export function lrinecPoints(item: 'crp' | 'wbc' | 'hemoglobin' | 'sodium' | 'creatinine' | 'glucose', value: number, unit?: string): number {
+  switch (item) {
+    case 'crp': return value >= LRINEC_CUTS.crp[lrinecUnit('crp', unit)] ? 4 : 0;
+    case 'wbc': return value > 25 ? 2 : value >= 15 ? 1 : 0;
+    case 'hemoglobin': {
+      const [severe, mild] = LRINEC_CUTS.hemoglobin[lrinecUnit('hemoglobin', unit)];
+      return value < severe ? 2 : value <= mild ? 1 : 0;
+    }
+    case 'sodium': return value < 135 ? 2 : 0;
+    case 'creatinine': return value > LRINEC_CUTS.creatinine[lrinecUnit('creatinine', unit)] ? 2 : 0;
+    case 'glucose': return value > LRINEC_CUTS.glucose[lrinecUnit('glucose', unit)] ? 1 : 0;
+  }
+}
+
+/** The published criterion of one LRINEC result, written in the unit it is typed in. */
+export function lrinecCriteria(item: 'crp' | 'wbc' | 'hemoglobin' | 'sodium' | 'creatinine' | 'glucose', unit?: string): string {
+  switch (item) {
+    case 'crp': { const u = lrinecUnit('crp', unit); return `≥ ${LRINEC_CUTS.crp[u]} ${String(u)}: 4 points`; }
+    case 'wbc': return 'Under 15: 0 · 15–25: 1 · over 25: 2 points';
+    case 'hemoglobin': {
+      const u = lrinecUnit('hemoglobin', unit);
+      const [severe, mild] = LRINEC_CUTS.hemoglobin[u];
+      return `Over ${mild}: 0 · ${severe}–${mild}: 1 · under ${severe} ${String(u)}: 2 points`;
+    }
+    case 'sodium': return 'Under 135 mmol/L: 2 points';
+    case 'creatinine': { const u = lrinecUnit('creatinine', unit); return `Over ${LRINEC_CUTS.creatinine[u]} ${String(u)}: 2 points`; }
+    case 'glucose': { const u = lrinecUnit('glucose', unit); return `Over ${LRINEC_CUTS.glucose[u]} ${String(u)}: 1 point`; }
+  }
+}
+
 export function calculateLRINEC(labs: {
-  crp: number;       // mg/L
-  wbc: number;       // ×10³/µL
-  hemoglobin: number; // g/dL
+  crp: number;       // mg/L (or units.crp)
+  wbc: number;       // ×10³/µL = ×10⁹/L
+  hemoglobin: number; // g/dL (or units.hemoglobin)
   sodium: number;     // mmol/L
-  creatinine: number; // µmol/L
-  glucose: number;    // mmol/L
-}): LRINECScore {
-  let crpScore = labs.crp >= 150 ? 4 : 0;
-  let wbcScore = labs.wbc > 25 ? 2 : labs.wbc >= 15 ? 1 : 0;
-  let hbScore = labs.hemoglobin < 11 ? 2 : labs.hemoglobin <= 13.5 ? 1 : 0;
-  let naScore = labs.sodium < 135 ? 2 : 0;
-  let crScore = labs.creatinine > 141 ? 2 : 0;
-  let glucScore = labs.glucose > 10 ? 1 : 0;
+  creatinine: number; // µmol/L (or units.creatinine)
+  glucose: number;    // mmol/L (or units.glucose)
+}, units: LRINECUnits = {}): LRINECScore {
+  const crpScore = lrinecPoints('crp', labs.crp, units.crp);
+  const wbcScore = lrinecPoints('wbc', labs.wbc);
+  const hbScore = lrinecPoints('hemoglobin', labs.hemoglobin, units.hemoglobin);
+  const naScore = lrinecPoints('sodium', labs.sodium);
+  const crScore = lrinecPoints('creatinine', labs.creatinine, units.creatinine);
+  const glucScore = lrinecPoints('glucose', labs.glucose, units.glucose);
 
   const totalScore = crpScore + wbcScore + hbScore + naScore + crScore + glucScore;
 

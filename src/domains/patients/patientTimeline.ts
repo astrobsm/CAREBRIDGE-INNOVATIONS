@@ -39,7 +39,7 @@ function resultFlag(x: Parameters<typeof flagOfResult>[0] & { value?: unknown; u
     return 'normal';
   }
   const def = resolveAnalyte(x.parameterId || x.parameter || x.parameterName || '');
-  const factor = def ? unitFactor(def, x.unit || parsed.unit) : null;
+  const factor = def ? unitFactor(def, x.unit || parsed.unit, x.parameter || x.parameterName) : null;
   return def && factor != null ? gradeValue(def, parsed.value * factor, { comparator: parsed.comparator }).flag : undefined;
 }
 import type { MdtEntry } from '../mdt/records';

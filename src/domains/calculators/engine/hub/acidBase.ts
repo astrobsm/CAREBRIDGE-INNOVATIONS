@@ -13,6 +13,7 @@ import type { PatientCalculatorInfo } from '../../types';
 import { emptyPlan, field, section, sections } from '../../report/format';
 import { patientInfoToReportPatient } from '../../report/hubPatient';
 import type { CalculatorReport, DeterministicPlan, ReportSection } from '../../report/types';
+import { convertUnit } from '../../../../utils/units/analytes';
 
 export interface AcidBaseHubInput {
   ph: string;
@@ -21,8 +22,13 @@ export interface AcidBaseHubInput {
   hco3: string;
   sodium: string;
   chloride: string;
-  /** g/dL or g/L — a value above 10 is read as g/L. */
+  /** Albumin, in `albuminUnit`. */
   albumin: string;
+  /**
+   * The unit albumin is typed in (the calculator's unit picker). Omitted (an
+   * old caller): the old guess — a value above 10 is read as g/L.
+   */
+  albuminUnit?: 'g/dL' | 'g/L';
 }
 
 type Primary = NonNullable<AcidBaseOutput['interpretation']>['primary'];
@@ -70,7 +76,10 @@ const opt = (v: string) => (v.trim() === '' ? null : Number(v));
 export function computeAcidBase(input: AcidBaseHubInput): AcidBaseCompute {
   const errors: string[] = [];
   const ph = opt(input.ph), pco2 = opt(input.pco2), hco3 = opt(input.hco3);
-  const na = opt(input.sodium), cl = opt(input.chloride), alb = opt(input.albumin);
+  const na = opt(input.sodium), cl = opt(input.chloride), albTyped = opt(input.albumin);
+  // Albumin in g/dL (the correction's unit): converted from the chosen unit, no guessing from the size.
+  const albUnit = input.albuminUnit;
+  const alb = albTyped === null || !albUnit || !Number.isFinite(albTyped) ? albTyped : convertUnit('albumin', albTyped, albUnit, 'g/dL');
 
   if (ph === null) errors.push('Enter the pH.');
   else if (!Number.isFinite(ph) || ph < 6.5 || ph > 8.0) errors.push('pH must be between 6.50 and 8.00.');
@@ -81,7 +90,9 @@ export function computeAcidBase(input: AcidBaseHubInput): AcidBaseCompute {
   else if (!Number.isFinite(hco3) || hco3 < 2 || hco3 > 60) errors.push('Bicarbonate must be between 2 and 60 mmol/L.');
   if (na !== null && (!Number.isFinite(na) || na < 90 || na > 200)) errors.push('Sodium, if entered, must be between 90 and 200 mmol/L.');
   if (cl !== null && (!Number.isFinite(cl) || cl < 50 || cl > 150)) errors.push('Chloride, if entered, must be between 50 and 150 mmol/L.');
-  if (alb !== null && (!Number.isFinite(alb) || alb <= 0 || alb > 60)) errors.push('Albumin, if entered, must be in g/dL (e.g. 3.5) or g/L (e.g. 35).');
+  if (albUnit) {
+    if (alb !== null && (!Number.isFinite(alb) || alb < 0.5 || alb > 6)) errors.push(`Albumin, if entered, must be between ${albUnit === 'g/L' ? '5 and 60 g/L' : '0.5 and 6 g/dL'} — check the unit selected.`);
+  } else if (alb !== null && (!Number.isFinite(alb) || alb <= 0 || alb > 60)) errors.push('Albumin, if entered, must be in g/dL (e.g. 3.5) or g/L (e.g. 35).');
   if (errors.length) return { errors };
 
   const r = acidBase({ ph, paco2: pco2, paco2Unit: input.pco2Unit, hco3, sodium: na, chloride: cl, albumin: alb });
@@ -176,7 +187,7 @@ export function computeAcidBase(input: AcidBaseHubInput): AcidBaseCompute {
   return {
     result: {
       ph: ph!, pco2MmHg, pco2Kpa, hco3: hco3!, sodium: na, chloride: cl,
-      albuminGdL: alb === null ? null : alb > 10 ? alb / 10 : alb,
+      albuminGdL: alb === null ? null : albUnit ? alb : alb > 10 ? alb / 10 : alb,
       primary: interp.primary,
       primaryLabel: PRIMARY_LABEL[interp.primary],
       compensation: COMPENSATION_LABEL[interp.compensation] ?? interp.compensation,
