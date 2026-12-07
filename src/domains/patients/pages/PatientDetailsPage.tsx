@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -32,6 +32,7 @@ import {
   ClipboardCheck,
   Users,
   Package,
+  LogOut,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -75,6 +76,8 @@ import { patientLines } from '../../medications/lines';
 import FluidsTab from '../../fluids/components/FluidsTab';
 import type { TimelinePhoto } from '../patientTimeline';
 import { patientFullName } from '../../../utils/patientName';
+// Discharge assessment, take-home medicines, care plan and follow-up (loaded when opened).
+const PatientDischargeSheet = lazy(() => import('../../discharge/components/PatientDischargeSheet'));
 
 // Blood groups and genotypes for select options
 const bloodGroups: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -583,6 +586,7 @@ export default function PatientDetailsPage() {
   const [showAIAssistant, setShowAIAssistant] = useState(false);
   const [showConsult, setShowConsult] = useState(false);
   const [showMore, setShowMore] = useState(false);
+  const [showDischarge, setShowDischarge] = useState(false);
   const [shareMode, setShareMode] = useState<ReviewShareMode>(null);
   const [showProgress, setShowProgress] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -692,6 +696,8 @@ export default function PatientDetailsPage() {
   }, [timeline]);
 
   const activeAdmission = records?.admissions.find(a => a.status === 'active');
+  // Discharge quick access: while admitted, and afterwards to see what was given.
+  const canDischarge = !!activeAdmission || (records?.dischargeSummaries?.length ?? 0) > 0;
   // The Ward round tab: while admitted, or once a ward round has been recorded.
   const showWardRound = !!activeAdmission || (records?.progress ?? []).some(e => e.roundId);
   const woundPatient = (records?.monitoredWounds.length ?? 0) > 0 || (records?.woundAssessments.length ?? 0) > 0
@@ -792,6 +798,11 @@ export default function PatientDetailsPage() {
             {a.label}
           </Link>
         ))}
+        {canDischarge && (
+          <button type="button" onClick={() => setShowDischarge(true)} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-left" data-testid="quick-discharge">
+            Discharge
+          </button>
+        )}
         <button type="button" onClick={() => setShowEditModal(true)} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-800 text-left">
           Edit patient
         </button>
@@ -889,6 +900,11 @@ export default function PatientDetailsPage() {
             </button>
             <Link to={quick[0].href} className="btn btn-secondary"><Calendar size={18} /> Book appointment</Link>
             <Link to={`/patients/${patient.id}/vitals`} className="btn btn-secondary"><Activity size={18} /> Record vitals</Link>
+            {canDischarge && (
+              <button type="button" onClick={() => setShowDischarge(true)} className="btn btn-secondary !bg-emerald-50 !text-emerald-800 hover:!bg-emerald-100" data-testid="hub-discharge">
+                <LogOut size={18} /> Discharge
+              </button>
+            )}
             <button type="button" onClick={() => setShowEditModal(true)} className="btn btn-secondary"><Edit size={18} /> Edit</button>
             <button type="button" onClick={() => setShowAIAssistant(true)} className="btn btn-secondary" title="AI Clinical Assistant (draft support)">
               <Sparkles size={18} /> AI assistant
@@ -1218,6 +1234,9 @@ export default function PatientDetailsPage() {
               {quick.map(a => (
                 <Link key={a.id} to={a.href} onClick={() => setShowMore(false)} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800">{a.label}</Link>
               ))}
+              {canDischarge && (
+                <button type="button" onClick={() => { setShowMore(false); setShowDischarge(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-emerald-50 text-emerald-900 text-left" data-testid="more-discharge">Discharge</button>
+              )}
               <button type="button" onClick={() => { setShowMore(false); setShowEditModal(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">Edit patient</button>
               <button type="button" onClick={() => { setShowMore(false); setShowAIAssistant(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">AI assistant</button>
               <button type="button" onClick={() => { setShowMore(false); setShareMode('share'); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-indigo-50 text-indigo-900 text-left" data-testid="more-share-for-review">Share for review</button>
@@ -1230,6 +1249,19 @@ export default function PatientDetailsPage() {
               ))}
             </div>
       </Sheet>
+
+      {showDischarge && records && (
+        <Suspense fallback={null}>
+          <PatientDischargeSheet
+            open={showDischarge}
+            onClose={() => setShowDischarge(false)}
+            patient={patient}
+            admissions={records.admissions}
+            dischargeSummaries={records.dischargeSummaries}
+            appointments={records.appointments}
+          />
+        </Suspense>
+      )}
 
       <ReviewShareSheets
         mode={shareMode}

@@ -51,6 +51,9 @@ import { patientFullName } from '../../../utils/patientName';
 import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
 import PrescribingSafetyGate from '../../medications/safety/components/PrescribingSafetyGate';
 import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBadges';
+import { loadMedContext } from '../../mdt/service';
+import { takeHomeFromCurrent } from '../utils/takeHome';
+import { clearDischargeDraft, loadDischargeDraft, saveDischargeDraft } from '../utils/dischargeDraft';
 
 const medicationSchema = z.object({
   name: z.string().min(1, 'Medication name required'),
@@ -113,6 +116,8 @@ interface Props {
   patient?: Patient;
   onClose: () => void;
   onComplete: () => void;
+  /** Open at this step (3 medications, 4 instructions, 5 follow-up). */
+  initialStep?: number;
 }
 
 const steps = [
@@ -125,11 +130,14 @@ const steps = [
 ];
 
 const routes = ['Oral', 'IV', 'IM', 'SC', 'Topical', 'Inhaled', 'Rectal', 'Sublingual'];
+/** The list plus the line's own value when it came from the record in other words. */
+const withCurrent = (list: string[], value?: string) => (value && !list.includes(value) ? [value, ...list] : list);
 const frequencies = ['Once daily', 'Twice daily', 'Three times daily', 'Four times daily', 'Every 6 hours', 'Every 8 hours', 'Every 12 hours', 'As needed', 'At bedtime'];
 
-export default function DischargeFormModal({ admission, patient, onClose, onComplete }: Props) {
+export default function DischargeFormModal({ admission, patient, onClose, onComplete, initialStep }: Props) {
   const { user } = useAuth();
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(() => Math.min(Math.max(initialStep ?? 1, 1), 6));
+  const [loadingCurrentMeds, setLoadingCurrentMeds] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showBillSummary, setShowBillSummary] = useState(false);
   const [billSummary, setBillSummary] = useState<{
@@ -172,7 +180,8 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
     formState: { errors },
   } = useForm<DischargeFormData>({
     resolver: zodResolver(dischargeFormSchema),
-    defaultValues: {
+    // A draft kept on this device (per admission) comes back when the form is reopened.
+    defaultValues: loadDischargeDraft<DischargeFormData>(admission.id, {
       admittingDiagnosis: admission.admissionDiagnosis,
       finalDiagnosis: admission.admissionDiagnosis,
       comorbidities: admission.comorbidities?.join(', ') || '',
@@ -185,7 +194,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
       warningSignsToWatch: 'Fever, severe pain, bleeding, wound discharge, difficulty breathing',
       emergencyContact: '112 (Emergency)',
       clinicContact: '',
-    },
+    }),
   });
 
   const {
@@ -207,6 +216,31 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
   });
 
   const formValues = watch();
+  const draftJson = JSON.stringify(formValues);
+  useEffect(() => {
+    const t = setTimeout(() => saveDischargeDraft(admission.id, JSON.parse(draftJson)), 400);
+    return () => clearTimeout(t);
+  }, [admission.id, draftJson]);
+
+  // Take-home medicines from what the patient is on now; the doctor sets each duration.
+  const addCurrentMedicines = async () => {
+    setLoadingCurrentMeds(true);
+    try {
+      const ctx = await loadMedContext(admission.patientId);
+      const onForm = (formValues.dischargeMedications ?? []).map(m => m?.name || '');
+      const lines = takeHomeFromCurrent(ctx.current, onForm);
+      if (lines.length === 0) {
+        toast(ctx.current.length ? 'All current medicines are already on the list' : 'No current medicines found in the record');
+        return;
+      }
+      lines.forEach(l => appendMedication(l));
+      toast.success(`${lines.length} current medicine${lines.length === 1 ? '' : 's'} added — set the take-home duration for each`);
+    } catch {
+      toast.error('Could not read the current medicines');
+    } finally {
+      setLoadingCurrentMeds(false);
+    }
+  };
   // Discharge medicines through the prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…).
   const dischargeMeds = (formValues.dischargeMedications ?? []).map((m, i) => ({ key: medicationFields[i]?.id ?? String(i), name: m?.name || '', route: m?.route }));
   const rxSafety = usePrescribingSafety(admission.patientId, dischargeMeds);
@@ -321,6 +355,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
       // Save discharge summary
       await db.dischargeSummaries.add(summary);
+      clearDischargeDraft(admission.id);
       syncRecord('dischargeSummaries', summary as unknown as Record<string, unknown>);
 
       // Update admission status
@@ -628,6 +663,17 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                     <Pill className="w-5 h-5 text-indigo-500" />
                     Discharge Medications
                   </h3>
+                  <div className="flex flex-wrap gap-2 justify-end">
+                  <button
+                    type="button"
+                    onClick={addCurrentMedicines}
+                    disabled={loadingCurrentMeds}
+                    className="btn btn-secondary btn-sm flex items-center gap-1 disabled:opacity-50"
+                    title="Add the medicines the patient is on now (prescriptions, medication chart, treatment plan)"
+                  >
+                    <Pill size={14} />
+                    {loadingCurrentMeds ? 'Reading…' : 'Add current medicines'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => appendMedication({
@@ -644,13 +690,14 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                     <Plus size={14} />
                     Add Medication
                   </button>
+                  </div>
                 </div>
 
                 {medicationFields.length === 0 ? (
                   <div className="text-center py-8 bg-gray-50 rounded-lg">
                     <Pill className="w-10 h-10 text-gray-300 mx-auto mb-2" />
                     <p className="text-gray-500">No medications added yet</p>
-                    <p className="text-sm text-gray-400">Click "Add Medication" to add discharge medications</p>
+                    <p className="text-sm text-gray-400">Tap "Add current medicines" to bring in what the patient is on now, or "Add Medication"</p>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -687,7 +734,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                               {...register(`dischargeMedications.${index}.route`)}
                               className="input w-full"
                             >
-                              {routes.map(r => (
+                              {withCurrent(routes, formValues.dischargeMedications?.[index]?.route).map(r => (
                                 <option key={r} value={r}>{r}</option>
                               ))}
                             </select>
@@ -697,7 +744,8 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                               {...register(`dischargeMedications.${index}.frequency`)}
                               className="input w-full"
                             >
-                              {frequencies.map(f => (
+                              <option value="">Choose frequency…</option>
+                              {withCurrent(frequencies, formValues.dischargeMedications?.[index]?.frequency).map(f => (
                                 <option key={f} value={f}>{f}</option>
                               ))}
                             </select>
