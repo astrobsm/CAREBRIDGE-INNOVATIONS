@@ -348,7 +348,7 @@ export const ANALYTES: AnalyteDef[] = [
   }),
   D({
     key: 'prealbumin', label: 'Prealbumin (transthyretin)', module: 'other', unitRule: 'prealbumin', unit: 'mg/L',
-    synonyms: ['prealbumin', 'pre-albumin', 'transthyretin'], ref: { low: 200, high: 400 },
+    synonyms: ['prealbumin', 'pre-albumin', 'pre albumin', 'transthyretin'], ref: { low: 200, high: 400 },
     decimals: 0, plausible: { low: 10, high: 1000 },
   }),
   D({
@@ -600,6 +600,17 @@ export const ANALYTE_BY_KEY: Record<string, AnalyteDef> = Object.fromEntries(
 export const SYNONYM_INDEX: { phrase: string; def: AnalyteDef }[] = ANALYTES
   .flatMap((def) => def.synonyms.map((phrase) => ({ phrase: phrase.toLowerCase(), def })))
   .sort((a, b) => b.phrase.length - a.phrase.length);
+
+/**
+ * A test name that puts albumin together with total protein or globulin
+ * ("Serum albumin / total protein", "Albumin/Globulin ratio", "A/G ratio") is
+ * not the serum albumin: one value under such a name is as likely the total
+ * protein (60–80 g/L) or the ratio, so it is read as neither albumin nor
+ * total protein. Found 7 Dec 2026: "Serum albumin / total protein" resolved
+ * to albumin, so a total protein of 63 g/L could show as an albumin of 63.
+ */
+export const isCompositeProteinName = (name: string): boolean =>
+  /albumin/i.test(name) && /total\s*protein|protein\s*,?\s*total|globulin|\ba\s*\/\s*g\b/i.test(name);
 
 /** Resolve the sex-appropriate reference interval. */
 export function refFor(def: AnalyteDef, sex: Sex): Range | undefined {

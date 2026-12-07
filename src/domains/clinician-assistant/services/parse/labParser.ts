@@ -10,7 +10,7 @@
  * can show exactly what was read before normalisation.
  */
 import { SYNONYM_INDEX, ANALYTE_BY_KEY, refForPatient, type AnalyteDef } from '../engine/referenceRanges';
-import { toCanonical, round, unitRuleFor } from '../engine/units';
+import { toCanonical, round, unitRuleFor, UNIT_RULES } from '../engine/units';
 import type { Analyte, Observation, PatientContext } from '../engine/types';
 
 /** Repair the character confusions Tesseract makes inside numeric tokens. */
@@ -297,7 +297,15 @@ export function parseLabValues(
     }
 
     // The row's own label decides BUN vs urea ("BUN 14 mg/dL" is 5.0 mmol/L urea, not 2.3).
-    const conv = toCanonical(unitRuleFor(def, line.slice(0, hit.endIndex)), chosen.value, chosen.unit || undefined);
+    const ruleKey = unitRuleFor(def, line.slice(0, hit.endIndex));
+
+    // A percentage on an analyte measured as a concentration is a fraction of
+    // something else, not this analyte: "Albumin 63 %" on a protein
+    // electrophoresis is albumin's share of the total protein, and was read
+    // as a serum albumin of 63 g/L (found 7 Dec 2026).
+    if (/%/.test(chosen.unit) && def.unit !== '%' && UNIT_RULES[ruleKey]?.convert['%'] === undefined) continue;
+
+    const conv = toCanonical(ruleKey, chosen.value, chosen.unit || undefined);
 
     // Plausibility guard against OCR misreads (decimal point loss is the classic).
     const plaus = def.plausible;

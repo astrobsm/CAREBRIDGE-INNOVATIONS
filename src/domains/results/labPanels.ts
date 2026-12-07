@@ -19,7 +19,7 @@
  * older `referenceRanges` map is a 16-entry subset of it without sex-specific
  * intervals, so it is not used here.
  */
-import { ANALYTE_BY_KEY, SYNONYM_INDEX, refFor, describeRange, type AnalyteDef, type Range } from '../clinician-assistant/services/engine/referenceRanges';
+import { ANALYTE_BY_KEY, SYNONYM_INDEX, isCompositeProteinName, refFor, describeRange, type AnalyteDef, type Range } from '../clinician-assistant/services/engine/referenceRanges';
 import { UNIT_RULES, normaliseUnitToken, round, unitRuleFor, isBunName } from '../clinician-assistant/services/engine/units';
 import type { Investigation, InvestigationResult } from '../../types';
 
@@ -114,6 +114,8 @@ export function resolveAnalyte(name: string): AnalyteDef | null {
   const ok = (d: AnalyteDef) => !urine || d.module === 'urinalysis';
   for (const d of Object.values(ANALYTE_BY_KEY)) if (norm(d.label) === n && ok(d)) return d;
   for (const { phrase, def } of SYNONYM_INDEX) if (norm(phrase) === n && ok(def)) return def;
+  // "Serum albumin / total protein": one value under it is not the albumin.
+  if (isCompositeProteinName(n)) return null;
   const hay = ` ${n} `;
   for (const { phrase, def } of SYNONYM_INDEX) {
     const p = norm(phrase);
