@@ -647,4 +647,76 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
       adult: { dose: '200 micrograms', frequency: 'Once only', duration: '1 day', note: 'Premedication: 200–600 micrograms 30–60 minutes before induction.' },
     })),
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Thiopental', genericName: 'Thiopental Sodium', categories: ['others'],
+    aliases: ['Thiopentone', 'Thiopentone Sodium', 'Pentothal'],
+    instructions: HOSPITAL_ONLY + ' Anaesthetist only, with airway equipment ready. Very irritant: inject into a large, free-flowing vein (injection into an artery or the tissues causes severe damage). Contraindicated in porphyria.',
+    // Decided 7 Dec 2026 (owner accepted Claude's recommendation): up to 4 mg/kg, max 500 mg kept.
+    // CHECK: kidney and liver wording is conservative (reduce the dose in severe impairment); confirm.
+    renal: 'Severe impairment: reduce the dose.', elderly: 'Smaller, slower doses.', hepatic: 'Reduce the dose in severe liver disease.',
+    routes: [{
+      route: 'intravenous', options: ['100 mg', '150 mg'], frequencies: ['Once only'],
+      adult: { dose: '100 mg', frequency: 'Once only', note: 'Induction: 100–150 mg (2.5% solution) over 10–15 seconds; after 30–60 seconds a further 100–150 mg if needed, by response; or up to 4 mg/kg (max 500 mg). Smaller doses in older, frail or hypovolaemic patients.' },
+    }],
+  },
+  {
+    name: 'Etomidate', genericName: 'Etomidate', categories: ['others'],
+    aliases: ['Hypnomidate', 'Etomidate-Lipuro'],
+    instructions: HOSPITAL_ONLY + ' Anaesthetist only. Pain on injection and involuntary movements are common. Suppresses cortisol production even after one dose: no repeat doses or infusions; caution in sepsis.',
+    elderly: '150–200 micrograms/kg.', hepatic: 'Reduce the dose in cirrhosis.',
+    routes: [{
+      route: 'intravenous', options: ['0.15 mg/kg', '0.3 mg/kg'], frequencies: ['Once only'],
+      adult: { dose: '0.3 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.3, maxPerDose: 60, round: 1 }, note: 'Induction: 150–300 micrograms/kg over 30–60 seconds; total max 60 mg (SPC). Older people: 150–200 micrograms/kg.' },
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): children's induction dose 150–300 micrograms/kg from 1 month (BNFc).
+      child: { weight: { unit: 'mg', perKg: 0.3, maxPerDose: 60, round: 0.1 }, frequency: 'Once only', minAgeMonths: 1, avoidReason: 'Neonates: specialist only.', note: 'Induction 150–300 micrograms/kg.' },
+    }],
+  },
+  {
+    name: 'Cisatracurium', genericName: 'Cisatracurium Besilate', categories: ['others'],
+    aliases: ['Nimbex', 'Cisatracurium Besylate'],
+    instructions: HOSPITAL_ONLY + ' Anaesthetist only, with ventilation. Reversed by neostigmine (not by sugammadex).',
+    routes: [{
+      route: 'intravenous', options: ['0.15 mg/kg'], frequencies: ['Once only'],
+      adult: { dose: '0.15 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.15, maxPerDose: 15, round: 0.5 }, note: 'Intubation 150 micrograms/kg; maintenance 30 micrograms/kg about every 20 minutes. Broken down in the blood (Hofmann elimination): no change in kidney or liver impairment. Cap 15 mg: practice cap, not a BNF figure; dose obese patients by ideal/adjusted body weight per local anaesthetic practice.' },
+      child: { weight: { unit: 'mg', perKg: 0.15, maxPerDose: 15, round: 0.1 }, frequency: 'Once only', minAgeMonths: 1, avoidReason: 'Neonates: specialist only.', note: 'Intubation 150 micrograms/kg. Cap 15 mg: practice cap, not a BNF figure.' },
+    }],
+  },
+  {
+    name: 'Neostigmine-Glycopyrronium', genericName: 'Neostigmine Metilsulfate with Glycopyrronium Bromide', categories: ['others'],
+    aliases: ['Neostigmine/Glycopyrronium', 'Neostigmine/Glycopyrrolate'],
+    instructions: HOSPITAL_ONLY + ' Anaesthetist only. Each mL: neostigmine 2.5 mg with glycopyrronium 500 micrograms.',
+    renal: 'Neostigmine builds up: use with care.',
+    routes: [{
+      route: 'intravenous', options: ['1 mL', '2 mL'], frequencies: ['Once only'],
+      adult: { dose: '0.02 mL/kg', frequency: 'Once only', weight: { unit: 'mL', perKg: 0.02, maxPerDose: 2, round: 0.1 }, note: 'Reversal of non-depolarising block: 1–2 mL (neostigmine 2.5–5 mg with glycopyrronium 0.5–1 mg) over 10–30 seconds; max 2 mL.' },
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): children 0.02 mL/kg, max 2 mL (BNFc).
+      child: { weight: { unit: 'mL', perKg: 0.02, maxPerDose: 2, round: 0.1 }, frequency: 'Once only', note: '0.02 mL/kg (neostigmine 50 micrograms/kg with glycopyrronium 10 micrograms/kg); max 2 mL.' },
+    }],
+  },
+  {
+    name: 'Methylthioninium Chloride', genericName: 'Methylthioninium Chloride', categories: ['others'],
+    aliases: ['Methylene Blue', 'Proveblue'],
+    instructions: HOSPITAL_ONLY + ' Turns urine and skin blue-green. Contraindicated in G6PD deficiency (haemolysis; common in Nigeria — ask or test first). Risk of serotonin syndrome with SSRIs, SNRIs or MAOIs.',
+    // CHECK: kidney wording is conservative (SPC: use with care in severe impairment).
+    renal: 'Severe impairment: use with care; consider the lower dose.',
+    routes: [{
+      route: 'intravenous', options: ['1 mg/kg', '2 mg/kg'], frequencies: ['Once only'],
+      adult: { dose: '1 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 1, maxPerDose: 100, round: 5 }, note: 'Drug-induced methaemoglobinaemia: 1–2 mg/kg over 5 minutes; repeat after 1 hour if needed (max 7 mg/kg in total). Cap 100 mg: practice cap, not a BNF figure. Surgical dye uses (sentinel node, fistula) are different: not entered.' },
+    }],
+  },
+  {
+    name: 'Solifenacin', genericName: 'Solifenacin Succinate', categories: ['others'],
+    aliases: ['Vesicare'],
+    instructions: 'Swallow whole with water, once a day. Dry mouth and constipation are common. Get help for a painful red eye or if you cannot pass urine.',
+    renal: 'eGFR under 30: max 5 mg a day.', elderly: 'Anticholinergic: can worsen confusion — review.', hepatic: 'Moderate impairment: max 5 mg a day; avoid in severe.',
+    routes: [{ route: 'oral', options: ['5 mg', '10 mg'], adult: { dose: '5 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '10 mg', note: 'Overactive bladder. Increase to 10 mg once daily if needed.' } }],
+  },
+  {
+    name: 'Mirabegron', genericName: 'Mirabegron', categories: ['others'],
+    aliases: ['Betmiga', 'Myrbetriq'],
+    instructions: 'Swallow whole, once a day, with or without food. Blood pressure is checked before and during treatment.',
+    renal: 'eGFR 15–29: 25 mg once daily; avoid if under 15.', hepatic: 'Moderate impairment: 25 mg once daily; avoid in severe.',
+    routes: [{ route: 'oral', options: ['25 mg', '50 mg'], adult: { dose: '50 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '50 mg', note: 'Overactive bladder. Not in severe uncontrolled high blood pressure (180/110 or more).' } }],
+  },
 ];

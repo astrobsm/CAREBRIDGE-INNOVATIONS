@@ -21,6 +21,13 @@ const DTG_SEPARATE = ' Take it 2 hours before or 6 hours after antacids, or iron
 const TDF_RENAL = 'Tenofovir (TDF): avoid fixed-dose combinations if eGFR is under 50; check creatinine at baseline and yearly.';
 /** The top of the children's age range (16 years), in months. */
 const ADULT_TO = 192;
+/** WHO malaria guidelines: artesunate-mefloquine once daily for 3 days, by weight. */
+const ASMQ_BANDS = [
+  { minKg: 5, maxKg: 9, dose: '1 tablet (25/55 mg)' },
+  { minKg: 9, maxKg: 18, dose: '2 tablets (25/55 mg)' },
+  { minKg: 18, maxKg: 30, dose: '1 tablet (100/220 mg)' },
+  { minKg: 30, maxKg: 400, dose: '2 tablets (200/440 mg)' },
+];
 
 const AL_BANDS = [
   { minKg: 5, maxKg: 15, dose: '1 tablet (20/120 mg)' },
@@ -704,5 +711,67 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
       route: 'oral',
       adult: { dose: '100 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '200 mg', note: 'Booster: 100 mg with the partner protease inhibitor (12 hourly with twice-daily ones).' },
     }],
+  },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Artesunate-Mefloquine', genericName: 'Artesunate-Mefloquine', categories: ['antimalarials'],
+    aliases: ['ASMQ', 'Artesunate/Mefloquine'],
+    instructions: 'Take with or after food. ' + ACT_INSTRUCTIONS + ' Mefloquine can cause dizziness, vivid dreams, anxiety or low mood: report these. Not after epilepsy or serious mental illness.',
+    routes: [{
+      route: 'oral', options: ['1 tablet (100/220 mg)', '2 tablets (200/440 mg)'],
+      adult: { dose: '2 tablets (200/440 mg)', frequency: 'Once daily', duration: '3 days', weightBands: ASMQ_BANDS },
+      child: { weightBands: ASMQ_BANDS, frequency: 'Once daily', duration: '3 days', note: 'Paediatric tablets (25/55 mg) under 18 kg. Not under 5 kg.' },
+    }],
+  },
+  {
+    name: 'Biktarvy', genericName: 'Bictegravir/Emtricitabine/Tenofovir Alafenamide', categories: ['antiretrovirals'],
+    aliases: ['Bictegravir/Emtricitabine/TAF', 'BIC/FTC/TAF'],
+    instructions: ARV_INSTRUCTIONS + DTG_SEPARATE,
+    // CHECK: kidney and liver wording is conservative (BNF: avoid if eGFR under 30; avoid in severe hepatic impairment).
+    renal: 'Avoid if eGFR is under 30.', hepatic: 'Avoid in severe liver impairment.',
+    routes: [{ route: 'oral', adult: { dose: '1 tablet (50/200/25 mg)', frequency: 'Once daily', duration: 'Ongoing', maxDaily: 'Max 1 tablet a day', note: 'Not with rifampicin.' } }],
+  },
+  {
+    name: 'Triumeq', genericName: 'Dolutegravir/Abacavir/Lamivudine', categories: ['antiretrovirals'],
+    aliases: ['DTG/ABC/3TC'],
+    instructions: 'Stop and come in at once for fever with a rash, vomiting, stomach pain, cough or breathlessness (abacavir allergy); never restart abacavir after this. ' + ARV_INSTRUCTIONS + DTG_SEPARATE,
+    // CHECK: kidney threshold for the fixed-dose tablet (older SPC: avoid if CrCl under 50; newer: under 30) — the stricter one is entered.
+    renal: 'Avoid if eGFR is under 50 (fixed-dose lamivudine): use the separate medicines.', hepatic: 'Avoid in moderate or severe liver impairment (abacavir).',
+    routes: [{ route: 'oral', adult: { dose: '1 tablet (50/600/300 mg)', frequency: 'Once daily', duration: 'Ongoing', maxDaily: 'Max 1 tablet a day', note: 'Only if HLA-B*5701 negative. With rifampicin: add dolutegravir 50 mg 12 hours later.' } }],
+  },
+  {
+    name: 'Delstrigo', genericName: 'Doravirine/Lamivudine/Tenofovir Disoproxil', categories: ['antiretrovirals'],
+    aliases: ['Doravirine/Lamivudine/TDF', 'DOR/3TC/TDF'],
+    instructions: ARV_INSTRUCTIONS,
+    renal: TDF_RENAL,
+    routes: [{ route: 'oral', adult: { dose: '1 tablet (100/300/300 mg)', frequency: 'Once daily', duration: 'Ongoing', maxDaily: 'Max 1 tablet a day', note: 'Not with rifampicin, carbamazepine or phenytoin (strong enzyme inducers).' } }],
+  },
+  {
+    name: 'Abacavir', genericName: 'Abacavir', categories: ['antiretrovirals'],
+    aliases: ['Ziagen', 'ABC'],
+    instructions: 'Stop and come in at once for fever with a rash, vomiting, stomach pain, cough or breathlessness (abacavir allergy); never restart abacavir after this. ' + ARV_INSTRUCTIONS,
+    hepatic: 'Mild impairment: reduce the dose (oral solution); avoid in moderate or severe impairment.',
+    routes: [{ route: 'oral', options: ['300 mg', '600 mg'], frequencies: ['Once daily', '12 hourly'], adult: { dose: '600 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '600 mg', note: 'Or 300 mg twice daily. Only if HLA-B*5701 negative; always with other antiretrovirals.' } }],
+  },
+  {
+    name: 'Emtricitabine', genericName: 'Emtricitabine', categories: ['antiretrovirals'],
+    aliases: ['Emtriva', 'FTC'],
+    instructions: ARV_INSTRUCTIONS,
+    renal: 'Lengthen the interval: eGFR 30–49, 200 mg every 48 hours; 15–29, every 72 hours; under 15, every 96 hours.',
+    routes: [{ route: 'oral', adult: { dose: '200 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '200 mg', note: 'Capsules; always with other antiretrovirals.' } }],
+  },
+  {
+    name: 'Rilpivirine', genericName: 'Rilpivirine', categories: ['antiretrovirals'],
+    aliases: ['Edurant'],
+    instructions: 'Take once a day WITH A MEAL (a drink alone is not enough). Never with omeprazole or any other PPI (it stops working); ranitidine-type medicines only 12 hours before or 4 hours after; antacids 2 hours before or 4 hours after. ' + ARV_INSTRUCTIONS,
+    routes: [{ route: 'oral', adult: { dose: '25 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '25 mg', note: 'Always with other antiretrovirals. Not with rifampicin, carbamazepine or phenytoin.' } }],
+  },
+  {
+    name: 'Entecavir', genericName: 'Entecavir', categories: ['others'],
+    aliases: ['Baraclude'],
+    instructions: 'Take on an empty stomach (2 hours after or 2 hours before food), at the same time every day. Do not stop without advice: hepatitis can flare.',
+    // CHECK: kidney wording is general (BNF gives a table of reduced doses for eGFR under 50).
+    renal: 'eGFR under 50: reduce the dose or lengthen the interval (BNF table).',
+    routes: [{ route: 'oral', options: ['0.5 mg', '1 mg'], adult: { dose: '0.5 mg', frequency: 'Once daily', duration: 'Ongoing', note: 'Chronic hepatitis B, nucleoside-naive. 1 mg once daily if lamivudine-refractory or decompensated liver disease.' } }],
   },
 ];

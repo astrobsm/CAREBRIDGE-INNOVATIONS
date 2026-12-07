@@ -887,4 +887,63 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
       adult: { dose: '6 mg/kg', frequency: 'Once daily', duration: '7 days', weight: { unit: 'mg', perKg: 6, maxPerDose: 800, round: 50 }, note: 'Skin, soft-tissue and other complicated infections: loading 6 mg/kg every 12 hours for 3 doses, then 6 mg/kg once daily (max 800 mg a dose: practice cap). Bone and joint infection: 12 mg/kg, with trough levels.' },
     }],
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Tedizolid', genericName: 'Tedizolid Phosphate', categories: ['antibiotics'],
+    aliases: ['Sivextro'],
+    instructions: 'Take once a day at the same time, with or without food. Finish the 6-day course.',
+    routes: [
+      { route: 'oral', adult: { dose: '200 mg', frequency: 'Once daily', duration: '6 days', note: 'Acute bacterial skin and skin-structure infection (the licensed use), on microbiology advice.' } },
+      { route: 'intravenous', adult: { dose: '200 mg', frequency: 'Once daily', duration: '6 days', note: 'Infuse over 1 hour. Switch to tablets when possible (same dose).' } },
+    ],
+  },
+  {
+    name: 'Tigecycline', genericName: 'Tigecycline', categories: ['antibiotics'],
+    aliases: ['Tygacil'],
+    instructions: 'Given in hospital as an infusion over 30–60 minutes. Nausea and vomiting are common.',
+    hepatic: 'Severe liver impairment (Child-Pugh C): 100 mg first, then 25 mg every 12 hours.',
+    routes: [{
+      route: 'intravenous', options: ['50 mg', '100 mg'], frequencies: ['12 hourly'],
+      adult: { dose: '50 mg', frequency: '12 hourly', duration: '5 days', note: 'Loading: 100 mg for the first dose, then 50 mg every 12 hours for 5–14 days (complicated skin and soft-tissue or intra-abdominal infection). Reserve for resistant organisms (higher mortality than comparators in trials).' },
+      child: { avoid: true, avoidReason: 'Children: specialist (microbiology) advice only — no dose entered.' },
+    }],
+  },
+  {
+    name: 'Fidaxomicin', genericName: 'Fidaxomicin', categories: ['antibiotics'],
+    aliases: ['Dificlir'],
+    instructions: 'Take 12 hours apart, with or without food; finish the 10-day course. Wash hands with soap and water (alcohol gel does not kill C. difficile spores).',
+    routes: [{ route: 'oral', adult: { dose: '200 mg', frequency: '12 hourly', duration: '10 days', note: 'Clostridioides difficile infection (its only use).' } }],
+  },
+  {
+    name: 'Oxytetracycline', genericName: 'Oxytetracycline', categories: ['antibiotics'],
+    instructions: EMPTY_STOMACH + ' Swallow with a full glass of water, sitting up. No milk, antacids, iron or zinc within 2 hours. Avoid strong sunlight. ' + FINISH,
+    renal: 'Avoid in kidney impairment (can make it worse): use doxycycline.',
+    routes: [{
+      route: 'oral', options: ['250 mg', '500 mg'], frequencies: ['6 hourly'],
+      adult: { dose: '500 mg', frequency: '6 hourly', duration: '7 days', maxDaily: '2 g', note: '250–500 mg four times a day. Acne (500 mg twice daily) is a different dose: enter it yourself.' },
+      child: { bands: [{ minMonths: 144, maxMonths: 192, dose: '250 mg' }], frequency: '6 hourly', duration: '7 days', minAgeMonths: 144, avoidReason: 'Under 12 years: avoid (stains growing teeth).', note: '12–17 years: 250–500 mg four times a day.' },
+    }],
+  },
+  {
+    name: 'Cefoperazone-Sulbactam', genericName: 'Cefoperazone with Sulbactam', categories: ['antibiotics'],
+    aliases: ['Cefoperazone/Sulbactam', 'Sulperazone', 'Sulperazon'],
+    instructions: 'Injection in hospital. No alcohol during and for 3 days after (flushing, vomiting). Can lower vitamin K: watch for bleeding (check the INR if on warfarin or poorly nourished). Not if allergic to cephalosporins or after a severe penicillin allergy.',
+    // Decided 7 Dec 2026 (owner accepted Claude's recommendation): the pharmacy stocks the 1:1 product; 2 g (combined) every 12 hours. Not a BNF drug — doses from the manufacturer's SPC (Sulperazon).
+    renal: 'Sulbactam builds up: CrCl 15–30 mL/min, max 1 g sulbactam every 12 hours; under 15, max 500 mg sulbactam every 12 hours.',
+    hepatic: 'Cefoperazone is cleared in bile: with liver disease or biliary obstruction, max 2 g cefoperazone a day unless levels are monitored.',
+    routes: (['intravenous', 'intramuscular'] as const).map(route => ({
+      route, options: ['1 g', '2 g'], frequencies: ['12 hourly'],
+      adult: { dose: '2 g', frequency: '12 hourly', duration: '7 days', maxDaily: '8 g', note: '1:1 product (2 g = cefoperazone 1 g + sulbactam 1 g): 2–4 g a day in 2 divided doses; severe infection up to 8 g a day (sulbactam max 4 g a day).' },
+    })),
+  },
+  {
+    name: 'Caspofungin', genericName: 'Caspofungin', categories: ['antifungals'],
+    aliases: ['Cancidas'],
+    instructions: 'Given in hospital as a 1-hour infusion once a day.',
+    hepatic: 'Moderate liver impairment: 35 mg once daily after the 70 mg first dose.',
+    routes: [{
+      route: 'intravenous', options: ['50 mg', '70 mg'], frequencies: ['Once daily'],
+      adult: { dose: '50 mg', frequency: 'Once daily', duration: '14 days', note: '70 mg on day 1, then 50 mg once daily (70 mg once daily if over 80 kg). Candidaemia: continue for at least 14 days after the last positive blood culture.' },
+    }],
+  },
 ];

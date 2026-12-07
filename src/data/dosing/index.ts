@@ -42,6 +42,7 @@ export const drugKey = (s?: string | null) => (s || '').toLowerCase().replace(/[
  */
 const UNLINKED_LINES: Record<string, string> = {
   [drugKey('Indomethacin (Tocolytic)')]: 'Obstetric dosing — prescribe per obstetric protocol.',
+  [drugKey('Eplerenone (Aldosteronism)')]: 'Primary aldosteronism dosing differs from the heart-failure dose — enter the dose yourself and check it.',
 };
 
 /** The note for a formulary line that is never dosed from a shared record, if it is one. */

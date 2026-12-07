@@ -590,4 +590,17 @@ export const GI_DRUGS: DrugRecord[] = [
       child: { bands: [{ minMonths: 36, maxMonths: 192, dose: '1 enema (5 mL)' }], frequency: 'Once only', minAgeMonths: 36, avoidReason: 'Under 3 years: check the BNFc.' },
     }],
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Mebeverine', genericName: 'Mebeverine Hydrochloride', categories: ['analgesics', 'antidiarrheals'],
+    aliases: ['Colofac'],
+    instructions: 'For bowel cramps (irritable bowel). Take 20 minutes before meals; swallow modified-release capsules whole.',
+    routes: [{ route: 'oral', options: ['135 mg', '200 mg MR'], frequencies: ['8 hourly', '12 hourly'], adult: { dose: '135 mg', frequency: '8 hourly', note: '135 mg three times a day; or 200 mg modified-release twice daily.' } }],
+  },
+  {
+    name: 'Dicycloverine', genericName: 'Dicycloverine Hydrochloride', categories: ['analgesics', 'antidiarrheals'],
+    aliases: ['Dicyclomine', 'Merbentyl'],
+    instructions: 'For bowel cramps. Can cause dry mouth, blurred vision and constipation. Avoid in glaucoma or an enlarged prostate.',
+    routes: [{ route: 'oral', options: ['10 mg', '20 mg'], frequencies: ['8 hourly', '6 hourly'], adult: { dose: '10 mg', frequency: '8 hourly', maxDaily: '80 mg', note: '10–20 mg three times a day. The injection listed in the formulary is not a BNF preparation: not entered.' } }],
+  },
 ];

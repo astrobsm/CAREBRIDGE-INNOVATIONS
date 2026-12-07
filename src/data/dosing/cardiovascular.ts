@@ -556,4 +556,61 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     hepatic: 'Avoid in moderate to severe liver disease.',
     routes: [{ route: 'oral', options: ['10 mg'], adult: { dose: '10 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '10 mg' } }],
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Eplerenone', genericName: 'Eplerenone', categories: ['antihypertensives'],
+    aliases: ['Inspra'],
+    instructions: 'Take once a day at the same time. Avoid potassium supplements and salt substitutes; potassium and kidney blood tests are checked before, after 1 week and regularly. Report muscle weakness or a slow pulse.',
+    // CHECK: kidney wording (BNF heart failure: eGFR 30–60 start 25 mg on alternate days; avoid under 30) — confirm.
+    renal: 'eGFR 30–60: start 25 mg on alternate days; avoid if eGFR is under 30. Stop if potassium is over 6 mmol/L.', hepatic: 'Avoid in severe liver impairment.',
+    routes: [{ route: 'oral', options: ['25 mg', '50 mg'], adult: { dose: '25 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '50 mg', note: 'Heart failure: 25 mg once daily, increased to 50 mg within 4 weeks if potassium allows.' } }],
+  },
+  {
+    name: 'Nicorandil', genericName: 'Nicorandil', categories: ['antihypertensives'],
+    aliases: ['Ikorel'],
+    instructions: 'Take twice a day. Headache is common at first. Report any ulcer of the mouth, skin, anus, bowel or eye at once: nicorandil ulcers heal only when it is stopped. Not with sildenafil, tadalafil or similar.',
+    routes: [{ route: 'oral', options: ['5 mg', '10 mg', '20 mg', '30 mg'], frequencies: ['12 hourly'], adult: { dose: '10 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '60 mg', note: 'Start 5 mg twice daily if prone to headache. Usual 10–20 mg twice daily (max 30 mg twice daily). Think of nicorandil in any wound or ulcer that will not heal.' } }],
+  },
+  {
+    name: 'Ivabradine', genericName: 'Ivabradine', categories: ['antihypertensives'],
+    aliases: ['Procoralan'],
+    instructions: 'Take twice a day with meals. Brief flashes of light in the vision are common at first. Report palpitations, dizziness or a slow pulse. Avoid grapefruit juice.',
+    renal: 'eGFR under 15: use with care.', elderly: '75 and over: start 2.5 mg twice daily.', hepatic: 'Avoid in severe liver impairment.',
+    routes: [{ route: 'oral', options: ['2.5 mg', '5 mg', '7.5 mg'], frequencies: ['12 hourly'], adult: { dose: '5 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '15 mg', note: 'Increase to 7.5 mg twice daily if needed; reduce if the resting heart rate stays under 50.' } }],
+  },
+  {
+    name: 'Ranolazine', genericName: 'Ranolazine', categories: ['antihypertensives'],
+    aliases: ['Ranexa'],
+    instructions: 'Swallow whole, twice a day, with or without food. Avoid grapefruit. Tell your doctor about dizziness, nausea or constipation.',
+    // CHECK: kidney and liver wording is conservative (BNF: caution eGFR 30–80, avoid under 30; avoid moderate–severe hepatic impairment).
+    renal: 'eGFR 30–80: increase slowly; avoid if eGFR is under 30.', elderly: 'Increase slowly.', hepatic: 'Avoid in moderate or severe liver impairment.',
+    routes: [{ route: 'oral', options: ['375 mg', '500 mg', '750 mg'], frequencies: ['12 hourly'], adult: { dose: '375 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '1.5 g', note: 'Increase after 2–4 weeks to 500 mg, then 750 mg twice daily.' } }],
+  },
+  {
+    name: 'Terazosin', genericName: 'Terazosin', categories: ['antihypertensives'],
+    aliases: ['Hytrin'],
+    instructions: 'Take the first dose at bedtime (it can make you faint); get up slowly. Dizziness on standing is common at first. Tell any eye surgeon you take it.',
+    elderly: 'Falls from low blood pressure on standing.',
+    routes: [{ route: 'oral', options: ['1 mg', '2 mg', '5 mg', '10 mg'], adult: { dose: '1 mg', frequency: 'At night', duration: 'Ongoing', maxDaily: '20 mg', note: 'Starting dose for both uses. High blood pressure: usually 2–10 mg once daily (max 20 mg). Benign prostatic enlargement: increase to 5–10 mg once daily (max 10 mg).' } }],
+  },
+  {
+    name: 'Cilostazol', genericName: 'Cilostazol', categories: ['anticoagulants'],
+    aliases: ['Pletal'],
+    instructions: 'Take twice a day, 30 minutes before or 2 hours after breakfast and the evening meal. Headache, diarrhoea and palpitations are common; report chest pain. Tell the surgeon before any operation (it affects platelets).',
+    renal: 'Avoid if eGFR is 25 or under.', hepatic: 'Avoid in moderate or severe liver impairment.',
+    routes: [{ route: 'oral', options: ['50 mg', '100 mg'], adult: { dose: '100 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '200 mg', note: 'Intermittent claudication. 50 mg twice daily with strong CYP3A4 or CYP2C19 inhibitors. Review after 3 months: stop if no benefit.' } }],
+  },
+  {
+    name: 'Dipyridamole-Aspirin MR', genericName: 'Dipyridamole with Aspirin', categories: ['anticoagulants'],
+    aliases: ['Dipyridamole/Aspirin', 'Aggrenox', 'Asasantin Retard'],
+    instructions: 'Swallow whole with food, twice a day. Headache is common at first. Keep the capsules in the original container. Tell the surgeon before any operation.',
+    renal: 'Avoid in severe kidney impairment.', hepatic: 'Avoid in severe liver impairment.',
+    routes: [{ route: 'oral', adult: { dose: '1 capsule (200/25 mg)', frequency: '12 hourly', duration: 'Ongoing', maxDaily: 'Max 2 capsules a day', note: 'Secondary prevention after stroke or TIA.' } }],
+  },
+  {
+    name: 'Idarucizumab', genericName: 'Idarucizumab', categories: ['anticoagulants', 'others'],
+    aliases: ['Praxbind'],
+    instructions: 'Given in hospital: two 2.5 g vials one straight after the other (each as an infusion over 5–10 minutes or a bolus). Reverses dabigatran only.',
+    routes: [{ route: 'intravenous', frequencies: ['Once only'], adult: { dose: '5 g', frequency: 'Once only', note: 'Dabigatran reversal for emergency surgery or life-threatening bleeding: 5 g (2 × 2.5 g). A second 5 g may be considered if bleeding recurs with prolonged clotting times.' } }],
+  },
 ];
