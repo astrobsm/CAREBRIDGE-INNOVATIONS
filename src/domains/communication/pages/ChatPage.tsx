@@ -140,7 +140,6 @@ export default function ChatPage() {
         senderId: user.id,
         senderName: `${user.firstName} ${user.lastName}`,
         senderRole: user.role,
-        senderAvatar: user.avatar,
         content: messageText.trim(),
         type: 'text',
         replyTo: replyingTo?.id,
@@ -238,7 +237,6 @@ export default function ChatPage() {
         userId: user.id,
         userName: `${user.firstName} ${user.lastName}`,
         userRole: user.role,
-        avatar: user.avatar,
         joinedAt: new Date(),
         isOnline: true,
       });
@@ -251,7 +249,6 @@ export default function ChatPage() {
             userId: selectedUser.id,
             userName: `${selectedUser.firstName} ${selectedUser.lastName}`,
             userRole: selectedUser.role,
-            avatar: selectedUser.avatar,
             joinedAt: new Date(),
           });
         }

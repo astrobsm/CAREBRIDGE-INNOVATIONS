@@ -39,6 +39,7 @@ import { LIMITS, memberPayloadProblem, patientPayloadProblem, patientRequirement
 import { recordFromPayload, type CertificateInput } from '../certificate';
 import { createLinkApi, envConfig, LinkApiError, signatureSrc, type LinkApi, type LinkMeta, type SentSubmission } from './api';
 import WeeklyUpdates from './WeeklyUpdates';
+import LinkHeadshotPrompt, { type HeadshotLinkApi } from '../../headshots/LinkHeadshotPrompt';
 
 export const PAGE_TITLE = 'AstroHEALTH — home care';
 export const INVALID_MESSAGE = 'This home-care link is not available. It may have expired, been replaced by a newer link, or been withdrawn, or the address may be incomplete. Please ask the coordinator who sent it for a new link.';
@@ -606,6 +607,11 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
   const [pin, setPin] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const storeKey = `homecare-link:${token ?? ''}`;
+  // A team member's headshot, asked for once the PIN has opened the link (async: a refusal never breaks the page).
+  const headshotApi = useMemo<HeadshotLinkApi | null>(() => (token && pin ? {
+    status: async () => api.headshotStatus(token, pin),
+    upload: async photo => api.addHeadshot(token, pin, photo),
+  } : null), [api, token, pin]);
 
   const refusal = useCallback((r: { error: string; attempts_left?: number; locked_until?: string }) => {
     if (r.error === 'invalid') setScreen({ name: 'invalid' });
@@ -699,6 +705,7 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
           )}
           {doc.kind === 'member' ? (
             <>
+              {headshotApi && <LinkHeadshotPrompt api={headshotApi} />}
               <MemberBrief doc={doc} />
               {sub ? (
                 <Block title="Your answer was sent" tone="teal">

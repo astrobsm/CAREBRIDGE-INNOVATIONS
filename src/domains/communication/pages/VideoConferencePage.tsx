@@ -1746,7 +1746,6 @@ export default function VideoConferencePage() {
       userId: user.id,
       userName: `${user.firstName} ${user.lastName}`,
       userRole: user.role,
-      avatar: user.avatar,
       joinedAt: new Date(),
       isHost: isHost,
       isCoHost: false,

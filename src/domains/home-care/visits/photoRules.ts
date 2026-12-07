@@ -81,9 +81,9 @@ export function sniffMime(b64: string): PhotoMime | null {
 }
 
 /** The first quality step at which the photo fits the target, or the last tried. */
-export function pickQuality(sizeAt: (q: number) => number, target: number = PHOTO_TARGET_BYTES): { quality: number; bytes: number } {
-  let last = { quality: JPEG_QUALITIES[JPEG_QUALITIES.length - 1] as number, bytes: Infinity };
-  for (const q of JPEG_QUALITIES) {
+export function pickQuality(sizeAt: (q: number) => number, target: number = PHOTO_TARGET_BYTES, qualities: readonly number[] = JPEG_QUALITIES): { quality: number; bytes: number } {
+  let last = { quality: qualities[qualities.length - 1] as number, bytes: Infinity };
+  for (const q of qualities) {
     const bytes = sizeAt(q);
     last = { quality: q, bytes };
     if (bytes <= target) return last;

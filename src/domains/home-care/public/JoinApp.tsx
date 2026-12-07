@@ -20,10 +20,13 @@ import { TEAM_STANDARDS } from '../standards';
 import { DEFAULT_REGISTRATION_BODY, REGISTRATION_BODIES, type TeamRole } from '../types';
 import { emptyJoinForm, joinFormToPayload, restoreDraft, type JoinForm } from './intakeForms';
 import { createIntakeApi, intakeEnvConfig, IntakeApiError, type IntakeApi, type PublicInfo } from './intakeApi';
+import HeadshotCapture from '../../headshots/HeadshotCapture';
+import type { HeadshotPayload } from '../../headshots/headshotRules';
 import { CallPractice, Card, Check, Chips, Choice, Honeypot, Input, PrivacyNotice, Shell, TextArea, describeDevice, field, fitSignature, useDraft } from './intakeUi';
 
 export const JOIN_TITLE = 'Join our home care team';
 export const JOIN_DRAFT_KEY = 'homecare-join:v1';
+export const JOIN_PHOTO_NOTE = 'The practice uses this photo to identify you on your team profile and on your ID card. It is seen only by the practice.';
 export const JOIN_SIGNATURE_NOTICE = 'Your signature confirms this profile, your declaration and the consents above. It is not a contract of engagement: the practice will contact you after checking your details.';
 
 type Screen = { name: 'form' } | { name: 'sent'; reference: string | null } | { name: 'closed' };
@@ -35,6 +38,8 @@ export default function JoinApp({ api: apiProp, storage }: { api?: IntakeApi; st
   const [screen, setScreen] = useState<Screen>({ name: 'form' });
   const [f, set, clearDraft] = useDraft<JoinForm>(JOIN_DRAFT_KEY, store, () => restoreDraft(emptyJoinForm(), (() => { try { return store?.getItem(JOIN_DRAFT_KEY); } catch { return null; } })()));
   const [sig, setSig] = useState<SignatureValue>({ method: 'signature' });
+  // The headshot: required on this page (kept in memory only, not in the saved draft).
+  const [photo, setPhoto] = useState<HeadshotPayload | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -54,9 +59,10 @@ export default function JoinApp({ api: apiProp, storage }: { api?: IntakeApi; st
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (!photo) { setProblem(intakeProblemInWords('photo')); return; }
     if (!sig.imageDataUrl) { setProblem(intakeProblemInWords('signature')); return; }
     const png = await fitSignature(sig.imageDataUrl, INTAKE_LIMITS.signatureMaxChars).catch(() => sig.imageDataUrl!);
-    const payload = joinFormToPayload(f, png, new Date(), describeDevice());
+    const payload = joinFormToPayload(f, png, new Date(), describeDevice(), photo);
     const p = teamProfileProblem(payload);
     if (p === 'spam') { clearDraft(); setScreen({ name: 'sent', reference: null }); return; }
     if (p) { setProblem(intakeProblemInWords(p)); return; }
@@ -112,6 +118,8 @@ export default function JoinApp({ api: apiProp, storage }: { api?: IntakeApi; st
           <Input label="Full name (first name and surname)" value={f.name} onChange={v => set({ name: v })} autoComplete="name" maxLength={INTAKE_LIMITS.nameMax} required testId="hc-join-name" />
           <Choice label="Profession / role" options={JOIN_ROLE_OPTIONS} value={f.role} onChange={chooseRole} required />
           {(f.role === 'other') && <Input label="Describe your role" value={f.roleDetail} onChange={v => set({ roleDetail: v })} maxLength={80} required />}
+          <HeadshotCapture value={photo} onChange={setPhoto} required label="Your photo (headshot)" testId="hc-join-photo" />
+          <p className="text-xs text-gray-600">{JOIN_PHOTO_NOTE}</p>
         </Card>
 
         <Card title="2. Registration and experience">

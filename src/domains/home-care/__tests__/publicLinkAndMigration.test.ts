@@ -83,7 +83,7 @@ describe('the public home-care link does not reach the EMR', () => {
     }
     for (const f of ['src/domains/home-care/public/WeeklyUpdates.tsx', 'src/domains/home-care/public/updateViews.ts']) expect(graph.files, f).toContain(f);
     const api = strip(readFileSync(join(ROOT, 'src/domains/home-care/public/api.ts'), 'utf8'));
-    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_link_open', 'app_home_care_link_reports', 'app_home_care_link_status', 'app_home_care_link_submit']);
+    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_link_open', 'app_home_care_link_reports', 'app_home_care_link_status', 'app_home_care_link_submit', 'app_home_care_member_photo']);
     expect(api).toMatch(/credentials: 'omit'/);
   });
 

@@ -11,6 +11,7 @@ import {
   type TeamProfilePayload, type TimeId,
 } from '../intake';
 import type { TeamRole } from '../types';
+import type { HeadshotPayload } from '../../headshots/headshotRules';
 
 export interface ApplyForm {
   role: ApplicantRole | '';
@@ -114,7 +115,8 @@ export const emptyJoinForm = (now = Date.now()): JoinForm => ({
   consents: [], signerName: '', website: '', startedAt: now,
 });
 
-export function joinFormToPayload(f: JoinForm, signaturePng: string, now: Date, device?: string): TeamProfilePayload {
+/** The join form as sent; the headshot rides along outside what is signed (intakeHashInput leaves it out). */
+export function joinFormToPayload(f: JoinForm, signaturePng: string, now: Date, device?: string, photo?: HeadshotPayload | null): TeamProfilePayload {
   const years = /^\d{1,2}$/.test(f.years.trim()) ? Number(f.years.trim()) : undefined;
   const fee = f.fee.replace(/[,\s₦]/g, '');
   const reg = { body: opt(f.regBody), number: opt(f.regNumber), expiresOn: opt(f.regExpires) };
@@ -145,7 +147,9 @@ export function joinFormToPayload(f: JoinForm, signaturePng: string, now: Date, 
     fillSeconds: Math.max(0, Math.round((now.getTime() - f.startedAt) / 1000)),
     device,
   });
-  return { ...p, contentHash: intakeContentHash(p) };
+  const out: TeamProfilePayload = { ...p, contentHash: intakeContentHash(p) };
+  if (photo) out.photo = { mime: photo.mime, data: photo.data, ...(photo.width ? { width: photo.width } : {}), ...(photo.height ? { height: photo.height } : {}) };
+  return out;
 }
 
 /** Restore a saved draft over the empty form (unknown keys dropped, types kept). */

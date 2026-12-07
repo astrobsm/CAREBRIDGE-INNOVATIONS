@@ -20,6 +20,8 @@ import { JOIN_CONSENTS, intakeHashMatches } from '../intake';
 import {
   REGISTRATION_FLAG_TEXT, profileApprovedText, profileRejectText, profileSummary, registrationFlag, type ProfileStatus, type TeamProfileRow,
 } from '../intakeMapping';
+import { fetchProfilePhoto } from '../memberPhotos';
+import HeadshotThumb from '../../headshots/HeadshotThumb';
 import { approveProfile, intakeErrorMessage, listTeamProfiles, markProfileSpam, rejectProfile, restoreProfile } from '../intakeService';
 import { loadSettings } from '../settings';
 import { signatureSrc } from '../public/api';
@@ -106,6 +108,13 @@ function ProfileSheet({ row, user, canManage, onClose, onChanged }: { row: TeamP
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const sig = signatureSrc(p.signature?.data);
+  // The headshot is read on its own (it is not in the list query): online, best effort.
+  const [photo, setPhoto] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let live = true;
+    fetchProfilePhoto(row.id).then(src => { if (live) setPhoto(src); }).catch(() => { if (live) setPhoto(null); });
+    return () => { live = false; };
+  }, [row.id]);
 
   const run = async (fn: () => Promise<void>, ok: string, text?: string) => {
     setBusy(true);
@@ -115,11 +124,15 @@ function ProfileSheet({ row, user, canManage, onClose, onChanged }: { row: TeamP
   return (
     <Sheet open onClose={onClose} label={`Team profile ${row.reference}`} size="lg">
       <div className="p-4 space-y-3" data-testid="hc-profile-sheet">
-        <div>
+        <div className="flex gap-3 items-start">
+          <HeadshotThumb src={photo ?? null} name={row.name} large testId="hc-profile-photo" />
+          <div className="min-w-0">
           <h2 className="text-lg font-bold">{row.name}</h2>
           <p className="text-xs text-gray-600">{row.reference} · received {when(row.submitted_at)} · {STATUS_TEXT[row.status]}{row.reviewed_by_name ? ` by ${row.reviewed_by_name}` : ''}{row.decision_note ? ` — ${row.decision_note}` : ''}</p>
           {row.registration_verified_on && <p className="text-xs text-teal-800">Registration verified on {row.registration_verified_on}{row.verification_note ? ` — ${row.verification_note}` : ''}</p>}
           {(flag === 'expired' || flag === 'expiring') && <p className="text-sm font-semibold text-red-700">{REGISTRATION_FLAG_TEXT[flag]} ({row.registration_expires_on})</p>}
+          {photo === null && <p className="text-xs text-gray-500">No photo was sent with this profile (it was sent before photos were asked for, or the photo could not be loaded). They are asked for one when they open a team link.</p>}
+          </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <a className={`${btn} inline-flex items-center gap-1`} href={`tel:${row.phone.replace(/[^\d+]/g, '')}`}><Phone size={16} /> Call</a>

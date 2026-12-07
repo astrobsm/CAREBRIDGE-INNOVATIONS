@@ -88,7 +88,7 @@ describe('the public visit-log page does not reach the EMR', () => {
       expect(graph.files, f).toContain(f);
     }
     const api = strip(readFileSync(join(ROOT, 'src/domains/home-care/visits/public/api.ts'), 'utf8'));
-    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_visit_link_status', 'app_home_care_visit_open', 'app_home_care_visit_photo_add', 'app_home_care_visit_submit']);
+    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_member_photo', 'app_home_care_visit_link_status', 'app_home_care_visit_open', 'app_home_care_visit_photo_add', 'app_home_care_visit_submit']);
     expect(api).toMatch(/credentials: 'omit'/);
   });
 

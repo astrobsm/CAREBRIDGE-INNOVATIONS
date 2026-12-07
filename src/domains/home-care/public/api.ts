@@ -8,6 +8,8 @@
  * weekly updates in 20261208100000_home_care_settings_photos_reports.sql).
  */
 
+import type { HeadshotPayload } from '../../headshots/headshotRules';
+import type { HeadshotLinkResult } from '../../headshots/LinkHeadshotPrompt';
 import type { LinkKind, LinkSnapshot, MemberSubmissionPayload, PatientSubmissionPayload } from '../types';
 
 /** A weekly update as the patient's link shows it (never the clinician's notes). */
@@ -74,6 +76,8 @@ export const RPC_STATUS = 'app_home_care_link_status';
 export const RPC_OPEN = 'app_home_care_link_open';
 export const RPC_SUBMIT = 'app_home_care_link_submit';
 export const RPC_REPORTS = 'app_home_care_link_reports';
+/** A team member's headshot (supabase/migrations/20261215100000_staff_headshots.sql). */
+export const RPC_MEMBER_PHOTO = 'app_home_care_member_photo';
 
 export function envConfig(): ApiConfig {
   return {
@@ -86,7 +90,7 @@ export function createLinkApi(cfg: ApiConfig) {
   const base = cfg.url.replace(/\/+$/, '');
   const doFetch = cfg.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 
-  async function rpc<T>(fn: typeof RPC_STATUS | typeof RPC_OPEN | typeof RPC_SUBMIT | typeof RPC_REPORTS, body: Record<string, unknown>): Promise<T> {
+  async function rpc<T>(fn: typeof RPC_STATUS | typeof RPC_OPEN | typeof RPC_SUBMIT | typeof RPC_REPORTS | typeof RPC_MEMBER_PHOTO, body: Record<string, unknown>): Promise<T> {
     if (!base || !cfg.anonKey) throw new LinkApiError('This page is not connected to the AstroHEALTH server.', false);
     let res: Response;
     try {
@@ -120,6 +124,11 @@ export function createLinkApi(cfg: ApiConfig) {
     /** The photos the clinician included in one update. */
     reportPhotos: (token: string, pin: string, reportId: string) =>
       rpc<ReportPhotosResult>(RPC_REPORTS, { p_token: token, p_pin: pin, p_report_id: reportId }),
+    /** Is the team member's headshot on file? (Member invitations only.) */
+    headshotStatus: (token: string, pin: string) => rpc<HeadshotLinkResult>(RPC_MEMBER_PHOTO, { p_token: token, p_pin: pin, p_kind: 'invite' }),
+    /** Save the team member's headshot. */
+    addHeadshot: (token: string, pin: string, photo: HeadshotPayload) =>
+      rpc<HeadshotLinkResult>(RPC_MEMBER_PHOTO, { p_token: token, p_pin: pin, p_kind: 'invite', p_photo: photo }),
   };
 }
 
