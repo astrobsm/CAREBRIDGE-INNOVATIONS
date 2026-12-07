@@ -133,6 +133,8 @@ export function labRequestsAsInvestigations(labRequests: LabRequest[] = []): Inv
       completedAt: r.completedAt || r.collectedAt || r.requestedAt,
       results: (r.tests || []).filter(t => t?.result != null && t.result !== '').map(t => ({
         parameterName: t.name, value: t.result as string, unit: t.unit, referenceRange: t.referenceRange,
+        // The Laboratory page's "abnormal" tick, kept so readers can flag the result.
+        ...(t.isAbnormal ? { isAbnormal: true } : {}),
         resultDate: ((t as { uploadedAt?: Date | string }).uploadedAt || r.completedAt || r.collectedAt || r.requestedAt) as Date,
       })),
       createdAt: r.requestedAt,

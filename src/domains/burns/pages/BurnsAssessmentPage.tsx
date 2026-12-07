@@ -42,6 +42,8 @@ import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import UnitSelect, { UnitValueInput, useAnalyteUnit } from '../../../components/common/UnitSelect';
 import { convertText, roundTo, textInUnit } from '../../../utils/units';
+import CalcWeightNote, { useRecordWeightPrefill } from '../components/CalcWeightNote';
+import { usableWeightKg, WEIGHT_NEEDED } from '../utils/calcWeight';
 
 const burnSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -174,7 +176,11 @@ export default function BurnsAssessmentPage() {
     },
   });
 
-  const patientWeight = watch('patientWeight') || 70;
+  // Never an assumed weight: 0 (no figures, "weight needed") until one is entered or taken from the record.
+  const patientWeight = usableWeightKg(watch('patientWeight')) ?? 0;
+  const weightNeeded = patientWeight === 0;
+  // The record's latest weight (with its date) fills the box when the patient is known.
+  const weightFromRecord = useRecordWeightPrefill(watch('patientId'), watch('patientWeight'), kg => setValue('patientWeight', kg, { shouldValidate: true }));
   // The form keeps the weight in kg (what the assessment stores). In kg the box is the form's own input,
   // exactly as before; in lb a separate box converts each keystroke to kg.
   const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
@@ -403,6 +409,7 @@ export default function BurnsAssessmentPage() {
                     onChange={kg => setValue('patientWeight', kg == null ? NaN : kg, { shouldDirty: true })}
                     className="input min-w-0 flex-1" selectClassName="input w-16" />
                 </div>
+                <CalcWeightNote weightKg={patientWeight} fromRecord={weightFromRecord} />
               </div>
               <div>
                 <label className="label">Gender</label>
@@ -505,6 +512,9 @@ export default function BurnsAssessmentPage() {
 
         {/* Results Panel */}
         <div className="space-y-4">
+          {tbsaPercentage > 0 && weightNeeded && (
+            <div role="alert" className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{WEIGHT_NEEDED}</div>
+          )}
           {/* Burn fluids: ATLS 10th */}
           {parklandCalculation && (
             <motion.div
@@ -893,6 +903,7 @@ export default function BurnsAssessmentPage() {
                         <UnitSelect analyte="weight" value={weightUnit} onChange={changeWeightUnit} className="input w-16" />
                       </div>
                       {weightUnit !== 'kg' && Number(patientWeight) > 0 && <p className="text-xs text-gray-500 mt-0.5">Saved as {patientWeight} kg</p>}
+                      <CalcWeightNote weightKg={patientWeight} fromRecord={weightFromRecord} />
                     </div>
                   </div>
 

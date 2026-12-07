@@ -348,7 +348,7 @@ function generateABCAssessment(input: EmergencyCDSInput): ABCAssessment {
       status: circulationStatus,
       ivAccessRequired: '2 large-bore IV cannulae (≥18G) in antecubital fossae',
       fluidType: 'Crystalloid (0.9% Normal Saline or Balanced Solution e.g., Ringer\'s Lactate)',
-      initialBolusVolume: 30 * (input.patientProfile.weight || 70), // 30 mL/kg
+      initialBolusVolume: 30 * weightOf(input), // 30 mL/kg
       bolusRate: 'Rapid infusion over 15-30 minutes',
       monitoringParameters: [
         'Blood pressure every 5-15 minutes',
@@ -501,7 +501,7 @@ function generateGlycaemicControl(input: EmergencyCDSInput): GlycaemicControl {
 
 function generateFluidElectrolyteManagement(input: EmergencyCDSInput): FluidElectrolyteManagement {
   const lab = input.laboratory || {};
-  const weight = input.patientProfile.weight || 70;
+  const weight = weightOf(input);
   
   // Estimate dehydration severity
   let dehydrationSeverity = input.patientProfile.dehydrationSeverity || 'moderate';
@@ -683,7 +683,7 @@ function generateAnaemiaManagement(input: EmergencyCDSInput): AnaemiaManagement 
 
 function generateRenalMetabolicSupport(input: EmergencyCDSInput): RenalMetabolicSupport {
   const lab = input.laboratory || {};
-  const weight = input.patientProfile.weight || 70;
+  const weight = weightOf(input);
   
   let renalStatus: RenalMetabolicSupport['renalStatus'] = 'normal';
   
@@ -877,7 +877,7 @@ function generateFitnessEndpoints(input: EmergencyCDSInput): SurgicalFitnessEndp
     urineOutput: {
       target: '≥0.5 mL/kg/hr',
       achieved: input.urineOutput?.hourlyUrineOutput !== undefined && 
-                input.urineOutput.hourlyUrineOutput >= 0.5 * (input.patientProfile.weight || 70),
+                input.urineOutput.hourlyUrineOutput >= 0.5 * weightOf(input),
       currentValue: input.urineOutput?.hourlyUrineOutput 
         ? `${input.urineOutput.hourlyUrineOutput} mL/hr`
         : 'Not measured',
@@ -1284,6 +1284,8 @@ export async function generateEmergencyCDSAssessment(
   input: EmergencyCDSInput,
   surgeryId?: string
 ): Promise<EmergencyCDSAssessment> {
+  // Fluid boluses, deficits and urine targets are per kg: refuse without a weight.
+  weightOf(input);
   // Generate all sections
   const triage = generateTriageAssessment(input);
   const abcAssessment = generateABCAssessment(input);
@@ -1342,6 +1344,14 @@ export async function generateEmergencyCDSAssessment(
 // ============================================================
 // UTILITY FUNCTIONS
 // ============================================================
+
+/** The patient's weight in kg. Throws when none is recorded: never an assumed 70 kg. */
+export function weightOf(input: Pick<EmergencyCDSInput, 'patientProfile'>): number {
+  const w = Number(input.patientProfile?.weight);
+  if (!Number.isFinite(w) || w <= 0) throw new Error(WEIGHT_NEEDED_CDS);
+  return w;
+}
+export const WEIGHT_NEEDED_CDS = 'Weight needed: fluid volumes and urine-output targets are worked out per kg. Enter the patient\'s weight.';
 
 export function calculateMeanArterialPressure(systolic: number, diastolic: number): number {
   return Math.round(diastolic + (systolic - diastolic) / 3);

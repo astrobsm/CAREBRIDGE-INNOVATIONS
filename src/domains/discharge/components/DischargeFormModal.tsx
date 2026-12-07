@@ -54,6 +54,8 @@ import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBa
 import { loadMedContext } from '../../mdt/service';
 import { takeHomeFromCurrent } from '../utils/takeHome';
 import { clearDischargeDraft, loadDischargeDraft, saveDischargeDraft } from '../utils/dischargeDraft';
+import { admissionInvestigations, investigationsBlock, withInvestigations } from '../utils/dischargeInvestigations';
+import DischargeInvestigationsPicker from './DischargeInvestigationsPicker';
 
 const medicationSchema = z.object({
   name: z.string().min(1, 'Medication name required'),
@@ -84,6 +86,9 @@ const dischargeFormSchema = z.object({
   hospitalCourse: z.string().min(10, 'Please provide detailed hospital course'),
   proceduresPerformed: z.string().optional(),
   consultations: z.string().optional(),
+  // Investigations picked for the summary (ids of this admission's results) and free text.
+  investigationIds: z.array(z.string()).optional(),
+  investigationsNote: z.string().optional(),
   
   // Condition at Discharge
   conditionAtDischarge: z.enum(['improved', 'stable', 'unchanged', 'deteriorated']),
@@ -189,6 +194,8 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
       dischargeDisposition: 'home',
       dischargeMedications: [],
       followUpAppointments: [],
+      investigationIds: [],
+      investigationsNote: '',
       dietaryInstructions: 'Regular diet as tolerated',
       activityRestrictions: 'Light activities for 2 weeks. Avoid strenuous activities.',
       warningSignsToWatch: 'Fever, severe pain, bleeding, wound discharge, difficulty breathing',
@@ -265,6 +272,21 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
     }
   }, [patientSurgeries, admissionSurgeries, proceduresPerformed, setValue]);
 
+  // This admission's results (admission date → now), Results tab and Laboratory page.
+  const admissionResults = useLiveQuery(async () => {
+    const [investigations, labRequests] = await Promise.all([
+      db.investigations.where('patientId').equals(admission.patientId).toArray(),
+      db.labRequests.where('patientId').equals(admission.patientId).toArray(),
+    ]);
+    return admissionInvestigations(investigations, labRequests, { from: admission.admissionDate, sex: patient?.gender });
+  }, [admission.patientId, admission.admissionDate, patient?.gender]);
+  const pickedInvestigationIds = watch('investigationIds') ?? [];
+  /** The hospital course as saved: the typed course plus the picked investigations block. */
+  const courseWithInvestigations = (d: Pick<DischargeFormData, 'hospitalCourse' | 'investigationIds' | 'investigationsNote'>) => {
+    const ids = new Set(d.investigationIds ?? []);
+    return withInvestigations(d.hospitalCourse || '', investigationsBlock((admissionResults ?? []).filter(i => ids.has(i.id)), d.investigationsNote));
+  };
+
   const nextStep = () => setCurrentStep(prev => Math.min(prev + 1, 6));
   const prevStep = () => setCurrentStep(prev => Math.max(prev - 1, 1));
 
@@ -315,7 +337,9 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
         // parseLegacy keeps list labels that contain a comma whole.
         comorbidities: parseLegacy(data.comorbidities, COMORBIDITY_OPTIONS),
 
-        hospitalCourse: data.hospitalCourse,
+        // The picked investigations go in the hospital course under their own
+        // heading (the cloud table has no investigations column).
+        hospitalCourse: courseWithInvestigations(data),
         // Date, surgeon and outcome come from the matching surgery record;
         // a line with no record keeps only its name (nothing is invented).
         proceduresPerformed: buildDischargeProcedures(data.proceduresPerformed, admissionSurgeries, users || []),
@@ -420,7 +444,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
         admittingDiagnosis: data.admittingDiagnosis,
         finalDiagnosis: data.finalDiagnosis.split(',').map(d => d.trim()),
         comorbidities: parseLegacy(data.comorbidities, COMORBIDITY_OPTIONS),
-        hospitalCourse: data.hospitalCourse,
+        hospitalCourse: courseWithInvestigations(data),
         conditionAtDischarge: data.conditionAtDischarge,
         dischargeDisposition: data.dischargeDisposition,
         dischargeMedications: data.dischargeMedications as DischargeMedication[],
@@ -640,6 +664,15 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                     </p>
                   )}
                 </div>
+
+                <DischargeInvestigationsPicker
+                  candidates={admissionResults}
+                  selected={pickedInvestigationIds}
+                  onSelectedChange={ids => setValue('investigationIds', ids, { shouldDirty: true })}
+                  note={watch('investigationsNote') || ''}
+                  onNoteChange={v => setValue('investigationsNote', v, { shouldDirty: true })}
+                  admissionDate={admission.admissionDate}
+                />
 
                 <div>
                   <label className="label">Consultations (comma-separated)</label>
@@ -1042,6 +1075,10 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                     <div>
                       <h4 className="text-sm font-medium text-gray-500">Disposition</h4>
                       <p className="font-medium capitalize">{formValues.dischargeDisposition?.replace('-', ' ')}</p>
+                    </div>
+                    <div>
+                      <h4 className="text-sm font-medium text-gray-500">Investigations</h4>
+                      <p className="font-medium">{pickedInvestigationIds.length} result set(s){formValues.investigationsNote?.trim() ? ' + notes' : ''}</p>
                     </div>
                     <div>
                       <h4 className="text-sm font-medium text-gray-500">Discharge Medications</h4>

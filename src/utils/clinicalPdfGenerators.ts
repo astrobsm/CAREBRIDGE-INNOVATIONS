@@ -1101,7 +1101,8 @@ export interface BurnsAssessmentPDFOptions {
   mechanism: string;
   tbsa: number;
   affectedAreas: { name: string; percent: number; depth: string }[];
-  patientWeight: number;
+  /** kg; absent when not recorded (never an assumed weight). */
+  patientWeight?: number;
   fluidRequirement?: {
     total24hr: number;
     first8hr: number;
@@ -1196,7 +1197,7 @@ export function generateBurnsAssessmentPDF(options: BurnsAssessmentPDFOptions): 
   doc.setFont(PDF_FONTS.primary, 'bold');
   doc.text('Weight:', 130, yPos + 13);
   doc.setFont(PDF_FONTS.primary, 'normal');
-  doc.text(`${patientWeight} kg`, 148, yPos + 13);
+  doc.text(patientWeight && patientWeight > 0 ? `${patientWeight} kg` : 'Not recorded', 148, yPos + 13);
 
   doc.setFont(PDF_FONTS.primary, 'bold');
   doc.text('Inhalation Injury:', 20, yPos + 20);
@@ -1788,7 +1789,8 @@ export function generateBurnsPDFFromEntity(burn: BurnAssessment, patient?: Patie
     burnType: burn.burnType,
     mechanism: burn.mechanism,
     tbsa: burn.tbsaPercentage,
-    patientWeight: 70, // Default weight since not in type
+    // The assessment does not store a weight: printed "Not recorded", never an assumed 70 kg.
+    patientWeight: undefined,
     affectedAreas: mappedAreas,
     fluidRequirement: {
       total24hr: burn.parklandFormula.fluidRequirement24h,
