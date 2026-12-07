@@ -33,9 +33,12 @@ export const DEFAULT_SETTINGS: HomeCareSettings = {
   practicePhone: '+234 902 872 4839',
   practiceEmail: 'info.astrohealth@gmail.com',
   practiceWhatsApp: '',
-  bankName: '',
-  accountName: '',
-  accountNumber: '',
+  // The practice's home-care account (owner, 7 Dec 2026). Built in so every
+  // device shows it even if Settings was never saved; a blank saved value
+  // falls back to these (normaliseSettings), a different saved value wins.
+  bankName: 'Moniepoint MFB',
+  accountName: 'Bonnesante Medicals - Astrohealth Services',
+  accountNumber: '4006537219',
   paymentNote: 'Use the patient\'s name as the payment reference and send the receipt to the coordinator.',
   defaultCoordinationFee: 0,
   defaultCoordinationBasis: 'one_off',
@@ -52,6 +55,9 @@ export const DEFAULT_SETTINGS: HomeCareSettings = {
 type KV = Pick<Storage, 'getItem' | 'setItem'> & Partial<Pick<Storage, 'removeItem'>>;
 const browser = (): KV | null => { try { return typeof window !== 'undefined' ? window.localStorage : null; } catch { return null; } };
 
+/** Payment fields where a blank saved value means "use the built-in account". */
+const BLANK_USES_DEFAULT = new Set(['bankName', 'accountName', 'accountNumber']);
+
 /** Settings merged over the defaults; a bad or missing value falls back to the default. */
 export function normaliseSettings(raw: unknown): HomeCareSettings {
   const o = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
@@ -62,6 +68,7 @@ export function normaliseSettings(raw: unknown): HomeCareSettings {
       const n = Number(v);
       if (v !== undefined && v !== '' && Number.isFinite(n) && n >= 0) out[k] = n;
     } else if (typeof v === 'string') {
+      if (BLANK_USES_DEFAULT.has(k) && !v.trim()) continue;
       out[k] = k === 'defaultCoordinationBasis' && !['one_off', 'per_week', 'per_month'].includes(v) ? def : v.slice(0, 500);
     }
   }
