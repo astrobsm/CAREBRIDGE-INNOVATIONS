@@ -13,6 +13,7 @@ import {
 import { format, differenceInDays } from 'date-fns';
 import type { DischargeSummary, Patient } from '../types';
 import { patientFullName } from './patientName';
+import { splitHospitalCourse } from '../domains/discharge/utils/dischargeInvestigations';
 
 // Styles for the PDF
 // TYPOGRAPHY: Helvetica (safe embedded font), minimum 10pt
@@ -327,7 +328,17 @@ const DischargeSummaryDocument = ({
         {/* Hospital Course */}
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>HOSPITAL COURSE</Text>
-          <Text style={styles.paragraph}>{summary.hospitalCourse}</Text>
+          <Text style={styles.paragraph}>{splitHospitalCourse(summary.hospitalCourse).course}</Text>
+
+          {/* Kept in the hospital course under its own heading (no investigations column in the cloud table). */}
+          {splitHospitalCourse(summary.hospitalCourse).investigations.length > 0 && (
+            <View style={{ marginTop: 10 }}>
+              <Text style={{ fontWeight: 'bold', marginBottom: 5 }}>Investigations during this admission:</Text>
+              {splitHospitalCourse(summary.hospitalCourse).investigations.map((line, i) => (
+                <Text key={i} style={styles.listItem}>• {line}</Text>
+              ))}
+            </View>
+          )}
           
           {summary.proceduresPerformed.length > 0 && (
             <View style={{ marginTop: 10 }}>

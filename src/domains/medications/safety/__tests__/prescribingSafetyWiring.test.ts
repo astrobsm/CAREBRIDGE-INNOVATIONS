@@ -21,6 +21,7 @@ const ENTRY_POINTS: Record<string, RegExp[]> = {
   'src/domains/mdt/components/HarmonisationPanel.tsx': [/PrescribingSafetyGate/, /!safety\.ready/, /overridesByDrug/],
   'src/domains/clinical/components/scribe/ImplementationDialog.tsx': [/PrescribingSafetyGate/, /!rxSafety\.ready/, /rxSafety\.overridesFor/],
   'src/domains/discharge/components/DischargeFormModal.tsx': [/PrescribingSafetyGate/, /!rxSafety\.ready/, /rxSafety\.overridesFor/],
+  'src/domains/post-op-care/components/PostOpCarePlanModal.tsx': [/PrescribingSafetyGate/, /!rxSafety\.ready/, /rxSafety\.overridesFor/],
   // Treatment planning
   'src/components/clinical/TreatmentPlanCard.tsx': [/PrescribingSafetyGate/, /!orderSafety\.ready/, /orderSafety\.overridesFor/],
   'src/domains/clinical/clerkingPlan/components/ManualPlanBuilder.tsx': [/PrescribingSafetyGate/, /safetyBlocks/, /safety\.overridesFor/],
