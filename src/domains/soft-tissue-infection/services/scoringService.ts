@@ -4,7 +4,7 @@
 // ============================================
 
 import type { LRINECScore } from '../types';
-import { unitDef, type AnalyteId } from '../../../utils/units/analytes';
+import { CREATININE_UMOL_PER_MGDL, unitDef, type AnalyteId } from '../../../utils/units/analytes';
 
 // ============================================
 // LRINEC Score Calculator
@@ -26,9 +26,11 @@ export type LRINECUnits = Partial<Record<LRINECUnitItem, string>>;
 /**
  * Wong 2004 cut-offs, written in each unit as published (MDCalc gives the
  * same conventional figures). A value is compared in the unit it was typed
- * in, so a boundary value scores as the criterion says in that unit:
- * creatinine 1.6 mg/dL scores 0 (≤ 1.6) even though 1.6 × 88.4 = 141.4 µmol/L,
- * and 180 mg/dL glucose scores 0 (≤ 180).
+ * in, so a boundary value scores as the criterion says in that unit
+ * (180 mg/dL glucose scores 0, ≤ 180). Creatinine is the exception, by the
+ * owner's decision (7 Dec 2026): it is always judged in µmol/L (> 141), so
+ * 1.6 mg/dL (= 141.4 µmol/L) scores 2 here and on the clerking NSTI screen
+ * alike — erring towards suspicion of necrotising infection.
  */
 const LRINEC_CUTS = {
   crp: { 'mg/L': 150, 'mg/dL': 15 },                       // ≥ → 4
@@ -56,7 +58,11 @@ export function lrinecPoints(item: 'crp' | 'wbc' | 'hemoglobin' | 'sodium' | 'cr
       return value < severe ? 2 : value <= mild ? 1 : 0;
     }
     case 'sodium': return value < 135 ? 2 : 0;
-    case 'creatinine': return value > LRINEC_CUTS.creatinine[lrinecUnit('creatinine', unit)] ? 2 : 0;
+    case 'creatinine': {
+      // Judged in µmol/L whatever unit is typed (see LRINEC_CUTS).
+      const umol = lrinecUnit('creatinine', unit) === 'mg/dL' ? value * CREATININE_UMOL_PER_MGDL : value;
+      return umol > LRINEC_CUTS.creatinine['µmol/L'] ? 2 : 0;
+    }
     case 'glucose': return value > LRINEC_CUTS.glucose[lrinecUnit('glucose', unit)] ? 1 : 0;
   }
 }
@@ -72,7 +78,10 @@ export function lrinecCriteria(item: 'crp' | 'wbc' | 'hemoglobin' | 'sodium' | '
       return `Over ${mild}: 0 · ${severe}–${mild}: 1 · under ${severe} ${String(u)}: 2 points`;
     }
     case 'sodium': return 'Under 135 mmol/L: 2 points';
-    case 'creatinine': { const u = lrinecUnit('creatinine', unit); return `Over ${LRINEC_CUTS.creatinine[u]} ${String(u)}: 2 points`; }
+    case 'creatinine': {
+      const u = lrinecUnit('creatinine', unit);
+      return u === 'mg/dL' ? '1.6 mg/dL or over (over 141 µmol/L): 2 points' : `Over ${LRINEC_CUTS.creatinine[u]} ${String(u)}: 2 points`;
+    }
     case 'glucose': { const u = lrinecUnit('glucose', unit); return `Over ${LRINEC_CUTS.glucose[u]} ${String(u)}: 1 point`; }
   }
 }
