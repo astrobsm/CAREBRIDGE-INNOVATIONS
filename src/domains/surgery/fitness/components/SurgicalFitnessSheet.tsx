@@ -15,6 +15,8 @@ import { patientFullName } from '../../../../utils/patientName';
 import { CITATIONS, VERIFICATION_LABEL } from '../citations';
 import { LAB_ANALYTE, LAB_META } from '../context';
 import { UnitValueInput } from '../../../../components/common/UnitSelect';
+import UnitNumberField from '../../../../components/common/UnitNumberField';
+import type { AnalyteId } from '../../../../utils/units';
 import { assessFitness } from '../engine';
 import { applyOverrides, clinicianDatum, labRowKeys, type FitnessOverrides } from '../inputs';
 import { buildFitnessNote, sexWord, ageWords } from '../note';
@@ -318,6 +320,18 @@ function Num({ label, value, onChange, step, unit }: { label: string; value: num
   );
 }
 
+/** Num with a unit selector: the value is still kept in `stored` (kg, cm, °C), exactly as Num kept it. */
+function NumUnit({ label, value, onChange, analyte, stored }: { label: string; value: number | null | undefined; onChange: (v: number | null) => void; analyte: AnalyteId; stored: string }) {
+  return (
+    <label className="flex items-center gap-2 text-sm">
+      <span className="flex-1 text-gray-700">{label}</span>
+      <UnitNumberField analyte={analyte} storedUnit={stored} step="any" className="border rounded px-2 py-1 w-24"
+        selectClassName="w-16 border rounded px-1 py-1 text-xs text-gray-700 bg-white"
+        value={value} onChange={t => onChange(t === '' ? null : Number(t))} />
+    </label>
+  );
+}
+
 function YesNo({ label, value, onChange }: { label: string; value: boolean | null | undefined; onChange: (v: boolean | null) => void }) {
   return (
     <label className="flex items-center gap-2 text-sm">
@@ -385,8 +399,8 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
       <Section title="Patient" defaultOpen flag={!inputs.patient.weightKg || inputs.patient.ageDays == null}>
         <p className="text-xs text-gray-500">Age {inputs.patient.ageDays == null ? 'not recorded (add the date of birth to the patient record)' : `${ctx.ageBand}`}.</p>
         <Pick label="Sex" value={(inputs.patient.sex ?? '') as 'male' | 'female' | ''} options={{ '': 'Not recorded', male: 'Male', female: 'Female' }} onChange={v => patch({ patient: { sex: v || null } })} />
-        <Num label={`Weight${inputs.patient.weightKg?.at ? ` (${inputs.patient.weightKg.at.slice(0, 10)})` : ''}`} unit="kg" value={inputs.patient.weightKg?.value} onChange={v => patch({ patient: { weightKg: v == null ? null : clinicianDatum(v, { at: now, unit: 'kg' }) } })} />
-        <Num label={`Height${inputs.patient.heightCm?.at ? ` (${inputs.patient.heightCm.at.slice(0, 10)})` : ''}`} unit="cm" value={inputs.patient.heightCm?.value} onChange={v => patch({ patient: { heightCm: v == null ? null : clinicianDatum(v, { at: now, unit: 'cm' }) } })} />
+        <NumUnit label={`Weight${inputs.patient.weightKg?.at ? ` (${inputs.patient.weightKg.at.slice(0, 10)})` : ''}`} analyte="weight" stored="kg" value={inputs.patient.weightKg?.value} onChange={v => patch({ patient: { weightKg: v == null ? null : clinicianDatum(v, { at: now, unit: 'kg' }) } })} />
+        <NumUnit label={`Height${inputs.patient.heightCm?.at ? ` (${inputs.patient.heightCm.at.slice(0, 10)})` : ''}`} analyte="height" stored="cm" value={inputs.patient.heightCm?.value} onChange={v => patch({ patient: { heightCm: v == null ? null : clinicianDatum(v, { at: now, unit: 'cm' }) } })} />
         {child && <Num label="Gestation at birth (if premature)" unit="weeks" value={inputs.patient.gestationAtBirthWeeks} onChange={v => patch({ patient: { gestationAtBirthWeeks: v } })} />}
         {inputs.patient.sex === 'female' && !child && <YesNo label="Pregnant" value={inputs.patient.pregnant} onChange={v => patch({ patient: { pregnant: v, pregnancyChecked: v != null } })} />}
       </Section>
@@ -430,7 +444,10 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
       </Section>
 
       <Section title="Vital signs" flag={!inputs.vitals.sbp}>
-        {([['sbp', 'Systolic BP', 'mmHg'], ['dbp', 'Diastolic BP', 'mmHg'], ['hr', 'Heart rate', '/min'], ['rr', 'Respiratory rate', '/min'], ['spo2', 'SpO₂ (air)', '%'], ['temp', 'Temperature', '°C']] as const).map(([k, l, u]) => (
+        {([['sbp', 'Systolic BP', 'mmHg'], ['dbp', 'Diastolic BP', 'mmHg'], ['hr', 'Heart rate', '/min'], ['rr', 'Respiratory rate', '/min'], ['spo2', 'SpO₂ (air)', '%'], ['temp', 'Temperature', '°C']] as const).map(([k, l, u]) => k === 'temp' ? (
+          // Kept in °C as always; typed in °C or °F.
+          <NumUnit key={k} label={`${l}${inputs.vitals[k]?.at ? ` (${inputs.vitals[k]!.at!.slice(0, 10)})` : ''}`} analyte="temperature" stored="°C" value={inputs.vitals[k]?.value} onChange={v => patch({ vitals: { [k]: v == null ? null : clinicianDatum(v, { at: now }) } })} />
+        ) : (
           <Num key={k} label={`${l}${inputs.vitals[k]?.at ? ` (${inputs.vitals[k]!.at!.slice(0, 10)})` : ''}`} unit={u} value={inputs.vitals[k]?.value} onChange={v => patch({ vitals: { [k]: v == null ? null : clinicianDatum(v, { at: now }) } })} />
         ))}
       </Section>

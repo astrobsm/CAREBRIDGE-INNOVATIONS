@@ -7,6 +7,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ComplaintEntry, Question } from '../../clerking/types';
 import { COMPLAINT_BY_ID, searchComplaints } from '../../clerking/complaints';
 import { isVisible, visibleOptions } from '../../clerking/engine';
+import { analyteForQuestion } from '../../clerking/questionUnits';
+import { ClerkingUnitInput } from './ClerkingUnitInput';
 
 type Answers = Record<string, any>;
 
@@ -48,6 +50,14 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
             </button>
           );
         })}
+      </div>
+    );
+  } else if (q.type === 'number' && analyteForQuestion(q.label, q.unit)) {
+    // Typed in any unit of the analyte; stored in the question's fixed unit as before.
+    control = (
+      <div className="flex items-center gap-2">
+        <ClerkingUnitInput analyte={analyteForQuestion(q.label, q.unit)!} storedUnit={q.unit!} value={value} placeholder={q.placeholder}
+          className={base} onChange={onChange} />
       </div>
     );
   } else if (q.type === 'number') {

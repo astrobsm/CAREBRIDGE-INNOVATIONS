@@ -6,6 +6,8 @@ import { Calculator, AlertTriangle, Droplets, Activity, Thermometer, Scissors } 
 import { PatientCalculatorInfo } from '../../types';
 import { CRISIS_TYPES, computeSickle, sickleReport, type SickleHubResult } from '../../engine/hub/sickleCell';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
+import UnitSelect, { useAnalyteUnit, useUnitValue } from '../../../../components/common/UnitSelect';
+import { convertText } from '../../../../utils/units/analytes';
 
 interface WoundHealingAssessment {
   hasWound: boolean;
@@ -26,7 +28,10 @@ interface Props {
 export default function SickleCellCalculator({ patientInfo }: Props) {
   const [weight, setWeight] = useState(patientInfo.weight || '');
   const [age, setAge] = useState(patientInfo.age || '');
-  const [hbLevel, setHbLevel] = useState('');
+  // Typed in the chosen unit; computeSickle takes g/dL (the typed text unchanged when g/dL is chosen).
+  const hbBox = useUnitValue('hb', 'g/dL');
+  const hbLevel = hbBox.native;
+  const [albuminUnit, setAlbuminUnit] = useAnalyteUnit('albumin');
   const [hbS, setHbS] = useState(''); // HbS percentage
   const [reticulocyteCount, setReticulocyteCount] = useState('');
   
@@ -69,7 +74,7 @@ export default function SickleCellCalculator({ patientInfo }: Props) {
     const r = computeSickle({
       weight, age, hbLevel, hbS, reticulocyteCount, crisisType, painScore,
       hasFever, hasACS, hasStroke, hasPriapism, hasSplenic, hasAplastic,
-      onHydroxyurea, currentHUDose, transfusionHistory, wound: woundAssessment,
+      onHydroxyurea, currentHUDose, transfusionHistory, wound: { ...woundAssessment, albuminUnit: albuminUnit as 'g/dL' | 'g/L' },
     });
     if (r.errors) { setErrors(r.errors); setResult(null); return; }
     setErrors([]);
@@ -118,15 +123,19 @@ export default function SickleCellCalculator({ patientInfo }: Props) {
           />
         </div>
         <div>
-          <label className="block text-sm font-semibold text-gray-700 mb-2">Hb (g/dL)</label>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Hb</label>
+          <div className="flex gap-2">
           <input
             type="number"
             step="0.1"
-            value={hbLevel}
-            onChange={(e) => setHbLevel(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-gray-900"
-            placeholder="e.g., 7.5"
+            value={hbBox.text}
+            onChange={(e) => hbBox.setText(e.target.value)}
+            className="w-full min-w-0 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-gray-900"
+            placeholder={hbBox.unit === 'g/L' ? 'e.g., 75' : 'e.g., 7.5'}
           />
+          <UnitSelect analyte="hb" value={hbBox.unit} onChange={hbBox.changeUnit} data-testid="unit-hb-sickle"
+            className="shrink-0 px-2 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white" />
+          </div>
         </div>
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">HbS (%)</label>
@@ -374,15 +383,20 @@ export default function SickleCellCalculator({ patientInfo }: Props) {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-gray-600 mb-1">Serum Albumin (g/dL)</label>
+              <label className="block text-xs font-medium text-gray-600 mb-1">Serum Albumin</label>
+              <div className="flex gap-1">
               <input
                 type="number"
                 step="0.1"
                 value={woundAssessment.albuminLevel}
                 onChange={(e) => setWoundAssessment({ ...woundAssessment, albuminLevel: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900"
-                placeholder="e.g., 3.2"
+                className="w-full min-w-0 px-3 py-2 border border-gray-300 rounded-lg text-sm text-gray-900"
+                placeholder={albuminUnit === 'g/L' ? 'e.g., 32' : 'e.g., 3.2'}
               />
+              <UnitSelect analyte="albumin" value={albuminUnit} data-testid="unit-albumin-sickle"
+                className="shrink-0 px-1 py-2 border border-gray-300 rounded-lg text-xs text-gray-900 bg-white"
+                onChange={u => { setWoundAssessment(w => ({ ...w, albuminLevel: convertText('albumin', w.albuminLevel, albuminUnit, u) })); setAlbuminUnit(u); }} />
+              </div>
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Nutrition Status</label>

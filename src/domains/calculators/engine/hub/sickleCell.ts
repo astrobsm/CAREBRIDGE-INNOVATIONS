@@ -15,6 +15,7 @@ import type { PatientCalculatorInfo, SickleCellResult } from '../../types';
 import { emptyPlan, field, section, sections, yesNo } from '../../report/format';
 import { patientInfoToReportPatient } from '../../report/hubPatient';
 import type { CalculatorReport, DeterministicPlan, ReportSection } from '../../report/types';
+import { convertUnit } from '../../../../utils/units/analytes';
 
 export interface SickleWoundInput {
   hasWound: boolean;
@@ -25,6 +26,8 @@ export interface SickleWoundInput {
   currentTreatment: string;
   zincLevel: string;
   albuminLevel: string;
+  /** The unit albuminLevel is typed in (the picker). Omitted (an old caller): a value above 10 is read as g/L. */
+  albuminUnit?: 'g/dL' | 'g/L';
   nutritionStatus: string;
 }
 
@@ -313,8 +316,9 @@ export function computeSickle(input: SickleHubInput): SickleCompute {
     woundHealingRecommendations.push('Folic acid: 5mg daily (cell proliferation)');
     woundHealingRecommendations.push('Ensure adequate caloric intake: 30-35 kcal/kg/day');
     const albRaw = parseFloat(w.albuminLevel) || 0;
+    // In g/dL: converted from the chosen unit. Without a unit (old callers) the old guess:
     // g/L entered in a g/dL field reads as 10× too high; a value above 10 can only be g/L.
-    const albumin = albRaw > 10 ? albRaw / 10 : albRaw;
+    const albumin = w.albuminUnit ? convertUnit('albumin', albRaw, w.albuminUnit, 'g/dL') : albRaw > 10 ? albRaw / 10 : albRaw;
     if (albumin > 0 && albumin < 3.5) {
       woundHealingRecommendations.push('');
       woundHealingRecommendations.push('-- Hypoalbuminemia Detected --');

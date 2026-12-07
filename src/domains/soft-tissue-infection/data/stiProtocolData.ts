@@ -580,10 +580,10 @@ export const LRINEC_SCORE_PARAMS: LRINECScoreParam[] = [
     rationale: 'Leukocytosis reflects systemic inflammatory/infectious response',
   },
   {
-    parameter: 'Hemoglobin (g/dL)',
-    lowValue: { range: '> 13.5', score: 0 },
-    mediumValue: { range: '11 - 13.5', score: 1 },
-    highValue: { range: '< 11', score: 2 },
+    parameter: 'Hemoglobin (g/dL or g/L)',
+    lowValue: { range: '> 13.5 g/dL (135 g/L)', score: 0 },
+    mediumValue: { range: '11 - 13.5 g/dL (110 - 135 g/L)', score: 1 },
+    highValue: { range: '< 11 g/dL (110 g/L)', score: 2 },
     rationale: 'Anemia may indicate hemolysis, chronic disease, or severe sepsis',
   },
   {
@@ -593,15 +593,15 @@ export const LRINEC_SCORE_PARAMS: LRINECScoreParam[] = [
     rationale: 'Hyponatremia common in severe infections due to SIADH and third-spacing',
   },
   {
-    parameter: 'Creatinine (mg/dL)',
-    lowValue: { range: '<= 1.6', score: 0 },
-    highValue: { range: '> 1.6', score: 2 },
+    parameter: 'Creatinine (µmol/L or mg/dL)',
+    lowValue: { range: '<= 141 µmol/L (1.6 mg/dL)', score: 0 },
+    highValue: { range: '> 141 µmol/L (1.6 mg/dL)', score: 2 },
     rationale: 'Elevated creatinine indicates renal impairment from sepsis or dehydration',
   },
   {
-    parameter: 'Glucose (mg/dL)',
-    lowValue: { range: '<= 180', score: 0 },
-    highValue: { range: '> 180', score: 1 },
+    parameter: 'Glucose (mmol/L or mg/dL)',
+    lowValue: { range: '<= 10 mmol/L (180 mg/dL)', score: 0 },
+    highValue: { range: '> 10 mmol/L (180 mg/dL)', score: 1 },
     rationale: 'Hyperglycemia indicates stress response and is common in diabetics at risk for NF',
   },
 ];

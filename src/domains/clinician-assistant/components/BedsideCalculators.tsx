@@ -33,7 +33,7 @@ import { generateMealPlan, type DayPlan } from '../../../data/nigerianFoods';
 import CalculatorReportActions from '../../calculators/report/components/CalculatorReportActions';
 import type { ReportPatient } from '../../calculators/report/types';
 import { resuscitationReport, sickleReport, weightPlanReport } from '../services/bedsideReports';
-import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import UnitSelect, { useAnalyteUnit, useUnitValue } from '../../../components/common/UnitSelect';
 import { convertText, textInUnit } from '../../../utils/units';
 
 // The BNF database is several thousand drug records. Loading it with the tab
@@ -262,10 +262,13 @@ function Resuscitation({ weightKg, patient }: { weightKg: number; patient?: Repo
   const [dbp, setDbp] = useState('');
   const [hr, setHr] = useState('');
   const [rr, setRr] = useState('');
-  const [temp, setTemp] = useState('');
+  // Typed in the chosen unit; assessSepsis takes °C and mmol/L (unchanged text when those are chosen).
+  const tempBox = useUnitValue('temperature', '°C');
+  const temp = tempBox.native;
   const [gcs, setGcs] = useState('');
   const [wbc, setWbc] = useState('');
-  const [lactate, setLactate] = useState('');
+  const lactateBox = useUnitValue('lactate', 'mmol/L');
+  const lactate = lactateBox.native;
   const [dehydration, setDehydration] = useState<DehydrationSeverity>('moderate');
 
   const result = useMemo(() => assessSepsis(
@@ -298,10 +301,10 @@ function Resuscitation({ weightKg, patient }: { weightKg: number; patient?: Repo
         <Field label="Diastolic BP"><input type="number" value={dbp} onChange={e => setDbp(e.target.value)} className="input" /></Field>
         <Field label="Heart rate"><input type="number" value={hr} onChange={e => setHr(e.target.value)} className="input" /></Field>
         <Field label="Respiratory rate"><input type="number" value={rr} onChange={e => setRr(e.target.value)} className="input" /></Field>
-        <Field label="Temperature (°C)"><input type="number" step="0.1" value={temp} onChange={e => setTemp(e.target.value)} className="input" /></Field>
+        <Field label="Temperature"><div className="flex gap-1"><input type="number" step="0.1" value={tempBox.text} onChange={e => tempBox.setText(e.target.value)} className="input min-w-0 flex-1" /><UnitSelect analyte="temperature" value={tempBox.unit} onChange={tempBox.changeUnit} className="input w-20" data-testid="unit-temperature-sepsis" /></div></Field>
         <Field label="GCS"><input type="number" value={gcs} onChange={e => setGcs(e.target.value)} className="input" /></Field>
         <Field label="WBC (×10⁹/L)"><input type="number" step="0.1" value={wbc} onChange={e => setWbc(e.target.value)} className="input" /></Field>
-        <Field label="Lactate (mmol/L)"><input type="number" step="0.1" value={lactate} onChange={e => setLactate(e.target.value)} className="input" /></Field>
+        <Field label="Lactate"><div className="flex gap-1"><input type="number" step="0.1" value={lactateBox.text} onChange={e => lactateBox.setText(e.target.value)} className="input min-w-0 flex-1" /><UnitSelect analyte="lactate" value={lactateBox.unit} onChange={lactateBox.changeUnit} className="input w-20" data-testid="unit-lactate-sepsis" /></div></Field>
       </div>
 
       {vitalWarnings.length > 0 && <p className="text-xs text-amber-700">{vitalWarnings.join(' ')}</p>}
@@ -371,7 +374,8 @@ function SickleCell({ weightKg, patient }: { weightKg: number; patient?: ReportP
   const hb = textInUnit('hb', hbRaw, hbUnit, 'g/dL');
   const baseline = textInUnit('hb', baselineRaw, hbUnit, 'g/dL');
   const [spo2, setSpo2] = useState('');
-  const [temp, setTemp] = useState('');
+  const tempBox = useUnitValue('temperature', '°C'); // sickleCrisisPlan takes °C
+  const temp = tempBox.native;
   const [chest, setChest] = useState(false);
   const [stroke, setStroke] = useState(false);
 
@@ -404,7 +408,7 @@ function SickleCell({ weightKg, patient }: { weightKg: number; patient?: ReportP
         </Field>
         <Field label={`Baseline Hb (${hbUnit})`}><input type="number" step="0.1" value={baselineRaw} onChange={e => setBaseline(e.target.value)} className="input" /></Field>
         <Field label="SpO₂ (%)"><input type="number" value={spo2} onChange={e => setSpo2(e.target.value)} className="input" /></Field>
-        <Field label="Temperature (°C)"><input type="number" step="0.1" value={temp} onChange={e => setTemp(e.target.value)} className="input" /></Field>
+        <Field label="Temperature"><div className="flex gap-1"><input type="number" step="0.1" value={tempBox.text} onChange={e => tempBox.setText(e.target.value)} className="input min-w-0 flex-1" /><UnitSelect analyte="temperature" value={tempBox.unit} onChange={tempBox.changeUnit} className="input w-20" data-testid="unit-temperature-sickle" /></div></Field>
       </div>
 
       <div className="flex flex-wrap gap-4">

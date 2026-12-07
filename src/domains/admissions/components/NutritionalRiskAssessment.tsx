@@ -23,6 +23,7 @@ import {
 import { format } from 'date-fns';
 import jsPDF from 'jspdf';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
+import UnitNumberField from '../../../components/common/UnitNumberField';
 
 // MUST Score Categories
 export interface MUSTCategory {
@@ -519,13 +520,15 @@ export default function NutritionalRiskAssessment({
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Weight (kg) *
+                      Weight *
                     </label>
-                    <input
-                      type="number"
+                    {/* Stored in kg as always; typed in kg or lb. */}
+                    <UnitNumberField
+                      analyte="weight"
+                      storedUnit="kg"
                       step="0.1"
                       value={weight || ''}
-                      onChange={(e) => setWeight(parseFloat(e.target.value) || undefined)}
+                      onChange={t => setWeight(parseFloat(t) || undefined)}
                       disabled={readOnly}
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
                       placeholder="e.g., 70"
@@ -533,13 +536,15 @@ export default function NutritionalRiskAssessment({
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Height (cm) *
+                      Height *
                     </label>
-                    <input
-                      type="number"
+                    {/* Stored in cm as always; typed in cm or inches. */}
+                    <UnitNumberField
+                      analyte="height"
+                      storedUnit="cm"
                       step="0.1"
                       value={height || ''}
-                      onChange={(e) => setHeight(parseFloat(e.target.value) || undefined)}
+                      onChange={t => setHeight(parseFloat(t) || undefined)}
                       disabled={readOnly}
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
                       placeholder="e.g., 170"
@@ -547,13 +552,15 @@ export default function NutritionalRiskAssessment({
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Previous Weight (kg)
+                      Previous Weight
                     </label>
-                    <input
-                      type="number"
+                    {/* Stored in kg as always; typed in kg or lb. */}
+                    <UnitNumberField
+                      analyte="weight"
+                      storedUnit="kg"
                       step="0.1"
                       value={prevWeight || ''}
-                      onChange={(e) => setPrevWeight(parseFloat(e.target.value) || undefined)}
+                      onChange={t => setPrevWeight(parseFloat(t) || undefined)}
                       disabled={readOnly}
                       className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 focus:border-green-500"
                       placeholder="3-6 months ago"

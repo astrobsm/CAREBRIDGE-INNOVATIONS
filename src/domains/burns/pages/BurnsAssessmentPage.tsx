@@ -40,7 +40,7 @@ import { usePatientMap } from '../../../services/patientHooks';
 import { AIBurnExpert } from '../components';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
-import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import UnitSelect, { UnitValueInput, useAnalyteUnit } from '../../../components/common/UnitSelect';
 import { convertText, roundTo, textInUnit } from '../../../utils/units';
 
 const burnSchema = z.object({
@@ -145,8 +145,6 @@ export default function BurnsAssessmentPage() {
   const [selectedAreas, setSelectedAreas] = useState<{ [key: string]: { percent: number; depth: BurnDepth } }>({});
   const [patientAge, setPatientAge] = useState(30);
   const [patientGender, setPatientGender] = useState<'male' | 'female'>('male');
-  const [patientWeightState, setPatientWeightState] = useState(70);
-  void setPatientWeightState; // Reserved for future weight adjustment UI
 
   const allBurns = useLiveQuery(() => db.burnAssessments.orderBy('createdAt').reverse().toArray(), []);
   // Opened for one patient (?patientId=): list that patient's burns and start
@@ -350,7 +348,7 @@ export default function BurnsAssessmentPage() {
       {showAIBurnExpert && (
         <AIBurnExpert
           patientAge={patientAge}
-          patientWeight={patientWeightState}
+          patientWeight={patientWeight}
           patientGender={patientGender}
           onAnalysisComplete={(analysis) => {
             // Apply AI analysis to selected areas
@@ -397,17 +395,14 @@ export default function BurnsAssessmentPage() {
                 />
               </div>
               <div>
-                <label className="label">Weight (kg)</label>
-                <input
-                  type="number"
-                  value={patientWeight}
-                  onChange={() => {
-                    // Update form value
-                  }}
-                  className="input"
-                  title="Patient weight"
-                  placeholder="70"
-                />
+                <label className="label">Weight</label>
+                {/* Was a dead box (no-op onChange). Now edits the assessment's weight, kept in kg as
+                    always, typed in kg or lb; it shows the weight the fluid and nutrition figures use. */}
+                <div className="flex gap-1">
+                  <UnitValueInput analyte="weight" value={patientWeight} storedUnit="kg"
+                    onChange={kg => setValue('patientWeight', kg == null ? NaN : kg, { shouldDirty: true })}
+                    className="input min-w-0 flex-1" selectClassName="input w-16" />
+                </div>
               </div>
               <div>
                 <label className="label">Gender</label>

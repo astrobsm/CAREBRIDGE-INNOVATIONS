@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
@@ -54,6 +54,7 @@ import {
   saveGlucoseUnitPreference,
 } from '../../../services/glucoseEntry';
 import { patientFullName } from '../../../utils/patientName';
+import UnitNumberField from '../../../components/common/UnitNumberField';
 
 /**
  * Registration options for an optional numeric field.
@@ -207,6 +208,7 @@ export default function VitalsPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -702,13 +704,22 @@ export default function VitalsPage() {
                 <div>
                   <label className="label flex items-center gap-2">
                     <Thermometer size={16} className="text-orange-500" />
-                    Temperature (°C) *
+                    Temperature *
                   </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    {...register('temperature', { valueAsNumber: true })}
-                    className={`input ${errors.temperature ? 'input-error' : ''}`}
+                  {/* Stored in °C as always; typed in °C or °F. */}
+                  <Controller
+                    name="temperature"
+                    control={control}
+                    render={({ field }) => (
+                      <UnitNumberField
+                        analyte="temperature"
+                        storedUnit="°C"
+                        step="0.1"
+                        value={field.value}
+                        onChange={t => field.onChange(t === '' ? NaN : Number(t))}
+                        className={`input ${errors.temperature ? 'input-error' : ''}`}
+                      />
+                    )}
                   />
                   {errors.temperature && (
                     <p className="text-sm text-red-500 mt-1">{errors.temperature.message}</p>
@@ -801,26 +812,44 @@ export default function VitalsPage() {
                 <div>
                   <label className="label flex items-center gap-2">
                     <Scale size={16} className="text-purple-500" />
-                    Weight (kg)
+                    Weight
                   </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    {...register('weight', optionalNumberField)}
-                    className="input"
+                  {/* Stored in kg as always; typed in kg or lb. */}
+                  <Controller
+                    name="weight"
+                    control={control}
+                    render={({ field }) => (
+                      <UnitNumberField
+                        analyte="weight"
+                        storedUnit="kg"
+                        step="0.1"
+                        value={field.value}
+                        onChange={t => field.onChange(optionalNumberField.setValueAs(t))}
+                        className="input"
+                      />
+                    )}
                   />
                 </div>
 
                 <div>
                   <label className="label flex items-center gap-2">
                     <Ruler size={16} className="text-indigo-500" />
-                    Height (cm)
+                    Height
                   </label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    {...register('height', optionalNumberField)}
-                    className="input"
+                  {/* Stored in cm as always; typed in cm or inches. */}
+                  <Controller
+                    name="height"
+                    control={control}
+                    render={({ field }) => (
+                      <UnitNumberField
+                        analyte="height"
+                        storedUnit="cm"
+                        step="0.1"
+                        value={field.value}
+                        onChange={t => field.onChange(optionalNumberField.setValueAs(t))}
+                        className="input"
+                      />
+                    )}
                   />
                 </div>
 

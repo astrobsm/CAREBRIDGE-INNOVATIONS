@@ -1,6 +1,7 @@
 import { useState, useMemo } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
+import UnitNumberField from '../../../components/common/UnitNumberField';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
@@ -117,6 +118,7 @@ export default function NutritionPage() {
 
   const {
     register,
+    control,
     handleSubmit,
     watch,
     setValue,
@@ -431,22 +433,20 @@ export default function NutritionPage() {
                       />
                     </div>
                     <div>
-                      <label className="label">Weight (kg) *</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        {...register('weight', { valueAsNumber: true })}
-                        className="input"
-                      />
+                      <label className="label">Weight *</label>
+                      {/* Stored in kg as always; typed in kg or lb. */}
+                      <Controller name="weight" control={control} render={({ field }) => (
+                        <UnitNumberField analyte="weight" storedUnit="kg" step="0.1" className="input"
+                          value={field.value} onChange={t => field.onChange(t === '' ? NaN : Number(t))} />
+                      )} />
                     </div>
                     <div>
-                      <label className="label">Height (cm) *</label>
-                      <input
-                        type="number"
-                        step="0.1"
-                        {...register('height', { valueAsNumber: true })}
-                        className="input"
-                      />
+                      <label className="label">Height *</label>
+                      {/* Stored in cm as always; typed in cm or inches. */}
+                      <Controller name="height" control={control} render={({ field }) => (
+                        <UnitNumberField analyte="height" storedUnit="cm" step="0.1" className="input"
+                          value={field.value} onChange={t => field.onChange(t === '' ? NaN : Number(t))} />
+                      )} />
                     </div>
                   </div>
 

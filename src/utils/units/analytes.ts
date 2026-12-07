@@ -18,7 +18,7 @@
 
 export type AnalyteId =
   | 'urea' | 'creatinine' | 'glucose' | 'hb' | 'albumin' | 'totalProtein' | 'bilirubin'
-  | 'calcium' | 'magnesium' | 'phosphate' | 'uricAcid' | 'cholesterol' | 'triglyceride' | 'lactate'
+  | 'calcium' | 'magnesium' | 'phosphate' | 'uricAcid' | 'cholesterol' | 'triglyceride' | 'lactate' | 'crp'
   | 'weight' | 'height' | 'temperature';
 
 export interface UnitDef {
@@ -77,6 +77,8 @@ export const CHOLESTEROL_MGDL_PER_MMOL = 38.67;
 export const TRIGLYCERIDE_MGDL_PER_MMOL = 88.57;
 /** Lactate, 90.08 g/mol: 1 mmol/L = 9.008 mg/dL. */
 export const LACTATE_MGDL_PER_MMOL = 9.008;
+/** CRP: 1 mg/dL = 10 mg/L (definition). */
+export const CRP_MGL_PER_MGDL = 10;
 /** Pound, by definition (international yard and pound agreement, 1959). */
 export const KG_PER_LB = 0.45359237;
 /** Inch, by definition. */
@@ -142,6 +144,10 @@ export const ANALYTE_UNITS: Record<AnalyteId, AnalyteUnits> = {
     linear('mmol/L', 1, 1),
     linear('mg/dL', 1 / LACTATE_MGDL_PER_MMOL, 0, '1 mmol/L = 9.0 mg/dL'),
   ] },
+  crp: { id: 'crp', label: 'CRP', canonical: 'mg/L', units: [
+    linear('mg/L', 1, 0),
+    linear('mg/dL', CRP_MGL_PER_MGDL, 1, '1 mg/dL = 10 mg/L'),
+  ] },
   weight: { id: 'weight', label: 'Weight', canonical: 'kg', units: [
     linear('kg', 1, 1),
     linear('lb', KG_PER_LB, 1, '1 lb = 0.4536 kg'),
@@ -169,7 +175,20 @@ export function unitDef(a: AnalyteId, unit: string | undefined | null): UnitDef 
 }
 export const isUnitOf = (a: AnalyteId, unit: string | undefined | null) => !!unitDef(a, unit);
 
-const normUnit = (u: string) => u.trim().toLowerCase().replace(/µ|μ/g, 'u').replace(/\s+/g, ' ').replace(/^deg ?/, '°');
+/**
+ * A unit string normalised for comparison: lower case, single spaces, and the
+ * micro sign (U+00B5), the Greek mu (U+03BC) and a plain "u" all read as "u",
+ * so "µmol/L", "μmol/L" and "umol/l" are one unit. Compare unit strings with
+ * this (or unitDef) rather than against one literal spelling of micro.
+ */
+export const normaliseUnitText = (u: string): string =>
+  String(u ?? '').trim().toLowerCase().replace(/µ|μ/g, 'u').replace(/\s+/g, ' ').replace(/^deg ?/, '°');
+const normUnit = normaliseUnitText;
+/**
+ * Whether a unit string is micromolar, in any spelling of micro ("µmol/L"
+ * with the micro sign, "μmol/L" with the Greek mu, "umol/L", "UMOL/L").
+ */
+export const isMicromolUnit = (u: string | undefined | null): boolean => !!u && normaliseUnitText(u).includes('umol');
 
 function need(a: AnalyteId, unit: string): UnitDef {
   const d = unitDef(a, unit);

@@ -40,11 +40,11 @@ import {
   generateLabPanelsPDF,
   generateTreatmentProtocolPDF,
 } from '../utils/stiPdfGenerator';
+import LRINECCalculator from '../components/LRINECCalculator';
 
 // Data imports
 import {
   STI_CLASSIFICATIONS_DETAIL,
-  LRINEC_SCORE_PARAMS,
   LRINEC_INTERPRETATION_TABLE,
   QSOFA_CRITERIA_LIST,
   QSOFA_INTERPRETATION_TABLE,
@@ -266,18 +266,6 @@ function ClassificationsTab() {
 // LRINEC SCORE TAB
 // ============================================
 function LRINECTab() {
-  const [scores, setScores] = useState<Record<string, number>>({});
-
-  const totalScore = Object.values(scores).reduce((sum, s) => sum + s, 0);
-
-  const getRiskLevel = () => {
-    if (totalScore >= 8) return { level: 'High', color: 'text-red-600 bg-red-50 border-red-200', desc: '> 75% probability of NSTI — EMERGENT SURGICAL EXPLORATION' };
-    if (totalScore >= 6) return { level: 'Moderate', color: 'text-yellow-600 bg-yellow-50 border-yellow-200', desc: '50-75% probability — Surgical consultation, consider imaging' };
-    return { level: 'Low', color: 'text-green-600 bg-green-50 border-green-200', desc: '< 50% probability — Manage as cellulitis, close follow-up' };
-  };
-
-  const risk = getRiskLevel();
-
   return (
     <div className="space-y-4">
       <div className="bg-blue-50 border border-blue-200 rounded-lg p-3">
@@ -285,60 +273,13 @@ function LRINECTab() {
           <Info size={16} className="text-blue-600 mt-0.5 shrink-0" />
           <div className="text-sm text-blue-800">
             <p className="font-semibold">Laboratory Risk Indicator for Necrotizing Fasciitis (Wong et al. 2004)</p>
-            <p>Select the appropriate value for each parameter to calculate the LRINEC score.</p>
+            <p>Enter each result in the unit your laboratory reported it in; choose the unit beside the box (SI by default). The score uses the published cut-off in that unit.</p>
           </div>
         </div>
       </div>
 
-      {/* Score Calculator */}
-      <div className="space-y-3">
-        {LRINEC_SCORE_PARAMS.map((param) => (
-          <div key={param.parameter} className="border border-gray-200 rounded-lg p-3">
-            <h4 className="font-medium text-sm mb-2">{param.parameter}</h4>
-            <p className="text-xs text-gray-500 mb-2">{param.rationale}</p>
-            <div className="flex flex-wrap gap-2">
-              <button
-                onClick={() => setScores(prev => ({ ...prev, [param.parameter]: param.lowValue.score }))}
-                className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
-                  scores[param.parameter] === param.lowValue.score
-                    ? 'bg-green-500 text-white' : 'bg-green-50 text-green-800 hover:bg-green-100'
-                }`}
-              >
-                {param.lowValue.range} ({param.lowValue.score} pts)
-              </button>
-              {param.mediumValue && (
-                <button
-                  onClick={() => setScores(prev => ({ ...prev, [param.parameter]: param.mediumValue!.score }))}
-                  className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
-                    scores[param.parameter] === param.mediumValue.score
-                      ? 'bg-yellow-500 text-white' : 'bg-yellow-50 text-yellow-800 hover:bg-yellow-100'
-                  }`}
-                >
-                  {param.mediumValue.range} ({param.mediumValue.score} pts)
-                </button>
-              )}
-              <button
-                onClick={() => setScores(prev => ({ ...prev, [param.parameter]: param.highValue.score }))}
-                className={`px-3 py-1.5 rounded text-xs font-medium transition-colors ${
-                  scores[param.parameter] === param.highValue.score
-                    ? 'bg-red-500 text-white' : 'bg-red-50 text-red-800 hover:bg-red-100'
-                }`}
-              >
-                {param.highValue.range} ({param.highValue.score} pts)
-              </button>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      {/* Score Result */}
-      <div className={`border-2 rounded-lg p-4 ${risk.color}`}>
-        <div className="flex items-center justify-between mb-2">
-          <span className="text-2xl font-bold">LRINEC Score: {totalScore}/13</span>
-          <span className="text-lg font-semibold">{risk.level} Risk</span>
-        </div>
-        <p className="text-sm">{risk.desc}</p>
-      </div>
+      {/* Score Calculator: numbers in the reported unit, scored by scoringService.calculateLRINEC */}
+      <LRINECCalculator />
 
       {/* Interpretation Table */}
       <div className="border border-gray-200 rounded-lg overflow-hidden">

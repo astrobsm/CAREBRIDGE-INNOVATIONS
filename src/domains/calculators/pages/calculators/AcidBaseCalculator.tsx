@@ -7,6 +7,8 @@ import { PatientCalculatorInfo } from '../../types';
 import { acidBasePlan, acidBaseReport, computeAcidBase, type AcidBaseHubResult } from '../../engine/hub/acidBase';
 import DeterministicPlanView from '../../report/components/DeterministicPlanView';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
+import UnitSelect, { useAnalyteUnit } from '../../../../components/common/UnitSelect';
+import { convertText } from '../../../../utils/units/analytes';
 
 interface Props {
   patientInfo: PatientCalculatorInfo;
@@ -22,12 +24,13 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
   const [sodium, setSodium] = useState('');
   const [chloride, setChloride] = useState('');
   const [albumin, setAlbumin] = useState('');
+  const [albuminUnit, setAlbuminUnit] = useAnalyteUnit('albumin');
   const [result, setResult] = useState<AcidBaseHubResult | null>(null);
 
   const [errors, setErrors] = useState<string[]>([]);
 
   const calculateAcidBase = () => {
-    const r = computeAcidBase({ ph, pco2, pco2Unit, hco3, sodium, chloride, albumin });
+    const r = computeAcidBase({ ph, pco2, pco2Unit, hco3, sodium, chloride, albumin, albuminUnit: albuminUnit as 'g/dL' | 'g/L' });
     if (r.errors) { setErrors(r.errors); setResult(null); return; }
     setErrors([]);
     setResult(r.result);
@@ -139,17 +142,22 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
 
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">
-            Albumin (g/dL or g/L)
+            Albumin
           </label>
+          <div className="flex gap-2">
           <input
             type="number"
             value={albumin}
             onChange={(e) => setAlbumin(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900"
-            placeholder="e.g., 3.5 or 35"
+            className="w-full min-w-0 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900"
+            placeholder={albuminUnit === 'g/L' ? 'e.g., 35' : 'e.g., 3.5'}
             step="0.1"
           />
-          <p className="text-xs text-gray-500 mt-1">Optional — corrects the anion gap. Values above 10 are read as g/L.</p>
+          <UnitSelect analyte="albumin" value={albuminUnit} data-testid="unit-albumin-acidbase"
+            className="shrink-0 px-2 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white"
+            onChange={u => { setAlbumin(v => convertText('albumin', v, albuminUnit, u)); setAlbuminUnit(u); }} />
+          </div>
+          <p className="text-xs text-gray-500 mt-1">Optional — corrects the anion gap. Choose the unit your laboratory reported.</p>
         </div>
       </div>
 

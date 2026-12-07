@@ -14,6 +14,7 @@ import type { Range } from '../../engine/estimate';
 import type { NutritionAssessmentRecord } from '../../types';
 import { buildAssessmentRecord, loadAssessmentData, runAndSaveAssessment } from '../../services/assessmentService';
 import type { PlannerPrefill } from '../../mealPlan/patientPrefill';
+import UnitNumberField from '../../../../components/common/UnitNumberField';
 
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
 const show = (v: number | Range | null | undefined, unit = '') =>
@@ -45,8 +46,9 @@ export function PatientContextFields({ patient, context, onPatient, onContext }:
             <option value="">—</option><option value="male">Male</option><option value="female">Female</option>
           </select>
         </label>
-        <label className="text-sm">Weight (kg)<input type="number" step="0.1" className="input w-full" value={p.weightKg ?? ''} onChange={e => onPatient({ ...p, weightKg: num(e.target.value) })} /></label>
-        <label className="text-sm">Height (cm)<input type="number" className="input w-full" value={p.heightCm ?? ''} onChange={e => onPatient({ ...p, heightCm: num(e.target.value) })} /></label>
+        {/* Stored in kg and cm as always; typed in kg/lb and cm/in. */}
+        <label className="text-sm">Weight<UnitNumberField analyte="weight" storedUnit="kg" step="0.1" className="input w-full" value={p.weightKg} onChange={t => onPatient({ ...p, weightKg: num(t) })} /></label>
+        <label className="text-sm">Height<UnitNumberField analyte="height" storedUnit="cm" className="input w-full" value={p.heightCm} onChange={t => onPatient({ ...p, heightCm: num(t) })} /></label>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {box('Pregnant', !!p.pregnant, v => onPatient({ ...p, pregnant: v }))}

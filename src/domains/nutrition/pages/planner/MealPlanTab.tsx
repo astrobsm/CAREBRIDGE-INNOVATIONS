@@ -22,6 +22,7 @@ import { generateWeek, proteinReductionNote, NO_EDITS, swapItem, toggleDayLock, 
 import { itemFibreG, recipeCards, recipeIngredientsFor, shoppingList } from '../../mealPlan/shopping';
 import { buildMealPlanPdfModel } from '../../mealPlan/pdfModel';
 import type { NutritionPlan } from '../../types';
+import UnitNumberField from '../../../../components/common/UnitNumberField';
 
 const ALLERGIES: [AllergyTag, string][] = [['fish', 'Fish'], ['shellfish', 'Shellfish / crayfish'], ['egg', 'Egg'], ['milk', 'Milk'], ['groundnut', 'Groundnut'], ['tree_nut', 'Tree nuts / coconut'], ['gluten', 'Gluten / wheat']];
 const RELIGIOUS: [ReligiousRestriction, string][] = [['no_pork', 'No pork'], ['halal', 'Halal'], ['no_beef', 'No beef'], ['vegetarian', 'Vegetarian']];
@@ -147,7 +148,8 @@ export default function MealPlanTab(props: Props) {
               <option value="maintain">Maintain / heal</option><option value="gain">Weight gain</option><option value="loss">Weight loss</option>
             </select>
           </label>
-          {goal !== 'maintain' && <label>Target weight (kg)<input type="number" className="input w-full" value={targetWeight ?? ''} onChange={e => setTargetWeight(num(e.target.value))} /></label>}
+          {/* Target weight kept in kg as always; typed in kg or lb. */}
+          {goal !== 'maintain' && <label>Target weight<UnitNumberField analyte="weight" storedUnit="kg" className="input w-full" value={targetWeight} onChange={t => setTargetWeight(num(t))} /></label>}
           <label>Energy kcal/day <span className="text-gray-400">(blank = engine)</span><input type="number" className="input w-full" value={energyKcal ?? ''} onChange={e => setEnergyKcal(num(e.target.value))} /></label>
           <label>Protein g/day <span className="text-gray-400">(blank = engine)</span><input type="number" className="input w-full" value={proteinG ?? ''} onChange={e => setProteinG(num(e.target.value))} /></label>
           <label>Start date<input type="date" className="input w-full" value={start} onChange={e => setStart(e.target.value)} /></label>

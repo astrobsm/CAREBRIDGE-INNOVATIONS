@@ -20,7 +20,7 @@
  * intervals, so it is not used here.
  */
 import { ANALYTE_BY_KEY, SYNONYM_INDEX, refFor, describeRange, type AnalyteDef, type Range } from '../clinician-assistant/services/engine/referenceRanges';
-import { UNIT_RULES, normaliseUnitToken, round } from '../clinician-assistant/services/engine/units';
+import { UNIT_RULES, normaliseUnitToken, round, unitRuleFor, isBunName } from '../clinician-assistant/services/engine/units';
 import type { Investigation, InvestigationResult } from '../../types';
 
 export type Sex = 'male' | 'female' | 'unspecified';
@@ -81,7 +81,7 @@ const QUAL_BY_KEY: Record<string, QualitativeDef> = Object.fromEntries(
 
 /** Display spellings of the dictionary's unit tokens. */
 const PRETTY_UNIT: Record<string, string> = {
-  'g/dl': 'g/dL', 'g/l': 'g/L', 'mg/dl': 'mg/dL', 'mg/l': 'mg/L', 'umol/l': 'µmol/L', 'mmol/l': 'mmol/L', 'meq/l': 'mEq/L',
+  'g/dl': 'g/dL', 'g/l': 'g/L', 'bunmg/dl': 'BUN mg/dL', 'mg/dl': 'mg/dL', 'mg/l': 'mg/L', 'umol/l': 'µmol/L', 'mmol/l': 'mmol/L', 'meq/l': 'mEq/L',
   '10^9/l': 'x10^9/L', '10^3/ul': 'x10^3/µL', '10^12/l': 'x10^12/L', 'iu/l': 'IU/L', 'u/l': 'U/L', 'mmol/mol': 'mmol/mol',
 };
 const pretty = (u: string) => (u === 'umol/L' ? 'µmol/L' : u);
@@ -182,10 +182,13 @@ export function parseRange(text?: string | null): Range | undefined {
   return undefined;
 }
 
-/** The multiplier that converts `unit` into the analyte's canonical unit; null when the unit is unknown. */
-export function unitFactor(def: AnalyteDef, unit?: string): number | null {
+/**
+ * The multiplier that converts `unit` into the analyte's canonical unit; null when the unit is unknown.
+ * `name` is the result's printed name: a urea row named "BUN" converts mg/dL as BUN (unitRuleFor).
+ */
+export function unitFactor(def: AnalyteDef, unit?: string, name?: string): number | null {
   if (!unit || !unit.trim()) return 1;
-  const rule = UNIT_RULES[def.unitRule];
+  const rule = UNIT_RULES[unitRuleFor(def, name)];
   if (!rule) return 1;
   const token = normaliseUnitToken(unit);
   if (normaliseUnitToken(def.unit) === token) return 1;
@@ -311,13 +314,13 @@ export function buildResultRows(rows: EntryRow[], opts: { sex?: Sex; at: Date; i
       note = `entered as ${parsed.value} mmol/mol`;
       unit = '%';
     }
-    const factor = unitFactor(def, unit);
+    const factor = unitFactor(def, unit, row.name);
     if (factor == null) {
       problems.push({ name: label, problem: `unit "${unit}" is not one the app can convert for ${def.label}; use ${pretty(def.unit) || 'no unit'}` });
       return;
     }
     const value = round(raw * factor, def.decimals != null ? Math.max(def.decimals, 2) : 3);
-    if (factor !== 1) note = `entered as ${parsed.value} ${unit}`;
+    if (factor !== 1) note = `entered as ${parsed.value} ${isBunName(row.name) && unit && !/bun/i.test(unit) ? `BUN ${unit}` : unit}`;
     if (def.plausible && ((def.plausible.low != null && value < def.plausible.low) || (def.plausible.high != null && value > def.plausible.high))) {
       problems.push({ name: label, problem: `${value} ${pretty(def.unit)} is outside what is possible for ${def.label}: check the value and the unit` });
       return;

@@ -17,6 +17,8 @@ import { ADVERSE_EFFECTS, NO_AUTONOMOUS_PRESCRIBING, cumulativeDose24h, protocol
 import { closeEpisode, recordDose, recordObservation, startEpisode, validateClose } from '../services/episodeService';
 import { primaryCategory } from '../services/analytics';
 import { Field, RedFlagList, fromLocalInput, inputCls, numOrUndef, toLocalInput } from './monitoringUi';
+import UnitNumberField from '../../../components/common/UnitNumberField';
+import type { AnalyteId } from '../../../utils/units';
 
 const SETTING_FROM_CARE: Record<CareSettingRecommendation, EpisodeSetting> = {
   outpatient_detox: 'outpatient_home', supervised_outpatient: 'supervised_outpatient', inpatient_admission: 'inpatient_ward', icu_hdu_alert: 'hdu_icu',
@@ -202,6 +204,13 @@ export function ObservationSheet({ episode, user, onClose }: { episode: DetoxEpi
         onChange={e => (onChange ? onChange(e.target.value) : setV(x => ({ ...x, [k]: e.target.value })))} />
     </Field>
   );
+  // A box with a unit selector: the text is still kept in `stored` (°C, mmol/L), exactly as typed in that unit.
+  const numUnit = (k: keyof typeof v, label: string, analyte: AnalyteId, stored: string, placeholder?: string) => (
+    <Field label={label}>
+      <UnitNumberField textInput analyte={analyte} storedUnit={stored} className={inputCls} value={v[k]} placeholder={placeholder}
+        onChange={t => setV(x => ({ ...x, [k]: t }))} />
+    </Field>
+  );
 
   return (
     <Sheet onClose={onClose} label="Record observation" size="3xl">
@@ -260,10 +269,10 @@ export function ObservationSheet({ episode, user, onClose }: { episode: DetoxEpi
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 {num('pulse', 'Heart rate /min', '', setPulse)}
                 {num('bp', 'BP (sys/dia)', '130/85')}
-                {num('temp', 'Temp °C')}
+                {numUnit('temp', 'Temp', 'temperature', '°C')}
                 {num('rr', 'Resp. rate /min')}
                 {num('spo2', 'SpO₂ %')}
-                {num('glucose', 'Glucose mmol/L', 'if checked')}
+                {numUnit('glucose', 'Glucose', 'glucose', 'mmol/L', 'if checked')}
                 {num('pain', 'Pain 0–10')}
                 <Field label="RASS">
                   <select className={inputCls} value={rass} onChange={e => setRass(e.target.value)} title="RASS">
