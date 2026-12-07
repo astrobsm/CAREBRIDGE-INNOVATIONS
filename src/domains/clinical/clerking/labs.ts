@@ -30,6 +30,8 @@ export interface LabValue {
   comparator?: string;
   /** Derived (calculated osmolality, corrected calcium, creatinine ratio), not measured. */
   calculated?: boolean;
+  /** The investigation the value was read from (measured values only), so a reader can say where it came from. */
+  investigationId?: string;
 }
 
 /** Latest in-window value per analyte key. Text results (malaria) carry value 1 = positive, 0 = negative. */
@@ -123,9 +125,9 @@ const toMs = (v: Date | string | number | undefined | null): number => {
   return Number.isFinite(t) ? t : Date.now();
 };
 
-/** The latest point no later than `at` and no older than the window. */
-function latestIn(s: Series, key: string, at: number) {
-  const from = at - labWindowHours(key) * HOUR;
+/** The latest point no later than `at` and no older than the window (any age when `anyAge`). */
+function latestIn(s: Series, key: string, at: number, anyAge = false) {
+  const from = anyAge ? -Infinity : at - labWindowHours(key) * HOUR;
   // A small allowance for a result timed a few minutes after the clerking started.
   const to = at + HOUR;
   let best: Series['points'][number] | undefined;
@@ -140,18 +142,22 @@ function latestIn(s: Series, key: string, at: number) {
  * no albumin), and the creatinine ratio to the lowest value in the 90 days
  * before (`creatinine_ratio`, KDIGO) when there is an earlier value.
  */
-export function labsFromInvestigations(investigations: Investigation[], opts: { at?: Date | string | number; sex?: string | null } = {}): PatientLabs {
+export function labsFromInvestigations(investigations: Investigation[], opts: { at?: Date | string | number; sex?: string | null; anyAge?: boolean } = {}): PatientLabs {
   const at = toMs(opts.at);
+  const anyAge = !!opts.anyAge;
   const s = (opts.sex || '').toLowerCase();
   const sex: Sex = s.startsWith('m') ? 'male' : s.startsWith('f') ? 'female' : 'unspecified';
   const out: PatientLabs = {};
   const series = allSeries(buildSeries(investigations || [], { sex }));
   const put = (key: string, ser: Series, label?: string, unit?: string) => {
-    const p = latestIn(ser, key, at);
+    const p = latestIn(ser, key, at, anyAge);
     if (!p) return;
     const prev = out[key];
     if (prev && new Date(prev.at).getTime() > p.t) return;
-    out[key] = { value: p.value, at: p.at, flag: p.flag, unit: unit ?? ser.unit, label: label ?? SHORT[key] ?? ser.label, ...(p.comparator ? { comparator: p.comparator } : {}) };
+    out[key] = {
+      value: p.value, at: p.at, flag: p.flag, unit: unit ?? ser.unit, label: label ?? SHORT[key] ?? ser.label,
+      ...(p.comparator ? { comparator: p.comparator } : {}), ...(p.investigationId ? { investigationId: p.investigationId } : {}),
+    };
   };
   for (const ser of series) {
     if (!ser.key.startsWith('x:')) { put(ser.key, ser); continue; }
@@ -186,7 +192,7 @@ export function labsFromInvestigations(investigations: Investigation[], opts: { 
       : { ...out.calcium, label: 'Calcium (total; no albumin)' };
   }
   // Malaria RDT / film (text).
-  const mal = malariaResults(investigations || []).filter(p => p.t >= at - labWindowHours('malaria') * HOUR && p.t <= at + HOUR).sort((a, b) => a.t - b.t).pop();
+  const mal = malariaResults(investigations || []).filter(p => (anyAge || p.t >= at - labWindowHours('malaria') * HOUR) && p.t <= at + HOUR).sort((a, b) => a.t - b.t).pop();
   if (mal) out.malaria = { value: mal.value, at: new Date(mal.t).toISOString(), label: 'Malaria test', flag: mal.value ? 'high' : 'normal' };
   return out;
 }

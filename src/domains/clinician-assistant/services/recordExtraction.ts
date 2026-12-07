@@ -108,12 +108,20 @@ export function extractionFromRecords(
   return { extraction, unmapped, analyteCount: extraction.analytes.length, takenAt };
 }
 
-/** Lab requests in the shape of investigations, so the results series can plot them too. */
+/** The id prefix of a lab request read as an investigation (labRequestsAsInvestigations). */
+export const LAB_REQUEST_ID_PREFIX = 'labreq:';
+
+/**
+ * Lab requests in the shape of investigations, so the results series can plot
+ * them too. A result's date is when it was uploaded on the Laboratory page
+ * (tests[].uploadedAt), else when the request was completed, the sample
+ * collected, or the request made.
+ */
 export function labRequestsAsInvestigations(labRequests: LabRequest[] = []): Investigation[] {
   return labRequests
     .filter(r => r.status !== 'cancelled' && (r.tests || []).some(t => t?.result != null && t.result !== ''))
     .map(r => ({
-      id: `labreq:${r.id}`,
+      id: `${LAB_REQUEST_ID_PREFIX}${r.id}`,
       patientId: r.patientId,
       hospitalId: r.hospitalId,
       type: 'laboratory',
@@ -122,10 +130,10 @@ export function labRequestsAsInvestigations(labRequests: LabRequest[] = []): Inv
       status: 'completed',
       requestedBy: r.requestedBy,
       requestedAt: r.requestedAt,
-      completedAt: r.completedAt || r.requestedAt,
+      completedAt: r.completedAt || r.collectedAt || r.requestedAt,
       results: (r.tests || []).filter(t => t?.result != null && t.result !== '').map(t => ({
         parameterName: t.name, value: t.result as string, unit: t.unit, referenceRange: t.referenceRange,
-        resultDate: (r.completedAt || r.requestedAt) as Date,
+        resultDate: ((t as { uploadedAt?: Date | string }).uploadedAt || r.completedAt || r.collectedAt || r.requestedAt) as Date,
       })),
       createdAt: r.requestedAt,
       updatedAt: r.completedAt || r.requestedAt,

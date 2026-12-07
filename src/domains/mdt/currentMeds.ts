@@ -21,6 +21,8 @@ import type { ClinicalEncounter, Investigation, Patient, Prescription, VitalSign
 import type { DailyMedicationChart } from '../medication-chart/types';
 import type { ClerkingPlanRecord } from '../clinical/clerkingPlan/records';
 import type { ClerkingData } from '../clinical/clerking/types';
+import type { AdverseEvent } from '../riskScores/records';
+import { ITEM_BY_ID, type PrescribingSafetyProfile, type SafetyItemId } from '../medications/safety/safetyItems';
 import { resolveDrug } from './drugLexicon';
 import { durationDays, sameDose, sameFrequency } from './medParse';
 import { MED_SOURCE_LABEL, type Harmonisation, type MedLineValues, type MedSource, type MedSourceKind } from './records';
@@ -187,16 +189,47 @@ export function gatherCurrentMedications(input: CurrentMedInput): CurrentMed[] {
 
 const NO_ALLERGY = /^(nil|none|nkda|nka|no known( drug)? allerg(y|ies)|not known|unknown|n\/a|na|-)$/i;
 
-/** Allergies from the patient record, the admissions and the clerkings (deduplicated, "NKDA" left out). */
-export function allergiesOf(i: { patient?: Pick<Patient, 'allergies'> | null; admissions?: Array<{ allergies?: string[] }>; encounters?: ClinicalEncounter[] }): string[] {
+export interface AllergySources {
+  patient?: Pick<Patient, 'allergies'> | null;
+  admissions?: Array<{ allergies?: string[] }>;
+  encounters?: ClinicalEncounter[];
+  /**
+   * The prescribing safety check (Patient.prescribingSafety): allergy items
+   * answered Yes. Passed explicitly, so callers that do not pass it read what
+   * they always read.
+   */
+  prescribingSafety?: Pick<PrescribingSafetyProfile, 'answers'> | null;
+  /** Adverse events: confirmed medication reactions not already added to the allergy list. */
+  adverseEvents?: Array<Pick<AdverseEvent, 'kind' | 'status' | 'drug' | 'addedToAllergies'>>;
+}
+
+/**
+ * Allergies from the patient record, the admissions, the clerkings and, when
+ * passed, the prescribing safety check and confirmed adverse drug reactions
+ * (deduplicated, "NKDA" left out). The one reader of a patient's allergies.
+ */
+export function allergiesOf(i: AllergySources): string[] {
   const out = new Map<string, string>();
   const add = (s?: string) => { const t = (s || '').trim(); if (t && !NO_ALLERGY.test(t) && !out.has(t.toLowerCase())) out.set(t.toLowerCase(), t); };
   const list = (v: unknown) => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(/[,;]/) : []);
+  /** Already listed in other words ("Penicillin" covers "Penicillin allergy"). */
+  const mentioned = (word: string) => { const w = word.trim().toLowerCase(); return !!w && [...out.keys()].some(k => k.includes(w)); };
   for (const a of list(i.patient?.allergies)) add(String(a));
   for (const adm of i.admissions ?? []) for (const a of list(adm.allergies)) add(String(a));
   for (const e of i.encounters ?? []) {
     if (!e.clerking || e.clerking.status === 'entered_in_error') continue;
     for (const a of ((e.clerking.data as ClerkingData)?.allergies ?? [])) add(a?.substance);
+  }
+  for (const [id, a] of Object.entries(i.prescribingSafety?.answers ?? {})) {
+    const item = ITEM_BY_ID[id as SafetyItemId];
+    if (!item || item.group !== 'allergy' || a?.answer !== 'yes') continue;
+    const text = id === 'allergy_other' ? (a.detail || '').trim() || item.alert : item.alert;
+    const word = id === 'allergy_other' ? text : item.alert.split(/[\s/]/)[0];
+    if (!mentioned(word)) add(text);
+  }
+  for (const e of i.adverseEvents ?? []) {
+    if (e.kind !== 'medication' || e.status !== 'confirmed' || e.addedToAllergies || !e.drug?.trim()) continue;
+    if (!mentioned(e.drug)) add(`${e.drug.trim()} (confirmed adverse reaction)`);
   }
   return [...out.values()];
 }

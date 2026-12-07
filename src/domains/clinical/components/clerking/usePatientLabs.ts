@@ -1,29 +1,19 @@
 /**
- * The patient's entered results (db.investigations, the Results tab) as the
- * clerking rules read them: latest value per analyte inside its recency
- * window, canonical units (clerking/labs.ts). Live, so a result entered while
- * the clerking is open reaches the suggestions.
+ * The patient's entered results as the clerking rules read them: latest value
+ * per analyte inside its recency window, canonical units (clerking/labs.ts).
+ * Live, so a result entered while the clerking is open reaches the
+ * suggestions.
+ *
+ * The resolver now lives in the shared patient record
+ * (src/domains/patient-record): it reads db.investigations (the Results tab)
+ * AND the results typed on the Laboratory page (labRequests), which the
+ * clerking used to miss. Re-exported here so the clerking forms keep their
+ * import.
  */
-import { useMemo } from 'react';
-import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../../../../database';
-import type { Investigation } from '../../../../types';
-import { labsFromInvestigations, type PatientLabs } from '../../clerking/labs';
+import type { PatientLabs } from '../../clerking/labs';
 import type { PatientContext } from '../../clerking/engine';
 
-/** `at`: the clerking time for a signed note; omitted while clerking (now). */
-export function usePatientLabs(patientId: string | undefined, sex?: string | null, at?: string | Date | null): PatientLabs | undefined {
-  const investigations = useLiveQuery(
-    () => (patientId ? db.investigations.where('patientId').equals(patientId).toArray() : Promise.resolve([] as Investigation[])),
-    [patientId],
-  );
-  const atKey = at ? new Date(at).toISOString() : '';
-  return useMemo(() => {
-    if (!investigations?.length) return undefined;
-    const labs = labsFromInvestigations(investigations, { at: atKey || Date.now(), sex });
-    return Object.keys(labs).length ? labs : undefined;
-  }, [investigations, sex, atKey]);
-}
+export { usePatientLabs } from '../../../patient-record/usePatientLabs';
 
 /** The context the rules run with: the patient's, plus their recent results. Never stored. */
 export function withLabs(ctx: PatientContext, labs?: PatientLabs): PatientContext {

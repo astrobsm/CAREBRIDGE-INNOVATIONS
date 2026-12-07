@@ -114,6 +114,16 @@ import { buildSurgerySnapshot } from '../../surgery-share/snapshot';
 import { anaesthetistApplication, mergeResults, vitalRows } from '../../surgery-share/apply';
 import type { SurgerySubmissionRow } from '../../surgery-share/surgeryShareService';
 import type { AnaesthetistPayload, NursePayload, SurgeryShareKind } from '../../surgery-share/types';
+// The patient's record, read across modules (results from investigations AND
+// the Laboratory page, allergies, comorbidities, risks, current medicines).
+import PatientRecordPanel from '../../patient-record/components/PatientRecordPanel';
+import { useLatestRisks, usePatientFacts, usePatientLabs } from '../../patient-record/hooks';
+import { saveResults } from '../../results/resultsService';
+import { buildResultRows } from '../../results/labPanels';
+import {
+  capriniPrefill, comorbidityPrefill, groupFingerprint, isSeeded, recordGroupsFromResults, seedLabel, seedResultsFromRecord,
+  type SeedMarks,
+} from '../workflow/recordPrefill';
 
 // Suppress unused-import warnings for types used as type annotations only
 void (undefined as unknown as ConsumableBOM);
@@ -629,6 +639,20 @@ export default function SurgicalWorkflowPage() {
   // are demanded, how the patient should be optimised, and whether it is safe
   // to proceed. Carried over from the Preoperative Planning module.
   const [comorbidities, setComorbidities] = useState<ComorbidityCategory[]>([]);
+  /**
+   * Step 1 values prefilled from the patient's record (Caprini ticks by index,
+   * ASA, comorbidity chips), with why, so the form can mark them. Editable;
+   * prefilled only into a form that has none (see the prefill effect).
+   */
+  const [planningPrefill, setPlanningPrefill] = useState<{ caprini?: Record<number, string>; asa?: string; comorbidities?: Partial<Record<ComorbidityCategory, string>> }>({});
+  /** The surgeon chose the ASA class on this visit: the record's never replaces it. */
+  const asaTouched = useRef(false);
+  /** The ASA class taken from the record for a case whose surgery has none saved. */
+  const recordAsaRef = useRef<1 | 2 | 3 | 4 | 5 | null>(null);
+  // The patient's record (live): facts, latest results of any age, risks.
+  const recordFacts = usePatientFacts(patientId);
+  const recordLabs = usePatientLabs(patientId, patient?.gender ?? null, null, { anyAge: true });
+  const recordRisks = useLatestRisks(patientId, currentSurgeryId || null);
 
   // SECTION 2: INVESTIGATIONS
   const [selectedInvestigations, setSelectedInvestigations] = useState<string[]>([]);
@@ -636,6 +660,14 @@ export default function SurgicalWorkflowPage() {
   const [clinicalDetails, setClinicalDetails] = useState('');
   // Investigation Results (Analysis panel)
   const [invResults, setInvResults] = useState<InvResultsState>({ ...EMPTY_INV_RESULTS });
+  /** Result fields filled from the patient's record, with source and date (a field the surgeon changes is theirs). */
+  const [invSeeded, setInvSeeded] = useState<SeedMarks>({});
+  /** The investigation each group of entered results was saved to, and what was saved (so a re-save updates it, never duplicates). */
+  const [invRecordSaves, setInvRecordSaves] = useState<Record<string, { investigationId: string; fingerprint: string }>>({});
+  const invResultsRef = useRef(invResults);
+  invResultsRef.current = invResults;
+  /** What the record may still fill for the draft that is loaded (set when a draft loads, cleared as each is done). */
+  const prefillPending = useRef<{ key: string; results: boolean; labsSeen: boolean; caprini: boolean; comorbidities: boolean; asa: boolean } | null>(null);
   const [isOCRScanning, setIsOCRScanning] = useState(false);
   const [showResultsPanel, setShowResultsPanel] = useState(false);
   const [clearanceReport, setClearanceReport] = useState<ReturnType<typeof generateClearanceReport> | null>(null);
@@ -720,7 +752,7 @@ export default function SurgicalWorkflowPage() {
       setSurgeryType(currentSurgery.type || 'elective');
       setSurgeryCategory(currentSurgery.category || 'major');
       setScheduledDate(currentSurgery.scheduledDate ? format(new Date(currentSurgery.scheduledDate), 'yyyy-MM-dd') : format(new Date(), 'yyyy-MM-dd'));
-      setAsaClass((currentSurgery.preOperativeAssessment?.asaScore as 1 | 2 | 3 | 4 | 5) || 2);
+      setAsaClass((currentSurgery.preOperativeAssessment?.asaScore as 1 | 2 | 3 | 4 | 5) || recordAsaRef.current || 2);
       setNpoStatus(currentSurgery.preOperativeAssessment?.npoStatus || false);
       setSurgeonFee(currentSurgery.surgeonFee || 0);
       setAnaesthesiaFee(currentSurgery.anaesthesiaFee || 0);
@@ -774,6 +806,20 @@ export default function SurgicalWorkflowPage() {
     // Reopened on another device (no draft): fill from the stored record.
     const rec = currentSurgery?.intraOpRecord;
     setInvResults(d.invResults ?? { ...EMPTY_INV_RESULTS });
+    setInvSeeded(d.invSeeded && typeof d.invSeeded === 'object' ? d.invSeeded : {});
+    setInvRecordSaves(d.invRecordSaves && typeof d.invRecordSaves === 'object' ? d.invRecordSaves : {});
+    const draftCaprini: boolean[] | null = Array.isArray(d.capriniFactors) && d.capriniFactors.length === CAPRINI_FACTORS.length ? d.capriniFactors.map(Boolean) : null;
+    setCapriniFactors(draftCaprini ?? new Array(CAPRINI_FACTORS.length).fill(false));
+    setPlanningPrefill({});
+    asaTouched.current = false;
+    recordAsaRef.current = null;
+    // The record fills only what this draft does not have.
+    prefillPending.current = {
+      key: STORAGE_KEY, results: true, labsSeen: false,
+      caprini: !draftCaprini?.some(Boolean),
+      comorbidities: !(Array.isArray(d.comorbidities) && d.comorbidities.length),
+      asa: true,
+    };
     setSelectedConsumables(Array.isArray(d.selectedConsumables) ? d.selectedConsumables : []);
     setClinicalDetails(d.clinicalDetails ?? '');
     setSelectedInvestigations(d.selectedInvestigations ?? []);
@@ -810,7 +856,7 @@ export default function SurgicalWorkflowPage() {
   }, [patientId, STORAGE_KEY, surgeriesLoaded]);
 
   const draftJson = () => JSON.stringify({
-    invResults, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
+    invResults, invSeeded, invRecordSaves, capriniFactors, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
     preAnaestheticNotes, airwayAssessment, conferenceNotes,
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
@@ -822,7 +868,7 @@ export default function SurgicalWorkflowPage() {
     if (!patientId || !STORAGE_KEY || loadedDraftKey !== STORAGE_KEY) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
-        invResults, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
+        invResults, invSeeded, invRecordSaves, capriniFactors, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
         preAnaestheticNotes, airwayAssessment, conferenceNotes,
         preOpDiagnosis, postOpDiagnosis, operativeFindings,
         procedurePerformed, complications, postOpMeds,
@@ -831,7 +877,7 @@ export default function SurgicalWorkflowPage() {
       }));
     } catch { /* quota errors */ }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [patientId, STORAGE_KEY, loadedDraftKey, invResults, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
+  }, [patientId, STORAGE_KEY, loadedDraftKey, invResults, invSeeded, invRecordSaves, capriniFactors, clinicalDetails, selectedInvestigations, riskNotes, comorbidities,
     preAnaestheticNotes, airwayAssessment, conferenceNotes,
     preOpDiagnosis, postOpDiagnosis, operativeFindings,
     procedurePerformed, complications, postOpMeds,
@@ -943,6 +989,89 @@ export default function SurgicalWorkflowPage() {
   );
 
   const suggestedAsa = useMemo(() => suggestASAClass(comorbidities), [comorbidities]);
+
+  // ---- Prefill from the patient's record ----
+  // Only into what the loaded draft does not have, once per draft; never over
+  // anything typed. Each prefilled value is marked with its source and date.
+  useEffect(() => {
+    const p = prefillPending.current;
+    if (!p || p.key !== STORAGE_KEY || loadedDraftKey !== STORAGE_KEY || !patient || recordFacts === undefined) return;
+    const now = new Date();
+    // Step 2 results: the blood group as soon as the facts load; results when the labs do.
+    if (p.results && (!p.labsSeen || recordLabs !== undefined)) {
+      const { next, marks } = seedResultsFromRecord(invResultsRef.current as unknown as Record<string, string>, recordLabs, { now, bloodGroup: recordFacts.bloodGroup });
+      if (Object.keys(marks).length) {
+        setInvResults(next as unknown as InvResultsState);
+        setInvSeeded(prev => ({ ...prev, ...marks }));
+      }
+      if (recordLabs !== undefined) p.results = false;
+      p.labsSeen = true;
+    }
+    if (p.comorbidities) {
+      p.comorbidities = false;
+      const found = comorbidityPrefill(patient, recordFacts.comorbidities, COMORBIDITY_PROTOCOLS.map(c => c.category));
+      if (found.length) {
+        setComorbidities(prev => (prev.length ? prev : found.map(f => f.category)));
+        setPlanningPrefill(x => ({ ...x, comorbidities: Object.fromEntries(found.map(f => [f.category, f.evidence])) }));
+      }
+    }
+    if (recordRisks === undefined || !surgeriesLoaded) return;
+    if (p.caprini) {
+      p.caprini = false;
+      const r = capriniPrefill(CAPRINI_FACTORS.map(f => f.label), recordRisks.caprini, {
+        now, ageYears: patientAge || null, bmi: recordFacts.bmi, surgeryId: currentSurgeryId || null,
+      });
+      if (r.ticks.some(Boolean)) {
+        setCapriniFactors(prev => (prev.some(Boolean) ? prev : r.ticks));
+        setPlanningPrefill(x => ({ ...x, caprini: r.reasons }));
+      }
+    }
+    if (p.asa) {
+      p.asa = false;
+      const asa = recordRisks.asa;
+      if (!currentSurgery?.preOperativeAssessment?.asaScore && !asaTouched.current && asa && asa.value <= 5) {
+        recordAsaRef.current = asa.value as 1 | 2 | 3 | 4 | 5;
+        setAsaClass(asa.value as 1 | 2 | 3 | 4 | 5);
+        setPlanningPrefill(x => ({ ...x, asa: `${asa.source}${asa.at ? `, ${format(new Date(asa.at), 'd MMM yyyy')}` : ''}` }));
+      }
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [STORAGE_KEY, loadedDraftKey, patient, recordFacts, recordLabs, recordRisks, surgeriesLoaded, patientAge, currentSurgeryId]);
+
+  /**
+   * Save the results the surgeon typed, changed or scanned (not the values
+   * left as the record gave them) to the patient's record (investigations),
+   * so the clerking, the results trends, readiness and every other module
+   * see them. One investigation per group, updated on a re-save. Dexie first,
+   * then the sync queue: works offline.
+   */
+  const saveResultsToRecord = async (): Promise<{ saved: number; problems: string[] }> => {
+    if (!patient || !user) return { saved: 0, problems: [] };
+    const groups = recordGroupsFromResults(invResults as unknown as Record<string, string>, invSeeded, new Date());
+    const nextSaves = { ...invRecordSaves };
+    const problems: string[] = [];
+    let saved = 0;
+    for (const g of groups) {
+      const fingerprint = groupFingerprint(g);
+      const prev = invRecordSaves[g.id];
+      if (prev?.fingerprint === fingerprint) continue;
+      const built = buildResultRows(g.rows, { sex: patient.gender, at: g.at });
+      problems.push(...built.problems.map(x => `${x.name}: ${x.problem}`));
+      if (!built.results.length) continue;
+      try {
+        const inv = await saveResults({
+          patient, testName: g.testName, panelId: g.panelId, results: built.results, at: g.at, mode: 'typed',
+          investigationId: prev?.investigationId,
+        }, user);
+        nextSaves[g.id] = { investigationId: inv.id, fingerprint };
+        saved++;
+      } catch (e) {
+        problems.push(`${g.testName}: ${e instanceof Error ? e.message : 'not saved'}`);
+      }
+    }
+    setInvRecordSaves(nextSaves);
+    return { saved, problems };
+  };
 
 
   const consumablesTotal = selectedConsumables.reduce((sum, c) => sum + c.quantity * c.unitPrice, 0);
@@ -1931,6 +2060,15 @@ export default function SurgicalWorkflowPage() {
                   These determine the required investigations, the optimisation plan and whether
                   it is safe to proceed.
                 </p>
+                {(() => {
+                  const fromRecord = COMORBIDITY_PROTOCOLS.filter(p => comorbidities.includes(p.category) && planningPrefill.comorbidities?.[p.category]);
+                  return fromRecord.length > 0 && (
+                    <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded px-2 py-1 mb-2" data-testid="comorbidity-prefill-note">
+                      Prefilled from the patient&apos;s record (tap a chip to change):{' '}
+                      {fromRecord.map(p => `${p.name} (${planningPrefill.comorbidities![p.category]})`).join('; ')}
+                    </p>
+                  );
+                })()}
                 <div className="flex flex-wrap gap-1.5">
                   {COMORBIDITY_PROTOCOLS.map(p => {
                     const active = comorbidities.includes(p.category);
@@ -2005,12 +2143,17 @@ export default function SurgicalWorkflowPage() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">ASA Classification</label>
-                  <select value={asaClass} onChange={e => setAsaClass(Number(e.target.value) as any)}
+                  <select value={asaClass} onChange={e => { asaTouched.current = true; setPlanningPrefill(x => ({ ...x, asa: undefined })); setAsaClass(Number(e.target.value) as any); }}
                     className="w-full border rounded-lg px-3 py-2">
                     {ASA_CLASSES.map(a => (
                       <option key={a.value} value={a.value}>{a.label}</option>
                     ))}
                   </select>
+                  {planningPrefill.asa && (
+                    <p className="text-xs text-teal-800 mt-1" data-testid="asa-prefill-note">
+                      Prefilled from the patient&apos;s record ({planningPrefill.asa}): change it if the patient&apos;s state has changed.
+                    </p>
+                  )}
                   {/* Advisory only — the anaesthetist assigns the final class. */}
                   {comorbidities.length > 0 && ASA_ROMAN[asaClass] !== suggestedAsa && (
                     <p className="text-xs text-amber-700 mt-1">
@@ -2035,6 +2178,11 @@ export default function SurgicalWorkflowPage() {
                 <h3 className="text-sm font-bold text-gray-800 mb-2">
                   Caprini VTE Risk Score: <span className={`${capriniScore >= 5 ? 'text-red-600' : capriniScore >= 3 ? 'text-yellow-600' : 'text-green-600'}`}>{capriniScore} ({capriniRisk})</span>
                 </h3>
+                {planningPrefill.caprini && Object.keys(planningPrefill.caprini).some(i => capriniFactors[Number(i)]) && (
+                  <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded px-2 py-1 mb-2" data-testid="caprini-prefill-note">
+                    Items marked &quot;from record&quot; were ticked from the patient&apos;s record. Check each one; untick any that no longer applies.
+                  </p>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
                   {CAPRINI_FACTORS.map((factor, i) => (
                     <label key={i} className="flex items-center gap-2 text-sm py-1">
@@ -2042,6 +2190,9 @@ export default function SurgicalWorkflowPage() {
                         onChange={e => { const f = [...capriniFactors]; f[i] = e.target.checked; setCapriniFactors(f); }}
                         className="rounded border-gray-300" />
                       {factor.label} <span className="text-gray-400">(+{factor.score})</span>
+                      {capriniFactors[i] && planningPrefill.caprini?.[i] && (
+                        <span className="text-xs text-teal-700" title={planningPrefill.caprini[i]}>from record: {planningPrefill.caprini[i]}</span>
+                      )}
                     </label>
                   ))}
                 </div>
@@ -2255,8 +2406,17 @@ export default function SurgicalWorkflowPage() {
                 </div>
 
                 <div className="p-4 sm:p-6 space-y-6">
+                  {Object.keys(invSeeded).some(f => isSeeded(f, invResults as unknown as Record<string, string>, invSeeded)) && (
+                    <p className="text-xs text-teal-800 bg-teal-50 border border-teal-200 rounded px-3 py-2" data-testid="results-seed-note">
+                      Values marked &quot;from record&quot; were filled from the patient&apos;s record (Results and Laboratory, last 30 days; HbA1c 90).
+                      Replace any you have newer results for: what you type is never overwritten, and only your own entries are saved back to the record.
+                    </p>
+                  )}
                   {/* ── Inline helper to render a result field ── */}
                   {(() => {
+                    const seededNote = (field: keyof InvResultsState) => (isSeeded(field, invResults as unknown as Record<string, string>, invSeeded)
+                      ? <span className="text-xs text-teal-700 block" data-testid={`seeded-${field}`}>{seedLabel(invSeeded[field])}</span>
+                      : null);
                     const ir = (field: keyof InvResultsState, label: string, unit: string, placeholder: string, normalRange?: string) => {
                       const unitCtx = field === 'creatinine' ? invResults.creatinineUnit
                         : (field === 'fastingGlucose' || field === 'randomGlucose') ? invResults.glucoseUnit
@@ -2285,6 +2445,7 @@ export default function SurgicalWorkflowPage() {
                             {flag === 'normal' && <span title="Normal"><CheckCircle className="w-4 h-4 text-green-500 shrink-0" /></span>}
                           </div>
                           {unit && <span className="text-xs text-gray-400 block xs:hidden">{unit}</span>}
+                          {seededNote(field)}
                         </div>
                       );
                     };
@@ -2421,6 +2582,7 @@ export default function SurgicalWorkflowPage() {
                                   <option value="">Select...</option>
                                   {['A+','A-','B+','B-','AB+','AB-','O+','O-'].map(bg => <option key={bg} value={bg}>{bg}</option>)}
                                 </select>
+                                {seededNote('bloodGroup')}
                               </div>
                               <div>
                                 <label className="text-xs text-gray-600">Date</label>
@@ -2634,9 +2796,12 @@ export default function SurgicalWorkflowPage() {
                             } catch {}
                           }
                         }
+                        // The surgeon's own results also go to the patient's record, for every other module.
+                        const toRecord = await saveResultsToRecord();
                         saveWorkflowDraft();
                         setSectionCompletion(prev => ({ ...prev, investigations: true }));
-                        toast.success(`Results saved${saved > 0 ? ` — ${saved} investigation(s) updated` : ''}`);
+                        toast.success(`Results saved${saved > 0 ? ` — ${saved} investigation(s) updated` : ''}${toRecord.saved > 0 ? ` — ${toRecord.saved} added to the patient's record` : ''}`);
+                        if (toRecord.problems.length) toast.error(`Not saved to the record: ${toRecord.problems.slice(0, 3).join('; ')}${toRecord.problems.length > 3 ? '…' : ''}`, { duration: 8000 });
                       }}
                       className="bg-purple-600 text-white px-6 py-2 rounded-lg hover:bg-purple-700 flex items-center gap-2 font-semibold text-sm shadow">
                       <Save className="w-4 h-4" /> Save All Results
@@ -3194,6 +3359,8 @@ export default function SurgicalWorkflowPage() {
                 </div>
               </div>
 
+              <PatientRecordPanel patientId={patientId} surgeryId={currentSurgeryId || null} className="mb-4" />
+
               <div className="mb-4">
                 <label className="block text-sm font-medium text-gray-700 mb-1">Airway Assessment</label>
                 <textarea value={airwayAssessment} onChange={e => setAirwayAssessment(e.target.value)} rows={3}
@@ -3205,7 +3372,7 @@ export default function SurgicalWorkflowPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Pre-Anaesthetic Notes</label>
                 <textarea value={preAnaestheticNotes} onChange={e => setPreAnaestheticNotes(e.target.value)} rows={4}
                   className="w-full border rounded-lg px-3 py-2"
-                  placeholder="Cardiovascular assessment, respiratory assessment, renal function, current medications, allergies, fasting status..." />
+                  placeholder="Cardiovascular and respiratory assessment, fasting status, anything the record above does not show or has wrong..." />
               </div>
 
               <div className="mb-4">
