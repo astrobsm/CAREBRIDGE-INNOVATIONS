@@ -6,16 +6,22 @@
 // All output is explicitly a draft requiring clinician review and is NOT
 // written back into the clinical record automatically.
 //
-// Privacy: what is sent to Claude carries no name, hospital number, phone or
-// email. The record is described by age and sex, every remaining identifier
-// is scrubbed (deidentifyText), and the patient's name is put back into the
-// reply on this device only.
+// Privacy: what is sent to Claude carries no name, hospital number, phone,
+// email or address, and its dates are relative ("3 d ago"). The record is
+// described by age and sex, every remaining identifier is scrubbed
+// (deidentifyText, through patient-record scrubText), and the patient's name
+// is put back into the reply on this device only.
+//
+// Context: the shared patient-record context (patient-record/recordContext.ts:
+// allergies, problems, current medicines, vitals, latest results, risk
+// assessments, wounds and scanned documents, de-identified and held to a
+// size budget), plus this assistant's own encounters, admission and surgeries.
 // ---------------------------------------------------------------------------
 
-import { differenceInYears, format } from 'date-fns';
+import { differenceInYears } from 'date-fns';
 import { db } from '../../../database';
 import { proxyChat } from '../../../services/aiProxy';
-import { deidentifyText } from '../../clinical/clerking/aiSuggestions';
+import { ago, recordAddresses, recordContextText, recordIdentifiers, scrubText, type RecordContext } from '../../patient-record/recordContext';
 import type {
   Patient,
   VitalSigns,
@@ -110,6 +116,8 @@ export interface PatientContext {
   investigations: Investigation[];
   surgeries: Surgery[];
   admissions: Admission[];
+  /** The shared patient-record context (already de-identified). Absent: the older sections below are used. */
+  record?: RecordContext;
 }
 
 /** Whether the assistant can run right now (online). Keys live on the server. */
@@ -142,7 +150,13 @@ async function gatherContext(patientId: string): Promise<PatientContext | null> 
   prescriptions.sort((a, b) => byDateDesc(a.prescribedAt, b.prescribedAt));
   investigations.sort((a, b) => byDateDesc(a.createdAt, b.createdAt));
 
-  return { patient, vitals, encounters, prescriptions, investigations, surgeries, admissions };
+  // The record context never blocks a draft: without it the older sections are used.
+  // Loaded on use: the record readers pull in the sync service.
+  const record = await import('../../patient-record/recordContextService')
+    .then(m => m.getRecordContext(patientId))
+    .catch(() => undefined);
+
+  return { patient, vitals, encounters, prescriptions, investigations, surgeries, admissions, record };
 }
 
 /**
@@ -152,23 +166,15 @@ async function gatherContext(patientId: string): Promise<PatientContext | null> 
  * when only one name was written in a note.
  */
 export function assistantIdentifiers(patient: Partial<Patient>): string[] {
-  const kin = patient.nextOfKin;
-  const parts = (s?: string) => String(s || '').split(/\s+/).map(x => x.trim()).filter(x => x.length >= 3);
-  // The same fields as clerkingService.patientIdentifiers (not imported: that
-  // module pulls in the sync service), plus the next of kin.
-  const all = [
-    patient.firstName, patient.lastName, patient.middleName, patient.hospitalNumber,
-    patient.phone, (patient as { alternatePhone?: string }).alternatePhone, patient.email,
-    kin?.name, ...parts(kin?.name), kin?.phone,
-  ].map(v => String(v || '').trim()).filter(v => v.length >= 2);
-  // Longest first, so a full name is replaced before its parts.
-  return [...new Set(all)].sort((a, b) => b.length - a.length);
+  // The same fields as clerkingService.patientIdentifiers, plus the next of
+  // kin: the one list the shared record context uses too (longest first).
+  return recordIdentifiers(patient);
 }
 
 /** The prompt exactly as it leaves the device: de-identified. Pure. */
-export function buildDeidentifiedPrompt(ctx: PatientContext, instruction: string): string {
-  const text = `${instruction}\n\nUse this patient record:\n\n${buildContextText(ctx)}`;
-  return deidentifyText(text, assistantIdentifiers(ctx.patient));
+export function buildDeidentifiedPrompt(ctx: PatientContext, instruction: string, now: Date = new Date()): string {
+  const text = `${instruction}\n\nUse this patient record:\n\n${buildContextText(ctx, now)}`;
+  return scrubText(text, assistantIdentifiers(ctx.patient), recordAddresses(ctx.patient));
 }
 
 /** Put the patient's name and hospital number back into the reply, on this device. Pure. */
@@ -179,32 +185,38 @@ export function reidentifyDraft(content: string, patient: Partial<Patient>): str
     .replace(/\[HOSPITAL-NO\]/g, patient.hospitalNumber || '[hospital no.]');
 }
 
-export function buildContextText(ctx: PatientContext): string {
-  const { patient, vitals, encounters, prescriptions, investigations, surgeries, admissions } = ctx;
+export function buildContextText(ctx: PatientContext, now: Date = new Date()): string {
+  const { patient, vitals, encounters, prescriptions, investigations, surgeries, admissions, record } = ctx;
   const age = patient.dateOfBirth
-    ? differenceInYears(new Date(), new Date(patient.dateOfBirth))
+    ? differenceInYears(now, new Date(patient.dateOfBirth))
     : 'Unknown';
 
   const lines: string[] = [];
   // Age and sex only: no name or hospital number leaves the device.
   lines.push(`PATIENT: ${age}y ${patient.gender ?? ''}`.trimEnd());
-  if (patient.allergies?.length) lines.push(`Allergies: ${patient.allergies.join(', ')}`);
-  if (patient.chronicConditions?.length) lines.push(`Chronic conditions: ${patient.chronicConditions.join(', ')}`);
-  if (patient.comorbidities?.length)
-    lines.push(`Comorbidities: ${patient.comorbidities.map((c) => c.condition).join(', ')}`);
 
   const activeAdmission = admissions.find((a) => a.status === 'active');
   if (activeAdmission) {
     lines.push(
-      `CURRENT ADMISSION: since ${format(new Date(activeAdmission.admissionDate), 'PP')}, ward ${activeAdmission.wardName ?? '—'}, bed ${activeAdmission.bedNumber ?? '—'}`
+      `CURRENT ADMISSION: admitted ${ago(activeAdmission.admissionDate, now)}, ward ${activeAdmission.wardName ?? '—'}, bed ${activeAdmission.bedNumber ?? '—'}`
     );
   }
 
-  const v = vitals[0];
-  if (v) {
-    lines.push(
-      `LATEST VITALS (${format(new Date(v.recordedAt), 'PP p')}): T ${v.temperature ?? '—'}°C, HR ${v.pulse ?? v.heartRate ?? '—'}, BP ${v.bloodPressureSystolic ?? '—'}/${v.bloodPressureDiastolic ?? '—'}, RR ${v.respiratoryRate ?? '—'}, SpO2 ${v.oxygenSaturation ?? '—'}%${v.painScore != null ? `, pain ${v.painScore}/10` : ''}`
-    );
+  if (record) {
+    // The shared record context: allergies, problems, medicines, vitals,
+    // results, risks, wounds and scanned documents, within its own budget.
+    lines.push(recordContextText(record, { now }));
+  } else {
+    if (patient.allergies?.length) lines.push(`Allergies: ${patient.allergies.join(', ')}`);
+    if (patient.chronicConditions?.length) lines.push(`Chronic conditions: ${patient.chronicConditions.join(', ')}`);
+    if (patient.comorbidities?.length)
+      lines.push(`Comorbidities: ${patient.comorbidities.map((c) => c.condition).join(', ')}`);
+    const v = vitals[0];
+    if (v) {
+      lines.push(
+        `LATEST VITALS (${ago(v.recordedAt, now)}): T ${v.temperature ?? '—'}°C, HR ${v.pulse ?? v.heartRate ?? '—'}, BP ${v.bloodPressureSystolic ?? '—'}/${v.bloodPressureDiastolic ?? '—'}, RR ${v.respiratoryRate ?? '—'}, SpO2 ${v.oxygenSaturation ?? '—'}%${v.painScore != null ? `, pain ${v.painScore}/10` : ''}`
+      );
+    }
   }
 
   if (encounters.length) {
@@ -212,23 +224,25 @@ export function buildContextText(ctx: PatientContext): string {
     encounters.slice(0, 5).forEach((enc, i) => {
       const dx = enc.diagnosis?.map((d) => d.description || (d as { name?: string }).name).filter(Boolean).join(', ');
       lines.push(
-        `${i + 1}. ${format(new Date(enc.createdAt), 'PP')} [${enc.type}] CC: ${enc.chiefComplaint || '—'}; Dx: ${dx || '—'}; Plan: ${(enc.treatmentPlan || '—').slice(0, 200)}`
+        `${i + 1}. ${ago(enc.createdAt, now)} [${enc.type}] CC: ${(enc.chiefComplaint || '—').slice(0, 200)}; Dx: ${dx || '—'}; Plan: ${(enc.treatmentPlan || '—').slice(0, 200)}`
       );
     });
   }
 
-  const activeMeds = prescriptions
-    .filter((rx) => rx.status !== 'cancelled')
-    .flatMap((rx) => rx.medications?.map((m) => `${m.name} ${m.dosage} ${m.frequency}`) ?? []);
-  if (activeMeds.length) lines.push(`\nCURRENT MEDICATIONS: ${[...new Set(activeMeds)].join('; ')}`);
+  if (!record) {
+    const activeMeds = prescriptions
+      .filter((rx) => rx.status !== 'cancelled')
+      .flatMap((rx) => rx.medications?.map((m) => `${m.name} ${m.dosage} ${m.frequency}`) ?? []);
+    if (activeMeds.length) lines.push(`\nCURRENT MEDICATIONS: ${[...new Set(activeMeds)].join('; ')}`);
 
-  if (investigations.length) {
-    lines.push(`\nRECENT INVESTIGATIONS (most recent ${Math.min(8, investigations.length)}):`);
-    investigations.slice(0, 8).forEach((inv) => {
-      const name = (inv as { testName?: string; name?: string }).testName || (inv as { name?: string }).name || 'Investigation';
-      const result = (inv as { result?: string; findings?: string }).result || (inv as { findings?: string }).findings || (inv as { status?: string }).status || '—';
-      lines.push(`- ${name}: ${String(result).slice(0, 120)}`);
-    });
+    if (investigations.length) {
+      lines.push(`\nRECENT INVESTIGATIONS (most recent ${Math.min(8, investigations.length)}):`);
+      investigations.slice(0, 8).forEach((inv) => {
+        const name = (inv as { testName?: string; name?: string }).testName || (inv as { name?: string }).name || 'Investigation';
+        const result = (inv as { result?: string; findings?: string }).result || (inv as { findings?: string }).findings || (inv as { status?: string }).status || '—';
+        lines.push(`- ${name}: ${String(result).slice(0, 120)}`);
+      });
+    }
   }
 
   if (surgeries.length) {

@@ -14,8 +14,9 @@
 import React, { useRef, useState } from 'react';
 import { AlertTriangle, Camera, CheckCircle2, FileText, Loader2, Upload, X } from 'lucide-react';
 import {
-  scanReports, identityWarning, type ScannedFile, type ScanResult,
+  scanReports, identityWarning, readRecordedReports, type ScannedFile, type ScanResult,
 } from '../services/scanPipeline';
+import type { RecordReport } from '../services/patientBridge';
 import type { PatientContext } from '../services/engine/types';
 import type { Extraction } from '../services/engine/context';
 
@@ -23,6 +24,8 @@ interface Props {
   patient: PatientContext;
   /** Values already read from the record, so scans can add to them. */
   recordExtraction?: Extraction | null;
+  /** Reports already scanned onto the patient's record: read again from their stored text, no re-scan. */
+  recordReports?: RecordReport[];
   onCancel: () => void;
   onAnalyse: (extraction: Extraction, documents: ScanResult['documents']) => void;
 }
@@ -35,7 +38,7 @@ const STATUS_LABEL: Record<ScannedFile['status'], string> = {
   failed: 'Failed',
 };
 
-export default function ScanReportsPanel({ patient, recordExtraction, onCancel, onAnalyse }: Props) {
+export default function ScanReportsPanel({ patient, recordExtraction, recordReports = [], onCancel, onAnalyse }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
@@ -44,6 +47,15 @@ export default function ScanReportsPanel({ patient, recordExtraction, onCancel, 
   const [result, setResult] = useState<ScanResult | null>(null);
   const [scanning, setScanning] = useState(false);
   const [combine, setCombine] = useState(true);
+  const [ticked, setTicked] = useState<Set<string>>(new Set());
+
+  const readFromRecord = () => {
+    const chosen = recordReports.filter(r => ticked.has(r.id));
+    if (!chosen.length) return;
+    setQueue([]);
+    setProgress([]);
+    setResult(readRecordedReports(chosen, patient));
+  };
 
   const addFiles = (list: FileList | null) => {
     if (!list?.length) return;
@@ -101,6 +113,31 @@ export default function ScanReportsPanel({ patient, recordExtraction, onCancel, 
         onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
       <input ref={galleryRef} type="file" accept="image/*,application/pdf" multiple className="hidden"
         onChange={e => { addFiles(e.target.files); e.target.value = ''; }} />
+
+      {recordReports.length > 0 && !result && (
+        <div className="bg-white border rounded-lg p-3">
+          <p className="text-sm font-medium text-gray-900">Already scanned for this patient</p>
+          <p className="text-xs text-gray-600 mb-2">
+            Tick the reports to read again from their stored text: no need to photograph them a second time.
+          </p>
+          <ul className="text-xs text-gray-700 space-y-1 mb-2 max-h-40 overflow-y-auto">
+            {recordReports.map(r => (
+              <li key={r.id}>
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={ticked.has(r.id)}
+                    onChange={e => setTicked(prev => { const n = new Set(prev); if (e.target.checked) n.add(r.id); else n.delete(r.id); return n; })} />
+                  <span className="truncate">{r.title}</span>
+                  <span className="text-gray-500 whitespace-nowrap">{r.kind} · {new Date(r.at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <button onClick={readFromRecord} disabled={scanning || ticked.size === 0}
+            className="px-3 py-1.5 rounded-md border border-primary-300 text-primary-700 text-sm font-medium disabled:opacity-50 inline-flex items-center gap-2">
+            <FileText className="w-4 h-4" />Read {ticked.size || ''} report(s) from the record
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-2">
         <button

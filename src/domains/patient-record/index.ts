@@ -20,4 +20,10 @@ export {
   type DocumentQuery, type DocumentSources, type AttachedDocumentRef,
 } from './documents';
 export { getPatientDocuments, loadDocumentSources, usePatientDocuments } from './documentsService';
+export {
+  buildRecordContext, recordContextText, recordIdentifiers, recordAddresses, scrubText, scrubDocumentText, safeDocumentFields, ago,
+  RECORD_CONTEXT_BUDGET_CHARS, DOCUMENT_EXCERPT_CHARS, CONTEXT_LAB_KEYS,
+  type RecordContext, type RecordContextSources, type ContextItem, type ContextDocumentItem, type ContextDocument,
+} from './recordContext';
+export { getRecordContext, loadRecordContextSources } from './recordContextService';
 export { default as PatientDocumentPicker, DocumentThumb, openPdf, type PatientDocumentPickerProps } from './components/PatientDocumentPicker';

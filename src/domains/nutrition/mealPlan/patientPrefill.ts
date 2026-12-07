@@ -7,7 +7,8 @@
  * chronic conditions, food allergies, and the latest saved assessment.
  *
  * Pure: the page reads the tables and passes them in. Nothing is calculated
- * here; every value is copied, matched by words, and its source listed, so the
+ * here except the BMI (the engine's own estimate from the weight and height
+ * shown); every value is copied, matched by words, and its source listed, so the
  * clinician can see and correct each one before planning.
  */
 
@@ -15,6 +16,7 @@ import type { ClinicalContext, NutritionPatient } from '../engine/types';
 import type { NutritionMeasurement } from '../types';
 import type { AllergyTag, PlanRestrictions } from '../planner/types';
 import { buildAssessmentInput } from '../services/assessmentService';
+import { bmiEstimate } from '../engine/anthropometry';
 import type { VitalsLike } from '../services/measurementService';
 import { patientFullName } from '../../../utils/patientName';
 
@@ -130,6 +132,9 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
       sources.push({ field: label, value: `${s.value} ${unit}`, source: `${s.source === 'vital_signs' ? 'vital signs' : 'nutrition measurement'}${when}` });
     }
   }
+  // BMI from the two values above, by the engine's own estimate (shown, not stored).
+  const bmi = bmiEstimate(input.patient.weightKg, input.patient.heightCm);
+  if (typeof bmi.value === 'number') sources.push({ field: 'BMI', value: `${Math.round(bmi.value * 10) / 10} kg/m²`, source: 'calculated from the weight and height above' });
 
   // Conditions: chronic conditions, active problems, burn assessments, active wounds.
   const flags: Flags = { dialysis: false, ckd: false, diabetes: false, burns: false, wound: false, sepsis: false, pregnant: false, lactating: false, heartFailure: false };

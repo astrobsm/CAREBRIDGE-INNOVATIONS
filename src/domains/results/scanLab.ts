@@ -55,7 +55,7 @@ export interface NormalisedScan {
   unreadable: string[];
 }
 
-const IDENTIFIER = /\b(name|surname|patient|hosp(ital)?\s*(no|number)|folder|reg(istration)?\s*no|mrn|address|phone|tel|age|sex|gender|dob|date of birth|doctor|dr\.?|physician|consultant|scientist|signature|ward|bed|lab\s*no|specimen\s*no)\b/i;
+export const IDENTIFIER = /\b(name|surname|patient|hosp(ital)?\s*(no|number)|folder|reg(istration)?\s*no|mrn|address|phone|tel|age|sex|gender|dob|date of birth|doctor|dr\.?|physician|consultant|scientist|signature|ward|bed|lab\s*no|specimen\s*no)\b/i;
 
 const str = (v: unknown): string | undefined => {
   if (v == null) return undefined;

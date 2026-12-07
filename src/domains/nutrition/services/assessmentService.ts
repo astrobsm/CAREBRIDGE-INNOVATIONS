@@ -6,9 +6,12 @@
  *   - weight / height: the latest of nutritionMeasurements and vitalSigns
  *     (the vital-signs pattern of calculators/components/ClinicalCalcCard);
  *     knee height, ulna, MUAC, calf, skinfolds, grip: nutritionMeasurements;
- *   - labs: clinician-assistant patientBridge, whose analyteMapping matches
- *     test names with the engine's synonym dictionary and converts units to
- *     canonical (albumin g/L; K, phosphate, Mg mmol/L);
+ *   - labs: the patient-record resolver (patient-record/labs.ts) over the
+ *     Results tab and the Laboratory page, which matches test names with the
+ *     engine's synonym dictionary and converts units to canonical (albumin
+ *     g/L; K, phosphate, Mg mmol/L). Only values inside each test's recency
+ *     window are used (K, phosphate, Mg 72 h; albumin 30 days), each with its
+ *     date, so an old potassium never counts as today's;
  *   - age and sex: the patient record (DOB, gender).
  * Every value used is listed in `engine.inputSources` with its record id and
  * time, and the full engine output is stored on the assessment.
@@ -96,7 +99,7 @@ export function buildAssessmentInput(data: AssessmentData, extras: AssessmentExt
   const lab = (key: string, field: string) => {
     const l = data.labs.filter(x => x.key === key).sort((a, b) => (b.recordedAt ?? '').localeCompare(a.recordedAt ?? ''))[0];
     if (!l) return null;
-    sources.push({ field, value: l.value, unit: l.unit, source: 'lab', recordedAt: l.recordedAt, note: 'unit-converted by clinician-assistant analyteMapping' });
+    sources.push({ field, value: l.value, unit: l.unit, source: 'lab', recordedAt: l.recordedAt, note: 'latest in-window value, canonical unit (patient-record lab resolver)' });
     return l.value;
   };
 
@@ -193,21 +196,40 @@ export function buildAssessmentRecord(data: AssessmentData, extras: AssessmentEx
   return record;
 }
 
+/** The results the engine reads (refeeding K, phosphate, Mg; albumin for the record). */
+export const ENGINE_LAB_KEYS = ['k', 'phosphate', 'magnesium', 'albumin'];
+
+/** Pure: the record's in-window values → engine lab values, with their dates. */
+export function engineLabsFromRecord(labs: Record<string, { value: number; unit?: string; at: string; comparator?: string }>): LabValue[] {
+  const out: LabValue[] = [];
+  for (const key of ENGINE_LAB_KEYS) {
+    const v = labs[key];
+    // A bound ("<0.3") is not a value to calculate with.
+    if (!v || v.comparator || !Number.isFinite(v.value)) continue;
+    out.push({ key, value: v.value, unit: v.unit ?? '', recordedAt: v.at });
+  }
+  return out;
+}
+
 /** Read everything for one patient from the local database (works offline). */
 export async function loadAssessmentData(patientId: string): Promise<AssessmentData & { unmappedLabs: number }> {
   const { db } = await import('../../../database/db');
-  const { buildFromPatientRecord } = await import('../../clinician-assistant/services/patientBridge');
-  const [patient, vitals, measurements, bridge] = await Promise.all([
+  const { resolvePatientLabs } = await import('../../patient-record/labs');
+  const { extractionFromRecords } = await import('../../clinician-assistant/services/recordExtraction');
+  const { emptyPatient } = await import('../../clinician-assistant/services/engine/types');
+  const [patient, vitals, measurements, investigations, labRequests] = await Promise.all([
     db.patients.get(patientId),
     db.vitalSigns.where('patientId').equals(patientId).toArray(),
     db.nutritionMeasurements.where('patientId').equals(patientId).toArray(),
-    buildFromPatientRecord(patientId),
+    db.investigations.where('patientId').equals(patientId).toArray(),
+    db.labRequests.where('patientId').equals(patientId).toArray(),
   ]);
   if (!patient) throw new Error(`Patient ${patientId} not found on this device`);
-  const labs: LabValue[] = bridge.extraction.analytes.map(a => ({ key: a.key, value: a.value, unit: a.unit }));
+  const labs = engineLabsFromRecord(resolvePatientLabs(investigations, labRequests, { sex: patient.gender ?? null }));
+  const unmapped = extractionFromRecords(emptyPatient(), labRequests, investigations).unmapped.length;
   return {
     patient: { id: patient.id, dateOfBirth: patient.dateOfBirth, gender: patient.gender, registeredHospitalId: (patient as { registeredHospitalId?: string }).registeredHospitalId },
-    vitals: vitals as unknown as VitalsLike[], measurements, labs, unmappedLabs: bridge.unmapped.length,
+    vitals: vitals as unknown as VitalsLike[], measurements, labs, unmappedLabs: unmapped,
   };
 }
 

@@ -16,6 +16,9 @@ export interface LabRow {
   flag?: string;
 }
 
+/** eGFR below this (mL/min/1.73m²) is flagged low: the KDIGO G3a boundary the calculated eGFR already used. */
+export const EGFR_LOW = 60;
+
 /** The pre-anaesthetic set: blood count, kidney, potassium, glucose, clotting. */
 export const PRE_ANAESTHETIC_LABS = ['hb', 'plt', 'wbc', 'creatinine', 'egfr', 'urea', 'k', 'na', 'glucose', 'hba1c', 'inr'];
 
@@ -52,7 +55,7 @@ export function labRows(labs: RecordLabs | undefined, keys: string[], opts: { no
         const egfr = ckdEpi2021(cr.value / 88.4, opts.ageYears, sex);
         out.push({
           key, label: 'eGFR (calculated)', text: `${egfr} mL/min/1.73m²`, at: cr.at, source: `CKD-EPI 2021 from creatinine (${LAB_SOURCE_LABEL[cr.source]})`,
-          stale: isStale('creatinine', cr, now), ...(egfr < 30 ? { flag: 'critical_low' } : egfr < 60 ? { flag: 'low' } : {}),
+          stale: isStale('creatinine', cr, now), ...(egfr < 30 ? { flag: 'critical_low' } : egfr < EGFR_LOW ? { flag: 'low' } : {}),
         });
       }
     }

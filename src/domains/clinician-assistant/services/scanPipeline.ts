@@ -144,24 +144,8 @@ async function readOne(
       return { file: entry, extraction, document: null };
     }
 
-    const classification = classifyReport(text);
+    const classification = parseReportText(text, patient, entry.id, entry.confidence, extraction);
     entry.kind = classification.primary;
-
-    // Laboratory values. Percentages are held back and converted once the white
-    // cell count is known — the engine's own routine does that, including
-    // correcting a decimal point lost in recognition.
-    const lab = parseLabValues(text, patient, entry.id, entry.confidence);
-    extraction.analytes.push(...lab.analytes);
-    extraction.observations.push(...lab.observations);
-    const derived = resolvePercentages(lab, patient, entry.id, entry.confidence);
-    extraction.analytes.push(...derived);
-
-    // Microbiology and ECG report text are separate structures, not analytes.
-    const micro = parseMicrobiology(text);
-    if (micro) extraction.micro.push(micro);
-
-    const ecg = parseEcg(text);
-    if (ecg) extraction.ecg.push(ecg);
 
     entry.valueCount =
       extraction.analytes.length + extraction.micro.length + extraction.ecg.length;
@@ -185,6 +169,68 @@ async function readOne(
     entry.error = err?.message || 'Could not read this page';
     return { file: entry, extraction, document: null };
   }
+}
+
+/**
+ * Parse report text (OCR'd, PDF text layer, or a report already on the
+ * record) into `extraction`, and say what kind of report it is.
+ */
+function parseReportText(text: string, patient: PatientContext, id: string, confidence: number, extraction: Extraction) {
+  const classification = classifyReport(text);
+
+  // Laboratory values. Percentages are held back and converted once the white
+  // cell count is known — the engine's own routine does that, including
+  // correcting a decimal point lost in recognition.
+  const lab = parseLabValues(text, patient, id, confidence);
+  extraction.analytes.push(...lab.analytes);
+  extraction.observations.push(...lab.observations);
+  const derived = resolvePercentages(lab, patient, id, confidence);
+  extraction.analytes.push(...derived);
+
+  // Microbiology and ECG report text are separate structures, not analytes.
+  const micro = parseMicrobiology(text);
+  if (micro) extraction.micro.push(micro);
+
+  const ecg = parseEcg(text);
+  if (ecg) extraction.ecg.push(ecg);
+  return classification;
+}
+
+/**
+ * Reports already scanned onto the patient's record, read again from their
+ * stored text: the same parsers as a fresh scan, with no camera and no OCR.
+ * The stored text was checked when it was scanned, so it is read at full
+ * confidence; the values are still shown for checking before analysis.
+ */
+export function readRecordedReports(
+  reports: Array<{ id: string; title: string; text: string }>,
+  patient: PatientContext,
+): ScanResult {
+  const merged = emptyExtraction();
+  const files: ScannedFile[] = [];
+  const documents: ScannedDocument[] = [];
+  for (const r of reports) {
+    const extraction = emptyExtraction();
+    const entry: ScannedFile = { id: `record-${r.id}`, name: r.title, status: 'parsing', progress: 1, valueCount: 0, confidence: 1, text: r.text, pageCount: 1, readMethod: 'text-layer' };
+    if (!r.text.trim()) {
+      files.push({ ...entry, status: 'failed', error: 'No stored text for this report' });
+      continue;
+    }
+    const classification = parseReportText(r.text, patient, entry.id, 1, extraction);
+    entry.kind = classification.primary;
+    entry.valueCount = extraction.analytes.length + extraction.micro.length + extraction.ecg.length;
+    entry.status = 'done';
+    files.push(entry);
+    merged.analytes.push(...extraction.analytes);
+    merged.observations.push(...extraction.observations);
+    merged.micro.push(...extraction.micro);
+    merged.ecg.push(...extraction.ecg);
+    documents.push({
+      id: entry.id, fileName: r.title, mime: 'text/plain', pageCount: 1, rawText: r.text, meanConfidence: 1,
+      detectedModules: classification.modules, addedAt: new Date().toISOString(), status: 'done',
+    });
+  }
+  return { extraction: merged, documents, files, demographics: null };
 }
 
 /**
