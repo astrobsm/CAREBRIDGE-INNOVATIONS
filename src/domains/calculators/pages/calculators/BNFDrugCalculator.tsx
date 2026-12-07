@@ -12,6 +12,7 @@ import { AlertTriangle, Loader2, Pill } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
 import { parseBnfInputs } from '../../engine/hub/bnf';
 import { patientInfoToReportPatient } from '../../report/hubPatient';
+import UnitSelect, { useUnitValue } from '../../../../components/common/UnitSelect';
 
 // Several thousand drug records: loaded with the tab, not with the page.
 const BnfDrugPanel = lazy(() => import('../../../clinician-assistant/components/panels/BnfDrugPanel'));
@@ -22,7 +23,9 @@ interface Props {
 
 export default function BNFDrugCalculator({ patientInfo }: Props) {
   const [gfr, setGfr] = useState('');
-  const [weight, setWeight] = useState(patientInfo.weight || '');
+  // Typed in kg or lb; the dosing takes kg.
+  const w = useUnitValue('weight', 'kg', patientInfo.weight || '');
+  const weight = w.native;
 
   const parsed = useMemo(() => parseBnfInputs({ gfr, weight }, patientInfo), [gfr, weight, patientInfo]);
   const patient = useMemo(
@@ -60,14 +63,18 @@ export default function BNFDrugCalculator({ patientInfo }: Props) {
           <p className="text-xs text-gray-500 mt-0.5">Use the GFR tab to calculate it. Blank means renal warnings cannot be checked.</p>
         </div>
         <div>
-          <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1">Weight (kg)</label>
+          <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1">Weight</label>
+          <div className="flex gap-2">
           <input
             type="number"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 text-sm"
+            value={w.text}
+            onChange={(e) => w.setText(e.target.value)}
+            className="flex-1 min-w-0 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 text-sm"
             placeholder="Blank = not known"
           />
+            <UnitSelect analyte="weight" value={w.unit} onChange={w.changeUnit}
+              className="px-2 py-2 border border-gray-300 rounded-lg text-gray-900 text-sm" />
+          </div>
         </div>
       </div>
 

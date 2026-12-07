@@ -3,6 +3,7 @@ import { Heart, Pill, AlertCircle, Calculator } from 'lucide-react';
 import type { RenalStatus, DiabeticFootComorbidities } from '../../../types';
 import { calculateEGFR } from '../../../services/investigationRequestService';
 import { normaliseAlbumin } from '../../nutrition/engine/labs';
+import { UnitValueInput } from '../../../components/common/UnitSelect';
 
 interface ComorbiditiesStepProps {
   renalStatus: RenalStatus;
@@ -137,24 +138,22 @@ export default function ComorbiditiesStep({
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Creatinine (mg/dL)</label>
-            <input
-              type="number"
-              step="0.1"
-              value={renalStatus.creatinine}
-              onChange={(e) => updateRenal('creatinine', parseFloat(e.target.value) || 0)}
-              className="w-full px-3 py-2 border rounded-lg"
-            />
+            <label className="block text-sm font-medium text-gray-700 mb-1">Creatinine</label>
+            {/* Stored (and used for eGFR) in mg/dL as always; typed in µmol/L or mg/dL. */}
+            <div className="flex gap-1">
+              <UnitValueInput analyte="creatinine" storedUnit="mg/dL" value={renalStatus.creatinine}
+                onChange={v => updateRenal('creatinine', v ?? 0)}
+                className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
+            </div>
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">BUN (mg/dL)</label>
-            <input
-              type="number"
-              step="0.1"
-              value={renalStatus.bun || ''}
-              onChange={(e) => updateRenal('bun', parseFloat(e.target.value) || 0)}
-              className="w-full px-3 py-2 border rounded-lg"
-            />
+            <label className="block text-sm font-medium text-gray-700 mb-1">Urea / BUN</label>
+            {/* Stored as BUN mg/dL as always; typed as urea mmol/L, BUN mg/dL or urea mg/dL. */}
+            <div className="flex gap-1">
+              <UnitValueInput analyte="urea" storedUnit="BUN mg/dL" value={renalStatus.bun || null}
+                onChange={v => updateRenal('bun', v ?? 0)}
+                className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
+            </div>
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">

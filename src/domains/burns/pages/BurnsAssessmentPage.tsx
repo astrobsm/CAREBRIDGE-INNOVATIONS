@@ -40,6 +40,8 @@ import { usePatientMap } from '../../../services/patientHooks';
 import { AIBurnExpert } from '../components';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
+import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import { convertText, roundTo, textInUnit } from '../../../utils/units';
 
 const burnSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -175,6 +177,22 @@ export default function BurnsAssessmentPage() {
   });
 
   const patientWeight = watch('patientWeight') || 70;
+  // The form keeps the weight in kg (what the assessment stores). In kg the box is the form's own input,
+  // exactly as before; in lb a separate box converts each keystroke to kg.
+  const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
+  const [weightLbText, setWeightLbText] = useState('');
+  const changeWeightUnit = (u: string) => {
+    const kg = watch('patientWeight');
+    if (u !== 'kg') setWeightLbText(Number.isFinite(kg) && kg > 0 ? convertText('weight', String(kg), 'kg', u) : '');
+    setWeightUnit(u);
+  };
+  // What the lb box shows: the typed text while it still matches the form's kg; otherwise (the form was reset or
+  // loaded) the form's kg in lb, so the box never shows a weight the assessment does not hold.
+  const formKg = watch('patientWeight');
+  const typedKg = parseFloat(textInUnit('weight', weightLbText, weightUnit, 'kg'));
+  const weightLbShown = Number.isFinite(formKg) && formKg > 0 && !(Number.isFinite(typedKg) && roundTo(typedKg, 1) === formKg)
+    ? convertText('weight', String(formKg), 'kg', weightUnit)
+    : weightLbText;
   const inhalationInjury = watch('inhalationInjury');
   const burnType = watch('burnType');
 
@@ -865,8 +883,21 @@ export default function BurnsAssessmentPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="label">Patient Weight (kg) *</label>
-                      <input type="number" {...register('patientWeight', { valueAsNumber: true })} className="input" title="Patient weight in kilograms" placeholder="Weight in kg" />
+                      <label className="label">Patient Weight *</label>
+                      <div className="flex gap-1">
+                        {weightUnit === 'kg' ? (
+                          <input type="number" {...register('patientWeight', { valueAsNumber: true })} className="input min-w-0 flex-1" title="Patient weight in kilograms" placeholder="Weight in kg" />
+                        ) : (
+                          <input type="number" value={weightLbShown} className="input min-w-0 flex-1" title={`Patient weight in ${weightUnit} (saved in kg)`} placeholder={`Weight in ${weightUnit}`}
+                            onChange={e => {
+                              setWeightLbText(e.target.value);
+                              const kg = parseFloat(textInUnit('weight', e.target.value, weightUnit, 'kg'));
+                              setValue('patientWeight', Number.isFinite(kg) ? roundTo(kg, 1) : NaN, { shouldValidate: true });
+                            }} />
+                        )}
+                        <UnitSelect analyte="weight" value={weightUnit} onChange={changeWeightUnit} className="input w-16" />
+                      </div>
+                      {weightUnit !== 'kg' && Number(patientWeight) > 0 && <p className="text-xs text-gray-500 mt-0.5">Saved as {patientWeight} kg</p>}
                     </div>
                   </div>
 

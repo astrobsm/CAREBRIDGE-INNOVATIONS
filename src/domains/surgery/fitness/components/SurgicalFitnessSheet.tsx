@@ -13,7 +13,8 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import type { Surgery } from '../../../../types';
 import { patientFullName } from '../../../../utils/patientName';
 import { CITATIONS, VERIFICATION_LABEL } from '../citations';
-import { LAB_META } from '../context';
+import { LAB_ANALYTE, LAB_META } from '../context';
+import { UnitValueInput } from '../../../../components/common/UnitSelect';
 import { assessFitness } from '../engine';
 import { applyOverrides, clinicianDatum, labRowKeys, type FitnessOverrides } from '../inputs';
 import { buildFitnessNote, sexWord, ageWords } from '../note';
@@ -391,6 +392,7 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
       </Section>
 
       <Section title="Results (latest, with date and source)" defaultOpen flag={miss('lab:')}>
+        {/* Results with more than one common unit get a unit selector; the sheet still keeps the LAB_META unit. */}
         <div className="divide-y">
           {labKeys.map(k => {
             const d = inputs.labs[k];
@@ -399,8 +401,15 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
               <div key={k} className="py-1.5">
                 <div className="flex items-center gap-2 text-sm">
                   <span className="flex-1">{LAB_META[k].label}</span>
-                  <input type="number" inputMode="decimal" step="any" className="border rounded px-2 py-1 w-24" value={d?.value ?? ''} onChange={e => patch({ labs: { [k]: e.target.value === '' ? null : clinicianDatum(Number(e.target.value), { at: now, unit: LAB_META[k].unit }) } })} />
-                  <span className="w-20 text-xs text-gray-500">{LAB_META[k].unit}</span>
+                  {LAB_ANALYTE[k] ? (
+                    <UnitValueInput analyte={LAB_ANALYTE[k]!} value={d?.value} className="border rounded px-2 py-1 w-24" selectClassName="w-20 border rounded px-1 py-1 text-xs text-gray-700 bg-white"
+                      onChange={v => patch({ labs: { [k]: v == null ? null : clinicianDatum(v, { at: now, unit: LAB_META[k].unit }) } })} />
+                  ) : (
+                    <>
+                      <input type="number" inputMode="decimal" step="any" className="border rounded px-2 py-1 w-24" value={d?.value ?? ''} onChange={e => patch({ labs: { [k]: e.target.value === '' ? null : clinicianDatum(Number(e.target.value), { at: now, unit: LAB_META[k].unit }) } })} />
+                      <span className="w-20 text-xs text-gray-500">{LAB_META[k].unit}</span>
+                    </>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {staleBadge(k)}
@@ -417,7 +426,7 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
           </select>
           <button type="button" className="px-3 py-1 border rounded text-sm disabled:opacity-50" disabled={!addLab} onClick={() => { if (addLab) { setExtraLabs(x => [...x, addLab]); setAddLab(''); } }}>Add</button>
         </div>
-        <p className="text-xs text-gray-500">Values entered here are dated today and marked as entered on this sheet. D-dimer in mg/L FEU (DDU × 2); lipids in mmol/L (cholesterol mg/dL ÷ 38.67, triglycerides ÷ 88.57).</p>
+        <p className="text-xs text-gray-500">Values entered here are dated today and marked as entered on this sheet. D-dimer in mg/L FEU (DDU × 2). A value typed in mg/dL (or g/dL, BUN mg/dL) is converted to the unit shown first in its list.</p>
       </Section>
 
       <Section title="Vital signs" flag={!inputs.vitals.sbp}>

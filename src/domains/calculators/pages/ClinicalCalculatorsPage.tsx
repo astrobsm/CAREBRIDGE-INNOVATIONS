@@ -46,6 +46,14 @@ import WeightGainCalculator from './calculators/WeightGainCalculator';
 import SickleCellCalculator from './calculators/SickleCellCalculator';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
+import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import { convertText, roundTo, textInUnit, type AnalyteId } from '../../../utils/units';
+
+/** Typed weight / height in the chosen unit → the kg / cm text every calculator receives (the typed text itself when already kg / cm). */
+const toNativeText = (a: AnalyteId, text: string, unit: string, native: string) => {
+  const t = textInUnit(a, text, unit, native);
+  return t === text ? t : String(roundTo(parseFloat(t), 2));
+};
 
 type CalculatorTab = 
   | 'sodium' 
@@ -118,6 +126,11 @@ const categoryLabels = {
 export default function ClinicalCalculatorsPage() {
   const [activeTab, setActiveTab] = useState<CalculatorTab>('sodium');
   const [showPatientForm, setShowPatientForm] = useState(false);
+  // The weight and height boxes are typed in the chosen unit; patientInfo keeps kg and cm.
+  const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
+  const [heightUnit, setHeightUnit] = useAnalyteUnit('height');
+  const [weightText, setWeightText] = useState('');
+  const [heightText, setHeightText] = useState('');
   const [patientInfo, setPatientInfo] = useState<PatientCalculatorInfo>({
     name: '',
     age: '',
@@ -206,6 +219,8 @@ export default function ClinicalCalculatorsPage() {
       diagnosis: '',
       comorbidities: matchedComorbidities,
     });
+    setWeightText('');
+    setHeightText('');
     setSelectedPatientId(patient.id);
     setPatientSearchQuery('');
     setShowSearchResults(false);
@@ -477,28 +492,36 @@ export default function ClinicalCalculatorsPage() {
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Weight (kg)
+                      Weight
                     </label>
+                    <div className="flex gap-2">
                     <input
                       type="number"
-                      value={patientInfo.weight}
-                      onChange={(e) => setPatientInfo({...patientInfo, weight: e.target.value})}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent"
-                      placeholder="Weight in kg"
+                      value={weightText}
+                      onChange={(e) => { setWeightText(e.target.value); setPatientInfo({...patientInfo, weight: toNativeText('weight', e.target.value, weightUnit, 'kg')}); }}
+                      className="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent"
+                      placeholder={`Weight in ${weightUnit}`}
                       step="0.1"
                     />
+                    <UnitSelect analyte="weight" value={weightUnit} className="px-2 py-2 border border-gray-300 rounded-lg text-sm"
+                      onChange={u => { setWeightText(t => convertText('weight', t, weightUnit, u)); setWeightUnit(u); }} />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      Height (cm)
+                      Height
                     </label>
+                    <div className="flex gap-2">
                     <input
                       type="number"
-                      value={patientInfo.height}
-                      onChange={(e) => setPatientInfo({...patientInfo, height: e.target.value})}
-                      className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent"
-                      placeholder="Height in cm"
+                      value={heightText}
+                      onChange={(e) => { setHeightText(e.target.value); setPatientInfo({...patientInfo, height: toNativeText('height', e.target.value, heightUnit, 'cm')}); }}
+                      className="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent"
+                      placeholder={`Height in ${heightUnit}`}
                     />
+                    <UnitSelect analyte="height" value={heightUnit} className="px-2 py-2 border border-gray-300 rounded-lg text-sm"
+                      onChange={u => { setHeightText(t => convertText('height', t, heightUnit, u)); setHeightUnit(u); }} />
+                    </div>
                   </div>
                 </div>
 

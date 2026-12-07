@@ -33,6 +33,8 @@ import { generateMealPlan, type DayPlan } from '../../../data/nigerianFoods';
 import CalculatorReportActions from '../../calculators/report/components/CalculatorReportActions';
 import type { ReportPatient } from '../../calculators/report/types';
 import { resuscitationReport, sickleReport, weightPlanReport } from '../services/bedsideReports';
+import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import { convertText, textInUnit } from '../../../utils/units';
 
 // The BNF database is several thousand drug records. Loading it with the tab
 // would make every other calculator wait for data most of them never touch.
@@ -116,6 +118,9 @@ export default function BedsideCalculators({ prefill }: { prefill?: PatientPrefi
   // Shared demographics, seeded from the patient record where available.
   const [weight, setWeight] = useState('');
   const [height, setHeight] = useState('');
+  // Typed in the unit this device last used (kg / cm unless changed); every calculator below receives kg and cm.
+  const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
+  const [heightUnit, setHeightUnit] = useAnalyteUnit('height');
   const [age, setAge] = useState('');
   const [sex, setSex] = useState<Sex>('unspecified');
 
@@ -124,17 +129,18 @@ export default function BedsideCalculators({ prefill }: { prefill?: PatientPrefi
   const [gfr, setGfr] = useState<number | null>(null);
 
   useEffect(() => {
-    if (prefill?.weightKg) setWeight(String(prefill.weightKg));
-    if (prefill?.heightCm) setHeight(String(prefill.heightCm));
+    if (prefill?.weightKg) setWeight(convertText('weight', String(prefill.weightKg), 'kg', weightUnit));
+    if (prefill?.heightCm) setHeight(convertText('height', String(prefill.heightCm), 'cm', heightUnit));
     if (prefill?.ageYears) setAge(String(prefill.ageYears));
     if (prefill?.sex) setSex(prefill.sex);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [prefill]);
 
   const active = TOOLS.find(t => t.id === tool);
   const needs = active?.needs ?? ['weight', 'height', 'age', 'sex'];
   const showDemographics = needs.length > 0;
 
-  const w = num(weight), h = num(height), a = num(age);
+  const w = num(textInUnit('weight', weight, weightUnit, 'kg')), h = num(textInUnit('height', height, heightUnit, 'cm')), a = num(age);
 
   // What the reports (PDF, AI) know about the patient: the values on the
   // form now, plus identity when a patient record is selected.
@@ -182,13 +188,21 @@ export default function BedsideCalculators({ prefill }: { prefill?: PatientPrefi
         {showDemographics && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4 pb-4 border-b">
             {needs.includes('weight') && (
-              <Field label="Weight (kg)">
-                <input type="number" value={weight} onChange={e => setWeight(e.target.value)} className="input" />
+              <Field label="Weight">
+                <div className="flex gap-1">
+                  <input type="number" value={weight} onChange={e => setWeight(e.target.value)} className="input min-w-0 flex-1" />
+                  <UnitSelect analyte="weight" value={weightUnit} className="input w-16"
+                    onChange={u => { setWeight(v => convertText('weight', v, weightUnit, u)); setWeightUnit(u); }} />
+                </div>
               </Field>
             )}
             {needs.includes('height') && (
-              <Field label="Height (cm)">
-                <input type="number" value={height} onChange={e => setHeight(e.target.value)} className="input" />
+              <Field label="Height">
+                <div className="flex gap-1">
+                  <input type="number" value={height} onChange={e => setHeight(e.target.value)} className="input min-w-0 flex-1" />
+                  <UnitSelect analyte="height" value={heightUnit} className="input w-16"
+                    onChange={u => { setHeight(v => convertText('height', v, heightUnit, u)); setHeightUnit(u); }} />
+                </div>
               </Field>
             )}
             {needs.includes('age') && (
@@ -350,8 +364,12 @@ function Resuscitation({ weightKg, patient }: { weightKg: number; patient?: Repo
 
 function SickleCell({ weightKg, patient }: { weightKg: number; patient?: ReportPatient }) {
   const [pain, setPain] = useState('7');
-  const [hb, setHb] = useState('');
-  const [baseline, setBaseline] = useState('');
+  const [hbRaw, setHb] = useState('');
+  const [baselineRaw, setBaseline] = useState('');
+  // Both Hb boxes share one unit; sickleCrisisPlan takes g/dL.
+  const [hbUnit, setHbUnit] = useAnalyteUnit('hb');
+  const hb = textInUnit('hb', hbRaw, hbUnit, 'g/dL');
+  const baseline = textInUnit('hb', baselineRaw, hbUnit, 'g/dL');
   const [spo2, setSpo2] = useState('');
   const [temp, setTemp] = useState('');
   const [chest, setChest] = useState(false);
@@ -377,8 +395,14 @@ function SickleCell({ weightKg, patient }: { weightKg: number; patient?: ReportP
     <div className="space-y-4">
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <Field label="Pain score (0-10)"><input type="number" min="0" max="10" value={pain} onChange={e => setPain(e.target.value)} className="input" /></Field>
-        <Field label="Haemoglobin (g/dL)"><input type="number" step="0.1" value={hb} onChange={e => setHb(e.target.value)} className="input" /></Field>
-        <Field label="Baseline Hb (g/dL)"><input type="number" step="0.1" value={baseline} onChange={e => setBaseline(e.target.value)} className="input" /></Field>
+        <Field label="Haemoglobin">
+          <div className="flex gap-1">
+            <input type="number" step="0.1" value={hbRaw} onChange={e => setHb(e.target.value)} className="input min-w-0 flex-1" />
+            <UnitSelect analyte="hb" value={hbUnit} className="input w-20"
+              onChange={u => { setHb(v => convertText('hb', v, hbUnit, u)); setBaseline(v => convertText('hb', v, hbUnit, u)); setHbUnit(u); }} />
+          </div>
+        </Field>
+        <Field label={`Baseline Hb (${hbUnit})`}><input type="number" step="0.1" value={baselineRaw} onChange={e => setBaseline(e.target.value)} className="input" /></Field>
         <Field label="SpO₂ (%)"><input type="number" value={spo2} onChange={e => setSpo2(e.target.value)} className="input" /></Field>
         <Field label="Temperature (°C)"><input type="number" step="0.1" value={temp} onChange={e => setTemp(e.target.value)} className="input" /></Field>
       </div>
