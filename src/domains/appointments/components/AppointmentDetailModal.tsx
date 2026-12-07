@@ -22,6 +22,7 @@ import {
   AlertTriangle,
   Activity,
   Stethoscope,
+  CalendarClock,
 } from 'lucide-react';
 import { motion } from 'framer-motion';
 import { Sheet } from '../../../components/motion';
@@ -33,10 +34,24 @@ import {
   completeAppointment,
   markNoShow,
   cancelAppointment,
+  rescheduleAppointment,
 } from '../../../services/appointmentService';
 import type { Appointment, AppointmentStatus } from '../../../types';
 import WhatsAppReminder from './WhatsAppReminder';
 import { patientFullName } from '../../../utils/patientName';
+import { actorName } from '../../surgery/journey/surgeryWrite';
+import { findBookingClashes, bookingSlotKey } from '../bookingRules';
+import {
+  RESCHEDULE_REASONS,
+  canReschedule,
+  dateFromInput,
+  dateToInput,
+  reasonText,
+  rescheduleNoteLine,
+  rescheduleProblem,
+  rescheduleWhatsAppText,
+  rescheduleWhatsAppUrl,
+} from '../reschedule';
 
 interface AppointmentDetailModalProps {
   appointment: Appointment;
@@ -71,15 +86,58 @@ const typeLabels: Record<string, string> = {
 };
 
 export default function AppointmentDetailModal({
-  appointment,
+  appointment: initialAppointment,
   onClose,
   onUpdate,
 }: AppointmentDetailModalProps) {
   const { user } = useAuth();
+  // Read live, so a check-in or a reschedule shows here at once.
+  const appointment = useLiveQuery(() => db.appointments.get(initialAppointment.id), [initialAppointment.id]) ?? initialAppointment;
   const [showWhatsApp, setShowWhatsApp] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [cancelReason, setCancelReason] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
+  const [showReschedule, setShowReschedule] = useState(false);
+  const [newDate, setNewDate] = useState('');
+  const [newTime, setNewTime] = useState('');
+  const [rescheduleReason, setRescheduleReason] = useState('');
+  const [rescheduleDetails, setRescheduleDetails] = useState('');
+  const [notifyPatient, setNotifyPatient] = useState(true);
+  const [acceptedClash, setAcceptedClash] = useState('');
+
+  // This patient's and this clinician's appointments: the only ones that can clash
+  // (the same query as the booking form).
+  const clashPool = useLiveQuery(async () => {
+    if (!showReschedule) return [];
+    return db.appointments
+      .where('patientId').equals(appointment.patientId)
+      .or('clinicianId').equals(appointment.clinicianId || '\u0000')
+      .toArray()
+      .catch(() => []);
+  }, [showReschedule, appointment.patientId, appointment.clinicianId]);
+
+  const rescheduleInput = { date: newDate, time: newTime, reason: rescheduleReason, details: rescheduleDetails };
+  const rescheduleError = rescheduleProblem(rescheduleInput, appointment);
+  const candidateSlot = {
+    id: appointment.id,
+    patientId: appointment.patientId,
+    clinicianId: appointment.clinicianId || null,
+    appointmentDate: dateFromInput(newDate) ?? newDate,
+    appointmentTime: newTime,
+    duration: appointment.duration || 30,
+  };
+  const clashes = !rescheduleError && clashPool ? findBookingClashes(candidateSlot, clashPool) : [];
+  const clashAccepted = clashes.length > 0 && acceptedClash === bookingSlotKey(candidateSlot);
+
+  const openReschedule = () => {
+    setNewDate(dateToInput(appointment.appointmentDate));
+    setNewTime(appointment.appointmentTime);
+    setRescheduleReason('');
+    setRescheduleDetails('');
+    setNotifyPatient(true);
+    setAcceptedClash('');
+    setShowReschedule(true);
+  };
 
   // Fetch patient details
   const patient = useLiveQuery(() => 
@@ -180,6 +238,47 @@ export default function AppointmentDetailModal({
       onClose();
     } catch (error) {
       toast.error('Failed to cancel appointment');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
+
+  const handleReschedule = async () => {
+    if (!user || rescheduleError) return;
+    if (clashes.length > 0 && !clashAccepted) return;
+    const date = dateFromInput(newDate);
+    if (!date) return;
+    const reason = reasonText(rescheduleReason, rescheduleDetails);
+    // Open WhatsApp now, inside the tap, so the browser does not block the new tab.
+    const waText = rescheduleWhatsAppText({
+      patientName: patient ? patientFullName(patient) : '',
+      reference: appointment.appointmentNumber,
+      place: appointment.location.type === 'hospital'
+        ? (appointment.location.hospitalName || hospital?.name)
+        : appointment.location.type === 'telemedicine' ? 'Telemedicine (video/phone call)' : 'Home visit',
+      to: { date, time: newTime },
+      reason,
+    });
+    const waTab = notifyPatient && appointment.patientWhatsApp ? window.open('about:blank', '_blank') : null;
+    setIsProcessing(true);
+    try {
+      await rescheduleAppointment(appointment.id, user.id, {
+        date,
+        time: newTime,
+        noteLine: rescheduleNoteLine({
+          from: appointment,
+          to: { date, time: newTime },
+          reason,
+          by: actorName(user) || undefined,
+        }),
+      });
+      if (waTab) waTab.location.href = rescheduleWhatsAppUrl(appointment.patientWhatsApp, waText);
+      toast.success('Appointment rescheduled');
+      setShowReschedule(false);
+      onUpdate?.();
+    } catch (error) {
+      waTab?.close();
+      toast.error('Failed to reschedule the appointment');
     } finally {
       setIsProcessing(false);
     }
@@ -486,6 +585,20 @@ export default function AppointmentDetailModal({
               </motion.button>
             </div>
 
+            {/* Reschedule */}
+            {canReschedule(appointment.status) && (
+              <motion.button
+                whileHover={{ scale: 1.02 }}
+                whileTap={{ scale: 0.98 }}
+                onClick={openReschedule}
+                disabled={isProcessing}
+                className="w-full flex items-center justify-center gap-2 px-4 py-2.5 border border-indigo-300 bg-indigo-50 text-indigo-700 rounded-xl font-medium hover:bg-indigo-100 disabled:opacity-50"
+              >
+                <CalendarClock className="w-5 h-5" />
+                Reschedule Appointment
+              </motion.button>
+            )}
+
             {/* Cancel Button */}
             {!['completed', 'cancelled', 'no_show'].includes(appointment.status) && (
               <button
@@ -507,6 +620,128 @@ export default function AppointmentDetailModal({
                 onClose={() => setShowWhatsApp(false)}
               />
             )}
+          </Sheet>
+
+          {/* Reschedule */}
+          <Sheet open={showReschedule} onClose={() => setShowReschedule(false)} label="Reschedule appointment" size="md" scroll="content" closeOnBackdrop={false} zClassName="z-[70]">
+            <div className="p-4 sm:p-6 space-y-4">
+              <div>
+                <h3 className="text-lg font-bold text-indigo-700 flex items-center gap-2">
+                  <CalendarClock className="w-6 h-6" />
+                  Reschedule Appointment
+                </h3>
+                <p className="text-sm text-gray-600 mt-1">
+                  Now: {format(new Date(appointment.appointmentDate), 'EEE d MMM yyyy')} at {appointment.appointmentTime}
+                </p>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="block text-sm font-medium text-gray-700 mb-1">New date</span>
+                  <input
+                    type="date"
+                    value={newDate}
+                    min={dateToInput(new Date())}
+                    onChange={e => setNewDate(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                  />
+                </label>
+                <label className="block">
+                  <span className="block text-sm font-medium text-gray-700 mb-1">New time</span>
+                  <input
+                    type="time"
+                    value={newTime}
+                    onChange={e => setNewTime(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                  />
+                </label>
+              </div>
+
+              <div>
+                <span className="block text-sm font-medium text-gray-700 mb-1">Reason for rescheduling</span>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Reason for rescheduling">
+                  {RESCHEDULE_REASONS.map(r => (
+                    <button
+                      key={r}
+                      type="button"
+                      role="radio"
+                      aria-checked={rescheduleReason === r}
+                      onClick={() => setRescheduleReason(r)}
+                      className={`px-3 py-1.5 rounded-full text-sm border ${
+                        rescheduleReason === r
+                          ? 'bg-indigo-600 border-indigo-600 text-white'
+                          : 'bg-white border-gray-300 text-gray-700 hover:bg-gray-50'
+                      }`}
+                    >
+                      {r}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <label className="block">
+                <span className="block text-sm font-medium text-gray-700 mb-1">
+                  {rescheduleReason === 'Other' ? 'Reason' : 'Details (optional)'}
+                </span>
+                <textarea
+                  value={rescheduleDetails}
+                  onChange={e => setRescheduleDetails(e.target.value)}
+                  rows={2}
+                  placeholder={rescheduleReason === 'Other' ? 'Write the reason…' : 'e.g. back from travel on the 12th'}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-indigo-500"
+                />
+              </label>
+
+              {appointment.patientWhatsApp && (
+                <label className="flex items-start gap-2 text-sm text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={notifyPatient}
+                    onChange={e => setNotifyPatient(e.target.checked)}
+                    className="mt-0.5 h-4 w-4"
+                  />
+                  Send the new date and time to the patient on WhatsApp
+                </label>
+              )}
+
+              {clashes.length > 0 && (
+                <div className="p-3 rounded-lg border border-amber-300 bg-amber-50 text-sm text-amber-900 space-y-1" role="alert">
+                  <p className="font-medium flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" /> This time overlaps:</p>
+                  {clashes.map(c => (
+                    <p key={c.existing.id}>
+                      {c.reason === 'same_patient' ? 'Another appointment for this patient' : 'Another patient with the same clinician'}
+                      {' '}at {c.existing.appointmentTime}
+                      {c.existing.appointmentNumber ? ` (${c.existing.appointmentNumber})` : ''}
+                    </p>
+                  ))}
+                  {!clashAccepted && (
+                    <button type="button" onClick={() => setAcceptedClash(bookingSlotKey(candidateSlot))} className="underline font-medium">
+                      Book it anyway
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {rescheduleError && (newDate || rescheduleReason) && (
+                <p className="text-sm text-gray-500">{rescheduleError}</p>
+              )}
+
+              <div className="flex gap-3">
+                <button
+                  onClick={() => setShowReschedule(false)}
+                  className="flex-1 py-2 border border-gray-300 rounded-lg font-medium hover:bg-gray-50"
+                >
+                  Back
+                </button>
+                <button
+                  onClick={handleReschedule}
+                  disabled={isProcessing || !!rescheduleError || (clashes.length > 0 && !clashAccepted)}
+                  className="flex-1 py-2 bg-indigo-600 text-white rounded-lg font-medium hover:bg-indigo-700 disabled:opacity-50"
+                >
+                  Reschedule
+                </button>
+              </div>
+            </div>
           </Sheet>
 
           {/* Cancel Confirmation Modal */}

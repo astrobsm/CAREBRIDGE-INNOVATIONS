@@ -187,6 +187,27 @@ export async function cancelAppointment(
 }
 
 /**
+ * Moves an appointment to a new date and time (same appointment, same
+ * number) and keeps the reason in its notes. It goes back to "scheduled",
+ * so it is confirmed with the patient again; reminders move with it.
+ */
+export async function rescheduleAppointment(
+  id: string,
+  rescheduledBy: string,
+  change: { date: Date; time: string; noteLine: string },
+): Promise<Appointment | null> {
+  const appointment = await db.appointments.get(id);
+  if (!appointment) return null;
+  const notes = (appointment.notes || '').trimEnd();
+  return updateAppointment(id, {
+    appointmentDate: change.date,
+    appointmentTime: change.time,
+    status: 'scheduled',
+    notes: notes ? `${notes}\n\n${change.noteLine}` : change.noteLine,
+  }, rescheduledBy);
+}
+
+/**
  * Marks appointment as no-show
  */
 export async function markNoShow(id: string, markedBy: string): Promise<Appointment | null> {
