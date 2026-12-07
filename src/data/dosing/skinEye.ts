@@ -771,6 +771,8 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'topical', frequencies: ['Once daily', '12 hourly'],
       adult: { dose: '1 application (cleanse the wound)', frequency: 'Once daily', duration: '14 days', note: 'At each dressing change. A wound-cleansing device: no BNF dose (manufacturer\'s instructions).' },
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): children the same topical use as adults.
+      child: sameForChildren('1 application (cleanse the wound)', 1),
     }],
   },
   {

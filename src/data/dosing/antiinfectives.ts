@@ -928,12 +928,12 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     name: 'Cefoperazone-Sulbactam', genericName: 'Cefoperazone with Sulbactam', categories: ['antibiotics'],
     aliases: ['Cefoperazone/Sulbactam', 'Sulperazone', 'Sulperazon'],
     instructions: 'Injection in hospital. No alcohol during and for 3 days after (flushing, vomiting). Can lower vitamin K: watch for bleeding (check the INR if on warfarin or poorly nourished). Not if allergic to cephalosporins or after a severe penicillin allergy.',
-    // CHECK: not a BNF drug — doses from the manufacturer's SPC (Sulperazon, 1:1 powder); confirm the ratio of the stocked product (1:1 or 2:1). The gram amounts are of the combined powder.
+    // Decided 7 Dec 2026 (owner accepted Claude's recommendation): the pharmacy stocks the 1:1 product; 2 g (combined) every 12 hours. Not a BNF drug — doses from the manufacturer's SPC (Sulperazon).
     renal: 'Sulbactam builds up: CrCl 15–30 mL/min, max 1 g sulbactam every 12 hours; under 15, max 500 mg sulbactam every 12 hours.',
     hepatic: 'Cefoperazone is cleared in bile: with liver disease or biliary obstruction, max 2 g cefoperazone a day unless levels are monitored.',
     routes: (['intravenous', 'intramuscular'] as const).map(route => ({
       route, options: ['1 g', '2 g'], frequencies: ['12 hourly'],
-      adult: { dose: '2 g', frequency: '12 hourly', duration: '7 days', maxDaily: '8 g', note: '1:1 powder: 2–4 g a day in 2 divided doses; severe infection up to 8 g a day (sulbactam max 4 g a day).' },
+      adult: { dose: '2 g', frequency: '12 hourly', duration: '7 days', maxDaily: '8 g', note: '1:1 product (2 g = cefoperazone 1 g + sulbactam 1 g): 2–4 g a day in 2 divided doses; severe infection up to 8 g a day (sulbactam max 4 g a day).' },
     })),
   },
   {

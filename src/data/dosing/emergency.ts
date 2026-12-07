@@ -652,7 +652,8 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     name: 'Thiopental', genericName: 'Thiopental Sodium', categories: ['others'],
     aliases: ['Thiopentone', 'Thiopentone Sodium', 'Pentothal'],
     instructions: HOSPITAL_ONLY + ' Anaesthetist only, with airway equipment ready. Very irritant: inject into a large, free-flowing vein (injection into an artery or the tissues causes severe damage). Contraindicated in porphyria.',
-    // CHECK: confirm the BNF maximum (up to 4 mg/kg, max 500 mg) and the conservative kidney/liver wording (reduce the dose in severe impairment).
+    // Decided 7 Dec 2026 (owner accepted Claude's recommendation): up to 4 mg/kg, max 500 mg kept.
+    // CHECK: kidney and liver wording is conservative (reduce the dose in severe impairment); confirm.
     renal: 'Severe impairment: reduce the dose.', elderly: 'Smaller, slower doses.', hepatic: 'Reduce the dose in severe liver disease.',
     routes: [{
       route: 'intravenous', options: ['100 mg', '150 mg'], frequencies: ['Once only'],
@@ -667,7 +668,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'intravenous', options: ['0.15 mg/kg', '0.3 mg/kg'], frequencies: ['Once only'],
       adult: { dose: '0.3 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.3, maxPerDose: 60, round: 1 }, note: 'Induction: 150–300 micrograms/kg over 30–60 seconds; total max 60 mg (SPC). Older people: 150–200 micrograms/kg.' },
-      // CHECK: the BNFc children's induction dose (150–300 micrograms/kg, from 1 month) — confirm the age range.
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): children's induction dose 150–300 micrograms/kg from 1 month (BNFc).
       child: { weight: { unit: 'mg', perKg: 0.3, maxPerDose: 60, round: 0.1 }, frequency: 'Once only', minAgeMonths: 1, avoidReason: 'Neonates: specialist only.', note: 'Induction 150–300 micrograms/kg.' },
     }],
   },
@@ -689,7 +690,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'intravenous', options: ['1 mL', '2 mL'], frequencies: ['Once only'],
       adult: { dose: '0.02 mL/kg', frequency: 'Once only', weight: { unit: 'mL', perKg: 0.02, maxPerDose: 2, round: 0.1 }, note: 'Reversal of non-depolarising block: 1–2 mL (neostigmine 2.5–5 mg with glycopyrronium 0.5–1 mg) over 10–30 seconds; max 2 mL.' },
-      // CHECK: the BNFc children's dose (0.02 mL/kg, max 2 mL) — confirm.
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): children 0.02 mL/kg, max 2 mL (BNFc).
       child: { weight: { unit: 'mL', perKg: 0.02, maxPerDose: 2, round: 0.1 }, frequency: 'Once only', note: '0.02 mL/kg (neostigmine 50 micrograms/kg with glycopyrronium 10 micrograms/kg); max 2 mL.' },
     }],
   },

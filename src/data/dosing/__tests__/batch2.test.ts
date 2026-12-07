@@ -106,6 +106,7 @@ const CHILD: Array<[string, string, PatientFacts, string]> = [
   ['Proprietary Emollient', 'topical', child(1), '1 application'],
   ['Clobetasone Butyrate', 'topical', child(3), 'Apply thinly'],
   ['Retapamulin', 'topical', child(2), '1 application'],
+  ['Polyhexanide Wound Solution', 'topical', child(2), '1 application (cleanse the wound)'],
 ];
 
 /** Records with no children's dose for this route: a child gets a blank dose. */
@@ -120,7 +121,7 @@ const NO_CHILD: Array<[string, string]> = [
   ['Solifenacin', 'oral'], ['Mirabegron', 'oral'], ['Mebeverine', 'oral'], ['Dicycloverine', 'oral'], ['Procyclidine', 'oral'],
   ['Procyclidine', 'intramuscular'], ['Melatonin', 'oral'], ['Oxcarbazepine', 'oral'], ['Lacosamide', 'oral'],
   ['Ferric Maltol', 'oral'], ['Ferric Derisomaltose', 'intravenous'], ['Betamethasone Dipropionate Cream', 'topical'],
-  ['Polyhexanide Wound Solution', 'topical'], ['Collagenase Ointment', 'topical'],
+  ['Collagenase Ointment', 'topical'],
 ];
 
 describe('batch 2: adults', () => {
@@ -142,6 +143,9 @@ describe('batch 2: adults', () => {
     for (const [n, route] of [['Cisatracurium', 'intravenous'], ['Methylthioninium Chloride', 'intravenous'], ['Ferric Derisomaltose', 'intravenous']]) {
       expect(s(n, route, adult()).notes.join(' '), n).toMatch(/practice cap, not a BNF figure/);
     }
+  });
+  it('cefoperazone-sulbactam says the 1:1 product', () => {
+    expect(s('Cefoperazone-Sulbactam', 'intravenous', adult()).notes.join(' ')).toMatch(/1:1 product/);
   });
   it('ertugliflozin follows the SGLT2 rule: stop at least 4 days before surgery, CPOC as the alternative', () => {
     expect(rec('Ertugliflozin').instructions).toMatch(/Stop at least 4 days before surgery/);
@@ -172,6 +176,7 @@ describe('batch 2: children', () => {
     expect(s('Glucagon Nasal Powder', 'intranasal', child(3)).status).toBe('avoid');
     expect(s('Bilastine', 'oral', child(5)).status).toBe('avoid');
     expect(s('Rupatadine', 'oral', child(10)).status).toBe('avoid');
+    expect(s('Azelastine Nasal Spray', 'nasal', child(5)).status).toBe('avoid');
     expect(s('Benzydamine Mouthwash', 'oral', child(10)).status).toBe('avoid');
     expect(s('Retapamulin', 'topical', child(0.5)).status).toBe('avoid');
     expect(s('Clobetasone Butyrate', 'topical', child(0.5)).status).toBe('avoid');

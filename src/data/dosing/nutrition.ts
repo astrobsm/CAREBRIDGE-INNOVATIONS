@@ -435,7 +435,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     hepatic: 'Avoid in liver cirrhosis or hepatitis (iron overload); use with care in other liver impairment.',
     routes: [{
       route: 'intravenous', options: ['500 mg', '1000 mg'], frequencies: ['Once only'],
-      // CHECK: the 1000 mg cap is the US label's single dose (Monoferric); the UK SPC allows up to 20 mg/kg in one dose — confirm the practice cap.
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): 1000 mg practice cap kept (US label single dose; the UK SPC allows up to 20 mg/kg).
       adult: { dose: '20 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 20, maxPerDose: 1000, round: 100 }, note: 'One dose of up to 20 mg/kg, capped here at 1000 mg (US label single dose; practice cap, not a BNF figure). Work out the total iron need first (simplified table or Ganzoni formula); the rest is given at least 1 week later.' },
     }],
   },

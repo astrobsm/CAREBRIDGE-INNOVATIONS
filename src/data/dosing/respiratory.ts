@@ -485,7 +485,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
     instructions: 'Take once a day on an empty stomach: 1 hour before or 2 hours after food or fruit juice. Usually does not cause drowsiness.',
     routes: [{
       route: 'oral', adult: { dose: '20 mg', frequency: 'Once daily', maxDaily: '20 mg' },
-      // CHECK: BNFc bilastine for 6–11 years (10 mg, only if 20 kg or more) — confirm.
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): 6–11 years 10 mg (only if 20 kg or more).
       child: { bands: [{ minMonths: 72, maxMonths: 144, dose: '10 mg' }, { minMonths: 144, maxMonths: 192, dose: '20 mg' }], frequency: 'Once daily', minAgeMonths: 72, avoidReason: 'Not under 6 years.', note: '6–11 years: only if 20 kg or more (10 mg orodispersible tablet or oral solution).' },
     }],
   },
@@ -515,8 +515,8 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
     routes: (['nasal', 'intranasal'] as const).map(route => ({
       route, frequencies: ['12 hourly'],
       adult: { dose: '1 spray (140 micrograms) each nostril', frequency: '12 hourly', duration: '1 month' },
-      // CHECK: BNFc lower age for azelastine nasal spray (5 or 6 years) — confirm.
-      child: { bands: [{ minMonths: 60, maxMonths: 192, dose: '1 spray (140 micrograms) each nostril' }], frequency: '12 hourly', duration: '1 month', minAgeMonths: 60, avoidReason: 'Not under 5 years.' },
+      // Decided 7 Dec 2026 (owner accepted Claude's recommendation): children 6 years and over.
+      child: { bands: [{ minMonths: 72, maxMonths: 192, dose: '1 spray (140 micrograms) each nostril' }], frequency: '12 hourly', duration: '1 month', minAgeMonths: 72, avoidReason: 'Not under 6 years.' },
     })),
   },
   {

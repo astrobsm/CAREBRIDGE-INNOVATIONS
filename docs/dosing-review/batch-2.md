@@ -10,10 +10,25 @@ of batch 1 (`docs/dosing-review/batch-1.md`). They were **written from the
 named references and not checked line by line against a printed or online copy
 of each reference** during this work — that check is this review. No page
 numbers or URLs are given because none were verified. Lines marked **⚠** are
-the ones most likely to need correcting; 15 of them carry a `// CHECK:` comment
-in the code, and those comments appear in the app under Settings → Owner
-sign-off (section E, dose auto-fill checks; 142 → 157 items), where they can be
-answered one by one.
+the ones most likely to need correcting; the open ones carry a `// CHECK:`
+comment in the code, and those comments appear in the app under Settings →
+Owner sign-off (section E, dose auto-fill checks; 142 → 151 items), where they
+can be answered one by one.
+
+## Decisions of 7 Dec 2026
+
+The owner decided the ⚠ items. Each decided line says "Decided 7 Dec 2026 (owner accepted Claude's recommendation)". The 9 `// CHECK:` comments still in the code are the items kept on the sign-off list on purpose (kidney thresholds for Triumeq, ertugliflozin, eplerenone and entecavir; conservative kidney/liver wording for hydromorphone, Biktarvy, ranolazine, methylene blue and thiopental).
+
+| # | Decision | What changed |
+|---|---|---|
+| 1 | Cefoperazone-sulbactam: the pharmacy stocks the 1:1 product; 2 g (combined) every 12 hours kept | Note says "1:1 product"; CHECK removed |
+| 2 | Practice caps kept: cisatracurium 15 mg, methylene blue 100 mg, ferric derisomaltose 1000 mg | Ferric derisomaltose CHECK removed |
+| 3 | Thiopental up to 4 mg/kg, max 500 mg kept | CHECK now covers only the kidney/liver wording |
+| 4 | Children: etomidate from 1 month, neostigmine with glycopyrronium 0.02 mL/kg (max 2 mL), bilastine 10 mg at 6–11 years accepted; azelastine nasal spray from **6 years** | Azelastine child age 5 → 6 years; four CHECKs removed |
+| 5 | Kidney thresholds kept (Triumeq eGFR 50, ertugliflozin 60/45, eplerenone 30–60 alternate days, entecavir general wording) | CHECKs kept so they stay on the sign-off list |
+| 6 | Conservative wording accepted for hydromorphone, Biktarvy, ranolazine, methylene blue | CHECKs kept |
+| 7 | Polyhexanide allowed for children (same topical use as adults) | Child dose added |
+| 8 | Clobetasone not under 1 year kept | — |
 
 ## Standing conventions applied (the owner's batch-1 decisions)
 
@@ -101,11 +116,11 @@ child gets a blank dose; "avoid" means a blank dose with the reason shown.
 
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
-| Thiopental (IV) | 100 mg once (100–150 mg, repeat 100–150 mg after 30–60 s by response; or up to 4 mg/kg, max 500 mg) | none | Reduce in severe kidney or liver impairment | BNF, Thiopental sodium monograph | ⚠ CHECK the 4 mg/kg / 500 mg maximum and the conservative kidney/liver wording |
-| Etomidate (IV) | 0.3 mg/kg once, **max 60 mg** (21 mg for 70 kg); older people 150–200 micrograms/kg | 0.3 mg/kg, max 60 mg, from 1 month | Liver: reduce in cirrhosis | BNF and BNFc, Etomidate monograph; Hypnomidate SPC (60 mg) | ⚠ CHECK the BNFc age range |
-| Cisatracurium (IV) | 0.15 mg/kg once, **cap 15 mg** (practice cap) (10.5 mg for 70 kg) | 0.15 mg/kg, cap 15 mg, from 1 month | none (Hofmann elimination) | BNF and BNFc, Cisatracurium monograph | ⚠ the 15 mg cap is a practice cap, not a BNF figure |
-| Neostigmine with glycopyrronium (IV) | 0.02 mL/kg once, **max 2 mL** (1.4 mL for 70 kg; BNF adult 1–2 mL) | 0.02 mL/kg, max 2 mL | Neostigmine: use with care | BNF and BNFc, Neostigmine with glycopyrronium | ⚠ CHECK the BNFc child dose. Adult entered by weight (in the BNF 1–2 mL range) to match the existing neostigmine record |
-| Methylthioninium chloride / methylene blue (IV) | 1 mg/kg once (1–2 mg/kg over 5 min, repeat after 1 h; max 7 mg/kg total), **cap 100 mg** (practice cap) | none | Severe kidney impairment: use with care | BNF, Methylthioninium chloride monograph; Proveblue SPC (7 mg/kg) | ⚠ CHECK conservative kidney wording; 100 mg practice cap (the data needs a cap for a weight dose). G6PD warning in the instructions |
+| Thiopental (IV) | 100 mg once (100–150 mg, repeat 100–150 mg after 30–60 s by response; or up to 4 mg/kg, max 500 mg) | none | Reduce in severe kidney or liver impairment | BNF, Thiopental sodium monograph | 4 mg/kg, max 500 mg: Decided 7 Dec 2026 (owner accepted Claude's recommendation). ⚠ CHECK conservative kidney/liver wording (kept on the sign-off list) |
+| Etomidate (IV) | 0.3 mg/kg once, **max 60 mg** (21 mg for 70 kg); older people 150–200 micrograms/kg | 0.3 mg/kg, max 60 mg, from 1 month | Liver: reduce in cirrhosis | BNF and BNFc, Etomidate monograph; Hypnomidate SPC (60 mg) | From 1 month: Decided 7 Dec 2026 (owner accepted Claude's recommendation) |
+| Cisatracurium (IV) | 0.15 mg/kg once, **cap 15 mg** (practice cap) (10.5 mg for 70 kg) | 0.15 mg/kg, cap 15 mg, from 1 month | none (Hofmann elimination) | BNF and BNFc, Cisatracurium monograph | 15 mg practice cap kept: Decided 7 Dec 2026 (owner accepted Claude's recommendation) |
+| Neostigmine with glycopyrronium (IV) | 0.02 mL/kg once, **max 2 mL** (1.4 mL for 70 kg; BNF adult 1–2 mL) | 0.02 mL/kg, max 2 mL | Neostigmine: use with care | BNF and BNFc, Neostigmine with glycopyrronium | Child dose: Decided 7 Dec 2026 (owner accepted Claude's recommendation). Adult entered by weight (in the BNF 1–2 mL range) to match the existing neostigmine record |
+| Methylthioninium chloride / methylene blue (IV) | 1 mg/kg once (1–2 mg/kg over 5 min, repeat after 1 h; max 7 mg/kg total), **cap 100 mg** (practice cap) | none | Severe kidney impairment: use with care | BNF, Methylthioninium chloride monograph; Proveblue SPC (7 mg/kg) | 100 mg practice cap and conservative wording: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept on the sign-off list). G6PD warning in the instructions |
 | Solifenacin (oral) | 5 mg once daily; max 10 mg | none | eGFR < 30: max 5 mg; liver moderate max 5 mg, avoid severe | BNF, Solifenacin monograph | |
 | Mirabegron (oral) | 50 mg once daily | none | eGFR 15–29: 25 mg; < 15 avoid; liver moderate 25 mg, avoid severe | BNF, Mirabegron monograph | |
 
@@ -113,7 +128,7 @@ child gets a blank dose; "avoid" means a blank dose with the reason shown.
 
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
-| Hydromorphone (oral, IR) | 1.3 mg 4 hourly, 3 days | none | Start low; avoid severe kidney impairment; liver reduce, avoid severe | BNF, Hydromorphone hydrochloride monograph | ⚠ CHECK conservative wording; the formulary lists 2 mg tablets (UK capsules are 1.3/2.6 mg). IV/SC lines left blank |
+| Hydromorphone (oral, IR) | 1.3 mg 4 hourly, 3 days | none | Start low; avoid severe kidney impairment; liver reduce, avoid severe | BNF, Hydromorphone hydrochloride monograph | Conservative wording: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept on the sign-off list); the formulary lists 2 mg tablets (UK capsules are 1.3/2.6 mg). IV/SC lines left blank |
 | Capsaicin cream 0.025% / 0.075% | Apply sparingly 4 times a day (6 hourly); 0.075% 3–4 times a day, review 8 weeks | none | — | BNF, Capsaicin (Zacin, Axsain) | The 8% patch line stays blank (clinic-applied) |
 | Diclofenac gel 1.16% ("Diclofenac Gel 1%", "Diclofenac Topical Gel") | 2–4 g 3–4 times a day (6 hourly), 14 days | none | — | BNF, Diclofenac (topical) — Voltarol Emulgel | |
 | Diclofenac gel 2.32% | 2–4 g twice daily, 14 days | none | — | BNF, Voltarol 12 Hour Emulgel | |
@@ -127,7 +142,7 @@ child gets a blank dose; "avoid" means a blank dose with the reason shown.
 | Tigecycline (IV) | 50 mg 12 hourly after a 100 mg first dose (in the note), 5–14 days | avoid (specialist only) | Liver Child-Pugh C: 25 mg 12 hourly after loading | BNF, Tigecycline monograph | Loading dose in the note (as teicoplanin in batch 1) |
 | Fidaxomicin (oral) | 200 mg 12 hourly, 10 days | none | — | BNF, Fidaxomicin monograph | |
 | Oxytetracycline (oral) | 500 mg 6 hourly (250–500 mg), 7 days; max 2 g/day | 12–15 y: 250 mg 6 hourly; under 12: avoid (teeth) | Avoid in kidney impairment (use doxycycline) | BNF and BNFc, Oxytetracycline monograph | Acne dose differs: the note says to enter it |
-| Cefoperazone-sulbactam (IV, IM) | 2 g (1:1 powder) 12 hourly, 7 days; max 8 g/day (sulbactam max 4 g/day) | none | Sulbactam: CrCl 15–30 max 1 g 12 hourly; < 15 max 500 mg 12 hourly. Liver/biliary: cefoperazone max 2 g/day | Sulperazon SPC (Pfizer) — **not a BNF drug** | ⚠ CHECK the stocked ratio (1:1 vs 2:1) and the 2 g default (SPC usual range 2–4 g a day, so 2 g 12 hourly is the top of it) |
+| Cefoperazone-sulbactam (IV, IM) | 2 g (1:1 powder) 12 hourly, 7 days; max 8 g/day (sulbactam max 4 g/day) | none | Sulbactam: CrCl 15–30 max 1 g 12 hourly; < 15 max 500 mg 12 hourly. Liver/biliary: cefoperazone max 2 g/day | Sulperazon SPC (Pfizer) — **not a BNF drug** | Decided 7 Dec 2026 (owner accepted Claude's recommendation): the pharmacy stocks the 1:1 product; 2 g (combined) 12 hourly kept |
 | Caspofungin (IV) | 50 mg once daily (70 mg day 1; 70 mg daily if > 80 kg, in the note), 14 days | none (BNFc dose is per m²) | Liver moderate: 35 mg daily after loading | BNF, Caspofungin monograph | |
 
 ### Antimalarial and antivirals (`tropical.ts`)
@@ -135,22 +150,22 @@ child gets a blank dose; "avoid" means a blank dose with the reason shown.
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
 | Artesunate-mefloquine (ASMQ) | ≥ 30 kg: 2 tablets (100/220 mg) once daily, 3 days | by weight: 5–8 kg 1 × 25/55 mg; 9–17 kg 2 × 25/55 mg; 18–29 kg 1 × 100/220 mg; ≥ 30 kg 2 × 100/220 mg | — | WHO Guidelines for malaria (artesunate-mefloquine weight bands) | Not first-line in Nigeria (AL, ASAQ are); kept because it is on the formulary |
-| Biktarvy (bictegravir/emtricitabine/TAF) | 1 tablet once daily | none | Avoid if eGFR < 30; avoid severe liver impairment | BNF, Bictegravir with emtricitabine and tenofovir alafenamide | ⚠ CHECK conservative wording |
-| Triumeq (dolutegravir/abacavir/lamivudine) | 1 tablet once daily (HLA-B*5701 negative) | none | Avoid if eGFR < 50; avoid moderate–severe liver impairment | BNF, Dolutegravir with abacavir and lamivudine | ⚠ CHECK the kidney threshold (older SPC < 50, newer < 30; the stricter is entered) |
+| Biktarvy (bictegravir/emtricitabine/TAF) | 1 tablet once daily | none | Avoid if eGFR < 30; avoid severe liver impairment | BNF, Bictegravir with emtricitabine and tenofovir alafenamide | Conservative wording: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept) |
+| Triumeq (dolutegravir/abacavir/lamivudine) | 1 tablet once daily (HLA-B*5701 negative) | none | Avoid if eGFR < 50; avoid moderate–severe liver impairment | BNF, Dolutegravir with abacavir and lamivudine | eGFR 50 kept: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept on the sign-off list) |
 | Delstrigo (doravirine/lamivudine/TDF) | 1 tablet once daily | none | TDF: avoid fixed-dose combinations if eGFR < 50 (existing wording) | BNF, Doravirine with lamivudine and tenofovir disoproxil | |
 | Abacavir | 600 mg once daily (or 300 mg 12 hourly) | none | Liver: mild reduce; avoid moderate–severe | BNF, Abacavir monograph | |
 | Emtricitabine | 200 mg once daily | none | eGFR 30–49 every 48 h; 15–29 every 72 h; < 15 every 96 h | BNF, Emtricitabine monograph | |
 | Rilpivirine | 25 mg once daily with a meal | none | — | BNF, Rilpivirine monograph | Instructions: never with a PPI |
-| Entecavir | 0.5 mg once daily (1 mg if lamivudine-refractory / decompensated, in the note) | none | eGFR < 50: reduce or lengthen interval (BNF table) | BNF, Entecavir monograph | ⚠ CHECK: kidney wording is general, not the BNF table |
+| Entecavir | 0.5 mg once daily (1 mg if lamivudine-refractory / decompensated, in the note) | none | eGFR < 50: reduce or lengthen interval (BNF table) | BNF, Entecavir monograph | General wording kept: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept on the sign-off list) |
 
 ### Heart, antiplatelet, reversal (`cardiovascular.ts`)
 
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
-| Eplerenone | 25 mg once daily, to 50 mg | none | eGFR 30–60 start 25 mg alternate days; < 30 avoid; liver severe avoid | BNF, Eplerenone monograph | ⚠ CHECK kidney wording. **"Eplerenone (Aldosteronism)" is unlinked**: blank dose, "Primary aldosteronism dosing differs from the heart-failure dose — enter the dose yourself and check it." |
+| Eplerenone | 25 mg once daily, to 50 mg | none | eGFR 30–60 start 25 mg alternate days; < 30 avoid; liver severe avoid | BNF, Eplerenone monograph | Kidney wording kept: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept). **"Eplerenone (Aldosteronism)" is unlinked**: blank dose, "Primary aldosteronism dosing differs from the heart-failure dose — enter the dose yourself and check it." |
 | Nicorandil | 10 mg 12 hourly (5 mg if headache-prone); max 30 mg 12 hourly | none | — | BNF, Nicorandil monograph | Note: nicorandil ulcers in non-healing wounds |
 | Ivabradine | 5 mg 12 hourly; max 7.5 mg 12 hourly | none | eGFR < 15 caution; liver severe avoid; ≥ 75 y start 2.5 mg | BNF, Ivabradine monograph | |
-| Ranolazine (MR) | 375 mg 12 hourly, to 750 mg 12 hourly | none | eGFR 30–80 titrate slowly, < 30 avoid; liver moderate–severe avoid | BNF, Ranolazine monograph | ⚠ CHECK conservative wording |
+| Ranolazine (MR) | 375 mg 12 hourly, to 750 mg 12 hourly | none | eGFR 30–80 titrate slowly, < 30 avoid; liver moderate–severe avoid | BNF, Ranolazine monograph | Conservative wording: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept) |
 | Terazosin | 1 mg at night (both uses) | none | — | BNF, Terazosin monograph | "Terazosin (BPH)" shares the starting dose (BPH max 10 mg, hypertension max 20 mg, in the note) |
 | Cilostazol | 100 mg 12 hourly | none | eGFR ≤ 25 avoid; liver moderate–severe avoid | BNF, Cilostazol monograph | |
 | Dipyridamole with aspirin MR (Aggrenox / Asasantin Retard) | 1 capsule (200/25 mg) 12 hourly | none | Avoid in severe kidney or liver impairment | BNF, Dipyridamole with aspirin | |
@@ -160,7 +175,7 @@ child gets a blank dose; "avoid" means a blank dose with the reason shown.
 
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
-| Ertugliflozin | 5 mg each morning; max 15 mg. **Stop at least 4 days before surgery** | none | Do not start if eGFR < 60; stop if it stays < 45 | BNF, Ertugliflozin monograph; US FDA label (4 days) | ⚠ CHECK the kidney thresholds (stricter older label entered) |
+| Ertugliflozin | 5 mg each morning; max 15 mg. **Stop at least 4 days before surgery** | none | Do not start if eGFR < 60; stop if it stays < 45 | BNF, Ertugliflozin monograph; US FDA label (4 days) | Thresholds kept: Decided 7 Dec 2026 (owner accepted Claude's recommendation) (CHECK kept on the sign-off list) |
 | Nateglinide | 60 mg three times a day before meals; max 180 mg a dose | none | Liver severe avoid | BNF, Nateglinide monograph | |
 | Liothyronine (oral) | 10 micrograms once daily (10–20 initially, to 60 micrograms a day in 2–3 doses) | none | Older/heart disease: 5 micrograms | BNF, Liothyronine sodium monograph | IV (myxoedema coma) left blank |
 | Glucagon nasal powder (Baqsimi) | 3 mg once (one device) | 4–15 y: 3 mg; under 4: avoid | — | BNF and BNFc, Glucagon (nasal) | |
@@ -186,10 +201,10 @@ child gets a blank dose; "avoid" means a blank dose with the reason shown.
 
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
-| Bilastine | 20 mg once daily | 6–11 y: 10 mg (only if ≥ 20 kg, in the note); 12–15 y: 20 mg | — | BNF and BNFc, Bilastine monograph | ⚠ CHECK the BNFc 6–11-year dose |
+| Bilastine | 20 mg once daily | 6–11 y: 10 mg (only if ≥ 20 kg, in the note); 12–15 y: 20 mg | — | BNF and BNFc, Bilastine monograph | 6–11 years 10 mg: Decided 7 Dec 2026 (owner accepted Claude's recommendation) |
 | Rupatadine | 10 mg once daily | 12–15 y: 10 mg; under 12: avoid (oral solution by weight not entered) | — | BNF and BNFc, Rupatadine monograph | |
 | Mometasone nasal spray (nasal, intranasal lines) | 2 sprays (100 micrograms) each nostril once daily; max 400 micrograms/day | 3–11 y: 1 spray each nostril; 12–15 y: 2 sprays | — | BNF and BNFc, Mometasone furoate (nasal) | |
-| Azelastine nasal spray | 1 spray each nostril 12 hourly | from 5 y: same; under 5: avoid | — | BNF and BNFc, Azelastine hydrochloride (nasal) | ⚠ CHECK the lower age (5 or 6 years) |
+| Azelastine nasal spray | 1 spray each nostril 12 hourly | from 6 y: same; under 6: avoid | — | BNF and BNFc, Azelastine hydrochloride (nasal) | 6 years and over: Decided 7 Dec 2026 (owner accepted Claude's recommendation) |
 | Benzydamine 0.15% mouthwash | 15 mL rinse and spit every 1.5–3 h as needed (PRN), up to 7 days | 13–15 y: same; under 13: avoid (spray dosed differently) | — | BNF and BNFc, Benzydamine hydrochloride | |
 
 ### Iron (`nutrition.ts`)
@@ -197,17 +212,17 @@ child gets a blank dose; "avoid" means a blank dose with the reason shown.
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
 | Ferric maltol | 30 mg 12 hourly, 12 weeks | none | — | BNF, Ferric maltol monograph | |
-| Ferric derisomaltose (also "Iron Isomaltoside 1000", Monofer) | 20 mg/kg once, **cap 1000 mg** (practice cap); total need by table/Ganzoni, rest ≥ 1 week later | none | Liver: avoid in cirrhosis or hepatitis | BNF, Ferric derisomaltose monograph; US Monoferric label (1000 mg) | ⚠ CHECK the 1000 mg cap (UK SPC allows up to 20 mg/kg in one dose) |
+| Ferric derisomaltose (also "Iron Isomaltoside 1000", Monofer) | 20 mg/kg once, **cap 1000 mg** (practice cap); total need by table/Ganzoni, rest ≥ 1 week later | none | Liver: avoid in cirrhosis or hepatitis | BNF, Ferric derisomaltose monograph; US Monoferric label (1000 mg) | 1000 mg practice cap kept: Decided 7 Dec 2026 (owner accepted Claude's recommendation) |
 
 ### Wound and skin (`skinEye.ts`)
 
 | Drug | Adult | Child | Renal / hepatic | Source | Uncertain (⚠) |
 |---|---|---|---|---|---|
 | Proprietary emollients (Cetomacrogol cream, Diprobase, Doublebase, Hydromol, Epaderm, Cetraben, E45, Aveeno) | 1 application 8 hourly, ongoing (liberally and often) | same | — | BNF, Emollients (general guidance) | One record for the brands (same use); Aveeno bath products not distinguished |
-| Clobetasone butyrate 0.05% (Eumovate) | Apply thinly 12 hourly (1–2 times a day), 2 weeks | from 1 year: same; under 1: avoid (use hydrocortisone) | — | BNF and BNFc, Clobetasone butyrate | The under-1 limit is a conservative choice |
+| Clobetasone butyrate 0.05% (Eumovate) | Apply thinly 12 hourly (1–2 times a day), 2 weeks | from 1 year: same; under 1: avoid (use hydrocortisone) | — | BNF and BNFc, Clobetasone butyrate | Under-1 limit kept: Decided 7 Dec 2026 (owner accepted Claude's recommendation) |
 | Betamethasone dipropionate 0.05% (Diprosone) | Apply thinly 12 hourly, 2 weeks | none (potent) | — | BNF, Betamethasone dipropionate | |
 | Retapamulin 1% ointment | 12 hourly, 5 days (up to 100 cm²) | from 9 months: same (2% body surface) | — | BNF and BNFc, Retapamulin | Check it is available (withdrawn in some markets) |
-| Polyhexanide wound solution (Prontosan) | 1 application at each dressing change, once daily, 14 days | none | — | Manufacturer's instructions (no BNF dose) | Child left blank: owner to decide |
+| Polyhexanide wound solution (Prontosan) | 1 application at each dressing change, once daily, 14 days | same | — | Manufacturer's instructions (no BNF dose) | Children allowed (same topical use): Decided 7 Dec 2026 (owner accepted Claude's recommendation) |
 | Collagenase ointment (Santyl, Iruxol Mono) | 2 mm layer to the wound bed once daily until clean, 14 days | none | — | US prescribing information (Santyl); not a BNF product | |
 
 ### Name fixes only (no new dose)
