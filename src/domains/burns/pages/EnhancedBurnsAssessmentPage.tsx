@@ -73,6 +73,8 @@ import type {
   HourlyResuscitationEntry,
 } from '../types';
 import { Sheet } from '../../../components/motion';
+import CalcWeightNote, { useRecordWeightPrefill } from '../components/CalcWeightNote';
+import { usableWeightKg, WEIGHT_NEEDED } from '../utils/calcWeight';
 import { patientFullName } from '../../../utils/patientName';
 
 const burnSchema = z.object({
@@ -112,7 +114,9 @@ export default function EnhancedBurnsAssessmentPage() {
   const [lundBrowderEntries, setLundBrowderEntries] = useState<LundBrowderEntry[]>([]);
   const [patientAge, setPatientAge] = useState(30);
   const [patientGender, setPatientGender] = useState<'male' | 'female'>('male');
-  const [patientWeight, setPatientWeight] = useState(70);
+  // No assumed weight: 0 until one is entered or taken from the record (the figures wait for it).
+  const [patientWeight, setPatientWeight] = useState<number>(0);
+  const hasWeight = usableWeightKg(patientWeight) != null;
 
   // Monitoring state (would be persisted in real implementation)
   const [vitalsHistory, setVitalsHistory] = useState<BurnVitalSigns[]>([]);
@@ -147,12 +151,16 @@ export default function EnhancedBurnsAssessmentPage() {
       inhalationInjury: false,
       tetanusStatus: false,
       patientAge: 30,
-      patientWeight: 70,
       gender: 'male',
     },
   });
 
   const watchInhalationInjury = watch('inhalationInjury');
+  // The record's latest weight (with its date) for the patient on the form, else the selected assessment's patient.
+  const weightFromRecord = useRecordWeightPrefill(watch('patientId') || selectedBurn?.patientId, patientWeight, kg => {
+    setPatientWeight(kg);
+    setValue('patientWeight', kg, { shouldValidate: true });
+  });
   const watchBurnType = watch('burnType');
 
   // Calculate TBSA from Lund-Browder entries
@@ -192,6 +200,7 @@ export default function EnhancedBurnsAssessmentPage() {
 
   // Calculate fluid resuscitation plan
   const fluidPlan = useMemo<FluidResuscitationPlan | null>(() => {
+    if (!hasWeight) return null;
     const child = isBurnFluidChild(patientAge, patientWeight);
     if (!tbsaCalculation || !isMajorBurnTbsa(tbsaCalculation.totalTBSA, child)) return null;
     return calculateFluidResuscitation(
@@ -202,13 +211,13 @@ export default function EnhancedBurnsAssessmentPage() {
       new Date(),
       watchBurnType === 'electrical',
     );
-  }, [patientWeight, tbsaCalculation, patientAge, watchBurnType]);
+  }, [hasWeight, patientWeight, tbsaCalculation, patientAge, watchBurnType]);
 
   // Nutrition calculation
   const nutritionPlan = useMemo(() => {
-    if (!tbsaCalculation) return null;
+    if (!tbsaCalculation || !hasWeight) return null;
     return calculateAdvancedBurnNutrition(patientWeight, tbsaCalculation.totalTBSA, patientAge);
-  }, [patientWeight, tbsaCalculation, patientAge]);
+  }, [hasWeight, patientWeight, tbsaCalculation, patientAge]);
 
   // Burn center referral criteria
   const referralCriteria = useMemo(() => {
@@ -402,6 +411,16 @@ export default function EnhancedBurnsAssessmentPage() {
     
     const timeOfInjury = new Date(selectedBurn.timeOfInjury);
     const hoursSinceInjury = differenceInHours(new Date(), timeOfInjury);
+    // Urine output per kg and the fluid plan need a weight: ask for it instead of assuming one.
+    const weightGate = (
+      <div className="card"><div className="card-body space-y-2">
+        <p role="alert" className="text-sm font-medium text-red-800">{WEIGHT_NEEDED}</p>
+        <label className="text-sm text-gray-700">Weight (kg)
+          <input type="number" min={0} step="0.1" className="input w-28 ml-2" title="Patient weight in kg" placeholder="kg"
+            value={patientWeight || ''} onChange={e => setPatientWeight(Number(e.target.value) || 0)} />
+        </label>
+      </div></div>
+    );
 
     switch (activeTab) {
       case 'assessment':
@@ -543,6 +562,7 @@ export default function EnhancedBurnsAssessmentPage() {
         );
 
       case 'monitoring':
+        if (!hasWeight) return weightGate;
         return (
           <div className="space-y-4 sm:space-y-6">
             <VitalsMonitor
@@ -564,6 +584,7 @@ export default function EnhancedBurnsAssessmentPage() {
         );
 
       case 'fluids':
+        if (!hasWeight) return weightGate;
         return (
           <FluidResuscitationDashboard
             patientWeight={patientWeight}
@@ -674,11 +695,13 @@ export default function EnhancedBurnsAssessmentPage() {
                 <label className="text-xs text-gray-500">Weight (kg)</label>
                 <input
                   type="number"
-                  value={patientWeight}
-                  onChange={(e) => setPatientWeight(Number(e.target.value))}
+                  value={patientWeight || ''}
+                  placeholder="kg"
+                  onChange={(e) => setPatientWeight(Number(e.target.value) || 0)}
                   className="w-20 ml-2 px-2 py-1 border rounded text-sm"
                   title="Patient weight in kg"
                 />
+                <CalcWeightNote weightKg={patientWeight} fromRecord={weightFromRecord} className="max-w-xs" />
               </div>
             </div>
           </div>
@@ -934,12 +957,18 @@ export default function EnhancedBurnsAssessmentPage() {
                     </div>
                     <div>
                       <label className="label">Weight (kg) *</label>
+                      {/* register's own onChange is kept (it was replaced, so the form saved its default weight). */}
                       <input 
                         type="number" 
                         {...register('patientWeight', { valueAsNumber: true })} 
                         className="input"
-                        onChange={e => setPatientWeight(Number(e.target.value))}
+                        onChange={e => {
+                          const kg = usableWeightKg(e.target.value) ?? 0;
+                          setPatientWeight(kg);
+                          setValue('patientWeight', kg || NaN, { shouldValidate: true });
+                        }}
                       />
+                      <CalcWeightNote weightKg={patientWeight} fromRecord={weightFromRecord} />
                     </div>
                     <div>
                       <label className="label">Gender *</label>
