@@ -45,7 +45,7 @@ describe('seedResultsFromRecord', () => {
     expect(next.bloodGroup).toBe('O+');
     expect(next.hba1c).toBe('7.4'); // within 90 days
     expect(next.inr).toBe(''); // 45 days old: not offered for this operation
-    expect(next.urea).toBe(''); // the form's urea unit is ambiguous: never seeded
+    expect(next.urea).toBe('17'); // no unit chosen (a draft from before the selector): the old box's BUN mg/dL, 6 mmol/L × 2.8014
     expect(marks.haemoglobin).toEqual({ value: '10.2', at: daysAgo(3), source: 'Laboratory' });
     expect(next.fbcDate).toBe(daysAgo(3).slice(0, 10));
   });

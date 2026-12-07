@@ -29,6 +29,8 @@ import DeterministicPlanView from '../../calculators/report/components/Determini
 import { correctionPlanToReportPlan } from '../../calculators/report/format';
 import CalculatorReportActions from '../../calculators/report/components/CalculatorReportActions';
 import type { ReportPatient } from '../../calculators/report/types';
+import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import { convertText, convertUnit, textInUnit } from '../../../utils/units';
 import {
   acidBaseReport, burnsReport, electrolyteReport, gfrReport, nutritionReport, scoreReport, woundMealReport,
 } from '../services/bedsideReports';
@@ -88,7 +90,10 @@ export function AcidBasePanel({ patient }: { patient?: ReportPatient } = {}) {
   const [hco3, setHco3] = useState('');
   const [na, setNa] = useState('');
   const [cl, setCl] = useState('');
-  const [alb, setAlb] = useState('');
+  const [albRaw, setAlb] = useState('');
+  const [albUnit, setAlbUnit] = useAnalyteUnit('albumin');
+  // acidBase takes albumin in g/dL.
+  const alb = textInUnit('albumin', albRaw, albUnit, 'g/dL');
 
   const r = useMemo(() => acidBase({
     ph: numOrNull(ph), paco2: numOrNull(paco2), paco2Unit: unit,
@@ -115,7 +120,13 @@ export function AcidBasePanel({ patient }: { patient?: ReportPatient } = {}) {
           </div>
         </Field>
         <Field label="Bicarbonate (mmol/L)"><input type="number" step="0.1" value={hco3} onChange={e => setHco3(e.target.value)} className="input" /></Field>
-        <Field label="Albumin (g/dL)" hint="Corrects the gap"><input type="number" step="0.1" value={alb} onChange={e => setAlb(e.target.value)} className="input" /></Field>
+        <Field label="Albumin" hint="Corrects the gap">
+          <div className="flex gap-1">
+            <input type="number" step="0.1" value={albRaw} onChange={e => setAlb(e.target.value)} className="input min-w-0 flex-1" />
+            <UnitSelect analyte="albumin" value={albUnit} className="input w-20"
+              onChange={u => { setAlb(v => convertText('albumin', v, albUnit, u)); setAlbUnit(u); }} />
+          </div>
+        </Field>
         <Field label="Sodium (mmol/L)"><input type="number" value={na} onChange={e => setNa(e.target.value)} className="input" /></Field>
         <Field label="Chloride (mmol/L)"><input type="number" value={cl} onChange={e => setCl(e.target.value)} className="input" /></Field>
       </div>
@@ -263,13 +274,14 @@ export function GfrPanel({
   ageYears, sex, onGfr, patient,
 }: { ageYears: number; sex: Sex; onGfr?: (v: number | null) => void; patient?: ReportPatient }) {
   const [creat, setCreat] = useState('');
-  const [unit, setUnit] = useState<'umol' | 'mgdl'>('umol');
+  const [creatUnit, setCreatUnit] = useAnalyteUnit('creatinine');
+  const unit: 'umol' | 'mgdl' = creatUnit === 'mg/dL' ? 'mgdl' : 'umol';
 
   const umol = useMemo(() => {
     const n = numOrNull(creat);
     if (n == null) return null;
-    return unit === 'mgdl' ? n * 88.4 : n;
-  }, [creat, unit]);
+    return convertUnit('creatinine', n, creatUnit, 'µmol/L');
+  }, [creat, creatUnit]);
 
   const r = useMemo(
     () => egfrCkdEpi({ creatinineUmolL: umol, ageYears: ageYears || null, sex }),
@@ -289,10 +301,8 @@ export function GfrPanel({
         <Field label="Creatinine" className="col-span-2 sm:col-span-1">
           <div className="flex gap-1">
             <input type="number" step="0.01" value={creat} onChange={e => setCreat(e.target.value)} className="input min-w-0 flex-1" />
-            <select value={unit} onChange={e => setUnit(e.target.value as 'umol' | 'mgdl')} className="input w-28">
-              <option value="umol">µmol/L</option>
-              <option value="mgdl">mg/dL</option>
-            </select>
+            <UnitSelect analyte="creatinine" value={creatUnit} className="input w-28"
+              onChange={u => { setCreat(c => convertText('creatinine', c, creatUnit, u)); setCreatUnit(u); }} />
           </div>
         </Field>
       </div>
@@ -842,7 +852,10 @@ function MealPlanDays({ days }: { days: DayPlan[] }) {
 
 export function WoundMealPlanPanel({ weightKg, patient }: { weightKg: number; patient?: ReportPatient }) {
   const [severity, setSeverity] = useState<WoundSeverity>('moderate');
-  const [albumin, setAlbumin] = useState('');
+  const [albuminRaw, setAlbumin] = useState('');
+  const [albUnit, setAlbUnit] = useAnalyteUnit('albumin');
+  // woundHealingMealPlan takes albumin in g/dL.
+  const albumin = textInUnit('albumin', albuminRaw, albUnit, 'g/dL');
   const [diabetes, setDiabetes] = useState(false);
   const [ckd, setCkd] = useState(false);
   const [liver, setLiver] = useState(false);
@@ -861,7 +874,13 @@ export function WoundMealPlanPanel({ weightKg, patient }: { weightKg: number; pa
             <option value="severe">Severe, multiple or extensive</option>
           </select>
         </Field>
-        <Field label="Albumin (g/dL or g/L)" hint="Optional — g/L is converted"><input type="number" step="0.1" value={albumin} onChange={e => setAlbumin(e.target.value)} className="input" /></Field>
+        <Field label="Albumin" hint="Optional">
+          <div className="flex gap-1">
+            <input type="number" step="0.1" value={albuminRaw} onChange={e => setAlbumin(e.target.value)} className="input min-w-0 flex-1" />
+            <UnitSelect analyte="albumin" value={albUnit} className="input w-20"
+              onChange={u => { setAlbumin(v => convertText('albumin', v, albUnit, u)); setAlbUnit(u); }} />
+          </div>
+        </Field>
       </div>
 
       <div className="flex flex-wrap gap-4 text-sm">

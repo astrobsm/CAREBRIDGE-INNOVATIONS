@@ -235,7 +235,7 @@ export const ANALYTES: AnalyteDef[] = [
     plausible: { low: 0.1, high: 12 },
   }),
   D({
-    key: 'uricAcid', label: 'Uric Acid', module: 'renal', unitRule: 'creatinine', unit: 'umol/L',
+    key: 'uricAcid', label: 'Uric Acid', module: 'renal', unitRule: 'uricAcid', unit: 'umol/L',
     synonyms: ['uric acid', 'urate'], refMale: { low: 200, high: 430 }, refFemale: { low: 140, high: 360 },
     decimals: 0, plausible: { low: 10, high: 2000 },
   }),

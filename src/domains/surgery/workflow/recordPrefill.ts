@@ -22,6 +22,9 @@ import type { EntryRow } from '../../results/labPanels';
 import { conditionsFromRecord } from '../fitness/inputs';
 import type { ConditionId } from '../fitness/types';
 import type { Patient } from '../../../types';
+import {
+  differsInUnit, formatIn, preferredUnit, roundTo as roundNum, toCanonical, unitDecimals, unitDef, fromCanonical, type AnalyteId,
+} from '../../../utils/units';
 
 const DAY = 86_400_000;
 const shortDate = (iso: string) => format(new Date(iso), 'd MMM yyyy');
@@ -40,8 +43,6 @@ interface SeedSpec {
   /** The panel's date field, set (when empty) only if the whole panel came from the record. */
   dateField: string;
   decimals: number;
-  /** Canonical value → the field's unit, given the form's unit toggles. */
-  convert?: (v: number, f: Fields) => number;
   /** How old a value may be and still be offered for this operation (default PREOP_SEED_MAX_DAYS). */
   maxDays?: number;
 }
@@ -51,16 +52,15 @@ export const PREOP_SEED_MAX_DAYS = 30;
 
 /**
  * The workflow's result fields that the record can fill, with the analyte
- * each reads. Urea is left out on purpose: the form's field is labelled
- * "Urea/BUN mg/dL" while the record keeps urea in mmol/L, and urea and BUN
- * differ by a factor (owner to decide the field's unit).
+ * each reads. A field with a unit selector (FIELD_UNITS) is filled in the
+ * unit the box shows, converted from the record's canonical unit.
  */
 export const SEED_SPECS: SeedSpec[] = [
   { field: 'haemoglobin', key: 'hb', dateField: 'fbcDate', decimals: 1 },
   { field: 'platelets', key: 'plt', dateField: 'fbcDate', decimals: 0 },
   { field: 'wbc', key: 'wbc', dateField: 'fbcDate', decimals: 1 },
   { field: 'pcv', key: 'hct', dateField: 'fbcDate', decimals: 0 },
-  { field: 'randomGlucose', key: 'glucose', dateField: 'glucoseDate', decimals: 1, convert: (v, f) => (f.glucoseUnit === 'mg/dL' ? v * 18.0182 : v) },
+  { field: 'randomGlucose', key: 'glucose', dateField: 'glucoseDate', decimals: 1 },
   { field: 'pt', key: 'pt', dateField: 'coagDate', decimals: 1 },
   { field: 'inr', key: 'inr', dateField: 'coagDate', decimals: 2 },
   { field: 'aptt', key: 'aptt', dateField: 'coagDate', decimals: 1 },
@@ -68,22 +68,74 @@ export const SEED_SPECS: SeedSpec[] = [
   { field: 'potassium', key: 'k', dateField: 'electrolytesDate', decimals: 1 },
   { field: 'chloride', key: 'cl', dateField: 'electrolytesDate', decimals: 0 },
   { field: 'bicarbonate', key: 'hco3', dateField: 'electrolytesDate', decimals: 0 },
-  { field: 'creatinine', key: 'creatinine', dateField: 'renalDate', decimals: 2, convert: (v, f) => (f.creatinineUnit === 'µmol/L' ? v : v / 88.42) },
+  { field: 'creatinine', key: 'creatinine', dateField: 'renalDate', decimals: 0 },
+  { field: 'urea', key: 'urea', dateField: 'renalDate', decimals: 1 },
   { field: 'alt', key: 'alt', dateField: 'lftsDate', decimals: 0 },
   { field: 'ast', key: 'ast', dateField: 'lftsDate', decimals: 0 },
   { field: 'alp', key: 'alp', dateField: 'lftsDate', decimals: 0 },
-  // The form keeps albumin in g/dL and bilirubin in mg/dL; the record in g/L and µmol/L.
-  { field: 'albumin', key: 'albumin', dateField: 'lftsDate', decimals: 1, convert: v => v / 10 },
-  { field: 'tbili', key: 'bilirubinTotal', dateField: 'lftsDate', decimals: 1, convert: v => v / 17.1 },
+  { field: 'albumin', key: 'albumin', dateField: 'lftsDate', decimals: 0 },
+  { field: 'tbili', key: 'bilirubinTotal', dateField: 'lftsDate', decimals: 0 },
   { field: 'hba1c', key: 'hba1c', dateField: 'hba1cDate', decimals: 1, maxDays: 90 },
 ];
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
-const roundTo = (v: number, d: number) => {
-  const m = 10 ** d;
-  return String(Math.round(v * m) / m);
+const roundTo = (v: number, d: number) => String(roundNum(v, d));
+
+// ── Units of the result boxes ─────────────────────────────────────────────
+
+/**
+ * Result fields typed in a selectable unit: the analyte, the form field that
+ * holds the chosen unit, and the unit a draft saved before the selector
+ * existed meant (the box's old fixed label: urea was "Urea/BUN mg/dL" with a
+ * BUN range of 7-20, so BUN mg/dL). Other fields have one unit.
+ */
+export const FIELD_UNITS: Record<string, { analyte: AnalyteId; unitField: string; legacy: string }> = {
+  haemoglobin: { analyte: 'hb', unitField: 'hbUnit', legacy: 'g/dL' },
+  fastingGlucose: { analyte: 'glucose', unitField: 'glucoseUnit', legacy: 'mmol/L' },
+  randomGlucose: { analyte: 'glucose', unitField: 'glucoseUnit', legacy: 'mmol/L' },
+  creatinine: { analyte: 'creatinine', unitField: 'creatinineUnit', legacy: 'mg/dL' },
+  urea: { analyte: 'urea', unitField: 'ureaUnit', legacy: 'BUN mg/dL' },
+  albumin: { analyte: 'albumin', unitField: 'albuminUnit', legacy: 'g/dL' },
+  tbili: { analyte: 'bilirubin', unitField: 'bilirubinUnit', legacy: 'mg/dL' },
 };
+
+/** The unit a result box is in (the form's choice; a draft from before the selector: the box's old unit). */
+export function fieldUnit(field: string, values: Fields): string | undefined {
+  const s = FIELD_UNITS[field];
+  if (!s) return undefined;
+  return unitDef(s.analyte, values[s.unitField])?.id ?? s.legacy;
+}
+
+/**
+ * The unit fields a form is missing, filled: a box that already holds a value
+ * keeps the unit it was typed in (the old fixed unit, so an old draft keeps its
+ * meaning); an empty one takes this device's preferred unit (SI by default).
+ */
+export function withResultUnits<T extends Fields>(values: T, prefer: (a: AnalyteId) => string = preferredUnit): T {
+  const out: Fields = { ...values };
+  const byUnitField = new Map<string, { analyte: AnalyteId; legacy: string; fields: string[] }>();
+  for (const [field, s] of Object.entries(FIELD_UNITS)) {
+    const g = byUnitField.get(s.unitField) ?? { analyte: s.analyte, legacy: s.legacy, fields: [] };
+    g.fields.push(field);
+    byUnitField.set(s.unitField, g);
+  }
+  for (const [unitField, g] of byUnitField) {
+    if (unitDef(g.analyte, out[unitField])) { out[unitField] = unitDef(g.analyte, out[unitField])!.id; continue; }
+    const typed = g.fields.some(f => String(out[f] ?? '').trim());
+    out[unitField] = typed ? g.legacy : prefer(g.analyte);
+  }
+  return out as T;
+}
+
+/** A result box's value in the analyte's canonical unit (NaN when not a plain number). */
+export function fieldCanonical(field: string, values: Fields): number {
+  const t = String(values[field] ?? '').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(t)) return NaN;
+  const s = FIELD_UNITS[field];
+  const unit = fieldUnit(field, values);
+  return s && unit ? toCanonical(s.analyte, parseFloat(t), unit) : parseFloat(t);
+}
 
 /** Whether the field still holds the value the record put there (not the surgeon's own). */
 export const isSeeded = (field: string, values: Fields, marks: SeedMarks | undefined) =>
@@ -92,8 +144,8 @@ export const isSeeded = (field: string, values: Fields, marks: SeedMarks | undef
 /**
  * Fill the EMPTY result fields from the record. Never touches a field with a
  * value. A panel's date is filled only when none of that panel's fields was
- * typed (so a typed Hb is never dated by a record platelet count).
- * `creatinine` in µmol/L at 0 decimals.
+ * typed (so a typed Hb is never dated by a record platelet count). A box
+ * with a unit selector is filled in its unit, at that unit's decimals.
  */
 export function seedResultsFromRecord<T extends Fields>(
   current: T, labs: RecordLabs | undefined, opts: { now: Date; bloodGroup?: Sourced<string> | null },
@@ -110,8 +162,11 @@ export function seedResultsFromRecord<T extends Fields>(
     if (!v || v.calculated || v.comparator || !Number.isFinite(v.value)) continue;
     const t = new Date(v.at).getTime();
     if (!Number.isFinite(t) || t > now + 3600_000 || now - t > (s.maxDays ?? PREOP_SEED_MAX_DAYS) * DAY) continue;
-    const decimals = s.field === 'creatinine' && current.creatinineUnit === 'µmol/L' ? 0 : s.field === 'randomGlucose' && current.glucoseUnit === 'mg/dL' ? 0 : s.decimals;
-    const value = roundTo(s.convert ? s.convert(v.value, current) : v.value, decimals);
+    const fu = FIELD_UNITS[s.field];
+    const unit = fieldUnit(s.field, current);
+    const value = fu && unit
+      ? roundTo(fromCanonical(fu.analyte, v.value, unit), unitDecimals(fu.analyte, unit))
+      : roundTo(v.value, s.decimals);
     next[s.field] = value;
     marks[s.field] = { value, at: v.at, source: LAB_SOURCE_LABEL[v.source] };
     if (!typedInPanel.has(s.dateField) && !String(current[s.dateField] ?? '').trim()) {
@@ -134,6 +189,61 @@ export function seedResultsFromRecord<T extends Fields>(
 /** "from Laboratory, 3 Dec 2026" for a seeded field. */
 export const seedLabel = (m: SeedMark) => `from record (${m.source}${m.at ? `, ${shortDate(m.at)}` : ''})`;
 
+/** Units of the single-unit result boxes, for the disagreement note. */
+const FIXED_UNIT: Record<string, string> = {
+  platelets: '×10⁹/L', wbc: '×10⁹/L', pcv: '%', pt: 's', inr: '', aptt: 's',
+  sodium: 'mmol/L', potassium: 'mmol/L', chloride: 'mmol/L', bicarbonate: 'mmol/L',
+  alt: 'U/L', ast: 'U/L', alp: 'U/L', hba1c: '%',
+};
+
+export interface RecordDisagreement {
+  field: string;
+  /** The record's value in the box's unit, at the box's precision. */
+  recordValue: string;
+  unit: string;
+  at: string;
+  source: string;
+  /** "record: 11.2 g/dL on 5 Dec". */
+  text: string;
+}
+
+/**
+ * The record's latest value when the surgeon's own value in a box differs from
+ * it: same recency window as the prefill (30 days; HbA1c 90). "Differs" means
+ * the two are different when both are shown in the box's unit at that unit's
+ * precision (so 14 BUN mg/dL against a record 5.0 mmol/L urea is the same).
+ * A value the record put in the box, a non-numeric value, or a record value
+ * that is calculated or reported as a bound ("<5") is never flagged. The
+ * typed value is still the one the workflow uses.
+ */
+export function recordDisagreement(
+  field: string, values: Fields, labs: RecordLabs | undefined, marks: SeedMarks | undefined, now: Date,
+): RecordDisagreement | null {
+  const s = SEED_SPECS.find(x => x.field === field);
+  const v = s ? labs?.[s.key] : undefined;
+  if (!s || !v || v.calculated || v.comparator || !Number.isFinite(v.value) || isSeeded(field, values, marks)) return null;
+  const t = new Date(v.at).getTime();
+  const n = now.getTime();
+  if (!Number.isFinite(t) || t > n + 3600_000 || n - t > (s.maxDays ?? PREOP_SEED_MAX_DAYS) * DAY) return null;
+  const typed = fieldCanonical(field, values);
+  if (!Number.isFinite(typed)) return null;
+  const fu = FIELD_UNITS[field];
+  const unit = fieldUnit(field, values) ?? FIXED_UNIT[field] ?? '';
+  let recordValue: string;
+  if (fu) {
+    if (!differsInUnit(fu.analyte, typed, v.value, unit)) return null;
+    recordValue = formatIn(fu.analyte, v.value, unit);
+  } else {
+    if (roundNum(typed, s.decimals) === roundNum(v.value, s.decimals)) return null;
+    recordValue = roundTo(v.value, s.decimals);
+  }
+  const source = LAB_SOURCE_LABEL[v.source];
+  return {
+    field, recordValue, unit, at: v.at, source,
+    text: `record: ${recordValue}${unit ? ` ${unit}` : ''} on ${format(new Date(t), 'd MMM')}`,
+  };
+}
+
 // ── Step 2: write the surgeon's results back to the record ────────────────
 
 export interface RecordGroup {
@@ -154,14 +264,14 @@ interface GroupSpec {
 
 const GROUPS: GroupSpec[] = [
   { id: 'fbc', panelId: 'fbc', testName: 'Full blood count (FBC)', dateField: 'fbcDate', rows: [
-    { field: 'haemoglobin', key: 'hb', name: 'Haemoglobin', unit: () => 'g/dL' },
+    { field: 'haemoglobin', key: 'hb', name: 'Haemoglobin', unit: f => fieldUnit('haemoglobin', f) },
     { field: 'platelets', key: 'plt', name: 'Platelets', unit: () => 'x10^9/L' },
     { field: 'wbc', key: 'wbc', name: 'WBC', unit: () => 'x10^9/L' },
     { field: 'pcv', key: 'hct', name: 'PCV', unit: () => '%' },
   ] },
   { id: 'glucose', panelId: 'glucose', testName: 'Blood glucose', dateField: 'glucoseDate', rows: [
-    { field: 'fastingGlucose', name: 'Fasting blood glucose', unit: f => f.glucoseUnit || 'mmol/L' },
-    { field: 'randomGlucose', name: 'Random blood glucose', unit: f => f.glucoseUnit || 'mmol/L' },
+    { field: 'fastingGlucose', name: 'Fasting blood glucose', unit: f => fieldUnit('fastingGlucose', f) },
+    { field: 'randomGlucose', name: 'Random blood glucose', unit: f => fieldUnit('randomGlucose', f) },
   ] },
   { id: 'hba1c', panelId: 'glucose', testName: 'HbA1c', dateField: 'hba1cDate', rows: [
     { field: 'hba1c', key: 'hba1c', name: 'HbA1c', unit: () => '%' },
@@ -172,9 +282,12 @@ const GROUPS: GroupSpec[] = [
     { field: 'chloride', key: 'cl', name: 'Chloride', unit: () => 'mmol/L' },
     { field: 'bicarbonate', key: 'hco3', name: 'Bicarbonate', unit: () => 'mmol/L' },
   ] },
-  // Creatinine only: eGFR is calculated from it, and urea's unit is ambiguous on the form (see SEED_SPECS).
-  { id: 'renal', panelId: 'eucr', testName: 'Renal function (creatinine)', dateField: 'renalDate', rows: [
-    { field: 'creatinine', key: 'creatinine', name: 'Creatinine', unit: f => (f.creatinineUnit === 'µmol/L' ? 'umol/L' : 'mg/dL') },
+  // Saved with the unit the box was typed in; the record converts to its canonical
+  // unit on save (results/labPanels buildResultRows, "entered as 14 BUN mg/dL").
+  // eGFR is calculated from creatinine, so it is not saved as a result.
+  { id: 'renal', panelId: 'eucr', testName: 'Renal function (urea / creatinine)', dateField: 'renalDate', rows: [
+    { field: 'creatinine', key: 'creatinine', name: 'Creatinine', unit: f => fieldUnit('creatinine', f) },
+    { field: 'urea', key: 'urea', name: 'Urea', unit: f => fieldUnit('urea', f) },
   ] },
   { id: 'coag', panelId: 'coag', testName: 'Clotting (PT / INR / aPTT)', dateField: 'coagDate', rows: [
     { field: 'pt', key: 'pt', name: 'Prothrombin time', unit: () => 's' },
@@ -185,8 +298,8 @@ const GROUPS: GroupSpec[] = [
     { field: 'alt', key: 'alt', name: 'ALT', unit: () => 'U/L' },
     { field: 'ast', key: 'ast', name: 'AST', unit: () => 'U/L' },
     { field: 'alp', key: 'alp', name: 'ALP', unit: () => 'U/L' },
-    { field: 'albumin', key: 'albumin', name: 'Albumin', unit: () => 'g/dL' },
-    { field: 'tbili', key: 'bilirubinTotal', name: 'Total bilirubin', unit: () => 'mg/dL' },
+    { field: 'albumin', key: 'albumin', name: 'Albumin', unit: f => fieldUnit('albumin', f) },
+    { field: 'tbili', key: 'bilirubinTotal', name: 'Total bilirubin', unit: f => fieldUnit('tbili', f) },
   ] },
   { id: 'urinalysis', panelId: 'urinalysis', testName: 'Urinalysis (dipstick)', dateField: 'urinalysisDate', rows: [
     { field: 'urineProtein', key: 'u_protein', name: 'Protein' },

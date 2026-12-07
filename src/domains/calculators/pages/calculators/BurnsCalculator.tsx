@@ -11,13 +11,16 @@ import {
   isChildAge, tbsaOf, type BodyParts, type BurnsExtras,
 } from '../../engine/hub/burns';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
+import UnitSelect, { useUnitValue } from '../../../../components/common/UnitSelect';
 
 interface Props {
   patientInfo: PatientCalculatorInfo;
 }
 
 export default function BurnsCalculator({ patientInfo }: Props) {
-  const [weight, setWeight] = useState(patientInfo.weight || '');
+  // Typed in kg or lb; computeBurns takes kg (`weight` is the kg text: exactly what was typed when in kg).
+  const w = useUnitValue('weight', 'kg', patientInfo.weight || '');
+  const weight = w.native;
   const [age, setAge] = useState(patientInfo.age || '');
   // The paediatric chart follows the age, including a prefilled one.
   const [isChild, setIsChild] = useState(() => isChildAge(patientInfo.age));
@@ -99,15 +102,19 @@ export default function BurnsCalculator({ patientInfo }: Props) {
       <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-4 sm:mb-6">
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">
-            Weight (kg) *
+            Weight *
           </label>
+          <div className="flex gap-2">
           <input
             type="number"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent text-gray-900"
-            placeholder="e.g., 70"
+            value={w.text}
+            onChange={(e) => w.setText(e.target.value)}
+            className="flex-1 min-w-0 px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent text-gray-900"
+            placeholder={w.unit === 'lb' ? 'e.g., 154' : 'e.g., 70'}
           />
+            <UnitSelect analyte="weight" value={w.unit} onChange={w.changeUnit}
+              className="px-2 py-2 border border-gray-300 rounded-lg text-gray-900 text-sm" />
+          </div>
         </div>
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">

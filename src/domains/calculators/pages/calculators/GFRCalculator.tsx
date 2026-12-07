@@ -7,6 +7,8 @@ import { PatientCalculatorInfo } from '../../types';
 import { computeGfr, gfrPlan, gfrReport, type GfrHubResult } from '../../engine/hub/gfr';
 import DeterministicPlanView from '../../report/components/DeterministicPlanView';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
+import UnitSelect, { useAnalyteUnit } from '../../../../components/common/UnitSelect';
+import { convertText, textInUnit } from '../../../../utils/units';
 
 interface Props {
   patientInfo: PatientCalculatorInfo;
@@ -14,18 +16,25 @@ interface Props {
 
 export default function GFRCalculator({ patientInfo }: Props) {
   const [creatinine, setCreatinine] = useState('');
-  const [creatinineUnit, setCreatinineUnit] = useState<'mg/dL' | 'umol/L'>('mg/dL');
+  // The unit this device last used for creatinine (SI µmol/L by default).
+  const [creatinineUnit, setCreatinineUnit] = useAnalyteUnit('creatinine');
+  const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
   const [age, setAge] = useState(patientInfo.age || '');
   const [gender, setGender] = useState<'male' | 'female'>(
     patientInfo.gender === 'female' || patientInfo.gender === 'elderly-female' ? 'female' : 'male'
   );
-  const [weight, setWeight] = useState(patientInfo.weight || '');
+  // The patient's weight is in kg: shown in the chosen unit.
+  const [weight, setWeight] = useState(() => convertText('weight', patientInfo.weight || '', 'kg', weightUnit));
   const [result, setResult] = useState<GfrHubResult | null>(null);
 
   const [errors, setErrors] = useState<string[]>([]);
 
   const calculateGFR = () => {
-    const r = computeGfr({ creatinine, creatinineUnit, age, gender, weight });
+    // computeGfr takes creatinine in mg/dL or µmol/L and weight in kg.
+    const r = computeGfr({
+      creatinine, creatinineUnit: creatinineUnit === 'mg/dL' ? 'mg/dL' : 'umol/L', age, gender,
+      weight: textInUnit('weight', weight, weightUnit, 'kg'),
+    });
     if (r.errors) { setErrors(r.errors); setResult(null); return; }
     setErrors([]);
     setResult(r.result);
@@ -70,16 +79,12 @@ export default function GFRCalculator({ patientInfo }: Props) {
               placeholder={creatinineUnit === 'mg/dL' ? 'e.g., 1.2' : 'e.g., 106'}
               step="0.01"
             />
-            <select
-              title="Creatinine unit"
-              aria-label="Creatinine unit"
+            <UnitSelect
+              analyte="creatinine"
               value={creatinineUnit}
-              onChange={(e) => setCreatinineUnit(e.target.value as 'mg/dL' | 'umol/L')}
+              onChange={u => { setCreatinine(c => convertText('creatinine', c, creatinineUnit, u)); setCreatinineUnit(u); }}
               className="px-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900 text-sm"
-            >
-              <option value="mg/dL">mg/dL</option>
-              <option value="umol/L">µmol/L</option>
-            </select>
+            />
           </div>
           <p className="text-xs text-gray-500 mt-1">Conversion: 1 mg/dL = 88.4 µmol/L (IFCC SI)</p>
         </div>
@@ -114,16 +119,24 @@ export default function GFRCalculator({ patientInfo }: Props) {
 
         <div>
           <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1 sm:mb-2">
-            Weight (kg) <span className="font-normal text-gray-500">(for Cockcroft-Gault)</span>
+            Weight <span className="font-normal text-gray-500">(for Cockcroft-Gault)</span>
           </label>
-          <input
-            type="number"
-            value={weight}
-            onChange={(e) => setWeight(e.target.value)}
-            className="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900 text-sm"
-            placeholder="e.g., 70"
-            step="0.1"
-          />
+          <div className="flex gap-2">
+            <input
+              type="number"
+              value={weight}
+              onChange={(e) => setWeight(e.target.value)}
+              className="flex-1 min-w-0 px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900 text-sm"
+              placeholder={weightUnit === 'lb' ? 'e.g., 154' : 'e.g., 70'}
+              step="0.1"
+            />
+            <UnitSelect
+              analyte="weight"
+              value={weightUnit}
+              onChange={u => { setWeight(w => convertText('weight', w, weightUnit, u)); setWeightUnit(u); }}
+              className="px-2 py-2 border border-gray-300 rounded-lg text-gray-900 text-sm"
+            />
+          </div>
         </div>
       </div>
 

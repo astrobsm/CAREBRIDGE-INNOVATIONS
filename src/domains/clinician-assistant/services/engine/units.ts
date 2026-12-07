@@ -3,7 +3,16 @@
  * depending on the issuing laboratory; every analyte is converted to a single
  * canonical unit before interpretation so the rule engine never has to branch
  * on units.
+ *
+ * The mass-to-molar factors come from the one selectable-units table
+ * (src/utils/units/analytes.ts), so a typed value and a parsed report are
+ * converted with the same numbers.
  */
+import {
+  BILIRUBIN_UMOL_PER_MGDL, BUN_MGDL_PER_MMOL, CALCIUM_MGDL_PER_MMOL, CHOLESTEROL_MGDL_PER_MMOL, CREATININE_UMOL_PER_MGDL,
+  GLUCOSE_MGDL_PER_MMOL, LACTATE_MGDL_PER_MMOL, MAGNESIUM_MGDL_PER_MMOL, PHOSPHATE_MGDL_PER_MMOL, TRIGLYCERIDE_MGDL_PER_MMOL,
+  UREA_MGDL_PER_MMOL, URIC_ACID_UMOL_PER_MGDL,
+} from '../../../../utils/units/analytes';
 
 export interface UnitRule {
   /** Canonical unit for this analyte. */
@@ -55,19 +64,22 @@ export const UNIT_RULES: Record<string, UnitRule> = {
   rdw: { canonical: '%', convert: { '%': 1, fl: 1 } },
   wbc: { canonical: 'x10^9/L', convert: { '10^9/l': 1, '10^3/ul': 1, 'k/ul': 1, 'th/ul': 1, '/mm3': 0.001, '/ul': 0.001 } },
   plt: { canonical: 'x10^9/L', convert: { '10^9/l': 1, '10^3/ul': 1, 'k/ul': 1, 'th/ul': 1, '/mm3': 0.001, '/ul': 0.001, 'lakhs/cumm': 100 } },
-  creatinine: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': 88.4, 'mg/l': 8.84, 'mmol/l': 1000 } },
-  urea: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 0.1665, 'g/l': 16.65 } },
-  bun: { canonical: 'mmol/L', convert: { 'mg/dl': 0.357, 'mmol/l': 1 } },
-  glucose: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 0.0555 } },
-  lactate: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 0.111 } },
-  bilirubinTotal: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': 17.1 } },
-  bilirubinDirect: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': 17.1 } },
+  creatinine: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': CREATININE_UMOL_PER_MGDL, 'mg/l': CREATININE_UMOL_PER_MGDL / 10, 'mmol/l': 1000 } },
+  // Urea in mg/dL is urea itself; "BUN mg/dL" (blood urea nitrogen) is matched first so it is not read as urea mg/dL.
+  urea: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'bunmg/dl': 1 / BUN_MGDL_PER_MMOL, 'mg/dl': 1 / UREA_MGDL_PER_MMOL, 'g/l': 100 / UREA_MGDL_PER_MMOL } },
+  bun: { canonical: 'mmol/L', convert: { 'mg/dl': 1 / BUN_MGDL_PER_MMOL, 'mmol/l': 1 } },
+  glucose: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / GLUCOSE_MGDL_PER_MMOL } },
+  lactate: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / LACTATE_MGDL_PER_MMOL } },
+  bilirubinTotal: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': BILIRUBIN_UMOL_PER_MGDL } },
+  bilirubinDirect: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': BILIRUBIN_UMOL_PER_MGDL } },
+  // Uric acid has its own molar mass (168.11 g/mol): it is not creatinine's 88.4.
+  uricAcid: { canonical: 'umol/L', convert: { 'umol/l': 1, 'mg/dl': URIC_ACID_UMOL_PER_MGDL, 'mmol/l': 1000 } },
   // Singly charged ions (Na, K, Cl, HCO3) and base excess: 1 mEq/L is 1 mmol/L.
   monovalent: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'meq/l': 1 } },
   // Calcium is divalent: 1 mEq/L is 0.5 mmol/L.
-  calcium: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 0.25, 'meq/l': 0.5 } },
-  magnesium: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 0.4114, 'meq/l': 0.5 } },
-  phosphate: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 0.3229 } },
+  calcium: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / CALCIUM_MGDL_PER_MMOL, 'meq/l': 0.5 } },
+  magnesium: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / MAGNESIUM_MGDL_PER_MMOL, 'meq/l': 0.5 } },
+  phosphate: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / PHOSPHATE_MGDL_PER_MMOL } },
   albumin: { canonical: 'g/L', convert: { 'g/l': 1, 'g/dl': 10 } },
   totalProtein: { canonical: 'g/L', convert: { 'g/l': 1, 'g/dl': 10 } },
   prealbumin: { canonical: 'mg/L', convert: { 'mg/l': 1, 'mg/dl': 10, 'g/l': 1000 } },
@@ -75,8 +87,8 @@ export const UNIT_RULES: Record<string, UnitRule> = {
   // DDU (D-dimer units) are about half FEU: ×2 is the usual approximation (true ratio ≈ 1.74).
   ddimer: { canonical: 'mg/L FEU', convert: { 'mg/lfeu': 1, 'mg/l': 1, 'ug/ml': 1, 'ng/ml': 0.001, 'ug/mlfeu': 1, 'ng/mlfeu': 0.001, 'ug/l': 0.001, 'ug/lfeu': 0.001, 'mg/lddu': 2, 'ug/mlddu': 2, 'ng/mlddu': 0.002, 'ug/lddu': 0.002 } },
   // Lipids (surgical fitness engine): cholesterol 38.67 mg/dL per mmol/L, triglyceride 88.57.
-  cholesterol: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / 38.67 } },
-  triglyceride: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / 88.57 } },
+  cholesterol: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / CHOLESTEROL_MGDL_PER_MMOL } },
+  triglyceride: { canonical: 'mmol/L', convert: { 'mmol/l': 1, 'mg/dl': 1 / TRIGLYCERIDE_MGDL_PER_MMOL } },
   cd4: { canonical: 'cells/µL', convert: { '/ul': 1, '/mm3': 1, '10^9/l': 1000, '10^6/l': 1 } },
   viralLoad: { canonical: 'copies/mL', convert: { 'copies/ml': 1, 'cp/ml': 1 } },
   crp: { canonical: 'mg/L', convert: { 'mg/l': 1, 'mg/dl': 10 } },

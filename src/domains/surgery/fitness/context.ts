@@ -8,6 +8,7 @@ import { ageBandOf, AGE_BAND_LABEL, isChild, isOlder, yearsOf, type AgeBand } fr
 import { ageInDays, renalFunction, type RenalCalc } from './calculators';
 import { classifyMeds, hasAnticoagulant, type ClassifiedMeds } from './medicines';
 import type { ConditionId, Datum, DomainResult, FitnessInputs, LabKey, Level, MissingPrompt } from './types';
+import type { AnalyteId } from '../../../utils/units';
 
 export interface LabMeta { label: string; unit: string; staleDays: number; staleDaysOnAnticoagulant?: number }
 
@@ -67,6 +68,14 @@ export const LAB_META: Record<LabKey, LabMeta> = {
   bnp: { label: 'BNP', unit: 'pg/mL', staleDays: 90 },
   ntprobnp: { label: 'NT-proBNP', unit: 'pg/mL', staleDays: 90 },
   troponin: { label: 'Troponin', unit: 'ng/L', staleDays: 7 },
+};
+
+
+/** Sheet results that have more than one common unit (src/utils/units). Each one's LAB_META unit is the analyte's canonical unit. */
+export const LAB_ANALYTE: Partial<Record<LabKey, AnalyteId>> = {
+  hb: 'hb', creatinine: 'creatinine', urea: 'urea', glucose: 'glucose', albumin: 'albumin', totalProtein: 'totalProtein',
+  bilirubin: 'bilirubin', calcium: 'calcium', magnesium: 'magnesium', phosphate: 'phosphate',
+  tc: 'cholesterol', ldl: 'cholesterol', hdl: 'cholesterol', nonHdl: 'cholesterol', tg: 'triglyceride',
 };
 
 export const VITAL_STALE_DAYS = 2;

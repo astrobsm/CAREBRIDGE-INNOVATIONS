@@ -121,9 +121,12 @@ import { useLatestRisks, usePatientFacts, usePatientLabs } from '../../patient-r
 import { saveResults } from '../../results/resultsService';
 import { buildResultRows } from '../../results/labPanels';
 import {
-  capriniPrefill, comorbidityPrefill, groupFingerprint, isSeeded, recordGroupsFromResults, seedLabel, seedResultsFromRecord,
+  FIELD_UNITS, capriniPrefill, comorbidityPrefill, fieldUnit, groupFingerprint, isSeeded, recordDisagreement, recordGroupsFromResults,
+  seedLabel, seedResultsFromRecord, withResultUnits,
   type SeedMarks,
 } from '../workflow/recordPrefill';
+import UnitSelect from '../../../components/common/UnitSelect';
+import { convertText, convertUnit } from '../../../utils/units';
 
 // Suppress unused-import warnings for types used as type annotations only
 void (undefined as unknown as ConsumableBOM);
@@ -324,7 +327,9 @@ interface InvResultsState {
   haemoglobin: string; platelets: string; wbc: string; pcv: string; fbcDate: string;
   // Blood Glucose
   fastingGlucose: string; randomGlucose: string; glucoseDate: string;
-  glucoseUnit: 'mmol/L' | 'mg/dL';
+  /** Units of the boxes with a selector (workflow/recordPrefill FIELD_UNITS). A draft saved before a selector existed has none: see withResultUnits. */
+  glucoseUnit: string;
+  hbUnit: string;
   // Urinalysis
   urineProtein: string; urineGlucose: string; urineKetones: string;
   urineBlood: string; urineLeukocytes: string; urineNitrites: string; urinalysisDate: string;
@@ -338,9 +343,10 @@ interface InvResultsState {
   sodium: string; potassium: string; chloride: string; bicarbonate: string; electrolytesDate: string;
   // Renal Function
   creatinine: string; urea: string; egfr: string; renalDate: string;
-  creatinineUnit: 'mg/dL' | 'µmol/L';
+  creatinineUnit: string; ureaUnit: string;
   // Liver Function
   alt: string; ast: string; alp: string; albumin: string; tbili: string; lftsDate: string;
+  albuminUnit: string; bilirubinUnit: string;
   // HbA1c
   hba1c: string; hba1cDate: string;
 }
@@ -348,15 +354,42 @@ interface InvResultsState {
 const EMPTY_INV_RESULTS: InvResultsState = {
   hiv: '', hivDate: '', hepatitisB: '', hepatitisBDate: '', hepatitisC: '', hepatitisCDate: '',
   haemoglobin: '', platelets: '', wbc: '', pcv: '', fbcDate: '',
-  fastingGlucose: '', randomGlucose: '', glucoseDate: '', glucoseUnit: 'mmol/L',
+  fastingGlucose: '', randomGlucose: '', glucoseDate: '', glucoseUnit: '', hbUnit: '',
   urineProtein: '', urineGlucose: '', urineKetones: '', urineBlood: '', urineLeukocytes: '', urineNitrites: '', urinalysisDate: '',
   bloodGroup: '', bloodGroupDate: '', ecg: '', ecgDate: '',
   pt: '', inr: '', aptt: '', coagDate: '',
   sodium: '', potassium: '', chloride: '', bicarbonate: '', electrolytesDate: '',
-  creatinine: '', urea: '', egfr: '', renalDate: '', creatinineUnit: 'mg/dL',
-  alt: '', ast: '', alp: '', albumin: '', tbili: '', lftsDate: '',
+  creatinine: '', urea: '', egfr: '', renalDate: '', creatinineUnit: '', ureaUnit: '',
+  alt: '', ast: '', alp: '', albumin: '', tbili: '', lftsDate: '', albuminUnit: '', bilirubinUnit: '',
   hba1c: '', hba1cDate: '',
 };
+/** An empty results form, each box with a selector in this device's preferred unit (SI unless changed). */
+const emptyInvResults = (): InvResultsState => withResultUnits({ ...EMPTY_INV_RESULTS });
+
+/** Placeholder and reference range of a box with a unit selector, by unit. */
+const UNIT_HINTS: Record<string, Record<string, [string, string]>> = {
+  haemoglobin: { 'g/dL': ['e.g. 12.5', '12–17 g/dL'], 'g/L': ['e.g. 125', '120–170 g/L'] },
+  fastingGlucose: { 'mmol/L': ['e.g. 5.5', '4.0–7.0'], 'mg/dL': ['e.g. 99', '72–126'] },
+  randomGlucose: { 'mmol/L': ['e.g. 7.0', '4.0–7.8'], 'mg/dL': ['e.g. 126', '72–140'] },
+  creatinine: { 'µmol/L': ['e.g. 80', '53–106'], 'mg/dL': ['e.g. 0.9', '0.6–1.2'] },
+  urea: { 'mmol/L': ['e.g. 5.0', '2.5–7.1'], 'BUN mg/dL': ['e.g. 15', '7–20'], 'mg/dL': ['e.g. 30', '15–43'] },
+  albumin: { 'g/L': ['e.g. 40', '35–50'], 'g/dL': ['e.g. 4.0', '3.5–5.0'] },
+  tbili: { 'µmol/L': ['e.g. 12', '5–21'], 'mg/dL': ['e.g. 0.8', '0.3–1.2'] },
+};
+
+/**
+ * A box's value in the unit getResultFlag's thresholds were written for (Hb
+ * g/dL; urea BUN mg/dL, the old box's unit). Other fields are passed as typed.
+ */
+function flagValue(field: string, results: InvResultsState): string {
+  const fu = FIELD_UNITS[field];
+  const target = field === 'haemoglobin' ? 'g/dL' : field === 'urea' ? 'BUN mg/dL' : null;
+  const v = (results as unknown as Record<string, string>)[field];
+  if (!fu || !target) return v;
+  const n = String(v ?? '').trim();
+  if (!/^-?\d+(\.\d+)?$/.test(n)) return v;
+  return String(convertUnit(fu.analyte, parseFloat(n), fieldUnit(field, results as unknown as Record<string, string>) ?? target, target));
+}
 
 // CKD-EPI 2021 (race-free) eGFR calculation
 function calculateEGFR(creatinineMgDl: number, ageYears: number, isFemale: boolean): number {
@@ -467,7 +500,12 @@ function parseLabResultOCR(text: string): Partial<InvResultsState> {
 
   // Renal
   r.creatinine = num(/creatinine\s*[:\-=]\s*([\d.]+)/i) || num(/\bscr\b\s*[:\-=]\s*([\d.]+)/i);
-  r.urea = num(/\burea\b\s*[:\-=]\s*([\d.]+)/i) || num(/\bbun\b\s*[:\-=]\s*([\d.]+)/i);
+  r.urea = num(/\burea\b\s*[:\-=]\s*([\d.]+)/i);
+  if (!r.urea) {
+    // "BUN" is blood urea nitrogen: put it in the box as BUN mg/dL (handleOCRScan sets the box's unit).
+    r.urea = num(/\bbun\b\s*[:\-=]\s*([\d.]+)/i);
+    if (r.urea) r.ureaUnit = 'BUN mg/dL';
+  }
   r.egfr = num(/\begfr\b\s*[:\-=]\s*([\d.]+)/i) || num(/estimated\s+gfr\s*[:\-=]\s*([\d.]+)/i);
 
   // LFTs
@@ -486,7 +524,10 @@ function parseLabResultOCR(text: string): Partial<InvResultsState> {
 // Generate surgical clearance recommendation
 function generateClearanceReport(results: InvResultsState): { issues: string[]; recommendation: string; asa: string } {
   const issues: string[] = [];
-  const hb = parseFloat(results.haemoglobin);
+  const R = results as unknown as Record<string, string>;
+  const hbRaw = parseFloat(results.haemoglobin);
+  // In g/dL (the thresholds' unit); exactly the typed number when typed in g/dL.
+  const hb = isNaN(hbRaw) ? NaN : Number(convertUnit('hb', hbRaw, fieldUnit('haemoglobin', R)!, 'g/dL').toPrecision(12));
   const inr = parseFloat(results.inr);
   const k = parseFloat(results.potassium);
   const na = parseFloat(results.sodium);
@@ -495,13 +536,15 @@ function generateClearanceReport(results: InvResultsState): { issues: string[]; 
 
   // Unit-aware creatinine
   const crRaw = parseFloat(results.creatinine);
-  const crMgDl = isNaN(crRaw) ? NaN : (results.creatinineUnit === 'µmol/L' ? crRaw / 88.42 : crRaw);
-  const crLabel = isNaN(crRaw) ? '' : `${crRaw} ${results.creatinineUnit}`;
+  const crUnit = fieldUnit('creatinine', R)!;
+  const crMgDl = isNaN(crRaw) ? NaN : convertUnit('creatinine', crRaw, crUnit, 'mg/dL');
+  const crLabel = isNaN(crRaw) ? '' : `${crRaw} ${crUnit}`;
 
   // Unit-aware glucose
   const rgRaw = parseFloat(results.randomGlucose);
-  const rgMmol = isNaN(rgRaw) ? NaN : (results.glucoseUnit === 'mg/dL' ? rgRaw / 18.0182 : rgRaw);
-  const rgLabel = isNaN(rgRaw) ? '' : `${rgRaw} ${results.glucoseUnit}`;
+  const rgUnit = fieldUnit('randomGlucose', R)!;
+  const rgMmol = isNaN(rgRaw) ? NaN : convertUnit('glucose', rgRaw, rgUnit, 'mmol/L');
+  const rgLabel = isNaN(rgRaw) ? '' : `${rgRaw} ${rgUnit}`;
 
   if (!isNaN(hb) && hb < 8) issues.push(`⚠ Haemoglobin critically low (${hb} g/dL) — transfuse before surgery`);
   else if (!isNaN(hb) && hb < 10) issues.push(`⚡ Anaemia present (Hb ${hb} g/dL) — optimise before elective surgery`);
@@ -659,7 +702,7 @@ export default function SurgicalWorkflowPage() {
   const [investigationPriority, setInvestigationPriority] = useState<'routine' | 'urgent' | 'stat'>('routine');
   const [clinicalDetails, setClinicalDetails] = useState('');
   // Investigation Results (Analysis panel)
-  const [invResults, setInvResults] = useState<InvResultsState>({ ...EMPTY_INV_RESULTS });
+  const [invResults, setInvResults] = useState<InvResultsState>(emptyInvResults);
   /** Result fields filled from the patient's record, with source and date (a field the surgeon changes is theirs). */
   const [invSeeded, setInvSeeded] = useState<SeedMarks>({});
   /** The investigation each group of entered results was saved to, and what was saved (so a re-save updates it, never duplicates). */
@@ -805,7 +848,8 @@ export default function SurgicalWorkflowPage() {
     const d: any = readDraft(localStorage, STORAGE_KEY) ?? {};
     // Reopened on another device (no draft): fill from the stored record.
     const rec = currentSurgery?.intraOpRecord;
-    setInvResults(d.invResults ?? { ...EMPTY_INV_RESULTS });
+    // A draft saved before the unit selectors keeps the units its boxes were typed in.
+    setInvResults(d.invResults ? withResultUnits({ ...EMPTY_INV_RESULTS, ...d.invResults }) : emptyInvResults());
     setInvSeeded(d.invSeeded && typeof d.invSeeded === 'object' ? d.invSeeded : {});
     setInvRecordSaves(d.invRecordSaves && typeof d.invRecordSaves === 'object' ? d.invRecordSaves : {});
     const draftCaprini: boolean[] | null = Array.isArray(d.capriniFactors) && d.capriniFactors.length === CAPRINI_FACTORS.length ? d.capriniFactors.map(Boolean) : null;
@@ -904,8 +948,11 @@ export default function SurgicalWorkflowPage() {
         setInvResults(prev => {
           const merged = { ...prev };
           (Object.keys(parsed) as (keyof InvResultsState)[]).forEach(k => {
+            if (k === 'ureaUnit') return;
             if (parsed[k] && !merged[k]) merged[k] = parsed[k] as any;
           });
+          // A scanned BUN fills an empty urea box in BUN mg/dL.
+          if (parsed.ureaUnit && !prev.urea && merged.urea) merged.ureaUnit = parsed.ureaUnit;
           return merged;
         });
         const fieldsFilled = Object.values(parsed).filter(v => v).length;
@@ -928,8 +975,8 @@ export default function SurgicalWorkflowPage() {
     if (!invResults.creatinine || !patient) return;
     const cr = parseFloat(invResults.creatinine);
     if (isNaN(cr) || cr <= 0) return;
-    // Convert µmol/L → mg/dL before CKD-EPI calculation
-    const crMgDl = invResults.creatinineUnit === 'µmol/L' ? cr / 88.42 : cr;
+    // CKD-EPI takes mg/dL: convert from the box's unit.
+    const crMgDl = convertUnit('creatinine', cr, fieldUnit('creatinine', invResults as unknown as Record<string, string>)!, 'mg/dL');
     const age = patient.dateOfBirth ? differenceInYears(new Date(), new Date(patient.dateOfBirth)) : 0;
     if (!age) return;
     const isFemale = patient.gender === 'female';
@@ -2393,7 +2440,7 @@ export default function SurgicalWorkflowPage() {
                           <><ScanLine className="w-4 h-4" /> Scan Lab Result</>
                         )}
                       </button>
-                      <button onClick={() => setInvResults({ ...EMPTY_INV_RESULTS })}
+                      <button onClick={() => setInvResults(emptyInvResults())}
                         className="bg-purple-800 text-white px-3 py-2 rounded-lg text-sm hover:bg-purple-900 flex items-center gap-1">
                         <X className="w-3 h-3" /> Clear
                       </button>
@@ -2417,11 +2464,32 @@ export default function SurgicalWorkflowPage() {
                     const seededNote = (field: keyof InvResultsState) => (isSeeded(field, invResults as unknown as Record<string, string>, invSeeded)
                       ? <span className="text-xs text-teal-700 block" data-testid={`seeded-${field}`}>{seedLabel(invSeeded[field])}</span>
                       : null);
-                    const ir = (field: keyof InvResultsState, label: string, unit: string, placeholder: string, normalRange?: string) => {
-                      const unitCtx = field === 'creatinine' ? invResults.creatinineUnit
-                        : (field === 'fastingGlucose' || field === 'randomGlucose') ? invResults.glucoseUnit
-                        : undefined;
-                      const flag = getResultFlag(field, invResults[field], unitCtx);
+                    const R = invResults as unknown as Record<string, string>;
+                    /** Switch a selector: every box sharing the unit moves its number to the new unit (and a record-filled value stays marked as the record's). */
+                    const changeUnit = (field: string, to: string) => {
+                      const fu = FIELD_UNITS[field];
+                      const from = fieldUnit(field, R);
+                      if (!fu || !from || from === to) return;
+                      const fields = Object.keys(FIELD_UNITS).filter(f => FIELD_UNITS[f].unitField === fu.unitField);
+                      const patch: Record<string, string> = { [fu.unitField]: to };
+                      const marks: SeedMarks = {};
+                      for (const f of fields) {
+                        patch[f] = convertText(fu.analyte, R[f] ?? '', from, to);
+                        if (isSeeded(f, R, invSeeded)) marks[f] = { ...invSeeded[f], value: patch[f] };
+                      }
+                      setInvResults(prev => ({ ...prev, ...patch }));
+                      if (Object.keys(marks).length) setInvSeeded(prev => ({ ...prev, ...marks }));
+                    };
+                    const ir = (field: keyof InvResultsState, label: string, fixedUnit: string, fixedPlaceholder: string, fixedRange?: string) => {
+                      const fu = FIELD_UNITS[field];
+                      const unit = fieldUnit(field, R) ?? fixedUnit;
+                      const [placeholder, normalRange] = UNIT_HINTS[field]?.[unit] ?? [fixedPlaceholder, fixedRange];
+                      const unitCtx = field === 'creatinine' || field === 'fastingGlucose' || field === 'randomGlucose' ? unit : undefined;
+                      const flag = getResultFlag(field, flagValue(field, invResults), unitCtx);
+                      const differs = recordDisagreement(field, R, recordLabs, invSeeded, new Date());
+                      const unitEl = fu
+                        ? <UnitSelect analyte={fu.analyte} value={unit} onChange={u => changeUnit(field, u)} data-testid={`unit-${field}`} />
+                        : unit ? <span className="text-xs text-gray-400 whitespace-nowrap shrink-0 hidden xs:block">{unit}</span> : null;
                       return (
                         <div key={field} className="space-y-1">
                           <div className="flex items-center justify-between flex-wrap gap-x-2">
@@ -2439,13 +2507,19 @@ export default function SurgicalWorkflowPage() {
                                 flag === 'normal' ? 'border-green-400 bg-green-50' : 'border-gray-300'
                               }`}
                             />
-                            {unit && <span className="text-xs text-gray-400 whitespace-nowrap shrink-0 hidden xs:block">{unit}</span>}
+                            {unitEl}
                             {flag === 'critical' && <span title="Critical value"><AlertTriangle className="w-4 h-4 text-red-500 shrink-0" /></span>}
                             {flag === 'warning' && <span title="Abnormal"><AlertTriangle className="w-4 h-4 text-yellow-500 shrink-0" /></span>}
                             {flag === 'normal' && <span title="Normal"><CheckCircle className="w-4 h-4 text-green-500 shrink-0" /></span>}
                           </div>
-                          {unit && <span className="text-xs text-gray-400 block xs:hidden">{unit}</span>}
+                          {!fu && unit && <span className="text-xs text-gray-400 block xs:hidden">{unit}</span>}
                           {seededNote(field)}
+                          {differs && (
+                            <span className="text-xs text-amber-700 block" data-testid={`record-differs-${field}`}
+                              title={`The patient's record (${differs.source}) has a different value. The value in the box is the one used.`}>
+                              {differs.text}
+                            </span>
+                          )}
                         </div>
                       );
                     };
@@ -2503,32 +2577,10 @@ export default function SurgicalWorkflowPage() {
                           <h3 className="text-sm font-bold text-gray-800 mb-3 flex items-center gap-2 pb-1 border-b">
                             <TrendingUp className="w-4 h-4 text-orange-500" /> Blood Glucose
                             <span className="text-red-500 text-xs font-normal">mandatory</span>
-                            {/* Unit toggle */}
-                            <div className="ml-auto flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
-                              {(['mmol/L', 'mg/dL'] as const).map(u => (
-                                <button key={u} type="button"
-                                  onClick={() => {
-                                    if (u === invResults.glucoseUnit) return;
-                                    const factor = u === 'mg/dL' ? 18.0182 : 1 / 18.0182;
-                                    setInvResults(prev => ({
-                                      ...prev,
-                                      glucoseUnit: u,
-                                      fastingGlucose: prev.fastingGlucose ? (parseFloat(prev.fastingGlucose) * factor).toFixed(1) : '',
-                                      randomGlucose: prev.randomGlucose ? (parseFloat(prev.randomGlucose) * factor).toFixed(1) : '',
-                                    }));
-                                  }}
-                                  className={`px-2 py-0.5 text-xs rounded-md font-medium transition-colors ${invResults.glucoseUnit === u ? 'bg-white shadow text-orange-600' : 'text-gray-500 hover:text-gray-700'}`}
-                                >{u}</button>
-                              ))}
-                            </div>
                           </h3>
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            {invResults.glucoseUnit === 'mmol/L'
-                              ? ir('fastingGlucose', 'Fasting Blood Glucose', 'mmol/L', 'e.g. 5.5', '4.0–7.0')
-                              : ir('fastingGlucose', 'Fasting Blood Glucose', 'mg/dL', 'e.g. 99', '72–126')}
-                            {invResults.glucoseUnit === 'mmol/L'
-                              ? ir('randomGlucose', 'Random Blood Glucose', 'mmol/L', 'e.g. 7.0', '4.0–7.8')
-                              : ir('randomGlucose', 'Random Blood Glucose', 'mg/dL', 'e.g. 126', '72–140')}
+                            {ir('fastingGlucose', 'Fasting Blood Glucose', 'mmol/L', 'e.g. 5.5', '4.0–7.0')}
+                            {ir('randomGlucose', 'Random Blood Glucose', 'mmol/L', 'e.g. 7.0', '4.0–7.8')}
                           </div>
                           <div className="flex justify-end mt-2">
                             <input type="date" value={invResults.glucoseDate} onChange={e => setInvResults(p => ({...p, glucoseDate: e.target.value}))}
@@ -2646,29 +2698,10 @@ export default function SurgicalWorkflowPage() {
                         <div>
                           <h3 className="text-sm font-bold text-gray-800 mb-3 pb-1 border-b flex items-center gap-2">Renal Function Tests
                             <span className="text-blue-500 text-xs font-normal">recommended</span>
-                            {/* Creatinine unit toggle */}
-                            <div className="ml-auto flex items-center gap-1 bg-gray-100 rounded-lg p-0.5">
-                              {(['mg/dL', 'µmol/L'] as const).map(u => (
-                                <button key={u} type="button"
-                                  onClick={() => {
-                                    if (u === invResults.creatinineUnit) return;
-                                    const factor = u === 'µmol/L' ? 88.42 : 1 / 88.42;
-                                    setInvResults(prev => ({
-                                      ...prev,
-                                      creatinineUnit: u,
-                                      creatinine: prev.creatinine ? (parseFloat(prev.creatinine) * factor).toFixed(u === 'µmol/L' ? 0 : 2) : '',
-                                    }));
-                                  }}
-                                  className={`px-2 py-0.5 text-xs rounded-md font-medium transition-colors ${invResults.creatinineUnit === u ? 'bg-white shadow text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-                                >{u}</button>
-                              ))}
-                            </div>
                           </h3>
                           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                            {invResults.creatinineUnit === 'mg/dL'
-                              ? ir('creatinine', 'Creatinine', 'mg/dL', 'e.g. 0.9', '0.6–1.2')
-                              : ir('creatinine', 'Creatinine', 'µmol/L', 'e.g. 80', '53–106')}
-                            {ir('urea', 'Urea/BUN', 'mg/dL', 'e.g. 15', '7–20')}
+                            {ir('creatinine', 'Creatinine', 'µmol/L', 'e.g. 80', '53–106')}
+                            {ir('urea', 'Urea', 'mmol/L', 'e.g. 5.0', '2.5–7.1')}
                             <div className="space-y-1">
                               <div className="flex items-center justify-between">
                                 <label className="text-xs font-medium text-gray-600">eGFR <span className="text-blue-500">(CKD-EPI auto)</span></label>
@@ -2775,7 +2808,7 @@ export default function SurgicalWorkflowPage() {
                           blood_glucose: `FBG:${invResults.fastingGlucose} RBG:${invResults.randomGlucose}`,
                           urinalysis: `Protein:${invResults.urineProtein} Glucose:${invResults.urineGlucose} Ketones:${invResults.urineKetones} Blood:${invResults.urineBlood}`,
                           electrolytes_urea_creatinine: `Na:${invResults.sodium} K:${invResults.potassium} Cl:${invResults.chloride} HCO3:${invResults.bicarbonate}`,
-                          renal_function: `Cr:${invResults.creatinine} Urea:${invResults.urea} eGFR:${invResults.egfr}`,
+                          renal_function: `Cr:${invResults.creatinine}${invResults.creatinine ? ` ${invResults.creatinineUnit}` : ''} Urea:${invResults.urea}${invResults.urea ? ` ${invResults.ureaUnit}` : ''} eGFR:${invResults.egfr}`,
                           coagulation: `PT:${invResults.pt} INR:${invResults.inr} aPTT:${invResults.aptt}`,
                           liver_function: `ALT:${invResults.alt} AST:${invResults.ast} ALP:${invResults.alp} Albumin:${invResults.albumin}`,
                           hiv_screening: invResults.hiv,
