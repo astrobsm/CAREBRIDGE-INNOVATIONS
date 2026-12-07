@@ -13,6 +13,15 @@ import CurrentMedicationsSlide from '../components/CurrentMedicationsSlide';
 import AnaesthetistCommentsSlide from '../components/AnaesthetistCommentsSlide';
 import PlannedProceduresSlide from '../components/PlannedProceduresSlide';
 import ShoppingListSlide from '../components/ShoppingListSlide';
+import PatientRecordSlide from '../components/PatientRecordSlide';
+import InvestigationReportsSlide from '../components/InvestigationReportsSlide';
+import { buildConferenceRecord, type ConferenceRecord } from '../recordSlides';
+import { getPatientFacts, getPatientLabs, latestRisks } from '../../patient-record/service';
+import { getPatientDocuments } from '../../patient-record/documentsService';
+import { PHOTO_DOCUMENT_KINDS, type PatientDocument } from '../../patient-record/documents';
+import { loadMedContext } from '../../mdt/service';
+import { buildGallery, type GalleryItem } from '../../photos/gallery';
+import { differenceInYears } from 'date-fns';
 import {
   Presentation,
   Search,
@@ -25,6 +34,8 @@ import {
   Stethoscope,
   Scissors,
   ShoppingCart,
+  ShieldAlert,
+  FileSearch,
   User,
   X,
   ChevronRight,
@@ -42,7 +53,16 @@ const slideIcons: Record<string, React.ReactNode> = {
   Stethoscope: <Stethoscope size={18} />,
   Scissors: <Scissors size={18} />,
   ShoppingCart: <ShoppingCart size={18} />,
+  ShieldAlert: <ShieldAlert size={18} />,
+  FileSearch: <FileSearch size={18} />,
 };
+
+const PLANNED_STATUSES = ['scheduled', 'ready_for_preanaesthetic_review', 'incomplete_preparation'];
+
+/** The next planned operation (its own ASA and attached documents come first). */
+const nextPlanned = (surgeries: Surgery[]) => surgeries
+  .filter(s => PLANNED_STATUSES.includes(s.status))
+  .sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime())[0];
 
 export default function PreSurgicalConferencePage() {
   const [searchTerm, setSearchTerm] = useState('');
@@ -61,6 +81,10 @@ export default function PreSurgicalConferencePage() {
   const [admissions, setAdmissions] = useState<Admission[]>([]);
   const [assessments, setAssessments] = useState<PreoperativeAssessment[]>([]);
   const [consumableBOMs, setConsumableBOMs] = useState<ConsumableBOM[]>([]);
+  // From the shared patient record (read-only).
+  const [record, setRecord] = useState<ConferenceRecord | null>(null);
+  const [recordPhotos, setRecordPhotos] = useState<PatientDocument[]>([]);
+  const [gallery, setGallery] = useState<GalleryItem[]>([]);
 
   // Search patients
   const patients = useLiveQuery(
@@ -119,6 +143,29 @@ export default function PreSurgicalConferencePage() {
       setAdmissions(admissionsData);
       setAssessments(assessmentsData);
       setConsumableBOMs(bomsData);
+
+      // The patient's record through the shared readers: risks, allergies,
+      // medicines, labs, vitals, scanned reports and every photograph.
+      const planned = nextPlanned(surgeriesData);
+      const [facts, risks, labs, meds, documents, patientPhotos, woundAssessments, monitoredWounds, graftAssessments] = await Promise.all([
+        getPatientFacts(patientId),
+        latestRisks(patientId, planned?.id ?? null),
+        getPatientLabs(patientId, { anyAge: true }),
+        loadMedContext(patientId).catch(err => { console.error('Medicines could not be read:', err); return null; }),
+        getPatientDocuments(patientId, { surgeryId: planned?.id ?? null }),
+        db.patientPhotos.where('patientId').equals(patientId).toArray(),
+        db.woundAssessments.where('patientId').equals(patientId).toArray(),
+        db.monitoredWounds.where('patientId').equals(patientId).toArray(),
+        db.graftPhotoAssessments.where('patientId').equals(patientId).toArray(),
+      ]);
+      const dob = patientData.dateOfBirth ? new Date(patientData.dateOfBirth) : null;
+      setRecord(buildConferenceRecord({
+        facts, risks, labs, medicines: meds?.current ?? null, documents,
+        ageYears: dob && Number.isFinite(dob.getTime()) ? differenceInYears(new Date(), dob) : null,
+        sex: patientData.gender,
+      }));
+      setRecordPhotos(documents.filter(d => PHOTO_DOCUMENT_KINDS.includes(d.kind)));
+      setGallery(buildGallery({ photos: patientPhotos, woundAssessments, monitoredWounds, graftAssessments }));
       toast.success(`Loaded data for ${patientFullName(patientData)}`);
     } catch (error) {
       console.error('Failed to load patient data:', error);
@@ -194,10 +241,14 @@ export default function PreSurgicalConferencePage() {
     switch (slide.type) {
       case 'clinical-summary':
         return <ClinicalSummarySlide patient={patient} surgeries={surgeries} admissions={admissions} />;
+      case 'patient-record':
+        return record ? <PatientRecordSlide record={record} patientName={patientName} /> : null;
+      case 'investigation-reports':
+        return record ? <InvestigationReportsSlide reports={record.reports} patientName={patientName} /> : null;
       case 'comorbidities':
         return <ComorbiditiesSlide comorbidities={patient.comorbidities || []} patientName={patientName} />;
       case 'clinical-photographs':
-        return <ClinicalPhotographsSlide encounters={encounters} wounds={wounds} patientName={patientName} />;
+        return <ClinicalPhotographsSlide photos={recordPhotos} gallery={gallery} wounds={wounds} patientName={patientName} />;
       case 'laboratory-results':
         return <LaboratoryResultsSlide investigations={investigations} patientName={patientName} />;
       case 'current-medications':
@@ -225,6 +276,7 @@ export default function PreSurgicalConferencePage() {
         totalSlides={CONFERENCE_SLIDES.length}
         onNext={nextSlide}
         onPrev={prevSlide}
+        allergies={record?.allergies ?? []}
       >
         {renderSlideContent()}
       </SlideWrapper>
@@ -328,9 +380,7 @@ export default function PreSurgicalConferencePage() {
             </div>
             {!isLoadingData && (() => {
               // The next planned operation, so the fitness assessment is read against it.
-              const next = surgeries
-                .filter(s => ['scheduled', 'ready_for_preanaesthetic_review', 'incomplete_preparation'].includes(s.status))
-                .sort((a, b) => new Date(a.scheduledDate).getTime() - new Date(b.scheduledDate).getTime())[0];
+              const next = nextPlanned(surgeries);
               return <SurgicalFitnessButton patientId={patient.id} surgeryId={next?.id ?? null} />;
             })()}
             {isLoadingData && (
@@ -359,6 +409,9 @@ export default function PreSurgicalConferencePage() {
                 admissions,
                 assessments,
                 consumableBOMs,
+                record,
+                recordPhotos,
+                gallery,
               });
 
               return (
@@ -413,6 +466,9 @@ function getSlideDataCount(
     admissions: Admission[];
     assessments: PreoperativeAssessment[];
     consumableBOMs: ConsumableBOM[];
+    record: ConferenceRecord | null;
+    recordPhotos: PatientDocument[];
+    gallery: GalleryItem[];
   }
 ): string {
   switch (slideType) {
@@ -422,9 +478,16 @@ function getSlideDataCount(
       const count = data.patient.comorbidities?.length || 0;
       return `${count} condition${count !== 1 ? 's' : ''}`;
     }
+    case 'patient-record': {
+      const n = data.record?.allergies.length ?? 0;
+      return n ? `${n} allerg${n !== 1 ? 'ies' : 'y'} · risk, medicines, labs, vitals` : 'Risk, medicines, labs, vitals';
+    }
+    case 'investigation-reports': {
+      const n = (data.record?.reports.items.length ?? 0) + (data.record?.reports.more ?? 0);
+      return `${n} report${n !== 1 ? 's' : ''}`;
+    }
     case 'clinical-photographs': {
-      let count = 0;
-      data.encounters.forEach(e => { count += e.clinicalPhotos?.length || 0; });
+      let count = data.recordPhotos.length + data.gallery.filter(g => g.source !== 'patient').length;
       data.wounds.forEach(w => { count += w.photos?.length || 0; });
       return `${count} photograph${count !== 1 ? 's' : ''}`;
     }

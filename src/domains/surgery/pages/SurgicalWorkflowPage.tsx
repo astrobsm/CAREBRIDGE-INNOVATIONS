@@ -127,6 +127,7 @@ import {
 } from '../workflow/recordPrefill';
 import UnitSelect from '../../../components/common/UnitSelect';
 import { convertText, convertUnit } from '../../../utils/units';
+import SurgeryDocumentsSection, { SurgeryLinkedDocuments } from '../components/SurgeryDocumentsSection';
 
 // Suppress unused-import warnings for types used as type annotations only
 void (undefined as unknown as ConsumableBOM);
@@ -736,10 +737,9 @@ export default function SurgicalWorkflowPage() {
   // SECTION 5: PRE-OP PACKAGE — its state lives on the surgery (preopPackage), see PreopPackagePanel.
 
   // SECTION 6: UPLOADS
-  const [investigationUploads, setInvestigationUploads] = useState<{ name: string; data: string }[]>([]);
-  // Signed consent and payment evidence are stored documents: see
-  // attachToSurgery / consentDoc / paymentDoc below.
-  const [clinicalPhotos, setClinicalPhotos] = useState<{ name: string; data: string }[]>([]);
+  // Investigation results and clinical photos are stored on the patient's
+  // record (SurgeryDocumentsSection); signed consent and payment evidence are
+  // stored documents too: see attachToSurgery / consentDoc / paymentDoc below.
   const [paymentStatus, setPaymentStatus] = useState<'complete' | 'part_payment'>('complete');
   const [paymentBalance, setPaymentBalance] = useState(0);
 
@@ -1464,8 +1464,7 @@ export default function SurgicalWorkflowPage() {
 
   const saveUploadsSection = async () => {
     setSectionCompletion(prev => ({ ...prev, uploads: true }));
-    // Consent and payment evidence are written as they are uploaded.
-    // Investigation results and clinical photos on this tab are not stored.
+    // Every file on this tab is written as it is uploaded or chosen.
     toast.success(
       `Consent: ${consentDoc ? 'saved' : 'not uploaded'}. Payment evidence: ${paymentDoc ? 'saved' : 'not uploaded'}.`,
     );
@@ -3200,21 +3199,9 @@ export default function SurgicalWorkflowPage() {
             <div className="bg-white rounded-lg shadow p-6">
               <h2 className="text-lg font-bold text-gray-900 mb-4">Document Uploads</h2>
 
-              {/* Investigation Results Upload */}
-              <div className="mb-6">
-                <h3 className="text-sm font-bold text-gray-800 mb-2">Investigation Results</h3>
-                <button onClick={() => handleFileUpload(file => setInvestigationUploads(prev => [...prev, file]))}
-                  className="border-2 border-dashed border-gray-300 rounded-lg px-4 py-3 text-sm text-gray-600 hover:border-blue-400 hover:text-blue-600 flex items-center gap-2">
-                  <Upload className="w-4 h-4" /> Upload Investigation Results
-                </button>
-                {investigationUploads.map((file, i) => (
-                  <div key={i} className="flex items-center justify-between mt-2 bg-gray-50 p-2 rounded text-sm">
-                    <span>{file.name}</span>
-                    <button onClick={() => setInvestigationUploads(prev => prev.filter((_, idx) => idx !== i))}
-                      className="text-red-500"><X className="w-4 h-4" /></button>
-                  </div>
-                ))}
-              </div>
+              {/* Investigation Results: stored, or chosen from the patient's documents */}
+              <SurgeryDocumentsSection role="investigation" surgery={currentSurgery} patientId={patientId || ''}
+                patientName={patient ? patientFullName(patient) : undefined} user={user} />
 
               {/* Signed Consent Upload */}
               <div className="mb-6">
@@ -3233,25 +3220,9 @@ export default function SurgicalWorkflowPage() {
                 )}
               </div>
 
-              {/* Clinical Photographs */}
-              <div className="mb-6">
-                <h3 className="text-sm font-bold text-gray-800 mb-2">Clinical Photographs of Lesion</h3>
-                <button onClick={() => handleFileUpload(file => setClinicalPhotos(prev => [...prev, file]))}
-                  className="border-2 border-dashed border-gray-300 rounded-lg px-4 py-3 text-sm text-gray-600 hover:border-blue-400 hover:text-blue-600 flex items-center gap-2">
-                  <Camera className="w-4 h-4" /> Upload Clinical Photo
-                </button>
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {clinicalPhotos.map((photo, i) => (
-                    <div key={i} className="relative w-20 h-20 border rounded overflow-hidden group">
-                      <img src={photo.data} alt={photo.name} className="w-full h-full object-cover" />
-                      <button onClick={() => setClinicalPhotos(prev => prev.filter((_, idx) => idx !== i))}
-                        className="absolute top-0 right-0 bg-red-500 text-white p-0.5 opacity-0 group-hover:opacity-100">
-                        <X className="w-3 h-3" />
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
+              {/* Clinical Photographs: stored in the patient's photos, or chosen from the record */}
+              <SurgeryDocumentsSection role="clinical_photo" surgery={currentSurgery} patientId={patientId || ''}
+                patientName={patient ? patientFullName(patient) : undefined} user={user} />
 
               {/* Payment Evidence */}
               <div className="mb-6">
@@ -3520,16 +3491,8 @@ export default function SurgicalWorkflowPage() {
                   )}
                   {conferenceSlideIndex === 4 && (
                     <div>
-                      <h3 className="text-lg font-bold mb-3">Clinical Photographs</h3>
-                      {clinicalPhotos.length > 0 ? (
-                        <div className="flex flex-wrap gap-3">
-                          {clinicalPhotos.map((photo, i) => (
-                            <img key={i} src={photo.data} alt={photo.name} className="w-32 h-32 border rounded object-cover" />
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="text-gray-500">No clinical photographs uploaded</p>
-                      )}
+                      <h3 className="text-lg font-bold mb-3">Clinical Photographs and Results</h3>
+                      <SurgeryLinkedDocuments surgeryId={currentSurgeryId || undefined} patientId={patientId || ''} />
                     </div>
                   )}
                 </div>

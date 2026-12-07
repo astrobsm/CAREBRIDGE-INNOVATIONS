@@ -16,6 +16,8 @@ import { counsellingGaps } from '../../clinical/procedureReview/consent';
 import { findSurgeryAttachment, E_CONSENT_FIELD } from '../services/surgeryAttachments';
 import { consentState } from '../preop/consentRecord';
 import type { PeriopSubstanceRisk } from '../../substance-use/services/periopRisk';
+import type { PatientDocument } from '../../patient-record/documents';
+import { documentProvenance, reportDocumentsForSurgery, reportsOnFile } from './documentEvidence';
 
 export type ReadinessStatus = 'done' | 'missing' | 'warning';
 export type ReadinessStage = 'booking' | 'theatre';
@@ -50,8 +52,14 @@ export interface ReadinessInput {
   review?: { encounterId: string; review: StoredProcedureReview } | null;
   /** The patient's investigations; filtered here to those for this operation. */
   investigations: Investigation[];
-  /** Documents stored against the surgery (scannedDocuments with encounterId = surgery id). */
+  /** Documents stored against the surgery (scannedDocuments with encounterId = surgery id): consent and payment. */
   documents: ScannedDocument[];
+  /**
+   * The patient's documents and pictures (patient-record getPatientDocuments,
+   * with this surgery's links marked). A requested investigation whose report
+   * is on file here, wherever it was scanned, is not "awaiting" (documentEvidence).
+   */
+  patientDocuments?: PatientDocument[];
   /** Pre-anaesthetic reviews for this surgery (newest wins). */
   preAnaesthetic: PreoperativeAssessment[];
   /** Substance use as a peri-operative risk (substance-use/services/periopRisk). Never blocks. */
@@ -157,16 +165,28 @@ export function surgicalReadiness(input: ReadinessInput): Readiness {
 
   // ── Investigations ────────────────────────────────────────────────────────
   const invs = investigationsForSurgery(surgery, input.investigations);
+  const docs = input.patientDocuments ?? [];
   if (!invs.length) {
-    add({ id: 'investigations', label: 'Investigation results', status: 'warning', detail: 'No investigations requested', section: 'investigations' });
+    const reports = reportDocumentsForSurgery(surgery, docs);
+    add({
+      id: 'investigations', label: 'Investigation results', status: 'warning', section: 'investigations',
+      detail: reports.length ? `No investigations requested; ${reports.length} report(s) on file, newest: ${reports[0].title} (${documentProvenance(reports[0])})` : 'No investigations requested',
+    });
   } else {
-    const pending = invs.filter(i => !resultBack(i));
+    const noValues = invs.filter(i => !resultBack(i));
+    // A report on file (scanned on a ward round, a lab slip, an upload) answers the request.
+    const onFile = reportsOnFile(surgery, noValues, docs);
+    const pending = noValues.filter(i => !onFile.has(i.id));
     const bad = invs.filter(i => resultBack(i) && abnormal(i));
+    const fileText = [...onFile.entries()].map(([id, d]) => `${nameOf(invs.find(i => i.id === id)!)}: ${d.title} (${documentProvenance(d)})`);
+    const base = pending.length ? `Awaiting ${pending.length} of ${invs.length}: ${pending.map(nameOf).join(', ')}`
+      : bad.length ? `All back; abnormal: ${bad.map(nameOf).join(', ')}` : `All ${invs.length} back`;
+    const onFileText = onFile.size ? `Report on file, values not entered (read the report): ${fileText.join('; ')}` : '';
     add({
       id: 'investigations', label: 'Investigation results', section: 'investigations',
-      status: pending.length ? 'missing' : bad.length ? 'warning' : 'done',
-      detail: pending.length ? `Awaiting ${pending.length} of ${invs.length}: ${pending.map(nameOf).join(', ')}`
-        : bad.length ? `All back; abnormal: ${bad.map(nameOf).join(', ')}` : `All ${invs.length} back`,
+      status: pending.length ? 'missing' : bad.length || onFile.size ? 'warning' : 'done',
+      detail: [base, onFileText].filter(Boolean).join('. '),
+      ...(onFile.size ? { values: fileText } : {}),
     });
   }
 

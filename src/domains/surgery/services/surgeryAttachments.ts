@@ -17,7 +17,8 @@
 
 import type { ScannedDocument, ScannedDocumentField } from '../../../types';
 
-export type SurgeryAttachmentKind = 'consent' | 'payment';
+/** 'investigation': a result uploaded in the workflow's Uploads step (surgery/services/surgeryDocuments). */
+export type SurgeryAttachmentKind = 'consent' | 'payment' | 'investigation';
 
 /** extractedFields key that marks a document as a surgery attachment. */
 export const SURGERY_ATTACHMENT_FIELD = 'surgeryAttachment';
@@ -32,6 +33,7 @@ export const E_CONSENT_FIELD = 'eConsentRecordId';
 const KIND_META: Record<SurgeryAttachmentKind, { documentType: ScannedDocument['documentType']; label: string }> = {
   consent: { documentType: 'consent_form', label: 'Signed consent' },
   payment: { documentType: 'other', label: 'Payment evidence' },
+  investigation: { documentType: 'lab_result', label: 'Investigation result' },
 };
 
 export interface UploadedFile { name: string; data: string }

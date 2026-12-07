@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { AllergyBanner } from './PatientRecordSlide';
 
 interface SlideWrapperProps {
   title: string;
@@ -9,6 +10,8 @@ interface SlideWrapperProps {
   totalSlides: number;
   onNext?: () => void;
   onPrev?: () => void;
+  /** The patient's allergies: a red banner on every slide. */
+  allergies?: string[];
 }
 
 export default function SlideWrapper({ 
@@ -19,7 +22,8 @@ export default function SlideWrapper({
   slideNumber, 
   totalSlides,
   onNext,
-  onPrev
+  onPrev,
+  allergies = [],
 }: SlideWrapperProps) {
   return (
     <div className="fixed inset-0 z-50 bg-gray-900 text-white flex flex-col">
@@ -42,6 +46,8 @@ export default function SlideWrapper({
           Exit Presentation
         </button>
       </div>
+
+      <AllergyBanner allergies={allergies} />
 
       {/* Content Area */}
       <div className="flex-1 overflow-auto p-8">
