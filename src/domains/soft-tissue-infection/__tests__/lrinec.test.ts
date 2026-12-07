@@ -43,9 +43,11 @@ describe('LRINEC engine: published criteria in the default (SI) units', () => {
 });
 
 describe('LRINEC engine: conventional units, boundary in each', () => {
-  it('creatinine mg/dL: 1.6 scores 0, 1.61 scores 2 (and µmol/L in either spelling of micro)', () => {
-    expect(lrinecPoints('creatinine', 1.6, 'mg/dL')).toBe(0);
-    expect(lrinecPoints('creatinine', 1.61, 'mg/dL')).toBe(2);
+  it('creatinine is judged in µmol/L (owner, 7 Dec 2026): 1.6 mg/dL = 141.4 µmol/L scores 2, 1.59 scores 0 (and µmol/L in either spelling of micro)', () => {
+    expect(lrinecPoints('creatinine', 1.6, 'mg/dL')).toBe(2);
+    expect(lrinecPoints('creatinine', 1.59, 'mg/dL')).toBe(0);
+    expect(lrinecPoints('creatinine', 141, 'µmol/L')).toBe(0);
+    expect(lrinecPoints('creatinine', 141.4, 'µmol/L')).toBe(2);
     expect(lrinecPoints('creatinine', 141, 'μmol/L')).toBe(0); // Greek mu
     expect(lrinecPoints('creatinine', 142, 'umol/L')).toBe(2);
   });
@@ -67,7 +69,7 @@ describe('LRINEC engine: conventional units, boundary in each', () => {
     expect(() => lrinecPoints('creatinine', 1.2, 'mmol/L')).toThrow(/not a unit/);
   });
   it('writes the criterion in the chosen unit', () => {
-    expect(lrinecCriteria('creatinine', 'mg/dL')).toBe('Over 1.6 mg/dL: 2 points');
+    expect(lrinecCriteria('creatinine', 'mg/dL')).toBe('1.6 mg/dL or over (over 141 µmol/L): 2 points');
     expect(lrinecCriteria('creatinine')).toBe('Over 141 µmol/L: 2 points');
     expect(lrinecCriteria('glucose', 'mg/dL')).toBe('Over 180 mg/dL: 1 point');
   });
