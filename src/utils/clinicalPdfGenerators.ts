@@ -1709,6 +1709,7 @@ export function generateAdmissionSummaryPDF(options: AdmissionSummaryPDFOptions)
 
 import type { Wound, BurnAssessment, NutritionAssessment, Admission, ClinicalEncounter, Patient, Diagnosis } from '../types';
 import { mustTotal } from '../domains/nutrition/types';
+import { usableWeightKg } from '../domains/burns/utils/calcWeight';
 
 const DEFAULT_HOSPITAL = 'AstroHEALTH Innovations in Healthcare';
 
@@ -1789,8 +1790,9 @@ export function generateBurnsPDFFromEntity(burn: BurnAssessment, patient?: Patie
     burnType: burn.burnType,
     mechanism: burn.mechanism,
     tbsa: burn.tbsaPercentage,
-    // The assessment does not store a weight: printed "Not recorded", never an assumed 70 kg.
-    patientWeight: undefined,
+    // The weight the assessment was calculated on; assessments saved before
+    // 7 Dec 2026 have none and print "Not recorded" (never an assumed 70 kg).
+    patientWeight: usableWeightKg(burn.weightKg) ?? undefined,
     affectedAreas: mappedAreas,
     fluidRequirement: {
       total24hr: burn.parklandFormula.fluidRequirement24h,

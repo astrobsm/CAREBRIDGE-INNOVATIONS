@@ -1,7 +1,8 @@
 /**
  * Step 2 of the discharge form: the results taken during this admission, to
  * pick for the summary, plus free text. Abnormal results are flagged as the
- * record's own interpretation marks them (dischargeInvestigations.ts).
+ * record's own interpretation marks them (dischargeInvestigations.ts); the
+ * form ticks those when the list first loads (owner, 7 Dec 2026).
  */
 import { format } from 'date-fns';
 import { FlaskConical } from 'lucide-react';
@@ -36,7 +37,7 @@ export default function DischargeInvestigationsPicker({ candidates, selected, on
         )}
       </div>
       <p className="text-xs text-gray-500">
-        Results taken since admission ({format(new Date(admissionDate), 'd MMM yyyy')}). Tick the ones to put on the summary.
+        Results taken since admission ({format(new Date(admissionDate), 'd MMM yyyy')}). Those with an abnormal result are ticked; untick any you do not want on the summary, tick any others to add.
       </p>
       {candidates === undefined ? (
         <p className="text-sm text-gray-500">Reading the results…</p>

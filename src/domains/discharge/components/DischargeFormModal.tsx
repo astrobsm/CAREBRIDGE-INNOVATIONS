@@ -54,7 +54,7 @@ import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBa
 import { loadMedContext } from '../../mdt/service';
 import { takeHomeFromCurrent } from '../utils/takeHome';
 import { clearDischargeDraft, loadDischargeDraft, saveDischargeDraft } from '../utils/dischargeDraft';
-import { admissionInvestigations, investigationsBlock, withInvestigations } from '../utils/dischargeInvestigations';
+import { admissionInvestigations, defaultPickedIds, investigationsBlock, toStoredInvestigations, withInvestigations } from '../utils/dischargeInvestigations';
 import DischargeInvestigationsPicker from './DischargeInvestigationsPicker';
 
 const medicationSchema = z.object({
@@ -194,7 +194,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
       dischargeDisposition: 'home',
       dischargeMedications: [],
       followUpAppointments: [],
-      investigationIds: [],
+      // investigationIds left undefined: the abnormal results are ticked once the list loads.
       investigationsNote: '',
       dietaryInstructions: 'Regular diet as tolerated',
       activityRestrictions: 'Light activities for 2 weeks. Avoid strenuous activities.',
@@ -280,12 +280,30 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
     ]);
     return admissionInvestigations(investigations, labRequests, { from: admission.admissionDate, sex: patient?.gender });
   }, [admission.patientId, admission.admissionDate, patient?.gender]);
-  const pickedInvestigationIds = watch('investigationIds') ?? [];
-  /** The hospital course as saved: the typed course plus the picked investigations block. */
-  const courseWithInvestigations = (d: Pick<DischargeFormData, 'hospitalCourse' | 'investigationIds' | 'investigationsNote'>) => {
+  const watchedInvestigationIds = watch('investigationIds');
+  const pickedInvestigationIds = watchedInvestigationIds ?? [];
+  // Owner, 7 Dec 2026: the abnormal results are ticked when the list first loads
+  // (the clinician can untick them); normal ones stay unticked. Undefined means
+  // "not chosen yet": a draft that already holds a choice is left as it is.
+  const investigationsPreTicked = useRef(false);
+  useEffect(() => {
+    if (investigationsPreTicked.current || admissionResults === undefined) return;
+    investigationsPreTicked.current = true;
+    if (watchedInvestigationIds === undefined) setValue('investigationIds', defaultPickedIds(admissionResults));
+  }, [admissionResults, watchedInvestigationIds, setValue]);
+  type InvestigationFields = Pick<DischargeFormData, 'hospitalCourse' | 'investigationIds' | 'investigationsNote'>;
+  const pickedInvestigations = (d: InvestigationFields) => {
     const ids = new Set(d.investigationIds ?? []);
-    return withInvestigations(d.hospitalCourse || '', investigationsBlock((admissionResults ?? []).filter(i => ids.has(i.id)), d.investigationsNote));
+    return (admissionResults ?? []).filter(i => ids.has(i.id));
   };
+  /** The hospital course as saved: the typed course plus the picked investigations block (older readers show it). */
+  const courseWithInvestigations = (d: InvestigationFields) =>
+    withInvestigations(d.hospitalCourse || '', investigationsBlock(pickedInvestigations(d), d.investigationsNote));
+  /** The same investigations, structured, for their own columns. */
+  const structuredInvestigations = (d: InvestigationFields) => ({
+    investigations: toStoredInvestigations(pickedInvestigations(d)),
+    investigationsNote: (d.investigationsNote || '').trim(),
+  });
 
   const nextStep = () => setCurrentStep(prev => Math.min(prev + 1, 6));
   const prevStep = () => setCurrentStep(prev => Math.max(prev - 1, 1));
@@ -337,9 +355,10 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
         // parseLegacy keeps list labels that contain a comma whole.
         comorbidities: parseLegacy(data.comorbidities, COMORBIDITY_OPTIONS),
 
-        // The picked investigations go in the hospital course under their own
-        // heading (the cloud table has no investigations column).
+        // The picked investigations are saved structured (their own columns) and
+        // also in the hospital course under their own heading, for older readers.
         hospitalCourse: courseWithInvestigations(data),
+        ...structuredInvestigations(data),
         // Date, surgeon and outcome come from the matching surgery record;
         // a line with no record keeps only its name (nothing is invented).
         proceduresPerformed: buildDischargeProcedures(data.proceduresPerformed, admissionSurgeries, users || []),
@@ -445,6 +464,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
         finalDiagnosis: data.finalDiagnosis.split(',').map(d => d.trim()),
         comorbidities: parseLegacy(data.comorbidities, COMORBIDITY_OPTIONS),
         hospitalCourse: courseWithInvestigations(data),
+        ...structuredInvestigations(data),
         conditionAtDischarge: data.conditionAtDischarge,
         dischargeDisposition: data.dischargeDisposition,
         dischargeMedications: data.dischargeMedications as DischargeMedication[],

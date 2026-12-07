@@ -822,6 +822,12 @@ export interface BurnAssessment {
   inhalationInjury: boolean;
   associatedInjuries?: string;
   tetanusStatus: boolean;
+  /** kg the fluids / nutrition were worked out on (cloud weight_kg). Absent on assessments saved before 7 Dec 2026. */
+  weightKg?: number;
+  /** Where that weight came from: the record's source (e.g. 'Vital signs') or 'Entered'. */
+  weightSource?: string;
+  /** ISO: when the record weight was taken; absent when entered on the form. */
+  weightAt?: string;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -1869,9 +1875,17 @@ export interface DischargeSummary {
   
   // Hospital Course
   hospitalCourse: string;
+  /**
+   * The results put on the summary, structured (cloud discharge_summaries.investigations).
+   * The same lines are also kept in hospitalCourse under "Investigations during this admission:".
+   * Absent on summaries saved before 7 Dec 2026: read those from hospitalCourse.
+   */
+  investigations?: DischargeInvestigationEntry[];
+  /** Free-text investigations typed under the picked results (cloud investigations_note). */
+  investigationsNote?: string;
   proceduresPerformed: DischargeProcedure[];
   consultations: string[];
-  
+
   // Condition at Discharge
   conditionAtDischarge: 'improved' | 'stable' | 'unchanged' | 'deteriorated';
   dischargeDisposition: 'home' | 'facility' | 'hospice' | 'transfer' | 'against-advice' | 'deceased';
@@ -1907,6 +1921,23 @@ export interface DischargeSummary {
   status: 'draft' | 'completed' | 'exported';
   createdAt: Date;
   updatedAt: Date;
+}
+
+/** One result on a discharge summary (DischargeSummary.investigations). */
+export interface DischargeInvestigationEntry {
+  /** The test or panel, e.g. "Full blood count". */
+  test: string;
+  /** The result, e.g. "Haemoglobin". */
+  name: string;
+  value: string;
+  unit?: string;
+  /** As the record marks it; absent when it has no flag or range. */
+  flag?: 'normal' | 'low' | 'high' | 'critical_low' | 'critical_high' | 'abnormal';
+  /** ISO: when the result was taken. */
+  at: string;
+  /** Results tab ('results') or Laboratory page ('laboratory'). */
+  source: 'results' | 'laboratory';
+  investigationId?: string;
 }
 
 export interface DischargeProcedure {
