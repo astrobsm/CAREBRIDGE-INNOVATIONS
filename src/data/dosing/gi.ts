@@ -553,4 +553,41 @@ export const GI_DRUGS: DrugRecord[] = [
       child: { weight: { unit: 'mg', perKg: 1.5, maxPerDose: 100, maxPerKgPerDay: 6, round: 10 }, frequency: '8 hourly', duration: '5 days', minAgeMonths: 3, avoidReason: 'Not under 3 months.' },
     }],
   },
+  // ── Batch 1 (Dec 2026): from the formulary's medicines with no dosing. Owner review: docs/dosing-review/batch-1.md
+  {
+    name: 'Droperidol', genericName: 'Droperidol', categories: ['antiemetics'],
+    aliases: ['Xomolix', 'Droleptan'],
+    instructions: 'Given in hospital, usually near the end of an operation. Not with other medicines that prolong the QT interval; check an ECG first if there is a heart-rhythm risk.',
+    // CHECK: the 625 microgram limit in kidney or liver impairment and in older people.
+    renal: 'Max 625 micrograms a dose.', hepatic: 'Max 625 micrograms a dose.', elderly: '625 micrograms a dose.',
+    routes: [{
+      route: 'intravenous', options: ['625 micrograms', '1.25 mg'], frequencies: ['Once only', '6 hourly'],
+      adult: { dose: '625 micrograms', frequency: 'Once only', duration: '1 day', note: 'Post-operative nausea and vomiting: 625 micrograms, 30 minutes before the end of surgery; repeat every 6 hours if needed. 1.25 mg is the maximum single dose. QT prolongation: avoid with other QT-prolonging medicines.' },
+      child: { weight: { unit: 'microgram', perKg: 20, maxPerDose: 1250, round: 10 }, frequency: 'Once only', minAgeMonths: 24, avoidReason: 'Not under 2 years.', note: '20–50 micrograms/kg (max 1.25 mg), 30 minutes before the end of surgery.' },
+    }],
+  },
+  {
+    name: 'Magnesium Hydroxide', genericName: 'Magnesium Hydroxide', categories: ['laxatives'],
+    aliases: ['Milk of Magnesia', 'Cream of Magnesia'],
+    instructions: 'Shake well. Take at bedtime with a glass of water; it works within a few hours. Do not take within 2 hours of other medicines.',
+    renal: 'Avoid in severe kidney impairment (magnesium builds up).',
+    routes: [{ route: 'oral', options: ['30 mL', '45 mL'], frequencies: ['At night', 'PRN'], adult: { dose: '30 mL', frequency: 'At night', duration: '3 days', note: 'Constipation: 30–45 mL (8% suspension) when needed.' } }],
+  },
+  {
+    name: 'Sodium Picosulfate', genericName: 'Sodium Picosulfate', categories: ['laxatives'],
+    aliases: ['Laxoberal', 'Dulcolax Pico'],
+    instructions: 'Take at night; it works in 6–12 hours. Not for long-term use without advice. Bowel-cleansing sachets (Picolax) are a different product with their own instructions.',
+    routes: [{ route: 'oral', options: ['5 mg', '10 mg', '5 mg/5 mL'], frequencies: ['At night'], adult: { dose: '5 mg', frequency: 'At night', duration: '3 days', note: '5–10 mg at night.' } }],
+  },
+  {
+    name: 'Sodium Citrate Micro-enema', genericName: 'Sodium Citrate Micro-enema', categories: ['laxatives'],
+    aliases: ['Microlax Enema', 'Microlax', 'Micralax', 'Micolette'],
+    instructions: 'Lie on your left side; insert the nozzle fully, squeeze the tube and keep squeezing as you take it out. It works in 5–15 minutes.',
+    routes: [{
+      route: 'rectal', options: ['5 mL'], frequencies: ['Once only', 'PRN'],
+      adult: { dose: '1 enema (5 mL)', frequency: 'Once only', duration: '1 day' },
+      // CHECK: BNFc from 3 years.
+      child: { bands: [{ minMonths: 36, maxMonths: 192, dose: '1 enema (5 mL)' }], frequency: 'Once only', minAgeMonths: 36, avoidReason: 'Under 3 years: check the BNFc.' },
+    }],
+  },
 ];

@@ -230,7 +230,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
   },
   {
     name: 'Zinc Oxide Ointment', genericName: 'Zinc Oxide', categories: ['topicalAgents'],
-    aliases: ['Zinc Oxide', 'Zinc and Castor Oil', 'Zinc Paste'],
+    aliases: ['Zinc Oxide', 'Zinc and Castor Oil', 'Zinc Paste', 'Zinc/Castor Oil'],
     instructions: 'Apply to clean, dry skin as a barrier (nappy area, skin around a wound or stoma). Wipe off the old layer gently before reapplying.',
     routes: [{
       route: 'topical', options: ['15%', '25%'], frequencies: ['8 hourly', 'PRN'],
@@ -679,6 +679,49 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
       route: 'ophthalmic', options: ['0.3% drops', '0.5% drops'], frequencies: ['PRN', '4 hourly', '6 hourly'],
       adult: { dose: '1 drop', frequency: '6 hourly', duration: 'Ongoing' },
       child: sameForChildren('1 drop', 1),
+    }],
+  },
+  // ── Batch 1 (Dec 2026): from the formulary's medicines with no dosing. Owner review: docs/dosing-review/batch-1.md
+  {
+    name: 'Sodium Chloride 0.9% Irrigation', genericName: 'Sodium Chloride 0.9% (Irrigation)', categories: ['topicalAgents'],
+    aliases: ['Normal Saline Irrigation', 'Saline Irrigation', 'Normasol', 'Irriclens'],
+    instructions: 'For cleaning wounds only, never for injection. Warm to body temperature, irrigate gently, then dry the skin around the wound. Single use: throw away what is left once opened.',
+    routes: [{
+      route: 'topical', options: ['100 mL', '500 mL', '1000 mL'], frequencies: ['Once daily', '12 hourly', 'PRN'],
+      adult: { dose: '1 application (irrigate the wound)', frequency: 'Once daily', duration: '7 days', note: 'At each dressing change.' },
+      child: sameForChildren('1 application (irrigate the wound)', 1),
+    }],
+  },
+  {
+    name: 'Betamethasone-Fusidic Acid Cream', genericName: 'Betamethasone Valerate-Fusidic Acid', categories: ['topicalAgents'],
+    aliases: ['Fucicort', 'Betamethasone/Fusidic Acid'],
+    instructions: STEROID_CREAM + ' A potent steroid with an antibiotic: for infected eczema or dermatitis; no more than 2 weeks. Not on the face.',
+    routes: [{
+      route: 'topical', frequencies: ['12 hourly', '8 hourly'],
+      // No child dose entered (potent steroid): check the BNFc.
+      adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '2 weeks' },
+    }],
+  },
+  {
+    name: 'Hydrocortisone-Miconazole Cream', genericName: 'Hydrocortisone-Miconazole', categories: ['topicalAgents', 'antifungals'],
+    aliases: ['Daktacort', 'Hydrocortisone/Miconazole'],
+    instructions: STEROID_CREAM + ' For a fungal skin infection with inflammation (skin folds, intertrigo, nappy area); no more than 7 days.',
+    routes: [{
+      route: 'topical', frequencies: ['12 hourly', '8 hourly'],
+      adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '7 days' },
+      // CHECK: BNFc, same as adults (2–3 times a day, max 7 days).
+      child: sameForChildren('Apply thinly', 1),
+    }],
+  },
+  {
+    name: 'Hydrocortisone-Clotrimazole Cream', genericName: 'Hydrocortisone-Clotrimazole', categories: ['topicalAgents', 'antifungals'],
+    aliases: ['Canesten HC', 'Hydrocortisone/Clotrimazole'],
+    instructions: STEROID_CREAM + ' For a fungal skin infection with inflammation; no more than 7 days.',
+    routes: [{
+      route: 'topical', frequencies: ['12 hourly'],
+      adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '7 days' },
+      // CHECK: BNFc, same as adults (twice a day, max 7 days).
+      child: sameForChildren('Apply thinly', 1),
     }],
   },
 ];

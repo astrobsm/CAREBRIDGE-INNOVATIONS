@@ -17,6 +17,9 @@ const INSULIN_RENAL = 'Needs often fall as eGFR falls: check sugars closely and 
 const SU_INSTRUCTIONS = 'Take with breakfast (or the first main meal). Can cause a low sugar: never skip meals; carry sugar or sweets. Know the signs (sweating, shaking, confusion).';
 const SU_ELDERLY = 'Higher risk of low sugars: prefer gliclazide and start low.';
 const STEROID_INSTRUCTIONS = 'Take in the morning with or after breakfast. Do not stop suddenly after more than 3 weeks (or after high doses): the dose is tapered. Can raise blood sugar and blood pressure, upset the stomach and affect mood and sleep. Carry a steroid card on long courses; tell any doctor treating you.';
+/** One peri-operative rule for every SGLT2 inhibitor (decided 7 Dec 2026, after the US FDA labels; more cautious than CPOC). */
+const SGLT2_SURGERY = 'Stop at least 3 days before surgery (ertugliflozin 4 days); restart only when eating and drinking normally and well hydrated. If unwell, check ketones: ketoacidosis can occur with normal sugars.';
+const SGLT2_SURGERY_NOTE = 'Peri-operative: stop at least 3 days before surgery (US FDA labels; ertugliflozin 4 days). The UK CPOC guideline\'s shorter rule (omit the day before and the day of surgery) is an alternative.';
 const DIABETES_SICK_DAY = 'If you are vomiting, have diarrhoea or cannot eat and drink, stop it until you are eating and drinking again (sick-day rule) and get advice.';
 
 export const ENDOCRINE_DRUGS: DrugRecord[] = [
@@ -108,16 +111,16 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
   {
     name: 'Empagliflozin', genericName: 'Empagliflozin', categories: ['antidiabetics'],
     aliases: ['Jardiance'],
-    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' Stop 3 days before major surgery (risk of ketoacidosis even with normal sugars).',
+    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' ' + SGLT2_SURGERY,
     renal: 'Diabetes: do not start if eGFR is under 30 (less effect on sugar); heart and kidney benefit continues to eGFR 20.', elderly: 'Watch for dehydration and falls.',
-    routes: [{ route: 'oral', options: ['10 mg', '25 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '25 mg', note: 'Heart failure / chronic kidney disease: 10 mg once daily.' } }],
+    routes: [{ route: 'oral', options: ['10 mg', '25 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '25 mg', note: 'Heart failure / chronic kidney disease: 10 mg once daily. ' + SGLT2_SURGERY_NOTE } }],
   },
   {
     name: 'Dapagliflozin', genericName: 'Dapagliflozin', categories: ['antidiabetics'],
     aliases: ['Forxiga', 'Farxiga'],
-    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' Stop 3 days before major surgery (risk of ketoacidosis even with normal sugars).',
+    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' ' + SGLT2_SURGERY,
     renal: 'Diabetes: do not start if eGFR is under 25 (less effect on sugar); heart and kidney benefit continues.', elderly: 'Watch for dehydration and falls.',
-    routes: [{ route: 'oral', options: ['5 mg', '10 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '10 mg' } }],
+    routes: [{ route: 'oral', options: ['5 mg', '10 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '10 mg', note: SGLT2_SURGERY_NOTE } }],
   },
   {
     name: 'Acarbose', genericName: 'Acarbose', categories: ['antidiabetics'],
@@ -130,7 +133,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
   // ── Insulins ─────────────────────────────────────────────────────────────
   {
     name: 'Insulin Regular', genericName: 'Soluble Insulin', categories: ['antidiabetics'],
-    aliases: ['Soluble Insulin', 'Actrapid', 'Humulin R', 'Insuman Rapid', 'Neutral Insulin'],
+    aliases: ['Soluble Insulin', 'Actrapid', 'Humulin R', 'Insuman Rapid', 'Neutral Insulin', 'Regular Insulin'],
     instructions: 'Inject 15–30 minutes before meals. ' + INSULIN_INSTRUCTIONS, renal: INSULIN_RENAL, maxDaily: 'Titrate to blood glucose',
     routes: [
       {
@@ -176,7 +179,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
   },
   {
     name: 'Mixed Insulin 30/70', genericName: 'Biphasic Isophane Insulin', categories: ['antidiabetics'],
-    aliases: ['Mixtard 30', 'Humulin 70/30', 'Insuman Comb 30', 'Biphasic Insulin', 'Premixed Insulin 70/30', 'NovoMix 30'],
+    aliases: ['Mixtard 30', 'Humulin 70/30', 'Insuman Comb 30', 'Biphasic Insulin', 'Premixed Insulin 70/30', 'NovoMix 30', 'Biphasic Isophane 30/70'],
     instructions: 'Roll the pen or vial gently until evenly cloudy; inject 30 minutes before breakfast and the evening meal (NovoMix: just before). ' + INSULIN_INSTRUCTIONS, renal: INSULIN_RENAL, maxDaily: 'Titrate to blood glucose',
     routes: [{ route: 'subcutaneous', options: ['10 units', '12 units', '16 units', '20 units', '24 units', '30 units'], adult: { dose: '12 units', frequency: 'Twice daily before breakfast and evening meal', duration: 'Ongoing', note: 'Usually two-thirds of the day\'s dose before breakfast and one-third before the evening meal; total often 0.3–0.6 units/kg to start.' } }],
   },
@@ -429,5 +432,51 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
     instructions: 'Take with food. May cause dizziness on standing at first; get up slowly.',
     hepatic: 'Reduce the dose in severe liver disease.',
     routes: [{ route: 'oral', options: ['500 micrograms', '1 mg'], frequencies: ['Once only', 'Weekly'], adult: { dose: '1 mg', frequency: 'Once only', duration: '1 day', maxDaily: '1 mg', note: 'Prevent lactation: 1 mg on the first day after delivery. Hyperprolactinaemia: 500 micrograms weekly (specialist).' } }],
+  },
+  // ── Batch 1 (Dec 2026): from the formulary's medicines with no dosing. Owner review: docs/dosing-review/batch-1.md
+  {
+    name: 'Repaglinide', genericName: 'Repaglinide', categories: ['antidiabetics'],
+    aliases: ['Prandin', 'NovoNorm'],
+    instructions: 'Take within 30 minutes before each main meal. Skip the dose if you skip the meal (one meal, one dose). Can cause a low sugar: know the signs (sweating, shaking, confusion) and carry sugar.',
+    renal: 'Increase the dose carefully in kidney impairment.', elderly: 'Start low; higher risk of low sugars.', hepatic: 'Avoid in severe liver disease.',
+    routes: [{
+      route: 'oral', options: ['500 micrograms', '1 mg', '2 mg'], frequencies: ['Three times daily before meals'],
+      adult: { dose: '500 micrograms', frequency: 'Three times daily before meals', duration: 'Ongoing', maxDaily: '16 mg', note: 'Start 500 micrograms before each main meal (1 mg if moving from another tablet); adjust every 1–2 weeks; max 4 mg a dose and 16 mg a day.' },
+    }],
+  },
+  {
+    name: 'Saxagliptin', genericName: 'Saxagliptin', categories: ['antidiabetics'],
+    aliases: ['Onglyza'],
+    instructions: 'Take once a day with or without food. Stop and get help for severe, lasting stomach pain (pancreatitis).',
+    renal: 'eGFR under 45: 2.5 mg once daily; avoid in end-stage kidney disease on dialysis.', hepatic: 'Avoid in severe liver disease.',
+    routes: [{ route: 'oral', options: ['2.5 mg', '5 mg'], adult: { dose: '5 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '5 mg' } }],
+  },
+  {
+    name: 'Alogliptin', genericName: 'Alogliptin', categories: ['antidiabetics'],
+    aliases: ['Vipidia', 'Nesina'],
+    instructions: 'Take once a day with or without food. Stop and get help for severe, lasting stomach pain (pancreatitis).',
+    renal: 'eGFR 30–50: 12.5 mg once daily; under 30: 6.25 mg once daily.', hepatic: 'Avoid in severe liver disease.',
+    routes: [{ route: 'oral', options: ['6.25 mg', '12.5 mg', '25 mg'], adult: { dose: '25 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '25 mg' } }],
+  },
+  {
+    name: 'Canagliflozin', genericName: 'Canagliflozin', categories: ['antidiabetics'],
+    aliases: ['Invokana'],
+    instructions: 'Take before breakfast; drink enough water. Keep the genital area clean (thrush is common). Check your feet every day and report any sore. ' + DIABETES_SICK_DAY + ' ' + SGLT2_SURGERY,
+    renal: 'eGFR under 60: max 100 mg once daily; do not start for sugar control if eGFR is under 30.', elderly: 'Watch for dehydration and falls.',
+    routes: [{ route: 'oral', options: ['100 mg', '300 mg'], adult: { dose: '100 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '300 mg', note: 'Increase to 300 mg once daily if needed and eGFR is 60 or more. ' + SGLT2_SURGERY_NOTE } }],
+  },
+  {
+    name: 'Glucagon', genericName: 'Glucagon', categories: ['antidiabetics', 'others'],
+    aliases: ['GlucaGen', 'GlucaGen HypoKit'],
+    instructions: 'For a severe low sugar when the person cannot swallow safely. Turn them on their side. Give food once awake and able to swallow. If there is no response in 10 minutes, IV glucose is needed.',
+    routes: (['subcutaneous', 'intramuscular', 'intravenous'] as const).map(route => ({
+      route, options: ['500 micrograms', '1 mg'], frequencies: ['Once only'],
+      adult: { dose: '1 mg', frequency: 'Once only', duration: '1 day', note: 'Severe hypoglycaemia: 1 mg; if no response in 10 minutes give IV glucose. Works poorly in starvation, alcohol-related or prolonged hypoglycaemia. Beta-blocker or calcium-channel-blocker poisoning needs a much larger IV dose: get toxicology advice.' },
+      child: {
+        weightBands: [{ minKg: 0, maxKg: 25, dose: '500 micrograms' }, { minKg: 25, maxKg: 300, dose: '1 mg' }],
+        bands: [{ minMonths: 1, maxMonths: 96, dose: '500 micrograms' }, { minMonths: 96, maxMonths: 192, dose: '1 mg' }],
+        frequency: 'Once only', note: 'Under 25 kg (or under 8 years if the weight is not known): 500 micrograms; 25 kg and over: 1 mg.',
+      },
+    })),
   },
 ];
