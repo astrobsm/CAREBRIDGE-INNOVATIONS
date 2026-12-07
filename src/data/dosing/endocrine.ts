@@ -479,4 +479,37 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
       },
     })),
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Ertugliflozin', genericName: 'Ertugliflozin', categories: ['antidiabetics'],
+    aliases: ['Steglatro'],
+    instructions: 'Take in the morning; drink enough water. Keep the genital area clean (thrush is common). Check your feet every day and report any sore. ' + DIABETES_SICK_DAY + ' Stop at least 4 days before surgery; restart only when eating and drinking normally and well hydrated. If unwell, check ketones: ketoacidosis can occur with normal sugars.',
+    // CHECK: kidney thresholds (stricter older label entered: do not start under 60, stop if persistently under 45) — confirm against the current BNF.
+    renal: 'Do not start if eGFR is under 60; stop if it stays under 45.', elderly: 'Watch for dehydration and falls.', hepatic: 'Avoid in severe liver impairment.',
+    routes: [{ route: 'oral', options: ['5 mg', '15 mg'], adult: { dose: '5 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '15 mg', note: 'Increase to 15 mg once daily if needed. Peri-operative: stop at least 4 days before surgery (US FDA label). The UK CPOC guideline\'s shorter rule (omit the day before and the day of surgery) is an alternative.' } }],
+  },
+  {
+    name: 'Nateglinide', genericName: 'Nateglinide', categories: ['antidiabetics'],
+    aliases: ['Starlix'],
+    instructions: 'Take up to 30 minutes before each main meal; skip the dose if you skip the meal. Can cause a low sugar: carry sugar or sweets.',
+    elderly: 'Higher risk of low sugars.', hepatic: 'Avoid in severe liver impairment.',
+    routes: [{ route: 'oral', options: ['60 mg', '120 mg', '180 mg'], adult: { dose: '60 mg', frequency: 'Three times daily before meals', duration: 'Ongoing', maxDaily: '540 mg', note: 'With metformin. Increase to 120 mg (max 180 mg) three times a day.' } }],
+  },
+  {
+    name: 'Liothyronine', genericName: 'Liothyronine Sodium', categories: ['others'],
+    aliases: ['Liothyronine/T3', 'Cytomel'],
+    instructions: 'Take at the same time each day. Report chest pain, palpitations, tremor or sweating (too much). Blood tests guide the dose.',
+    elderly: 'Start at 5 micrograms a day (also in heart disease).',
+    routes: [{ route: 'oral', options: ['5 micrograms', '10 micrograms', '20 micrograms'], adult: { dose: '10 micrograms', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '60 micrograms', note: 'Hypothyroidism: initially 10–20 micrograms a day, increased gradually to 60 micrograms a day in 2–3 divided doses. 20 micrograms liothyronine is about 100 micrograms levothyroxine. Myxoedema coma (IV) is not entered.' } }],
+  },
+  {
+    name: 'Glucagon Nasal Powder', genericName: 'Glucagon (nasal)', categories: ['antidiabetics', 'others'],
+    aliases: ['Glucagon Nasal', 'Baqsimi'],
+    instructions: 'For a severe low sugar when the person cannot swallow safely. Put the tip in one nostril and press the plunger fully (no need to sniff). Turn them on their side; give food once awake. No response in 15 minutes: get help (IV glucose).',
+    routes: [{
+      route: 'intranasal', frequencies: ['Once only'],
+      adult: { dose: '3 mg (1 device)', frequency: 'Once only', note: 'Severe hypoglycaemia: one 3 mg device into one nostril.' },
+      child: { bands: [{ minMonths: 48, maxMonths: 192, dose: '3 mg (1 device)' }], frequency: 'Once only', minAgeMonths: 48, avoidReason: 'Not under 4 years: use IM glucagon.' },
+    }],
+  },
 ];

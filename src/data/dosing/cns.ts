@@ -668,4 +668,39 @@ export const CNS_DRUGS: DrugRecord[] = [
       adult: { dose: '10 mg', frequency: 'At night', duration: '7 days', maxDaily: '40 mg', note: 'Insomnia: 10–20 mg at bedtime (up to 40 mg in exceptional cases), short term only. Premedication: 10–20 mg 1 hour before surgery.' },
     }],
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Procyclidine', genericName: 'Procyclidine Hydrochloride', categories: ['others'],
+    aliases: ['Kemadrin'],
+    instructions: 'Can cause dry mouth, blurred vision, constipation and confusion. Do not stop suddenly after regular use.',
+    elderly: 'Confusion is more likely: use the lowest dose.',
+    routes: [
+      { route: 'oral', options: ['2.5 mg', '5 mg'], frequencies: ['8 hourly'], adult: { dose: '2.5 mg', frequency: '8 hourly', maxDaily: '30 mg', note: 'Drug-induced parkinsonism: 2.5 mg three times a day, increased by 2.5–5 mg a day every 2–3 days; usually 10–30 mg a day.' } },
+      { route: 'intramuscular', frequencies: ['Once only'], adult: { dose: '5 mg', frequency: 'Once only', maxDaily: '20 mg', note: 'Acute dystonia (e.g. after metoclopramide): 5–10 mg; repeat after 20 minutes if needed; max 20 mg a day.' } },
+    ],
+  },
+  {
+    name: 'Melatonin', genericName: 'Melatonin', categories: ['sedatives'],
+    aliases: ['Circadin'],
+    instructions: 'Take 1–2 hours before bedtime, after food; swallow modified-release tablets whole. Do not drive if drowsy.',
+    renal: 'Use with care.', hepatic: 'Avoid in liver impairment (cleared slowly).',
+    routes: [{ route: 'oral', options: ['2 mg', '3 mg', '5 mg'], adult: { dose: '2 mg', frequency: 'At night', duration: '13 weeks', note: 'Insomnia, 55 years and over: 2 mg modified-release for up to 13 weeks. Other uses and ages (unlicensed): enter the dose yourself.' } }],
+  },
+  {
+    name: 'Oxcarbazepine', genericName: 'Oxcarbazepine', categories: ['anticonvulsants'],
+    aliases: ['Trileptal'],
+    instructions: ANTIEPILEPTIC_INSTRUCTIONS + ' Can lower sodium: report confusion, headache or drowsiness. Can stop hormonal contraception working.',
+    renal: 'eGFR under 30: start at 300 mg once daily and increase slowly.', elderly: 'Check sodium.', hepatic: 'Severe impairment: use with care.',
+    routes: [{ route: 'oral', options: ['150 mg', '300 mg', '600 mg'], frequencies: ['12 hourly'], adult: { dose: '300 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '2.4 g', note: 'Starting dose: 300 mg twice daily, increased by up to 600 mg a day at weekly intervals; usual 0.6–2.4 g a day. Already on it: continue the patient\'s own dose.' } }],
+  },
+  {
+    name: 'Lacosamide', genericName: 'Lacosamide', categories: ['anticonvulsants'],
+    aliases: ['Vimpat'],
+    instructions: ANTIEPILEPTIC_INSTRUCTIONS + ' Dizziness is common. Report a slow or irregular heartbeat or fainting.',
+    renal: 'eGFR under 30: max 250 mg a day; increase with care.', hepatic: 'Severe impairment: increase with care.',
+    routes: (['oral', 'intravenous'] as const).map(route => ({
+      route, options: ['50 mg', '100 mg', '150 mg', '200 mg'], frequencies: ['12 hourly'],
+      adult: { dose: '50 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '600 mg', note: 'Starting dose (focal seizures): 50 mg twice daily, increased weekly by 50 mg twice daily; usual 100–200 mg twice daily (max 300 mg twice daily). IV: the same dose as by mouth, over 15–60 minutes. Already on it: continue the patient\'s own dose.' },
+    })),
+  },
 ];

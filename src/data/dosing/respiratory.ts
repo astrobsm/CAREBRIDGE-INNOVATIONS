@@ -478,4 +478,55 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
       child: { bands: [{ minMonths: 36, maxMonths: 192, dose: '1 mg' }], frequency: '12 hourly', duration: '1 month', minAgeMonths: 36, avoidReason: 'Not under 3 years.' },
     }],
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Bilastine', genericName: 'Bilastine', categories: ['antihistamines'],
+    aliases: ['Ilaxten'],
+    instructions: 'Take once a day on an empty stomach: 1 hour before or 2 hours after food or fruit juice. Usually does not cause drowsiness.',
+    routes: [{
+      route: 'oral', adult: { dose: '20 mg', frequency: 'Once daily', maxDaily: '20 mg' },
+      // CHECK: BNFc bilastine for 6–11 years (10 mg, only if 20 kg or more) — confirm.
+      child: { bands: [{ minMonths: 72, maxMonths: 144, dose: '10 mg' }, { minMonths: 144, maxMonths: 192, dose: '20 mg' }], frequency: 'Once daily', minAgeMonths: 72, avoidReason: 'Not under 6 years.', note: '6–11 years: only if 20 kg or more (10 mg orodispersible tablet or oral solution).' },
+    }],
+  },
+  {
+    name: 'Rupatadine', genericName: 'Rupatadine', categories: ['antihistamines'],
+    aliases: ['Rupafin'],
+    instructions: NON_SEDATING_AH + ' Avoid grapefruit juice.',
+    routes: [{
+      route: 'oral', adult: { dose: '10 mg', frequency: 'Once daily', maxDaily: '10 mg' },
+      child: { bands: [{ minMonths: 144, maxMonths: 192, dose: '10 mg' }], frequency: 'Once daily', minAgeMonths: 144, avoidReason: 'Tablets not under 12 years (the oral solution for 2–11 years is dosed by weight: not entered).' },
+    }],
+  },
+  {
+    name: 'Mometasone Nasal Spray', genericName: 'Mometasone Furoate (Nasal)', categories: ['antihistamines', 'inhaled_steroids'],
+    aliases: ['Mometasone Nasal', 'Nasonex'],
+    instructions: 'Use every day: takes a few days to work fully. Shake, blow your nose, then spray pointing slightly away from the middle of the nose; sniff gently.',
+    routes: (['nasal', 'intranasal'] as const).map(route => ({
+      route, frequencies: ['Once daily', '12 hourly'],
+      adult: { dose: '2 sprays (100 micrograms) each nostril', frequency: 'Once daily', duration: '1 month', maxDaily: '400 micrograms', note: 'Reduce to 1 spray each nostril once controlled; max 4 sprays each nostril a day. Nasal polyps: 2 sprays each nostril twice daily.' },
+      child: { bands: [{ minMonths: 36, maxMonths: 144, dose: '1 spray (50 micrograms) each nostril' }, { minMonths: 144, maxMonths: 192, dose: '2 sprays (100 micrograms) each nostril' }], frequency: 'Once daily', duration: '1 month', minAgeMonths: 36, avoidReason: 'Not under 3 years.' },
+    })),
+  },
+  {
+    name: 'Azelastine Nasal Spray', genericName: 'Azelastine Hydrochloride (Nasal)', categories: ['antihistamines'],
+    aliases: ['Azelastine Nasal', 'Rhinolast'],
+    instructions: 'Spray with the head upright (do not tilt it back). A bitter taste is common. Can cause slight drowsiness.',
+    routes: (['nasal', 'intranasal'] as const).map(route => ({
+      route, frequencies: ['12 hourly'],
+      adult: { dose: '1 spray (140 micrograms) each nostril', frequency: '12 hourly', duration: '1 month' },
+      // CHECK: BNFc lower age for azelastine nasal spray (5 or 6 years) — confirm.
+      child: { bands: [{ minMonths: 60, maxMonths: 192, dose: '1 spray (140 micrograms) each nostril' }], frequency: '12 hourly', duration: '1 month', minAgeMonths: 60, avoidReason: 'Not under 5 years.' },
+    })),
+  },
+  {
+    name: 'Benzydamine Mouthwash', genericName: 'Benzydamine Hydrochloride 0.15%', categories: ['others'],
+    aliases: ['Benzydamine Mouthwash/Spray', 'Difflam', 'Difflam Oral Rinse'],
+    instructions: 'Rinse or gargle 15 mL for about 30 seconds, then spit it out (do not swallow). Dilute with an equal amount of water if it stings. Numbness of the mouth is common.',
+    routes: [{
+      route: 'oral', frequencies: ['PRN', '4 hourly'],
+      adult: { dose: '15 mL (rinse and spit)', frequency: 'PRN', duration: '7 days', note: 'Every 1.5–3 hours as needed, usually for up to 7 days. The spray is dosed differently (4–8 sprays): enter it yourself.' },
+      child: { bands: [{ minMonths: 156, maxMonths: 192, dose: '15 mL (rinse and spit)' }], frequency: 'PRN', duration: '7 days', minAgeMonths: 156, avoidReason: 'Mouthwash not under 13 years (the spray is dosed by age).' },
+    }],
+  },
 ];

@@ -250,7 +250,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
   },
   {
     name: 'White Soft Paraffin', genericName: 'White Soft Paraffin', categories: ['topicalAgents'],
-    aliases: ['Vaseline', 'Petroleum Jelly'],
+    aliases: ['Vaseline', 'Petroleum Jelly', 'Yellow Soft Paraffin'],
     instructions: 'Apply thinly to dry skin, healed scars, lips or around wounds as a barrier. Flammable on dressings and clothing: keep away from flames.',
     routes: [{
       route: 'topical', frequencies: ['12 hourly', 'PRN'],
@@ -300,7 +300,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
   },
   {
     name: 'Betamethasone Cream', genericName: 'Betamethasone Valerate', categories: ['topicalAgents'],
-    aliases: ['Betnovate', 'Betamethasone Valerate Cream'],
+    aliases: ['Betnovate', 'Betamethasone Valerate Cream', 'Betamethasone Valerate 0.025%', 'Betnovate RD'],
     instructions: STEROID_CREAM,
     routes: [{
       route: 'topical', options: ['0.025%', '0.1%'], frequencies: ['12 hourly', 'Once daily'],
@@ -722,6 +722,64 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
       adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '7 days' },
       // CHECK: BNFc, same as adults (twice a day, max 7 days).
       child: sameForChildren('Apply thinly', 1),
+    }],
+  },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Proprietary Emollient', genericName: 'Emollient cream or ointment (proprietary)', categories: ['topicalAgents'],
+    aliases: ['Cetomacrogol Cream', 'Diprobase', 'Doublebase', 'Hydromol', 'Epaderm', 'Cetraben', 'E45', 'Aveeno'],
+    instructions: 'Smooth (do not rub) a generous amount onto the skin in the direction of hair growth, as often as needed; also as a soap substitute. Keep away from flames: dressings and clothes with emollient burn easily.',
+    routes: [{
+      route: 'topical', frequencies: ['8 hourly', 'PRN'],
+      adult: { dose: '1 application', frequency: '8 hourly', duration: 'Ongoing', note: 'Apply liberally and often (at least 3–4 times a day for dry skin or eczema): ointments for very dry skin, creams or lotions by day.' },
+      child: sameForChildren('1 application', 1),
+    }],
+  },
+  {
+    name: 'Clobetasone Butyrate', genericName: 'Clobetasone Butyrate 0.05%', categories: ['topicalAgents'],
+    aliases: ['Clobetasone Butyrate 0.05%', 'Eumovate'],
+    instructions: STEROID_CREAM,
+    routes: [{
+      route: 'topical', frequencies: ['12 hourly', 'Once daily'],
+      adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '2 weeks', note: 'Moderately potent steroid: 1–2 times a day; review after 2 weeks.' },
+      child: sameForChildren('Apply thinly', 12, 'Under 1 year: use a mild steroid (hydrocortisone) unless a specialist advises.'),
+    }],
+  },
+  {
+    name: 'Betamethasone Dipropionate Cream', genericName: 'Betamethasone Dipropionate 0.05%', categories: ['topicalAgents'],
+    aliases: ['Betamethasone Dipropionate 0.05%', 'Diprosone'],
+    instructions: STEROID_CREAM,
+    routes: [{
+      route: 'topical', frequencies: ['12 hourly', 'Once daily'],
+      adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '2 weeks', note: 'Potent steroid: 1–2 times a day; not on the face or skin folds; review after 2 weeks.' },
+    }],
+  },
+  {
+    name: 'Retapamulin', genericName: 'Retapamulin 1%', categories: ['topicalAgents'],
+    aliases: ['Retapamulin Ointment', 'Altargo'],
+    instructions: WOUND_ANTIBIOTIC + ' Not inside the nose or mouth.',
+    routes: [{
+      route: 'topical', frequencies: ['12 hourly'],
+      adult: { dose: '1 application', frequency: '12 hourly', duration: '5 days', note: 'Impetigo, or small infected lacerations and wounds: up to 100 cm² (children: 2% of body surface). Review if no better after 2–3 days.' },
+      child: sameForChildren('1 application', 9, 'Not under 9 months.'),
+    }],
+  },
+  {
+    name: 'Polyhexanide Wound Solution', genericName: 'Polyhexanide with Betaine', categories: ['topicalAgents'],
+    aliases: ['Polyhexanide Solution', 'Prontosan'],
+    instructions: 'At each dressing change, soak or irrigate the wound and the skin around it (for sloughy wounds, leave soaked gauze on for 10–15 minutes); no need to rinse off. Not on cartilage, in the eye or ear, or into body cavities.',
+    routes: [{
+      route: 'topical', frequencies: ['Once daily', '12 hourly'],
+      adult: { dose: '1 application (cleanse the wound)', frequency: 'Once daily', duration: '14 days', note: 'At each dressing change. A wound-cleansing device: no BNF dose (manufacturer\'s instructions).' },
+    }],
+  },
+  {
+    name: 'Collagenase Ointment', genericName: 'Collagenase Clostridiopeptidase A', categories: ['topicalAgents'],
+    aliases: ['Santyl', 'Iruxol Mono'],
+    instructions: 'Clean the wound with saline first (silver and some antiseptics stop it working). Apply a 2 mm layer to the wound bed only, once a day, and cover; protect the skin around the wound.',
+    routes: [{
+      route: 'topical', frequencies: ['Once daily'],
+      adult: { dose: '1 application (2 mm layer to the wound bed)', frequency: 'Once daily', duration: '14 days', note: 'Enzymatic debridement: stop when the wound bed is clean and granulating. US prescribing information (Santyl); not a BNF product.' },
     }],
   },
 ];

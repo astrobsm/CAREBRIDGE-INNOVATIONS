@@ -421,4 +421,22 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
       child: { bands: [{ minMonths: 144, maxMonths: 192, dose: '1 tablet' }], frequency: 'Once daily', duration: '1 month', minAgeMonths: 144, avoidReason: 'Adult-strength tablets: not under 12 years (use a children\'s multivitamin).' },
     }],
   },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Ferric Maltol', genericName: 'Ferric Maltol', categories: ['haematinics'],
+    aliases: ['Feraccru', 'Accrufer'],
+    instructions: 'Take on an empty stomach, with water (1 hour before or at least 2 hours after a meal), twice a day. Not with other iron. Dark stools are expected.',
+    routes: [{ route: 'oral', adult: { dose: '30 mg', frequency: '12 hourly', duration: '12 weeks', maxDaily: '60 mg', note: 'Iron-deficiency anaemia. Check haemoglobin after about 4 weeks.' } }],
+  },
+  {
+    name: 'Ferric Derisomaltose', genericName: 'Ferric Derisomaltose', categories: ['haematinics'],
+    aliases: ['Iron Isomaltoside 1000', 'Iron Isomaltoside', 'Monofer', 'Monoferric'],
+    instructions: 'Given in hospital as a drip, with resuscitation equipment ready; the patient is watched for at least 30 minutes after for an allergic reaction. Not in the first trimester of pregnancy.',
+    hepatic: 'Avoid in liver cirrhosis or hepatitis (iron overload); use with care in other liver impairment.',
+    routes: [{
+      route: 'intravenous', options: ['500 mg', '1000 mg'], frequencies: ['Once only'],
+      // CHECK: the 1000 mg cap is the US label's single dose (Monoferric); the UK SPC allows up to 20 mg/kg in one dose — confirm the practice cap.
+      adult: { dose: '20 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 20, maxPerDose: 1000, round: 100 }, note: 'One dose of up to 20 mg/kg, capped here at 1000 mg (US label single dose; practice cap, not a BNF figure). Work out the total iron need first (simplified table or Ganzoni formula); the rest is given at least 1 week later.' },
+    }],
+  },
 ];

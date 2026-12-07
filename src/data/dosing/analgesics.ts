@@ -12,6 +12,7 @@ const NSAID_INSTRUCTIONS = 'Take with or after food or milk. Stop and get advice
 const NSAID_RENAL = 'Avoid if eGFR is under 30; use the lowest dose for the shortest time if under 60 (can worsen kidney function).';
 const NSAID_ELDERLY = 'Lowest dose for the shortest time; give a PPI with it; watch kidneys, blood pressure and for bleeding.';
 const OPIOID_INSTRUCTIONS = 'Can cause drowsiness: do not drive or drink alcohol. Take a laxative while on it to prevent constipation. Can be habit-forming: take only as prescribed.';
+const TOPICAL_NSAID = 'Rub gently into the painful area and wash your hands after. Not on broken skin, near the eyes or under a tight bandage; avoid strong sunlight on the area. Do not use if aspirin or another NSAID has caused asthma.';
 
 export const ANALGESIC_DRUGS: DrugRecord[] = [
   {
@@ -469,5 +470,53 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
         instructions: 'Slow deep injection into the muscle. Not after coronary artery bypass surgery.',
       },
     ],
+  },
+  // ── Batch 2 (Dec 2026): docs/dosing-review/batch-2.md ───────────────────
+  {
+    name: 'Hydromorphone', genericName: 'Hydromorphone Hydrochloride', categories: ['analgesics'],
+    aliases: ['Palladone'],
+    instructions: OPIOID_INSTRUCTIONS,
+    // CHECK: kidney and liver wording is conservative (BNF: reduce the dose / start low); confirm.
+    renal: 'Start low and increase slowly; avoid in severe impairment (eGFR under 30).', elderly: 'Start low; watch for drowsiness and slow breathing.', hepatic: 'Reduce the dose; avoid in severe liver disease.',
+    routes: [{
+      route: 'oral', options: ['1.3 mg', '2.6 mg'], frequencies: ['4 hourly', '6 hourly'],
+      adult: { dose: '1.3 mg', frequency: '4 hourly', duration: '3 days', note: 'Immediate-release capsules: 1.3 mg every 4 hours, increased if needed. The formulary lists 2 mg tablets (a different strength): check what is stocked. Injection doses are not entered.' },
+    }],
+  },
+  {
+    name: 'Capsaicin Cream', genericName: 'Capsaicin', categories: ['analgesics', 'topicalAgents'],
+    aliases: ['Capsaicin Cream 0.025%', 'Capsaicin Cream 0.075%', 'Capsaicin HP', 'Zacin', 'Axsain'],
+    instructions: 'Rub a small amount in well and wash your hands straight after (unless treating the hands). Keep away from the eyes and from broken or inflamed skin. Burning is common at first and settles with regular use. Not under a tight bandage or with a heat pad.',
+    routes: [{
+      route: 'topical', options: ['0.025%', '0.075%'], frequencies: ['6 hourly', '8 hourly'],
+      adult: { dose: 'Apply sparingly', frequency: '6 hourly', duration: '8 weeks', note: '0.025% (osteoarthritis): 4 times a day. 0.075% (post-herpetic or painful diabetic neuropathy): 3–4 times a day, not more often than every 4 hours, only once the skin has healed. Review after 8 weeks. The 8% patch is clinic-applied: not covered.' },
+    }],
+  },
+  {
+    name: 'Diclofenac Gel', genericName: 'Diclofenac Diethylammonium 1.16% Gel', categories: ['analgesics', 'topicalAgents'],
+    aliases: ['Diclofenac Gel 1%', 'Diclofenac Topical Gel', 'Voltarol Emulgel', 'Voltarol Gel'],
+    instructions: TOPICAL_NSAID,
+    routes: [{
+      route: 'topical', options: ['2 g', '4 g'], frequencies: ['6 hourly', '8 hourly'],
+      adult: { dose: '2–4 g (rub in)', frequency: '6 hourly', duration: '14 days', note: '1.16% gel: 3–4 times a day to the painful area. Review after 14 days (7 days if self-treating). The 2.32% gel is twice daily: a separate entry.' },
+    }],
+  },
+  {
+    name: 'Diclofenac Gel 2.32%', genericName: 'Diclofenac Diethylammonium 2.32% Gel', categories: ['analgesics', 'topicalAgents'],
+    aliases: ['Voltarol 12 Hour'],
+    instructions: TOPICAL_NSAID,
+    routes: [{
+      route: 'topical', options: ['2 g', '4 g'], frequencies: ['12 hourly'],
+      adult: { dose: '2–4 g (rub in)', frequency: '12 hourly', duration: '14 days', note: 'Twice a day (morning and evening). Review after 14 days (7 days if self-treating).' },
+    }],
+  },
+  {
+    name: 'Ibuprofen Gel', genericName: 'Ibuprofen (topical gel)', categories: ['analgesics', 'topicalAgents'],
+    aliases: ['Ibuprofen Gel 5%', 'Ibuprofen Gel 10%', 'Ibuleve', 'Ibuleve Maximum'],
+    instructions: TOPICAL_NSAID,
+    routes: [{
+      route: 'topical', options: ['5%', '10%'], frequencies: ['8 hourly'],
+      adult: { dose: '1 application (rub in)', frequency: '8 hourly', duration: '14 days', note: 'Up to 3 times a day to the painful area. Review after 14 days.' },
+    }],
   },
 ];
