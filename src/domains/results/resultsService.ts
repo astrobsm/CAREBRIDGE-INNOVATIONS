@@ -36,6 +36,8 @@ export interface SaveResultsInput {
   completePlanItem?: boolean;
   /** The photographed slip (kind lab_slip), saved in the same transaction. */
   slip?: PatientPhoto;
+  /** Several pages of the same test (kind lab_slip), saved with it. */
+  slips?: PatientPhoto[];
   admissionId?: string;
 }
 
@@ -77,15 +79,16 @@ export async function saveResults(input: SaveResultsInput, user: User): Promise<
   if (!input.results.length) throw new Error('Enter at least one result');
   let inv: Investigation | undefined;
   let item: ClinicalPlanItem | undefined;
-  let slip: PatientPhoto | undefined;
+  const slipsIn = [...(input.slip ? [input.slip] : []), ...(input.slips ?? [])];
+  let savedSlips: PatientPhoto[] = [];
   await db.transaction('rw', db.investigations, db.patientPhotos, db.clinicalPlanItems, async () => {
     const existing = input.investigationId ? await db.investigations.get(input.investigationId) : undefined;
     if (existing && existing.patientId !== input.patient.id) throw new Error('That investigation belongs to another patient');
     inv = investigationFor(input, user, existing);
     await db.investigations.put(inv);
-    if (input.slip) {
-      slip = { ...input.slip, investigationId: inv.id, problemId: input.slip.problemId ?? input.problemId };
-      await db.patientPhotos.put(slip);
+    if (slipsIn.length) {
+      savedSlips = slipsIn.map(s => ({ ...s, investigationId: inv!.id, problemId: s.problemId ?? input.problemId }));
+      await db.patientPhotos.bulkPut(savedSlips);
     }
     if (input.planItemId && input.completePlanItem) {
       const it = await db.clinicalPlanItems.get(input.planItemId);
@@ -97,7 +100,7 @@ export async function saveResults(input: SaveResultsInput, user: User): Promise<
     }
   });
   await syncRecord('investigations', inv as unknown as Record<string, unknown>);
-  if (slip) await syncPhotos([slip], user);
+  if (savedSlips.length) await syncPhotos(savedSlips, user);
   if (item) await syncRecord('clinicalPlanItems', item as unknown as Record<string, unknown>);
   void logAuditEvent(user.id, input.investigationId ? 'update' : 'create', 'investigations', inv!.id, { newValue: { results: input.results.length, mode: input.mode, problemId: input.problemId } });
   return inv!;

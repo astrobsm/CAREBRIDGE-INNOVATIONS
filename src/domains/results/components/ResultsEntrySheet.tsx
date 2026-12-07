@@ -4,10 +4,13 @@
  *   Type results      pick a test (a common panel, or any catalogue test) →
  *                     a form of its components with units and the app's
  *                     reference ranges; the printed range may be typed too
- *   Scan with Claude  photograph the slip → Claude reads it through the
- *                     server proxy → an EDITABLE table; nothing is saved
- *                     until the clinician confirms. The slip photo is kept
- *                     (patientPhotos, kind lab_slip) linked to the results.
+ *   Scan with Claude  photograph the slips one after another, or choose
+ *                     several photos / PDFs from the phone → Claude reads
+ *                     each page through the server proxy → pages of the same
+ *                     test are joined, different tests become separate
+ *                     EDITABLE tables; nothing is saved until the clinician
+ *                     confirms. The pages are kept (patientPhotos, kind
+ *                     lab_slip) linked to their test's results.
  *
  * Both save into the existing `investigations` store (one InvestigationResult
  * per component), optionally linked to a problem / plan item, or completing a
@@ -16,7 +19,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Camera, Keyboard, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Camera, FolderOpen, Keyboard, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, Sheet, useActionStatus } from '../../../components/motion';
 import { aiFailureReason } from '../../../services/aiProxy';
@@ -24,6 +27,8 @@ import { INVESTIGATION_CATALOG } from '../../../services/investigationRequestSer
 import type { Investigation, Patient } from '../../../types';
 import type { ClinicalPlanItem, ClinicalProblem } from '../../clinical/clerking/records';
 import { capturePhoto, photoRows, type CapturedPhoto } from '../../photos/photoService';
+import { MAX_SLIP_PAGES, groupPages, pagesLabel, trayRoom, type PageRead } from '../multiSlip';
+import { filesToSlips } from '../slipFiles';
 import { nowLocalInput } from '../../photos/components/PhotoCapture';
 import { LAB_PANELS, PANEL_BY_ID, buildResultRows, flagOfResult, panelRows, unitsFor, type EntryRow, type Flag, type Sex } from '../labPanels';
 import { saveResults, scanLabSlip } from '../resultsService';
@@ -52,6 +57,21 @@ const toLocalInput = (iso?: string) => {
 };
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
+/** One test found on the scanned pages: its own table, date and links. */
+interface GroupForm {
+  key: string;
+  testName: string;
+  panelId: string;
+  at: string;
+  rows: Row[];
+  unreadable: string[];
+  slipIds: string[];
+  pages: number[];
+  planItemId: string;
+  completePlanItem: boolean;
+  requestedId: string;
+}
+
 interface Props {
   patient: Patient;
   problems: ClinicalProblem[];
@@ -79,12 +99,17 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
   const [completePlanItem, setCompletePlanItem] = useState(true);
   const [requestedId, setRequestedId] = useState('');
   const [error, setError] = useState<string | null>(null);
-  // Scan
-  const [slip, setSlip] = useState<CapturedPhoto | null>(null);
+  // Scan: the pages in the tray, and the tests Claude found on them.
+  const [slips, setSlips] = useState<CapturedPhoto[]>([]);
+  const [adding, setAdding] = useState(false);
   const [scanning, setScanning] = useState(false);
+  const [readProgress, setReadProgress] = useState<{ done: number; total: number } | null>(null);
   const [scanError, setScanError] = useState<string | null>(null);
   const [scanned, setScanned] = useState(false);
   const [unreadable, setUnreadable] = useState<string[]>([]);
+  const [groups, setGroups] = useState<GroupForm[]>([]);
+  const [active, setActive] = useState(0);
+  const [pageNotes, setPageNotes] = useState<string[]>([]);
 
   const offered = problems.filter(p => p.status !== 'withdrawn' && p.status !== 'ruled_out');
   const openItems = planItems.filter(i => i.kind === 'investigation' && (i.status === 'pending' || i.status === 'in_progress') && (!problemId || !i.problemId || i.problemId === problemId));
@@ -109,35 +134,152 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
   // Live preview: what each row would save as, and its flag.
   const preview = useMemo(() => new Map(rows.map(r => [r.id, buildResultRows([r], { sex, at: Number.isNaN(atDate.getTime()) ? new Date() : atDate })])), [rows, sex, atDate]);
 
-  const pickSlip = async (files: FileList | null) => {
+  // Any change to the pages means they have to be read again.
+  const resetRead = () => { setScanned(false); setScanError(null); setRows([]); setGroups([]); setActive(0); setPageNotes([]); setUnreadable([]); };
+
+  /** A photo from the camera: added to the tray, so several can be taken before reading. */
+  const takePhoto = async (files: FileList | null) => {
     const f = files?.[0];
     if (!f) return;
+    if (slips.length >= MAX_SLIP_PAGES) { toast.error(`Up to ${MAX_SLIP_PAGES} pages at a time`); return; }
     try {
-      setSlip(await capturePhoto(f));
-      setScanned(false); setScanError(null); setRows([]);
+      const c = await capturePhoto(f);
+      setSlips(ss => [...ss, c]);
+      resetRead();
     } catch (e) { toast.error(messageOf(e, 'The photo could not be read')); }
   };
 
-  const readSlip = async () => {
-    if (!slip) return;
-    setScanning(true); setScanError(null);
+  /** Photos and PDFs chosen from the phone: every photo, every PDF page. */
+  const choosePages = async (files: FileList | null) => {
+    const list = files ? Array.from(files) : [];
+    if (!list.length) return;
+    const { take } = trayRoom(slips.length, 1);
+    if (!take) { toast.error(`Up to ${MAX_SLIP_PAGES} pages at a time`); return; }
+    setAdding(true);
     try {
-      const out = await scanLabSlip(slip.dataUrl);
-      setScanned(true);
-      setUnreadable(out.unreadable);
-      setTestName(out.testName || (out.panelId ? PANEL_BY_ID[out.panelId]?.label : '') || '');
-      setPanelId(out.panelId || '');
-      if (out.sampleDate) setAt(toLocalInput(out.sampleDate));
-      setRows(out.rows.map(r => ({ ...r, id: r.id, units: r.key ? unitsFor(r.key) : undefined, free: true })));
-      if (!out.rows.length) setScanError('Claude found no results on this photo. Retake it closer and in good light, or type the results.');
-    } catch (e) {
-      setScanError(aiFailureReason(e));
+      const out = await filesToSlips(list, MAX_SLIP_PAGES - slips.length);
+      if (out.slips.length) { setSlips(ss => [...ss, ...out.slips]); resetRead(); }
+      if (out.skipped.length) toast.error(`Not added: ${out.skipped.join('; ')}`);
+      if (out.truncated) toast(`Only the first ${MAX_SLIP_PAGES} pages are read at a time`);
     } finally {
+      setAdding(false);
+    }
+  };
+
+  const removeSlip = (id: string) => { setSlips(ss => ss.filter(x => x.id !== id)); resetRead(); };
+
+  const formOf = (g: ReturnType<typeof groupPages>['groups'][number]): GroupForm => ({
+    key: g.key,
+    testName: g.testName || (g.panelId ? PANEL_BY_ID[g.panelId]?.label : '') || '',
+    panelId: g.panelId,
+    at: g.sampleDate ? toLocalInput(g.sampleDate) : nowLocalInput(),
+    rows: g.rows.map(r => ({ ...r, units: r.key ? unitsFor(r.key) : undefined, free: true })),
+    unreadable: g.unreadable,
+    slipIds: g.slipIds,
+    pages: g.pages,
+    planItemId: '', completePlanItem: true, requestedId: '',
+  });
+  const loadGroup = (g: GroupForm) => {
+    setTestName(g.testName); setPanelId(g.panelId); setAt(g.at); setRows(g.rows); setUnreadable(g.unreadable);
+    setPlanItemId(g.planItemId); setCompletePlanItem(g.completePlanItem); setRequestedId(g.requestedId);
+  };
+  /** The test on screen, with what has been edited. */
+  const current = (): GroupForm => ({ ...groups[active], testName, panelId, at, rows, unreadable, planItemId, completePlanItem, requestedId });
+  const allGroups = (): GroupForm[] => groups.map((g, i) => (i === active ? current() : g));
+  const showGroup = (list: GroupForm[], i: number) => { setGroups(list); setActive(i); loadGroup(list[i]); };
+  const switchGroup = (i: number) => { if (i !== active) showGroup(allGroups(), i); };
+  const dropGroup = (i: number) => {
+    const list = allGroups().filter((_, j) => j !== i);
+    if (!list.length) { resetRead(); return; }
+    showGroup(list, Math.min(i, list.length - 1));
+  };
+
+  const readSlips = async () => {
+    if (!slips.length) return;
+    setScanning(true); setScanError(null); setPageNotes([]);
+    const reads: PageRead[] = [];
+    try {
+      for (let i = 0; i < slips.length; i++) {
+        setReadProgress({ done: i, total: slips.length });
+        try {
+          reads.push({ page: i + 1, slipId: slips[i].id, scan: await scanLabSlip(slips[i].dataUrl) });
+        } catch (e) {
+          reads.push({ page: i + 1, slipId: slips[i].id, error: aiFailureReason(e) });
+        }
+      }
+    } finally {
+      setReadProgress(null);
       setScanning(false);
+    }
+    const { groups: found, notes } = groupPages(reads);
+    if (!found.length) {
+      setScanned(false); setRows([]); setGroups([]);
+      const only = reads.length === 1 ? reads[0] : undefined;
+      setScanError(only?.error
+        ?? (only ? 'Claude found no results on this photo. Retake it closer and in good light, or type the results.'
+          : 'Claude found no results on these pages. Retake them closer and in good light, or type the results.'));
+      if (!only) setPageNotes(notes);
+      return;
+    }
+    setPageNotes(notes);
+    const forms = found.map(formOf);
+    showGroup(forms, 0);
+    setScanned(true);
+  };
+
+  /** Every test found on the pages, each with its own pages, saved together. */
+  const saveScanned = async (close: () => void) => {
+    if (!user) { toast.error('Sign in to save results'); return; }
+    const list = allGroups();
+    const ready: { g: GroupForm; d: Date; results: ReturnType<typeof buildResultRows>['results'] }[] = [];
+    for (let i = 0; i < list.length; i++) {
+      const g = list[i];
+      const where = list.length > 1 ? ` (${g.testName.trim() || pagesLabel(g.pages)})` : '';
+      const fail = (msg: string) => { showGroup(list, i); setError(msg + where); fx.error(); };
+      if (!g.testName.trim()) { fail('Name the test'); return; }
+      const d = new Date(g.at);
+      if (Number.isNaN(d.getTime()) || d.getTime() > Date.now() + 5 * 60_000) { fail('Give the date the sample was taken (not in the future)'); return; }
+      const built = buildResultRows(g.rows, { sex, at: d });
+      if (built.problems.length) { fail(built.problems.map(p => `${p.name}: ${p.problem}`).join(' · ')); return; }
+      if (!built.results.length) { fail('Enter at least one result'); return; }
+      ready.push({ g, d, results: built.results });
+    }
+    const req = list.map(g => g.requestedId).filter(Boolean);
+    if (new Set(req).size !== req.length) { setError('Two tests are set to complete the same requested investigation'); fx.error(); return; }
+    fx.start();
+    let saved = 0;
+    let count = 0;
+    try {
+      for (const { g, d, results } of ready) {
+        const pages = slips.filter(x => g.slipIds.includes(x.id));
+        const slipRows = pages.length
+          ? photoRows(pages, { patientId: patient.id, hospitalId: patient.hospitalId || patient.registeredHospitalId, kind: 'lab_slip', takenAt: d.toISOString(), consentForPhotography: false, caption: `Lab slip: ${g.testName.trim()}${pages.length > 1 ? ` (${pages.length} pages)` : ''}`, problemId: problemId || undefined }, user)
+          : [];
+        await saveResults({
+          patient, testName: g.testName.trim(), panelId: g.panelId && g.panelId !== 'other' ? g.panelId : undefined,
+          results, at: d, mode: 'scan',
+          problemId: problemId || undefined, planItemId: g.planItemId || undefined, completePlanItem: !!g.planItemId && g.completePlanItem,
+          investigationId: g.requestedId || undefined, slips: slipRows, admissionId,
+        }, user);
+        saved++;
+        count += results.length;
+      }
+      fx.done();
+      toast.success(ready.length > 1
+        ? `${count} results from ${ready.length} tests saved`
+        : `${count} result${count === 1 ? '' : 's'} saved`);
+      close();
+    } catch (e) {
+      // Keep only what was not saved, so trying again does not save twice.
+      const rest = list.slice(saved);
+      if (rest.length) showGroup(rest, 0);
+      setError(`${saved ? `${saved} test${saved === 1 ? '' : 's'} saved. ` : ''}${messageOf(e, 'Could not save')}`);
+      fx.error();
     }
   };
 
   const save = async (close: () => void) => {
+    if (mode === 'scan') { await saveScanned(close); return; }
     if (!user) { toast.error('Sign in to save results'); return; }
     if (!testName.trim()) { setError('Name the test'); fx.error(); return; }
     if (Number.isNaN(atDate.getTime()) || atDate.getTime() > Date.now() + 5 * 60_000) { setError('Give the date the sample was taken (not in the future)'); fx.error(); return; }
@@ -146,14 +288,11 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
     if (!built.results.length) { setError('Enter at least one result'); fx.error(); return; }
     fx.start();
     try {
-      const slipRow = mode === 'scan' && slip
-        ? photoRows([slip], { patientId: patient.id, hospitalId: patient.hospitalId || patient.registeredHospitalId, kind: 'lab_slip', takenAt: atDate.toISOString(), consentForPhotography: false, caption: `Lab slip: ${testName.trim()}`, problemId: problemId || undefined }, user)[0]
-        : undefined;
       await saveResults({
         patient, testName: testName.trim(), panelId: panelId && panelId !== 'other' ? panelId : undefined, catalogCode: catalogCode || undefined,
-        results: built.results, at: atDate, mode: mode === 'scan' ? 'scan' : 'typed',
+        results: built.results, at: atDate, mode: 'typed',
         problemId: problemId || undefined, planItemId: planItemId || undefined, completePlanItem: !!planItemId && completePlanItem,
-        investigationId: requestedId || undefined, slip: slipRow, admissionId,
+        investigationId: requestedId || undefined, admissionId,
       }, user);
       fx.done();
       toast.success(`${built.results.length} result${built.results.length === 1 ? '' : 's'} saved`);
@@ -181,7 +320,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
             <div role="tablist" aria-label="How to enter the results" className="inline-flex rounded-lg border overflow-hidden text-sm">
               <button type="button" role="tab" aria-selected={mode === 'type'} onClick={() => { setMode('type'); if (!rows.length) choosePanel('fbc'); }}
                 className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'type' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><Keyboard size={14} /> Type results</button>
-              <button type="button" role="tab" aria-selected={mode === 'scan'} onClick={() => { setMode('scan'); setRows([]); setScanned(false); }}
+              <button type="button" role="tab" aria-selected={mode === 'scan'} onClick={() => { setMode('scan'); resetRead(); }}
                 className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'scan' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><Sparkles size={14} /> Scan with Claude</button>
             </div>
           </div>
@@ -207,23 +346,63 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
 
           {mode === 'scan' && (
             <div className="rounded-lg border border-dashed border-gray-300 p-3 space-y-2">
-              <p className="text-xs text-gray-600">Photograph the whole slip, flat and in good light. Claude reads the results only; no patient details are sent with the photo, and nothing is saved until you confirm the table.</p>
-              <div className="flex flex-wrap items-center gap-3">
-                {slip && <img src={slip.thumbDataUrl} alt="Lab slip" className="h-20 rounded border object-cover" />}
-                <label className="btn btn-secondary text-sm cursor-pointer inline-flex items-center gap-1">
-                  <Camera size={16} /> {slip ? 'Retake' : 'Photograph slip'}
-                  <input type="file" accept="image/*" capture="environment" className="hidden" onChange={e => void pickSlip(e.target.files)} />
+              <p className="text-xs text-gray-600">Add every page: photograph the slips one after another, or choose several photos or PDFs from the phone. Photograph each page whole, flat and in good light. Claude reads the results only; no patient details are sent with the pages, and nothing is saved until you confirm the tables.</p>
+              {slips.length > 0 && (
+                <ol className="flex flex-wrap gap-3 pt-1" aria-label="Pages to read">
+                  {slips.map((p, i) => (
+                    <li key={p.id} className="relative">
+                      <img src={p.thumbDataUrl} alt={`Page ${i + 1}`} className="h-24 w-[4.5rem] sm:h-28 sm:w-20 rounded border object-cover bg-white" />
+                      <span className="absolute bottom-1 left-1 rounded bg-black/60 px-1 text-[10px] font-medium text-white">{i + 1}</span>
+                      <button type="button" aria-label={`Remove page ${i + 1}`} disabled={scanning} onClick={() => removeSlip(p.id)}
+                        className="absolute -top-2 -right-2 flex h-7 w-7 items-center justify-center rounded-full border bg-white text-gray-600 shadow disabled:opacity-50">
+                        <X size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                <label className={`btn btn-secondary text-sm cursor-pointer inline-flex items-center justify-center gap-1 ${scanning || slips.length >= MAX_SLIP_PAGES ? 'pointer-events-none opacity-50' : ''}`}>
+                  <Camera size={16} /> {slips.length ? 'Take another photo' : 'Take photo'}
+                  <input type="file" accept="image/*" capture="environment" className="hidden" data-testid="slip-camera"
+                    onChange={e => { void takePhoto(e.target.files); e.target.value = ''; }} />
                 </label>
-                <AsyncButton type="button" status={scanning ? 'working' : 'idle'} workingLabel="Claude is reading…" disabled={!slip || scanning} onClick={readSlip}
-                  className="px-3 py-2 text-sm rounded-lg bg-indigo-700 text-white disabled:opacity-50">Read with Claude</AsyncButton>
+                <label className={`btn btn-secondary text-sm cursor-pointer inline-flex items-center justify-center gap-1 ${scanning || adding || slips.length >= MAX_SLIP_PAGES ? 'pointer-events-none opacity-50' : ''}`}>
+                  <FolderOpen size={16} /> {adding ? 'Adding…' : 'Choose files'}
+                  <input type="file" accept="image/*,application/pdf,.pdf" multiple className="hidden" data-testid="slip-files"
+                    onChange={e => { void choosePages(e.target.files); e.target.value = ''; }} />
+                </label>
+                <AsyncButton type="button" status={scanning ? 'working' : 'idle'}
+                  workingLabel={readProgress && readProgress.total > 1 ? `Reading page ${readProgress.done + 1} of ${readProgress.total}…` : 'Claude is reading…'}
+                  disabled={!slips.length || scanning || adding} onClick={readSlips}
+                  className="col-span-2 px-3 py-2 text-sm rounded-lg bg-indigo-700 text-white disabled:opacity-50">
+                  {slips.length > 1 ? `Read ${slips.length} pages with Claude` : 'Read with Claude'}
+                </AsyncButton>
               </div>
+              {slips.length > 0 && <p className="text-[11px] text-gray-500">{slips.length} of up to {MAX_SLIP_PAGES} pages</p>}
               {scanError && (
                 <div className="rounded bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900 space-y-1">
                   <p>{scanError}</p>
                   <button type="button" className="underline" onClick={() => { setMode('type'); choosePanel(panelId && panelId !== 'other' && PANEL_BY_ID[panelId] ? panelId : 'fbc'); }}>Type the results instead</button>
                 </div>
               )}
+              {pageNotes.length > 0 && <p className="text-xs text-amber-800">{pageNotes.join(' · ')}</p>}
               {unreadable.length > 0 && <p className="text-xs text-amber-800">Could not read: {unreadable.join('; ')}</p>}
+            </div>
+          )}
+
+          {mode === 'scan' && scanned && groups.length > 1 && (
+            <div className="space-y-2">
+              <p className="text-xs text-gray-600">Claude found {groups.length} tests. Check each one; they are saved together, each with its own pages.</p>
+              <div role="tablist" aria-label="Tests found" className="flex flex-wrap gap-2">
+                {groups.map((g, i) => (
+                  <button key={g.key} type="button" role="tab" aria-selected={i === active} onClick={() => switchGroup(i)}
+                    className={`rounded-full border px-3 py-1.5 text-xs ${i === active ? 'border-sky-700 bg-sky-700 text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
+                    {(i === active ? testName : g.testName) || 'Unnamed test'} · {pagesLabel(g.pages)}
+                  </button>
+                ))}
+              </div>
+              <button type="button" onClick={() => dropGroup(active)} className="text-xs text-red-700 underline">Don't save this test</button>
             </div>
           )}
 
