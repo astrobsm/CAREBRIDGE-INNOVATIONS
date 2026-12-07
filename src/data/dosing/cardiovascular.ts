@@ -482,15 +482,15 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     routes: [{
       // Surgical VTE prophylaxis is the default; treatment (200 units/kg once daily) is chosen deliberately.
       route: 'subcutaneous', options: ['2500 units', '5000 units'], frequencies: ['Once daily'],
-      adult: { dose: '5000 units', frequency: 'Once daily', duration: '7 days', note: 'VTE prophylaxis: moderate risk 2500 units 1–2 hours before surgery, then once daily; high risk 5000 units the evening before surgery, then every evening. Treatment of DVT/PE: 200 units/kg once daily (max 18,000 units); check platelets.' },
+      adult: { dose: '5000 units', frequency: 'Once daily', duration: '7 days', note: 'VTE prophylaxis: 5000 units once daily is the standard prophylactic dose (NICE NG89); moderate risk 2500 units 1–2 hours before surgery, then once daily; high risk 5000 units the evening before surgery, then every evening. Treatment of DVT/PE: 200 units/kg once daily (max 18,000 units); check platelets.' },
     }],
   },
   {
     name: 'Tinzaparin', genericName: 'Tinzaparin Sodium', categories: ['anticoagulants'],
     aliases: ['Innohep'],
     instructions: 'Injected under the skin of the tummy, alternating sides. Do not expel the air bubble or rub the site afterwards. Bruising at the site is common. Report bleeding, black stools or unusual bruising.',
-    // CHECK: renal threshold (BNF: risk of accumulation; monitor anti-Xa).
-    renal: 'eGFR under 30: use with caution and check anti-Xa levels.', elderly: 'Check kidney function first.',
+    // CHECK: renal wording (conservative, 7 Dec: caution under eGFR 30 with anti-Xa monitoring).
+    renal: 'eGFR under 30: use with caution and monitor anti-Xa levels.', elderly: 'Check kidney function first.',
     routes: [{
       route: 'subcutaneous', options: ['3500 units', '4500 units'], frequencies: ['Once daily'],
       adult: { dose: '3500 units', frequency: 'Once daily', duration: '7 days', note: 'VTE prophylaxis, general surgery: 3500 units 2 hours before surgery, then once daily. High risk (e.g. orthopaedic): 50 units/kg 12 hours before surgery, then once daily. Treatment of DVT/PE: 175 units/kg once daily.' },
@@ -518,8 +518,8 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     name: 'Lercanidipine', genericName: 'Lercanidipine Hydrochloride', categories: ['antihypertensives'],
     aliases: ['Zanidip'],
     instructions: 'Take at least 15 minutes before a meal, at the same time each day. Ankle swelling, flushing and headache are common at first. Avoid grapefruit juice.',
-    // CHECK: renal threshold.
-    renal: 'Avoid if eGFR is under 30.', hepatic: 'Avoid in severe liver disease.',
+    // CHECK: renal and hepatic wording (conservative, 7 Dec).
+    renal: 'Avoid in severe kidney impairment (eGFR under 30).', hepatic: 'Avoid in severe liver disease.',
     routes: [{ route: 'oral', options: ['10 mg', '20 mg'], adult: { dose: '10 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '20 mg', note: 'Increase to 20 mg after at least 2 weeks if needed.' } }],
   },
   {

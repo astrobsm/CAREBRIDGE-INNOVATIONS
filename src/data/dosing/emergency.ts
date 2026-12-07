@@ -575,8 +575,8 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     renal: 'Longer action: use the lower maintenance doses and monitor the block.', hepatic: 'Longer action: monitor the block.',
     routes: [{
       route: 'intravenous', options: ['0.6 mg/kg', '1 mg/kg'], frequencies: ['Once only'],
-      // CHECK: the 100 mg cap is a practical limit for the suggestion, not a BNF figure (dose on ideal body weight in obesity).
-      adult: { dose: '0.6 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.6, maxPerDose: 100, round: 5 }, note: 'Intubation 600 micrograms/kg; maintenance 150 micrograms/kg as needed. Rapid sequence induction 1–1.2 mg/kg (unlicensed).' },
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): 0.6 mg/kg, cap 100 mg (practice cap).
+      adult: { dose: '0.6 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.6, maxPerDose: 100, round: 5 }, note: 'Intubation 600 micrograms/kg; maintenance 150 micrograms/kg as needed. Rapid sequence induction 1–1.2 mg/kg (unlicensed). Cap 100 mg: practice cap, not a BNF figure; dose obese patients by ideal/adjusted body weight per local anaesthetic practice.' },
       child: { weight: { unit: 'mg', perKg: 0.6, maxPerDose: 100, round: 1 }, frequency: 'Once only', minAgeMonths: 1, avoidReason: 'Neonates: specialist only.', note: 'Intubation 600 micrograms/kg; maintenance 150 micrograms/kg.' },
     }],
   },
@@ -587,8 +587,8 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     renal: 'Longer action: monitor the block.', hepatic: 'Longer action: monitor the block.',
     routes: [{
       route: 'intravenous', options: ['0.1 mg/kg'], frequencies: ['Once only'],
-      // CHECK: the 10 mg cap is a practical limit for the suggestion, not a BNF figure. No child dose entered.
-      adult: { dose: '0.1 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.1, maxPerDose: 10, round: 1 }, note: 'Intubation 80–100 micrograms/kg; maintenance 20–30 micrograms/kg as needed.' },
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): 0.1 mg/kg, cap 10 mg (practice cap). No child dose entered.
+      adult: { dose: '0.1 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.1, maxPerDose: 10, round: 1 }, note: 'Intubation 80–100 micrograms/kg; maintenance 20–30 micrograms/kg as needed. Cap 10 mg: practice cap, not a BNF figure; dose obese patients by ideal/adjusted body weight per local anaesthetic practice.' },
     }],
   },
   {
@@ -598,8 +598,8 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     renal: 'Avoid if eGFR is under 30.',
     routes: [{
       route: 'intravenous', options: ['2 mg/kg', '4 mg/kg', '16 mg/kg'], frequencies: ['Once only'],
-      // CHECK: the 400 mg cap is a practical limit for the routine dose, not a BNF figure. Dose on actual body weight.
-      adult: { dose: '2 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 2, maxPerDose: 400, round: 10 }, note: 'Routine reversal (2 twitches on train-of-four): 2 mg/kg. Deep block (1–2 post-tetanic counts): 4 mg/kg. Immediate reversal after rocuronium 1.2 mg/kg: 16 mg/kg.' },
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): 2 mg/kg, cap 400 mg (practice cap); actual body weight per the SPC.
+      adult: { dose: '2 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 2, maxPerDose: 400, round: 10 }, note: 'Routine reversal (2 twitches on train-of-four): 2 mg/kg. Deep block (1–2 post-tetanic counts): 4 mg/kg. Immediate reversal after rocuronium 1.2 mg/kg: 16 mg/kg. Cap 400 mg: practice cap, not a BNF figure; dose on actual body weight (SPC).' },
       child: { weight: { unit: 'mg', perKg: 2, maxPerDose: 400, round: 5 }, frequency: 'Once only', minAgeMonths: 24, avoidReason: 'Under 2 years: specialist only.', note: 'Routine reversal 2 mg/kg (2–17 years).' },
     }],
   },
@@ -610,8 +610,8 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     elderly: 'Use smaller volumes.',
     routes: [{
       route: 'infiltration', options: ['0.2%', '0.75%', '1%'], frequencies: ['Once only'],
-      // CHECK: the BNF gives up to 200 mg by infiltration; the 3 mg/kg limit for lighter patients is the commonly quoted maximum, not a BNF figure. No child dose entered.
-      adult: { dose: 'Up to 200 mg', frequency: 'Once only', weight: { unit: 'mg', perKg: 3, maxPerDose: 200, round: 5 }, note: 'Infiltration: 2–200 mg (as 2 mg/mL to 7.5 mg/mL). 0.75% = 7.5 mg/mL; 0.2% = 2 mg/mL.' },
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): 3 mg/kg, max 200 mg (the BNF surgical-infiltration maximum). No child dose entered.
+      adult: { dose: 'Up to 200 mg', frequency: 'Once only', weight: { unit: 'mg', perKg: 3, maxPerDose: 200, round: 5 }, note: 'Infiltration: 2–200 mg (as 2 mg/mL to 7.5 mg/mL); max 200 mg (BNF). 0.75% = 7.5 mg/mL; 0.2% = 2 mg/mL.' },
     }],
   },
   {
@@ -621,7 +621,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     elderly: 'Use smaller volumes.',
     routes: [{
       route: 'infiltration', options: ['0.25%', '0.5%'], frequencies: ['Once only'],
-      // CHECK: 2 mg/kg mirrors bupivacaine here; the BNF figures are max 150 mg a single dose and 400 mg in 24 hours. No child dose entered.
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): 2 mg/kg, absolute cap 150 mg a single dose (BNF); 400 mg in 24 hours. No child dose entered.
       adult: { dose: 'Up to 150 mg (60 mL of 0.25%)', frequency: 'Once only', weight: { unit: 'mg', perKg: 2, maxPerDose: 150, round: 5 }, maxDaily: '400 mg', note: 'Max 150 mg as a single dose; max 400 mg in 24 hours. 0.25% = 2.5 mg/mL.' },
     }],
   },
@@ -632,7 +632,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'intravenous', options: ['10 mL of 10%'], frequencies: ['Once only'],
       adult: { dose: '10 mL of 10% (6.8 mmol)', frequency: 'Once only', duration: '1 day', note: 'Cardiac arrest with high potassium, low calcium or calcium-channel-blocker overdose; repeat if needed. For high potassium with ECG changes outside an arrest, calcium gluconate 10% (30 mL) is usual through a peripheral vein.' },
-      // CHECK: child 0.2 mL/kg of 10% (max 10 mL), after APLS.
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): child 0.2 mL/kg of 10% (max 10 mL), after APLS, accepted.
       child: { weight: { unit: 'mL', perKg: 0.2, maxPerDose: 10, round: 0.5 }, frequency: 'Once only', note: '0.2 mL/kg of 10% (max 10 mL), slowly, into a large vein.' },
     }],
   },

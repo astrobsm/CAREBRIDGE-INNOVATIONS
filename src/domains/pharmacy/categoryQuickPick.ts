@@ -21,7 +21,7 @@
  * picks the strength from the listed ones. Every field stays editable.
  */
 import { bnfMedicationDatabase, type BNFMedication } from '../../data/bnfMedicationDatabase';
-import { ADULT_FROM_YEARS, NEONATE_DAYS, drugRecord, suggestDose, type DoseSuggestion, type PatientFacts } from '../../data/dosing';
+import { ADULT_FROM_YEARS, NEONATE_DAYS, drugRecord, suggestDose, unlinkedNote, type DoseSuggestion, type PatientFacts } from '../../data/dosing';
 import { calculateQuantity } from '../../data/prescribingCatalogue';
 import type { MedicationRoute } from '../../types';
 
@@ -130,11 +130,25 @@ export function assumptionText(p: PatientFacts, status: QuickPickStatus): string
 }
 
 /**
+ * Lines dosed differently from their shared record in one formulary category
+ * (decided 7 Dec 2026): `categoryId:name` → the note shown instead of a dose.
+ */
+const UNLINKED_IN_CATEGORY: Record<string, string> = {
+  'skin:Minocycline': 'Acne dosing differs from the infection dose — enter the dose yourself and check it.',
+};
+
+/** Why a formulary line gets no dose from a shared record (a different use with its own dosing), if it does not. */
+export function lineUnlinkedNote(med: { name: string; categoryId?: string }): string | undefined {
+  return unlinkedNote(med.name) ?? (med.categoryId ? UNLINKED_IN_CATEGORY[`${med.categoryId}:${med.name}`] : undefined);
+}
+
+/**
  * The line for a drug picked from the category list (or the search), for this
  * patient. `facts` is what is known of the patient (age, weight, eGFR).
  */
-export function quickPickFill(med: Pick<BNFMedication, 'name' | 'genericName' | 'routes' | 'specialInstructions'>, facts: PatientFacts, opts: { route?: MedicationRoute; now?: Date } = {}): QuickPickFill {
-  const rec = drugRecord(med.name, med.genericName);
+export function quickPickFill(med: Pick<BNFMedication, 'name' | 'genericName' | 'routes' | 'specialInstructions'> & { categoryId?: string }, facts: PatientFacts, opts: { route?: MedicationRoute; now?: Date } = {}): QuickPickFill {
+  const unlinked = lineUnlinkedNote(med);
+  const rec = unlinked ? undefined : drugRecord(med.name, med.genericName);
   const route = opts.route ?? startRoute(med);
   const days = ageDaysOf(facts);
   const isChild = days != null && days < ADULT_FROM_YEARS * 365.25;
@@ -142,11 +156,11 @@ export function quickPickFill(med: Pick<BNFMedication, 'name' | 'genericName' | 
 
   if (!rec || !rec.routes.some(r => r.route === route)) {
     // The formulary lists strengths but no dosing for this patient: nothing is filled in for the dose.
-    const status: QuickPickStatus = isChild ? 'no_child_dose' : 'not_in_dosing_list';
+    const status: QuickPickStatus = isChild && !unlinked ? 'no_child_dose' : 'not_in_dosing_list';
     return {
       ...base, dosage: '', frequency: '', duration: '', quantity: 1,
       instructions: med.specialInstructions || rec?.instructions || '',
-      status, basis: isChild ? NO_CHILD_DOSE : NOT_IN_DOSING_LIST,
+      status, basis: unlinked ?? (isChild ? NO_CHILD_DOSE : NOT_IN_DOSING_LIST),
       assumption: assumptionText(facts, status), notes: [], suggestion: null,
     };
   }

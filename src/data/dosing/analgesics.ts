@@ -346,9 +346,9 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     name: 'Oxycodone', genericName: 'Oxycodone Hydrochloride', categories: ['analgesics'],
     aliases: ['OxyNorm'],
     instructions: OPIOID_INSTRUCTIONS + ' These are the immediate-release capsules or liquid; modified-release tablets are dosed 12 hourly and swallowed whole.',
-    // CHECK: renal and hepatic wording (BNF: reduce the starting dose; avoid in severe impairment).
-    renal: 'Start at a lower dose and increase slowly; avoid in severe kidney impairment.',
-    hepatic: 'Start at a lower dose; avoid in moderate to severe liver disease.',
+    // CHECK: renal and hepatic wording (conservative, 7 Dec: reduce the starting dose; avoid in severe impairment).
+    renal: 'Reduce the starting dose and increase slowly; avoid in severe kidney impairment.',
+    hepatic: 'Reduce the starting dose; avoid in moderate to severe liver disease.',
     elderly: 'Start at the lower end and increase slowly.',
     routes: [{
       route: 'oral', options: ['5 mg', '10 mg', '5 mg/5 mL'], frequencies: ['6 hourly', '4 hourly', 'PRN'],
@@ -379,8 +379,8 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     name: 'Tapentadol', genericName: 'Tapentadol', categories: ['analgesics'],
     aliases: ['Palexia'],
     instructions: OPIOID_INSTRUCTIONS + ' Can cause fits or serotonin toxicity with some antidepressants: tell your doctor everything else you take.',
-    renal: 'Avoid if eGFR is under 30.',
-    // CHECK: hepatic starting dose (SmPC).
+    // CHECK: renal and hepatic wording (conservative, 7 Dec; hepatic starting dose from the SmPC).
+    renal: 'Avoid in severe kidney impairment (eGFR under 30).',
     hepatic: 'Moderate liver disease: start 50 mg no more often than every 8 hours; avoid in severe.',
     routes: [{
       route: 'oral', options: ['50 mg', '75 mg', '100 mg'], frequencies: ['6 hourly', '4 hourly'],
@@ -412,7 +412,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     routes: [
       {
         route: 'oral', options: ['25 mg', '50 mg', '75 mg MR'], frequencies: ['8 hourly', '12 hourly'],
-        adult: { dose: '25 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '200 mg', note: 'Pain and inflammation: 50–200 mg a day in divided doses. Acute gout: 150–200 mg a day in divided doses until the attack settles. Tocolysis (the obstetric list) is a specialist use with its own dose: not this one.' },
+        adult: { dose: '25 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '200 mg', note: 'Pain and inflammation: 50–200 mg a day in divided doses. Acute gout: 150–200 mg a day in divided doses until the attack settles.' },
       },
       {
         route: 'rectal', options: ['100 mg'], frequencies: ['At night', '12 hourly'],
@@ -425,7 +425,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     name: 'Dexketoprofen', genericName: 'Dexketoprofen Trometamol', categories: ['analgesics', 'antiinflammatories'],
     aliases: ['Keral', 'Enantyum'],
     instructions: NSAID_INSTRUCTIONS, renal: NSAID_RENAL,
-    // CHECK: the 50 mg a day starting limit for older people and mild–moderate liver disease (SmPC).
+    // CHECK: renal and hepatic wording (conservative, 7 Dec), and the 50 mg a day starting limit for older people and mild–moderate liver disease (SmPC).
     elderly: 'By mouth, start at no more than 50 mg a day. ' + NSAID_ELDERLY,
     hepatic: 'Mild to moderate: max 50 mg a day by mouth; avoid in severe.',
     routes: [

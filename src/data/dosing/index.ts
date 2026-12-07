@@ -35,6 +35,18 @@ export const DRUG_RECORDS: readonly DrugRecord[] = [
 /** A name compared without case, spaces or punctuation ("Co-Amoxiclav" = "coamoxiclav"). */
 export const drugKey = (s?: string | null) => (s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
+/**
+ * Formulary lines that must not borrow another line's dosing record: the same
+ * medicine for a different use with its own dosing (decided 7 Dec 2026). By
+ * name; the value is the note shown instead of a dose.
+ */
+const UNLINKED_LINES: Record<string, string> = {
+  [drugKey('Indomethacin (Tocolytic)')]: 'Obstetric dosing — prescribe per obstetric protocol.',
+};
+
+/** The note for a formulary line that is never dosed from a shared record, if it is one. */
+export const unlinkedNote = (name?: string | null): string | undefined => UNLINKED_LINES[drugKey(name)];
+
 const BY_KEY = new Map<string, DrugRecord>();
 // Names first, so an alias or generic name never shadows another medicine's own name.
 for (const r of DRUG_RECORDS) if (!BY_KEY.has(drugKey(r.name))) BY_KEY.set(drugKey(r.name), r);
@@ -47,6 +59,7 @@ for (const r of DRUG_RECORDS) if (!BY_KEY.has(drugKey(r.genericName))) BY_KEY.se
  * generic name, then its name without a trailing strength or form.
  */
 export function drugRecord(name?: string | null, genericName?: string | null): DrugRecord | undefined {
+  if (unlinkedNote(name)) return undefined;
   for (const n of [name, genericName]) {
     const k = drugKey(n);
     if (k && BY_KEY.has(k)) return BY_KEY.get(k);

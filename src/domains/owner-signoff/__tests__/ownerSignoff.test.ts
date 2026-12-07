@@ -29,8 +29,8 @@ const item = (id: string) => {
 describe('generated items', () => {
   it('has every section, with the expected counts', () => {
     // B: 46 ward items + 6 theatre items moved to per-piece pricing (3 Dec).
-    // E: +21 CHECK lines from dosing batch 1 (7 Dec, docs/dosing-review/batch-1.md).
-    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 52, C: 373, D: 47, E: 151, F: 36 });
+    // E: +12 CHECK lines still open from dosing batch 1 (7 Dec, docs/dosing-review/batch-1.md).
+    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 52, C: 373, D: 47, E: 142, F: 36 });
     const bySection = SIGNOFF_ITEMS.reduce<Record<string, number>>((a, i) => ({ ...a, [i.section]: (a[i.section] ?? 0) + 1 }), {});
     expect(bySection).toEqual(SIGNOFF_ITEM_COUNTS);
   });

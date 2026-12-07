@@ -137,6 +137,23 @@ describe('batch 1: adults', () => {
     expect(s('Ropivacaine', 'infiltration', adult(110)).dose).toBe('200 mg');
     expect(s('Levobupivacaine', 'infiltration', adult(110)).dose).toBe('150 mg');
   });
+  it('teicoplanin: 6 mg/kg, capped at 800 mg a dose; "6 mg/kg" when no weight is recorded', () => {
+    expect(s('Teicoplanin', 'intravenous', adult(140)).dose).toBe('800 mg');
+    expect(s('Teicoplanin', 'intravenous', { ageYears: 40 }).dose).toBe('6 mg/kg');
+  });
+  it('one peri-operative rule for every SGLT2 inhibitor: stop at least 3 days before surgery', () => {
+    for (const n of ['Canagliflozin', 'Empagliflozin', 'Dapagliflozin']) {
+      expect(rec(n).instructions, n).toMatch(/Stop at least 3 days before surgery/);
+      expect(rec(n).instructions, n).not.toMatch(/Stop 3 days before major surgery/);
+      expect(s(n, 'oral', adult()).notes.join(' '), n).toMatch(/CPOC/);
+    }
+  });
+  it('the anaesthesia caps are labelled as practice caps', () => {
+    for (const n of ['Rocuronium', 'Vecuronium', 'Sugammadex']) {
+      expect(s(n, 'intravenous', adult()).notes.join(' '), n).toMatch(/practice cap, not a BNF figure/);
+    }
+    expect(s('Sugammadex', 'intravenous', adult()).notes.join(' ')).toMatch(/actual body weight/);
+  });
   it('kidney notes show when the eGFR is low', () => {
     const x = suggestDose(rec('Alogliptin'), 'oral', { ...adult(), egfr: 40 }, { now: NOW });
     expect(x.notes.join(' ')).toMatch(/12\.5 mg/);
@@ -173,7 +190,7 @@ describe('batch 1: the formulary lines are picked up by the pharmacy quick-pick'
   /** Formulary names (as listed) now covered by a record, new or by alias. */
   const COVERED = [
     'Magnesium Hydroxide', 'Sodium Picosulfate', 'Microlax Enema', 'Lercanidipine', 'Prazosin', 'Prazosin (BPH)', 'Clonidine', 'Nebivolol',
-    'Dalteparin', 'Tinzaparin', 'Prasugrel', 'Pravastatin', 'Ezetimibe', 'Indomethacin', 'Indomethacin (Tocolytic)', 'Ketoprofen', 'Oxycodone',
+    'Dalteparin', 'Tinzaparin', 'Prasugrel', 'Pravastatin', 'Ezetimibe', 'Indomethacin', 'Ketoprofen', 'Oxycodone',
     'Buprenorphine', 'Nalbuphine', 'Tapentadol', 'Temazepam', 'Temazepam Premed', 'Procaine Penicillin', 'Cefazolin', 'Cefaclor', 'Cefoxitin',
     'Minocycline', 'Teicoplanin', 'Regular Insulin', 'Biphasic Isophane 30/70', 'Repaglinide', 'Saxagliptin', 'Alogliptin', 'Canagliflozin',
     'Glucagon', 'Calcium Chloride', 'Calcium Chloride 10%', 'Plasmalyte', 'Dexketoprofen', 'Parecoxib', 'Fluticasone Propionate Nasal Spray',
@@ -185,6 +202,31 @@ describe('batch 1: the formulary lines are picked up by the pharmacy quick-pick'
     const f = quickPickFill(line(name), adult(), { now: NOW });
     expect(f.status).toBe('ok');
     expect(f.dosage).not.toBe('');
+  });
+
+  it('Indomethacin (Tocolytic) is not dosed from the NSAID record: blank, with the obstetric note', () => {
+    const m = line('Indomethacin (Tocolytic)');
+    expect(drugRecord(m.name, m.genericName)).toBeUndefined();
+    const f = quickPickFill(m, adult(30), { now: NOW });
+    expect(f.dosage).toBe('');
+    expect(f.basis).toBe('Obstetric dosing — prescribe per obstetric protocol.');
+    // The analgesic lines still get the NSAID dose.
+    expect(quickPickFill(line('Indomethacin'), adult(), { now: NOW }).dosage).toBe('25 mg');
+  });
+
+  it('minocycline on the acne list is blank (acne dosing differs); on the infections list it gets 100 mg', () => {
+    const acne = lines.find(l => l.name === 'Minocycline' && l.categoryId === 'skin')!;
+    const infection = lines.find(l => l.name === 'Minocycline' && l.categoryId === 'infections')!;
+    const a = quickPickFill(acne, adult(), { now: NOW });
+    expect(a.dosage).toBe('');
+    expect(a.basis).toMatch(/Acne dosing differs/);
+    expect(quickPickFill(infection, adult(), { now: NOW }).dosage).toBe('100 mg');
+  });
+
+  it('Temazepam Premed keeps the shared record, with the premedication note', () => {
+    const f = quickPickFill(line('Temazepam Premed'), adult(), { now: NOW });
+    expect(f.dosage).toBe('10 mg');
+    expect(f.notes.join(' ')).toMatch(/Premedication: 10–20 mg 1 hour before surgery/);
   });
 
   it('a child picked a drug with no child dose gets a blank dose, not the adult one', () => {

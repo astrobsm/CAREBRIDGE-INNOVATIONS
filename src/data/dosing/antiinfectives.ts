@@ -840,7 +840,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['250 mg', '500 mg', '125 mg/5 mL', '250 mg/5 mL'], frequencies: ['8 hourly'],
       adult: { dose: '250 mg', frequency: '8 hourly', duration: '7 days', maxDaily: '4 g', note: 'Severe infection: 500 mg 8 hourly (max 4 g a day).' },
-      // CHECK: BNFc age bands.
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): BNFc age bands accepted.
       child: {
         bands: [
           { minMonths: 1, maxMonths: 12, dose: '62.5 mg' },
@@ -859,7 +859,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     renal: BETALACTAM_RENAL,
     routes: [{
       route: 'intramuscular', options: ['600 mg', '1.2 g'], frequencies: ['Once daily'],
-      // CHECK: adult 1.2 g (1.2 million units) once daily and child 50 mg/kg (50,000 units/kg) once daily, after the WHO Model Formulary and Pocket Book; not in the BNF.
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): adult 1.2 g (1.2 million units) once daily and child 50 mg/kg (50,000 units/kg) once daily, after the WHO Model Formulary and Pocket Book (not a BNF drug), accepted.
       adult: { dose: '1.2 g (1.2 million units)', frequency: 'Once daily', duration: '10 days', note: '1 mg ≈ 1000 units. Course length depends on the infection (syphilis regimens differ).' },
       child: { weight: { unit: 'mg', perKg: 50, maxPerDose: 1200, round: 25 }, frequency: 'Once daily', duration: '7 days', note: '50 mg/kg (50,000 units/kg) once daily, deep IM.' },
       instructions: 'Deep injection into the upper outer buttock (thigh in small children). Never into a vein.',
@@ -868,8 +868,9 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
   {
     name: 'Minocycline', genericName: 'Minocycline', categories: ['antibiotics'], aliases: ['Minocin'],
     instructions: 'Swallow whole with a full glass of water, sitting or standing (it can burn the gullet). Do not take antacids, iron, zinc or calcium within 2–3 hours. Can cause dizziness; stop and get advice for a rash, joint pain, skin darkening or yellow eyes.',
-    // CHECK: renal wording.
+    // CHECK: renal and hepatic wording (conservative, 7 Dec).
     renal: 'Use with caution; avoid in severe kidney impairment.',
+    hepatic: 'Use with caution; avoid in severe liver disease.',
     routes: [{
       route: 'oral', options: ['50 mg', '100 mg'], frequencies: ['12 hourly', 'Once daily'],
       adult: { dose: '100 mg', frequency: '12 hourly', duration: '7 days', maxDaily: '200 mg', note: 'Acne (the skin list): 100 mg once daily for at least 3 months; no longer a first choice for acne (lupus-like and liver reactions).' },
@@ -882,8 +883,8 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     renal: 'Loading doses unchanged. From day 4: eGFR 30–80, halve the dose; under 30, a third of the dose (or the full dose every 2 or 3 days).',
     routes: [{
       route: 'intravenous', options: ['400 mg', '600 mg', '800 mg'], frequencies: ['Once daily', '12 hourly'],
-      // CHECK: the BNF doses by weight (6 mg/kg); 400 mg is about 6 mg/kg for a 70 kg adult. Kept as a fixed dose: the BNF gives no maximum to cap a mg/kg dose.
-      adult: { dose: '400 mg', frequency: 'Once daily', duration: '7 days', note: 'Skin, soft-tissue and other complicated infections: load 6 mg/kg (about 400 mg) every 12 hours for 3 doses, then 6 mg/kg once daily. Bone and joint infection: 12 mg/kg, with trough levels.' },
+      // Decided 7 Dec 2026 (on the owner's instruction, by Claude's recommendation): 6 mg/kg by weight, capped at 800 mg a dose (the cap is a practice cap, not a BNF figure).
+      adult: { dose: '6 mg/kg', frequency: 'Once daily', duration: '7 days', weight: { unit: 'mg', perKg: 6, maxPerDose: 800, round: 50 }, note: 'Skin, soft-tissue and other complicated infections: loading 6 mg/kg every 12 hours for 3 doses, then 6 mg/kg once daily (max 800 mg a dose: practice cap). Bone and joint infection: 12 mg/kg, with trough levels.' },
     }],
   },
 ];

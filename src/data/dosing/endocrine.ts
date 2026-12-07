@@ -17,6 +17,9 @@ const INSULIN_RENAL = 'Needs often fall as eGFR falls: check sugars closely and 
 const SU_INSTRUCTIONS = 'Take with breakfast (or the first main meal). Can cause a low sugar: never skip meals; carry sugar or sweets. Know the signs (sweating, shaking, confusion).';
 const SU_ELDERLY = 'Higher risk of low sugars: prefer gliclazide and start low.';
 const STEROID_INSTRUCTIONS = 'Take in the morning with or after breakfast. Do not stop suddenly after more than 3 weeks (or after high doses): the dose is tapered. Can raise blood sugar and blood pressure, upset the stomach and affect mood and sleep. Carry a steroid card on long courses; tell any doctor treating you.';
+/** One peri-operative rule for every SGLT2 inhibitor (decided 7 Dec 2026, after the US FDA labels; more cautious than CPOC). */
+const SGLT2_SURGERY = 'Stop at least 3 days before surgery (ertugliflozin 4 days); restart only when eating and drinking normally and well hydrated. If unwell, check ketones: ketoacidosis can occur with normal sugars.';
+const SGLT2_SURGERY_NOTE = 'Peri-operative: stop at least 3 days before surgery (US FDA labels; ertugliflozin 4 days). The UK CPOC guideline\'s shorter rule (omit the day before and the day of surgery) is an alternative.';
 const DIABETES_SICK_DAY = 'If you are vomiting, have diarrhoea or cannot eat and drink, stop it until you are eating and drinking again (sick-day rule) and get advice.';
 
 export const ENDOCRINE_DRUGS: DrugRecord[] = [
@@ -108,16 +111,16 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
   {
     name: 'Empagliflozin', genericName: 'Empagliflozin', categories: ['antidiabetics'],
     aliases: ['Jardiance'],
-    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' Stop 3 days before major surgery (risk of ketoacidosis even with normal sugars).',
+    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' ' + SGLT2_SURGERY,
     renal: 'Diabetes: do not start if eGFR is under 30 (less effect on sugar); heart and kidney benefit continues to eGFR 20.', elderly: 'Watch for dehydration and falls.',
-    routes: [{ route: 'oral', options: ['10 mg', '25 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '25 mg', note: 'Heart failure / chronic kidney disease: 10 mg once daily.' } }],
+    routes: [{ route: 'oral', options: ['10 mg', '25 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '25 mg', note: 'Heart failure / chronic kidney disease: 10 mg once daily. ' + SGLT2_SURGERY_NOTE } }],
   },
   {
     name: 'Dapagliflozin', genericName: 'Dapagliflozin', categories: ['antidiabetics'],
     aliases: ['Forxiga', 'Farxiga'],
-    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' Stop 3 days before major surgery (risk of ketoacidosis even with normal sugars).',
+    instructions: 'Take in the morning with or without food; drink enough water. Keep the genital area clean (thrush is common). ' + DIABETES_SICK_DAY + ' ' + SGLT2_SURGERY,
     renal: 'Diabetes: do not start if eGFR is under 25 (less effect on sugar); heart and kidney benefit continues.', elderly: 'Watch for dehydration and falls.',
-    routes: [{ route: 'oral', options: ['5 mg', '10 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '10 mg' } }],
+    routes: [{ route: 'oral', options: ['5 mg', '10 mg'], adult: { dose: '10 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '10 mg', note: SGLT2_SURGERY_NOTE } }],
   },
   {
     name: 'Acarbose', genericName: 'Acarbose', categories: ['antidiabetics'],
@@ -458,9 +461,9 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
   {
     name: 'Canagliflozin', genericName: 'Canagliflozin', categories: ['antidiabetics'],
     aliases: ['Invokana'],
-    instructions: 'Take before breakfast; drink enough water. Keep the genital area clean (thrush is common). Check your feet every day and report any sore. ' + DIABETES_SICK_DAY + ' Stop 3 days before major surgery (risk of ketoacidosis even with normal sugars).',
+    instructions: 'Take before breakfast; drink enough water. Keep the genital area clean (thrush is common). Check your feet every day and report any sore. ' + DIABETES_SICK_DAY + ' ' + SGLT2_SURGERY,
     renal: 'eGFR under 60: max 100 mg once daily; do not start for sugar control if eGFR is under 30.', elderly: 'Watch for dehydration and falls.',
-    routes: [{ route: 'oral', options: ['100 mg', '300 mg'], adult: { dose: '100 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '300 mg', note: 'Increase to 300 mg once daily if needed and eGFR is 60 or more.' } }],
+    routes: [{ route: 'oral', options: ['100 mg', '300 mg'], adult: { dose: '100 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '300 mg', note: 'Increase to 300 mg once daily if needed and eGFR is 60 or more. ' + SGLT2_SURGERY_NOTE } }],
   },
   {
     name: 'Glucagon', genericName: 'Glucagon', categories: ['antidiabetics', 'others'],

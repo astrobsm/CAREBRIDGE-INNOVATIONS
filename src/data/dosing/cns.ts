@@ -665,7 +665,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     renal: 'Start with a smaller dose in severe kidney impairment.', elderly: '10 mg (max 20 mg); high risk of falls, confusion and over-sedation.', hepatic: BENZO_HEPATIC,
     routes: [{
       route: 'oral', options: ['10 mg', '20 mg'], frequencies: ['At night', 'Once only'],
-      adult: { dose: '10 mg', frequency: 'At night', duration: '7 days', maxDaily: '40 mg', note: 'Insomnia: 10–20 mg at bedtime (up to 40 mg in exceptional cases), short term only. Premedication (the anaesthesia list): 10–20 mg once, 1 hour before the operation.' },
+      adult: { dose: '10 mg', frequency: 'At night', duration: '7 days', maxDaily: '40 mg', note: 'Insomnia: 10–20 mg at bedtime (up to 40 mg in exceptional cases), short term only. Premedication: 10–20 mg 1 hour before surgery.' },
     }],
   },
 ];

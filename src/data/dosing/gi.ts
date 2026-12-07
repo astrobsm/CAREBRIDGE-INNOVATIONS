@@ -562,7 +562,7 @@ export const GI_DRUGS: DrugRecord[] = [
     renal: 'Max 625 micrograms a dose.', hepatic: 'Max 625 micrograms a dose.', elderly: '625 micrograms a dose.',
     routes: [{
       route: 'intravenous', options: ['625 micrograms', '1.25 mg'], frequencies: ['Once only', '6 hourly'],
-      adult: { dose: '625 micrograms', frequency: 'Once only', duration: '1 day', note: 'Post-operative nausea and vomiting: 625 micrograms–1.25 mg, 30 minutes before the end of surgery; repeat every 6 hours if needed.' },
+      adult: { dose: '625 micrograms', frequency: 'Once only', duration: '1 day', note: 'Post-operative nausea and vomiting: 625 micrograms, 30 minutes before the end of surgery; repeat every 6 hours if needed. 1.25 mg is the maximum single dose. QT prolongation: avoid with other QT-prolonging medicines.' },
       child: { weight: { unit: 'microgram', perKg: 20, maxPerDose: 1250, round: 10 }, frequency: 'Once only', minAgeMonths: 24, avoidReason: 'Not under 2 years.', note: '20–50 micrograms/kg (max 1.25 mg), 30 minutes before the end of surgery.' },
     }],
   },
