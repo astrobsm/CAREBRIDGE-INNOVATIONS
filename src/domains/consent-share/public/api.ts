@@ -11,9 +11,26 @@ export interface ConsentShareMeta {
   created_at: string;
   expires_at: string;
   snapshot_at: string | null;
-  /** The link has taken its one signed submission. */
+  /** The link has taken a signed submission (any, even a rejected one). */
   submitted: boolean;
   submitted_at: string | null;
+  /**
+   * The latest signed submission and the surgeon's decision; null when never
+   * signed. Absent (undefined) from a server without
+   * 20261214100000_consent_link_reject_resign.sql.
+   */
+  decision?: ConsentDecision | null;
+  /** The link takes a signature now (never signed, or rejected and under the cap). */
+  can_sign?: boolean;
+}
+
+/** Only these fields: the reason when rejected, the surgeon's name when countersigned. */
+export interface ConsentDecision {
+  status: 'pending' | 'accepted' | 'rejected';
+  submitted_at?: string | null;
+  decided_at?: string | null;
+  decision_note?: string | null;
+  decided_by_name?: string | null;
 }
 
 type Refusal =
@@ -26,7 +43,8 @@ export type SubmitResult =
   | { ok: true; submission_id: string; submitted_at: string }
   | Refusal
   | { ok: false; error: 'bad_payload'; detail?: string }
-  | { ok: false; error: 'already_signed'; submitted_at?: string };
+  | { ok: false; error: 'already_signed'; submitted_at?: string; decision?: ConsentDecision }
+  | { ok: false; error: 'too_many_submissions'; decision?: ConsentDecision };
 export type StatusResult = { needs_pin: boolean; expired_or_invalid: boolean };
 
 export class ConsentApiError extends Error {

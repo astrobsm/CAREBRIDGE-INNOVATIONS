@@ -7,13 +7,19 @@
  * those the consent asks about), name and phone, a drawn signature ->
  * submit -> "Sent — the surgeon will countersign".
  *
- * The link takes ONE signed submission; after that it still opens to read.
+ * After the PIN the link shows the surgeon's decision on the latest signature
+ * (owner, 7 Dec 2026): pending -> "the surgeon will countersign" (no new
+ * signature); accepted -> "Countersigned" with the date and the surgeon's
+ * name; rejected -> "Not accepted" with the surgeon's reason, and the patient
+ * may read and sign again on the same link (up to 5 signatures per link). A
+ * server without 20261214100000_consent_link_reject_resign.sql sends no
+ * decision: the page then behaves as before (one signature per link).
  * A thumbprint is not offered here: it needs a witness. Nothing is final
  * until the surgeon countersigns on the staff device. The answers are kept in
  * this tab's sessionStorage until sent (never the PIN or the signature).
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { CheckCircle2, Lock, ShieldAlert } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Lock, ShieldAlert } from 'lucide-react';
 import SignaturePad, { type SignatureValue } from '../../surgery/preop/components/SignaturePad';
 import { consentLinkTokenFromPath } from '../route';
 import {
@@ -23,10 +29,13 @@ import {
 import { consentPayloadProblem, consentProblemInWords, requirementsOf } from '../validate';
 import { ConsentApiError, createConsentApi, envConfig, type ConsentApi, type ConsentShareMeta } from './api';
 import { clearForm, describeDevice, draftKey, formToPayload, loadForm, saveForm, type ConsentDraftForm } from './draft';
+import { linkSigningState, mayShowForm, type LinkSigningState } from './linkState';
 
 export const CONSENT_PAGE_TITLE = 'AstroHEALTH — consent for your operation';
 export const INVALID_MESSAGE = 'This link is not available. It may have expired (links last 7 days), been replaced by a newer link, or been withdrawn, or the address may be incomplete. Please ask the surgeon who sent it for a new link.';
 export const SENT_MESSAGE = 'Sent — the surgeon will countersign. Your consent is not final until the surgeon has countersigned it.';
+export const SIGN_AGAIN_MESSAGE = 'Please read the consent again, then answer the questions and sign again below. Your new signature goes to the surgeon to countersign.';
+export const NO_MORE_SIGNATURES_MESSAGE = 'This link cannot take another signature. Please ask the surgeon for a new link.';
 
 type Screen =
   | { name: 'loading' }
@@ -100,6 +109,37 @@ function Notice({ icon, title, text, testId, children }: { icon: ReactNode; titl
       </div>
     </Shell>
   );
+}
+
+/** The surgeon's decision on the latest signature: countersigned, or not accepted with the reason. */
+export function DecisionBanner({ state }: { state: LinkSigningState }) {
+  if (state.kind === 'accepted') {
+    return (
+      <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950 space-y-1" data-testid="cl-countersigned">
+        <p className="flex items-center gap-2 font-semibold"><CheckCircle2 size={18} className="text-emerald-700" aria-hidden="true" /> Countersigned</p>
+        <p>
+          {state.decidedBy ? `${state.decidedBy} countersigned` : 'The surgeon countersigned'} this consent{state.decidedAt ? ` on ${fmt(state.decidedAt)}` : ''}. Your consent is complete; there is nothing more to sign on this link.
+          If you have changed your mind or have questions, contact the surgeon.
+        </p>
+      </div>
+    );
+  }
+  if (state.kind === 'rejected') {
+    return (
+      <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 space-y-2" data-testid="cl-rejected">
+        <p className="flex items-center gap-2 font-semibold"><AlertTriangle size={18} className="text-amber-700" aria-hidden="true" /> Not accepted</p>
+        <p>The surgeon did not accept the consent signed{state.submittedAt ? ` on ${fmt(state.submittedAt)}` : ''}{state.decidedAt ? ` (decided ${fmt(state.decidedAt)})` : ''}.</p>
+        {state.reason && (
+          <div className="rounded-lg border border-amber-200 bg-white p-2.5" data-testid="cl-rejected-reason">
+            <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">The surgeon's reason</p>
+            <p className="whitespace-pre-wrap text-gray-900">{state.reason}</p>
+          </div>
+        )}
+        <p className="font-medium">{state.canSignAgain ? SIGN_AGAIN_MESSAGE : NO_MORE_SIGNATURES_MESSAGE}</p>
+      </div>
+    );
+  }
+  return null;
 }
 
 /** The consent text: the same sections, in the same order, as the on-screen consent sheet. */
@@ -288,13 +328,23 @@ export default function ConsentLinkApp({ api: apiProp, pathname, storage }: { ap
       const r = await api.submit(token, pin, payload);
       if (r.ok) {
         clearForm(store, draftKey(token));
-        const share = { ...screen.share, submitted: true, submitted_at: r.submitted_at };
+        const share = {
+          ...screen.share, submitted: true, submitted_at: r.submitted_at,
+          // Only when the server reports decisions; an older server keeps today's shape.
+          ...(screen.share.decision !== undefined ? { decision: { status: 'pending' as const, submitted_at: r.submitted_at }, can_sign: false } : {}),
+        };
         setScreen({ name: 'sent', at: r.submitted_at, share, snapshot: screen.snapshot });
         return;
       }
       if (r.error === 'bad_payload') { setSubmitError(consentProblemInWords(('detail' in r && r.detail) || '')); return; }
       if (r.error === 'already_signed') {
-        setScreen({ name: 'consent', share: { ...screen.share, submitted: true, submitted_at: ('submitted_at' in r && r.submitted_at) || screen.share.submitted_at }, snapshot: screen.snapshot });
+        const submittedAt = ('submitted_at' in r && r.submitted_at) || screen.share.submitted_at;
+        const decision = r.decision ?? (screen.share.decision !== undefined ? { status: 'pending' as const, submitted_at: submittedAt } : undefined);
+        setScreen({ name: 'consent', share: { ...screen.share, submitted: true, submitted_at: submittedAt, ...(decision ? { decision, can_sign: false } : {}) }, snapshot: screen.snapshot });
+        return;
+      }
+      if (r.error === 'too_many_submissions') {
+        setScreen({ name: 'consent', share: { ...screen.share, decision: r.decision ?? screen.share.decision, can_sign: false }, snapshot: screen.snapshot });
         return;
       }
       refusal(r);
@@ -321,23 +371,25 @@ export default function ConsentLinkApp({ api: apiProp, pathname, storage }: { ap
     );
   }
   if (screen.name === 'consent' && form) {
-    const signed = screen.share.submitted;
+    const state = linkSigningState(screen.share);
     return (
       <Shell wide>
         <div className="space-y-5">
+          <DecisionBanner state={state} />
           <ConsentText share={screen.share} snapshot={screen.snapshot} />
-          {signed ? (
+          {state.kind === 'pending' && (
             <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900" data-testid="cl-already-signed">
-              This consent was signed and sent{screen.share.submitted_at ? ` on ${fmt(screen.share.submitted_at)}` : ''}. The surgeon will countersign; it cannot be signed again on this link. If you have changed your mind or have questions, contact the surgeon.
+              This consent was signed and sent{state.submittedAt ? ` on ${fmt(state.submittedAt)}` : ''}. The surgeon will countersign; it cannot be signed again on this link. If you have changed your mind or have questions, contact the surgeon.
             </p>
-          ) : (
+          )}
+          {mayShowForm(state) && (
             <form className="space-y-4" onSubmit={e => { e.preventDefault(); void submit(); }}>
               <SigningForm snapshot={screen.snapshot} form={form} onChange={change} />
               {submitError && <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-2.5 text-sm text-red-800">{submitError}</p>}
               <button type="submit" disabled={busy} className="w-full min-h-[52px] rounded-xl bg-indigo-800 text-base font-semibold text-white disabled:opacity-50" data-testid="cl-submit">
-                {busy ? 'Sending…' : 'Sign and send to the surgeon'}
+                {busy ? 'Sending…' : state.kind === 'rejected' ? 'Sign again and send to the surgeon' : 'Sign and send to the surgeon'}
               </button>
-              <p className="text-xs text-gray-600">The link takes one signed consent. Nothing is final until the surgeon countersigns.</p>
+              <p className="text-xs text-gray-600">Nothing is final until the surgeon countersigns.</p>
             </form>
           )}
         </div>

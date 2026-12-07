@@ -237,4 +237,12 @@ describe('links and messages', () => {
     expect(consentShareState({ ...base, revoked_at: AT, revoked_reason: 'replaced' })).toBe('replaced');
     expect(consentShareState({ ...base, expires_at: '2000-01-01T00:00:00Z' })).toBe('expired');
   });
+  it('the teach-back minimum stays 10 characters (owner, 7 Dec 2026), here and in the database', () => {
+    expect(CONSENT_LIMITS.teachBackMin).toBe(10);
+    const pkg = pkg0();
+    const snap = snapFor(pkg);
+    const req = requirementsOf(snap);
+    expect(consentPayloadProblem(formToPayload(filled(snap, { teachBack: 'x'.repeat(10) }), snap, 'test'), req)).toBeNull();
+    expect(consentPayloadProblem(formToPayload(filled(snap, { teachBack: 'x'.repeat(9) }), snap, 'test'), req)).not.toBeNull();
+  });
 });
