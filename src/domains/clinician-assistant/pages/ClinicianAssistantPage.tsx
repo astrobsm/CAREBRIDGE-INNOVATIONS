@@ -29,7 +29,7 @@ import {
 import type { Severity } from '../services/engine/types';
 import BedsideCalculators from '../components/BedsideCalculators';
 import ScanReportsPanel from '../components/ScanReportsPanel';
-import { buildFromPatientRecord } from '../services/patientBridge';
+import { buildFromPatientRecord, type RecordReport } from '../services/patientBridge';
 import { runForContext } from '../services/clinicianAssistantService';
 import type { Extraction } from '../services/engine/context';
 
@@ -88,6 +88,17 @@ export default function ClinicianAssistantPage() {
   // Record values kept so a scan can be merged with them rather than replacing.
   const [recordExtraction, setRecordExtraction] = useState<Extraction | null>(null);
   const [analysisSource, setAnalysisSource] = useState<'record' | 'scan' | 'mixed'>('record');
+  // Reports already scanned for the patient, offered on the scan path so paper is not scanned twice.
+  const [recordReports, setRecordReports] = useState<RecordReport[]>([]);
+  const selectedId = selected?.id;
+  useEffect(() => {
+    if (mode !== 'scan' || !selectedId) { setRecordReports([]); return; }
+    let live = true;
+    buildFromPatientRecord(selectedId)
+      .then(b => { if (live) setRecordReports(b.reports); })
+      .catch(() => { if (live) setRecordReports([]); });
+    return () => { live = false; };
+  }, [mode, selectedId]);
 
   useEffect(() => {
     (async () => {
@@ -410,6 +421,7 @@ export default function ClinicianAssistantPage() {
               hospitalNumber: selected.hospital_number || '',
             } as any}
             recordExtraction={recordExtraction}
+            recordReports={recordReports}
             onCancel={() => setMode('choose')}
             onAnalyse={async (extraction, documents) => {
               setRunning(true);

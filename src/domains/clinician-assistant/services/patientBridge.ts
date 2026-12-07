@@ -24,10 +24,27 @@ import type { UnmappedResult } from './analyteMapping';
 import type { Extraction } from './engine/context';
 import { emptyPatient, type PatientContext, type Sex } from './engine/types';
 import { extractionFromRecords, vitalsToObservations } from './recordExtraction';
+import { buildRecordContext, type RecordContext } from '../../patient-record/recordContext';
 
 export { vitalsToObservations };
 
 export type { UnmappedResult };
+
+/** A report already scanned onto the patient's record, whose text can be parsed again instead of re-scanning the paper. */
+export interface RecordReport {
+  id: string;
+  title: string;
+  kind: string;
+  /** ISO. */
+  at: string;
+  /** OCR text and extracted fields, as stored. Read on this device only. */
+  text: string;
+}
+
+/** Scanned document types that carry results the engine's parsers read. */
+const REPORT_TYPES = new Set(['lab_result', 'radiology_report', 'ecg']);
+const REPORT_KIND: Record<string, string> = { lab_result: 'Lab report', radiology_report: 'Radiology report', ecg: 'ECG' };
+const isoOrEmpty = (v: unknown): string => { const t = new Date(v as string).getTime(); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
 
 export interface BridgeResult {
   patient: PatientContext;
@@ -35,6 +52,14 @@ export interface BridgeResult {
   /** Results the engine could not recognise — shown to the clinician, never dropped silently. */
   unmapped: UnmappedResult[];
   sources: { investigations: number; vitals: number };
+  /**
+   * The shared patient-record context (patient-record/recordContext.ts):
+   * allergies, problems, current medicines, risks, wounds and documents.
+   * Null when it could not be read.
+   */
+  record: RecordContext | null;
+  /** Reports already scanned for this patient, newest first. */
+  reports: RecordReport[];
 }
 
 const sexFrom = (gender: unknown): Sex => {
@@ -70,13 +95,15 @@ const time = (v: unknown): number => {
 export async function buildFromPatientRecord(patientId: string | number): Promise<BridgeResult> {
   const pid = String(patientId);
 
-  const [patientRow, labRows, investigationRows, vitalRows] = await Promise.all([
+  const [patientRow, labRows, investigationRows, vitalRows, recordSources] = await Promise.all([
     db.patients.get(pid).catch(() => undefined),
     db.labRequests.where('patientId').equals(pid).toArray().catch(() => []),
     // Results entered on the Results / lab pages live on investigations, not
     // lab requests: read both (recordExtraction.ts).
     db.investigations.where('patientId').equals(pid).toArray().catch(() => []),
     db.vitalSigns.where('patientId').equals(pid).toArray().catch(() => []),
+    // Medicines, allergies, problems, risks, wounds and scanned documents.
+    import('../../patient-record/recordContextService').then(m => m.loadRecordContextSources(pid)).catch(() => null),
   ]);
 
   const p = (patientRow || {}) as Record<string, unknown>;
@@ -117,10 +144,36 @@ export async function buildFromPatientRecord(patientId: string | number): Promis
     if (!patient.heightCm && Number.isFinite(ht) && ht > 0) patient.heightCm = ht;
   }
 
+  // ── The rest of the record: allergies, medicines, known conditions ──
+  // Only switches facts ON that the record states; nothing is inferred.
+  const record = recordSources ? buildRecordContext(recordSources) : null;
+  if (record) {
+    if (!patient.allergies.length) patient.allergies = [...record.allergies];
+    if (record.flags.onAnticoagulant) { patient.onAnticoagulant = true; patient.anticoagulantName = record.flags.anticoagulantName; }
+    if (record.flags.knownCKD) patient.knownCKD = true;
+    if (record.flags.pregnant) patient.pregnant = true;
+    if (!patient.clinicalDetails && record.conditions.length) patient.clinicalDetails = record.conditions.map(c => c.text).join('; ');
+  }
+  const facts = recordSources?.facts;
+  if (!patient.weightKg && facts?.weightKg) patient.weightKg = facts.weightKg.value;
+  if (!patient.heightCm && facts?.heightCm) patient.heightCm = facts.heightCm.value;
+
+  const reports: RecordReport[] = (recordSources?.documents ?? [])
+    .filter(d => REPORT_TYPES.has(d.documentType))
+    .map(d => ({
+      id: d.id, title: d.title || REPORT_KIND[d.documentType], kind: REPORT_KIND[d.documentType],
+      at: isoOrEmpty(d.createdAt),
+      text: [d.fullText, ...(d.extractedFields ?? []).map(f => `${f.label} ${f.value}`)].filter(Boolean).join('\n'),
+    }))
+    .filter(r => r.text.trim() && r.at)
+    .sort((a, b) => b.at.localeCompare(a.at));
+
   return {
     patient,
     extraction,
     unmapped,
     sources: { investigations: investigationCount, vitals: latestVitals ? 1 : 0 },
+    record,
+    reports,
   };
 }

@@ -6,7 +6,9 @@
  *
  * Opened for one patient (?patientId=, from the patient's Quick actions or the
  * "Open with this patient" chips) it fills in the patient's demographics,
- * latest weight and height, conditions, allergies and assessments.
+ * latest weight and height, conditions, allergies and assessments, and shows
+ * the latest results a renal or diabetic diet depends on (RecordLabStrip),
+ * with the options they point to as suggestions the clinician applies.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -26,6 +28,7 @@ import AssessmentTab from './planner/AssessmentTab';
 import FoodDatabaseTab from './planner/FoodDatabaseTab';
 import MealPlanTab from './planner/MealPlanTab';
 import { usePlannerPatient } from './planner/usePlannerPatient';
+import RecordLabStrip from './planner/RecordLabStrip';
 import { readMealPlanPreset } from '../../surgery/fitness/mealPlanHandoff';
 
 type TabType = 'assessment' | 'foods' | 'meal-plans' | 'calculator';
@@ -88,6 +91,11 @@ export default function NutritionPlannerPage() {
         <PatientSelector value={patientId || undefined} onChange={choosePatient} label="Patient" />
         {patientId && data === null && <p className="text-sm text-red-600 mt-2">This patient is not on this device.</p>}
       </div>
+
+      {ready && data && (
+        <RecordLabStrip labs={data.labs} patient={patient} context={context}
+          onApply={option => setContext(c => ({ ...c, [option]: true }))} />
+      )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat value={foodCount ?? '…'} label="WAFCT 2019 foods" />
