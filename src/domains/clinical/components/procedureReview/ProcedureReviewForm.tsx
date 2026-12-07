@@ -14,12 +14,12 @@
  * lifecycle (via procedureReviewService), the WoundProgress Monitor's
  * measurements and the shared PDF / WhatsApp utilities.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   ArrowLeft, ArrowRight, CheckCircle2, ClipboardCheck, Download, ExternalLink, FileSignature, Loader2,
-  Ruler, Save, Send, Share2, ShieldAlert,
+  Database, Ruler, Save, Send, Share2, ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../../../../contexts/AuthContext';
 import type { Patient } from '../../../../types';
@@ -36,6 +36,10 @@ import { REVIEW_PHASES, phaseDefinition } from '../../procedureReview/phases';
 import { computeReview } from '../../procedureReview/compute';
 import { reviewPatientFrom } from '../../procedureReview/engine';
 import { carriedForward, priorReviewsFrom } from '../../procedureReview/records';
+import {
+  applyRecordPrefill, isPrefilled, prefillLabel, recordDisagreement, type PrefillMarks, type RecordPrefill,
+} from '../../procedureReview/recordPrefill';
+import { useRecordPrefill } from '../../procedureReview/useRecordPrefill';
 import { counsellingGaps, emptyCounselling } from '../../procedureReview/consent';
 import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureReview/pdf';
 import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment } from '../../procedureReview/woundLink';
@@ -149,6 +153,28 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const fields = useMemo(() => computed?.reading.template.sections.flatMap(s => s.fields) ?? [], [computed]);
   const setAnswer = (id: string, v: EncounterAnswers[string]) =>
     setAnswers(a => applyDerived(fields, a, { ...a, [id]: v }));
+
+  // Fill the empty fields from the patient's record (results, measurements,
+  // conditions, medicines, the clerking, stored risk assessments): never a
+  // field with a value (typed or carried forward), never a locked review, and
+  // each field only once, so a value the clinician clears stays cleared.
+  const recordPrefill = useRecordPrefill(patient.id);
+  const [prefillMarks, setPrefillMarks] = useState<PrefillMarks>({});
+  const offered = useRef<Set<string>>(new Set());
+  useEffect(() => { offered.current = new Set(); setPrefillMarks({}); }, [module?.id]);
+  useEffect(() => {
+    if (!recordPrefill || !module || locked || !fields.length) return;
+    const { marks } = applyRecordPrefill(answers, recordPrefill, fields, offered.current);
+    const ids = Object.keys(marks);
+    if (!ids.length) return;
+    const skip = new Set(offered.current);
+    ids.forEach(id => offered.current.add(id));
+    // Functional update: a carried-forward value set in the same pass is kept
+    // (the field is no longer empty), and its mark then does not match it.
+    setAnswers(a => applyRecordPrefill(a, recordPrefill, fields, skip).next);
+    setPrefillMarks(m => ({ ...m, ...marks }));
+  }, [recordPrefill, fields, answers, locked, module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prefilledCount = Object.keys(prefillMarks).filter(id => isPrefilled(id, answers, prefillMarks)).length;
   const toggle = (k: string) => setExcluded(prev => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
 
   // ── Saving ────────────────────────────────────────────────────────────────
@@ -336,6 +362,12 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
                 className="px-3 py-1.5 rounded-lg bg-sky-700 text-white text-xs disabled:opacity-50">Use these measurements</button>
             </div>
           )}
+          {prefilledCount > 0 && !locked && (
+            <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-sm text-indigo-900 flex items-start gap-1.5">
+              <Database className="w-4 h-4 mt-0.5 shrink-0" />
+              <span>{prefilledCount} field{prefilledCount === 1 ? '' : 's'} filled from the patient's record, each marked with where it came from and when. Check them; everything stays editable.</span>
+            </div>
+          )}
           {reading.template.sections.map(section => (
             <div key={section.id} className="bg-white rounded-xl border p-4">
               <h4 className="text-sm font-semibold text-gray-800">
@@ -345,8 +377,11 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
               {section.intent && <p className="text-xs text-gray-500 mt-0.5 mb-3">{section.intent}</p>}
               <fieldset disabled={locked} className="space-y-4">
                 {section.fields.filter(f => isVisible(f, answers)).map(field => (
-                  <EncounterFieldInput key={field.id} field={field} value={answers[field.id]} otherText={otherText[field.id]}
-                    onChange={v => setAnswer(field.id, v)} onOther={t => setOtherText(o => ({ ...o, [field.id]: t }))} />
+                  <div key={field.id}>
+                    <EncounterFieldInput field={field} value={answers[field.id]} otherText={otherText[field.id]}
+                      onChange={v => setAnswer(field.id, v)} onOther={t => setOtherText(o => ({ ...o, [field.id]: t }))} />
+                    <RecordNote field={field} answers={answers} prefill={recordPrefill} marks={prefillMarks} />
+                  </div>
                 ))}
               </fieldset>
             </div>
@@ -548,6 +583,20 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       </div>
     </div>
   );
+};
+
+/** Beside a field: where a prefilled value came from, the record's value when the clinician's differs, or a hint. */
+const RecordNote: React.FC<{ field: Parameters<typeof recordDisagreement>[0]; answers: EncounterAnswers; prefill?: RecordPrefill; marks: PrefillMarks }> = ({ field, answers, prefill, marks }) => {
+  if (!prefill) return null;
+  if (isPrefilled(field.id, answers, marks)) {
+    return <p className="text-[11px] text-indigo-700 mt-1">{prefillLabel(marks[field.id])}</p>;
+  }
+  const differs = recordDisagreement(field, answers, prefill, marks);
+  if (differs) return <p className="text-[11px] text-amber-800 mt-1">Differs from the record. {differs}</p>;
+  const v = answers[field.id];
+  const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
+  const hint = prefill.hints[field.id];
+  return hint && empty ? <p className="text-[11px] text-gray-500 mt-1">{hint}</p> : null;
 };
 
 const Choice: React.FC<{ label: string; value: string; options: (readonly [string, string])[] | string[][]; onChange: (v: string) => void }> = ({ label, value, options, onChange }) => (

@@ -56,6 +56,8 @@ export function resultTime(r: InvestigationResult, inv: Investigation): number |
 /** Investigations that carry results (not cancelled). */
 export const withResults = (invs: Investigation[]) => invs.filter(i => i.status !== 'cancelled' && (i.results?.length ?? 0) > 0);
 
+const PROTEIN_ELECTROPHORESIS = /protein electrophoresis|\bspep\b/i;
+
 /** All numeric series for a patient, grouped by panel, components in dictionary order. */
 export function buildSeries(investigations: Investigation[], opts: { sex?: Sex } = {}): PanelSeries[] {
   const byKey = new Map<string, Series>();
@@ -67,7 +69,11 @@ export function buildSeries(investigations: Investigation[], opts: { sex?: Sex }
       if (t == null) continue;
       const parsed = parseLabValue(r.value);
       if (parsed.value == null) continue;
-      const def = (r.parameterId && ANALYTE_BY_KEY[r.parameterId]) || resolveAnalyte(name);
+      let def = (r.parameterId && ANALYTE_BY_KEY[r.parameterId]) || resolveAnalyte(name);
+      // A protein electrophoresis reports albumin as a FRACTION (often "63", %
+      // implied): without a g/L or g/dL unit it is not the serum albumin.
+      if (def && (def.key === 'albumin' || def.key === 'totalProtein') && PROTEIN_ELECTROPHORESIS.test(`${inv.name ?? ''} ${inv.type ?? ''}`)
+        && !/g\s*\/\s*d?l/i.test(r.unit || parsed.unit || '')) def = null;
       let value = parsed.value;
       let flag = flagOfResult(r);
       if (def) {

@@ -9,7 +9,7 @@
  * the parsers use, so anything unrecognised is reported rather than guessed.
  */
 
-import { ANALYTES, type AnalyteDef } from './engine/referenceRanges';
+import { ANALYTES, isCompositeProteinName, type AnalyteDef } from './engine/referenceRanges';
 import { toCanonical, unitRuleFor } from './engine/units';
 import type { Analyte } from './engine/types';
 
@@ -52,6 +52,8 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function matchAnalyte(testName: string): AnalyteDef | null {
   const name = String(testName || '').toLowerCase().trim();
   if (!name) return null;
+  // "Albumin/Globulin ratio", "Serum albumin / total protein": not the serum albumin.
+  if (isCompositeProteinName(name)) return null;
   for (const { synonym, def } of SYNONYM_INDEX) {
     if (name === synonym) return def;
     // A short synonym ("k", "na", "hb") must stand as a word of its own:
