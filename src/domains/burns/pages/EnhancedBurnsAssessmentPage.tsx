@@ -74,7 +74,7 @@ import type {
 } from '../types';
 import { Sheet } from '../../../components/motion';
 import CalcWeightNote, { useRecordWeightPrefill } from '../components/CalcWeightNote';
-import { usableWeightKg, WEIGHT_NEEDED } from '../utils/calcWeight';
+import { assessmentWeightFields, usableWeightKg, WEIGHT_NEEDED } from '../utils/calcWeight';
 import { patientFullName } from '../../../utils/patientName';
 
 const burnSchema = z.object({
@@ -389,6 +389,8 @@ export default function EnhancedBurnsAssessmentPage() {
         inhalationInjury: data.inhalationInjury,
         associatedInjuries: data.associatedInjuries,
         tetanusStatus: data.tetanusStatus,
+        // The weight the fluids were worked out on, and where it came from.
+        ...assessmentWeightFields(patientWeight, weightFromRecord),
         createdAt: new Date(),
         updatedAt: new Date(),
       };

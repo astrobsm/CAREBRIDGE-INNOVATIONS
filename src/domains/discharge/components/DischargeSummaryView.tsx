@@ -25,7 +25,7 @@ import { ExportOptionsModal } from '../../../components/common/ExportOptionsModa
 import { createThermalPDF, type ThermalDocumentSection } from '../../../utils/thermalPdfGenerator';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
-import { splitHospitalCourse } from '../utils/dischargeInvestigations';
+import { summaryInvestigations } from '../utils/dischargeInvestigations';
 
 interface Props {
   summary: DischargeSummary;
@@ -88,7 +88,7 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
       sections.push({ type: 'text', content: `Final: ${summary.finalDiagnosis.join(', ')}` });
     }
 
-    const printedInvestigations = splitHospitalCourse(summary.hospitalCourse).investigations;
+    const printedInvestigations = summaryInvestigations(summary).investigations;
     if (printedInvestigations.length) {
       sections.push({ type: 'divider' });
       sections.push({ type: 'header', content: 'Investigations' });
@@ -250,13 +250,13 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
               Hospital Course
             </div>
             <div className="bg-gray-50 rounded-lg p-4">
-              <p className="whitespace-pre-wrap">{splitHospitalCourse(summary.hospitalCourse).course}</p>
+              <p className="whitespace-pre-wrap">{summaryInvestigations(summary).course}</p>
             </div>
-            {splitHospitalCourse(summary.hospitalCourse).investigations.length > 0 && (
+            {summaryInvestigations(summary).investigations.length > 0 && (
               <div className="bg-amber-50 rounded-lg p-4">
                 <span className="text-sm font-medium text-amber-800">Investigations during this admission:</span>
                 <ul className="list-disc list-inside mt-2 text-sm">
-                  {splitHospitalCourse(summary.hospitalCourse).investigations.map((line, i) => <li key={i}>{line}</li>)}
+                  {summaryInvestigations(summary).investigations.map((line, i) => <li key={i}>{line}</li>)}
                 </ul>
               </div>
             )}

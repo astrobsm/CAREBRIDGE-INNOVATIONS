@@ -11,13 +11,23 @@
  *   withInvestigations       the hospital course with that block appended
  *   splitHospitalCourse      the two read back apart (view, PDF, print)
  *
- * Storage: the cloud `discharge_summaries` table has no investigations
- * column, and the sync sends each field to its own column, so the block is
- * kept INSIDE hospital_course under a fixed heading. Every reader of the
- * hospital course (review share, day-case views) therefore shows it too.
+ *   defaultPickedIds         the investigations ticked when the list first loads:
+ *                            those with an abnormal result (owner, 7 Dec 2026)
+ *   toStoredInvestigations   the picked results as the structured list saved in
+ *                            DischargeSummary.investigations (cloud column
+ *                            discharge_summaries.investigations, JSONB)
+ *   summaryInvestigations    what the view / print / PDF show: the structured
+ *                            list when the summary has one, else the block read
+ *                            back from the hospital course (older summaries)
+ *
+ * Storage: the structured list and the free text have their own columns
+ * (migration 20261213100000). The block is ALSO kept inside hospital_course
+ * under a fixed heading, so every other reader of the hospital course (review
+ * share, day-case views) still shows it, and nothing is lost on a database
+ * that has not had the SQL run yet.
  */
 import { format } from 'date-fns';
-import type { Investigation, InvestigationResult, LabRequest } from '../../../types';
+import type { DischargeInvestigationEntry, DischargeSummary, Investigation, InvestigationResult, LabRequest } from '../../../types';
 import { mergedInvestigations, sourceOfInvestigationId } from '../../patient-record/labs';
 import type { LabSource } from '../../patient-record';
 import { resultTime, withResults } from '../../results/series';
@@ -141,4 +151,54 @@ export function splitHospitalCourse(text: string | undefined | null): { course: 
   if (i < 0) return { course: t, investigations: [] };
   const lines = t.slice(i + INVESTIGATIONS_HEADING.length).split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => l.replace(/^- /, ''));
   return { course: t.slice(0, i).trimEnd(), investigations: lines };
+}
+
+/** Ticked when the list first loads: every investigation with an abnormal result (the clinician can untick). */
+export const defaultPickedIds = (candidates: DischargeInvestigation[]): string[] => candidates.filter(c => c.abnormal > 0).map(c => c.id);
+
+/** The picked investigations as the structured list saved on the summary (one entry per result, oldest first). */
+export function toStoredInvestigations(picked: DischargeInvestigation[]): DischargeInvestigationEntry[] {
+  return [...picked].sort((a, b) => timeOf(a.at) - timeOf(b.at)).flatMap(i => i.results.map(r => ({
+    test: i.name,
+    name: r.name,
+    value: r.value,
+    ...(r.unit ? { unit: r.unit } : {}),
+    ...(r.flag ? { flag: r.flag } : {}),
+    at: i.at,
+    source: i.source,
+    investigationId: i.id,
+  })));
+}
+
+/** The structured list grouped back into one line per investigation, as investigationLine prints it. */
+export function storedInvestigationLines(entries: DischargeInvestigationEntry[] = []): string[] {
+  const groups = new Map<string, DischargeInvestigation>();
+  for (const e of entries) {
+    if (!e || typeof e !== 'object') continue;
+    const key = `${e.investigationId ?? ''}|${e.test}|${e.at}`;
+    let g = groups.get(key);
+    if (!g) {
+      g = { id: e.investigationId ?? key, name: e.test || 'Investigation', at: e.at, source: e.source, results: [], abnormal: 0 };
+      groups.set(key, g);
+    }
+    g.results.push({ name: e.name, value: String(e.value ?? ''), ...(e.unit ? { unit: e.unit } : {}), ...(e.flag ? { flag: e.flag } : {}) });
+  }
+  return [...groups.values()]
+    .filter(g => Number.isFinite(timeOf(g.at)))
+    .sort((a, b) => timeOf(a.at) - timeOf(b.at))
+    .map(investigationLine);
+}
+
+const noteLines = (note?: string | null) => (note || '').split(/\r?\n/).map(l => l.trim()).filter(Boolean).map(l => l.replace(/^- /, ''));
+
+/**
+ * The hospital course and the investigation lines for the view, print and PDF.
+ * A summary saved with the structured list (investigations / investigationsNote)
+ * is read from it; an older one from the block inside its hospital course.
+ */
+export function summaryInvestigations(s: Pick<DischargeSummary, 'hospitalCourse' | 'investigations' | 'investigationsNote'>): { course: string; investigations: string[] } {
+  const split = splitHospitalCourse(s.hospitalCourse);
+  const structured = Array.isArray(s.investigations) || typeof s.investigationsNote === 'string';
+  if (!structured) return split;
+  return { course: split.course, investigations: [...storedInvestigationLines(s.investigations ?? []), ...noteLines(s.investigationsNote)] };
 }

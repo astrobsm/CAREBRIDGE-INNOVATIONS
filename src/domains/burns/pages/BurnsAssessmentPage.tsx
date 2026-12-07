@@ -43,7 +43,7 @@ import { patientFullName } from '../../../utils/patientName';
 import UnitSelect, { UnitValueInput, useAnalyteUnit } from '../../../components/common/UnitSelect';
 import { convertText, roundTo, textInUnit } from '../../../utils/units';
 import CalcWeightNote, { useRecordWeightPrefill } from '../components/CalcWeightNote';
-import { usableWeightKg, WEIGHT_NEEDED } from '../utils/calcWeight';
+import { assessmentWeightFields, usableWeightKg, WEIGHT_NEEDED } from '../utils/calcWeight';
 
 const burnSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -304,6 +304,8 @@ export default function BurnsAssessmentPage() {
         inhalationInjury: data.inhalationInjury,
         associatedInjuries: data.associatedInjuries,
         tetanusStatus: data.tetanusStatus,
+        // The weight the fluids were worked out on, and where it came from.
+        ...assessmentWeightFields(patientWeight, weightFromRecord),
         createdAt: new Date(),
         updatedAt: new Date(),
       };

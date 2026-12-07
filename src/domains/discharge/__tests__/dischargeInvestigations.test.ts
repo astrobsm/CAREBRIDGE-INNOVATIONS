@@ -9,10 +9,13 @@ import { describe, expect, it } from 'vitest';
 import type { Investigation, LabRequest } from '../../../types';
 import {
   admissionInvestigations,
+  defaultPickedIds,
   flagForResult,
   INVESTIGATIONS_HEADING,
   investigationsBlock,
   splitHospitalCourse,
+  summaryInvestigations,
+  toStoredInvestigations,
   withInvestigations,
 } from '../utils/dischargeInvestigations';
 import { LAB_REQUEST_ID_PREFIX } from '../../clinician-assistant/services/recordExtraction';
@@ -95,11 +98,77 @@ describe('saved on the summary', () => {
 
   it('the form saves it, and the view, print and PDF show it', () => {
     const form = readFileSync('src/domains/discharge/components/DischargeFormModal.tsx', 'utf8');
-    expect(form).toMatch(/hospitalCourse: courseWithInvestigations\(data\)/);
+    expect(form).toMatch(/hospitalCourse: courseWithInvestigations\(data\),\s*\.\.\.structuredInvestigations\(data\)/);
     expect(form).toMatch(/<DischargeInvestigationsPicker/);
     const pdf = readFileSync('src/utils/dischargePdfGenerator.tsx', 'utf8');
-    expect(pdf).toMatch(/splitHospitalCourse\(summary\.hospitalCourse\)\.investigations/);
+    expect(pdf).toMatch(/summaryInvestigations\(summary\)\.investigations/);
     const view = readFileSync('src/domains/discharge/components/DischargeSummaryView.tsx', 'utf8');
-    expect(view).toMatch(/splitHospitalCourse\(summary\.hospitalCourse\)\.investigations/);
+    expect(view).toMatch(/summaryInvestigations\(summary\)\.investigations/);
+  });
+});
+
+describe('abnormal results are ticked when the list loads (owner, 7 Dec 2026)', () => {
+  const list = admissionInvestigations(investigations, labRequests, window);
+
+  it('every investigation with an abnormal result, and no normal one', () => {
+    const normal = admissionInvestigations([inv('normal', 'Urea', '2026-12-02T10:00:00Z', [{ parameterName: 'Colour', value: 'Straw' }])], [], window);
+    expect(normal[0].abnormal).toBe(0);
+    expect(defaultPickedIds([...list, ...normal]).sort()).toEqual(['eu', 'fbc', `${LAB_REQUEST_ID_PREFIX}lr1`].sort());
+    expect(defaultPickedIds(normal)).toEqual([]);
+  });
+
+  it('the form ticks them once, only when no choice is held yet (a draft keeps the clinician\'s unticks)', () => {
+    const form = readFileSync('src/domains/discharge/components/DischargeFormModal.tsx', 'utf8');
+    expect(form).toMatch(/if \(watchedInvestigationIds === undefined\) setValue\('investigationIds', defaultPickedIds\(admissionResults\)\)/);
+    expect(form).not.toMatch(/investigationIds: \[\],/);
+  });
+});
+
+describe('saved structured, and read back', () => {
+  const list = admissionInvestigations(investigations, labRequests, window);
+  const picked = list.filter(i => i.id === 'fbc' || i.id === 'eu');
+  const stored = toStoredInvestigations(picked);
+
+  it('one entry per result: test, name, value, unit, flag, at, source', () => {
+    expect(stored).toHaveLength(3);
+    expect(stored[0]).toEqual({ test: 'Full blood count', name: 'Haemoglobin', value: '8.1', unit: 'g/dL', flag: 'low', at: '2026-12-02T09:00:00.000Z', source: 'results', investigationId: 'fbc' });
+    expect(stored[1]).toMatchObject({ name: 'WBC', value: '6.2' });
+    expect(stored[1].flag === undefined || stored[1].flag === 'normal').toBe(true);
+    expect(stored[2]).toMatchObject({ test: 'Electrolytes', name: 'Potassium', source: 'results' });
+    expect(JSON.parse(JSON.stringify(stored))).toEqual(stored);
+  });
+
+  it('a new summary is read from the structured list (same lines as the block), course without the block', () => {
+    const note = 'Chest X-ray 3 Dec: clear';
+    const s = {
+      hospitalCourse: withInvestigations('Grafted on day 3.', investigationsBlock(picked, note)),
+      investigations: stored,
+      investigationsNote: note,
+    };
+    const r = summaryInvestigations(s);
+    expect(r.course).toBe('Grafted on day 3.');
+    expect(r.investigations).toEqual(splitHospitalCourse(s.hospitalCourse).investigations);
+    expect(r.investigations[0]).toMatch(/^2 Dec 2026 – Full blood count: Haemoglobin 8\.1 g\/dL \(L\), WBC 6\.2/);
+    expect(r.investigations[2]).toBe(note);
+  });
+
+  it('the structured list wins over a block edited elsewhere', () => {
+    const r = summaryInvestigations({ hospitalCourse: `Course.\n\n${INVESTIGATIONS_HEADING}\n- something else`, investigations: stored.slice(2), investigationsNote: '' });
+    expect(r.investigations).toHaveLength(1);
+    expect(r.investigations[0]).toMatch(/Electrolytes: Potassium 6\.4/);
+    expect(r.course).toBe('Course.');
+  });
+
+  it('an older summary (no structured list) falls back to the block inside the hospital course', () => {
+    const old = { hospitalCourse: `Admitted with a scald.\n\n${INVESTIGATIONS_HEADING}\n- 1 Nov 2026 – Full blood count: Haemoglobin 9.0 g/dL (L)\n- Wound swab: no growth` };
+    const r = summaryInvestigations(old);
+    expect(r.course).toBe('Admitted with a scald.');
+    expect(r.investigations).toEqual(['1 Nov 2026 – Full blood count: Haemoglobin 9.0 g/dL (L)', 'Wound swab: no growth']);
+    expect(summaryInvestigations({ hospitalCourse: 'Plain course.' })).toEqual({ course: 'Plain course.', investigations: [] });
+  });
+
+  it('a structured list pulled back from the cloud (JSONB) reads the same', () => {
+    const cloud = JSON.parse(JSON.stringify(stored));
+    expect(summaryInvestigations({ hospitalCourse: '', investigations: cloud }).investigations).toHaveLength(2);
   });
 });

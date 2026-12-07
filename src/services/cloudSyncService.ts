@@ -200,6 +200,12 @@ function extractMissingColumn(errorMessage: string): string | null {
   return match ? match[1] : null;
 }
 
+// PostgREST names one unknown column per error. A release that adds several
+// columns to a table (burn_assessments: weight_kg, weight_source, weight_at)
+// before the owner has run its SQL needs a retry per column, plus room for
+// one already missing; with 3 the row could be left unsent.
+const MAX_MISSING_COLUMN_RETRIES = 6;
+
 /**
  * Record a column as excluded for a given table, so future upserts skip it.
  */
@@ -1864,9 +1870,9 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
                 .from(cloudTableName)
                 .upsert(cleanedRecord, { onConflict: 'id' });
               
-              // Auto-learn from per-record PGRST204 errors (up to 3 retries per record)
+              // Auto-learn from per-record PGRST204 errors (one retry per missing column)
               let retries = 0;
-              while (singleError && singleError.code === 'PGRST204' && retries < 3) {
+              while (singleError && singleError.code === 'PGRST204' && retries < MAX_MISSING_COLUMN_RETRIES) {
                 const col = extractMissingColumn(singleError.message);
                 if (!col) break;
                 markColumnExcluded(cloudTableName, col);
@@ -2172,9 +2178,9 @@ export async function syncRecord(localTableName: string, record: Record<string, 
       return;
     }
 
-    // Auto-learn missing columns from PGRST204 and retry (up to 3 times)
+    // Auto-learn missing columns from PGRST204 and retry (one retry per missing column)
     let retries = 0;
-    while (error && error.code === 'PGRST204' && retries < 3) {
+    while (error && error.code === 'PGRST204' && retries < MAX_MISSING_COLUMN_RETRIES) {
       const col = extractMissingColumn(error.message);
       if (!col) break;
       markColumnExcluded(cloudTableName, col);
