@@ -1,11 +1,18 @@
 import { useState } from 'react';
 import { format } from 'date-fns';
-import type { ClinicalEncounter, Wound } from '../../../types';
+import type { Wound } from '../../../types';
 import { woundClassLabel } from '../../../data/woundClassification';
 import { Camera, Maximize2, X, MapPin } from 'lucide-react';
+import type { PatientDocument } from '../../patient-record/documents';
+import type { GalleryItem } from '../../photos/gallery';
+import { conferencePhotos, type ConferencePhoto } from '../recordSlides';
 
 interface ClinicalPhotographsSlideProps {
-  encounters: ClinicalEncounter[];
+  /** Patient photos and encounter photos, from the shared reader (patient-record getPatientDocuments). */
+  photos: PatientDocument[];
+  /** The photo gallery (photos/gallery buildGallery): its wound-monitor and skin-graft photos are added. */
+  gallery?: GalleryItem[];
+  /** Legacy wound records. */
   wounds: Wound[];
   patientName: string;
 }
@@ -13,52 +20,32 @@ interface ClinicalPhotographsSlideProps {
 interface PhotoItem {
   id: string;
   imageData: string;
+  thumb: string;
   description?: string;
   bodyLocation?: string;
   capturedAt: Date;
   source: string;
 }
 
-export default function ClinicalPhotographsSlide({ encounters, wounds, patientName }: ClinicalPhotographsSlideProps) {
+const toItem = (p: ConferencePhoto): PhotoItem => ({
+  id: p.id, imageData: p.src, thumb: p.thumb, description: p.description, bodyLocation: p.bodyLocation,
+  capturedAt: new Date(p.at), source: p.source,
+});
+
+export default function ClinicalPhotographsSlide({ photos, gallery = [], wounds, patientName }: ClinicalPhotographsSlideProps) {
   const [selectedPhoto, setSelectedPhoto] = useState<PhotoItem | null>(null);
 
-  // Collect all photos from encounters
-  const allPhotos: PhotoItem[] = [];
-
-  encounters.forEach(encounter => {
-    if (encounter.clinicalPhotos && encounter.clinicalPhotos.length > 0) {
-      encounter.clinicalPhotos.forEach(photo => {
-        allPhotos.push({
-          id: photo.id,
-          imageData: photo.imageData,
-          description: photo.description,
-          bodyLocation: photo.bodyLocation,
-          capturedAt: new Date(photo.capturedAt),
-          source: `Encounter - ${format(new Date(encounter.createdAt), 'PP')}`,
-        });
-      });
-    }
-  });
-
-  // Collect photos from wounds
-  wounds.forEach(wound => {
-    if (wound.photos && wound.photos.length > 0) {
-      const kind = wound.classification ? woundClassLabel(wound.chronicity, wound.classification) : wound.type;
-      wound.photos.forEach(photo => {
-        allPhotos.push({
-          id: photo.id,
-          imageData: photo.url ?? photo.imageData ?? '',
-          description: wound.classification ? kind : wound.etiology || `${wound.type} wound`,
-          bodyLocation: wound.location,
-          capturedAt: new Date(photo.capturedAt),
-          source: `Wound - ${kind}`,
-        });
-      });
-    }
-  });
-
-  // Sort by date, newest first
-  allPhotos.sort((a, b) => b.capturedAt.getTime() - a.capturedAt.getTime());
+  // Every photograph on the record: patient photos, encounter photos, wound
+  // monitor and skin-graft photos, and legacy wound photos. Newest first.
+  const allPhotos: PhotoItem[] = conferencePhotos({
+    photos,
+    gallery,
+    wounds: wounds.map(w => ({
+      id: w.id, location: w.location,
+      label: w.classification ? woundClassLabel(w.chronicity, w.classification) : w.etiology || `${w.type} wound`,
+      photos: w.photos,
+    })),
+  }).map(toItem);
 
   if (allPhotos.length === 0) {
     return (
@@ -91,8 +78,9 @@ export default function ClinicalPhotographsSlide({ encounters, wounds, patientNa
           >
             <div className="relative aspect-square">
               <img
-                src={photo.imageData}
+                src={photo.thumb}
                 alt={photo.description || 'Clinical photograph'}
+                loading="lazy"
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-all flex items-center justify-center">

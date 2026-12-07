@@ -13,3 +13,11 @@ export { getPatientFacts, getPatientLabs, latestRisks } from './service';
 export { usePatientFacts, usePatientLabs, useMedContext, useLatestRisks } from './hooks';
 export { labRows, PRE_ANAESTHETIC_LABS, type LabRow } from './summary';
 export { default as PatientRecordPanel, type RecordSection } from './components/PatientRecordPanel';
+export {
+  buildPatientDocuments, filterPatientDocuments, scannedPreview, isWithdrawnDocument, toggleSelection, selectedDocuments,
+  DOCUMENT_KIND_LABEL, DOCUMENT_GROUP_LABEL, DOCUMENT_GROUP_OF, INVESTIGATION_KINDS, PHOTO_DOCUMENT_KINDS,
+  type PatientDocument, type PatientDocumentKind, type PatientDocumentSource, type DocumentGroup, type DocumentPreview,
+  type DocumentQuery, type DocumentSources, type AttachedDocumentRef,
+} from './documents';
+export { getPatientDocuments, loadDocumentSources, usePatientDocuments } from './documentsService';
+export { default as PatientDocumentPicker, DocumentThumb, openPdf, type PatientDocumentPickerProps } from './components/PatientDocumentPicker';

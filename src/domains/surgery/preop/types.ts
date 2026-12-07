@@ -154,4 +154,10 @@ export interface PreopPackage {
   /** The patient withdrew consent: no consent counts until a new one is signed. */
   consentWithdrawnAt?: string;
   investigationRequest?: { bundleId: string; at: string; by: string; codes: string[] };
+  /**
+   * Documents and pictures already on the patient's record (scanned reports,
+   * patient photos) attached to this operation in the workflow's Uploads step,
+   * without copying them. Read by patient-record getPatientDocuments.
+   */
+  attachedDocuments?: import('../../patient-record/documents').AttachedDocumentRef[];
 }

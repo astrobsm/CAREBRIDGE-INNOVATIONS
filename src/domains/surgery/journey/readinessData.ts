@@ -11,6 +11,17 @@ import { preOpReviewFor } from './procedureLink';
 import { periopSubstanceRisks } from '../../substance-use/services/periopRisk';
 import type { ClerkingData } from '../../clinical/clerking/types';
 import type { ClinicalEncounter } from '../../../types';
+import { buildPatientDocuments } from '../../patient-record/documents';
+
+/** Investigation reports by patient (wherever they were scanned) and photographed lab slips. */
+async function reportSourcesFor(patientIds: string[]) {
+  const ids = [...new Set(patientIds)];
+  const [scanned, slips] = await Promise.all([
+    db.scannedDocuments.where('patientId').anyOf(ids).toArray(),
+    db.patientPhotos.where('patientId').anyOf(ids).filter(p => p.kind === 'lab_slip').toArray(),
+  ]);
+  return { scanned, slips };
+}
 
 /** Social history from the patient's latest initial clerking (not entered in error). */
 function latestSocial(encounters: ClinicalEncounter[], patientId: string): Record<string, unknown> | null {
@@ -38,6 +49,7 @@ export async function loadReadinessMap(surgeries: Surgery[], stage: ReadinessSta
   if (!surgeries.length) return out;
   const { encounters, investigations, preAnaesthetic, substanceAssessments, detoxEpisodes } = await inputsFor(surgeries.map(s => s.patientId));
   const documents = await db.scannedDocuments.where('encounterId').anyOf(surgeries.map(s => s.id)).toArray();
+  const reports = await reportSourcesFor(surgeries.map(s => s.patientId));
   for (const surgery of surgeries) {
     const rev = preOpReviewFor(surgery, encounters);
     out.set(surgery.id, surgicalReadiness({
@@ -45,6 +57,13 @@ export async function loadReadinessMap(surgeries: Surgery[], stage: ReadinessSta
       review: rev ? { encounterId: rev.id, review: rev.procedureReview } : null,
       investigations: investigations.filter(i => i.patientId === surgery.patientId),
       documents: documents.filter(d => d.encounterId === surgery.id),
+      // Found by PATIENT: a report scanned on a ward round counts; one stored under or attached to this surgery comes first.
+      patientDocuments: buildPatientDocuments({
+        scanned: [...reports.scanned.filter(d => d.patientId === surgery.patientId), ...documents.filter(d => d.encounterId === surgery.id && !d.patientId)],
+        photos: reports.slips.filter(p => p.patientId === surgery.patientId),
+        surgeryIds: surgeries.filter(s => s.patientId === surgery.patientId).map(s => s.id),
+        attached: surgery.preopPackage?.attachedDocuments ?? [],
+      }, { surgeryId: surgery.id }),
       preAnaesthetic: preAnaesthetic.filter(a => a.surgeryId === surgery.id),
       substanceRisks: periopSubstanceRisks({
         assessments: substanceAssessments.filter(a => a.patientId === surgery.patientId),
