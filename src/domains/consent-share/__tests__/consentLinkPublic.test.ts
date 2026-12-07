@@ -11,7 +11,9 @@ import { consentLink, consentLinkTokenFromPath, CONSENT_LINK_PATH, isPublicConse
 import { isPublicReviewPath } from '../../review-share/route';
 import { isPublicWardReviewPath } from '../../ward-share/route';
 import { createConsentApi } from '../public/api';
-import ConsentLinkApp from '../public/ConsentLinkApp';
+import ConsentLinkApp, { DecisionBanner, NO_MORE_SIGNATURES_MESSAGE, SIGN_AGAIN_MESSAGE } from '../public/ConsentLinkApp';
+import type { ConsentShareMeta } from '../public/api';
+import { linkSigningState, mayShowForm } from '../public/linkState';
 
 const ROOT = process.cwd();
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -148,5 +150,100 @@ describe('first render', () => {
     const html = renderToStaticMarkup(createElement(ConsentLinkApp, { api, pathname: `/consent-link/${TOKEN}`, storage: null }));
     expect(html).toContain('cl-loading');
     expect(html).toContain('Consent for your operation');
+  });
+});
+
+describe("the surgeon's decision on the link (show reason, sign again)", () => {
+  const base: ConsentShareMeta = { shared_by: 'Dr Test', created_at: '2026-12-07T08:00:00Z', expires_at: '2026-12-14T08:00:00Z', snapshot_at: null, submitted: false, submitted_at: null };
+  const signed = { ...base, submitted: true, submitted_at: '2026-12-07T09:00:00Z' };
+  const rejected = { status: 'rejected' as const, submitted_at: '2026-12-07T09:00:00Z', decided_at: '2026-12-07T10:00:00Z', decision_note: 'Please write your full name.' };
+
+  it('an older server (no decision field) behaves as before', () => {
+    expect(linkSigningState(base)).toEqual({ kind: 'open' });
+    expect(linkSigningState(signed)).toEqual({ kind: 'pending', submittedAt: signed.submitted_at });
+    expect(mayShowForm(linkSigningState(signed))).toBe(false);
+  });
+  it('never signed: the form', () => {
+    const s = linkSigningState({ ...base, decision: null, can_sign: true });
+    expect(s).toEqual({ kind: 'open' });
+    expect(mayShowForm(s)).toBe(true);
+  });
+  it('pending: no form, "the surgeon will countersign"', () => {
+    const s = linkSigningState({ ...signed, decision: { status: 'pending', submitted_at: signed.submitted_at, decided_at: null }, can_sign: false });
+    expect(s.kind).toBe('pending');
+    expect(mayShowForm(s)).toBe(false);
+    expect(renderToStaticMarkup(createElement(DecisionBanner, { state: s }))).toBe('');
+  });
+  it('rejected: the reason, and the form again while the link takes a signature', () => {
+    const s = linkSigningState({ ...signed, decision: rejected, can_sign: true });
+    expect(s).toMatchObject({ kind: 'rejected', reason: 'Please write your full name.', canSignAgain: true });
+    expect(mayShowForm(s)).toBe(true);
+    const html = renderToStaticMarkup(createElement(DecisionBanner, { state: s }));
+    expect(html).toContain('cl-rejected');
+    expect(html).toContain('Not accepted');
+    expect(html).toContain('Please write your full name.');
+    expect(html).toContain(SIGN_AGAIN_MESSAGE);
+  });
+  it('rejected at the cap (or no can_sign): the reason, no form, ask for a new link', () => {
+    for (const share of [{ ...signed, decision: rejected, can_sign: false }, { ...signed, decision: rejected }]) {
+      const s = linkSigningState(share);
+      expect(s).toMatchObject({ kind: 'rejected', canSignAgain: false });
+      expect(mayShowForm(s)).toBe(false);
+      const html = renderToStaticMarkup(createElement(DecisionBanner, { state: s }));
+      expect(html).toContain(NO_MORE_SIGNATURES_MESSAGE);
+      expect(html).not.toContain(SIGN_AGAIN_MESSAGE);
+    }
+  });
+  it('the reason is shown as text, never as HTML', () => {
+    const s = linkSigningState({ ...signed, decision: { ...rejected, decision_note: '<img src=x onerror=alert(1)>' }, can_sign: true });
+    const html = renderToStaticMarkup(createElement(DecisionBanner, { state: s }));
+    expect(html).not.toContain('<img');
+    expect(html).toContain('&lt;img');
+  });
+  it('accepted: "Countersigned" with the date and the surgeon; no form', () => {
+    const s = linkSigningState({ ...signed, decision: { status: 'accepted', submitted_at: signed.submitted_at, decided_at: '2026-12-07T11:00:00Z', decided_by_name: 'Dr Test Surgeon' }, can_sign: false });
+    expect(s).toEqual({ kind: 'accepted', decidedAt: '2026-12-07T11:00:00Z', decidedBy: 'Dr Test Surgeon' });
+    expect(mayShowForm(s)).toBe(false);
+    const html = renderToStaticMarkup(createElement(DecisionBanner, { state: s }));
+    expect(html).toContain('cl-countersigned');
+    expect(html).toContain('Countersigned');
+    expect(html).toContain('Dr Test Surgeon countersigned');
+    expect(html).toMatch(/7 Dec 2026/);
+    const anon = renderToStaticMarkup(createElement(DecisionBanner, { state: linkSigningState({ ...signed, decision: { status: 'accepted', decided_at: null }, can_sign: false }) }));
+    expect(anon).toContain('The surgeon countersigned this consent.');
+  });
+  it('the page renders the banner above the consent and the form only when it may', () => {
+    const page = strip(read('src/domains/consent-share/public/ConsentLinkApp.tsx'));
+    expect(page.indexOf('<DecisionBanner state={state} />')).toBeGreaterThan(0);
+    expect(page.indexOf('<DecisionBanner state={state} />')).toBeLessThan(page.indexOf('<ConsentText share={screen.share}'));
+    expect(page).toMatch(/\{mayShowForm\(state\) && \(/);
+    expect(page).toMatch(/r\.error === 'too_many_submissions'/);
+  });
+});
+
+describe('the reject / sign-again SQL', () => {
+  const sql = read('supabase/migrations/20261214100000_consent_link_reject_resign.sql');
+  it('replaces only open and submit, keeps them SECURITY DEFINER, and hides the helper', () => {
+    expect([...sql.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)/g)].map(m => m[1]).sort()).toEqual(['app_consent_share_latest', 'app_consent_share_open', 'app_consent_share_submit']);
+    expect(sql.match(/^SECURITY DEFINER\s*$/gm)?.length).toBe(2);
+    expect(sql).toContain('REVOKE ALL ON FUNCTION public.app_consent_share_latest(TEXT) FROM PUBLIC, anon, authenticated;');
+    expect(sql).not.toMatch(/GRANT [^;]*app_consent_share_latest/);
+    expect(sql).not.toMatch(/GRANT [^;]* ON (TABLE )?public\.consent_share/);
+  });
+  it('drops one-per-link for one live submission per link, capped at 5', () => {
+    expect(sql).toContain('DROP CONSTRAINT IF EXISTS consent_share_submissions_one_per_link');
+    expect(sql).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS uq_consent_share_submissions_one_live\s+ON public\.consent_share_submissions \(share_id\) WHERE status <> 'rejected'/);
+    expect(sql).toContain('submission_count BETWEEN 0 AND 5');
+    expect(sql.match(/c_max_submissions CONSTANT INTEGER := 5;/g)?.length).toBe(2);
+  });
+  it('exposes the reason only when rejected and the name only when accepted', () => {
+    expect(sql).toMatch(/WHEN x\.status = 'rejected' THEN jsonb_build_object\('decision_note', x\.decision_note\)/);
+    expect(sql).toMatch(/WHEN x\.status = 'accepted' THEN jsonb_build_object\('decided_by_name', x\.decided_by_name\)/);
+    expect(sql).not.toMatch(/signature_png'|'signer_phone'|'decided_by'[^_]/);
+  });
+  it('the stage-5 copy is byte-identical', () => {
+    const copy = join(ROOT, '..', 'stage5-inputs', 'run-in-supabase-consent-reject-resign.sql');
+    if (!existsSync(copy)) return; // only on the owner's machine
+    expect(readFileSync(copy, 'utf8')).toBe(sql);
   });
 });

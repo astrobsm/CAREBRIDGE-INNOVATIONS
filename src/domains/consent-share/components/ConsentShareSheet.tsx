@@ -11,7 +11,9 @@
  *              surgeon draws their own signature and presses "Countersign
  *              and file", which runs the same signing path as on-screen
  *              signing (signConsent). Refused when the consent text changed
- *              since the link was made. Reject needs a reason.
+ *              since the link was made. Reject needs a reason, which the
+ *              patient sees on the link; they may then sign again there (a
+ *              new submission, pending again here).
  *   Links      live and past links, with Revoke.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -39,6 +41,7 @@ import { loadConsentSnapshot } from '../loadSnapshot';
 import { CONSENT_LINK_DAYS, QUESTIONS_CHOICE_LABEL, REPRESENTATIVE_CAPACITY_LABEL, TEACH_BACK_QUESTION } from '../types';
 import { consentLinkExpiry, consentShareWhatsApp, initialsOf } from '../whatsapp';
 
+export const REJECT_HINT = 'The patient sees this reason on their link and can read and sign again on the same link while it is still valid.';
 export const PIN_HINT = 'Send the PIN separately — by a call, an SMS or another chat — never in the same message as the link.';
 export const SHEET_NOTICE = 'The patient reads the whole consent on their own phone, writes the teach-back in their own words, can ask questions or ask to speak to you, chooses the anaesthetic and answers the photography / blood / specimen items, and signs with a finger. Nothing is final until you countersign it here. Thumbprints are not offered on the link (they need a witness): use on-screen or paper signing for a patient who cannot write.';
 const fmt = (v?: string | Date | null) => {
@@ -204,7 +207,7 @@ function NewLinkTab(p: {
         </p>
         <ul className="text-xs text-gray-600 list-disc pl-5 space-y-0.5">
           <li>Works for {CONSENT_LINK_DAYS} days. A 4-digit PIN is required; five wrong PINs lock it for 15 minutes.</li>
-          <li>It takes one signed consent; the patient can reopen it afterwards to read.</li>
+          <li>It takes one signed consent at a time. If you reject it, the patient sees your reason on the link and can sign again (up to 5 signatures per link); the patient can always reopen it to read.</li>
           <li>A new link replaces the previous one for this operation.</li>
           <li>The consent text is fixed now: if you edit it, the link must be made again.</li>
         </ul>
@@ -350,6 +353,7 @@ function SubmissionCard({ s, surgeryId, onDecided }: { s: ConsentSubmissionRow; 
       {pending && rejecting && (
         <div className="space-y-2">
           <textarea className="input" rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder="Why are you rejecting this signed consent? (recorded)" aria-label="Reason for rejecting" />
+          <p className="text-xs text-gray-600" data-testid="consent-share-reject-hint">{REJECT_HINT}</p>
           <div className="flex justify-end gap-2">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRejecting(false)} disabled={busy}>Back</button>
             <button type="button" className="btn btn-sm bg-red-600 text-white hover:bg-red-700" onClick={() => void reject()} disabled={busy}>Reject</button>
