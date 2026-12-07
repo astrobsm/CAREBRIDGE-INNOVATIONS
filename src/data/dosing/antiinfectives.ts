@@ -810,4 +810,80 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     instructions: 'Start within 48 hours of flu symptoms. Take with food to reduce sickness.', renal: 'eGFR 10–30: 30 mg 12 hourly.',
     routes: [{ route: 'oral', adult: { dose: '75 mg', frequency: '12 hourly', duration: '5 days', maxDaily: '150 mg' }, child: { weightBands: [{ minKg: 3, maxKg: 15.1, dose: '30 mg' }, { minKg: 15.1, maxKg: 23.1, dose: '45 mg' }, { minKg: 23.1, maxKg: 40.1, dose: '60 mg' }, { minKg: 40.1, maxKg: 300, dose: '75 mg' }], frequency: '12 hourly', duration: '5 days', minAgeMonths: 12, avoidReason: 'Under 1 year: 3 mg/kg 12 hourly (specialist).' } }],
   },
+  // ── Batch 1 (Dec 2026): from the formulary's medicines with no dosing. Owner review: docs/dosing-review/batch-1.md
+  {
+    name: 'Cefazolin', genericName: 'Cefazolin', categories: ['antibiotics'], aliases: ['Cephazolin', 'Cefazolin Sodium', 'Kefzol', 'Ancef'],
+    instructions: 'Tell the team about any penicillin or cephalosporin allergy before it is given.',
+    // CHECK: renal threshold for repeated doses (SmPC); a single prophylactic dose needs no change.
+    renal: 'A single prophylactic dose needs no change. Repeated (treatment) doses: lengthen the interval if eGFR is under 55.',
+    routes: [{
+      // Surgical prophylaxis (this practice's usual use) is the default; treatment (1–2 g 8 hourly) is chosen from the doses.
+      route: 'intravenous', options: ['1 g', '2 g', '3 g'], frequencies: ['Once only', '8 hourly'],
+      adult: { dose: '2 g', frequency: 'Once only', duration: '1 day', weightBands: [{ minKg: 120, maxKg: 500, dose: '3 g' }], note: 'Surgical prophylaxis: within 60 minutes before the incision; repeat after 4 hours if still operating, or after heavy blood loss. 3 g if 120 kg or more. Treatment: 1–2 g every 8 hours.' },
+      child: { weight: { unit: 'mg', perKg: 30, maxPerDose: 2000, round: 25 }, frequency: 'Once only', note: 'Surgical prophylaxis: 30 mg/kg (max 2 g) before the incision.' },
+    }],
+  },
+  {
+    name: 'Cefoxitin', genericName: 'Cefoxitin', categories: ['antibiotics'], aliases: ['Mefoxin'],
+    instructions: 'Tell the team about any penicillin or cephalosporin allergy before it is given.',
+    // CHECK: renal threshold for repeated doses (SmPC).
+    renal: 'A single prophylactic dose needs no change. Repeated (treatment) doses: lengthen the interval if eGFR is under 50.',
+    routes: [{
+      route: 'intravenous', options: ['1 g', '2 g'], frequencies: ['Once only', '8 hourly', '6 hourly'],
+      adult: { dose: '2 g', frequency: 'Once only', duration: '1 day', note: 'Surgical prophylaxis (bowel and abdominal surgery): before the incision; repeat after 2 hours if still operating. Treatment: 1–2 g every 6–8 hours.' },
+      child: { weight: { unit: 'mg', perKg: 40, maxPerDose: 2000, round: 25 }, frequency: 'Once only', note: 'Surgical prophylaxis: 40 mg/kg (max 2 g) before the incision.' },
+    }],
+  },
+  {
+    name: 'Cefaclor', genericName: 'Cefaclor', categories: ['antibiotics'], aliases: ['Distaclor', 'Ceclor'],
+    instructions: `Can be taken with or without food. ${FINISH} Do not take if you have had a serious reaction to a penicillin or cephalosporin.`,
+    routes: [{
+      route: 'oral', options: ['250 mg', '500 mg', '125 mg/5 mL', '250 mg/5 mL'], frequencies: ['8 hourly'],
+      adult: { dose: '250 mg', frequency: '8 hourly', duration: '7 days', maxDaily: '4 g', note: 'Severe infection: 500 mg 8 hourly (max 4 g a day).' },
+      // CHECK: BNFc age bands.
+      child: {
+        bands: [
+          { minMonths: 1, maxMonths: 12, dose: '62.5 mg' },
+          { minMonths: 12, maxMonths: 60, dose: '125 mg' },
+          { minMonths: 60, maxMonths: 144, dose: '250 mg' },
+          { minMonths: 144, maxMonths: 192, dose: '250 mg' },
+        ],
+        frequency: '8 hourly', duration: '7 days', note: 'Severe infection: the dose may be doubled (max 1 g a day under 12 years).',
+      },
+    }],
+  },
+  {
+    name: 'Procaine Benzylpenicillin', genericName: 'Procaine Benzylpenicillin', categories: ['antibiotics'],
+    aliases: ['Procaine Penicillin', 'Procaine Penicillin G'],
+    instructions: `${PENICILLIN} Deep injection into a muscle only: never into a vein.`,
+    renal: BETALACTAM_RENAL,
+    routes: [{
+      route: 'intramuscular', options: ['600 mg', '1.2 g'], frequencies: ['Once daily'],
+      // CHECK: adult 1.2 g (1.2 million units) once daily and child 50 mg/kg (50,000 units/kg) once daily, after the WHO Model Formulary and Pocket Book; not in the BNF.
+      adult: { dose: '1.2 g (1.2 million units)', frequency: 'Once daily', duration: '10 days', note: '1 mg ≈ 1000 units. Course length depends on the infection (syphilis regimens differ).' },
+      child: { weight: { unit: 'mg', perKg: 50, maxPerDose: 1200, round: 25 }, frequency: 'Once daily', duration: '7 days', note: '50 mg/kg (50,000 units/kg) once daily, deep IM.' },
+      instructions: 'Deep injection into the upper outer buttock (thigh in small children). Never into a vein.',
+    }],
+  },
+  {
+    name: 'Minocycline', genericName: 'Minocycline', categories: ['antibiotics'], aliases: ['Minocin'],
+    instructions: 'Swallow whole with a full glass of water, sitting or standing (it can burn the gullet). Do not take antacids, iron, zinc or calcium within 2–3 hours. Can cause dizziness; stop and get advice for a rash, joint pain, skin darkening or yellow eyes.',
+    // CHECK: renal wording.
+    renal: 'Use with caution; avoid in severe kidney impairment.',
+    routes: [{
+      route: 'oral', options: ['50 mg', '100 mg'], frequencies: ['12 hourly', 'Once daily'],
+      adult: { dose: '100 mg', frequency: '12 hourly', duration: '7 days', maxDaily: '200 mg', note: 'Acne (the skin list): 100 mg once daily for at least 3 months; no longer a first choice for acne (lupus-like and liver reactions).' },
+      child: { bands: [{ minMonths: 144, maxMonths: 192, dose: '100 mg' }], frequency: '12 hourly', duration: '7 days', minAgeMonths: 144, avoidReason: 'Not under 12 years (stains growing teeth).' },
+    }],
+  },
+  {
+    name: 'Teicoplanin', genericName: 'Teicoplanin', categories: ['antibiotics'], aliases: ['Targocid'],
+    instructions: 'Given in hospital. Report a rash, ringing in the ears or reduced hearing.',
+    renal: 'Loading doses unchanged. From day 4: eGFR 30–80, halve the dose; under 30, a third of the dose (or the full dose every 2 or 3 days).',
+    routes: [{
+      route: 'intravenous', options: ['400 mg', '600 mg', '800 mg'], frequencies: ['Once daily', '12 hourly'],
+      // CHECK: the BNF doses by weight (6 mg/kg); 400 mg is about 6 mg/kg for a 70 kg adult. Kept as a fixed dose: the BNF gives no maximum to cap a mg/kg dose.
+      adult: { dose: '400 mg', frequency: 'Once daily', duration: '7 days', note: 'Skin, soft-tissue and other complicated infections: load 6 mg/kg (about 400 mg) every 12 hours for 3 doses, then 6 mg/kg once daily. Bone and joint infection: 12 mg/kg, with trough levels.' },
+    }],
+  },
 ];

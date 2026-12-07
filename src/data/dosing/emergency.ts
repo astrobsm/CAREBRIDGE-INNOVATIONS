@@ -556,4 +556,95 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
       child: { bands: [{ minMonths: 60, maxMonths: 144, dose: '2.5 mg' }, { minMonths: 144, maxMonths: 192, dose: '5 mg' }], frequency: '12 hourly', minAgeMonths: 60, avoidReason: 'Not under 5 years.' },
     }],
   },
+  // ── Batch 1 (Dec 2026): from the formulary's medicines with no dosing. Owner review: docs/dosing-review/batch-1.md
+  {
+    name: 'Plasma-Lyte 148', genericName: 'Plasma-Lyte 148', categories: ['others'],
+    aliases: ['Plasmalyte', 'Plasma-Lyte A'],
+    instructions: FLUID_INSTRUCTIONS,
+    renal: 'Contains potassium (5 mmol/L): caution in severe kidney failure or high potassium.',
+    routes: [{
+      route: 'intravenous', options: ['500 mL', '1000 mL'], frequencies: ['8 hourly', '6 hourly', '12 hourly', 'Once only'],
+      adult: { dose: '1000 mL', frequency: '8 hourly', duration: '1 day', note: "1 L over 8 hours = 125 mL/hour. A balanced crystalloid like Hartmann's: for resuscitation, replacement and burns (Parkland) volumes." },
+      child: { weight: { unit: 'mL', perKg: 10, maxPerDose: 500, round: 10 }, frequency: 'Once only', note: 'Fluid bolus over under 10 minutes, then reassess.' },
+    }],
+  },
+  {
+    name: 'Rocuronium', genericName: 'Rocuronium Bromide', categories: ['others'],
+    aliases: ['Esmeron', 'Zemuron'],
+    instructions: HOSPITAL_ONLY + ' Anaesthetist only, with ventilation. Sugammadex reverses it.',
+    renal: 'Longer action: use the lower maintenance doses and monitor the block.', hepatic: 'Longer action: monitor the block.',
+    routes: [{
+      route: 'intravenous', options: ['0.6 mg/kg', '1 mg/kg'], frequencies: ['Once only'],
+      // CHECK: the 100 mg cap is a practical limit for the suggestion, not a BNF figure (dose on ideal body weight in obesity).
+      adult: { dose: '0.6 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.6, maxPerDose: 100, round: 5 }, note: 'Intubation 600 micrograms/kg; maintenance 150 micrograms/kg as needed. Rapid sequence induction 1–1.2 mg/kg (unlicensed).' },
+      child: { weight: { unit: 'mg', perKg: 0.6, maxPerDose: 100, round: 1 }, frequency: 'Once only', minAgeMonths: 1, avoidReason: 'Neonates: specialist only.', note: 'Intubation 600 micrograms/kg; maintenance 150 micrograms/kg.' },
+    }],
+  },
+  {
+    name: 'Vecuronium', genericName: 'Vecuronium Bromide', categories: ['others'],
+    aliases: ['Norcuron'],
+    instructions: HOSPITAL_ONLY + ' Anaesthetist only, with ventilation. Sugammadex or neostigmine reverses it.',
+    renal: 'Longer action: monitor the block.', hepatic: 'Longer action: monitor the block.',
+    routes: [{
+      route: 'intravenous', options: ['0.1 mg/kg'], frequencies: ['Once only'],
+      // CHECK: the 10 mg cap is a practical limit for the suggestion, not a BNF figure. No child dose entered.
+      adult: { dose: '0.1 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 0.1, maxPerDose: 10, round: 1 }, note: 'Intubation 80–100 micrograms/kg; maintenance 20–30 micrograms/kg as needed.' },
+    }],
+  },
+  {
+    name: 'Sugammadex', genericName: 'Sugammadex', categories: ['others'],
+    aliases: ['Bridion'],
+    instructions: HOSPITAL_ONLY + ' Anaesthetist only. Reverses rocuronium or vecuronium (not atracurium or suxamethonium). Hormonal contraception: use extra precautions for 7 days (counts as a missed pill).',
+    renal: 'Avoid if eGFR is under 30.',
+    routes: [{
+      route: 'intravenous', options: ['2 mg/kg', '4 mg/kg', '16 mg/kg'], frequencies: ['Once only'],
+      // CHECK: the 400 mg cap is a practical limit for the routine dose, not a BNF figure. Dose on actual body weight.
+      adult: { dose: '2 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 2, maxPerDose: 400, round: 10 }, note: 'Routine reversal (2 twitches on train-of-four): 2 mg/kg. Deep block (1–2 post-tetanic counts): 4 mg/kg. Immediate reversal after rocuronium 1.2 mg/kg: 16 mg/kg.' },
+      child: { weight: { unit: 'mg', perKg: 2, maxPerDose: 400, round: 5 }, frequency: 'Once only', minAgeMonths: 24, avoidReason: 'Under 2 years: specialist only.', note: 'Routine reversal 2 mg/kg (2–17 years).' },
+    }],
+  },
+  {
+    name: 'Ropivacaine', genericName: 'Ropivacaine Hydrochloride', categories: ['others'],
+    aliases: ['Naropin'],
+    instructions: LOCAL_ANAESTHETIC_INSTRUCTIONS + ' Less cardiotoxic than bupivacaine, but the same toxicity precautions apply.',
+    elderly: 'Use smaller volumes.',
+    routes: [{
+      route: 'infiltration', options: ['0.2%', '0.75%', '1%'], frequencies: ['Once only'],
+      // CHECK: the BNF gives up to 200 mg by infiltration; the 3 mg/kg limit for lighter patients is the commonly quoted maximum, not a BNF figure. No child dose entered.
+      adult: { dose: 'Up to 200 mg', frequency: 'Once only', weight: { unit: 'mg', perKg: 3, maxPerDose: 200, round: 5 }, note: 'Infiltration: 2–200 mg (as 2 mg/mL to 7.5 mg/mL). 0.75% = 7.5 mg/mL; 0.2% = 2 mg/mL.' },
+    }],
+  },
+  {
+    name: 'Levobupivacaine', genericName: 'Levobupivacaine', categories: ['others'],
+    aliases: ['Chirocaine'],
+    instructions: LOCAL_ANAESTHETIC_INSTRUCTIONS + ' Same toxicity precautions as bupivacaine; never for IV regional anaesthesia (Bier block).',
+    elderly: 'Use smaller volumes.',
+    routes: [{
+      route: 'infiltration', options: ['0.25%', '0.5%'], frequencies: ['Once only'],
+      // CHECK: 2 mg/kg mirrors bupivacaine here; the BNF figures are max 150 mg a single dose and 400 mg in 24 hours. No child dose entered.
+      adult: { dose: 'Up to 150 mg (60 mL of 0.25%)', frequency: 'Once only', weight: { unit: 'mg', perKg: 2, maxPerDose: 150, round: 5 }, maxDaily: '400 mg', note: 'Max 150 mg as a single dose; max 400 mg in 24 hours. 0.25% = 2.5 mg/mL.' },
+    }],
+  },
+  {
+    name: 'Calcium Chloride', genericName: 'Calcium Chloride', categories: ['others'],
+    aliases: ['Calcium Chloride 10%', 'Calcium Chloride Dihydrate'],
+    instructions: HOSPITAL_ONLY + ' Into a large (ideally central) vein: very irritant if it leaks. Not in the same line as sodium bicarbonate.',
+    routes: [{
+      route: 'intravenous', options: ['10 mL of 10%'], frequencies: ['Once only'],
+      adult: { dose: '10 mL of 10% (6.8 mmol)', frequency: 'Once only', duration: '1 day', note: 'Cardiac arrest with high potassium, low calcium or calcium-channel-blocker overdose; repeat if needed. For high potassium with ECG changes outside an arrest, calcium gluconate 10% (30 mL) is usual through a peripheral vein.' },
+      // CHECK: child 0.2 mL/kg of 10% (max 10 mL), after APLS.
+      child: { weight: { unit: 'mL', perKg: 0.2, maxPerDose: 10, round: 0.5 }, frequency: 'Once only', note: '0.2 mL/kg of 10% (max 10 mL), slowly, into a large vein.' },
+    }],
+  },
+  {
+    name: 'Hyoscine Hydrobromide', genericName: 'Hyoscine Hydrobromide', categories: ['others'],
+    aliases: ['Scopolamine', 'Scopolamine Hydrobromide'],
+    instructions: HOSPITAL_ONLY + ' Dries secretions; causes drowsiness, a dry mouth and blurred vision. Avoid in glaucoma.',
+    elderly: 'Avoid if possible (confusion).',
+    routes: (['intramuscular', 'subcutaneous'] as const).map(route => ({
+      route, options: ['200 micrograms', '400 micrograms', '600 micrograms'], frequencies: ['Once only'],
+      // No child dose entered.
+      adult: { dose: '200 micrograms', frequency: 'Once only', duration: '1 day', note: 'Premedication: 200–600 micrograms 30–60 minutes before induction.' },
+    })),
+  },
 ];

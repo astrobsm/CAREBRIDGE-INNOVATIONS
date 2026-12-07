@@ -473,4 +473,87 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     instructions: 'Given by slow IV injection in hospital to reverse heparin; may cause flushing or a fall in blood pressure.',
     routes: [{ route: 'intravenous', options: ['10 mg', '25 mg', '50 mg'], adult: { dose: '25 mg', frequency: 'Once only', duration: '1 day', maxDaily: '50 mg', note: '1 mg per 100 units of heparin given in the last 15 minutes (less if longer ago); max 50 mg a dose. Only partly reverses enoxaparin (1 mg per 1 mg enoxaparin).' } }],
   },
+  // ── Batch 1 (Dec 2026): from the formulary's medicines with no dosing. Owner review: docs/dosing-review/batch-1.md
+  {
+    name: 'Dalteparin', genericName: 'Dalteparin Sodium', categories: ['anticoagulants'],
+    aliases: ['Fragmin'],
+    instructions: 'Injected under the skin of the tummy, alternating sides. Do not expel the air bubble or rub the site afterwards. Bruising at the site is common. Report bleeding, black stools or unusual bruising.',
+    renal: 'eGFR under 30: check anti-Xa levels and reduce the dose if needed (or use unfractionated heparin).', elderly: 'Check kidney function first.',
+    routes: [{
+      // Surgical VTE prophylaxis is the default; treatment (200 units/kg once daily) is chosen deliberately.
+      route: 'subcutaneous', options: ['2500 units', '5000 units'], frequencies: ['Once daily'],
+      adult: { dose: '5000 units', frequency: 'Once daily', duration: '7 days', note: 'VTE prophylaxis: moderate risk 2500 units 1–2 hours before surgery, then once daily; high risk 5000 units the evening before surgery, then every evening. Treatment of DVT/PE: 200 units/kg once daily (max 18,000 units); check platelets.' },
+    }],
+  },
+  {
+    name: 'Tinzaparin', genericName: 'Tinzaparin Sodium', categories: ['anticoagulants'],
+    aliases: ['Innohep'],
+    instructions: 'Injected under the skin of the tummy, alternating sides. Do not expel the air bubble or rub the site afterwards. Bruising at the site is common. Report bleeding, black stools or unusual bruising.',
+    // CHECK: renal threshold (BNF: risk of accumulation; monitor anti-Xa).
+    renal: 'eGFR under 30: use with caution and check anti-Xa levels.', elderly: 'Check kidney function first.',
+    routes: [{
+      route: 'subcutaneous', options: ['3500 units', '4500 units'], frequencies: ['Once daily'],
+      adult: { dose: '3500 units', frequency: 'Once daily', duration: '7 days', note: 'VTE prophylaxis, general surgery: 3500 units 2 hours before surgery, then once daily. High risk (e.g. orthopaedic): 50 units/kg 12 hours before surgery, then once daily. Treatment of DVT/PE: 175 units/kg once daily.' },
+    }],
+  },
+  {
+    name: 'Prasugrel', genericName: 'Prasugrel', categories: ['anticoagulants'],
+    aliases: ['Efient', 'Effient'],
+    instructions: 'Take once a day with aspirin, with or without food. Do not stop without asking your cardiologist (surgeons usually stop it 7 days before an operation, agreed with the cardiologist). Report bleeding or black stools.',
+    hepatic: 'Avoid in severe liver disease.',
+    elderly: '75 years and over: usually not recommended; if used, 5 mg once daily.',
+    routes: [{
+      route: 'oral', options: ['5 mg', '10 mg', '60 mg'], frequencies: ['Once daily', 'Once only'],
+      adult: { dose: '10 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '60 mg', weightBands: [{ minKg: 0, maxKg: 60, dose: '5 mg' }], note: 'Acute coronary syndrome with PCI: 60 mg loading dose, then 10 mg once daily (5 mg if under 60 kg or 75 years and over). Not after a stroke or TIA.' },
+    }],
+  },
+  {
+    name: 'Nebivolol', genericName: 'Nebivolol', categories: ['antihypertensives'],
+    aliases: ['Nebilet', 'Bystolic'],
+    instructions: BB_INSTRUCTIONS,
+    renal: 'Start at 2.5 mg once daily.', elderly: 'Start at 2.5 mg once daily.', hepatic: 'Avoid.',
+    routes: [{ route: 'oral', options: ['2.5 mg', '5 mg', '10 mg'], adult: { dose: '5 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '10 mg', note: 'Hypertension: 5 mg once daily (start 2.5 mg in older people or kidney impairment). Heart failure: start 1.25 mg, increase slowly to max 10 mg.' } }],
+  },
+  {
+    name: 'Lercanidipine', genericName: 'Lercanidipine Hydrochloride', categories: ['antihypertensives'],
+    aliases: ['Zanidip'],
+    instructions: 'Take at least 15 minutes before a meal, at the same time each day. Ankle swelling, flushing and headache are common at first. Avoid grapefruit juice.',
+    // CHECK: renal threshold.
+    renal: 'Avoid if eGFR is under 30.', hepatic: 'Avoid in severe liver disease.',
+    routes: [{ route: 'oral', options: ['10 mg', '20 mg'], adult: { dose: '10 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '20 mg', note: 'Increase to 20 mg after at least 2 weeks if needed.' } }],
+  },
+  {
+    name: 'Clonidine', genericName: 'Clonidine Hydrochloride', categories: ['antihypertensives'],
+    aliases: ['Catapres'],
+    instructions: 'Do not stop suddenly: blood pressure can rise dangerously; it is reduced slowly over 2–4 weeks. Causes drowsiness and a dry mouth: do not drive if affected; avoid alcohol.',
+    renal: 'Use with caution; start low.', elderly: 'Start low; watch for dizziness on standing and drowsiness.',
+    routes: [{
+      route: 'oral', options: ['25 micrograms', '50 micrograms', '100 micrograms', '300 micrograms'], frequencies: ['8 hourly', '12 hourly'],
+      adult: { dose: '50 micrograms', frequency: '8 hourly', duration: 'Ongoing', maxDaily: '1.2 mg', note: 'Hypertension: 50–100 micrograms 3 times a day, increased every 2–3 days; usual maximum 1.2 mg a day. Rarely a first choice.' },
+    }],
+  },
+  {
+    name: 'Prazosin', genericName: 'Prazosin', categories: ['antihypertensives'],
+    aliases: ['Minipress', 'Hypovase'],
+    instructions: 'The first dose can make you faint: take it at bedtime, lying down. Get up slowly from sitting or lying.',
+    renal: 'Moderate to severe kidney impairment: start 500 micrograms once daily and increase with caution.', elderly: 'Start low; high risk of falls from low blood pressure on standing.',
+    routes: [{
+      route: 'oral', options: ['500 micrograms', '1 mg', '2 mg', '5 mg'], frequencies: ['12 hourly', '8 hourly'],
+      adult: { dose: '500 micrograms', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '20 mg', note: 'Hypertension: 500 micrograms 2–3 times a day for 3–7 days, then 1 mg 2–3 times a day, increased gradually; max 20 mg a day. Enlarged prostate (the urology list): 500 micrograms twice daily, up to 2 mg twice daily.' },
+    }],
+  },
+  {
+    name: 'Pravastatin', genericName: 'Pravastatin Sodium', categories: ['antihypertensives'],
+    aliases: ['Pravachol', 'Lipostat'],
+    instructions: STATIN_INSTRUCTIONS + ' Best taken at night.',
+    renal: 'Moderate to severe kidney impairment: start at 10 mg.', hepatic: 'Avoid in active liver disease.',
+    routes: [{ route: 'oral', options: ['10 mg', '20 mg', '40 mg'], adult: { dose: '40 mg', frequency: 'At night', duration: 'Ongoing', maxDaily: '40 mg', note: 'High cholesterol: 10–40 mg at night. Preventing heart attack and stroke: 40 mg at night. Fewer drug interactions than simvastatin or atorvastatin.' } }],
+  },
+  {
+    name: 'Ezetimibe', genericName: 'Ezetimibe', categories: ['antihypertensives'],
+    aliases: ['Ezetrol', 'Zetia'],
+    instructions: 'Take once a day, with or without food, usually alongside a statin. Report unexplained muscle pain.',
+    hepatic: 'Avoid in moderate to severe liver disease.',
+    routes: [{ route: 'oral', options: ['10 mg'], adult: { dose: '10 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '10 mg' } }],
+  },
 ];

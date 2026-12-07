@@ -341,4 +341,133 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
       },
     ],
   },
+  // ── Batch 1 (Dec 2026): from the formulary's medicines with no dosing. Owner review: docs/dosing-review/batch-1.md
+  {
+    name: 'Oxycodone', genericName: 'Oxycodone Hydrochloride', categories: ['analgesics'],
+    aliases: ['OxyNorm'],
+    instructions: OPIOID_INSTRUCTIONS + ' These are the immediate-release capsules or liquid; modified-release tablets are dosed 12 hourly and swallowed whole.',
+    // CHECK: renal and hepatic wording (BNF: reduce the starting dose; avoid in severe impairment).
+    renal: 'Start at a lower dose and increase slowly; avoid in severe kidney impairment.',
+    hepatic: 'Start at a lower dose; avoid in moderate to severe liver disease.',
+    elderly: 'Start at the lower end and increase slowly.',
+    routes: [{
+      route: 'oral', options: ['5 mg', '10 mg', '5 mg/5 mL'], frequencies: ['6 hourly', '4 hourly', 'PRN'],
+      // No child dose here: BNFc oxycodone doses are for the pain team.
+      adult: { dose: '5 mg', frequency: '6 hourly', duration: '3 days', note: 'Opioid-naive: 5 mg every 4–6 hours, adjusted to response. From oral morphine: oxycodone 1 mg ≈ morphine 1.5 mg.' },
+    }],
+  },
+  {
+    name: 'Buprenorphine', genericName: 'Buprenorphine', categories: ['analgesics'],
+    aliases: ['Temgesic'],
+    instructions: OPIOID_INSTRUCTIONS + ' Let the tablet dissolve under the tongue; do not chew or swallow it.',
+    hepatic: 'Reduce the dose or avoid in severe liver disease.',
+    routes: [{
+      route: 'sublingual', options: ['200 micrograms', '400 micrograms'], frequencies: ['8 hourly', '6 hourly'],
+      adult: { dose: '200 micrograms', frequency: '8 hourly', duration: '3 days', note: 'Moderate to severe pain: 200–400 micrograms every 6–8 hours. Naloxone only partly reverses it. Patches and opioid-dependence doses are separate.' },
+    }],
+  },
+  {
+    name: 'Nalbuphine', genericName: 'Nalbuphine Hydrochloride', categories: ['analgesics'],
+    aliases: ['Nubain'],
+    instructions: OPIOID_INSTRUCTIONS + ' A mixed agonist–antagonist: it can bring on withdrawal in someone taking a regular strong opioid.',
+    routes: (['intravenous', 'intramuscular', 'subcutaneous'] as const).map(route => ({
+      route, options: ['10 mg', '20 mg'], frequencies: ['6 hourly', '4 hourly', 'PRN'],
+      adult: { dose: '10 mg', frequency: '6 hourly', duration: '2 days', note: '10–20 mg for a 70 kg adult every 3–6 hours, adjusted to response.' },
+    })),
+  },
+  {
+    name: 'Tapentadol', genericName: 'Tapentadol', categories: ['analgesics'],
+    aliases: ['Palexia'],
+    instructions: OPIOID_INSTRUCTIONS + ' Can cause fits or serotonin toxicity with some antidepressants: tell your doctor everything else you take.',
+    renal: 'Avoid if eGFR is under 30.',
+    // CHECK: hepatic starting dose (SmPC).
+    hepatic: 'Moderate liver disease: start 50 mg no more often than every 8 hours; avoid in severe.',
+    routes: [{
+      route: 'oral', options: ['50 mg', '75 mg', '100 mg'], frequencies: ['6 hourly', '4 hourly'],
+      adult: { dose: '50 mg', frequency: '6 hourly', duration: '3 days', maxDaily: '600 mg', note: 'Immediate release: 50–100 mg every 4–6 hours; max 700 mg on the first day, then 600 mg a day. Modified release is dosed 12 hourly.' },
+    }],
+  },
+  {
+    name: 'Ketoprofen', genericName: 'Ketoprofen', categories: ['analgesics', 'antiinflammatories'],
+    aliases: ['Oruvail', 'Orudis'],
+    instructions: NSAID_INSTRUCTIONS, renal: NSAID_RENAL, elderly: NSAID_ELDERLY,
+    routes: [
+      {
+        route: 'oral', options: ['50 mg', '100 mg', '100 mg MR', '200 mg MR'], frequencies: ['8 hourly', '12 hourly', 'Once daily'],
+        adult: { dose: '50 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '200 mg', note: '100–200 mg a day in 2–4 divided doses; modified release 100–200 mg once daily.' },
+        child: { avoid: true, avoidReason: 'Not licensed for children.' },
+      },
+      {
+        route: 'intramuscular', options: ['50 mg', '100 mg'], frequencies: ['12 hourly', '4 hourly'],
+        adult: { dose: '100 mg', frequency: '12 hourly', duration: '3 days', maxDaily: '200 mg', note: '50–100 mg every 4 hours if needed; max 200 mg a day, for no more than 3 days.' },
+        child: { avoid: true, avoidReason: 'Not licensed for children.' },
+        instructions: 'Deep injection into the upper outer buttock. For no more than 3 days; then switch to tablets.',
+      },
+    ],
+  },
+  {
+    name: 'Indometacin', genericName: 'Indometacin', categories: ['analgesics', 'antiinflammatories'],
+    aliases: ['Indomethacin', 'Indocid'],
+    instructions: NSAID_INSTRUCTIONS + ' Can cause headache and dizziness: do not drive if affected.', renal: NSAID_RENAL, elderly: NSAID_ELDERLY,
+    routes: [
+      {
+        route: 'oral', options: ['25 mg', '50 mg', '75 mg MR'], frequencies: ['8 hourly', '12 hourly'],
+        adult: { dose: '25 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '200 mg', note: 'Pain and inflammation: 50–200 mg a day in divided doses. Acute gout: 150–200 mg a day in divided doses until the attack settles. Tocolysis (the obstetric list) is a specialist use with its own dose: not this one.' },
+      },
+      {
+        route: 'rectal', options: ['100 mg'], frequencies: ['At night', '12 hourly'],
+        adult: { dose: '100 mg', frequency: 'At night', duration: '5 days', maxDaily: '200 mg', note: '100 mg at night, repeated in the morning if needed; max 150–200 mg a day by mouth and rectum together.' },
+        instructions: 'Push the suppository gently into the back passage at bedtime.',
+      },
+    ],
+  },
+  {
+    name: 'Dexketoprofen', genericName: 'Dexketoprofen Trometamol', categories: ['analgesics', 'antiinflammatories'],
+    aliases: ['Keral', 'Enantyum'],
+    instructions: NSAID_INSTRUCTIONS, renal: NSAID_RENAL,
+    // CHECK: the 50 mg a day starting limit for older people and mild–moderate liver disease (SmPC).
+    elderly: 'By mouth, start at no more than 50 mg a day. ' + NSAID_ELDERLY,
+    hepatic: 'Mild to moderate: max 50 mg a day by mouth; avoid in severe.',
+    routes: [
+      {
+        route: 'oral', options: ['12.5 mg', '25 mg'], frequencies: ['8 hourly', '6 hourly'],
+        adult: { dose: '25 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '75 mg', note: '12.5 mg every 4–6 hours or 25 mg every 8 hours; max 75 mg a day.' },
+        child: { avoid: true, avoidReason: 'Not licensed for children.' },
+      },
+      {
+        route: 'intravenous', options: ['50 mg'], frequencies: ['8 hourly', '12 hourly'],
+        adult: { dose: '50 mg', frequency: '8 hourly', duration: '2 days', maxDaily: '150 mg', note: '50 mg every 8–12 hours (repeat after 6 hours if needed); max 150 mg a day, for no more than 2 days, then by mouth.' },
+        child: { avoid: true, avoidReason: 'Not licensed for children.' },
+        instructions: 'Slow IV injection over at least 15 seconds, or infusion over 10–30 minutes. For no more than 2 days.',
+      },
+      {
+        route: 'intramuscular', options: ['50 mg'], frequencies: ['8 hourly', '12 hourly'],
+        adult: { dose: '50 mg', frequency: '8 hourly', duration: '2 days', maxDaily: '150 mg', note: '50 mg every 8–12 hours; max 150 mg a day, for no more than 2 days, then by mouth.' },
+        child: { avoid: true, avoidReason: 'Not licensed for children.' },
+        instructions: 'Slow deep injection into the muscle. For no more than 2 days.',
+      },
+    ],
+  },
+  {
+    name: 'Parecoxib', genericName: 'Parecoxib', categories: ['analgesics', 'antiinflammatories'],
+    aliases: ['Dynastat'],
+    instructions: 'Given in hospital for pain after an operation, for a short time only. Report black stools, stomach pain or vomiting blood.',
+    renal: NSAID_RENAL,
+    elderly: 'Under 50 kg: start 20 mg; max 40 mg a day.',
+    hepatic: 'Moderate liver disease: halve the dose (max 40 mg a day); avoid in severe.',
+    routes: [
+      {
+        route: 'intravenous', options: ['20 mg', '40 mg'], frequencies: ['12 hourly', '6 hourly'],
+        adult: { dose: '40 mg', frequency: '12 hourly', duration: '3 days', maxDaily: '80 mg', note: 'Post-operative pain: 40 mg, then 20–40 mg every 6–12 hours; max 80 mg a day. Little experience beyond 3 days.' },
+        child: { avoid: true, avoidReason: 'Not licensed for children.' },
+        instructions: 'Rapid IV injection. Not after coronary artery bypass surgery; avoid in ischaemic heart disease, stroke or heart failure.',
+      },
+      {
+        route: 'intramuscular', options: ['20 mg', '40 mg'], frequencies: ['12 hourly', '6 hourly'],
+        adult: { dose: '40 mg', frequency: '12 hourly', duration: '3 days', maxDaily: '80 mg', note: 'Post-operative pain: 40 mg, then 20–40 mg every 6–12 hours; max 80 mg a day.' },
+        child: { avoid: true, avoidReason: 'Not licensed for children.' },
+        instructions: 'Slow deep injection into the muscle. Not after coronary artery bypass surgery.',
+      },
+    ],
+  },
 ];

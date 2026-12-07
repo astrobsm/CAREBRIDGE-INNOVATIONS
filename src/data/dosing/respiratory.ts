@@ -163,7 +163,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
   },
   {
     name: 'Fluticasone Nasal Spray', genericName: 'Fluticasone Propionate (Nasal)', categories: ['antihistamines', 'inhaled_steroids'],
-    aliases: ['Flixonase'],
+    aliases: ['Flixonase', 'Fluticasone Propionate Nasal Spray'],
     instructions: 'Use every day: takes a few days to work fully. Shake, blow your nose, then spray pointing slightly away from the middle of the nose; sniff gently.',
     routes: [{
       route: 'nasal', frequencies: ['Once daily', '12 hourly'],
