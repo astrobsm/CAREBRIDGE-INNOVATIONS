@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -23,6 +23,7 @@ import {
   Eye,
   EyeOff,
   Clock,
+  CreditCard,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -35,6 +36,11 @@ import type { User, UserRole, Hospital } from '../../../types';
 import { findEmailOwner, normaliseEmail } from '../../../utils/loginIdentity';
 import { Sheet } from '../../../components/motion';
 import { userHeadshot } from '../../headshots/headshotRules';
+import { subjectFromUser } from '../../staff-id-cards/rules';
+import { canHomeCare } from '../../home-care/permissions';
+
+// The ID card sheet draws with jsPDF and the QR library: loaded when opened.
+const StaffCardSheet = lazy(() => import('../../staff-id-cards/components/StaffCardSheet'));
 
 // Passwords are never stored or shown here. Creating an account and resetting
 // a password go through /api/admin-users, which sets a temporary password on
@@ -361,6 +367,7 @@ export default function UsersManagementPage() {
   const [issuedCredentials, setIssuedCredentials] = useState<{ user: User; password: string } | null>(null);
   // Hospitals modal: a user to manage, or 'email' to let in staff of another hospital.
   const [hospitalsFor, setHospitalsFor] = useState<User | 'email' | null>(null);
+  const [idCardFor, setIdCardFor] = useState<User | null>(null);
   const { user: currentUser } = useAuth();
 
   // Fetch users and hospitals
@@ -729,6 +736,17 @@ export default function UsersManagementPage() {
                           <RefreshCw className="w-4 h-4" />
                           Reset Password
                         </button>
+                        <button
+                          onClick={() => {
+                            setIdCardFor(user);
+                            setActiveMenu(null);
+                          }}
+                          className="w-full px-4 py-2 text-left text-sm hover:bg-gray-50 flex items-center gap-2 text-blue-800"
+                          data-testid="user-idcard"
+                        >
+                          <CreditCard className="w-4 h-4" />
+                          ID card
+                        </button>
                         {user.role !== 'super_admin' && (
                           <button
                             onClick={() => {
@@ -860,6 +878,19 @@ export default function UsersManagementPage() {
           />
         )}
       </AnimatePresence>
+
+      {/* Staff ID card (issue, print, re-issue, revoke) */}
+      {idCardFor && (
+        <Suspense fallback={null}>
+          <StaffCardSheet
+            subject={subjectFromUser(idCardFor)}
+            photo={userHeadshot(idCardFor)}
+            canManage={canHomeCare(currentUser?.role, 'manage')}
+            hospitalId={currentUser?.hospitalId}
+            onClose={() => setIdCardFor(null)}
+          />
+        </Suspense>
+      )}
 
       {/* Click outside to close menu */}
       {activeMenu && (
