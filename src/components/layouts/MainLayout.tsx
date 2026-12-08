@@ -13,6 +13,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { syncBannerFor, type SyncBanner, type SyncSnapshot } from './syncBanner';
 import OfflineSessionBanner from '../../domains/auth/components/OfflineSessionBanner';
 import AdmittedChartKeeper from '../../domains/medications/components/AdmittedChartKeeper';
+import AppHeadshotPrompt from '../../domains/headshots/AppHeadshotPrompt';
 
 // Offline Banner Component
 function OfflineBanner() {
@@ -165,6 +166,9 @@ export default function MainLayout() {
 
       {/* Today's medication chart for every admitted patient, kept in step with the prescriptions (renders nothing) */}
       <AdmittedChartKeeper />
+
+      {/* No photo on the user's profile yet: ask for a headshot ("Not now" until the app is next opened) */}
+      <AppHeadshotPrompt />
       
       <div className="flex-1 flex min-h-0">
         {/* Mobile sidebar overlay */}

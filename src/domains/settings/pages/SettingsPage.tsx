@@ -30,6 +30,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMultiSiteEnabled, setMultiSiteEnabled } from '../../../services/practiceSettings';
 import PushNotificationSettings from '../../../components/settings/PushNotificationSettings';
 import LetterProfileSettings from '../components/LetterProfileSettings';
+import ProfilePhotoCard from '../../headshots/ProfilePhotoCard';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db } from '../../../database';
@@ -454,6 +455,9 @@ export default function SettingsPage() {
                 {isSaving ? 'Saving...' : 'Save Changes'}
               </button>
             </div>
+
+            {/* Headshot: identifies the user, and for the staff ID card */}
+            <ProfilePhotoCard />
 
             {/* Medical Scribe letters: qualifications, MDCN number, signature (this device only) */}
             <LetterProfileSettings userId={user?.id} licenseNumber={user?.licenseNumber} />

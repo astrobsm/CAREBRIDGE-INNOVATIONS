@@ -34,6 +34,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import type { User, UserRole, Hospital } from '../../../types';
 import { findEmailOwner, normaliseEmail } from '../../../utils/loginIdentity';
 import { Sheet } from '../../../components/motion';
+import { userHeadshot } from '../../headshots/headshotRules';
 
 // Passwords are never stored or shown here. Creating an account and resetting
 // a password go through /api/admin-users, which sets a temporary password on
@@ -626,12 +627,16 @@ export default function UsersManagementPage() {
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3 min-w-0 flex-1">
-                  {/* Avatar */}
-                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full flex items-center justify-center flex-shrink-0">
+                  {/* Avatar: their headshot, or their initials */}
+                  {userHeadshot(user) ? (
+                    <img src={userHeadshot(user) ?? undefined} alt={`Photo of ${user.firstName} ${user.lastName}`} className="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-cover flex-shrink-0 border border-gray-200" />
+                  ) : (
+                  <div className="w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-br from-primary-500 to-primary-600 rounded-full flex items-center justify-center flex-shrink-0" title="No photo yet">
                     <span className="text-white font-semibold text-sm sm:text-base">
                       {(user.firstName || '?')[0]}{(user.lastName || '?')[0]}
                     </span>
                   </div>
+                  )}
 
                   {/* User Info */}
                   <div className="min-w-0 flex-1">

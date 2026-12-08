@@ -26,6 +26,7 @@
 import { hashOf } from '../surgery/preop/sha256';
 import { TEAM_ROLES, TEAM_ROLE_LABEL, type TeamRole } from './types';
 import { phoneOk } from './validate';
+import { headshotPayloadProblem, headshotProblemInWords, type HeadshotPayload } from '../headshots/headshotRules';
 
 // ── Limits (the database repeats them) ─────────────────────────────────────
 
@@ -185,8 +186,8 @@ export const APPLY_PRIVACY_NOTICE: { title: string; text: string }[] = [
 ];
 
 export const JOIN_PRIVACY_NOTICE: { title: string; text: string }[] = [
-  { title: 'What we collect', text: 'The details on this form: your name, profession, registration, experience, contact details, the areas you can cover, your availability and (if you give them) your referees.' },
-  { title: 'Why', text: 'To review your offer to join our home-care team, check your registration and references, keep you in our team directory, and contact you about home-care assignments.' },
+  { title: 'What we collect', text: 'The details on this form: your name, your photo (headshot), profession, registration, experience, contact details, the areas you can cover, your availability and (if you give them) your referees.' },
+  { title: 'Why', text: 'To review your offer to join our home-care team, check your registration and references, keep you in our team directory, identify you (your photo on your profile and ID card), and contact you about home-care assignments.' },
   { title: 'Who sees it', text: 'The practice\'s home-care coordinators and managers. Your name, role and phone are shared with a patient\'s family only when you are assigned to their care.' },
   { title: 'How long we keep it', text: 'While you are in the directory, and for up to 12 months after you leave it or if we do not take your offer forward.' },
   { title: 'Your rights', text: 'You can ask to see, correct or delete your details at any time by calling or messaging the practice. You may also complain to the Nigeria Data Protection Commission.' },
@@ -295,11 +296,17 @@ export interface TeamProfilePayload {
   website?: string;
   fillSeconds?: number;
   device?: string;
+  /**
+   * The headshot (20261215100000_staff_headshots.sql). The page requires it;
+   * the server keeps it optional (a page cached before it can still send).
+   * Not part of what is signed: the server stores it apart from the payload.
+   */
+  photo?: HeadshotPayload;
 }
 
 // ── The content the signature covers ───────────────────────────────────────
 
-const OUTSIDE_HASH = new Set(['contentHash', 'website', 'fillSeconds', 'device']);
+const OUTSIDE_HASH = new Set(['contentHash', 'website', 'fillSeconds', 'device', 'photo']);
 
 /**
  * What the signature covers: the whole form (with the consent version and
@@ -489,7 +496,7 @@ export function applicationProblem(p: unknown, today: Date = new Date()): string
   return commonProblem(p, APPLY_CONSENT_VERSION);
 }
 
-const JOIN_KEYS = ['v', 'kind', 'name', 'role', 'roleDetail', 'registration', 'qualifications', 'yearsExperience', 'competencies', 'otherCompetency', 'phone', 'email', 'homeArea', 'coverAreas', 'availability', 'feePerVisit', 'referees', 'consents', 'consentVersion', 'signature', 'contentHash', 'website', 'fillSeconds', 'device'] as const;
+const JOIN_KEYS = ['v', 'kind', 'name', 'role', 'roleDetail', 'registration', 'qualifications', 'yearsExperience', 'competencies', 'otherCompetency', 'phone', 'email', 'homeArea', 'coverAreas', 'availability', 'feePerVisit', 'referees', 'consents', 'consentVersion', 'signature', 'contentHash', 'website', 'fillSeconds', 'device', 'photo'] as const;
 
 export function teamProfileProblem(p: unknown): string | null {
   if (!isObj(p)) return 'not an object';
@@ -531,11 +538,20 @@ export function teamProfileProblem(p: unknown): string | null {
   }
   if (!idList(p.consents, ids(JOIN_CONSENTS), JOIN_CONSENTS.length)) return 'consents';
   for (const id of JOIN_CONSENT_IDS) if (!(p.consents as string[]).includes(id)) return 'consents';
-  return commonProblem(p, JOIN_CONSENT_VERSION);
+  // The headshot is checked on its own, after the rest (as the server does), and is not counted in the size limits.
+  const { photo, ...body } = p;
+  const common = commonProblem(body, JOIN_CONSENT_VERSION);
+  if (common) return common;
+  if (photo !== undefined && photo !== null) {
+    const bad = headshotPayloadProblem(photo);
+    if (bad) return `photo: ${bad}`;
+  }
+  return null;
 }
 
 /** A problem code in words, for the public forms. */
 export function intakeProblemInWords(code: string): string {
+  if (code === 'photo' || code.startsWith('photo:')) return headshotProblemInWords(code === 'photo' ? 'missing' : code);
   const m: Record<string, string> = {
     'applicant role': 'Say who is filling in the form.',
     'applicant name': 'Enter your own full name.',

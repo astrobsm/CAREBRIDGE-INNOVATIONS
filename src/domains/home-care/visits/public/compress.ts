@@ -9,7 +9,8 @@ import { base64Bytes, fitWithin, pickQuality, PHOTO_MAX_BYTES, PHOTO_MAX_SIDE } 
 
 export interface CompressedPhoto { data: string; mime: 'image/jpeg'; width: number; height: number; bytes: number }
 
-async function decode(file: Blob): Promise<{ source: CanvasImageSource; width: number; height: number; done: () => void }> {
+/** Decode a picture with the camera's orientation applied (call done() when finished). */
+export async function decode(file: Blob): Promise<{ source: CanvasImageSource; width: number; height: number; done: () => void }> {
   if (typeof createImageBitmap === 'function') {
     try {
       const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' });

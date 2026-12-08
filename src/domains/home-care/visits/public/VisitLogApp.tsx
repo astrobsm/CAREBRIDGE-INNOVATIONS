@@ -39,6 +39,7 @@ import { compressPhoto, type CompressedPhoto } from './compress';
 import { newClientPhotoId, photoKey, photoOutcome, photoPayloadOf, photoScope, photosToSend, type PendingPhoto, type PhotoAddResult, type PhotoStore } from './photoQueue';
 import { createIdbPhotoStore } from './photoStore';
 import VisitPhotos from './VisitPhotos';
+import LinkHeadshotPrompt, { type HeadshotLinkApi } from '../../../headshots/LinkHeadshotPrompt';
 import { LocalUnitNumberField } from '../../../../components/common/UnitNumberInput';
 import type { AnalyteId } from '../../../../utils/units';
 
@@ -346,6 +347,12 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
   const [screen, setScreen] = useState<Screen>({ name: 'loading' });
   const [busy, setBusy] = useState(false);
   const pinRef = useRef<string | null>(null);
+  // The PIN that opened the link, for the headshot question (asked once the link is open).
+  const [openedPin, setOpenedPin] = useState<string | null>(null);
+  const headshotApi = useMemo<HeadshotLinkApi | null>(() => (token && openedPin ? {
+    status: async () => api.headshotStatus(token, openedPin),
+    upload: async photo => api.addHeadshot(token, openedPin, photo),
+  } : null), [api, token, openedPin]);
   const [draft, setDraftState] = useState<VisitDraft | null>(() => loadVisitDraft(store, key));
   const [sig, setSig] = useState<SignatureValue>({ method: 'signature' });
   const [error, setError] = useState<string | null>(null);
@@ -401,6 +408,7 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
       const r = await api.open(token, p);
       if (r.ok) {
         pinRef.current = p;
+        setOpenedPin(p);
         setScreen({ name: 'open', link: r.link, doc: r.snapshot.document, visits: r.visits ?? [], hashOk: hashOf(r.snapshot.document) === r.link.content_hash });
         // Photos of visits sent earlier that did not get through: try again now.
         void sendPhotos(loadVisitDraft(store, key)?.clientVisitId);
@@ -514,6 +522,7 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
     return (
       <Shell>
         {!screen.hashOk && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">This page does not match what the practice sent. Ask the coordinator for a new link.</p>}
+        {headshotApi && <LinkHeadshotPrompt api={headshotApi} />}
         <Brief doc={doc} />
         {done && (
           <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="hcv-sent">

@@ -262,6 +262,9 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   -- written by anon only through app_home_care_visit_photo_add
   ('home_care_settings',                'hospital',      NULL,         'hospital_id', NULL,                NULL),
   ('home_care_visit_photos',            'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- team members' headshots (20261215100000): written by anon only through
+  -- app_home_care_member_photo, from their invitation or visit link
+  ('home_care_member_photos',           'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('clinical_comments',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('investigation_approval_logs',       'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('keloid_care_plans',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),

@@ -7,12 +7,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Plus, Trash2 } from 'lucide-react';
+import HeadshotThumb from '../../headshots/HeadshotThumb';
 import { db } from '../../../database/db';
 import { useOnline } from '../../review-share/components/ShareForReviewSheet';
 import { hivDefaultFor, hivOn } from '../conditions';
 import { naira } from '../fees';
 import { REGISTRATION_FLAG_TEXT, profileOptionLabel, registrationFlag, teamMemberFromProfile, type TeamProfileRow } from '../intakeMapping';
 import { listDirectory } from '../intakeService';
+import { emptyPhotoSources, fetchProfilePhoto, fetchTeamPhotos, memberHeadshot, userPhotoMap, type TeamPhotoSources } from '../memberPhotos';
 import { paediatricCompetent } from '../lifecycle';
 import { newMember } from '../model';
 import { REGISTRATION_BODIES, TEAM_ROLES, TEAM_ROLE_LABEL, type HomeCareEnrolment, type TeamMember, type TeamRole } from '../types';
@@ -41,6 +43,25 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
     listDirectory().then(rows => { if (live) setDirectory(rows); }).catch(() => undefined);
     return () => { live = false; };
   }, [disabled, online]);
+  // Headshots (never stored in the enrolment): app users' from the device, the rest from the server, best effort.
+  const [serverPhotos, setServerPhotos] = useState<Omit<TeamPhotoSources, 'byUser'>>(emptyPhotoSources);
+  const photoKey = e.team.map(m => `${m.id}:${m.profileId ?? ''}:${m.phone ?? ''}`).join('|');
+  useEffect(() => {
+    if (!online || e.team.length === 0) return;
+    let live = true;
+    fetchTeamPhotos(e.id, e.team).then(p => { if (live) setServerPhotos(p); }).catch(() => undefined);
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- refetch only when who is in the team changes
+  }, [online, e.id, photoKey]);
+  const photos = useMemo<TeamPhotoSources>(() => ({ ...serverPhotos, byUser: userPhotoMap(users) }), [serverPhotos, users]);
+  const [profilePhoto, setProfilePhoto] = useState<string | null>(null);
+  useEffect(() => {
+    setProfilePhoto(null);
+    if (!profileId || !online) return;
+    let live = true;
+    fetchProfilePhoto(profileId).then(src => { if (live) setProfilePhoto(src); }).catch(() => undefined);
+    return () => { live = false; };
+  }, [profileId, online]);
   const inTeam = new Set(e.team.map(m => m.profileId).filter(Boolean));
   const addFromDirectory = () => {
     const row = directory.find(r => r.id === profileId);
@@ -73,7 +94,10 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
       {e.team.map(m => (
         <div key={m.id} className="rounded-lg border border-gray-200 p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="font-medium text-gray-900">{m.name || 'Unnamed'} · {TEAM_ROLE_LABEL[m.role]}{m.isLead ? ' · lead' : ''}</p>
+            <div className="flex items-center gap-2 min-w-0">
+              <HeadshotThumb src={memberHeadshot(m, photos)} name={m.name} testId={`hc-member-photo-${m.id}`} />
+              <p className="font-medium text-gray-900">{m.name || 'Unnamed'} · {TEAM_ROLE_LABEL[m.role]}{m.isLead ? ' · lead' : ''}</p>
+            </div>
             <button type="button" className={btn} disabled={disabled || !!m.invite} title={m.invite ? 'Invited: cannot remove (the link is on record)' : 'Remove'}
               onClick={() => onChange(e.team.filter(x => x.id !== m.id))} aria-label={`Remove ${m.name || 'member'}`}><Trash2 size={16} /></button>
           </div>
@@ -134,6 +158,12 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
           <p className="text-sm font-medium">From the team directory</p>
           <Select label="Approved professional" value={profileId}
             options={directory.filter(r => !inTeam.has(r.id)).map(r => ({ id: r.id, label: profileOptionLabel(r) }))} onChange={setProfileId} />
+          {profileId && (
+            <div className="flex items-center gap-2 text-xs text-gray-600">
+              <HeadshotThumb src={profilePhoto} name={directory.find(r => r.id === profileId)?.name ?? ''} large testId="hc-directory-photo" />
+              {profilePhoto ? 'Their photo from the join form.' : 'No photo on their profile yet: they are asked for one when they open their link.'}
+            </div>
+          )}
           <p className="text-xs text-gray-600">Fills in their role, contact, registration, availability and the fee they asked for. Check and adjust before inviting.</p>
           <button type="button" className={btn} onClick={addFromDirectory} disabled={!profileId}><Plus size={16} className="inline mr-1" />Add from directory</button>
         </div>
