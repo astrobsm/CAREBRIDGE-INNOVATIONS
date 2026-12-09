@@ -411,7 +411,7 @@ export const SEPTIC_ARTHRITIS: ConditionTemplate = {
       // CHECK: empirical choice against the local antibiogram (community MRSA is common in Nigerian series — clindamycin / vancomycin may be needed).
       const pen = c.facts.penicillinAllergy;
       out.push(med('sa_abx', {
-        drug: pen ? 'Clindamycin (penicillin allergy) — or as microbiology advises' : child && (c.facts.ageYears ?? 99) < 4 ? 'Cefuroxime / ceftriaxone (covers Kingella and Staphylococcus under 4) — per local guideline' : 'Flucloxacillin',
+        drug: pen ? 'Clindamycin (penicillin allergy; or as microbiology advises)' : child && (c.facts.ageYears ?? 99) < 4 ? 'Cefuroxime / ceftriaxone (covers Kingella and Staphylococcus under 4) — per local guideline' : 'Flucloxacillin',
         dose: child ? 'per BNFc by weight, never above the adult dose' : pen ? '600 mg–900 mg' : '2 g',
         route: 'IV', frequency: pen ? 'every 6–8 hours' : child ? 'per BNFc' : 'every 6 hours',
         duration: child ? 'switch to oral when better and CRP falling (often 2–4 days); about 3 weeks in total' : 'IV about 2 weeks then oral; 4–6 weeks in total (per microbiology)',
@@ -483,7 +483,7 @@ export const OSTEOMYELITIS: ConditionTemplate = {
       out.push(inv('om_bc', 'Blood cultures before antibiotics; aspirate any subperiosteal pus for culture', 'Organism', { testId: 'blood_culture', urgency: 'urgent' }));
       if (c.is('om_ex_collection', 'Present (ultrasound / clinical)')) out.push(proc('om_drain', 'Drain the subperiosteal abscess / drill the cortex', 'Collection', { urgency: 'urgent', patient: L.options.drainage }));
       out.push(med('om_abx', {
-        drug: sickle ? 'Ceftriaxone (Salmonella and Staphylococcus cover in sickle cell disease) — per local guideline' : 'Flucloxacillin (add Kingella cover under 4 per guideline)',
+        drug: sickle ? 'Ceftriaxone (Salmonella and Staphylococcus cover in sickle cell disease; per local guideline)' : 'Flucloxacillin (add Kingella cover under 4 per guideline)',
         dose: c.facts.isChild ? 'per BNFc by weight, never above the adult dose' : sickle ? '2 g' : '2 g',
         route: 'IV', frequency: sickle ? 'once daily' : c.facts.isChild ? 'per BNFc' : 'every 6 hours',
         duration: c.facts.isChild ? 'switch to oral when better and CRP falling; about 3–4 weeks in total' : 'about 6 weeks in total (per microbiology)',

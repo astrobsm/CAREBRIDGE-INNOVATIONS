@@ -445,7 +445,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
   // ── Tetanus and rabies prophylaxis ────────────────────────────────────
   {
     name: 'Tetanus Toxoid', genericName: 'Tetanus and Diphtheria Vaccine (Td, adsorbed)', categories: ['others'],
-    aliases: ['Td Vaccine', 'Tetanus Diphtheria Vaccine', 'TT'],
+    aliases: ['Td Vaccine', 'Tetanus Diphtheria Vaccine', 'TT', 'Tetanus toxoid-containing vaccine'],
     instructions: VACCINE_INSTRUCTIONS,
     routes: [{
       route: 'intramuscular', options: ['0.5 mL'], frequencies: ['Once only'],
