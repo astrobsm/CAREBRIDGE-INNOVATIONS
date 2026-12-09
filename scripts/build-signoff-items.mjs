@@ -230,6 +230,30 @@ for (const fn of readdirSync(dosingDir).filter((f) => f.endsWith('.ts')).sort())
   }
 }
 
+// Dosing sources that disagree with each other (none changed: a pharmacist picks one). Each quote must
+// still be in its file, so the item cannot silently go stale.
+const DISAGREEMENTS = [
+  {
+    key: 'gabapentin-renal', title: 'Gabapentin — kidney dosing (three sources disagree)',
+    ask: 'A pharmacist to pick ONE kidney-dosing table for gabapentin; the other two are then changed to match.',
+    quotes: [
+      ['src/data/dosing/cns.ts', 'Dose suggestion on the prescribe form', "eGFR 50–79: 600–1800 mg a day; 30–49: 300–900 mg a day; 15–29: 150–600 mg a day; under 15: 150–300 mg a day."],
+      ['src/services/gfrDosingService.ts', 'GFR dosing service', "mild: { dose: '300-600mg 8-hourly' },\n      moderate: { dose: '200-300mg 12-hourly', warning: 'Reduce dose and frequency' },\n      severe: { dose: '100-300mg once daily', warning: 'Significant accumulation', requiresMonitoring: true },\n      dialysis: { dose: '100-300mg after dialysis'"],
+      ['src/services/renalDosingService.ts', 'Kidney dosing box on the prescribe form', "{ gfrThreshold: 60, adjustedDose: '300-900mg TDS', adjustmentType: 'reduce_dose' },\n      { gfrThreshold: 30, adjustedDose: '200-700mg BD', adjustmentType: 'reduce_both' },\n      { gfrThreshold: 15, adjustedDose: '100-300mg daily', adjustmentType: 'reduce_both' },\n      { gfrThreshold: 10, adjustedDose: '100-300mg every 48 hours', adjustmentType: 'reduce_both' },"],
+    ],
+  },
+];
+for (const d of DISAGREEMENTS) {
+  const parts = d.quotes.map(([file, where, quote]) => {
+    const text = read(join(REPO, ...file.split('/'))).replace(/\r\n/g, '\n');
+    if (!text.includes(quote)) throw new Error(`${d.key}: the quoted text is no longer in ${file}; update the quote in DISAGREEMENTS`);
+    return `${where} (${file}): ${quote.replace(/\s*\n\s*/g, ' ')}`;
+  });
+  // Same id shape as the CHECK items (dose:<source>:<drug>:<hash>), keyed on the fixed key, never a position.
+  add({ id: `dose:disagree:${d.key}:${hash8(d.key)}`, section: 'E', group: 'Dosing sources that disagree', title: d.title, current: parts.join(' | '), detail: d.ask,
+    flagged: true, answerType: 'ok_change', source: d.quotes.map((q) => q[0]).join(', ') });
+}
+
 // ── F. Drug-reaction screen ─────────────────────────────────────────────────
 const rx = repoFile('src', 'domains', 'medications', 'reactionTables.ts');
 const unq = (s) => s.replace(/\\'/g, "'");

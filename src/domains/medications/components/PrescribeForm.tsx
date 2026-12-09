@@ -13,13 +13,18 @@
  * typed reason. The kidney note from the patient's eGFR; a warning (not a
  * block) when the dose a day is above the maximum. Doctors only.
  *
+ * Quick packs (Analgesics, Antibiotics, DVT prophylaxis): a panel of medicines
+ * chosen from the patient's state (packs/quickPacks.ts, QuickPackPanel); the
+ * ticked ones join the prescription as ordinary lines, so the dose suggestion
+ * and every safety check above still apply to them.
+ *
  * Content only: the host shows it in a Sheet.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { v4 as uuidv4 } from 'uuid';
-import { AlertCircle, Plus, Save, Trash2, X } from 'lucide-react';
+import { AlertCircle, Plus, Save, Trash2, X, Zap } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { MedicationRoute, Patient } from '../../../types';
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
@@ -42,8 +47,11 @@ import { savePrescription } from '../service';
 import { usePrescribingSafety } from '../safety/usePrescribingSafety';
 import PrescribingSafetyGate from '../safety/components/PrescribingSafetyGate';
 import { DrugSafetyChip } from '../safety/components/DrugSafetyBadges';
-import { isScreenFlag, mergeScreenFlags, screenFlags, type MedScreen } from '../safety/drugRules';
+import { effectiveAnswers, isScreenFlag, mergeScreenFlags, screenFlags, type MedScreen } from '../safety/drugRules';
 import { confirmNote } from '../safety/gate';
+import { patientFacts as safetyFacts } from '../safety/safetyItems';
+import QuickPackPanel, { type RowEdit } from './QuickPackPanel';
+import { adviceNote, packDraft, PACK_TITLES, type PackKind, type PackRow } from '../packs/quickPacks';
 
 export const ALL_DRUGS = 'all_bnf';
 const SEARCH_ALL = '__search_all__';
@@ -280,6 +288,8 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
   const [ctx, setCtx] = useState<MedContext | null>(null);
   const [gfr, setGfr] = useState<GFRResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pack, setPack] = useState<PackKind | null>(null);
+  const admissions = useLiveQuery(() => db.admissions.where('patientId').equals(patient.id).toArray(), [patient.id]);
 
   useEffect(() => {
     let live = true;
@@ -303,6 +313,25 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
     () => mergeScreenFlags(ctx ? prescribeSafety(drafts, active, ctx.basis) : [], screenFlags(safety.result)),
     [drafts, active, ctx, safety.result],
   );
+  // Quick packs: the safety check's answers (saved, or pre-filled from the record), the active admission's
+  // diagnosis and Caprini score.
+  const packAnswers = useMemo(() => effectiveAnswers(safety.patient?.prescribingSafety, safety.patient, safetyFacts(safety.patient)), [safety.patient]);
+  const admission = useMemo(() => (admissions ?? []).filter(a => a.status === 'active')
+    .sort((a, b) => new Date(b.admissionDate).getTime() - new Date(a.admissionDate).getTime())[0], [admissions]);
+  const diagnosis = [admission?.admissionDiagnosis, ...(admission?.provisionalDiagnosis ?? []), admission?.indicationForAdmission].filter(Boolean).join('; ');
+  const capriniRaw = admission?.riskAssessments?.dvtCaprini?.score;
+  const caprini = capriniRaw != null && Number.isFinite(Number(capriniRaw)) ? Number(capriniRaw) : null;
+
+  /** The ticked pack rows onto the prescription: medicines as lines (an empty first line is replaced), advice into the notes. */
+  const addFromPack = (picked: Array<{ row: PackRow; edit: RowEdit }>) => {
+    const lines = picked.filter(p => p.row.kind === 'drug').map(p => packDraft(p.row, uuidv4(), p.edit));
+    const advice = picked.filter(p => p.row.kind === 'advice').map(p => adviceNote(p.row));
+    if (lines.length) setDrafts(ds => [...ds.filter(d => d.name.trim()), ...lines]);
+    if (advice.length) setNotes(n => [n.trim(), ...advice].filter(Boolean).join('; '));
+    toast.success(`Added to the prescription: ${[...lines.map(l => l.name), ...advice].join(', ')}`);
+    setPack(null);
+  };
+
   const missing = missingReasons(flags, reasons);
   const unackedCautions = flags.filter(f => isScreenFlag(f) && f.severity === 'caution' && !safety.acknowledged.has(f.id));
   const problems = [
@@ -348,6 +377,20 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
             Kidney function: eGFR {Math.round(gfr.gfrCKDEPI)} mL/min/1.73m² — {gfr.stageDescription}{gfr.gfrCKDEPI < 60 ? '. Doses may need adjusting.' : ''}
           </p>
         )}
+
+        <div className="space-y-2" aria-label="Quick packs">
+          <p className="text-sm font-semibold text-gray-900 flex items-center gap-1"><Zap size={14} /> Quick packs</p>
+          <div className="flex flex-wrap gap-2">
+            {(['analgesics', 'antibiotics', 'vte'] as PackKind[]).map(k => (
+              <button key={k} type="button" onClick={() => setPack(p => (p === k ? null : k))} aria-expanded={pack === k}
+                className={`btn text-sm ${pack === k ? 'btn-primary' : 'btn-secondary'}`}>{PACK_TITLES[k]}</button>
+            ))}
+          </div>
+          {pack && (
+            <QuickPackPanel key={pack} kind={pack} ageYears={facts?.ageYears ?? safety.facts.ageYears} weightKg={facts?.weightKg} egfr={facts?.egfr ?? gfr?.gfrCKDEPI}
+              answers={packAnswers} diagnosis={diagnosis} caprini={caprini} hasAdmission={!!admission} onAdd={addFromPack} onClose={() => setPack(null)} />
+          )}
+        </div>
 
         {drafts.map((d, n) => (
           <LineEditor key={d.id} d={d} n={n} gfr={gfr} allergies={allergies} events={events} facts={facts} patientId={patient.id} safetyScreen={screenByLine.get(`new:${d.id}`)}

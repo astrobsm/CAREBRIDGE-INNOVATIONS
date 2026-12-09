@@ -31,7 +31,8 @@ describe('generated items', () => {
     // B: 46 ward items + 6 theatre items moved to per-piece pricing (3 Dec).
     // E: +12 CHECK lines still open from dosing batch 1 (7 Dec, docs/dosing-review/batch-1.md).
     // E: +9 CHECK lines still open from dosing batch 2 (7 Dec, docs/dosing-review/batch-2.md).
-    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 52, C: 373, D: 47, E: 151, F: 36 });
+    // E: +1 gabapentin kidney dosing, three sources disagree (9 Dec): a pharmacist picks one.
+    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 52, C: 373, D: 47, E: 152, F: 36 });
     const bySection = SIGNOFF_ITEMS.reduce<Record<string, number>>((a, i) => ({ ...a, [i.section]: (a[i.section] ?? 0) + 1 }), {});
     expect(bySection).toEqual(SIGNOFF_ITEM_COUNTS);
   });

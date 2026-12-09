@@ -726,7 +726,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     ],
   },
   {
-    name: 'Clotrimazole', genericName: 'Clotrimazole', categories: ['antifungals', 'topicalAgents'], aliases: ['Canesten', 'Clotrimazole Cream'],
+    name: 'Clotrimazole', genericName: 'Clotrimazole', categories: ['antifungals', 'topicalAgents'], aliases: ['Canesten', 'Clotrimazole Cream', 'Clotrimazole 1% cream'],
     instructions: 'Cream: clean and dry the skin, apply thinly to the rash and around it; continue for 2 weeks after it clears. Pessary: insert high into the vagina at bedtime.',
     routes: [
       { route: 'topical', options: ['1% cream'], adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '2 weeks', note: '1% cream 2–3 times a day.' }, child: { bands: [{ minMonths: 1, maxMonths: 192, dose: 'Apply thinly' }], frequency: '12 hourly', duration: '2 weeks' } },
