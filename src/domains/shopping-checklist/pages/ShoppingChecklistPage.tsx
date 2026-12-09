@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { 
   ShoppingCart, 
@@ -111,6 +111,28 @@ export const ShoppingChecklistPage: React.FC = () => {
     setIsManualEntry(false);
     toast.success(`Selected: ${patientFullName(patient)}`);
   };
+
+  // Opened from the patient's record (?patientId=): that patient is chosen.
+  // Checklists are not saved, so there is no ?id= to open.
+  const [searchParams] = useSearchParams();
+  const linkedPatientId = searchParams.get('patientId');
+  useEffect(() => {
+    if (!linkedPatientId) return;
+    let live = true;
+    db.patients.get(linkedPatientId).then(p => {
+      if (!live || !p) return;
+      setSelectedPatient(prev => prev ?? p);
+      setPatientName(prev => prev || patientFullName(p));
+      setHospitalNumber(prev => prev || p.hospitalNumber || '');
+    }).catch(() => { /* not on this device: search by hand */ });
+    return () => { live = false; };
+  }, [linkedPatientId]);
+  // The layout keeps its scroll position between pages; opened from the
+  // patient's record, start at the top so the chosen patient is in view.
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (linkedPatientId) topRef.current?.scrollIntoView({ block: 'start' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Clear patient selection
   const clearPatientSelection = () => {
@@ -655,7 +677,7 @@ export const ShoppingChecklistPage: React.FC = () => {
   const [showExportModal, setShowExportModal] = useState(false);
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div ref={topRef} className="min-h-screen bg-gray-50">
       {/* Export Options Modal */}
       <Sheet open={showExportModal} onClose={() => setShowExportModal(false)} label="Export shopping list" size="md" closeOnBackdrop={false} dragToDismiss>
         {() => (

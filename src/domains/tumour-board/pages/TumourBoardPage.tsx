@@ -15,7 +15,8 @@
  *   case   → one case: staging timeline, plan, referrals, surveillance, counselling
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertTriangle, ArrowLeft, CheckCircle2, ClipboardList, FileText,
   FlaskConical, Loader2, Plus, RefreshCw, Search, Send, ShieldCheck, Stethoscope,
@@ -49,6 +50,7 @@ import {
 } from '../services/tumourBoardPdfService';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
+import { belongsToPatient } from '../../patients/patientProgrammes';
 
 const TUMOR_FAMILIES: { value: TumorFamily; label: string; hint: string }[] = [
   { value: 'cutaneous_melanoma', label: 'Cutaneous melanoma', hint: 'Staged on Breslow thickness and ulceration' },
@@ -94,7 +96,18 @@ const patientLabel = (p?: { firstName?: string; lastName?: string } | null): str
 // ════════════════════════════════════════════════════════════════════════════
 
 const TumourBoardPage: React.FC = () => {
-  const [view, setView] = useState<View>('board');
+  // From the patient's record: ?case= opens that case; ?patientId= shows only
+  // that patient's cases, and with ?new=1 starts a new case for them.
+  const [searchParams] = useSearchParams();
+  const linkedCaseId = searchParams.get('case');
+  const linkedPatientId = searchParams.get('patientId');
+  const startNew = searchParams.get('new') === '1';
+  const [onlyPatientId, setOnlyPatientId] = useState<string | null>(linkedPatientId);
+  const onlyPatient = useLiveQuery(
+    () => (onlyPatientId ? db.patients.get(onlyPatientId) : undefined),
+    [onlyPatientId],
+  );
+  const [view, setView] = useState<View>(startNew && !linkedCaseId ? 'assess' : 'board');
   const [loading, setLoading] = useState(true);
   const [cases, setCases] = useState<TumourBoardCaseRow[]>([]);
   const [summary, setSummary] = useState<BoardSummary>({ total: 0, awaitingHistology: 0, overdueSurveillance: 0 });
@@ -129,18 +142,34 @@ const TumourBoardPage: React.FC = () => {
     }
   }, []);
 
+  // The layout keeps its scroll position between pages; opened from the
+  // patient's record, start at the top so the case or new-case form is in view.
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (linkedCaseId || linkedPatientId) topRef.current?.scrollIntoView({ block: 'start' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const openedLinked = useRef(false);
+  useEffect(() => {
+    if (!linkedCaseId || openedLinked.current) return;
+    openedLinked.current = true;
+    openCase(linkedCaseId);
+  }, [linkedCaseId, openCase]);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return cases;
-    return cases.filter(c =>
+    const mine = onlyPatientId
+      ? cases.filter(c => belongsToPatient(c, { id: onlyPatientId, hospitalNumber: onlyPatient?.hospitalNumber }))
+      : cases;
+    if (!q) return mine;
+    return mine.filter(c =>
       `${c.firstName || ''} ${c.lastName || ''} ${c.diagnosis || ''} ${c.patientHospitalNumber || ''}`
         .toLowerCase()
         .includes(q),
     );
-  }, [cases, search]);
+  }, [cases, search, onlyPatientId, onlyPatient?.hospitalNumber]);
 
   return (
-    <div className="min-h-screen bg-gray-50 -m-4 sm:-m-6 p-4 md:p-6">
+    <div ref={topRef} className="min-h-screen bg-gray-50 -m-4 sm:-m-6 p-4 md:p-6">
       <div className="max-w-7xl mx-auto">
         <header className="mb-6">
           <div className="flex items-center gap-3">
@@ -166,12 +195,15 @@ const TumourBoardPage: React.FC = () => {
             onRefresh={loadBoard}
             onNew={() => { setDetail(null); setView('assess'); }}
             onOpen={openCase}
+            onlyPatientLabel={onlyPatientId ? (onlyPatient ? patientLabel(onlyPatient) : 'This patient') : undefined}
+            onShowAll={() => setOnlyPatientId(null)}
           />
         )}
 
         {view === 'assess' && (
           <AssessmentForm
             existingDetail={detail}
+            initialPatientId={onlyPatientId}
             onCancel={() => setView(detail ? 'case' : 'board')}
             onSaved={async caseId => { await loadBoard(); await openCase(caseId); }}
           />
@@ -203,9 +235,18 @@ const BoardView: React.FC<{
   onRefresh: () => void;
   onNew: () => void;
   onOpen: (caseId: string) => void;
-}> = ({ cases, summary, loading, search, onSearch, onRefresh, onNew, onOpen }) => (
+  /** Set when the board shows one patient's cases only. */
+  onlyPatientLabel?: string;
+  onShowAll: () => void;
+}> = ({ cases, summary, loading, search, onSearch, onRefresh, onNew, onOpen, onlyPatientLabel, onShowAll }) => (
   <div className="space-y-4">
     <div className="flex flex-wrap items-center justify-end gap-2">
+      {onlyPatientLabel && (
+        <span className="mr-auto text-sm text-indigo-700" data-testid="tumour-board-patient-filter">
+          {onlyPatientLabel} only ·{' '}
+          <button type="button" onClick={onShowAll} className="font-medium underline">Show all</button>
+        </span>
+      )}
       <button onClick={onRefresh} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500" title="Refresh">
         <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
       </button>
@@ -298,13 +339,23 @@ const StatCard: React.FC<{ icon: React.ReactNode; label: string; value: number; 
 
 const AssessmentForm: React.FC<{
   existingDetail: CaseDetail | null;
+  /** A new case starts with this patient chosen (opened from their record). */
+  initialPatientId?: string | null;
   onCancel: () => void;
   onSaved: (caseId: string) => void;
-}> = ({ existingDetail, onCancel, onSaved }) => {
+}> = ({ existingDetail, initialPatientId, onCancel, onSaved }) => {
   const { user } = useAuth();
   const existingCase = existingDetail?.case;
 
   const [patient, setPatient] = useState<Patient | null>(null);
+  useEffect(() => {
+    if (existingCase || !initialPatientId) return;
+    let live = true;
+    db.patients.get(initialPatientId).then(p => {
+      if (live && p) setPatient(prev => prev ?? p);
+    }).catch(() => { /* patient not on this device: pick by hand */ });
+    return () => { live = false; };
+  }, [existingCase, initialPatientId]);
   const [showPicker, setShowPicker] = useState(false);
   const [family, setFamily] = useState<TumorFamily>(existingCase?.tumorFamily || 'cutaneous_melanoma');
   const [diagnosis, setDiagnosis] = useState(existingCase?.diagnosis || '');
