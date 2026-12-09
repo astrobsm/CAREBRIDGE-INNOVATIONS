@@ -57,6 +57,8 @@ import {
 } from '../patientTimeline';
 import { hubQuickActions, hubModuleLinks } from '../patientHubLinks';
 import StartConsultationSheet from '../components/StartConsultationSheet';
+import ProgrammeSection from '../components/ProgrammeSection';
+import { patientProgrammes, type Programme, type ProgrammeId } from '../patientProgrammes';
 import ReviewShareSheets, { type ReviewShareMode } from '../../review-share/components/ReviewShareSheets';
 import { Sheet, Skeleton, SkeletonGroup, SkeletonRows } from '../../../components/motion';
 import PhotoGallery from '../../photos/components/PhotoGallery';
@@ -682,6 +684,30 @@ export default function PatientDetailsPage() {
   }, [patientId]);
   const nutritionPlans = useLiveQuery(() => (patientId ? db.nutritionPlans.where('patientId').equals(patientId).toArray() : []), [patientId]);
 
+  // Limb salvage, lymphoedema and tumour board records. Tumour board cases
+  // also carry a hospital number, so the whole (small) table is read and
+  // matched in patientProgrammes.
+  const programmeRows = useLiveQuery(async () => {
+    if (!patientId) return undefined;
+    const [limbSalvage, lymphoedema, tumourBoard] = await Promise.all([
+      db.limbSalvageAssessments.where('patientId').equals(patientId).toArray(),
+      db.lymphedemaAssessments.where('patientId').equals(patientId).toArray(),
+      db.tumourBoardCases.toArray(),
+    ]);
+    return { limbSalvage, lymphoedema, tumourBoard };
+  }, [patientId]);
+  const programmes = useMemo(() => {
+    const m = new Map<ProgrammeId, Programme>();
+    if (patientId) {
+      for (const p of patientProgrammes({ id: patientId, hospitalNumber: patient?.hospitalNumber }, programmeRows ?? {})) m.set(p.id, p);
+    }
+    return m;
+  }, [patientId, patient?.hospitalNumber, programmeRows]);
+  const programmeSection = (id: ProgrammeId) => {
+    const p = programmes.get(id);
+    return p ? <ProgrammeSection key={id} programme={p} /> : null;
+  };
+
   const timeline = useMemo(
     () => (patientId && records ? buildPatientTimeline({ patientId, ...records, nutritionPlans }) : []),
     [patientId, records, nutritionPlans],
@@ -1076,6 +1102,7 @@ export default function PatientDetailsPage() {
                     <Link to={`/patients/${patient.id}/procedure-review?phase=post_op`} className="btn btn-secondary text-sm">Post-op review</Link>
                   </div>
                   <TimelineList items={tabItems('surgery')} empty="No operations recorded." />
+                  <div className="px-3 sm:px-4 pb-3 sm:pb-4">{programmeSection('shopping-checklist')}</div>
                 </>
               )}
 
@@ -1104,8 +1131,10 @@ export default function PatientDetailsPage() {
                   <div className="rounded-xl border border-gray-200">
                     <TimelineList items={tabItems('wounds')} empty="No wound assessments yet." />
                   </div>
+                  {programmeSection('limb-salvage')}
+                  {programmeSection('lymphoedema')}
                   <div className="flex flex-wrap gap-2">
-                    {modules.filter(m => ['burns', 'npwt', 'skin-graft', 'scar', 'keloid', 'limb-salvage', 'vascular', 'lymphoedema'].includes(m.id)).map(m => (
+                    {modules.filter(m => ['burns', 'npwt', 'skin-graft', 'scar', 'keloid', 'vascular'].includes(m.id)).map(m => (
                       <Link key={m.id} to={m.href} className="px-3 py-1.5 text-sm rounded-full border border-gray-200 text-gray-700 hover:bg-gray-50">{m.label}</Link>
                     ))}
                   </div>
@@ -1183,6 +1212,7 @@ export default function PatientDetailsPage() {
                     <Link to={`/nutrition?patientId=${encodeURIComponent(patient.id)}`} className="btn btn-secondary text-sm">Nutrition plan</Link>
                   </div>
                   <TimelineList items={tabItems('plans')} empty="No treatment plans yet." />
+                  <div className="px-3 sm:px-4 pb-3 sm:pb-4">{programmeSection('tumour-board')}</div>
                 </>
               )}
 

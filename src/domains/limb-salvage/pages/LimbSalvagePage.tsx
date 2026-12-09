@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -32,7 +32,12 @@ import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 
 export default function LimbSalvagePage() {
-  const [showForm, setShowForm] = useState(false);
+  // From the patient's record: ?patientId= chooses the patient, ?new=1 opens a
+  // new assessment for them, ?id= opens one saved assessment.
+  const [searchParams] = useSearchParams();
+  const linkedPatientId = searchParams.get('patientId');
+  const linkedAssessmentId = searchParams.get('id');
+  const [showForm, setShowForm] = useState(searchParams.get('new') === '1');
   const [selectedAssessment, setSelectedAssessment] = useState<LimbSalvageAssessment | undefined>();
   const [viewAssessment, setViewAssessment] = useState<LimbSalvageAssessment | null>(null);
   const { user } = useAuth();
@@ -56,9 +61,16 @@ export default function LimbSalvagePage() {
   );
   // Opened for one patient (?patientId=): list that patient's assessments and
   // start new ones for them. "Show all" drops the list filter.
-  const [searchParams] = useSearchParams();
-  const linkedPatientId = searchParams.get('patientId');
   const [onlyPatientId, setOnlyPatientId] = useState<string | null>(linkedPatientId);
+  // ?id= opens that assessment once, as soon as the list has loaded.
+  const openedLinked = useRef(false);
+  useEffect(() => {
+    if (!linkedAssessmentId || openedLinked.current || !allAssessments) return;
+    openedLinked.current = true;
+    const linked = allAssessments.find(a => a.id === linkedAssessmentId);
+    if (linked) setViewAssessment(linked);
+    else toast.error('That assessment was not found on this device');
+  }, [linkedAssessmentId, allAssessments]);
   const assessments = onlyPatientId ? allAssessments?.filter(a => a.patientId === onlyPatientId) : allAssessments;
 
   // Get risk color

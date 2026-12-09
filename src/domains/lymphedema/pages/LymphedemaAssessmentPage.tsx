@@ -4,13 +4,17 @@
 // Timeline, and Monitoring
 // ============================================================
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import toast from 'react-hot-toast';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../../database';
+import { summariseLymphoedema } from '../../patients/patientProgrammes';
+import { formatDate } from '../../../utils/formatDate';
 import BilateralMeasurements, {
   type BilateralMeasurementValue,
 } from '../components/BilateralMeasurements';
@@ -172,6 +176,19 @@ export default function LymphedemaAssessmentPage() {
   const { patientId: routePatientId } = useParams<{ patientId: string }>();
   const [searchParams] = useSearchParams();
   const patientId = routePatientId || searchParams.get('patientId') || undefined;
+  // ?id= (from the patient's record) shows that saved assessment above the form.
+  const savedAssessmentId = searchParams.get('id');
+  const savedAssessment = useLiveQuery(
+    async () => (savedAssessmentId ? (await db.lymphedemaAssessments.get(savedAssessmentId)) ?? null : null),
+    [savedAssessmentId],
+  );
+  const savedSummary = savedAssessment ? summariseLymphoedema(savedAssessment, savedAssessment.patientId) : null;
+  // The layout keeps its scroll position between pages; opened from the
+  // patient's record, start at the top so the saved assessment and chosen patient is in view.
+  const topRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (savedAssessmentId || patientId) topRef.current?.scrollIntoView({ block: 'start' });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
   
   const [activeTab, setActiveTab] = useState<TabId>('assessment');
@@ -389,7 +406,7 @@ export default function LymphedemaAssessmentPage() {
   // ==================== RENDER ====================
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div ref={topRef} className="min-h-screen bg-gray-50">
       {/* Header */}
       <div className="bg-white border-b border-gray-200 px-4 py-3">
         <div className="max-w-7xl mx-auto flex items-center justify-between">
@@ -431,6 +448,26 @@ export default function LymphedemaAssessmentPage() {
       {/* Content */}
       <div className="max-w-7xl mx-auto px-4 py-6">
         {/* ==================== TAB: ASSESSMENT ==================== */}
+        {activeTab === 'assessment' && savedAssessment && savedSummary && (
+          <section className="mb-6 bg-white rounded-lg border border-primary/30 p-4" aria-label="Saved assessment" data-testid="lymphoedema-saved-assessment">
+            <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">Saved assessment · {formatDate(savedSummary.at)}</p>
+            <h2 className="mt-1 text-base font-bold text-gray-800">{savedSummary.title}</h2>
+            {savedSummary.summary && <p className="text-sm text-gray-700">{savedSummary.summary}</p>}
+            <dl className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm">
+              {savedSummary.status && <div><dt className="text-xs text-gray-500">Status</dt><dd className="capitalize">{savedSummary.status}</dd></div>}
+              {savedAssessment.currentTreatmentPhase && <div><dt className="text-xs text-gray-500">Treatment phase</dt><dd className="capitalize">{savedAssessment.currentTreatmentPhase.replace(/_/g, ' ')}</dd></div>}
+              {savedAssessment.assessedByName && <div><dt className="text-xs text-gray-500">Assessed by</dt><dd>{savedAssessment.assessedByName}</dd></div>}
+            </dl>
+            {savedAssessment.etiologyDetails && <p className="mt-2 text-sm text-gray-600">{savedAssessment.etiologyDetails}</p>}
+            <p className="mt-3 text-xs text-gray-500">The form below starts a new assessment for this patient.</p>
+          </section>
+        )}
+        {activeTab === 'assessment' && savedAssessmentId && savedAssessment === undefined && (
+          <p className="mb-6 text-sm text-gray-500">Looking for the saved assessment…</p>
+        )}
+        {activeTab === 'assessment' && savedAssessmentId && savedAssessment === null && (
+          <p className="mb-6 text-sm text-amber-700">That saved assessment is not on this device.</p>
+        )}
         {activeTab === 'assessment' && (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
             {/* Limb & Etiology */}
