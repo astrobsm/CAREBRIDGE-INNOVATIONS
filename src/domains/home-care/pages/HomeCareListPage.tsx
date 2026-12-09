@@ -2,7 +2,7 @@
  * /home-care — the practice's home-care enrolments, newest first, and
  * "Enrol a patient" (?patientId= opens it with that patient chosen).
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
@@ -25,9 +25,12 @@ import TeamProfilesPanel from '../components/TeamProfilesPanel';
 import ShareIntakeSheet, { type IntakeLinkKind } from '../components/ShareIntakeSheet';
 import { pendingCounts } from '../intakeService';
 import { useOnline } from '../../review-share/components/ShareForReviewSheet';
+// ID cards draw with jsPDF and the QR library: loaded only when the tab is opened.
+const IdCardsPanel = lazy(() => import('../../staff-id-cards/components/IdCardsPanel'));
 
-type Tab = 'enrolments' | 'applications' | 'profiles';
-const TAB_LABEL: Record<Tab, string> = { enrolments: 'Enrolments', applications: 'Applications', profiles: 'Team profiles' };
+type Tab = 'enrolments' | 'applications' | 'profiles' | 'cards';
+const TAB_LABEL: Record<Tab, string> = { enrolments: 'Enrolments', applications: 'Applications', profiles: 'Team profiles', cards: 'ID cards' };
+const TABS: readonly Tab[] = ['enrolments', 'applications', 'profiles', 'cards'];
 
 const TONE: Partial<Record<EnrolmentStatus, string>> = {
   active: 'bg-teal-100 text-teal-900', completed: 'bg-gray-100 text-gray-700', withdrawn: 'bg-red-50 text-red-800',
@@ -55,7 +58,7 @@ export default function HomeCareListPage() {
   const active = useMemo(() => enrolments.filter(e => e.status === 'active'), [activeKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const [showDuties, setShowDuties] = useState(() => typeof window !== 'undefined' && window.location.hash === '#duties');
   const online = useOnline();
-  const [tab, setTab] = useState<Tab>(params.get('tab') === 'applications' ? 'applications' : params.get('tab') === 'profiles' ? 'profiles' : 'enrolments');
+  const [tab, setTab] = useState<Tab>(() => TABS.find(t => t === params.get('tab')) ?? 'enrolments');
   const [pending, setPending] = useState<{ applications: number; profiles: number }>({ applications: 0, profiles: 0 });
   const [sharing, setSharing] = useState<IntakeLinkKind | null>(null);
   const setApplications = useCallback((n: number) => setPending(c => ({ ...c, applications: n })), []);
@@ -100,7 +103,7 @@ export default function HomeCareListPage() {
       {canManage && (
         <>
           <div className="flex gap-1 border-b border-gray-200" role="tablist">
-            {(['enrolments', 'applications', 'profiles'] as const).map(t => {
+            {TABS.map(t => {
               const n = t === 'applications' ? pending.applications : t === 'profiles' ? pending.profiles : 0;
               return (
                 <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} data-testid={`hc-tab-${t}`}
@@ -111,7 +114,7 @@ export default function HomeCareListPage() {
               );
             })}
           </div>
-          {tab !== 'enrolments' && (
+          {(tab === 'applications' || tab === 'profiles') && (
             <button type="button" className={`${btn} inline-flex items-center gap-1`} onClick={() => setSharing(tab === 'applications' ? 'apply' : 'join')}>
               <Share2 size={16} /> {tab === 'applications' ? 'Share the "apply for home care" link' : 'Share the "join our team" link'}
             </button>
@@ -121,6 +124,11 @@ export default function HomeCareListPage() {
       {sharing && <ShareIntakeSheet kind={sharing} onClose={() => setSharing(null)} />}
       {canManage && user && tab === 'applications' && <ApplicationsPanel user={{ ...user, hospitalId: user.hospitalId ?? undefined }} canManage={canManage} onPendingChange={setApplications} />}
       {canManage && user && tab === 'profiles' && <TeamProfilesPanel user={{ ...user, hospitalId: user.hospitalId ?? undefined }} canManage={canManage} onPendingChange={setProfiles} />}
+      {canManage && user && tab === 'cards' && (
+        <Suspense fallback={<p className="text-sm text-gray-600">Loading…</p>}>
+          <IdCardsPanel canManage={canManage} hospitalId={user.hospitalId} actorName={[user.firstName, user.lastName].filter(Boolean).join(' ')} />
+        </Suspense>
+      )}
 
       {tab === 'enrolments' && <>
       {picking && canManage && (

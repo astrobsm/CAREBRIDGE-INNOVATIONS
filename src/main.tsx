@@ -20,6 +20,7 @@ import { isPublicWardReviewPath } from './domains/ward-share/route';
 import { isPublicSurgeryLinkPath } from './domains/surgery-share/route';
 import { isPublicConsentLinkPath } from './domains/consent-share/route';
 import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/home-care/route';
+import { isPublicVerifyStaffPath } from './domains/staff-id-cards/route';
 
 // /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
 // the same rule, three anonymous RPCs and nothing of the EMR.
@@ -42,6 +43,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
 } else if (isPublicHomeCareIntakePath(window.location.pathname)) {
   // /home-care-apply and /home-care-join: the two OPEN forms (apply for home care; join the team).
   void import('./domains/home-care/public/intakeBoot');
+} else if (isPublicVerifyStaffPath(window.location.pathname)) {
+  // /verify-staff/<code>: the QR code on a staff ID card (VALID / NOT VALID, no sign-in).
+  void import('./domains/staff-id-cards/public/boot');
 } else if (isPublicReviewPath(window.location.pathname)) {
   void import('./domains/review-share/viewer/boot');
 } else {

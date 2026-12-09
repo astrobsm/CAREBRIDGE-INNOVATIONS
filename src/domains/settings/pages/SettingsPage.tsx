@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { lazy, Suspense, useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Settings,
@@ -50,6 +50,9 @@ import {
   playVoiceAlarm,
   scheduleAllUpcomingNotifications,
 } from '../../../services/scheduledNotificationService';
+
+// Your staff ID card draws with jsPDF and the QR library: loaded with the Profile tab.
+const MyIdCard = lazy(() => import('../../staff-id-cards/components/MyIdCard'));
 
 const settingsTabs = [
   { id: 'profile', label: 'Profile', icon: User },
@@ -458,6 +461,9 @@ export default function SettingsPage() {
 
             {/* Headshot: identifies the user, and for the staff ID card */}
             <ProfilePhotoCard />
+
+            {/* Your staff ID card, once one has been issued */}
+            <Suspense fallback={null}><MyIdCard /></Suspense>
 
             {/* Medical Scribe letters: qualifications, MDCN number, signature (this device only) */}
             <LetterProfileSettings userId={user?.id} licenseNumber={user?.licenseNumber} />

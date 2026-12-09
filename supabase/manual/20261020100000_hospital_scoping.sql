@@ -265,6 +265,17 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   -- team members' headshots (20261215100000): written by anon only through
   -- app_home_care_member_photo, from their invitation or visit link
   ('home_care_member_photos',           'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- staff ID cards (20261216100000): cards, Staff IDs and the card settings
+  -- follow their hospital; written only by app_staff_card_issue / _reissue /
+  -- _revoke (settings: by members who may manage home care). anon reaches
+  -- them only through app_staff_card_verify. The counters, the look-up log
+  -- and the QR secret have no client access at all.
+  ('staff_id_cards',                    'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('staff_ids',                         'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('staff_id_card_settings',            'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('staff_id_sequences',                'service_only',  NULL,         NULL,          NULL,                NULL),
+  ('staff_id_card_verify_log',          'service_only',  NULL,         NULL,          NULL,                NULL),
+  ('staff_id_card_secret',              'service_only',  NULL,         NULL,          NULL,                NULL),
   ('clinical_comments',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('investigation_approval_logs',       'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('keloid_care_plans',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),

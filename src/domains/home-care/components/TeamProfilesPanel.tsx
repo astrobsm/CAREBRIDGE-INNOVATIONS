@@ -10,9 +10,9 @@
  *   Spam     (and back to pending);
  *   Call / WhatsApp.
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { MessageCircle, Phone, RefreshCw } from 'lucide-react';
+import { CreditCard, MessageCircle, Phone, RefreshCw } from 'lucide-react';
 import { AsyncButton, Sheet } from '../../../components/motion';
 import { useOnline } from '../../review-share/components/ShareForReviewSheet';
 import { whatsappNumber } from '../../patients/patientTimeline';
@@ -29,6 +29,10 @@ import { TEAM_ROLE_LABEL } from '../types';
 import { whatsAppUrl } from '../whatsapp';
 import type { StaffUser } from './ApplicationsPanel';
 import { Text, Toggle, btn, btnPrimary } from './ui';
+import { subjectFromProfile } from '../../staff-id-cards/rules';
+
+// The ID card sheet draws with jsPDF and the QR library: loaded when opened.
+const StaffCardSheet = lazy(() => import('../../staff-id-cards/components/StaffCardSheet'));
 
 const STATUS_TEXT: Record<ProfileStatus, string> = { pending: 'Pending', approved: 'In the directory', rejected: 'Rejected', spam: 'Spam' };
 const TONE: Record<ProfileStatus, string> = {
@@ -107,6 +111,7 @@ function ProfileSheet({ row, user, canManage, onClose, onChanged }: { row: TeamP
   const [reason, setReason] = useState('');
   const [message, setMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [idCard, setIdCard] = useState(false);
   const sig = signatureSrc(p.signature?.data);
   // The headshot is read on its own (it is not in the list query): online, best effort.
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
@@ -137,7 +142,13 @@ function ProfileSheet({ row, user, canManage, onClose, onChanged }: { row: TeamP
         <div className="flex flex-wrap gap-2">
           <a className={`${btn} inline-flex items-center gap-1`} href={`tel:${row.phone.replace(/[^\d+]/g, '')}`}><Phone size={16} /> Call</a>
           {wa && <a className={`${btn} inline-flex items-center gap-1`} href={whatsAppUrl(`Hello ${row.name.split(' ')[0]}, this is ${actor.name} from ${settings.practiceName} about your home-care team profile ${row.reference}.`, wa)} target="_blank" rel="noreferrer"><MessageCircle size={16} /> WhatsApp</a>}
+          {canManage && row.status === 'approved' && <button type="button" className={`${btn} inline-flex items-center gap-1`} onClick={() => setIdCard(true)} data-testid="hc-profile-idcard"><CreditCard size={16} /> ID card</button>}
         </div>
+        {idCard && (
+          <Suspense fallback={null}>
+            <StaffCardSheet subject={subjectFromProfile(row)} photo={photo ?? null} canManage={canManage} hospitalId={user.hospitalId} onClose={() => setIdCard(false)} />
+          </Suspense>
+        )}
         {summary.map(b => (
           <section key={b.title} className="rounded-lg border border-gray-200 p-2.5">
             <h3 className="text-sm font-semibold">{b.title}</h3>

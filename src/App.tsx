@@ -134,6 +134,8 @@ const PublicHomeCareLinkApp = lazy(() => import('./domains/home-care/public/Home
 // The two OPEN home-care forms (/home-care-apply, /home-care-join): same arrangement.
 const PublicHomeCareApplyApp = lazy(() => import('./domains/home-care/public/ApplyApp'));
 const PublicHomeCareJoinApp = lazy(() => import('./domains/home-care/public/JoinApp'));
+// The staff ID card check (/verify-staff/<code>, the card's QR code): same arrangement.
+const PublicVerifyStaffApp = lazy(() => import('./domains/staff-id-cards/public/VerifyStaffApp'));
 const HomeCareListPage = lazy(() => import('./domains/home-care/pages/HomeCareListPage'));
 const HomeCareEnrolmentPage = lazy(() => import('./domains/home-care/pages/HomeCareEnrolmentPage'));
 import ChildLoginPage from './domains/family/pages/child/ChildLoginPage';
@@ -238,6 +240,7 @@ function App() {
       <Route path="/home-care-link/*" element={<Suspense fallback={null}><PublicHomeCareLinkApp /></Suspense>} />
       <Route path="/home-care-apply/*" element={<Suspense fallback={null}><PublicHomeCareApplyApp /></Suspense>} />
       <Route path="/home-care-join/*" element={<Suspense fallback={null}><PublicHomeCareJoinApp /></Suspense>} />
+      <Route path="/verify-staff/*" element={<Suspense fallback={null}><PublicVerifyStaffApp /></Suspense>} />
 
       {/* Family child self-service portal - No AstroHEALTH login required */}
       <Route path="/family/me/login" element={<ChildLoginPage />} />
