@@ -18,6 +18,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import SyncIndicator from '../pwa/SyncIndicator';
 import { describeConnection } from '../pwa/connectionStatus';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
+import BackForwardButtons, { clearNavRecord } from './BackForwardButtons';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -86,15 +87,17 @@ export default function Header({ onMenuClick }: HeaderProps) {
   });
 
   const handleLogout = () => {
+    // The next sign-in starts a fresh Back / Forward record in this tab.
+    clearNavRecord();
     logout();
     navigate('/login');
   };
 
   return (
     <header className="sticky top-0 z-40 bg-gradient-to-r from-white via-white to-indigo-50/30 border-b border-gray-200">
-      <div className="flex items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        {/* Left: Menu button, Logo and Search */}
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between gap-1 px-2 py-2 min-[420px]:px-4 sm:py-3 sm:px-6 lg:px-8">
+        {/* Left: Menu button, Logo, Back / Forward and Search */}
+        <div className="flex items-center gap-0.5 min-[420px]:gap-2 sm:gap-3">
           <button
             onClick={onMenuClick}
             className="lg:hidden p-2 rounded-lg hover:bg-indigo-50 transition-colors"
@@ -110,16 +113,21 @@ export default function Header({ onMenuClick }: HeaderProps) {
               alt="AstroHEALTH" 
               className="w-8 h-8 rounded-lg object-contain bg-gradient-to-br from-indigo-50 to-blue-50 p-0.5 shadow-sm ring-1 ring-indigo-100"
             />
-            <span className="text-lg font-bold bg-gradient-to-r from-indigo-700 to-blue-600 bg-clip-text text-transparent hidden min-[440px]:block">
+            {/* The name only where it fits beside Back / Forward (md up); the logo always shows. */}
+            <span className="text-lg font-bold bg-gradient-to-r from-indigo-700 to-blue-600 bg-clip-text text-transparent hidden md:block">
               AstroHEALTH
             </span>
           </div>
 
-          {/* Search (phones: icon button opening a full-width field below) */}
+          {/* Back / Forward: labelled from sm up, icons only on phones */}
+          <BackForwardButtons />
+
+          {/* Search (below lg: icon button opening a full-width field below,
+              so the header row keeps room for Back / Forward) */}
           <button
             type="button"
             onClick={() => setShowMobileSearch((v) => !v)}
-            className="sm:hidden flex-shrink-0 p-2 rounded-lg hover:bg-indigo-50 transition-colors"
+            className="lg:hidden flex-shrink-0 p-2 rounded-lg hover:bg-indigo-50 transition-colors"
             title="Search patients"
             aria-label="Search patients"
             aria-expanded={showMobileSearch}
@@ -127,7 +135,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
           >
             <Search size={20} className="text-gray-600" />
           </button>
-          <form onSubmit={handleSearch} className="hidden sm:block" role="search">
+          <form onSubmit={handleSearch} className="hidden lg:block" role="search">
             <div className="relative">
               <Search
                 size={18}
@@ -138,21 +146,21 @@ export default function Header({ onMenuClick }: HeaderProps) {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search patients..."
-                className="w-64 lg:w-80 pl-10 pr-4 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
+                className="w-56 xl:w-80 pl-10 pr-4 py-2 text-sm bg-gray-50 border border-gray-200 rounded-lg focus:outline-none focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500"
               />
             </div>
           </form>
         </div>
 
         {/* Right: Status & User Menu */}
-        <div className="flex items-center gap-2 sm:gap-4">
+        <div className="flex items-center gap-1 min-[420px]:gap-2 sm:gap-4 flex-shrink-0">
           {/* Sync Status Indicator */}
           <SyncIndicator compact />
 
-          {/* Online Status. Below sm the sync button above carries the same
-              (session-aware) state, so the row fits a 390px phone. */}
+          {/* Online Status. Below xl the sync button above carries the same
+              (session-aware) state, so the row fits beside Back / Forward. */}
           <div
-            className={`hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
+            className={`hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
               connection.kind === 'cloud'
                 ? 'bg-emerald-50 text-emerald-700'
                 : 'bg-amber-50 text-amber-700'
@@ -265,7 +273,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
       {/* Phone search field: full width under the header bar */}
       {showMobileSearch && (
-        <form id="mobile-patient-search" onSubmit={handleSearch} className="sm:hidden px-4 pb-3" role="search">
+        <form id="mobile-patient-search" onSubmit={handleSearch} className="lg:hidden px-4 pb-3" role="search">
           <div className="relative flex items-center gap-2">
             <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input

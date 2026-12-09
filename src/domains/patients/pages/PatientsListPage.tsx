@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, type ReactNode } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion } from 'framer-motion';
@@ -14,6 +14,8 @@ import {
   ChevronLeft,
   ChevronRight,
   Share2,
+  BedDouble,
+  Users,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -23,14 +25,23 @@ import { matchesPatientSearch } from '../patientSearch';
 import { consultationChooserHref } from '../patientHubLinks';
 import { formatDate } from '../../../utils/formatDate';
 import { ageInYears } from '../../../utils/safeDate';
-import type { Patient } from '../../../types';
+import type { Admission, Patient } from '../../../types';
 import ReviewShareSheets, { type ReviewShareMode } from '../../review-share/components/ReviewShareSheets';
 import { patientFullName } from '../../../utils/patientName';
+import {
+  activeAdmissionsByPatient,
+  countPatientGroups,
+  filterByGroup,
+  groupInpatientsByWard,
+  parsePatientGroup,
+  type PatientGroup,
+  type WardGroup,
+} from '../patientGroups';
 
 const ITEMS_PER_PAGE = 10;
 
 export default function PatientsListPage() {
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   // Today's "Find patient" opens the list with the search box focused.
   const focusSearch = searchParams.get('focus') === 'search';
@@ -45,6 +56,20 @@ export default function PatientsListPage() {
   const openShare = (patient: Patient) => { setSharePatient(patient); setShareMode('share'); };
 
   const patients = useLiveQuery(() => db.patients.orderBy('createdAt').reverse().toArray(), []);
+  // Active admissions decide who is an in-patient (see patientGroups.ts).
+  const admissions = useLiveQuery(() => db.admissions.where('status').equals('active').toArray(), []);
+
+  // The In-patients / Out-patients card that is on, kept in the address
+  // (?group=) so Back from a patient returns to the same view. Tapping the
+  // card that is on turns it off and shows everyone.
+  const group = parsePatientGroup(searchParams.get('group'));
+  const toggleGroup = (next: PatientGroup) => {
+    const params = new URLSearchParams(searchParams);
+    if (group === next) params.delete('group');
+    else params.set('group', next);
+    setSearchParams(params, { replace: true });
+    setCurrentPage(1);
+  };
 
   const filteredPatients = useMemo(() => {
     if (!patients) return [];
@@ -61,12 +86,37 @@ export default function PatientsListPage() {
     });
   }, [patients, searchQuery, selectedGender, showArchived]);
 
+  const activeByPatient = useMemo(
+    () => activeAdmissionsByPatient(patients ?? [], admissions),
+    [patients, admissions],
+  );
+  // The counts follow the search, gender and archive filters, so a card's
+  // number is always the number of rows it shows.
+  const groupCounts = useMemo(
+    () => countPatientGroups(filteredPatients, activeByPatient),
+    [filteredPatients, activeByPatient],
+  );
+  const groupedPatients = useMemo(
+    () => filterByGroup(filteredPatients, activeByPatient, group),
+    [filteredPatients, activeByPatient, group],
+  );
+  // In-patients are few in a private practice: all of them show, by ward, on one page.
+  const wardGroups = useMemo(
+    () => (group === 'inpatients' ? groupInpatientsByWard(groupedPatients, activeByPatient) : []),
+    [group, groupedPatients, activeByPatient],
+  );
+
   const paginatedPatients = useMemo(() => {
     const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredPatients.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredPatients, currentPage]);
+    return groupedPatients.slice(start, start + ITEMS_PER_PAGE);
+  }, [groupedPatients, currentPage]);
 
-  const totalPages = Math.ceil(filteredPatients.length / ITEMS_PER_PAGE);
+  const totalPages = Math.ceil(groupedPatients.length / ITEMS_PER_PAGE);
+  const emptyDescription = group === 'outpatients'
+    ? (searchQuery ? 'No out-patients match your search' : 'Every listed patient is admitted')
+    : searchQuery
+      ? 'Try adjusting your search criteria'
+      : 'Get started by registering your first patient';
 
   // Patients are archived, never deleted: a device-only delete came straight
   // back on the next cloud pull and orphaned the patient's clinical records.
@@ -105,6 +155,28 @@ export default function PatientsListPage() {
           <Plus size={18} />
           New Patient
         </Link>
+      </div>
+
+      {/* In-patients / Out-patients: tap to show only that group, tap again for everyone */}
+      <div className="grid grid-cols-2 gap-3" role="group" aria-label="Show in-patients or out-patients">
+        <GroupCard
+          group="inpatients"
+          label="In-patients"
+          hint="Admitted now"
+          icon={<BedDouble size={22} aria-hidden="true" />}
+          count={admissions === undefined || patients === undefined ? null : groupCounts.inpatients}
+          active={group === 'inpatients'}
+          onToggle={toggleGroup}
+        />
+        <GroupCard
+          group="outpatients"
+          label="Out-patients"
+          hint="Not admitted"
+          icon={<Users size={22} aria-hidden="true" />}
+          count={admissions === undefined || patients === undefined ? null : groupCounts.outpatients}
+          active={group === 'outpatients'}
+          onToggle={toggleGroup}
+        />
       </div>
 
       {/* Filters */}
@@ -158,6 +230,14 @@ export default function PatientsListPage() {
         </div>
       </div>
 
+      {group === 'inpatients' ? (
+        <InpatientWardList
+          loading={patients === undefined || admissions === undefined}
+          wardGroups={wardGroups}
+          searching={Boolean(searchQuery) || selectedGender !== 'all'}
+          onShare={openShare}
+        />
+      ) : (<>
       {/* Patients Table - Desktop */}
       <div className="card card-compact overflow-hidden hidden sm:block">
         <div className="overflow-x-auto">
@@ -305,11 +385,9 @@ export default function PatientsListPage() {
                       <Search className="empty-state-icon" />
                       <p className="empty-state-title">No patients found</p>
                       <p className="empty-state-description">
-                        {searchQuery
-                          ? 'Try adjusting your search criteria'
-                          : 'Get started by registering your first patient'}
+                        {emptyDescription}
                       </p>
-                      {!searchQuery && (
+                      {!searchQuery && group === null && (
                         <Link to="/patients/new" className="btn btn-primary">
                           <Plus size={18} />
                           Register Patient
@@ -328,8 +406,8 @@ export default function PatientsListPage() {
           <div className="px-4 sm:px-6 py-4 border-t border-gray-200 flex flex-col sm:flex-row items-center justify-between gap-4">
             <p className="text-sm text-gray-500 text-center sm:text-left">
               Showing {(currentPage - 1) * ITEMS_PER_PAGE + 1} to{' '}
-              {Math.min(currentPage * ITEMS_PER_PAGE, filteredPatients.length)} of{' '}
-              {filteredPatients.length} patients
+              {Math.min(currentPage * ITEMS_PER_PAGE, groupedPatients.length)} of{' '}
+              {groupedPatients.length} {group === 'outpatients' ? 'out-patients' : 'patients'}
             </p>
             <div className="flex items-center gap-2">
               <button
@@ -434,11 +512,9 @@ export default function PatientsListPage() {
               <Search className="empty-state-icon" />
               <p className="empty-state-title">No patients found</p>
               <p className="empty-state-description">
-                {searchQuery
-                  ? 'Try adjusting your search criteria'
-                  : 'Get started by registering your first patient'}
+                {emptyDescription}
               </p>
-              {!searchQuery && (
+              {!searchQuery && group === null && (
                 <Link to="/patients/new" className="btn btn-primary">
                   <Plus size={18} />
                   Register Patient
@@ -475,6 +551,7 @@ export default function PatientsListPage() {
           </div>
         )}
       </div>
+      </>)}
 
       <ReviewShareSheets
         mode={shareMode}
@@ -483,6 +560,147 @@ export default function PatientsListPage() {
       />
     </div>
   );
+}
+
+interface GroupCardProps {
+  group: PatientGroup;
+  label: string;
+  hint: string;
+  icon: ReactNode;
+  /** null while the patients or admissions are still loading. */
+  count: number | null;
+  active: boolean;
+  onToggle: (group: PatientGroup) => void;
+}
+
+function GroupCard({ group, label, hint, icon, count, active, onToggle }: GroupCardProps) {
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(group)}
+      aria-pressed={active}
+      data-testid={`patients-card-${group}`}
+      data-active={active ? 'true' : 'false'}
+      className={`pressable card card-compact p-3 sm:p-4 text-left flex items-center gap-3 min-h-[44px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 ${
+        active ? 'border-sky-500 bg-sky-50 ring-2 ring-sky-500' : 'hover:border-sky-300'
+      }`}
+    >
+      <span className={`hidden min-[380px]:flex w-10 h-10 rounded-full items-center justify-center flex-shrink-0 ${active ? 'bg-sky-600 text-white' : 'bg-sky-100 text-sky-700'}`}>
+        {icon}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-2xl font-semibold text-gray-900 leading-tight" data-testid={`patients-count-${group}`}>
+          {count === null ? '–' : count}
+        </span>
+        <span className="block text-sm font-medium text-gray-800">{label}</span>
+        <span className="block text-xs text-gray-500">{active ? 'Showing only these · tap to show all' : hint}</span>
+      </span>
+    </button>
+  );
+}
+
+interface InpatientWardListProps {
+  loading: boolean;
+  wardGroups: WardGroup<Patient, Admission>[];
+  searching: boolean;
+  onShare: (patient: Patient) => void;
+}
+
+/** In-patients by ward: wards A to Z ("Ward not recorded" last), names A to Z by surname. */
+function InpatientWardList({ loading, wardGroups, searching, onShare }: InpatientWardListProps) {
+  if (loading) {
+    return <SkeletonGroup label="Loading in-patients" className="card card-compact"><SkeletonRows count={4} avatar /></SkeletonGroup>;
+  }
+  if (wardGroups.length === 0) {
+    return (
+      <div className="card card-compact" data-testid="inpatient-ward-list">
+        <div className="empty-state">
+          <BedDouble className="empty-state-icon" />
+          <p className="empty-state-title">No in-patients</p>
+          <p className="empty-state-description">
+            {searching ? 'No admitted patient matches your search' : 'No patient has an active admission'}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-4" data-testid="inpatient-ward-list">
+      {wardGroups.map((g) => (
+        <section key={g.ward} className="card card-compact overflow-hidden" data-testid="ward-group" aria-label={g.ward}>
+          <h2 className="px-4 py-2.5 bg-gray-50 border-b border-gray-200 flex items-baseline justify-between gap-3">
+            <span className={`text-sm font-semibold ${g.recorded ? 'text-gray-800' : 'text-gray-500 italic'}`} data-testid="ward-heading">
+              {g.ward}
+            </span>
+            <span className="text-xs text-gray-500 whitespace-nowrap">
+              {g.patients.length} {g.patients.length === 1 ? 'patient' : 'patients'}
+            </span>
+          </h2>
+          <ul className="divide-y divide-gray-100">
+            {g.patients.map(({ patient, bed }) => (
+              <li
+                key={patient.id}
+                className="relative flex items-center gap-3 px-4 py-3 hover:bg-gray-50 focus-within:bg-sky-50"
+                data-testid="inpatient-row"
+              >
+                <div className="w-10 h-10 bg-gradient-to-br from-sky-400 to-indigo-500 rounded-full flex items-center justify-center text-white font-medium flex-shrink-0" aria-hidden="true">
+                  {(patient.firstName || '?')[0]}{(patient.lastName || '?')[0]}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="font-medium text-gray-900 truncate">
+                    {/* The whole row is this link; the icon buttons sit above it. */}
+                    <Link
+                      to={`/patients/${patient.id}`}
+                      className="after:absolute after:inset-0 after:content-[''] focus:outline-none"
+                      data-testid="inpatient-name"
+                    >
+                      {displayName(patient)}
+                    </Link>
+                    {isArchivedPatient(patient) && <span className="ml-2 badge badge-warning">Archived</span>}
+                  </p>
+                  <p className="text-sm text-gray-500 truncate">
+                    {/* Phones: the bed leads this line, leaving the name room. */}
+                    {bed && <span className="sm:hidden font-medium text-sky-700">{bedLabel(bed)}{' · '}</span>}
+                    <span className="font-mono">{patient.hospitalNumber}</span>
+                    {' · '}{[ageText(patient), patient.gender].filter(Boolean).join(' · ')}
+                  </p>
+                </div>
+                {bed && (
+                  <span className="hidden sm:inline-flex badge badge-info whitespace-nowrap flex-shrink-0" data-testid="bed-number">
+                    {bedLabel(bed)}
+                  </span>
+                )}
+                <div className="relative z-10 flex items-center gap-1 -mr-2 flex-shrink-0">
+                  <Link
+                    to={consultationChooserHref(patient.id)}
+                    className="btn-icon text-gray-400 hover:text-emerald-600 hover:bg-emerald-50"
+                    aria-label={`Start consultation for ${displayName(patient)}`}
+                    title="Start consultation"
+                  >
+                    <Stethoscope size={18} />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={(e) => { e.preventDefault(); e.stopPropagation(); onShare(patient); }}
+                    className="btn-icon text-gray-400 hover:text-indigo-600 hover:bg-indigo-50"
+                    aria-label={`Share ${displayName(patient)} for review`}
+                    title="Share for review"
+                  >
+                    <Share2 size={18} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+/** "Bed 4", unless the bed was already written as "Bed 4" / "bed four". */
+function bedLabel(bed: string): string {
+  return /^bed\b/i.test(bed) ? bed : `Bed ${bed}`;
 }
 
 function displayName(p: Pick<Patient, 'firstName' | 'lastName'> & { middleName?: string }): string {
