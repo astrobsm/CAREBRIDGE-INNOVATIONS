@@ -6,7 +6,7 @@
 import type { EncounterAnswers } from '../data/encounterModel';
 import type { MonitoredWound, WoundAssessment } from '../../wounds/monitorTypes';
 import { woundTypeInfo } from '../../../data/woundClassification';
-import { WOUND_CHRONICITY_FIELD, WOUND_TYPE_FIELDS, deriveWoundAetiology } from './core/wound';
+import { TISSUE_PCT_FIELDS, WOUND_CHRONICITY_FIELD, WOUND_TYPE_FIELDS, deriveWoundAetiology } from './core/wound';
 
 const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
@@ -45,6 +45,10 @@ export function answersFromWoundAssessment(w: WoundAssessment): EncounterAnswers
   set('core.wound_depth', n(w.depthCm));
   set('core.wound_area', n(w.areaCm2));
   set('core.wound_tissue', w.tissueTypes?.length ? [...w.tissueTypes] : undefined);
+  set(TISSUE_PCT_FIELDS.granulation, n(w.granulationPct));
+  set(TISSUE_PCT_FIELDS.slough, n(w.sloughPct));
+  set(TISSUE_PCT_FIELDS.necrotic, n(w.necroticPct));
+  set(TISSUE_PCT_FIELDS.epithelial, n(w.epithelialPct));
   const nonviable = (n(w.sloughPct) ?? 0) + (n(w.necroticPct) ?? 0);
   if (w.sloughPct != null || w.necroticPct != null) {
     set('core.wound_nonviable', nonviable === 0 ? '0' : nonviable < 25 ? 'lt25' : nonviable <= 50 ? '25_50' : 'gt50');

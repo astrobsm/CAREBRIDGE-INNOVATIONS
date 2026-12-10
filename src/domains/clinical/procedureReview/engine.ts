@@ -43,6 +43,7 @@ import {
   type ScreeningInstrument,
 } from './scores';
 import { phaseDefinition } from './phases';
+import { reviewAreaCm2 } from './photoMeasure';
 
 /** Bump when a core section's fields change meaning, so stored reviews say what they were answered against. */
 export const TEMPLATE_VERSION = 'procedure-review-1.0.0';
@@ -672,12 +673,8 @@ export interface ComparisonLine {
   since: string;
 }
 
-const area = (a: EncounterAnswers): number | null => {
-  const ar = numOf(a, 'core.wound_area');
-  if (ar != null) return ar;
-  const l = numOf(a, 'core.wound_length'), w = numOf(a, 'core.wound_width');
-  return l != null && w != null ? Math.round(l * w * 10) / 10 : null;
-};
+/** Traced area, else the monitor's, else L × W × 0.785 (photoMeasure.reviewArea). */
+const area = (a: EncounterAnswers): number | null => reviewAreaCm2(a);
 
 /** Metrics compared at follow-up, and which direction is better. */
 const ANSWER_METRICS: { label: string; read: (a: EncounterAnswers) => number | null; lowerIsBetter: boolean | null }[] = [

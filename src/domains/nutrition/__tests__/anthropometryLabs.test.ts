@@ -18,7 +18,8 @@ describe('config v1', () => {
 
   it('every output carries the config version and resolved citations', () => {
     const e = bmiEstimate(70, 175);
-    expect(e.configVersion).toBe('1.0.0');
+    expect(e.configVersion).toBe(ACTIVE_NUTRITION_CONFIG.version);
+    expect(bmiEstimate(70, 175, NUTRITION_CONFIG_V1).configVersion).toBe('1.0.0');
     expect(e.sources[0]).toMatch(/calculationEngine/);
   });
 

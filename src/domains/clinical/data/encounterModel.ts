@@ -118,6 +118,16 @@ export interface EncounterField {
    * Applied by the procedure review form.
    */
   derive?: (answers: EncounterAnswers) => string | undefined;
+  /**
+   * For text fields: one-tap picks added to the text (the text stays free),
+   * e.g. the unit's wound formulary for "Current dressing".
+   */
+  quickPicks?: FieldOption[];
+  /**
+   * Which quick picks fit these answers, and a line to show with them (e.g.
+   * the formulary's suggestion for the wound bed recorded). Pure.
+   */
+  suggestPicks?: (answers: EncounterAnswers) => { values: string[]; note?: string } | null;
 }
 
 /** A threshold on a number field. `op` compares the answer against `value`. */

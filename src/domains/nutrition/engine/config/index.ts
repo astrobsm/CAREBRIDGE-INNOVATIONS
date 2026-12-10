@@ -5,12 +5,21 @@
  */
 
 import { NUTRITION_CONFIG_V1 } from './nutritionConfig.v1';
+import { NUTRITION_CONFIG_V2 } from './nutritionConfig.v2';
 import type { NutritionConfig, RegressionEquation } from './types';
 
 export * from './types';
 export { NUTRITION_CONFIG_V1 } from './nutritionConfig.v1';
+export { NUTRITION_CONFIG_V2 } from './nutritionConfig.v2';
 
-export const ACTIVE_NUTRITION_CONFIG: NutritionConfig = NUTRITION_CONFIG_V1;
+/** New assessments use v2 (tibial length, height preference order). v1 stays for stored 1.0.0 assessments. */
+export const ACTIVE_NUTRITION_CONFIG: NutritionConfig = NUTRITION_CONFIG_V2;
+
+/** Every config version the app knows, by version string. */
+export const NUTRITION_CONFIGS: Record<string, NutritionConfig> = {
+  [NUTRITION_CONFIG_V1.version]: NUTRITION_CONFIG_V1,
+  [NUTRITION_CONFIG_V2.version]: NUTRITION_CONFIG_V2,
+};
 
 /** Every regression equation in a config, by id. */
 export function equationById(config: NutritionConfig, id: string): RegressionEquation | undefined {

@@ -99,6 +99,7 @@ import WoundClassificationPicker from '../../../components/common/WoundClassific
 import {
   aetiologyCodeOf, legacyWoundType, woundClassLabel, type WoundChronicity,
 } from '../../../data/woundClassification';
+import { FormularyDatalist, FORMULARY_DATALIST_ID } from '../../../components/clinical/FormularyDatalist';
 
 // ── Schema ────────────────────────────────────────────────────────────
 const encounterSchema = z.object({
@@ -864,6 +865,7 @@ export default function EnhancedFollowUpPage() {
 
   return (
     <div className="max-w-5xl mx-auto pb-24">
+      <FormularyDatalist />
       {/* Header */}
       <div className="mb-6">
         <button onClick={() => navigate(`/patients/${patientId}`)} className="flex items-center gap-2 text-gray-600 hover:text-gray-900 mb-4">
@@ -1597,7 +1599,7 @@ export default function EnhancedFollowUpPage() {
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                           <label className="text-xs text-gray-500">Dressing Type</label>
-                          <input type="text" value={wound.dressingType} onChange={(e) => { const u = [...wounds]; u[idx] = { ...u[idx], dressingType: e.target.value }; setWounds(u); }} placeholder="e.g., Hydrocolloid" className="w-full px-2 py-1.5 border rounded text-sm" />
+                          <input type="text" value={wound.dressingType} onChange={(e) => { const u = [...wounds]; u[idx] = { ...u[idx], dressingType: e.target.value }; setWounds(u); }} list={FORMULARY_DATALIST_ID} placeholder="e.g. Wound-care honey gauze" className="w-full px-2 py-1.5 border rounded text-sm" />
                         </div>
                         <div>
                           <label className="text-xs text-gray-500">Notes</label>

@@ -28,7 +28,9 @@ export const EncounterFieldInput: React.FC<{
   otherText?: string;
   onChange: (v: EncounterAnswers[string]) => void;
   onOther: (t: string) => void;
-}> = ({ field, value, otherText, onChange, onOther }) => {
+  /** For quick picks: which fit the answers (field.suggestPicks, evaluated by the form). */
+  suggested?: { values: string[]; note?: string } | null;
+}> = ({ field, value, otherText, onChange, onOther, suggested }) => {
   const selected = Array.isArray(value) ? value.map(String) : value != null ? [String(value)] : [];
 
   const toggleMulti = (option: string) => {
@@ -152,6 +154,27 @@ export const EncounterFieldInput: React.FC<{
           onChange={e => onChange(e.target.value || null)}
           className="mt-1 border rounded-lg px-3 py-2 text-sm"
         />
+      )}
+
+      {field.kind === 'text' && field.quickPicks && field.quickPicks.length > 0 && (
+        <div className="mt-1 mb-1">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={`${field.label}: quick picks`}>
+            {field.quickPicks.map(o => {
+              const text = value == null ? '' : String(value);
+              const inText = text.toLowerCase().includes(o.label.toLowerCase());
+              const isSuggested = !!suggested?.values.includes(o.value);
+              return (
+                <button key={o.value} type="button" title={o.hint} aria-pressed={inText}
+                  onClick={() => onChange(inText ? text : text.trim() ? `${text.trim()} + ${o.label}` : o.label)}
+                  className={`px-2.5 py-1 rounded-full border text-xs ${inText ? 'bg-indigo-600 text-white border-indigo-600'
+                    : isSuggested ? 'bg-emerald-50 text-emerald-900 border-emerald-400' : 'bg-white text-gray-700 border-gray-300'}`}>
+                  {isSuggested && !inText ? 'Suggested: ' : ''}{o.label}
+                </button>
+              );
+            })}
+          </div>
+          {suggested?.note && <p className="text-[11px] text-emerald-800 mt-1">{suggested.note}</p>}
+        </div>
       )}
 
       {field.kind === 'text' && (

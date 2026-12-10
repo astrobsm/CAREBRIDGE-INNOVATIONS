@@ -71,6 +71,30 @@ export interface RegressionEquation {
 /** Ordered candidate equation ids; the first whose age range fits is used. */
 export type EquationDefaults = Record<EquationPopulation, Record<ConfigSex, string[]>>;
 
+/** How a height was obtained, for the preference order. */
+export type HeightMethod = 'measured' | 'knee_height' | 'tibial_length' | 'ulna_length' | 'reported';
+
+/** height (cm) = intercept + slope × medial tibial length (cm), with its SEE. */
+export interface TibialEquation {
+  label: string;
+  intercept: number;
+  slope: number;
+  /** Standard error of the estimate, cm. */
+  seeCm: number;
+}
+
+export interface TibialHeightConfig {
+  /** The derivation sample's age range (inclusive); outside it the estimate carries a caveat. */
+  ageMinYears: number;
+  ageMaxYears: number;
+  /** How the length is measured, shown with the field. */
+  howToMeasure: string;
+  male: TibialEquation;
+  female: TibialEquation;
+  /** When sex is not recorded. */
+  unspecified: TibialEquation;
+}
+
 export interface NumericRange {
   low: number;
   high: number;
@@ -122,6 +146,22 @@ export interface NutritionConfig {
     };
     /** MAMC reference centiles; null = not configured. */
     mamcNorms: Sourced<null | Array<{ sex: ConfigSex; p5Cm: number; p50Cm: number }>>;
+    /**
+     * Height from medial tibial length (config v2 on). One equation per sex,
+     * and one for when sex is not recorded; each with its standard error of
+     * the estimate (SEE), which is always shown with the estimate.
+     */
+    tibialHeight?: Sourced<TibialHeightConfig>;
+    /**
+     * Where height comes from, in order of preference (config v2 on). Absent
+     * (v1): a recorded height of any kind, then knee height, then ulna.
+     */
+    heightPreference?: HeightMethod[];
+    /**
+     * BMI only from a recorded weight (v2 on): an equation-estimated weight
+     * never makes a BMI, and MUST then takes its BMI band from MUAC.
+     */
+    bmiRequiresRecordedWeight?: boolean;
   };
 
   screening: {

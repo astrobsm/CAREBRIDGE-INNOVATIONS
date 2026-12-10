@@ -241,11 +241,12 @@ describe('manual plan builder: histopathology and genotype (owner request 2026-1
 
 import { dressingOptions as _dressings, DRESSING_CLEANSING as _cleansing, woundCareLine as _woundCareLine } from '../manualPlan';
 describe('stocked wound products', () => {
-  it('offers Wound-Care Honey Gauze and Hera Wound Gel first, and Wound-Clex spray for cleansing', () => {
-    expect(_dressings().slice(0, 2).map(d => d.label)).toEqual(['Wound-Care Honey Gauze', 'Hera Wound Gel']);
+  it('offers the unit formulary first (honey gauze, Hera gel, Coban), and Wound-Clex spray for cleansing', () => {
+    expect(_dressings().slice(0, 3).map(d => d.label)).toEqual(['Wound-care honey gauze', 'Hera wound gel', 'Coban self-adherent bandage']);
+    expect(_dressings()[2].whenUsed).toMatch(/no stretch over an ischaemic limb/i);
     expect(_cleansing.some(c => c.value === 'wound_clex' && c.label === 'Wound-Clex spray')).toBe(true);
     const l = _woundCareLine({ dressing: 'hera_wound_gel', frequency: 'daily', cleansing: 'wound_clex' }, 'p1');
-    expect(l.text).toContain('Hera Wound Gel');
+    expect(l.text).toContain('Hera wound gel');
     expect(l.text.toLowerCase()).toContain('wound-clex spray');
   });
 });

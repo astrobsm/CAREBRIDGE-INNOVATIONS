@@ -15,6 +15,7 @@ import {
   type ExudateAmount, type ExudateType, type TissueType, type WoundAssessment,
 } from '../monitorTypes';
 import { Chip, Field, NumField } from './monitorUi';
+import { DressingQuickPicks } from './DressingQuickPicks';
 
 const TISSUE_TYPES: TissueType[] = ['epithelial', 'granulation', 'slough', 'necrotic', 'eschar'];
 const EXUDATE_AMOUNTS: ExudateAmount[] = ['none', 'light', 'moderate', 'heavy'];
@@ -148,7 +149,7 @@ export const AssessmentFieldsForm: React.FC<{
             <input
               value={m.dressingType || ''}
               onChange={e => setValue('dressingType', e.target.value || undefined)}
-              className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="e.g. Hera Gel + foam"
+              className="w-full border rounded-lg px-3 py-2 text-sm" placeholder="Tap the unit formulary below, or type"
             />
           </Field>
           <Field label="Change frequency">
@@ -159,6 +160,7 @@ export const AssessmentFieldsForm: React.FC<{
             />
           </Field>
         </div>
+        <DressingQuickPicks m={m} value={m.dressingType} onPick={v => setValue('dressingType', v)} />
       </div>
 
       <Field label="Clinical description (optional)">

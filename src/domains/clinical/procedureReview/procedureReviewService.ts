@@ -26,6 +26,7 @@ import { submitPlan } from '../scribe/scribeService';
 import type { EncounterAnswers } from '../data/encounterModel';
 import type { PDFPatientInfo } from '../../../utils/pdfUtils';
 import type { CounsellingRecord, PlanEdits, ReviewPhase, StoredProcedureReview } from './types';
+import type { ReviewMeasurementPhoto } from './photoMeasure';
 import { getModule } from './registry';
 import { computeReview, toStored, type ComputeInput } from './compute';
 import { priorReviewsFrom, proseFromReview, reviewTooLarge } from './records';
@@ -66,6 +67,8 @@ export interface SaveReviewInput {
   pdfPatient: PDFPatientInfo;
   hospitalName?: string;
   linkedWoundId?: string;
+  /** The photograph measured on in this review (kept with the review; see photoMeasure). */
+  measurementPhoto?: ReviewMeasurementPhoto | null;
   previousEncounterId?: string;
 }
 
@@ -102,6 +105,7 @@ export async function saveReview(input: SaveReviewInput, user: User): Promise<Re
     const review = toStored(ci, computed, {
       status: 'draft', version: 1, createdBy: actor.id, createdByName: actor.name, createdByRole: actor.role as string | undefined,
       linkedWoundId: input.linkedWoundId,
+      ...(input.measurementPhoto ? { measurementPhoto: input.measurementPhoto } : {}),
     });
     if (reviewTooLarge(review)) throw new ClerkingError('Review is too large to save', 400);
     const enc: ReviewedEncounter = {
@@ -129,7 +133,13 @@ export async function saveReview(input: SaveReviewInput, user: User): Promise<Re
   const existing = await db.clinicalEncounters.get(input.id);
   const prev = existing?.procedureReview;
   assertCanEditRecord(prev, input.version, actor);
-  const review = toStored(ci, computed, { ...prev!, version: prev!.version + 1, linkedWoundId: input.linkedWoundId ?? prev!.linkedWoundId });
+  // A photo removed in the form (null) is dropped; one not mentioned (undefined) is kept.
+  const { measurementPhoto: _keptPhoto, ...prevRest } = prev!;
+  const measurementPhoto = input.measurementPhoto === undefined ? _keptPhoto : input.measurementPhoto ?? undefined;
+  const review = toStored(ci, computed, {
+    ...prevRest, version: prev!.version + 1, linkedWoundId: input.linkedWoundId ?? prev!.linkedWoundId,
+    ...(measurementPhoto ? { measurementPhoto } : {}),
+  });
   if (reviewTooLarge(review)) throw new ClerkingError('Review is too large to save', 400);
   const enc = {
     ...existing!, ...prose, type, status: encounterStatusFor(prev!.status), updatedAt: new Date(ts), procedureReview: review,

@@ -24,6 +24,19 @@ import { format } from 'date-fns';
 import jsPDF from 'jspdf';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import UnitNumberField from '../../../components/common/UnitNumberField';
+import { bmiBandFromMuac, resolveHeight } from '../../nutrition/engine/anthropometry';
+import { ACTIVE_NUTRITION_CONFIG } from '../../nutrition/engine/config';
+
+/** The MUST BMI step from MUAC when there is no BMI (BAPEN): < 23.5 cm → at least 1; > 32 cm → 0; between → not inferable. */
+export function mustBmiScoreFromMuac(muacCm: number | undefined): 0 | 1 | null {
+  const band = bmiBandFromMuac(muacCm ?? null).value;
+  return band === 'bmi_likely_below_20' ? 1 : band === 'bmi_likely_above_30' ? 0 : null;
+}
+
+const sexFromGender = (g?: string): 'male' | 'female' | null => {
+  const s = (g ?? '').toLowerCase();
+  return s.startsWith('m') ? 'male' : s.startsWith('f') ? 'female' : null;
+};
 
 // MUST Score Categories
 export interface MUSTCategory {
@@ -81,6 +94,12 @@ export interface NutritionalAssessmentResult {
   monitoringFrequency: string;
   caloricTarget?: number;
   proteinTarget?: number;
+  /** MUAC, cm (required): MUST's BMI step comes from it when there is no BMI. */
+  muacCm?: number;
+  /** Medial tibial length, cm, when height could not be measured. */
+  tibialLengthCm?: number;
+  /** The height used when none was measured: the estimate, its SEE and how it was made. */
+  heightEstimate?: { cm: number; seeCm: number | null; method: string; configVersion: string };
 }
 
 interface Props {
@@ -113,6 +132,15 @@ export default function NutritionalRiskAssessment({
   const [weight, setWeight] = useState<number | undefined>(patientWeight);
   const [height, setHeight] = useState<number | undefined>(patientHeight);
   const [prevWeight, setPrevWeight] = useState<number | undefined>(previousWeight);
+  const [muac, setMuac] = useState<number | undefined>();
+  const [tibial, setTibial] = useState<number | undefined>();
+  // Sex for the height equations: from the patient record, changeable here.
+  const [sex, setSex] = useState<'male' | 'female' | null>(() => sexFromGender(patientInfo?.gender));
+  // Height when none was measured: knee height is not asked here, so tibial length (with its SEE).
+  const heightEst = useMemo(() => (height ? null : resolveHeight({ ageYears: patientInfo?.age, sex, tibialLengthCm: tibial })), [height, patientInfo?.age, sex, tibial]);
+  const usedHeight = height || (heightEst?.value ?? undefined);
+  // The BMI step is filled from BMI or MUAC until the clinician picks it themselves.
+  const bmiTouched = useRef(false);
   // A first open with a weight and height from the latest vitals: step 1 (BMI) is suggested.
   const [categoryScores, setCategoryScores] = useState<{ [key: string]: number }>(() => {
     if (Object.keys(initialScores).length || !patientWeight || !patientHeight) return initialScores;
@@ -123,13 +151,21 @@ export default function NutritionalRiskAssessment({
   const [showRecommendations, setShowRecommendations] = useState(true);
 
   // Calculate BMI
+  // BMI only with a recorded weight; the height may be the estimate.
   const bmi = useMemo(() => {
-    if (weight && height) {
-      const heightInMeters = height / 100;
+    if (weight && usedHeight) {
+      const heightInMeters = usedHeight / 100;
       return parseFloat((weight / (heightInMeters * heightInMeters)).toFixed(1));
     }
     return 0;
-  }, [weight, height]);
+  }, [weight, usedHeight]);
+
+  // MUST step 1: from the BMI, or — with no BMI — from MUAC (BAPEN).
+  const derivedBmiScore = bmi > 0 ? (bmi < 18.5 ? 2 : bmi <= 20 ? 1 : 0) : mustBmiScoreFromMuac(muac);
+  useEffect(() => {
+    if (readOnly || bmiTouched.current || derivedBmiScore === null) return;
+    setCategoryScores(prev => (prev['bmi-score'] === derivedBmiScore ? prev : { ...prev, 'bmi-score': derivedBmiScore }));
+  }, [derivedBmiScore, readOnly]);
 
   // Calculate weight loss percentage
   const weightLossPercent = useMemo(() => {
@@ -263,8 +299,11 @@ export default function NutritionalRiskAssessment({
       monitoringFrequency,
       caloricTarget,
       proteinTarget,
+      ...(muac ? { muacCm: muac } : {}),
+      ...(tibial ? { tibialLengthCm: tibial } : {}),
+      ...(heightEst?.value != null ? { heightEstimate: { cm: heightEst.value, seeCm: heightEst.seeCm, method: heightEst.method, configVersion: ACTIVE_NUTRITION_CONFIG.version } } : {}),
     };
-  }, [categoryScores, bmi, weight]);
+  }, [categoryScores, bmi, weight, muac, tibial, heightEst]);
 
   // Tell the parent when every MUST step is scored and whenever it changes
   // after that. (The old notifyParent was never called, so the admission
@@ -277,6 +316,7 @@ export default function NutritionalRiskAssessment({
 
   const handleScoreChange = (categoryId: string, score: number) => {
     if (readOnly) return;
+    if (categoryId === 'bmi-score') bmiTouched.current = true;
     setCategoryScores(prev => ({ ...prev, [categoryId]: score }));
   };
 
@@ -298,12 +338,13 @@ export default function NutritionalRiskAssessment({
   };
 
   const completionPercentage = useMemo(() => {
-    const hasMeasurements = weight && height;
+    // MUAC is the required measurement; weight and height only when measured.
+    const hasMeasurements = !!muac;
     const hasAllScores = Object.keys(categoryScores).length === mustCategories.length;
     if (hasMeasurements && hasAllScores) return 100;
     if (hasMeasurements) return 50 + (Object.keys(categoryScores).length / mustCategories.length) * 50;
     return (Object.keys(categoryScores).length / mustCategories.length) * 50;
-  }, [weight, height, categoryScores]);
+  }, [muac, categoryScores]);
 
   // PDF Generation
   const generatePDF = () => {
@@ -341,7 +382,8 @@ export default function NutritionalRiskAssessment({
     doc.roundedRect(15, yPos, pageWidth - 30, 25, 3, 3, 'F');
     doc.setFontSize(10);
     doc.text(`Weight: ${weight || '-'} kg`, 20, yPos + 10);
-    doc.text(`Height: ${height || '-'} cm`, 70, yPos + 10);
+    doc.text(`Height: ${height || (heightEst?.value != null ? `${heightEst.value} (est.${heightEst.seeCm != null ? ` ±${heightEst.seeCm}` : ''})` : '-')} cm`, 70, yPos + 10);
+    doc.text(`MUAC: ${muac || '-'} cm`, 140, yPos + 10);
     doc.text(`BMI: ${bmi || '-'} kg/m² (${assessment.bmiCategory})`, 120, yPos + 10);
     if (weightLossPercent > 0) {
       doc.text(`Weight Loss: ${weightLossPercent}% in 3-6 months`, 20, yPos + 18);
@@ -499,7 +541,7 @@ export default function NutritionalRiskAssessment({
           <div className="flex items-center gap-2">
             <Scale className="w-4 h-4 text-blue-600" />
             <span className="font-medium text-blue-800">Anthropometric Measurements</span>
-            {weight && height && (
+            {bmi > 0 && (
               <span className="px-2 py-0.5 text-xs bg-blue-100 text-blue-700 rounded-full">
                 BMI: {bmi} kg/m²
               </span>
@@ -520,7 +562,7 @@ export default function NutritionalRiskAssessment({
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Weight *
+                      Weight <span className="font-normal text-gray-500">(only if weighed)</span>
                     </label>
                     {/* Stored in kg as always; typed in kg or lb. */}
                     <UnitNumberField
@@ -536,7 +578,7 @@ export default function NutritionalRiskAssessment({
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">
-                      Height *
+                      Height <span className="font-normal text-gray-500">(only if measured)</span>
                     </label>
                     {/* Stored in cm as always; typed in cm or inches. */}
                     <UnitNumberField
@@ -567,6 +609,59 @@ export default function NutritionalRiskAssessment({
                     />
                   </div>
                 </div>
+
+                {/* MUAC is always taken; tibial length gives a height when none can be measured. */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4" data-testid="admission-nutrition-muac">
+                  <div>
+                    <label htmlFor="adm-muac" className="block text-sm font-medium text-gray-700 mb-1">
+                      MUAC (cm) <span className="text-red-600">*</span>
+                    </label>
+                    <input id="adm-muac" type="number" inputMode="decimal" step="0.1" min="5" max="70"
+                      value={muac ?? ''} onChange={e => setMuac(parseFloat(e.target.value) || undefined)} disabled={readOnly}
+                      required aria-required="true"
+                      className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-500 ${muac ? '' : 'border-red-300'}`} placeholder="e.g., 25.5" />
+                    <p className="text-xs text-gray-500 mt-1">Measured 10 cm below the tip of the shoulder.</p>
+                  </div>
+                  <div>
+                    <label htmlFor="adm-tibial" className="block text-sm font-medium text-gray-700 mb-1">
+                      Tibial length (cm)
+                    </label>
+                    <input id="adm-tibial" type="number" inputMode="decimal" step="0.1" min="15" max="60"
+                      value={tibial ?? ''} onChange={e => setTibial(parseFloat(e.target.value) || undefined)} disabled={readOnly}
+                      className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-green-500" placeholder="when height can't be measured" />
+                    <p className="text-xs text-gray-500 mt-1">{ACTIVE_NUTRITION_CONFIG.anthropometry.tibialHeight?.value.howToMeasure}</p>
+                  </div>
+                  <div>
+                    <label htmlFor="adm-sex" className="block text-sm font-medium text-gray-700 mb-1">Sex (for the height equation)</label>
+                    <select id="adm-sex" value={sex ?? ''} onChange={e => setSex((e.target.value || null) as 'male' | 'female' | null)} disabled={readOnly}
+                      className="w-full px-3 py-2 border rounded-lg">
+                      <option value="">Not recorded</option>
+                      <option value="male">Male</option>
+                      <option value="female">Female</option>
+                    </select>
+                  </div>
+                </div>
+
+                {!height && tibial && heightEst && (
+                  <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-sm" data-testid="admission-height-estimate">
+                    {heightEst.value != null ? (
+                      <p className="font-medium text-blue-900">
+                        Estimated height {heightEst.value} cm{heightEst.seeCm != null ? ` ± ${heightEst.seeCm} cm (SEE)` : ''} — {heightEst.method}
+                      </p>
+                    ) : (
+                      <p className="text-blue-900">Height cannot be estimated: {heightEst.missing.join(', ') || 'see notes'}</p>
+                    )}
+                    {heightEst.warnings.map(w => <p key={w} className="text-xs text-amber-800 mt-1">{w}</p>)}
+                    {!weight && <p className="text-xs text-gray-600 mt-1">No BMI without a measured weight — MUST's BMI step comes from MUAC.</p>}
+                  </div>
+                )}
+                {bmi === 0 && muac && (
+                  <p className="text-xs text-gray-600" data-testid="admission-muac-band">
+                    {mustBmiScoreFromMuac(muac) === 1 ? 'MUAC < 23.5 cm: BMI likely < 20 — MUST BMI score at least 1.'
+                      : mustBmiScoreFromMuac(muac) === 0 ? 'MUAC > 32 cm: BMI likely > 30 — MUST BMI score 0.'
+                      : 'MUAC 23.5–32 cm: the BMI category cannot be inferred — choose the MUST BMI score by judgement.'}
+                  </p>
+                )}
 
                 {/* BMI Display */}
                 {bmi > 0 && (

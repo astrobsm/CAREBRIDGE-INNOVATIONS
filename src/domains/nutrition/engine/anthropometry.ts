@@ -11,7 +11,7 @@ import {
 } from '../../calculators/engine/calculationEngine';
 import { safePercentChange } from '../../../services/longitudinalMath';
 import { ACTIVE_NUTRITION_CONFIG, equationById } from './config';
-import type { EquationDefaults, EquationPopulation, NutritionConfig, RegressionEquation } from './config/types';
+import type { EquationDefaults, EquationPopulation, HeightMethod, NutritionConfig, RegressionEquation } from './config/types';
 import {
   computed, notComputable, positive, finite, r1, type Estimate, type InputValue,
 } from './estimate';
@@ -199,6 +199,103 @@ export function weightFromAnthropometry(input: StatureInput & {
     inputs: { kneeHeightCm: positive(input.kneeHeightCm), muacCm: positive(input.muacCm), calfCm: positive(input.calfCm),
       subscapularSkinfoldMm: positive(input.subscapularSkinfoldMm) },
     ageYears: input.ageYears, sex: input.sex, population: input.population, equationId: input.equationId }, config);
+}
+
+// ───────────────────────────── Tibial length (config v2) ─────────────────────────────
+
+export type HeightEstimate = Estimate & {
+  /** How this height was obtained (the preference order's step). */
+  heightMethod: HeightMethod | null;
+  /** Standard error of the estimate (cm), when the equation publishes one. */
+  seeCm: number | null;
+};
+
+/**
+ * Height from medial tibial length (Salawu 2025): men 112.81 + 1.543 × MT,
+ * women 116.97 + 1.203 × MT, sex not recorded 102.29 + 1.689 × MT. Always
+ * reported with its SEE; outside the derivation ages (18–65) with a caveat.
+ */
+export function heightFromTibialLength(input: { tibialLengthCm?: number | null; sex?: Sex | null; ageYears?: number | null },
+  config: NutritionConfig = C): HeightEstimate {
+  const t = positive(input.tibialLengthCm);
+  const age = finite(input.ageYears);
+  const cfg = config.anthropometry.tibialHeight;
+  const key = input.sex === 'male' || input.sex === 'female' ? input.sex : 'unspecified';
+  const base = { unit: 'cm', method: 'Height from medial tibial length', formula: '', sourceIds: cfg ? [cfg.sourceId] : [],
+    inputsUsed: { tibialLengthCm: t, sex: input.sex ?? null, ageYears: age } as Record<string, InputValue> };
+  if (!cfg) return { ...notComputable(config, [], { ...base, status: 'equation_not_configured', warnings: [`Config ${config.version} has no tibial-length equation.`] }), heightMethod: null, seeCm: null };
+  const eq = cfg.value[key];
+  base.formula = `${eq.intercept} + ${eq.slope} × medial tibial length (cm)`;
+  if (t === null) return { ...notComputable(config, ['tibialLengthCm'], base), heightMethod: null, seeCm: null };
+  const value = r1(eq.intercept + eq.slope * t);
+  const assumptions = [`Equation: ${eq.label}.`, `Standard error of the estimate ±${eq.seeCm} cm.`];
+  if (key === 'unspecified') assumptions.push('Sex not recorded: the equation for both sexes was used.');
+  const warnings = ["Predicted, not measured: carries the regression's standard error."];
+  if (age !== null && (age < cfg.value.ageMinYears || age > cfg.value.ageMaxYears)) {
+    warnings.push(`Age ${age}: outside the ${cfg.value.ageMinYears}–${cfg.value.ageMaxYears} years the equation was derived in — the estimate is less certain.`);
+  }
+  if (!config.sources[cfg.sourceId]?.verifiedAgainstPrimary) {
+    warnings.push('Coefficients not yet verified against the primary source (pending clinical validation).');
+  }
+  return { ...computed(config, value, { ...base, assumptions, warnings }), heightMethod: 'tibial_length', seeCm: eq.seeCm };
+}
+
+export interface HeightSourcesInput extends StatureInput {
+  /** A recorded height, and how it was obtained ('measured' unless said otherwise). */
+  heightCm?: number | null;
+  heightSource?: 'measured' | 'reported' | 'estimated';
+  kneeHeightCm?: number | null;
+  tibialLengthCm?: number | null;
+  ulnaLengthCm?: number | null;
+}
+
+const DEFAULT_HEIGHT_PREFERENCE: HeightMethod[] = ['measured', 'knee_height', 'tibial_length', 'ulna_length', 'reported'];
+
+/**
+ * The height to use, in the config's order of preference (v2: measured →
+ * knee height (Chumlea) → tibial length → ulna (BAPEN) → reported). The first
+ * that can be computed wins; the others are named in the assumptions.
+ */
+export function resolveHeight(input: HeightSourcesInput, config: NutritionConfig = C): HeightEstimate {
+  const order = config.anthropometry.heightPreference ?? DEFAULT_HEIGHT_PREFERENCE;
+  const stature = { ageYears: input.ageYears, sex: input.sex, population: input.population };
+  const recorded = positive(input.heightCm);
+  const source = input.heightSource ?? 'measured';
+  const tried: string[] = [];
+  let firstFailure: HeightEstimate | null = null;
+  for (const m of order) {
+    let e: HeightEstimate | null = null;
+    if (m === 'measured' || m === 'reported') {
+      const fits = m === 'measured' ? source === 'measured' : source === 'reported' || source === 'estimated';
+      if (recorded !== null && fits) {
+        e = { value: recorded, unit: 'cm', method: m === 'measured' ? 'Height (measured)' : `Height (${source})`, formula: 'recorded value',
+          inputsUsed: { heightCm: recorded }, assumptions: m === 'measured' ? [] : [`Height ${source}.`], warnings: [], missing: [],
+          status: 'computed', configVersion: config.version, sources: [], heightMethod: m, seeCm: null };
+      }
+    } else if (m === 'knee_height') {
+      if (positive(input.kneeHeightCm) !== null) {
+        const k = heightFromKneeHeight({ ...stature, kneeHeightCm: input.kneeHeightCm }, config);
+        e = { ...k, heightMethod: k.status === 'computed' ? 'knee_height' : null, seeCm: null };
+      }
+    } else if (m === 'tibial_length') {
+      if (positive(input.tibialLengthCm) !== null) e = heightFromTibialLength({ ...stature, tibialLengthCm: input.tibialLengthCm }, config);
+    } else if (m === 'ulna_length') {
+      if (positive(input.ulnaLengthCm) !== null) {
+        const u = heightFromUlna({ ...stature, ulnaLengthCm: input.ulnaLengthCm }, config);
+        e = { ...u, heightMethod: u.status === 'computed' ? 'ulna_length' : null, seeCm: null };
+      }
+    }
+    if (!e) continue;
+    if (e.status === 'computed') {
+      if (tried.length) e.assumptions = [...e.assumptions, `Not used (earlier in the order but not computable): ${tried.join(', ')}.`];
+      return e;
+    }
+    tried.push(m.replace('_', ' '));
+    firstFailure ??= e;
+  }
+  if (firstFailure) return firstFailure;
+  return { ...notComputable(config, ['height (measured), knee height, tibial length or ulna length'],
+    { unit: 'cm', method: 'Height', formula: '', sourceIds: [] }), heightMethod: null, seeCm: null };
 }
 
 // ───────────────────────────── MUAC → BMI band ─────────────────────────────
