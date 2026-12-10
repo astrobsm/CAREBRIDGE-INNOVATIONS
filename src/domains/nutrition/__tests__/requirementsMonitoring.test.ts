@@ -7,7 +7,7 @@ import {
   estimateEnergy, indirectCalorimetry, icuEspen, obesityAspen, harrisBenedict, pennState, curreri, estimateProtein,
   assessRefeedingRisk, electrolyteMmolL,
   intakeBelowTargetAlert, circumferenceDeclineAlert, prealbuminCrpAlert, negativeNitrogenAlert, refeedingLabAlert,
-  weightFasterThanPlannedAlert, monitoringSchedule,
+  weightFasterThanPlannedAlert, monitoringSchedule, ACTIVE_NUTRITION_CONFIG,
 } from '../engine';
 
 const man = { ageYears: 40, sex: 'male' as const, weightKg: 70, heightCm: 175 };
@@ -58,7 +58,7 @@ describe('energy', () => {
   it('every estimate carries the transparency fields', () => {
     for (const e of estimateEnergy({ patient: man, context: { setting: 'icu', ventilated: true, minuteVentilationLMin: 8, tmaxC: 37.5 } })) {
       expect(e).toEqual(expect.objectContaining({ unit: expect.any(String), method: expect.any(String), formula: expect.any(String),
-        configVersion: '1.0.0', sources: expect.any(Array), assumptions: expect.any(Array), warnings: expect.any(Array) }));
+        configVersion: ACTIVE_NUTRITION_CONFIG.version, sources: expect.any(Array), assumptions: expect.any(Array), warnings: expect.any(Array) }));
       expect(e.sources.length).toBeGreaterThan(0);
     }
   });

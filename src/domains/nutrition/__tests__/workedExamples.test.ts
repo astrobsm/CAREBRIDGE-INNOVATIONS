@@ -5,7 +5,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   assessNutrition, estimateEnergy, estimateProtein, assessRefeedingRisk, refeedingSchedule, planWeightGoal,
-  screenMust, harrisBenedict, mifflinStJeor, type EnergyEstimate,
+  screenMust, harrisBenedict, mifflinStJeor, NUTRITION_CONFIG_V1, type EnergyEstimate,
 } from '../engine';
 
 const byId = (xs: EnergyEstimate[], id: EnergyEstimate['id']) => xs.find(x => x.id === id)!;
@@ -269,10 +269,12 @@ describe('Worked example 5: no measurable weight (MUAC and knee-height path)', (
     // Height (Chumlea 1998 NH black men) = 79.69 + 1.85×52 − 0.14×70 = 166.1 cm
     // Weight (Chumlea 1988 men)          = 0.98×31 + 1.16×52 + 1.73×24 + 0.37×12 − 81.69 = 55.0 kg
     // BMI = 55.0 ÷ 1.661² = 19.9;   Mifflin = 550 + 1038.125 − 350 + 5 = 1243.1 → 1243
-    const old = assessNutrition({
-      patient: { ageYears: 70, sex: 'male', dialysis: false, parenteralNutrition: false },
+    // Config v1: an estimated weight made a BMI.
+    const input = {
+      patient: { ageYears: 70, sex: 'male' as const, dialysis: false, parenteralNutrition: false },
       anthropometry: { kneeHeightCm: 52, muacCm: 24, calfCm: 31, subscapularSkinfoldMm: 12 },
-    });
+    };
+    const old = assessNutrition(input, NUTRITION_CONFIG_V1);
     if (old.status === 'refer') throw new Error('unexpected referral');
     expect(old.height.value).toBe(166.1);
     expect(old.weight.value).toBe(55);
@@ -280,5 +282,11 @@ describe('Worked example 5: no measurable weight (MUAC and knee-height path)', (
     const m = byId(old.energy, 'mifflin_st_jeor');
     expect(m.value).toBe(1243);
     expect(m.assumptions.join(' ')).toMatch(/Weight is estimated/);
+    // Config v2: the estimated weight still feeds energy, but makes no BMI; MUST reads MUAC (24 cm: middle band).
+    const now = assessNutrition(input);
+    if (now.status === 'refer') throw new Error('unexpected referral');
+    expect(now.weight.value).toBe(55);
+    expect(now.bmi.value).toBeNull();
+    expect(byId(now.energy, 'mifflin_st_jeor').value).toBe(1243);
   });
 });

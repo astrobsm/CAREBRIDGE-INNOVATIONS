@@ -2,7 +2,13 @@
  * Assessment on the engine: the patient and clinical context (prefilled from
  * the record, editable), then assessNutrition() through the stage 2 service
  * (MUST, BMI, energy, protein, fluid, refeeding risk), saved as a traceable
- * assessment. Older assessments show read-only.
+ * assessment. Older assessments show read-only; one calculated with an
+ * older config (1.0.0) offers "Recalculate with v2", which saves a NEW
+ * assessment and leaves the stored one as it was.
+ *
+ * Config v2: MUAC is required (BAPEN: 10 cm below the tip of the shoulder);
+ * weight and height are entered only when actually measured; height otherwise
+ * comes from knee height, medial tibial length or ulna, shown with its SEE.
  */
 
 import { useState } from 'react';
@@ -12,7 +18,12 @@ import type { ClinicalContext, NutritionPatient } from '../../engine/types';
 import type { NutritionAssessment } from '../../engine/assess';
 import type { Range } from '../../engine/estimate';
 import type { NutritionAssessmentRecord } from '../../types';
-import { buildAssessmentRecord, loadAssessmentData, runAndSaveAssessment } from '../../services/assessmentService';
+import {
+  buildAssessmentRecord, canRecalculate, loadAssessmentData, recalculatedRecord, runAndSaveAssessment, saveRecalculatedAssessment,
+  assessmentConfigVersion,
+} from '../../services/assessmentService';
+import { resolveHeight, type HeightEstimate } from '../../engine/anthropometry';
+import { ACTIVE_NUTRITION_CONFIG } from '../../engine/config';
 import type { PlannerPrefill } from '../../mealPlan/patientPrefill';
 import UnitNumberField from '../../../../components/common/UnitNumberField';
 
@@ -47,8 +58,22 @@ export function PatientContextFields({ patient, context, onPatient, onContext }:
           </select>
         </label>
         {/* Stored in kg and cm as always; typed in kg/lb and cm/in. */}
-        <label className="text-sm">Weight<UnitNumberField analyte="weight" storedUnit="kg" step="0.1" className="input w-full" value={p.weightKg} onChange={t => onPatient({ ...p, weightKg: num(t) })} /></label>
-        <label className="text-sm">Height<UnitNumberField analyte="height" storedUnit="cm" className="input w-full" value={p.heightCm} onChange={t => onPatient({ ...p, heightCm: num(t) })} /></label>
+        <label className="text-sm">Weight <span className="text-xs text-gray-500">(only if weighed — else leave blank)</span><UnitNumberField analyte="weight" storedUnit="kg" step="0.1" className="input w-full" value={p.weightKg} onChange={t => onPatient({ ...p, weightKg: num(t) })} /></label>
+        <label className="text-sm">Height <span className="text-xs text-gray-500">(only if measured — else leave blank)</span><UnitNumberField analyte="height" storedUnit="cm" className="input w-full" value={p.heightCm} onChange={t => onPatient({ ...p, heightCm: num(t) })} /></label>
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <label className="text-sm">Weight was
+          <select className="input w-full" value={p.weightKg == null ? '' : p.weightSource ?? 'measured'} disabled={p.weightKg == null}
+            onChange={e => onPatient({ ...p, weightSource: (e.target.value || undefined) as NutritionPatient['weightSource'] })}>
+            <option value="">— no weight —</option><option value="measured">Weighed</option><option value="reported">Reported by the patient</option>
+          </select>
+        </label>
+        <label className="text-sm">Height was
+          <select className="input w-full" value={p.heightCm == null ? '' : p.heightSource ?? 'measured'} disabled={p.heightCm == null}
+            onChange={e => onPatient({ ...p, heightSource: (e.target.value || undefined) as NutritionPatient['heightSource'] })}>
+            <option value="">— no height —</option><option value="measured">Measured standing</option><option value="reported">Reported by the patient</option>
+          </select>
+        </label>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
         {box('Pregnant', !!p.pregnant, v => onPatient({ ...p, pregnant: v }))}
@@ -81,11 +106,22 @@ export default function AssessmentTab(props: Props) {
   const [acute, setAcute] = useState<boolean | null>(null);
   const [preview, setPreview] = useState<NutritionAssessmentRecord | null>(null);
   const [busy, setBusy] = useState(false);
+  const [muac, setMuac] = useState('');
+  const [tibial, setTibial] = useState('');
+  const [recalc, setRecalc] = useState<{ from: NutritionAssessmentRecord; record: NutritionAssessmentRecord } | null>(null);
 
   if (!patientId) return <p className="text-gray-500 text-sm p-6 text-center">Choose a patient to assess.</p>;
 
-  const extras = () => ({ patient: props.patient, context: props.context, must: { acuteDiseaseEffect: acute } });
+  const muacCm = num(muac);
+  const tibialCm = num(tibial);
+  const anthropometry = { ...(muacCm != null ? { muacCm } : {}), ...(tibialCm != null ? { tibialLengthCm: tibialCm } : {}) };
+  const extras = () => ({ patient: props.patient, context: props.context, must: { acuteDiseaseEffect: acute }, anthropometry });
+  // Live: the height the assessment will use (measured, or estimated with its SEE).
+  const height = resolveHeight({ ageYears: props.patient.ageYears, sex: props.patient.sex, heightCm: props.patient.heightCm,
+    heightSource: props.patient.heightSource, tibialLengthCm: tibialCm });
+  const muacMissing = muacCm == null;
   const run = async () => {
+    if (muacMissing) { toast.error('MUAC is required'); return; }
     setBusy(true);
     try {
       const data = await loadAssessmentData(patientId);
@@ -94,6 +130,7 @@ export default function AssessmentTab(props: Props) {
     setBusy(false);
   };
   const save = async () => {
+    if (muacMissing) { toast.error('MUAC is required'); return; }
     setBusy(true);
     try {
       await runAndSaveAssessment(patientId, extras(), { assessedBy: props.userId, hospitalId: props.hospitalId });
@@ -120,6 +157,20 @@ export default function AssessmentTab(props: Props) {
       <div className="bg-white rounded-xl border p-4 space-y-4">
         <h3 className="font-semibold">Patient and clinical context</h3>
         <PatientContextFields patient={props.patient} context={props.context} onPatient={props.onPatient} onContext={props.onContext} />
+        <div className="border-t pt-3 space-y-2" data-testid="nutrition-measurements">
+          <h4 className="font-medium text-sm">Measurements</h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <label className="text-sm">MUAC (cm) <span className="text-red-600">* required</span>
+              <input type="number" step="0.1" inputMode="decimal" className={`input w-full ${muacMissing ? 'border-red-300' : ''}`} value={muac} onChange={e => setMuac(e.target.value)} aria-required="true" />
+              <span className="block text-xs text-gray-500">Mid-upper arm circumference, measured 10 cm below the tip of the shoulder.</span>
+            </label>
+            <label className="text-sm">Medial tibial length (cm)
+              <input type="number" step="0.1" inputMode="decimal" className="input w-full" value={tibial} onChange={e => setTibial(e.target.value)} />
+              <span className="block text-xs text-gray-500">{ACTIVE_NUTRITION_CONFIG.anthropometry.tibialHeight?.value.howToMeasure} For height when the patient cannot stand.</span>
+            </label>
+          </div>
+          <HeightLine h={height} />
+        </div>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={acute === true} onChange={e => setAcute(e.target.checked ? true : false)} />
           MUST step 3: acutely ill and no (or likely no) nutritional intake for more than 5 days
@@ -136,6 +187,7 @@ export default function AssessmentTab(props: Props) {
       {result && result.status !== 'refer' && (
         <div className="bg-white rounded-xl border p-4 space-y-3 text-sm">
           <h3 className="font-semibold">Engine result <span className="text-xs text-gray-500">({result.validationStatus}; config {result.configVersion})</span></h3>
+          <HeightLine h={result.height as HeightEstimate} />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <Stat label="BMI" value={show(result.bmi.value)} />
             <Stat label="MUST" value={result.screening.must.value ? `${result.screening.must.value.total}${result.screening.must.value.complete ? '' : '+'} (${result.screening.must.value.risk.riskLevel})` : '—'} />
@@ -157,9 +209,21 @@ export default function AssessmentTab(props: Props) {
             <span>BMI {a.bmi ?? '—'}</span>
             <span>MUST {typeof a.mustScore === 'number' ? a.mustScore : '—'}{a.mustBreakdown ? ` (${a.mustBreakdown.riskLevel})` : ''}</span>
             <span>{a.weight ? `${a.weight} kg` : ''}</span>
-            <span className="text-gray-500">{a.engine ? 'engine' : 'older record (read-only)'}</span>
+            <span className="text-gray-500">{a.engine ? `engine, config ${assessmentConfigVersion(a) ?? '?'}` : 'older record (read-only)'}</span>
+            {canRecalculate(a) && (
+              <button type="button" className="text-indigo-700 hover:underline text-xs" data-testid="recalc-v2"
+                onClick={() => setRecalc({ from: a, record: recalculatedRecord(a, { assessedBy: props.userId }) })}>
+                Recalculate with v{ACTIVE_NUTRITION_CONFIG.version.split('.')[0]}
+              </button>
+            )}
           </div>
         ))}
+        {recalc && <RecalcPanel recalc={recalc} busy={busy} onClose={() => setRecalc(null)} onSave={async () => {
+          setBusy(true);
+          try { await saveRecalculatedAssessment(recalc.from, { assessedBy: props.userId }); toast.success('Saved as a new assessment; the original is unchanged'); setRecalc(null); }
+          catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save'); }
+          setBusy(false);
+        }} />}
       </div>
     </div>
   );
@@ -174,6 +238,51 @@ function Estimates({ title, rows }: { title: string; rows: [string, string, stri
     <div>
       <p className="font-medium">{title}</p>
       <ul className="text-gray-700">{rows.map(([m, v, s], i) => <li key={i}>{m}: <b>{v}</b>{s !== 'computed' ? <span className="text-gray-400"> ({s})</span> : null}</li>)}</ul>
+    </div>
+  );
+}
+
+/** The height used, how it was obtained, and its SEE when estimated. */
+function HeightLine({ h }: { h: HeightEstimate | undefined }) {
+  if (!h) return null;
+  if (h.value == null) return <p className="text-xs text-amber-800" data-testid="height-line">Height: not available — measure it, or enter a tibial length.</p>;
+  const how = h.heightMethod === 'measured' ? 'measured' : h.heightMethod === 'reported' ? 'reported by the patient'
+    : h.heightMethod === 'tibial_length' ? 'estimated from tibial length' : h.heightMethod === 'knee_height' ? 'estimated from knee height'
+      : h.heightMethod === 'ulna_length' ? 'estimated from ulna length' : h.method;
+  const caveats = h.warnings.filter(w => /outside the|Sex not recorded/.test(w));
+  return (
+    <div className="text-sm bg-sky-50 border border-sky-200 rounded-lg p-2" data-testid="height-line">
+      <p>Height <b>{h.value} cm</b>{h.seeCm != null ? <> <b>± {h.seeCm} cm</b> (SEE)</> : null} — {how}.</p>
+      {h.seeCm != null && <p className="text-xs text-gray-600">{h.assumptions.filter(a => /^Equation|Sex not recorded/.test(a)).join(' ')} BMI uses this height only when a weight is recorded.</p>}
+      {caveats.map((c, i) => <p key={i} className="text-xs text-amber-800">{c}</p>)}
+    </div>
+  );
+}
+
+/** A stored older-config assessment beside its recalculation: nothing is changed until "Save as new". */
+function RecalcPanel({ recalc, busy, onClose, onSave }: {
+  recalc: { from: NutritionAssessmentRecord; record: NutritionAssessmentRecord }; busy: boolean; onClose: () => void; onSave: () => void;
+}) {
+  const before = recalc.from.engine?.result as NutritionAssessment | undefined;
+  const after = recalc.record.engine?.result as NutritionAssessment | undefined;
+  const row = (r: NutritionAssessment | undefined) => r && r.status !== 'refer'
+    ? { height: show(r.height.value, ' cm'), bmi: show(r.bmi.value), must: r.screening.must.value ? `${r.screening.must.value.total}${r.screening.must.value.complete ? '' : '+'}` : '—' }
+    : { height: '—', bmi: '—', must: '—' };
+  const b = row(before), a = row(after);
+  return (
+    <div className="bg-white rounded-xl border border-indigo-200 p-3 text-sm space-y-2" data-testid="recalc-panel">
+      <p className="font-medium">Recalculated with config {recalc.record.configVersion} — the stored assessment (config {assessmentConfigVersion(recalc.from)}) is not changed.</p>
+      <table className="text-sm"><thead><tr><th className="text-left pr-4"></th><th className="text-left pr-4">Stored ({assessmentConfigVersion(recalc.from)})</th><th className="text-left">Recalculated ({recalc.record.configVersion})</th></tr></thead>
+        <tbody>
+          <tr><td className="pr-4">Height</td><td className="pr-4">{b.height}</td><td>{a.height}</td></tr>
+          <tr><td className="pr-4">BMI</td><td className="pr-4">{b.bmi}</td><td>{a.bmi}</td></tr>
+          <tr><td className="pr-4">MUST</td><td className="pr-4">{b.must}</td><td>{a.must}</td></tr>
+        </tbody>
+      </table>
+      <div className="flex gap-2">
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={onSave}>Save as a new assessment</button>
+        <button type="button" className="btn btn-secondary" onClick={onClose}>Close</button>
+      </div>
     </div>
   );
 }

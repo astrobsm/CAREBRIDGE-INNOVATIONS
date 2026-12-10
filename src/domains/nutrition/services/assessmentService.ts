@@ -19,7 +19,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { assessNutrition, type NutritionAssessmentInput } from '../engine/assess';
-import { ACTIVE_NUTRITION_CONFIG } from '../engine/config';
+import { ACTIVE_NUTRITION_CONFIG, type NutritionConfig } from '../engine/config';
 import type { ClinicalContext, NutritionPatient, WeightSource } from '../engine/types';
 import type { AssessmentInputSource, MUSTScore, NutritionAssessmentRecord, NutritionMeasurement, MeasurementKind } from '../types';
 import { latestOf, weightHistory, type VitalsLike } from './measurementService';
@@ -138,6 +138,10 @@ export function buildAssessmentInput(data: AssessmentData, extras: AssessmentExt
       labs: extras.refeeding?.labs ?? { potassium, phosphate, magnesium, units: { potassium: 'mmol/L', phosphate: 'mmol/L', magnesium: 'mmol/L' } },
     },
   };
+  for (const [k, v] of Object.entries(extras.anthropometry ?? {})) {
+    if (v === null || v === undefined || Array.isArray(v)) continue;
+    sources.push({ field: `anthropometry.${k}`, value: v as number, source: 'clinician_entry', note: 'entered on the assessment form' });
+  }
   return { input, sources };
 }
 
@@ -146,11 +150,47 @@ export function buildAssessmentRecord(data: AssessmentData, extras: AssessmentEx
   now = new Date()): NutritionAssessmentRecord {
   const { input, sources } = buildAssessmentInput(data, extras, now);
   const result = assessNutrition(input);
+  const record = shapeRecord(input, sources, result, {
+    ...meta, patientId: data.patient.id, hospitalId: meta.hospitalId ?? data.patient.registeredHospitalId ?? data.patient.hospitalId,
+  }, now);
+  const albumin = data.labs.find(l => l.key === 'albumin');
+  if (albumin) record.albumin = albumin.value;
+  return record;
+}
+
+/** The config version an assessment was calculated with ('1.0.0' etc.), when it carries the engine output. */
+export const assessmentConfigVersion = (a: NutritionAssessmentRecord): string | null => a.engine?.configVersion ?? a.configVersion ?? null;
+
+/** True for an engine assessment stored with an older config than the active one. */
+export const canRecalculate = (a: NutritionAssessmentRecord, config: NutritionConfig = ACTIVE_NUTRITION_CONFIG): boolean =>
+  !!a.engine?.input && assessmentConfigVersion(a) !== null && assessmentConfigVersion(a) !== config.version;
+
+/**
+ * Pure: the same stored inputs, calculated again with the active config (v2),
+ * as a NEW assessment. The stored one is not changed: its results stand as
+ * they were calculated, and the new one says which it was recalculated from.
+ */
+export function recalculatedRecord(old: NutritionAssessmentRecord, meta: { assessedBy: string }, now = new Date(),
+  config: NutritionConfig = ACTIVE_NUTRITION_CONFIG): NutritionAssessmentRecord {
+  if (!old.engine?.input) throw new Error('This assessment has no stored engine inputs to recalculate.');
+  const input = old.engine.input;
+  const result = assessNutrition(input, config);
+  const record = shapeRecord(input, old.engine.inputSources ?? [], result, {
+    assessedBy: meta.assessedBy, patientId: old.patientId, hospitalId: old.hospitalId, encounterId: old.encounterId, admissionId: old.admissionId,
+  }, now, config);
+  if (old.albumin != null) record.albumin = old.albumin;
+  record.notes = [`Recalculated with nutrition config ${config.version} from the assessment of ${String(old.assessedAt).slice(0, 10)} (config ${assessmentConfigVersion(old)}; id ${old.id}), which is kept unchanged.`, record.notes].filter(Boolean).join(' ');
+  return record;
+}
+
+function shapeRecord(input: NutritionAssessmentInput, sources: AssessmentInputSource[], result: ReturnType<typeof assessNutrition>,
+  meta: { assessedBy: string; patientId: string; hospitalId?: string; encounterId?: string; admissionId?: string }, now: Date,
+  config: NutritionConfig = ACTIVE_NUTRITION_CONFIG): NutritionAssessmentRecord {
   const ts = now.toISOString();
   const record: NutritionAssessmentRecord = {
     id: uuidv4(),
-    patientId: data.patient.id,
-    hospitalId: meta.hospitalId ?? data.patient.registeredHospitalId ?? data.patient.hospitalId,
+    patientId: meta.patientId,
+    hospitalId: meta.hospitalId,
     encounterId: meta.encounterId,
     admissionId: meta.admissionId,
     assessedBy: meta.assessedBy,
@@ -160,15 +200,13 @@ export function buildAssessmentRecord(data: AssessmentData, extras: AssessmentEx
     engine: {
       method: 'assessNutrition',
       configVersion: result.configVersion,
-      validationStatus: result.status === 'refer' ? ACTIVE_NUTRITION_CONFIG.validationStatus : result.validationStatus,
+      validationStatus: result.status === 'refer' ? config.validationStatus : result.validationStatus,
       input, inputSources: sources, result, ranAt: ts,
     },
     engineMethod: 'assessNutrition',
     configVersion: result.configVersion,
-    validationStatus: result.status === 'refer' ? ACTIVE_NUTRITION_CONFIG.validationStatus : result.validationStatus,
+    validationStatus: result.status === 'refer' ? config.validationStatus : result.validationStatus,
   };
-  const albumin = data.labs.find(l => l.key === 'albumin');
-  if (albumin) record.albumin = albumin.value;
   if (result.status === 'refer') {
     record.notes = result.population.reason;
     return record;
@@ -238,6 +276,16 @@ export async function runAndSaveAssessment(patientId: string, extras: Assessment
   meta: { assessedBy: string; hospitalId?: string; encounterId?: string; admissionId?: string }): Promise<NutritionAssessmentRecord> {
   const data = await loadAssessmentData(patientId);
   const record = buildAssessmentRecord(data, extras, meta);
+  const { db } = await import('../../../database/db');
+  await db.nutritionAssessments.add(record);
+  const { syncRecord } = await import('../../../services/cloudSyncService');
+  await syncRecord('nutritionAssessments', record as unknown as Record<string, unknown>);
+  return record;
+}
+
+/** Save a v1 assessment recalculated with the active config as a new assessment (the old one is left as it is). */
+export async function saveRecalculatedAssessment(old: NutritionAssessmentRecord, meta: { assessedBy: string }): Promise<NutritionAssessmentRecord> {
+  const record = recalculatedRecord(old, meta);
   const { db } = await import('../../../database/db');
   await db.nutritionAssessments.add(record);
   const { syncRecord } = await import('../../../services/cloudSyncService');

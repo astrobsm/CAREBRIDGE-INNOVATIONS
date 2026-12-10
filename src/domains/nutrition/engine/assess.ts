@@ -9,7 +9,7 @@ import type { NutritionConfig } from './config/types';
 import type { Estimate } from './estimate';
 import { checkPopulation, type PopulationCheck } from './guards';
 import {
-  bmiEstimate, idealBodyWeight, adjustedBodyWeight, heightFromKneeHeight, heightFromUlna, weightFromAnthropometry,
+  bmiEstimate, idealBodyWeight, adjustedBodyWeight, heightFromKneeHeight, heightFromUlna, weightFromAnthropometry, resolveHeight,
   bmiBandFromMuac, midArmMuscleCircumference, weightChanges, gripStrength, amputationAdjustedWeight,
   type MuacBmiBand, type WeightChangeWindow,
 } from './anthropometry';
@@ -29,6 +29,8 @@ export interface NutritionAssessmentInput {
   context?: ClinicalContext;
   anthropometry?: {
     kneeHeightCm?: number | null;
+    /** Medial tibial length, cm (config v2 on). */
+    tibialLengthCm?: number | null;
     ulnaLengthCm?: number | null;
     muacCm?: number | null;
     calfCm?: number | null;
@@ -93,12 +95,25 @@ export function assessNutrition(input: NutritionAssessmentInput, config: Nutriti
   const p = input.patient; const a = input.anthropometry ?? {}; const ctx = input.context ?? {};
   const stature = { ageYears: p.ageYears, sex: p.sex, population: p.equationPopulation };
 
-  // Height: measured → knee height → ulna
-  let height = measuredOr(p.heightCm, 'height', 'cm', config);
-  if (height && p.heightSource && p.heightSource !== 'measured') height.assumptions.push(`Height ${p.heightSource}.`);
-  if (!height) {
-    const kh = heightFromKneeHeight({ ...stature, kneeHeightCm: a.kneeHeightCm }, config);
-    height = kh.status === 'computed' || a.ulnaLengthCm == null ? kh : heightFromUlna({ ...stature, ulnaLengthCm: a.ulnaLengthCm }, config);
+  // Height. v2 (heightPreference): measured → knee height → tibial length →
+  // ulna → reported, with the SEE where the equation has one. v1: any
+  // recorded height → knee height → ulna, exactly as before.
+  let height: Estimate;
+  let heightRecorded: boolean;
+  if (config.anthropometry.heightPreference) {
+    const h = resolveHeight({ ...stature, heightCm: p.heightCm, heightSource: p.heightSource,
+      kneeHeightCm: a.kneeHeightCm, tibialLengthCm: a.tibialLengthCm, ulnaLengthCm: a.ulnaLengthCm }, config);
+    height = h;
+    heightRecorded = h.heightMethod === 'measured' || h.heightMethod === 'reported';
+  } else {
+    let legacy = measuredOr(p.heightCm, 'height', 'cm', config);
+    if (legacy && p.heightSource && p.heightSource !== 'measured') legacy.assumptions.push(`Height ${p.heightSource}.`);
+    if (!legacy) {
+      const kh = heightFromKneeHeight({ ...stature, kneeHeightCm: a.kneeHeightCm }, config);
+      legacy = kh.status === 'computed' || a.ulnaLengthCm == null ? kh : heightFromUlna({ ...stature, ulnaLengthCm: a.ulnaLengthCm }, config);
+    }
+    height = legacy;
+    heightRecorded = !!measuredOr(p.heightCm, 'h', 'cm', config);
   }
   // Weight: measured → anthropometric equation
   let weight = measuredOr(p.weightKg, 'weight', 'kg', config);
@@ -107,11 +122,11 @@ export function assessNutrition(input: NutritionAssessmentInput, config: Nutriti
     weight = weightFromAnthropometry({ ...stature, kneeHeightCm: a.kneeHeightCm, muacCm: a.muacCm, calfCm: a.calfCm,
       subscapularSkinfoldMm: a.subscapularSkinfoldMm }, config);
   }
-  const hEst = height.status === 'computed' && !measuredOr(p.heightCm, 'h', 'cm', config);
+  const hEst = height.status === 'computed' && !heightRecorded;
   const wEst = weight.status === 'computed' && !measuredOr(p.weightKg, 'w', 'kg', config);
   const resolved: NutritionPatient = {
     ...p,
-    heightCm: height.value, heightSource: hEst ? 'estimated' : p.heightSource,
+    heightCm: height.value, heightSource: hEst ? 'estimated' : config.anthropometry.heightPreference && !heightRecorded ? undefined : p.heightSource,
     weightKg: weight.value, weightSource: wEst ? 'estimated' : p.weightSource,
   };
 
@@ -121,7 +136,11 @@ export function assessNutrition(input: NutritionAssessmentInput, config: Nutriti
     const adj = amputationAdjustedWeight(resolved.weightKg, a.amputations, config);
     if (adj.value !== null) { bmiWeight = adj.value; bmiLabel = 'amputation-adjusted weight'; }
   }
-  const bmi = bmiEstimate(bmiWeight, resolved.heightCm, config, bmiLabel);
+  // v2: no BMI from an equation-estimated weight (MUST then reads MUAC).
+  const bmi = config.anthropometry.bmiRequiresRecordedWeight && wEst
+    ? bmiEstimate(null, resolved.heightCm, config, bmiLabel)
+    : bmiEstimate(bmiWeight, resolved.heightCm, config, bmiLabel);
+  if (config.anthropometry.bmiRequiresRecordedWeight && wEst) bmi.warnings.push('No BMI from an estimated weight: weigh the patient; MUST uses MUAC meanwhile.');
   const changes = weightChanges(input.weightHistory ?? [], config);
   const loss3to6 = changes.threeToSixMonths.value === null ? null : -changes.threeToSixMonths.value;
 
