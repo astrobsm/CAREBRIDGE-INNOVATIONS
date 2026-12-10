@@ -19,13 +19,16 @@ import { G, L, P, merge } from './ruleKit';
 import { chosen, hasAny, isOneOf, isYes, labelOf, numOf, answered } from './core/answers';
 import { anaemiaThreshold, healingBarriers } from './engine';
 import { preoperativeService, fastingGuidelines } from '../../../services/preoperativeService';
-import { DRESSING_SELECTION, SSKIN_BUNDLE } from '../../pressure-sore/data/clinicalProtocol';
+import { SSKIN_BUNDLE } from '../../pressure-sore/data/clinicalProtocol';
+import { dressingPlanText } from '../../../data/woundFormulary';
+import { reviewAreaCm2 } from './photoMeasure';
 import { educationConditionById } from '../../surgery/utils/surgicalDocumentGenerator';
 import { PATIENT_FACTORS, PSYCHOLOGY, SOCIAL } from './core/holistic';
-import { WOUND_ASSESSMENT } from './core/wound';
+import { WOUND_ASSESSMENT, WOUND_DRESSING, formularySuggestionFor, infectedFromAnswers } from './core/wound';
 import { AGE_LIMITS, isChild, isUnder } from './core/age';
 
 const field = (sectionFields: { id: string }[], id: string) => sectionFields.find(f => f.id === id) as Parameters<typeof labelOf>[0];
+const optionLabelOf = (fields: { id: string }[], id: string, v: string) => labelOf(field(fields, id), v);
 const optionLabel = (id: string, v: string) =>
   labelOf(field([...PATIENT_FACTORS.fields, ...SOCIAL.fields, ...PSYCHOLOGY.fields, ...WOUND_ASSESSMENT.fields], id), v);
 
@@ -697,7 +700,7 @@ const timers: PlanRule = ctx => {
       parts.push({ problem: { treatment: [L('Leave dry, stable eschar on an ischaemic limb intact until vascular assessment; debride only if it becomes wet or infected', 'Eschar with impaired perfusion')] } });
     } else {
       parts.push({ problem: { treatment: [L(
-        'Debride non-viable tissue: sharp / surgical debridement for extensive or infected necrosis (theatre if extensive); autolytic (hydrogel) where sharp debridement is unsuitable',
+        'Debride non-viable tissue: sharp / surgical debridement for extensive or infected necrosis (theatre if extensive); autolytic (Wound-care honey gauze on slough; Hera wound gel on dry necrosis) where sharp debridement is unsuitable',
         `Non-viable tissue: ${tissue.filter(t => ['slough', 'necrotic', 'eschar'].includes(t)).join(', ') || String(a['core.wound_nonviable'])} (TIMERS — T)`,
         isOneOf(a, 'core.wound_nonviable', 'gt50') ? 'urgent' : 'routine')] } });
     }
@@ -705,7 +708,7 @@ const timers: PlanRule = ctx => {
   // I — IWII continuum
   const stage = s.iwii?.total ?? 0;
   if (stage === 1 || stage === 2) {
-    wc.push(L('Wound hygiene at every change: cleanse, debride, refashion the edges; topical antiseptic / antimicrobial dressing (e.g. silver, PHMB, iodine, medical-grade honey) for 2 weeks, then reassess',
+    wc.push(L('Wound hygiene at every change: cleanse, debride, refashion the edges; Wound-care honey gauze (the unit antimicrobial dressing) for 2 weeks, then reassess',
       `${s.iwii!.band!.label} (IWII 2022)`));
   }
   if (stage >= 3) {
@@ -727,17 +730,17 @@ const timers: PlanRule = ctx => {
       referrals: [L('Anaesthesia / critical care now; use the Soft Tissue Infection module', 'Necrotising infection is a surgical emergency', 'urgent')],
     } }] });
   }
-  // M — dressing from the pressure-sore dressing guide
+  // M — dressing from the unit's wound formulary (src/data/woundFormulary.ts)
   const exudate = a['core.wound_exudate'];
-  const pick = stage >= 2 ? 'Infected / Critically Colonized'
-    : nonviable && !(ischaemic && tissue.includes('eschar')) ? 'Slough / Necrotic'
-      : exudate === 'heavy' ? 'Heavy Exudate'
-        : exudate === 'moderate' ? 'Moderate Exudate / Granulating'
-          : exudate === 'light' || exudate === 'none' ? 'Dry / Low Exudate' : null;
-  const d = pick ? DRESSING_SELECTION.find(x => x.woundType === pick) : undefined;
+  const dressing = formularySuggestionFor(a, { infected: stage >= 2 || infectedFromAnswers(a) });
+  const d = dressing.primary.length > 0;
   if (d) {
-    wc.push(L(`Primary dressing: ${d.primary}; secondary: ${d.secondary}; change ${d.changeFrequency.toLowerCase()}`,
-      `${d.woundType}${exudate ? `, exudate ${exudate}` : ''} — ${d.rationale}`));
+    const freq = a['core.dressing_frequency'];
+    wc.push(L(`${dressingPlanText(dressing)}${typeof freq === 'string' && freq ? `; change ${optionLabelOf(WOUND_DRESSING.fields, 'core.dressing_frequency', freq).toLowerCase()}` : ''}`,
+      `${dressing.beds.join(', ')} wound bed${exudate ? `, exudate ${exudate}` : ''} — unit wound formulary`));
+    for (const c of dressing.cautions) if (/^Ischaemic limb/.test(c)) wc.push(L(c, 'Poor perfusion or arterial disease recorded'));
+  } else if (dressing.analgesia.length) {
+    wc.push(L(`${dressing.analgesia[0].product.name} before each dressing change`, `Pain ${numOf(a, 'core.pain_score')}/10 — unit wound formulary`));
   }
   if (isOneOf(a, 'core.cost_barrier', 'no', 'with_difficulty') && d) {
     wc.push(L('If advanced dressings cannot be afforded: cleanse with saline or clean water; paraffin gauze or petroleum-jelly gauze as contact layer; medical-grade honey for sloughy or colonised wounds; sterile gauze secondary', 'Cost barrier'));
@@ -936,12 +939,8 @@ const comparison: PlanRule = ctx => {
   const last = ctx.prior.find(p => p.moduleId === ctx.module.id) ?? ctx.prior[0];
   if (!last) return null;
   const parts: PlanContribution[] = [];
-  const area = (x: typeof ctx.answers) => {
-    const ar = numOf(x, 'core.wound_area');
-    if (ar != null) return ar;
-    const l = numOf(x, 'core.wound_length'), w = numOf(x, 'core.wound_width');
-    return l != null && w != null ? l * w : null;
-  };
+  // Traced area, else the monitor's, else L × W × 0.785 (photoMeasure.reviewArea).
+  const area = (x: typeof ctx.answers) => reviewAreaCm2(x);
   const before = area(last.answers), now = area(ctx.answers);
   if (before != null && now != null && now > before) {
     parts.push({ problem: { treatment: [L('Wound larger than at the last review: reassess TIMERS, infection, perfusion, offloading and adherence; biopsy if it is not healing', `Area ${Math.round(before * 10) / 10} -> ${Math.round(now * 10) / 10} cm2 since ${last.at.slice(0, 10)}`, 'urgent')] } });

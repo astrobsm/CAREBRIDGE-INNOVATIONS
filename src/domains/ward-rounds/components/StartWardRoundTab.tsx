@@ -43,6 +43,7 @@ import DocumentScanner from '../../document-scanner/components/DocumentScanner';
 import ScannedDocumentsPanel from '../../document-scanner/components/ScannedDocumentsPanel';
 import AIClinicalAssistant from '../../ai-assistant/components/AIClinicalAssistant';
 import { patientFullName } from '../../../utils/patientName';
+import { FormularyDatalist, FORMULARY_DATALIST_ID } from '../../../components/clinical/FormularyDatalist';
 
 // ── Inline wound reassessment form shape ──
 interface WoundReassessmentForm {
@@ -311,6 +312,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
 
   return (
     <div className="space-y-4">
+      <FormularyDatalist />
       {/* Stats Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white rounded-xl p-4 shadow-sm border border-gray-100">
@@ -645,7 +647,8 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                                               <input type="text"
                                                 value={formData.dressingType}
                                                 onChange={e => updateAssessmentField(wound.id, 'dressingType', e.target.value)}
-                                                placeholder="e.g. Hydrogel, Alginate"
+                                                list={FORMULARY_DATALIST_ID}
+                                                placeholder="e.g. Hera wound gel + Coban"
                                                 className="w-full px-2 py-1.5 text-xs border rounded-md focus:ring-1 focus:ring-sky-400"
                                               />
                                             </div>

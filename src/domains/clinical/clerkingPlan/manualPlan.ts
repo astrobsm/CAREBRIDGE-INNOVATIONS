@@ -21,6 +21,7 @@
  *
  * The patient copy never carries "elemental", "e.g." or mg/kg (PATIENT_MEDICINE_BANNED).
  */
+import { formularyByRole } from '../../../data/woundFormulary';
 import {
   getDrugCategories, getDrugsByCategory, getFrequencyLabel, getRouteLabel, generatePatientWarnings, BNF_DRUG_DATABASE,
   type BNFDrug, type DrugCategory, type DrugFrequency, type DrugRoute,
@@ -432,11 +433,16 @@ export function procedureLine(p: SurgicalProcedure, timingId: string, id: string
 const field = (id: string) => WOUND_DRESSING.fields.find(f => f.id === id)!;
 const PLAIN_DRESSING: Record<string, string> = { NPWT: 'a wound pump dressing (negative pressure)', 'saline gauze': 'a gauze dressing soaked in salt water' };
 
-/** Products the practice stocks, offered first by name (owner, 29 Nov 2026). */
+/**
+ * The unit's wound formulary (src/data/woundFormulary.ts), offered first: the
+ * primary dressings, then the secondary. Wound-Clex is in the cleansing list.
+ * The ids of the two products stocked first (29 Nov 2026) are kept, so plans
+ * already saved with them still resolve.
+ */
+const FORMULARY_PLAN_IDS: Record<string, string> = { honey_gauze: 'wound_care_honey_gauze', hera_gel: 'hera_wound_gel' };
 export const STOCKED_DRESSINGS: { id: string; label: string; plain: string; whenUsed?: string }[] = [
-  { id: 'wound_care_honey_gauze', label: 'Wound-Care Honey Gauze', plain: 'a honey gauze dressing (Wound-Care Honey Gauze)' },
-  { id: 'hera_wound_gel', label: 'Hera Wound Gel', plain: 'Hera wound gel' },
-];
+  ...formularyByRole('primary'), ...formularyByRole('secondary'),
+].map(p => ({ id: FORMULARY_PLAN_IDS[p.id] ?? p.id, label: p.name, plain: p.plain, whenUsed: [p.use, ...p.cautions].join(' ') }));
 
 /** Dressing types: the practice's stocked products, the pressure-injury dressing guide's primary dressings, then the wound review's examples (saline gauze, honey, NPWT). */
 export function dressingOptions(): { id: string; label: string; plain: string; whenUsed?: string }[] {

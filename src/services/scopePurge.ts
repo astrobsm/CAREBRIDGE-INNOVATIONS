@@ -34,7 +34,10 @@ export function recordTimestamp(r: unknown): string | null {
   const rec = r as Record<string, unknown> | null | undefined;
   const ts = rec?.updatedAt || rec?.createdAt || rec?.timestamp || rec?.recordedAt || rec?.requestedAt || rec?.modifiedAt;
   if (!ts) return null;
-  const d = new Date(String(ts));
+  // A Date is read as it is: String(date) drops the milliseconds, so a row
+  // saved in the same second as the last push looked older than it and was
+  // skipped (clinicalEncounters stores updatedAt as a Date).
+  const d = ts instanceof Date ? ts : new Date(String(ts));
   return isNaN(d.getTime()) ? null : d.toISOString();
 }
 

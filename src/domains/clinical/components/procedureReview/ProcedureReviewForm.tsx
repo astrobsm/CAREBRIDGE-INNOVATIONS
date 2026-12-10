@@ -43,6 +43,8 @@ import { useRecordPrefill } from '../../procedureReview/useRecordPrefill';
 import { counsellingGaps, emptyCounselling } from '../../procedureReview/consent';
 import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureReview/pdf';
 import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment } from '../../procedureReview/woundLink';
+import type { ReviewMeasurementPhoto } from '../../procedureReview/photoMeasure';
+import { ReviewPhotoMeasure } from './ReviewPhotoMeasure';
 import {
   markReviewInError, saveReview, submitReview, submitReviewPlan, type ReviewedEncounter,
 } from '../../procedureReview/procedureReviewService';
@@ -103,6 +105,9 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const [busy, setBusy] = useState<string | null>(null);
   const [linkedWoundId, setLinkedWoundId] = useState<string | undefined>(stored?.linkedWoundId);
   const [latestWound, setLatestWound] = useState<{ woundId: string; label: string; wound: MonitoredWound; assessment: WoundAssessment } | null>(null);
+  // The photo measured on in this review; null once removed, so the save drops it.
+  const [measurementPhoto, setMeasurementPhoto] = useState<ReviewMeasurementPhoto | null>(stored?.measurementPhoto ?? null);
+  const photoTouched = useRef(false);
 
   const module = moduleId ? getModule(moduleId) : undefined;
   const prior = useMemo(() => priorReviewsFrom(reviews, enc?.id), [reviews, enc?.id]);
@@ -188,6 +193,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
         moduleId: module.id, phase, answers, otherText,
         planEdits: { excluded: [...excluded], additions: additions.split('\n').map(s => s.trim()).filter(Boolean), reasons },
         counselling, pdfPatient, hospitalName, linkedWoundId,
+        ...(photoTouched.current || measurementPhoto ? { measurementPhoto } : {}),
       }, user);
       setEnc(saved);
       onSaved?.(saved);
@@ -376,9 +382,19 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
               </h4>
               {section.intent && <p className="text-xs text-gray-500 mt-0.5 mb-3">{section.intent}</p>}
               <fieldset disabled={locked} className="space-y-4">
+                {section.coreId === 'wound_assessment' && (
+                  <ReviewPhotoMeasure photo={measurementPhoto} disabled={locked}
+                    onMeasured={(filled, photo) => {
+                      photoTouched.current = true;
+                      setMeasurementPhoto(photo);
+                      setAnswers(a => applyDerived(fields, a, { ...a, ...filled }));
+                    }}
+                    onRemovePhoto={() => { photoTouched.current = true; setMeasurementPhoto(null); }} />
+                )}
                 {section.fields.filter(f => isVisible(f, answers)).map(field => (
                   <div key={field.id}>
                     <EncounterFieldInput field={field} value={answers[field.id]} otherText={otherText[field.id]}
+                      suggested={field.suggestPicks?.(answers)}
                       onChange={v => setAnswer(field.id, v)} onOther={t => setOtherText(o => ({ ...o, [field.id]: t }))} />
                     <RecordNote field={field} answers={answers} prefill={recordPrefill} marks={prefillMarks} />
                   </div>

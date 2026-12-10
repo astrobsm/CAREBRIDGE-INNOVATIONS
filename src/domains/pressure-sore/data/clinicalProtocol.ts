@@ -687,8 +687,9 @@ export const PS_EDUCATION_CONTENT: PSEducationContent = {
       'Document repositioning schedule and compliance',
     ],
     woundCareProtocol: [
-      'Cleanse wound with normal saline or prescribed cleanser at each dressing change',
-      'Select dressing based on wound bed, exudate level, and wound stage (see dressing selection guide)',
+      'Pain 4/10 or more: Stopain spray before the dressing change (unit wound formulary)',
+      'Cleanse wound with Wound-Clex spray at each dressing change (theatre lavage: normal saline)',
+      'Dress from the unit wound formulary: Wound-care honey gauze for a sloughy, wet or infected bed; Hera wound gel for a dry bed; secure with Coban (no stretch over an ischaemic limb)',
       'Measure wound at least weekly: L × W × D, undermining, tunneling',
       'Complete PUSH score at each measurement to track healing trend',
       'Apply TIME framework for wound bed assessment',

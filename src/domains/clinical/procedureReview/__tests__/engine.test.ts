@@ -174,7 +174,8 @@ describe('comparison with the previous review', () => {
       answers: { 'core.wound_length': 4, 'core.wound_width': 5, 'core.pain_score': 6 }, scores: [] }];
     const r = readReview({ module: woundCareReview, phase: 'follow_up', answers: { 'core.wound_length': 3, 'core.wound_width': 4, 'core.pain_score': 2 }, patient: adult(), prior });
     const area = r.comparison.find(c => c.label.startsWith('Wound area'))!;
-    expect(area).toMatchObject({ before: 20, now: 12, trend: 'better' });
+    // L × W × 0.785 (the ellipse) when no area was traced or pulled in.
+    expect(area).toMatchObject({ before: 15.7, now: 9.4, trend: 'better' });
     expect(r.comparison.find(c => c.label === 'Pain score')?.trend).toBe('better');
   });
 });

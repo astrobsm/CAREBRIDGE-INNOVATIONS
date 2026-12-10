@@ -26,6 +26,7 @@ import type { WagnerGrade } from '../../../../../types';
 import type { PlanContext, PlanContribution, PlanRule, ProcedureModule, ScoreRule } from '../../types';
 import { answered, chosen, hasAny, isOneOf, numOf } from '../../core/answers';
 import { G, L, P, merge } from '../../ruleKit';
+import { reviewAreaCm2 } from '../../photoMeasure';
 import { ACUTE_LIMB_ISCHAEMIA_REDFLAG, abiScore, perfusionFields, pressuresFrom, severeIschaemia, tbiScore } from './shared';
 
 const ID = 'diabetic_foot_debridement';
@@ -407,12 +408,8 @@ const INFECTION_TO_WIFI: Record<string, FootInfectionSeverity> = {
 };
 const deepStructures = (a: EncounterAnswers) =>
   chosen(a, 'core.wound_exposed').filter((x): x is 'tendon' | 'bone' | 'joint' => x === 'tendon' || x === 'bone' || x === 'joint');
-const areaOf = (a: EncounterAnswers) => {
-  const area = numOf(a, 'core.wound_area');
-  if (area != null) return area;
-  const l = numOf(a, 'core.wound_length'), w = numOf(a, 'core.wound_width');
-  return l != null && w != null ? Math.round(l * w * 10) / 10 : undefined;
-};
+/** Traced area, else the monitor's, else L × W × 0.785 (photoMeasure.reviewArea). */
+const areaOf = (a: EncounterAnswers) => reviewAreaCm2(a) ?? undefined;
 const osteoSuspected = (a: EncounterAnswers) =>
   isOneOf(a, f('probe_to_bone'), 'positive') || isOneOf(a, f('xray'), 'osteomyelitis') || isOneOf(a, f('mri'), 'osteomyelitis')
   || isOneOf(a, f('bone_sample'), 'positive') || (numOf(a, f('esr')) ?? 0) > 70 || deepStructures(a).includes('bone');

@@ -1210,14 +1210,15 @@ export const NURSING_PROTOCOLS: NursingProtocol[] = [
         name: 'Wound Dressing for Open NSTI Wounds',
         steps: [
           'Don PPE (gown, gloves, eye protection)',
+          'Pain 4/10 or more: Stopain spray before the change (unit wound formulary)',
           'Remove old dressing carefully, note exudate amount and character',
-          'Irrigate wound with warm normal saline using syringe irrigation',
+          'Irrigate wound with warm normal saline using syringe irrigation, then cleanse with Wound-Clex spray',
           'Assess wound bed for residual necrosis',
-          'Apply appropriate dressing (moist wound healing principles)',
+          'Apply the unit formulary dressing: Wound-care honey gauze for the infected, sloughy or wet bed (Hera wound gel only once the bed is clean and dry); secure with Coban, with no stretch over an ischaemic limb',
           'If VAC in situ: check seal, pressure settings, canister volume',
           'Document wound size, appearance, and dressing used',
         ],
-        equipment: ['PPE kit', 'Normal saline (warmed)', '50mL syringe', 'Wound dressing pack', 'VAC machine if applicable'],
+        equipment: ['PPE kit', 'Normal saline (warmed)', '50mL syringe', 'Wound-Clex spray', 'Wound-care honey gauze', 'Coban self-adherent bandage', 'Stopain spray', 'Wound dressing pack', 'VAC machine if applicable'],
         frequency: 'Daily or as surgeon directs (may be BD in acute phase)',
         precautions: [
           'Use aseptic non-touch technique',

@@ -29,6 +29,7 @@
  * Decision support only: everything generated here is a draft for the
  * clinician to edit and a consultant to approve.
  */
+import type { ReviewMeasurementPhoto } from './photoMeasure';
 import type {
   EncounterAnswers, EncounterField, EncounterSection,
 } from '../data/encounterModel';
@@ -556,6 +557,11 @@ export interface StoredProcedureReview {
   scribePlanVersion?: number;
   /** A WoundProgress Monitor wound the review read measurements from. */
   linkedWoundId?: string;
+  /**
+   * The photograph the wound was measured on in this review ("Measure from a
+   * photograph"): the annotated frame and the scale used, kept with the review.
+   */
+  measurementPhoto?: ReviewMeasurementPhoto;
 }
 
 export type { ProblemPlan };

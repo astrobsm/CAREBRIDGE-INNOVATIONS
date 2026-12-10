@@ -13,7 +13,7 @@ describe('answersFromWoundAssessment', () => {
     });
     expect(a).toEqual({
       'core.wound_length': 4, 'core.wound_width': 3, 'core.wound_depth': 0.5, 'core.wound_area': 9.4,
-      'core.wound_tissue': ['granulation', 'slough'], 'core.wound_nonviable': '25_50',
+      'core.wound_tissue': ['granulation', 'slough'], 'core.wound_nonviable': '25_50', 'core.wound_slough_pct': 30, 'core.wound_necrotic_pct': 10,
       'core.wound_exudate': 'moderate', 'core.wound_exudate_type': 'serous', 'core.wound_odour': 'present', 'core.pain_score': 5,
     });
   });

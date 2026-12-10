@@ -405,7 +405,7 @@ function ReviewForm({ snapshot, draft, onChange, onSubmit, busy, error }: {
         ))}</ul>
         {draft.plans.length < LIMITS.planSuggestions && (
           <div className="flex gap-2">
-            <input className={field} value={plan} onChange={e => setPlan(e.target.value)} maxLength={LIMITS.planMax} placeholder="e.g. Change dressing to silver alginate" aria-label="New suggestion"
+            <input className={field} value={plan} onChange={e => setPlan(e.target.value)} maxLength={LIMITS.planMax} placeholder="e.g. Change dressing to Wound-care honey gauze" aria-label="New suggestion"
               onKeyDown={e => { if (e.key === 'Enter' && plan.trim()) { e.preventDefault(); set({ plans: [...draft.plans, plan.trim()] }); setPlan(''); } }} />
             <button type="button" disabled={!plan.trim()} onClick={() => { set({ plans: [...draft.plans, plan.trim()] }); setPlan(''); }} className="px-3 rounded-lg border disabled:opacity-40" aria-label="Add suggestion"><Plus size={16} /></button>
           </div>

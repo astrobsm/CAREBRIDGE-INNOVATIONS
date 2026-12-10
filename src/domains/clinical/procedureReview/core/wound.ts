@@ -22,7 +22,66 @@ import type { OptionGroup } from '../../../../data/anatomy';
 import {
   ACUTE_WOUND_TYPES, CHRONIC_WOUND_TYPES, aetiologyCodeOf, type WoundChronicity,
 } from '../../../../data/woundClassification';
-import { namespaced } from './answers';
+import { namespaced, chosen, isOneOf, numOf } from './answers';
+import {
+  DRESSING_QUICK_PICKS, bedStatesFrom, suggestDressings, type DressingSuggestion,
+} from '../../../../data/woundFormulary';
+
+// ── Measurement fields filled from a photograph ─────────────────────────────
+
+/** The area traced on a calibrated photograph in this review (Measure from a photograph). */
+export const AREA_TRACED_FIELD = 'core.wound_area_traced';
+export const PHOTO_TAKEN_FIELD = 'core.wound_photo_taken';
+/** Tissue percentages, to one decimal, from the patches traced on the photograph. */
+export const TISSUE_PCT_FIELDS = {
+  granulation: 'core.wound_granulation_pct',
+  slough: 'core.wound_slough_pct',
+  necrotic: 'core.wound_necrotic_pct',
+  epithelial: 'core.wound_epithelial_pct',
+} as const;
+
+// ── The unit's wound formulary, for this review's answers ───────────────────
+
+/** The wound is clinically infected by the IWII answers (overt local, spreading or necrotising signs). */
+export function infectedFromAnswers(a: EncounterAnswers): boolean {
+  const signs = (id: string) => chosen(a, id).filter(x => x !== 'none');
+  return signs('core.iwii_overt').length > 0 || signs('core.iwii_spreading').length > 0 || a['core.nsti_concern'] === true;
+}
+
+/** Poor perfusion or arterial disease recorded: Coban goes on without stretch. */
+export function ischaemicFromAnswers(a: EncounterAnswers): boolean {
+  return isOneOf(a, 'core.perfusion', 'poor') || isOneOf(a, 'core.pvd', 'suspected', 'confirmed') || isOneOf(a, 'core.wound_aetiology', 'arterial');
+}
+
+/**
+ * The formulary's suggestion for the wound recorded in a review: the bed state
+ * from the tissue, the traced percentages, the exudate and the infection
+ * answers (or `infected` when the caller has the IWII stage), and the pain score.
+ */
+export function formularySuggestionFor(a: EncounterAnswers, opts: { infected?: boolean } = {}): DressingSuggestion & { beds: ReturnType<typeof bedStatesFrom> } {
+  const exudate = a['core.wound_exudate'];
+  const beds = bedStatesFrom({
+    tissueTypes: chosen(a, 'core.wound_tissue'),
+    sloughPct: numOf(a, TISSUE_PCT_FIELDS.slough),
+    necroticPct: numOf(a, TISSUE_PCT_FIELDS.necrotic),
+    exudateAmount: typeof exudate === 'string' ? exudate : null,
+    infected: opts.infected ?? (infectedFromAnswers(a) || null),
+  });
+  return { ...suggestDressings({ beds, painScore: numOf(a, 'core.pain_score'), ischaemic: ischaemicFromAnswers(a) }), beds };
+}
+
+/** Which formulary quick picks to highlight for "Current dressing", and why. */
+export function suggestDressingPicks(a: EncounterAnswers): { values: string[]; note?: string } | null {
+  const s = formularySuggestionFor(a);
+  if (!s.primary.length && !s.analgesia.length) return null;
+  const values = [s.cleanse, ...s.primary, ...s.secondary].map(x => x.product.id);
+  const note = [
+    s.primary.length ? `Unit formulary for a ${s.primary[0].why}: ${s.primary.map(p => p.product.name).join(', ')}.` : '',
+    s.analgesia.length ? `Pain ${numOf(a, 'core.pain_score')}/10: offer ${s.analgesia[0].product.name} before the change.` : '',
+    ...s.cautions,
+  ].filter(Boolean).join(' ');
+  return { values, note };
+}
 
 /**
  * Wound classification, shared with every wound module
@@ -127,6 +186,18 @@ export const WOUND_ASSESSMENT: EncounterSection = {
     { id: 'core.wound_width', label: 'Width', kind: 'number', unit: 'cm', min: 0, max: 100, important: true },
     { id: 'core.wound_depth', label: 'Depth', kind: 'number', unit: 'cm', min: 0, max: 30 },
     { id: 'core.wound_area', label: 'Area (from the Monitor)', kind: 'number', unit: 'cm2', min: 0, max: 5000 },
+    {
+      id: AREA_TRACED_FIELD, label: 'Area (traced)', kind: 'number', unit: 'cm2', min: 0, max: 5000,
+      help: 'From "Measure from a photograph": the area inside the margin traced on the calibrated photo.',
+    },
+    {
+      id: PHOTO_TAKEN_FIELD, label: 'Photograph taken', kind: 'select',
+      options: [{ value: 'yes', label: 'Yes' }, { value: 'no', label: 'No' }],
+    },
+    { id: TISSUE_PCT_FIELDS.granulation, label: 'Granulation', kind: 'number', unit: '%', min: 0, max: 100 },
+    { id: TISSUE_PCT_FIELDS.slough, label: 'Slough', kind: 'number', unit: '%', min: 0, max: 100 },
+    { id: TISSUE_PCT_FIELDS.necrotic, label: 'Necrosis', kind: 'number', unit: '%', min: 0, max: 100 },
+    { id: TISSUE_PCT_FIELDS.epithelial, label: 'Epithelial', kind: 'number', unit: '%', min: 0, max: 100 },
     {
       id: 'core.wound_undermining', label: 'Undermining / tunnelling', kind: 'boolean',
       flagWhenTrue: { level: 'amber', reason: 'Undermining or tunnelling: probe and record its extent; it hides dead space and infection.' },
@@ -286,7 +357,12 @@ export const WOUND_DRESSING: EncounterSection = {
         { value: 'palliative', label: 'Symptom control — non-healable wound' },
       ],
     },
-    { id: 'core.current_dressing', label: 'Current dressing', kind: 'text', placeholder: 'e.g. saline gauze, honey, alginate, foam, NPWT' },
+    {
+      id: 'core.current_dressing', label: 'Current dressing', kind: 'text', placeholder: 'e.g. saline gauze, honey, alginate, foam, NPWT',
+      help: 'Tap the unit formulary products, or type any other dressing.',
+      quickPicks: DRESSING_QUICK_PICKS.map(p => ({ value: p.id, label: p.name, hint: p.use })),
+      suggestPicks: suggestDressingPicks,
+    },
     {
       id: 'core.dressing_frequency', label: 'Dressing frequency', kind: 'select',
       options: [

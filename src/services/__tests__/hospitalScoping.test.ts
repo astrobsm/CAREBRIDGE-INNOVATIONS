@@ -611,6 +611,8 @@ describe('out-of-scope purge', () => {
     expect(isPendingPush({ updatedAt: '2026-10-20 09:00:00+00' }, '2026-10-20 08:59')).toBe(true);
     expect(recordTimestamp({ timestamp: old })).toBe(old);
     expect(recordTimestamp({ updatedAt: 'not a date' })).toBeNull();
+    // A Date keeps its milliseconds (String(date) would drop them and the row could miss the push).
+    expect(recordTimestamp({ updatedAt: new Date('2026-12-09T10:00:00.789Z') })).toBe('2026-12-09T10:00:00.789Z');
   });
 
   it('the push engine uses the same definition', () => {

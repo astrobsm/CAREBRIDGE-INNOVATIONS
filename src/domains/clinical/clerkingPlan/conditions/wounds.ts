@@ -8,6 +8,7 @@
 import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
 import { comp, counselAll, CX, exMulti, exSel, followUp, FU, fuCheck, fuMeasure, inv, list, monitor, multi, numQ, P, problem, proc, refer, sel, YNU } from './kit';
 import { weightDose, doseText } from '../dosing';
+import { FORMULARY_SUMMARY, bedStatesFrom, dressingPlainText, dressingPlanText, suggestDressings } from '../../../../data/woundFormulary';
 
 const area = (c: ConditionContext, p: string) => {
   const l = c.num(`${p}length`), w = c.num(`${p}width`);
@@ -101,7 +102,18 @@ export const CHRONIC_WOUND: ConditionTemplate = {
     // Specialty audit (batch 3): IWII 2022 infection continuum, biofilm (the 2-week antimicrobial challenge), the 4-week healing check and traditional applications.
     const localInfection = c.is('wound_iwii', 'Local covert (delayed healing, friable or hypergranulation, pocketing)', 'Local overt (erythema, warmth, swelling, pus, new pain, odour)');
     const spreading = c.is('wound_iwii', 'Spreading (extending erythema, lymphangitis, crepitus)', 'Systemic (sepsis)') || c.is('cw_ex_infection', 'Spreading redness over 2 cm');
-    if (localInfection || c.is('wound_biofilm', 'Yes')) out.push(proc('cw_antimicrobial', 'Local infection / biofilm: therapeutic cleansing and debridement at each change, then a topical antimicrobial dressing (silver, iodine, PHMB or medical-grade honey) for 2 weeks, then review (IWII 2022)', 'No systemic antibiotics for local infection alone', { patient: L.options.debridement }));
+    if (localInfection || c.is('wound_biofilm', 'Yes')) out.push(proc('cw_antimicrobial', 'Local infection / biofilm: therapeutic cleansing and debridement at each change, then Wound-care honey gauze (the unit antimicrobial dressing) for 2 weeks, then review (IWII 2022)', 'No systemic antibiotics for local infection alone', { patient: L.options.debridement }));
+    // The dressing itself, from the unit's wound formulary (src/data/woundFormulary.ts).
+    const dressing = suggestDressings({
+      beds: bedStatesFrom({
+        tissueTypes: [c.is('cw_ex_tissue', 'Slough (yellow)', 'Mixed') ? 'slough' : null, c.is('cw_ex_tissue', 'Necrotic (black)') ? 'necrotic' : null, c.has('cw_ex_tissue') ? 'recorded' : null].filter((t): t is string => !!t),
+        exudateAmount: c.is('cw_ex_exudate', 'Heavy') ? 'heavy' : c.is('cw_ex_exudate', 'Moderate') ? 'moderate' : c.has('cw_ex_exudate') ? 'light' : null,
+        infected: localInfection || spreading || c.is('cw_ex_infection', 'Pus', 'Offensive smell', 'Warmth / swelling') || null,
+      }),
+      painScore: c.num('pain_score'),
+      ischaemic,
+    });
+    if (dressing.primary.length) out.push(proc('cw_dressing', dressingPlanText(dressing), `${dressing.cautions.join(' ')} Unit wound formulary`.trim(), { patient: dressingPlainText(dressing) }));
     if (spreading) out.push(refer('cw_spreading', 'Spreading or systemic infection: systemic antibiotics per local guideline after a tissue sample; exclude abscess, osteomyelitis and necrotising infection', 'IWII 2022', { urgency: 'urgent' }));
     if (c.is('wound_area_change', 'Reduced by under 40%', 'Same or larger')) out.push(refer('cw_stalled', 'Under 40% smaller after 4 weeks of good care: reassess the cause (perfusion, infection, nutrition, glucose, adherence) and biopsy the edge if open over 3 months or atypical', 'Stalled wound', { urgency: 'soon' }));
     if (c.is('wh_traditional', 'Kerosene / petrol', 'Battery acid / caustic', 'Palm oil / cow dung / soil', 'Herbs / leaves', 'Hot water / hot compress')) out.push(proc('cw_traditional', 'Remove all traditional / home applications by irrigation; explain why they harm the wound; tetanus prophylaxis if not up to date', 'Traditional applications delay healing and introduce infection'));
@@ -290,7 +302,7 @@ export const PRESSURE_INJURY: ConditionTemplate = {
     const out: TemplateLine[] = [
       problem('pi', `Pressure injury: ${[c.a('pi_ex_site'), stage ? stage.split(' —')[0] : 'stage not documented', a ? `${a} cm²` : null].filter(Boolean).join(' · ')}`, { patient: L.name }),
       proc('pi_offload', 'Pressure redistribution: reposition at least every 2 hours, pressure-redistributing mattress / cushion, heel off-loading', 'Pressure relief is the basis of healing (EPUAP/NPIAP 2019)'),
-      proc('pi_debride', deep ? 'Sharp debridement of slough / necrosis (except stable dry heel eschar)' : 'Moist wound healing dressings', 'NPIAP stage', { procedureReviewModuleId: 'wound_care_review', patient: L.options.debridement }),
+      proc('pi_debride', deep ? 'Sharp debridement of slough / necrosis (except stable dry heel eschar)' : `Moist wound healing dressings. ${FORMULARY_SUMMARY}`, 'NPIAP stage', { procedureReviewModuleId: 'wound_care_review', patient: L.options.debridement }),
       ...counselAll('pi', L.counselling),
       monitor('pi_skin', 'Skin inspection of all pressure areas daily (carer) and at every visit'),
     ];
