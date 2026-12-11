@@ -44,6 +44,18 @@ import {
   readVitalInput,
   type BaselineVitalsDraft,
 } from '../transfusionBaselineVitals';
+import {
+  BLOOD_GROUPS,
+  SCREENING_TESTS,
+  orderFactsProblems,
+  recordedBloodGroup,
+  splitBloodGroup,
+  unreportedScreening,
+  wardBedFromAdmission,
+  type BloodGroup,
+  type OrderFactsDraft,
+} from '../transfusionOrderFacts';
+import type { ScreeningTestResult } from '../../../types';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PatientSelector } from '../../../components/patient';
 import {
@@ -184,6 +196,13 @@ export default function BloodTransfusionPage() {
       }
     }
   };
+
+  // Completing an order: facts come from the record or the clinician, never assumed.
+  const [orderRequest, setOrderRequest] = useState<TransfusionRequest | null>(null);
+  const [orderFacts, setOrderFacts] = useState<OrderFactsDraft>({
+    bloodGroup: '', screening: unreportedScreening(), wardBed: '', consentObtained: false,
+  });
+  const [orderConsentWitness, setOrderConsentWitness] = useState('');
 
   // Verification staff
   const [verifyingNurse1, setVerifyingNurse1] = useState('');
@@ -447,6 +466,30 @@ export default function BloodTransfusionPage() {
     }
   };
   
+  // Open "Complete the order", pre-filled only with what the record holds.
+  const openOrderSheet = async (request: TransfusionRequest) => {
+    const patient = patients?.find(p => p.id === request.patientId);
+    if (!patient) {
+      toast.error('Patient not found');
+      return;
+    }
+    let wardBed = '';
+    try {
+      const admissions = await db.admissions.where('patientId').equals(request.patientId).toArray();
+      wardBed = wardBedFromAdmission(admissions.find(a => a.status === 'active'));
+    } catch {
+      wardBed = '';
+    }
+    setOrderFacts({
+      bloodGroup: recordedBloodGroup(patient.bloodGroup),
+      screening: unreportedScreening(),
+      wardBed,
+      consentObtained: false,
+    });
+    setOrderConsentWitness('');
+    setOrderRequest(request);
+  };
+
   // Create transfusion order from request
   const handleCreateOrderFromRequest = async (request: TransfusionRequest) => {
     const patient = patients?.find(p => p.id === request.patientId);
@@ -454,8 +497,12 @@ export default function BloodTransfusionPage() {
       toast.error('Patient not found');
       return;
     }
-    
-    const bloodType = patient.bloodGroup || 'O+';
+    const problems = orderFactsProblems(orderFacts);
+    if (problems.length > 0) {
+      toast.error(problems[0]);
+      return;
+    }
+    const bloodGroup = splitBloodGroup(orderFacts.bloodGroup as BloodGroup);
     const orderBaseline = completeBaselineVitals(preVitals as BaselineVitalsDraft);
     
     const newOrder: TransfusionOrder = {
@@ -468,8 +515,8 @@ export default function BloodTransfusionPage() {
       orderedBy: user?.email || 'Unknown',
       ordererDesignation: user?.role,
       urgency: request.urgency as TransfusionOrder['urgency'],
-      patientBloodGroup: bloodType.replace(/[+-]/, ''),
-      patientRhFactor: bloodType.includes('+') ? 'positive' : 'negative',
+      patientBloodGroup: bloodGroup.group,
+      patientRhFactor: bloodGroup.rh,
       patientGenotype: patient.genotype,
       indication: request.indication,
       hemoglobinLevel: request.hemoglobinLevel,
@@ -479,14 +526,9 @@ export default function BloodTransfusionPage() {
       productCode: `PROD-${Date.now().toString().slice(-6)}`,
       numberOfUnits: request.products.reduce((sum, p) => sum + p.units, 0),
       volumePerUnit: 300,
-      bloodGroupOfProduct: bloodType,
-      screeningTests: {
-        hiv: 'negative',
-        hbsAg: 'negative',
-        hcv: 'negative',
-        vdrl: 'negative',
-        malaria: 'negative',
-      },
+      // The product's own group is known only when the blood bank issues a unit.
+      bloodGroupOfProduct: undefined,
+      screeningTests: { ...orderFacts.screening },
       rateOfTransfusion: 150,
       estimatedDuration: '2-4 hours',
       // Only vitals that were actually measured go on the order.
@@ -499,11 +541,12 @@ export default function BloodTransfusionPage() {
             spo2: orderBaseline.oxygenSaturation,
           }
         : undefined,
-      consentObtained: true,
-      consentDate: new Date(),
+      consentObtained: orderFacts.consentObtained,
+      consentDate: orderFacts.consentObtained ? new Date() : undefined,
+      consentWitness: orderFacts.consentObtained && orderConsentWitness.trim() ? orderConsentWitness.trim() : undefined,
       verifyingNurse1: verifyingNurse1,
       verifyingNurse2: verifyingNurse2,
-      wardBed: 'Ward A, Bed 1',
+      wardBed: orderFacts.wardBed.trim(),
       diagnosis: request.indication,
       status: 'pending',
       createdAt: new Date(),
@@ -514,6 +557,7 @@ export default function BloodTransfusionPage() {
       await db.transfusionOrders.add(newOrder);
       syncRecord('transfusionOrders', newOrder as unknown as Record<string, unknown>);
       toast.success('Transfusion order created');
+      setOrderRequest(null);
       
       // Auto-generate PDF
       await handleGenerateOrderPDF(newOrder);
@@ -952,7 +996,7 @@ export default function BloodTransfusionPage() {
                     return (
                       <button
                         key={request.id}
-                        onClick={() => handleCreateOrderFromRequest(request)}
+                        onClick={() => { void openOrderSheet(request); }}
                         className="w-full p-3 bg-white rounded-lg border border-yellow-300 hover:border-yellow-500 hover:bg-yellow-50 text-left transition-colors flex justify-between items-center"
                       >
                         <div>
@@ -1692,6 +1736,108 @@ export default function BloodTransfusionPage() {
                 </button>
               </div>
             </div>
+        )}
+      </Sheet>
+
+      {/* Complete the transfusion order */}
+      <Sheet open={!!orderRequest} onClose={() => setOrderRequest(null)} label="Complete the transfusion order" size="md">
+        {() => orderRequest && (
+          <div>
+            <div className="flex items-center justify-between p-4 border-b">
+              <h2 className="text-lg font-semibold">Complete the transfusion order</h2>
+              <button onClick={() => setOrderRequest(null)} className="p-2 hover:bg-gray-100 rounded-lg" title="Close">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="p-6 space-y-5 overflow-y-auto max-h-[calc(90vh-8rem)]">
+              <p className="text-sm text-gray-600">
+                {patientFullName(patients?.find(p => p.id === orderRequest.patientId))}. Nothing here is assumed: enter what is known.
+              </p>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="order-blood-group">Patient blood group</label>
+                <select
+                  id="order-blood-group"
+                  value={orderFacts.bloodGroup}
+                  onChange={(e) => setOrderFacts(f => ({ ...f, bloodGroup: e.target.value as BloodGroup | '' }))}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                >
+                  <option value="">Select the blood group</option>
+                  {BLOOD_GROUPS.map(g => <option key={g} value={g}>{g}</option>)}
+                </select>
+                {!recordedBloodGroup(patients?.find(p => p.id === orderRequest.patientId)?.bloodGroup) && (
+                  <p className="text-xs text-amber-700 mt-1">No blood group is recorded for this patient. Enter it from the grouping result.</p>
+                )}
+              </div>
+
+              <div>
+                <p className="block text-sm font-medium text-gray-700 mb-1">Screening tests on the product</p>
+                <div className="space-y-2">
+                  {SCREENING_TESTS.map(t => (
+                    <label key={t.key} className="flex items-center justify-between gap-2 text-sm">
+                      <span>{t.label}</span>
+                      <select
+                        value={orderFacts.screening[t.key]}
+                        onChange={(e) => setOrderFacts(f => ({ ...f, screening: { ...f.screening, [t.key]: e.target.value as ScreeningTestResult } }))}
+                        className="w-56 px-2 py-1 border border-gray-200 rounded-lg"
+                        title={`${t.label} result`}
+                      >
+                        <option value="not_done">Not done / not reported</option>
+                        <option value="negative">Negative</option>
+                        <option value="positive">Positive</option>
+                      </select>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="order-ward-bed">Ward and bed</label>
+                <input
+                  id="order-ward-bed"
+                  value={orderFacts.wardBed}
+                  onChange={(e) => setOrderFacts(f => ({ ...f, wardBed: e.target.value }))}
+                  placeholder="e.g. Male surgical ward, Bed 4"
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    checked={orderFacts.consentObtained}
+                    onChange={(e) => setOrderFacts(f => ({ ...f, consentObtained: e.target.checked }))}
+                  />
+                  Consent for transfusion has been obtained
+                </label>
+                {orderFacts.consentObtained && (
+                  <input
+                    value={orderConsentWitness}
+                    onChange={(e) => setOrderConsentWitness(e.target.value)}
+                    placeholder="Witness (optional)"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                    title="Consent witness"
+                  />
+                )}
+                {!orderFacts.consentObtained && (
+                  <p className="text-xs text-amber-700">The order will show consent as not yet obtained.</p>
+                )}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 p-4 border-t bg-gray-50">
+              <button onClick={() => setOrderRequest(null)} className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg">
+                Cancel
+              </button>
+              <button
+                onClick={() => { void handleCreateOrderFromRequest(orderRequest); }}
+                disabled={orderFactsProblems(orderFacts).length > 0}
+                className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 disabled:opacity-50"
+              >
+                Create order
+              </button>
+            </div>
+          </div>
         )}
       </Sheet>
 
