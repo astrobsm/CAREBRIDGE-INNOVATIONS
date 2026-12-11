@@ -292,7 +292,12 @@ export async function importLegacyWounds(): Promise<number> {
   for (const old of pending) {
     try {
       const createdAt = toIso(old.createdAt);
-      const updatedAt = toIso(old.updatedAt);
+      // The legacy record's own dates stay where the clinic reads them
+      // (dateFirstSeen, assessedAt, createdAt). updatedAt is when THIS device
+      // made the new rows: with the legacy date they were older than the push
+      // watermark and, unless syncRecord happened to be online, never uploaded.
+      const legacyUpdatedAt = toIso(old.updatedAt);
+      const updatedAt = nowIso();
 
       const wound: MonitoredWound = {
         id: uuidv4(),
@@ -323,7 +328,7 @@ export async function importLegacyWounds(): Promise<number> {
         id: uuidv4(),
         woundId: wound.id,
         patientId: old.patientId,
-        assessedAt: updatedAt,
+        assessedAt: legacyUpdatedAt,
         lengthCm: num(old.length),
         widthCm: num(old.width),
         depthCm: num(old.depth),

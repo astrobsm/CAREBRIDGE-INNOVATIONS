@@ -30,6 +30,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useMultiSiteEnabled, setMultiSiteEnabled } from '../../../services/practiceSettings';
 import PushNotificationSettings from '../../../components/settings/PushNotificationSettings';
 import LetterProfileSettings from '../components/LetterProfileSettings';
+import ResendAllRecordsCard from '../components/ResendAllRecordsCard';
 import ProfilePhotoCard from '../../headshots/ProfilePhotoCard';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -742,6 +743,9 @@ export default function SettingsPage() {
                 </button>
               )}
             </div>
+
+            {/* Repair: re-send every record on this device (administrators only) */}
+            {isAdmin && <ResendAllRecordsCard isOnline={offlineState.isOnline} />}
 
             {/* Offline-First Info */}
             <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
