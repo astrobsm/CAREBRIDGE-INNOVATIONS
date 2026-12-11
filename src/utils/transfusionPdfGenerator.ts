@@ -235,7 +235,7 @@ export async function generateTransfusionOrderPDF(data: TransfusionOrderData): P
   y += 6;
   
   addField('Number of Units', data.numberOfUnits.toString(), 15, 80);
-  addField('Volume per Unit', data.volumePerUnit ? `${data.volumePerUnit} mL` : 'N/A', 110, 80);
+  addField('Volume per Unit', data.volumePerUnit ? `${data.volumePerUnit} mL` : 'Not recorded', 110, 80);
   y += 6;
   
   addField('Product Blood Group', data.bloodGroupOfProduct || 'N/A', 15, 80);

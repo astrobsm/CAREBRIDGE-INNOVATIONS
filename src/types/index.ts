@@ -3048,6 +3048,10 @@ export interface HistopathologySynoptic {
 // BLOOD TRANSFUSION MODULE
 // ==========================================
 
+// A row is written when the request is made (status 'requested') and updated
+// as the transfusion goes ahead. Anything not yet known (the unit, the donor
+// group, the expiry, the crossmatch, consent) stays empty until it is recorded:
+// none of it is assumed.
 export interface BloodTransfusion {
   id: string;
   patientId: string;
@@ -3060,23 +3064,35 @@ export interface BloodTransfusion {
   requestDate: Date;
   requestedBy: string;
   indication: string;
-  urgency: 'routine' | 'urgent' | 'emergency';
+  urgency: 'routine' | 'urgent' | 'emergency' | 'massive_transfusion';
+  /** Every product requested; productType below repeats the first for older readers. */
+  products?: BloodTransfusionProduct[];
+  hemoglobinLevel?: number;
+  plateletCount?: number;
+  inr?: number;
+  crossmatchType?: 'electronic' | 'immediate_spin' | 'full_crossmatch';
+  specialRequirements?: string[];
   
-  // Patient Blood Info
-  patientBloodGroup: BloodGroup;
-  patientRhFactor: 'positive' | 'negative';
+  // Consent: undefined until someone records it (the order sheet asks).
+  consentObtained?: boolean;
+  consentDate?: Date;
+  consentWitness?: string;
+  
+  // Patient Blood Info (only when recorded on the patient)
+  patientBloodGroup?: BloodGroup;
+  patientRhFactor?: 'positive' | 'negative';
   patientAntibodies?: string[];
   
-  // Blood Product Details
+  // Blood Product Details (known once the blood bank issues a unit)
   productType: BloodProductType;
-  unitNumber: string;
-  donorBloodGroup: BloodGroup;
-  donorRhFactor: 'positive' | 'negative';
-  volumeMl: number;
-  expiryDate: Date;
+  unitNumber?: string;
+  donorBloodGroup?: BloodGroup;
+  donorRhFactor?: 'positive' | 'negative';
+  volumeMl?: number;
+  expiryDate?: Date;
   
   // Crossmatch
-  crossmatchResult: 'compatible' | 'incompatible' | 'pending';
+  crossmatchResult?: 'compatible' | 'incompatible' | 'pending';
   crossmatchDate?: Date;
   crossmatchBy?: string;
   
@@ -3093,7 +3109,7 @@ export interface BloodTransfusion {
   postVitals?: TransfusionVitals;
   
   // Reactions
-  reactionOccurred: boolean;
+  reactionOccurred?: boolean;
   reactionType?: TransfusionReactionType;
   reactionTime?: Date;
   reactionSeverity?: 'mild' | 'moderate' | 'severe' | 'life_threatening';
@@ -3103,11 +3119,16 @@ export interface BloodTransfusion {
   outcome?: 'completed' | 'stopped' | 'reaction';
   notes?: string;
   
-  // Status
-  status: 'requested' | 'crossmatched' | 'ready' | 'in_progress' | 'completed' | 'cancelled';
+  // Status ('stopped': halted for a reaction)
+  status: 'requested' | 'crossmatched' | 'ready' | 'in_progress' | 'completed' | 'stopped' | 'cancelled';
   
   createdAt: Date;
   updatedAt: Date;
+}
+
+export interface BloodTransfusionProduct {
+  productType: BloodProductType;
+  units: number;
 }
 
 export type BloodProductType = 
@@ -3130,14 +3151,15 @@ export type TransfusionReactionType =
   | 'septic'
   | 'other';
 
+/** One set of readings. Only what was measured is present: an empty box stays empty. */
 export interface TransfusionVitals {
   time: Date;
-  temperature: number;
-  pulse: number;
-  bloodPressureSystolic: number;
-  bloodPressureDiastolic: number;
-  respiratoryRate: number;
-  oxygenSaturation: number;
+  temperature?: number;
+  pulse?: number;
+  bloodPressureSystolic?: number;
+  bloodPressureDiastolic?: number;
+  respiratoryRate?: number;
+  oxygenSaturation?: number;
   notes?: string;
 }
 

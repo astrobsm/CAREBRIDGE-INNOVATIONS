@@ -5,7 +5,9 @@
  * None is assumed: an unknown blood group is not "O+", an unreported
  * screening test is "not done" rather than "negative", the ward comes from
  * the patient's admission or is typed in, and consent is whatever the
- * request recorded.
+ * request recorded. The rate is prescribed by the clinician (no default), and
+ * the volume of a unit is known only once the blood bank issues it, so it may
+ * stay blank.
  */
 import type { ScreeningTestResult, TransfusionScreeningTests } from '../../types';
 
@@ -25,6 +27,17 @@ export interface OrderFactsDraft {
   screening: Required<TransfusionScreeningTests>;
   wardBed: string;
   consentObtained: boolean;
+  /** Rate of transfusion in mL/hour, as typed. Required. */
+  rate: string;
+  /** Volume per unit in mL, as typed. Optional: blank until a unit is issued. */
+  volumePerUnit: string;
+}
+
+/** A positive number typed into a box, or undefined when blank or not a positive number. */
+export function readPositiveNumber(raw: string): number | undefined {
+  if (raw.trim() === '') return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? n : undefined;
 }
 
 /** The patient's recorded blood group, or '' when none (or not a valid group) is recorded. */
@@ -51,6 +64,11 @@ export function orderFactsProblems(d: OrderFactsDraft): string[] {
   const problems: string[] = [];
   if (!d.bloodGroup) problems.push("Select the patient's blood group.");
   if (!d.wardBed.trim()) problems.push('Enter the ward and bed.');
+  if (!d.rate.trim()) problems.push('Enter the rate of transfusion (mL/hour).');
+  else if (readPositiveNumber(d.rate) === undefined) problems.push('The rate must be a positive number of mL/hour.');
+  if (d.volumePerUnit.trim() && readPositiveNumber(d.volumePerUnit) === undefined) {
+    problems.push('The volume per unit must be a positive number of mL, or left blank.');
+  }
   return problems;
 }
 
