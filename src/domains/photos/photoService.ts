@@ -10,7 +10,7 @@ import { logAuditEvent } from '../../services/auditService';
 import { actorOf } from '../clinical/services/clerkingService';
 import { compressOnCanvas } from '../review-share/photoCompress';
 import type { User } from '../../types';
-import { CONSENT_KINDS, type PatientPhoto } from './records';
+import { CONSENT_KINDS, type PatientPhoto, type PhotoKind } from './records';
 import { THUMB_EDGE, THUMB_QUALITY, fitToCap, photoProblem } from './gallery';
 
 /** A photo captured on the device, compressed and ready to save. */
@@ -43,8 +43,13 @@ export async function capturePhoto(file: File): Promise<CapturedPhoto> {
 export type PhotoDetails = Pick<PatientPhoto, 'patientId' | 'kind' | 'takenAt' | 'consentForPhotography'>
   & Partial<Pick<PatientPhoto, 'hospitalId' | 'bodySite' | 'view' | 'problemId' | 'progressEntryId' | 'investigationId' | 'caption'>>;
 
-/** The rows to save, checked; throws with the first problem. */
-export function photoRows(captured: CapturedPhoto[], details: PhotoDetails, user: User): PatientPhoto[] {
+/**
+ * The rows to save, checked; throws with the first problem.
+ * `consentKinds` overrides which kinds need consent recorded: the scan queue
+ * passes none for a wound-monitor photo, a module that has never asked for it
+ * (its photos are stored in woundAssessments without one).
+ */
+export function photoRows(captured: CapturedPhoto[], details: PhotoDetails, user: User, opts: { consentKinds?: readonly PhotoKind[] } = {}): PatientPhoto[] {
   const actor = actorOf(user);
   const ts = new Date().toISOString();
   return captured.map(c => {
@@ -59,7 +64,7 @@ export function photoRows(captured: CapturedPhoto[], details: PhotoDetails, user
       authorId: actor.id, authorName: actor.name, authorRole: actor.role ? String(actor.role) : undefined,
       createdAt: ts, updatedAt: ts,
     };
-    const problem = photoProblem(row, CONSENT_KINDS);
+    const problem = photoProblem(row, opts.consentKinds ?? CONSENT_KINDS);
     if (problem) throw new Error(problem);
     return row;
   });

@@ -10,7 +10,7 @@ import { Sheet } from '../../../components/motion';
 import { loadJobPages } from '../queue';
 import { fetchCloudPage } from '../cloud';
 import { patientWords, type ScanJob } from '../records';
-import type { DocumentFields, LabSlipFields, MdtNoteFields, ScanTextFields, TransfusionChartFields } from '../readers';
+import type { DocumentFields, LabSlipFields, MdtNoteFields, ScanTextFields, TransfusionChartFields, WoundPhotoFields } from '../readers';
 import { StatusChip, scanWhen } from './ScanParts';
 import { DOCUMENT_TYPE_LABELS } from '../../document-scanner/utils/documentClassifier';
 import { PHASE_LABEL, groupByPhase, readingName, type TransfusionScanReading } from '../../clinical/transfusionChartScan';
@@ -161,6 +161,26 @@ export const ScanFields: React.FC<{ job: ScanJob }> = ({ job }) => {
       </div>
     );
   }
+  if (job.target === 'wound_photo') {
+    const w = f as WoundPhotoFields;
+    const line = (k: string, v?: string | null) => (v ? <p className="text-xs"><span className="text-gray-500">{k}: </span>{v}</p> : null);
+    const wb = w.wound_bed;
+    const pct = (v?: number) => (v == null ? '?' : `${v}%`);
+    return (
+      <div className="space-y-1">
+        {line('Healing stage', w.healing_stage)}
+        {wb && line('Wound bed', `granulation ${pct(wb.granulation_pct)}, slough ${pct(wb.slough_pct)}, necrotic ${pct(wb.necrotic_pct)}, epithelialisation ${pct(wb.epithelialization_pct)}`)}
+        {line('Edges', w.edges)}
+        {line('Exudate', [w.exudate, w.exudate_type].filter(Boolean).join(' · '))}
+        {line('Periwound skin', w.surrounding_skin)}
+        {!!w.signs_of_infection?.length && <p className="text-xs text-red-700">Possible infection: {w.signs_of_infection.join(', ')}</p>}
+        {w.graft_viability && w.graft_viability !== 'N/A' && line('Graft', w.graft_viability)}
+        {w.flap_status && w.flap_status !== 'N/A' && line('Flap', w.flap_status)}
+        {line('Observations', w.observations)}
+        <p className="text-[11px] text-gray-500">The size comes from the on-device measurement in the wound monitor, not from this reading.</p>
+      </div>
+    );
+  }
   const text = (f as ScanTextFields).text ?? job.rawText ?? '';
   return text ? <pre className="whitespace-pre-wrap text-xs text-gray-800">{text}</pre> : <p className="text-sm text-gray-600">Claude found no text.</p>;
 };
@@ -190,7 +210,7 @@ export const ScanJobViewer: React.FC<{ job: ScanJob; onClose: () => void; localO
             <div className="space-y-2" aria-label="What was read">
               <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Read by Claude{job.status === 'ready' ? ': not confirmed yet' : ''}</p>
               <ScanFields job={job} />
-              {job.rawText && job.target !== 'scan_to_text' && (
+              {job.rawText && job.target !== 'scan_to_text' && job.target !== 'wound_photo' && (
                 <details className="text-xs text-gray-600"><summary className="cursor-pointer">Raw text</summary><pre className="whitespace-pre-wrap mt-1">{job.rawText}</pre></details>
               )}
             </div>

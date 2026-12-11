@@ -3,7 +3,7 @@
  *
  * Split out of aiWoundMeasurement so the on-device measurement can be shared
  * without this network path. It calls the authenticated /api/ai-vision proxy,
- * so only the signed-in EMR (WoundProgressMonitorPage) imports it. The public
+ * so only the signed-in EMR (the scan queue's wound-photo reader) imports it. The public
  * no-login wound tool must never import this module: see
  * src/domains/wounds/public-tool/__tests__/noEmrImports.test.ts.
  */
@@ -12,7 +12,7 @@ import type { AiWoundAssessment } from './aiWoundMeasurement';
 
 /**
  * System prompt for the optional Claude vision enrichment layer
- * (see analyzeWoundWithAI below).
+ * (see readWoundPhoto below).
  *
  * Deliberately conservative: the model is told to underestimate healing rather
  * than overestimate, because an over-optimistic reading is the one that delays
@@ -69,40 +69,37 @@ Return ONLY valid JSON with this structure:
  * asked only for the qualitative picture it is actually good at — tissue
  * composition, edges, exudate, signs of infection, healing stage.
  *
- * Returns null on ANY failure (offline, proxy not configured, malformed
- * output). That is deliberate: the Monitor is offline-first, so a missing
- * enrichment layer must degrade to the on-device result silently rather than
- * block a clinician mid-ward-round.
+ * Offline-first (scan queue, Stage C): the monitor no longer calls this while
+ * the clinician waits and drops the reading on any failure. The photo is saved
+ * on the device first as a 'wound_photo' scan job, and the queue's reader
+ * (scan-queue/readers.ts) calls this, now or when the network returns. So it
+ * THROWS on failure: offline, timeout, 5xx, 408 and 429 put the job back in the
+ * queue; anything else counts as a failed attempt. Nothing it returns reaches
+ * the wound record until the clinician saves the assessment form it fills.
  */
-export async function analyzeWoundWithAI(
-  imageBase64: string,
-  _patientId: string | number,
-  opts?: { woundRecordId?: string; calibrationType?: string; calibrationValue?: string; signal?: AbortSignal }
-): Promise<AiWoundAssessment | null> {
-  // Cheap pre-check: don't attempt a round-trip with no network.
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
-  if (!imageBase64) return null;
+export async function readWoundPhoto(
+  imageDataUrlOrBase64: string,
+  opts?: { calibrationType?: string; calibrationValue?: string; signal?: AbortSignal }
+): Promise<AiWoundAssessment> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('You are offline');
+  if (!imageDataUrlOrBase64) throw new Error('There is no photo to read.');
 
-  const imageDataUrl = imageBase64.startsWith('data:')
-    ? imageBase64
-    : `data:image/jpeg;base64,${imageBase64}`;
+  const imageDataUrl = imageDataUrlOrBase64.startsWith('data:')
+    ? imageDataUrlOrBase64
+    : `data:image/jpeg;base64,${imageDataUrlOrBase64}`;
 
   let system = WOUND_ANALYSIS_PROMPT;
   if (opts?.calibrationType && opts?.calibrationValue) {
     system += `\n\nCALIBRATION INFO: A ${opts.calibrationType} is visible in the image. Use it as reference (${opts.calibrationValue}).`;
   }
 
-  try {
-    const { proxyVisionJson } = await import('../../../services/aiProxy');
-    const analysis = await proxyVisionJson<AiWoundAssessment>(
-      imageDataUrl,
-      system,
-      'Analyze this wound image and provide the structured assessment.',
-      { signal: opts?.signal },
-    );
-    return analysis && typeof analysis === 'object' ? analysis : null;
-  } catch (e) {
-    console.warn('[WoundMonitor] AI wound assessment unavailable:', (e as Error)?.message);
-    return null;
-  }
+  const { proxyVisionJson } = await import('../../../services/aiProxy');
+  const analysis = await proxyVisionJson<AiWoundAssessment>(
+    imageDataUrl,
+    system,
+    'Analyze this wound image and provide the structured assessment.',
+    { signal: opts?.signal },
+  );
+  if (!analysis || typeof analysis !== 'object' || Array.isArray(analysis)) throw new Error('Claude did not return a wound assessment.');
+  return analysis;
 }

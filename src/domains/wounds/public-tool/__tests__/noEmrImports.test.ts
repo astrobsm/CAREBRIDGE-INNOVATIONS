@@ -122,9 +122,14 @@ describe('the public wound tool does not reach the EMR', () => {
     const ai = readFileSync(join(SRC, 'domains/wounds/services/aiWoundMeasurement.ts'), 'utf8');
     expect(ai).not.toMatch(/aiProxy|analyzeWithAI|WOUND_ANALYSIS_PROMPT/);
     const vision = readFileSync(join(SRC, 'domains/wounds/services/aiWoundVision.ts'), 'utf8');
-    expect(vision).toMatch(/export async function analyzeWoundWithAI/);
+    expect(vision).toMatch(/export async function readWoundPhoto/);
+    // The EMR monitor reads the photo through the scan queue (saved on the
+    // device first); only the queue's reader calls aiWoundVision.
     const page = readFileSync(join(SRC, 'domains/wounds/pages/WoundProgressMonitorPage.tsx'), 'utf8');
-    expect(page).toMatch(/analyzeWoundWithAI\(dataUrl, wound\.patientId/);
+    expect(page).not.toMatch(/aiWoundVision/);
+    expect(page).toMatch(/target: WOUND_SCAN_TARGET/);
+    const readers = readFileSync(join(SRC, 'domains/scan-queue/readers.ts'), 'utf8');
+    expect(readers).toMatch(/import \{ readWoundPhoto \} from '\.\.\/wounds\/services\/aiWoundVision'/);
   });
 
   it('uses its own IndexedDB database, not the EMR one', () => {

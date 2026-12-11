@@ -14,7 +14,7 @@ export const SCAN_STATUSES = ['queued', 'reading', 'failed', 'ready', 'applied',
 export type ScanStatus = typeof SCAN_STATUSES[number];
 
 /** Which scanner (and so which reader and which form) a job belongs to. */
-export const SCAN_TARGETS = ['lab_slip', 'mdt_note', 'scan_to_text', 'transfusion_chart', 'document'] as const;
+export const SCAN_TARGETS = ['lab_slip', 'mdt_note', 'scan_to_text', 'transfusion_chart', 'document', 'wound_photo'] as const;
 export type ScanTarget = typeof SCAN_TARGETS[number];
 
 export const SCAN_TARGET_LABEL: Record<ScanTarget, string> = {
@@ -23,6 +23,7 @@ export const SCAN_TARGET_LABEL: Record<ScanTarget, string> = {
   scan_to_text: 'Scanned text',
   transfusion_chart: 'Transfusion chart',
   document: 'Scanned document',
+  wound_photo: 'Wound photo',
 };
 
 /**

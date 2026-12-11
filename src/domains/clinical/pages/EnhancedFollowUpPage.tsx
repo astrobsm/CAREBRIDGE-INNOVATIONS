@@ -69,6 +69,7 @@ import {
   Legend,
 } from 'recharts';
 import toast from 'react-hot-toast';
+import { capturePhoto } from '../../photos/photoService';
 import { db } from '../../../database';
 import { EncounterHospitalField, useEncounterHospital } from '../../../components/hospital';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -1616,15 +1617,15 @@ export default function EnhancedFollowUpPage() {
                           className="hidden"
                           onChange={(e) => {
                             const file = e.target.files?.[0];
+                            // Compressed like every patient photo (<= 1600 px, ~600 KB):
+                            // it rides the synced wounds row, where a raw camera frame
+                            // could be refused by the cloud as too large.
                             if (file) {
-                              const reader = new FileReader();
-                              reader.onload = () => {
-                                const u = [...wounds];
-                                u[idx] = { ...u[idx], photo: reader.result as string };
-                                setWounds(u);
-                              };
-                              reader.readAsDataURL(file);
+                              capturePhoto(file)
+                                .then(p => setWounds(prev => prev.map((w, i) => (i === idx ? { ...w, photo: p.dataUrl } : w))))
+                                .catch(err => toast.error(err instanceof Error ? err.message : 'The photo could not be read'));
                             }
+                            e.target.value = '';
                           }}
                         />
                       </label>
