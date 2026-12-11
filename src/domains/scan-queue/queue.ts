@@ -134,10 +134,12 @@ export interface EnqueueInput {
   user: User;
   /**
    * Patient photo kind for the pages ('lab_slip', 'document', 'wound'). A
-   * wound-monitor photo is 'wound': the monitor has never recorded consent for
-   * photography, so none is asked for here and none is recorded (false).
+   * wound-monitor photo is 'wound', so the usual rule applies: consent for
+   * clinical photography must be recorded (the monitor asks once per patient).
    */
   photoKind?: 'lab_slip' | 'document' | 'wound';
+  /** The patient (or guardian) consented to clinical photography (required for 'wound'). */
+  consentForPhotography?: boolean;
   /** Caption of the pages in the patient's photos. */
   caption?: string;
 }
@@ -157,9 +159,9 @@ export async function enqueueScan(input: EnqueueInput): Promise<ScanJob> {
   if (p) {
     photos = photoRows(input.pages, {
       patientId: p.id, hospitalId: hospitalId ?? undefined, kind: input.photoKind ?? 'document', takenAt: ts,
-      consentForPhotography: false,
+      consentForPhotography: input.consentForPhotography === true,
       caption: input.caption ?? `Scanned for reading: ${input.label}`,
-    }, input.user, input.photoKind === 'wound' ? { consentKinds: [] } : undefined);
+    }, input.user);
   } else {
     pages = input.pages.map(c => ({ id: c.id, jobId: id, dataUrl: c.dataUrl, thumbDataUrl: c.thumbDataUrl, width: c.width, height: c.height, bytes: c.bytes, createdAt: ts }));
   }

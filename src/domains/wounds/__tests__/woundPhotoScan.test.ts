@@ -5,8 +5,8 @@
  */
 import { describe, it, expect } from 'vitest';
 import {
-  changedByReading, fillFromReading, normaliseWoundReading, parseWoundScanPath, withWoundScanContext,
-  woundReadingText, woundScanReturnPath,
+  changedByReading, fillEmptyFromReading, fillFromReading, formAfterReading, normaliseWoundReading, parseWoundScanPath,
+  suggestionText, withWoundScanContext, woundReadingText, woundScanReturnPath,
 } from '../services/woundPhotoScan';
 import type { AiWoundAssessment } from '../services/aiWoundMeasurement';
 
@@ -95,5 +95,85 @@ describe('filling the form (the rule the monitor always used)', () => {
     expect(next.exudateAmount).toBeUndefined();
     expect(next.exudateType).toBeUndefined();
     expect(next.infectionSigns).toBeUndefined();
+  });
+});
+
+describe('a reading that arrives after the assessment was saved', () => {
+  const tissue = { granulation: 70, slough: 20, necrotic: 0, epithelial: 10 };
+  // A saved assessment (fictional): tissue split and stage recorded, exudate type and periwound left empty.
+  const saved = {
+    areaCm2: 8.4, granulationPct: 60, sloughPct: 30, necroticPct: 0, epithelialPct: 10,
+    healingStage: 'inflammatory', exudateAmount: 'light' as const, clinicalDescription: 'Saved description.',
+  };
+
+  it('never replaces a saved value: the tissue split and the stage stay as saved', () => {
+    const { next } = fillEmptyFromReading(saved, reading, tissue);
+    expect(next).toMatchObject({ areaCm2: 8.4, granulationPct: 60, sloughPct: 30, necroticPct: 0, epithelialPct: 10, healingStage: 'inflammatory', exudateAmount: 'light', clinicalDescription: 'Saved description.' });
+  });
+
+  it('fills the fields that are empty on the saved assessment', () => {
+    const { next } = fillEmptyFromReading(saved, reading, tissue);
+    expect(next).toMatchObject({ exudateType: 'serous', periWoundCondition: 'erythematous', infectionSigns: ['Erythema'] });
+    expect(changedByReading(saved, next)).toEqual(['Exudate type', 'Periwound skin', 'Signs of infection']);
+  });
+
+  it('shows what it suggested for the fields it did not fill, to apply by hand', () => {
+    const { suggestions } = fillEmptyFromReading(saved, reading, tissue);
+    const text = suggestions.map(suggestionText);
+    expect(text).toContain('Claude suggested: granulation 70% — kept your saved 60%');
+    expect(text).toContain('Claude suggested: slough 20% — kept your saved 30%');
+    expect(text).toContain('Claude suggested: healing stage proliferative — kept your saved inflammatory');
+    expect(text).toContain('Claude suggested: exudate amount moderate — kept your saved light');
+    expect(suggestions.map(s => s.field)).toContain('clinicalDescription');
+    // Same value as saved, or a field it filled: no suggestion.
+    expect(suggestions.map(s => s.field)).not.toContain('necroticPct');
+    expect(suggestions.map(s => s.field)).not.toContain('epithelialPct');
+    expect(suggestions.map(s => s.field)).not.toContain('exudateType');
+  });
+
+  it('the tissue split is one answer: filled only when all four are empty', () => {
+    const partly = fillEmptyFromReading({ granulationPct: 60 }, reading, tissue).next;
+    expect(partly.granulationPct).toBe(60);
+    expect(partly.sloughPct).toBeUndefined();
+    const empty = fillEmptyFromReading({ areaCm2: 3 }, reading, tissue).next;
+    expect(empty).toMatchObject({ granulationPct: 70, sloughPct: 20, necroticPct: 0, epithelialPct: 10, healingStage: 'proliferative' });
+  });
+
+  it('blank text is empty; an empty list and "no odour" are saved answers', () => {
+    const r = fillEmptyFromReading({ periWoundCondition: '  ', infectionSigns: [], odor: false }, { ...reading, exudate: 'foul smelling' }, null);
+    expect(r.next.periWoundCondition).toBe('erythematous');
+    expect(r.next.infectionSigns).toEqual([]);
+    expect(r.next.odor).toBe(false);
+    expect(r.suggestions.map(suggestionText)).toEqual(expect.arrayContaining([
+      'Claude suggested: signs of infection Erythema — kept your saved none',
+      'Claude suggested: odour odour present — kept your saved no odour',
+    ]));
+  });
+});
+
+describe('which rule fills the form', () => {
+  const tissue = { granulation: 70, slough: 20, necrotic: 0, epithelial: 10 };
+  const form = { areaCm2: 8.4, granulationPct: 60, sloughPct: 30, necroticPct: 0, epithelialPct: 10, healingStage: 'inflammatory' };
+
+  it('before the assessment is saved (new-assessment form): the rule as before, the split and stage replaced', () => {
+    const out = formAfterReading({ reviewingSaved: false, edited: false, form, ai: reading, tissue })!;
+    expect(out.next).toEqual(fillFromReading(form, reading, tissue));
+    expect(out.next).toMatchObject({ granulationPct: 70, sloughPct: 20, healingStage: 'proliferative' });
+    expect(out.filled).toContain('Granulation %');
+    expect(out.suggestions).toEqual([]);
+  });
+
+  it('before it is saved, once the clinician has typed: nothing is filled, as before', () => {
+    expect(formAfterReading({ reviewingSaved: false, edited: true, form, ai: reading, tissue })).toBeNull();
+  });
+
+  it('after it was saved: saved values kept, empty ones filled, suggestions listed, even if the clinician typed first', () => {
+    for (const edited of [false, true]) {
+      const out = formAfterReading({ reviewingSaved: true, edited, form, ai: reading, tissue })!;
+      expect(out.next).toMatchObject({ granulationPct: 60, sloughPct: 30, healingStage: 'inflammatory', exudateAmount: 'moderate' });
+      expect(out.filled).not.toContain('Granulation %');
+      expect(out.filled).toContain('Exudate amount');
+      expect(out.suggestions.map(suggestionText)).toContain('Claude suggested: granulation 70% — kept your saved 60%');
+    }
   });
 });

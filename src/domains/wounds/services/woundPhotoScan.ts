@@ -95,7 +95,8 @@ export interface TissueSplit { granulation: number; slough: number; necrotic: nu
  * The form after Claude's reading (the rule the monitor has always used).
  * The tissue split (already merged with the on-device one) and the healing
  * stage replace what is there; the other clinical fields are filled only where
- * they are still empty.
+ * they are still empty. This is the rule while the assessment is not yet
+ * saved; a reading that arrives after it was saved uses fillEmptyFromReading.
  */
 export function fillFromReading(prev: Partial<WoundAssessment>, ai: AiWoundAssessment, tissue?: TissueSplit | null): Partial<WoundAssessment> {
   return {
@@ -126,6 +127,84 @@ const FILL_LABELS: Array<[keyof WoundAssessment, string]> = [
 export function changedByReading(before: Partial<WoundAssessment>, after: Partial<WoundAssessment>): string[] {
   return FILL_LABELS.filter(([k]) => JSON.stringify(before[k] ?? null) !== JSON.stringify(after[k] ?? null)).map(([, label]) => label);
 }
+
+/** What the reading offered for a field it did not fill, and the saved value kept. */
+export interface ReadingSuggestion {
+  field: keyof WoundAssessment;
+  /** The field in words, lower case ("granulation", "healing stage"). */
+  name: string;
+  suggested: string;
+  kept: string;
+}
+
+const TISSUE_KEYS: ReadonlyArray<keyof WoundAssessment> = ['granulationPct', 'sloughPct', 'necroticPct', 'epithelialPct'];
+
+const SUGGESTION_NAME: Partial<Record<keyof WoundAssessment, string>> = {
+  granulationPct: 'granulation', sloughPct: 'slough', necroticPct: 'necrotic tissue', epithelialPct: 'epithelial tissue',
+  healingStage: 'healing stage', clinicalDescription: 'clinical description', exudateAmount: 'exudate amount',
+  exudateType: 'exudate type', periWoundCondition: 'periwound skin', infectionSigns: 'signs of infection', odor: 'odour',
+};
+
+/** Nothing recorded: undefined, null or blank text. (An empty list or false is a recorded answer.) */
+const isEmptyValue = (v: unknown) => v == null || (typeof v === 'string' && !v.trim());
+
+function showValue(k: keyof WoundAssessment, v: unknown): string {
+  if (TISSUE_KEYS.includes(k)) return `${v}%`;
+  if (k === 'odor') return v ? 'odour present' : 'no odour';
+  if (Array.isArray(v)) return v.length ? v.join(', ') : 'none';
+  if (k === 'clinicalDescription') return `“${String(v)}”`;
+  return String(v);
+}
+
+/**
+ * The rule when the reading arrives AFTER the assessment was saved: it only
+ * fills what is still empty; nothing already saved is replaced. The tissue
+ * split is one answer, so it is filled only when all four percentages are
+ * empty. For each field it did not fill where it offered something different,
+ * a suggestion is returned, so the clinician can apply it by hand.
+ * (Before the assessment is saved, fillFromReading's rule applies unchanged.)
+ */
+export function fillEmptyFromReading(
+  saved: Partial<WoundAssessment>, ai: AiWoundAssessment, tissue?: TissueSplit | null,
+): { next: Partial<WoundAssessment>; suggestions: ReadingSuggestion[] } {
+  // What the reading gives on an empty form, by the usual rule.
+  const offered = fillFromReading({}, ai, tissue);
+  const next: Partial<WoundAssessment> = { ...saved };
+  const suggestions: ReadingSuggestion[] = [];
+  const tissueEmpty = TISSUE_KEYS.every(k => isEmptyValue(saved[k]));
+  for (const [k] of FILL_LABELS) {
+    const value = offered[k];
+    if (isEmptyValue(value)) continue;
+    const empty = TISSUE_KEYS.includes(k) ? tissueEmpty : isEmptyValue(saved[k]);
+    if (empty) { (next as Record<string, unknown>)[k] = value; continue; }
+    if (JSON.stringify(value) !== JSON.stringify(saved[k])) {
+      suggestions.push({ field: k, name: SUGGESTION_NAME[k] ?? String(k), suggested: showValue(k, value), kept: showValue(k, saved[k]) });
+    }
+  }
+  return { next, suggestions };
+}
+
+/**
+ * Which rule fills the form when the reading arrives:
+ *   - reviewing an assessment that was already saved: fillEmptyFromReading
+ *     (only empty fields; suggestions for the rest);
+ *   - a new assessment not yet saved: fillFromReading, as always, unless the
+ *     clinician has already typed in the form (then nothing is filled: null).
+ */
+export function formAfterReading(o: {
+  reviewingSaved: boolean; edited: boolean; form: Partial<WoundAssessment>; ai: AiWoundAssessment; tissue?: TissueSplit | null;
+}): { next: Partial<WoundAssessment>; filled: string[]; suggestions: ReadingSuggestion[] } | null {
+  if (o.reviewingSaved) {
+    const { next, suggestions } = fillEmptyFromReading(o.form, o.ai, o.tissue);
+    return { next, filled: changedByReading(o.form, next), suggestions };
+  }
+  if (o.edited) return null;
+  const next = fillFromReading(o.form, o.ai, o.tissue);
+  return { next, filled: changedByReading(o.form, next), suggestions: [] };
+}
+
+/** "Claude suggested: granulation 70% — kept your saved 60%". */
+export const suggestionText = (s: ReadingSuggestion) => `Claude suggested: ${s.name} ${s.suggested} — kept your saved ${s.kept}`;
 
 /**
  * Condense the Vision assessment into a clinical description the clinician can
