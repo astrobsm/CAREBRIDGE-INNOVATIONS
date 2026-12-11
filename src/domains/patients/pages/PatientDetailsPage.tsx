@@ -684,17 +684,18 @@ export default function PatientDetailsPage() {
   }, [patientId]);
   const nutritionPlans = useLiveQuery(() => (patientId ? db.nutritionPlans.where('patientId').equals(patientId).toArray() : []), [patientId]);
 
-  // Limb salvage, lymphoedema and tumour board records. Tumour board cases
-  // also carry a hospital number, so the whole (small) table is read and
-  // matched in patientProgrammes.
+  // Limb salvage, lymphoedema, tumour board and shopping checklist records.
+  // Tumour board cases also carry a hospital number, so the whole (small)
+  // table is read and matched in patientProgrammes.
   const programmeRows = useLiveQuery(async () => {
     if (!patientId) return undefined;
-    const [limbSalvage, lymphoedema, tumourBoard] = await Promise.all([
+    const [limbSalvage, lymphoedema, tumourBoard, shoppingChecklists] = await Promise.all([
       db.limbSalvageAssessments.where('patientId').equals(patientId).toArray(),
       db.lymphedemaAssessments.where('patientId').equals(patientId).toArray(),
       db.tumourBoardCases.toArray(),
+      db.shoppingChecklists.where('patientId').equals(patientId).toArray(),
     ]);
-    return { limbSalvage, lymphoedema, tumourBoard };
+    return { limbSalvage, lymphoedema, tumourBoard, shoppingChecklists };
   }, [patientId]);
   const programmes = useMemo(() => {
     const m = new Map<ProgrammeId, Programme>();

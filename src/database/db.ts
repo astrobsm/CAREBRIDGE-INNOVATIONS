@@ -132,6 +132,7 @@ import type { FluidBalanceEntry } from '../domains/fluids/types';
 import type { ConsumableRequest } from '../domains/consumables/types';
 import type { OwnerSignoffAnswer } from '../domains/owner-signoff/types';
 import type { HomeCareEnrolment, SharedHomeCareSettings } from '../domains/home-care/types';
+import type { ShoppingChecklistRecord } from '../domains/shopping-checklist/types';
 import type { HomeCareDutyEvent, HomeCareVisit, HomeCareVisitPhoto } from '../domains/home-care/visits/visitTypes';
 import type { HomeCareReport } from '../domains/home-care/reports/reportTypes';
 import type {
@@ -360,6 +361,8 @@ export class AstroHEALTHDatabase extends Dexie {
   // Photos on home-care visits: a device cache of the cloud-only
   // home_care_visit_photos (never pushed; see visits/visitService.ts).
   homeCareVisitPhotos!: Table<HomeCareVisitPhoto, string>;
+  // Saved shopping checklists for a patient (cloud: shopping_checklists).
+  shoppingChecklists!: Table<ShoppingChecklistRecord, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -708,6 +711,12 @@ export class AstroHEALTHDatabase extends Dexie {
     this.version(109).stores({
       homeCareSettings: 'id, hospitalId, updatedAt',
       homeCareVisitPhotos: 'id, visitId, enrolmentId, patientId, createdAt',
+    });
+
+    // v110: saved shopping checklists (20261217100000). A new store only;
+    // every existing store string is unchanged.
+    this.version(110).stores({
+      shoppingChecklists: 'id, patientId, hospitalId, status, createdAt, updatedAt',
     });
   }
 }

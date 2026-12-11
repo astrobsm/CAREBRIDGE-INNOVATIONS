@@ -210,6 +210,8 @@ export const TABLES = {
   homeCareReports: 'home_care_reports',
   // Shared home-care settings, one row per hospital (20261208100000)
   homeCareSettings: 'home_care_settings',
+  // Saved shopping checklists (20261217100000)
+  shoppingChecklists: 'shopping_checklists',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
@@ -407,6 +409,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   homeCareReports: 'home_care_reports',
   // Shared home-care settings, one row per hospital (20261208100000)
   homeCareSettings: 'home_care_settings',
+  // Saved shopping checklists (20261217100000)
+  shoppingChecklists: 'shopping_checklists',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',

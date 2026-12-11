@@ -1328,6 +1328,9 @@ async function pullAllFromCloud(): Promise<void> {
   await pullTable(TABLES.homeCareReports, 'homeCareReports');
   await pullTable(TABLES.homeCareSettings, 'homeCareSettings');
 
+  // Saved shopping checklists
+  await pullTable(TABLES.shoppingChecklists, 'shoppingChecklists');
+
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
   
@@ -1572,6 +1575,9 @@ async function pushAllToCloud(run: PushRun = DIRTY_PUSH): Promise<void> {
   await pushTable('homeCareDutyEvents', TABLES.homeCareDutyEvents);
   await pushTable('homeCareReports', TABLES.homeCareReports);
   await pushTable('homeCareSettings', TABLES.homeCareSettings);
+
+  // Saved shopping checklists
+  await pushTable('shoppingChecklists', TABLES.shoppingChecklists);
 
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);

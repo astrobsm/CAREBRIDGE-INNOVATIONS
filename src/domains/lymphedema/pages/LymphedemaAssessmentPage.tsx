@@ -14,6 +14,11 @@ import toast from 'react-hot-toast';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../../database';
 import { summariseLymphoedema } from '../../patients/patientProgrammes';
+import { useAuth } from '../../../contexts/AuthContext';
+import {
+  assessLymphoedema, saveLymphoedemaAssessment, inputsFromRecord, resultsFromRecord, measurementsFromRecord,
+  type LymphoedemaResults,
+} from '../savedAssessment';
 import { formatDate } from '../../../utils/formatDate';
 import BilateralMeasurements, {
   type BilateralMeasurementValue,
@@ -174,9 +179,11 @@ export default function LymphedemaAssessmentPage() {
   // The patient comes from a :patientId route segment or, from the patient
   // hub, ?patientId= on /lymphedema.
   const { patientId: routePatientId } = useParams<{ patientId: string }>();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const patientId = routePatientId || searchParams.get('patientId') || undefined;
-  // ?id= (from the patient's record) shows that saved assessment above the form.
+  // ?id= (from the patient's record, or after saving) reopens that saved
+  // assessment: its values fill the form and its results the tabs, and Save
+  // updates it. "Start a new assessment" saves the next one as a new record.
   const savedAssessmentId = searchParams.get('id');
   const savedAssessment = useLiveQuery(
     async () => (savedAssessmentId ? (await db.lymphedemaAssessments.get(savedAssessmentId)) ?? null : null),
@@ -190,6 +197,12 @@ export default function LymphedemaAssessmentPage() {
     if (savedAssessmentId || patientId) topRef.current?.scrollIntoView({ block: 'start' });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const navigate = useNavigate();
+  const { user } = useAuth();
+  /** The saved assessment the form is editing; null = the next Save creates a new one. */
+  const [editingId, setEditingId] = useState<string | null>(null);
+  /** The saved assessment whose values were last loaded into the form. */
+  const appliedRef = useRef<string | null>(null);
+  const [saving, setSaving] = useState(false);
   
   const [activeTab, setActiveTab] = useState<TabId>('assessment');
   const [cdtPhaseDisplay, setCdtPhaseDisplay] = useState<'intensive' | 'maintenance'>('intensive');
@@ -227,6 +240,7 @@ export default function LymphedemaAssessmentPage() {
     watch,
     control,
     setValue,
+    reset,
     formState: { errors, isSubmitting },
   } = useForm<AssessmentFormData>({
     resolver: zodResolver(assessmentSchema),
@@ -262,146 +276,98 @@ export default function LymphedemaAssessmentPage() {
 
   const watchedLimb = watch('affectedLimb');
   const isUpperLimb = watchedLimb?.includes('upper');
+  const watchedPatientId = watch('patientId');
+
+  // This patient's saved assessments, newest first, to reopen one.
+  const patientAssessments = useLiveQuery(
+    async () => {
+      if (!watchedPatientId) return [];
+      const rows = await db.lymphedemaAssessments.where('patientId').equals(watchedPatientId).toArray();
+      return rows
+        .map(r => summariseLymphoedema(r, watchedPatientId))
+        .sort((a, b) => b.at.localeCompare(a.at));
+    },
+    [watchedPatientId],
+  );
+
+  const applyResults = useCallback((r: LymphoedemaResults | null) => {
+    setIslStage(r?.islStage ?? null);
+    setCampisiStage(r?.campisiStage ?? null);
+    setSeverityScore(r?.severityScore ?? null);
+    setInfectionPlan(r?.infectionControlPlan ?? null);
+    setCdtIntensivePlan(r?.cdtIntensivePlan ?? null);
+    setCdtMaintenancePlan(r?.cdtMaintenancePlan ?? null);
+    setDebulkingCriteria(r?.debulkingCriteria ?? null);
+    setSurgicalPlan(r?.surgicalPlan ?? null);
+    setTreatmentTimeline(r?.treatmentTimeline ?? null);
+  }, []);
+
+  // Reopen a saved assessment (?id=): its values into the form, its results
+  // into the tabs. Done once per assessment, so a save does not reset the form.
+  useEffect(() => {
+    if (!savedAssessment || appliedRef.current === savedAssessment.id) return;
+    appliedRef.current = savedAssessment.id;
+    reset(inputsFromRecord(savedAssessment));
+    const m = measurementsFromRecord(savedAssessment);
+    if (m) setLimbMeasurements(m);
+    applyResults(resultsFromRecord(savedAssessment));
+    setEditingId(savedAssessment.id);
+  }, [savedAssessment, reset, applyResults]);
+
+  const startNewAssessment = useCallback(() => {
+    setEditingId(null);
+    appliedRef.current = null;
+    const next = new URLSearchParams(searchParams);
+    next.delete('id');
+    const pid = watch('patientId');
+    if (pid) next.set('patientId', pid);
+    setSearchParams(next, { replace: true });
+    toast.success('The next Save creates a new assessment. The form keeps these values as a starting point.');
+  }, [searchParams, setSearchParams, watch]);
 
   const onSubmit = useCallback(async (data: AssessmentFormData) => {
     try {
-      // Volume comes from the side-aware comparison, which returns null when
-      // the laterality does not support one — bilateral disease with no
-      // baseline being the ordinary case.
-      const volExcess: number | null = volumeAssessment?.excessPercent ?? null;
-      const volExcessMl: number = volumeAssessment?.excessMl ?? 0;
+      // Staging, scores and protocols, computed from the form and the
+      // side-aware volume comparison (savedAssessment.assessLymphoedema).
+      const results = assessLymphoedema(data, volumeAssessment);
+      applyResults(results);
 
-      // ISL Stage
-      const isl = determineISLStage(
-        data.pittingGrade as PittingGrade,
-        data.tissueConsistency as TissueConsistency,
-        data.limbElevationResponse,
-        data.skinConditions as SkinCondition[],
-        volExcess,
-        data.stemmerSign as StemmerSignResult
-      );
-      setIslStage(isl);
 
-      // Campisi Stage
-      const campisi = determineCampisiStage(
-        isl,
-        volExcess,
-        data.limbElevationResponse,
-        data.episodesOfCellulitisPerYear,
-        data.tissueConsistency as TissueConsistency,
-        data.skinConditions as SkinCondition[],
-        data.rangeOfMotion
-      );
-      setCampisiStage(campisi);
-
-      // Severity Score
-      const severity = calculateSeverityScore(
-        volExcess,
-        data.skinConditions as SkinCondition[],
-        data.tissueConsistency as TissueConsistency,
-        data.episodesOfCellulitisPerYear,
-        Math.max(data.rangeOfMotion, data.gripOrAmbulation, data.adl, data.occupation)
-      );
-      setSeverityScore(severity);
-
-      // Functional & QoL
-      calculateFunctionalImpactScore(
-        data.rangeOfMotion,
-        data.gripOrAmbulation,
-        data.adl,
-        data.occupation
-      );
-      calculateQualityOfLifeScore(
-        data.qolAppearance,
-        data.qolSymptoms,
-        data.qolEmotions,
-        data.qolFunction,
-        data.qolOverall
-      );
-
-      // Infection control
-      const infection = generateInfectionControlPlan(
-        data.skinConditions as SkinCondition[],
-        data.episodesOfCellulitisPerYear,
-        data.etiology as LymphedemaEtiology
-      );
-      setInfectionPlan(infection);
-
-      // CDT Intensive Plan
-      const intensive = generateCDTIntensivePlan({
-        islStage: isl,
-        affectedLimb: data.affectedLimb as LymphedemaLimb,
-        volumeExcessPercent: volExcess,
-        skinConditions: data.skinConditions as SkinCondition[],
-        tissueConsistency: data.tissueConsistency as TissueConsistency,
-        severity: severity.severity,
-        comorbidities: data.comorbidities,
-      });
-      setCdtIntensivePlan(intensive);
-
-      // CDT Maintenance Plan
-      const maintenance = generateCDTMaintenancePlan({
-        affectedLimb: data.affectedLimb as LymphedemaLimb,
-        severity: severity.severity,
-        islStage: isl,
-        bmi: data.bmi,
-      });
-      setCdtMaintenancePlan(maintenance);
-
-      // Surgical candidacy
-      const debulking = evaluateDebulkingCandidacy({
-        islStage: isl,
-        tissueConsistency: data.tissueConsistency as TissueConsistency,
-        volumeExcessPercent: volExcess,
-        volumeExcessMl: volExcessMl,
-        episodesOfCellulitisPerYear: data.episodesOfCellulitisPerYear,
-        functionalImpairment: Math.max(data.rangeOfMotion, data.gripOrAmbulation, data.adl, data.occupation),
-        psychosocialImpact: data.psychosocialImpact || 'Not assessed',
-        bmi: data.bmi,
-        hasActiveInfection: data.hasActiveInfection,
-        cdtMonths: data.previousCDTMonths,
-        cdtVolumeReductionPercent: data.previousCDTVolumeReductionPercent,
-        patientMotivated: data.patientMotivated,
-      });
-      setDebulkingCriteria(debulking);
-
-      // Generate surgical plan if candidate
-      if (debulking.meetsThreshold) {
-        const plan = generateSurgicalPlan(
-          'debulking_suction_assisted',
-          {
-            affectedLimb: data.affectedLimb as LymphedemaLimb,
-            islStage: isl,
-            volumeExcessMl: volExcessMl,
-            volumeExcessPercent: volExcess,
-            skinConditions: data.skinConditions as SkinCondition[],
-            severity: severity.severity,
-          },
-          'To be assigned'
-        );
-        setSurgicalPlan(plan);
-      } else {
-        setSurgicalPlan(null);
+      // Save: on the device first, then to the cloud (later, if offline).
+      // Reopened for a different patient, it is saved as a new assessment.
+      setSaving(true);
+      try {
+        const editing = editingId && savedAssessment?.id === editingId && savedAssessment.patientId === data.patientId
+          ? editingId
+          : undefined;
+        const patient = await db.patients.get(data.patientId);
+        const row = await saveLymphoedemaAssessment({
+          id: editing,
+          inputs: data,
+          results,
+          measurements: limbMeasurements,
+          volume: volumeAssessment,
+          author: { id: user?.id ?? '', name: user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() : '' },
+          hospitalId: user?.hospitalId || patient?.registeredHospitalId,
+        });
+        appliedRef.current = row.id;
+        setEditingId(row.id);
+        const next = new URLSearchParams(searchParams);
+        next.set('patientId', row.patientId);
+        next.set('id', row.id);
+        setSearchParams(next, { replace: true });
+        toast.success(editing ? 'Assessment updated and saved' : 'Assessment saved — protocols generated');
+      } catch (saveError) {
+        console.error('Lymphoedema assessment save failed:', saveError);
+        toast.error('The results are on screen but the assessment could not be saved. Try Save again.');
+      } finally {
+        setSaving(false);
       }
-
-      // Treatment timeline
-      const timeline = generateTreatmentTimeline({
-        islStage: isl,
-        severity: severity.severity,
-        hasActiveInfection: data.hasActiveInfection,
-        skinConditions: data.skinConditions as SkinCondition[],
-        cdtIntensiveWeeks: intensive.durationWeeks,
-        isSurgicalCandidate: debulking.meetsThreshold,
-        surgicalProcedure: debulking.meetsThreshold ? 'debulking_suction_assisted' : undefined,
-      });
-      setTreatmentTimeline(timeline);
-
-      toast.success('Assessment completed — all protocols generated');
     } catch (error) {
       console.error('Assessment error:', error);
       toast.error('Error processing assessment. Check inputs.');
     }
-  }, [volumeAssessment]);
+  }, [volumeAssessment, limbMeasurements, editingId, savedAssessment, user, searchParams, setSearchParams, applyResults]);
 
   // ==================== RENDER ====================
 
@@ -459,7 +425,16 @@ export default function LymphedemaAssessmentPage() {
               {savedAssessment.assessedByName && <div><dt className="text-xs text-gray-500">Assessed by</dt><dd>{savedAssessment.assessedByName}</dd></div>}
             </dl>
             {savedAssessment.etiologyDetails && <p className="mt-2 text-sm text-gray-600">{savedAssessment.etiologyDetails}</p>}
-            <p className="mt-3 text-xs text-gray-500">The form below starts a new assessment for this patient.</p>
+            {editingId === savedAssessment.id ? (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <p className="text-xs text-gray-500">Its values are in the form below; Save updates this assessment.</p>
+                <button type="button" onClick={startNewAssessment} className="text-sm font-medium text-primary hover:underline" data-testid="lymphoedema-start-new">
+                  Start a new assessment
+                </button>
+              </div>
+            ) : (
+              <p className="mt-3 text-xs text-gray-500">The form below starts a new assessment for this patient.</p>
+            )}
           </section>
         )}
         {activeTab === 'assessment' && savedAssessmentId && savedAssessment === undefined && (
@@ -467,6 +442,37 @@ export default function LymphedemaAssessmentPage() {
         )}
         {activeTab === 'assessment' && savedAssessmentId && savedAssessment === null && (
           <p className="mb-6 text-sm text-amber-700">That saved assessment is not on this device.</p>
+        )}
+        {activeTab === 'assessment' && patientAssessments && patientAssessments.length > 0 && (
+          <section className="mb-6 bg-white rounded-lg border border-gray-200 p-4" aria-label="Saved assessments for this patient" data-testid="lymphoedema-saved-list">
+            <h2 className="text-sm font-semibold text-gray-800">Saved assessments for this patient ({patientAssessments.length})</h2>
+            <ul className="mt-2 divide-y divide-gray-100">
+              {patientAssessments.map(r => (
+                <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <span className="min-w-0">
+                    <span className="block text-sm text-gray-800">{formatDate(r.at)} · {r.summary || r.title}</span>
+                    {r.status && <span className="block text-xs text-gray-500 capitalize">{r.status}</span>}
+                  </span>
+                  {r.id === editingId ? (
+                    <span className="text-xs font-medium text-primary">Open</span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="text-sm font-medium text-primary hover:underline"
+                      onClick={() => {
+                        const next = new URLSearchParams(searchParams);
+                        next.set('patientId', watchedPatientId);
+                        next.set('id', r.id);
+                        setSearchParams(next);
+                      }}
+                    >
+                      Open
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
         )}
         {activeTab === 'assessment' && (
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-8">
@@ -691,11 +697,12 @@ export default function LymphedemaAssessmentPage() {
             <div className="flex justify-end gap-3">
               <button
                 type="submit"
-                disabled={isSubmitting}
+                disabled={isSubmitting || saving}
+                data-testid="lymphoedema-save"
                 className="flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-lg font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
               >
                 <Save className="w-5 h-5" />
-                Complete Assessment & Generate Protocols
+                {editingId ? 'Update & Save Assessment' : 'Complete & Save Assessment'}
               </button>
             </div>
 
