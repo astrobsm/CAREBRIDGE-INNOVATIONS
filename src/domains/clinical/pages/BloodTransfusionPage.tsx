@@ -37,6 +37,13 @@ import { format } from 'date-fns';
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
+import {
+  completeBaselineVitals,
+  missingBaselineVitals,
+  missingVitalsMessage,
+  readVitalInput,
+  type BaselineVitalsDraft,
+} from '../transfusionBaselineVitals';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PatientSelector } from '../../../components/patient';
 import {
@@ -139,14 +146,8 @@ export default function BloodTransfusionPage() {
   const [inr, setInr] = useState<number | ''>('');
   const [selectedProducts, setSelectedProducts] = useState<{ type: BloodProduct; units: number }[]>([]);
 
-  // Vital signs for starting transfusion
-  const [preVitals, setPreVitals] = useState<Partial<TransfusionVitals>>({
-    temperature: 36.5,
-    pulse: 80,
-    bloodPressure: { systolic: 120, diastolic: 80 },
-    respiratoryRate: 16,
-    oxygenSaturation: 98,
-  });
+  // Vital signs for starting transfusion: measured, never pre-filled.
+  const [preVitals, setPreVitals] = useState<Partial<TransfusionVitals>>({});
 
   // Data queries
   const patients = useLiveQuery(() => db.patients.filter(p => p.isActive === true).toArray(), []);
@@ -455,6 +456,7 @@ export default function BloodTransfusionPage() {
     }
     
     const bloodType = patient.bloodGroup || 'O+';
+    const orderBaseline = completeBaselineVitals(preVitals as BaselineVitalsDraft);
     
     const newOrder: TransfusionOrder = {
       id: uuidv4(),
@@ -487,13 +489,16 @@ export default function BloodTransfusionPage() {
       },
       rateOfTransfusion: 150,
       estimatedDuration: '2-4 hours',
-      preTransfusionVitals: {
-        temperature: preVitals.temperature || 36.5,
-        pulse: preVitals.pulse || 80,
-        bp: `${preVitals.bloodPressure?.systolic || 120}/${preVitals.bloodPressure?.diastolic || 80}`,
-        respiratoryRate: preVitals.respiratoryRate || 16,
-        spo2: preVitals.oxygenSaturation || 98,
-      },
+      // Only vitals that were actually measured go on the order.
+      preTransfusionVitals: orderBaseline
+        ? {
+            temperature: orderBaseline.temperature,
+            pulse: orderBaseline.pulse,
+            bp: `${orderBaseline.bloodPressure.systolic}/${orderBaseline.bloodPressure.diastolic}`,
+            respiratoryRate: orderBaseline.respiratoryRate,
+            spo2: orderBaseline.oxygenSaturation,
+          }
+        : undefined,
       consentObtained: true,
       consentDate: new Date(),
       verifyingNurse1: verifyingNurse1,
@@ -524,6 +529,11 @@ export default function BloodTransfusionPage() {
       toast.error('Two staff members must verify');
       return;
     }
+    const baseline = completeBaselineVitals(preVitals as BaselineVitalsDraft);
+    if (!baseline) {
+      toast.error(missingVitalsMessage(missingBaselineVitals(preVitals as BaselineVitalsDraft)));
+      return;
+    }
 
     const record = bloodTransfusionService.startTransfusion(
       selectedRequest.id,
@@ -532,11 +542,11 @@ export default function BloodTransfusionPage() {
       selectedRequest.products[0]?.productType || 'packed_red_cells',
       {
         timestamp: new Date(),
-        temperature: preVitals.temperature || 36.5,
-        pulse: preVitals.pulse || 80,
-        bloodPressure: preVitals.bloodPressure || { systolic: 120, diastolic: 80 },
-        respiratoryRate: preVitals.respiratoryRate || 16,
-        oxygenSaturation: preVitals.oxygenSaturation || 98,
+        temperature: baseline.temperature,
+        pulse: baseline.pulse,
+        bloodPressure: baseline.bloodPressure,
+        respiratoryRate: baseline.respiratoryRate,
+        oxygenSaturation: baseline.oxygenSaturation,
       },
       { nurse1: verifyingNurse1, nurse2: verifyingNurse2 }
     );
@@ -799,13 +809,7 @@ export default function BloodTransfusionPage() {
                       <button
                         onClick={() => {
                           setSelectedTransfusionForVitals(transfusion);
-                          setPreVitals({
-                            temperature: 36.5,
-                            pulse: 80,
-                            bloodPressure: { systolic: 120, diastolic: 80 },
-                            respiratoryRate: 16,
-                            oxygenSaturation: 98,
-                          });
+                          setPreVitals({});
                           setShowVitalsModal(true);
                         }}
                         className="px-4 py-2 border border-gray-300 rounded-lg flex items-center gap-2 hover:bg-gray-50"
@@ -1761,8 +1765,8 @@ export default function BloodTransfusionPage() {
                       <input
                         type="number"
                         step="0.1"
-                        value={preVitals.temperature}
-                        onChange={(e) => setPreVitals(prev => ({ ...prev, temperature: Number(e.target.value) }))}
+                        value={preVitals.temperature ?? ''}
+                        onChange={(e) => setPreVitals(prev => ({ ...prev, temperature: readVitalInput(e.target.value) }))}
                         className="w-full px-3 py-2 border border-gray-200 rounded-lg"
                         title="Temperature"
                       />
@@ -1771,8 +1775,8 @@ export default function BloodTransfusionPage() {
                       <label className="block text-xs text-gray-500 mb-1">Pulse</label>
                       <input
                         type="number"
-                        value={preVitals.pulse}
-                        onChange={(e) => setPreVitals(prev => ({ ...prev, pulse: Number(e.target.value) }))}
+                        value={preVitals.pulse ?? ''}
+                        onChange={(e) => setPreVitals(prev => ({ ...prev, pulse: readVitalInput(e.target.value) }))}
                         className="w-full px-3 py-2 border border-gray-200 rounded-lg"
                         title="Pulse"
                       />
@@ -1782,20 +1786,20 @@ export default function BloodTransfusionPage() {
                       <div className="flex gap-1">
                         <input
                           type="number"
-                          value={preVitals.bloodPressure?.systolic}
+                          value={preVitals.bloodPressure?.systolic ?? ''}
                           onChange={(e) => setPreVitals(prev => ({
                             ...prev,
-                            bloodPressure: { ...prev.bloodPressure!, systolic: Number(e.target.value) }
+                            bloodPressure: { ...prev.bloodPressure, systolic: readVitalInput(e.target.value) } as { systolic: number; diastolic: number }
                           }))}
                           className="w-full px-2 py-2 border border-gray-200 rounded-lg"
                           title="Systolic Blood Pressure"
                         />
                         <input
                           type="number"
-                          value={preVitals.bloodPressure?.diastolic}
+                          value={preVitals.bloodPressure?.diastolic ?? ''}
                           onChange={(e) => setPreVitals(prev => ({
                             ...prev,
-                            bloodPressure: { ...prev.bloodPressure!, diastolic: Number(e.target.value) }
+                            bloodPressure: { ...prev.bloodPressure, diastolic: readVitalInput(e.target.value) } as { systolic: number; diastolic: number }
                           }))}
                           className="w-full px-2 py-2 border border-gray-200 rounded-lg"
                           title="Diastolic Blood Pressure"
@@ -1806,8 +1810,8 @@ export default function BloodTransfusionPage() {
                       <label className="block text-xs text-gray-500 mb-1">RR</label>
                       <input
                         type="number"
-                        value={preVitals.respiratoryRate}
-                        onChange={(e) => setPreVitals(prev => ({ ...prev, respiratoryRate: Number(e.target.value) }))}
+                        value={preVitals.respiratoryRate ?? ''}
+                        onChange={(e) => setPreVitals(prev => ({ ...prev, respiratoryRate: readVitalInput(e.target.value) }))}
                         className="w-full px-3 py-2 border border-gray-200 rounded-lg"
                         title="Respiratory Rate"
                       />
@@ -1816,8 +1820,8 @@ export default function BloodTransfusionPage() {
                       <label className="block text-xs text-gray-500 mb-1">SpO2 (%)</label>
                       <input
                         type="number"
-                        value={preVitals.oxygenSaturation}
-                        onChange={(e) => setPreVitals(prev => ({ ...prev, oxygenSaturation: Number(e.target.value) }))}
+                        value={preVitals.oxygenSaturation ?? ''}
+                        onChange={(e) => setPreVitals(prev => ({ ...prev, oxygenSaturation: readVitalInput(e.target.value) }))}
                         className="w-full px-3 py-2 border border-gray-200 rounded-lg"
                         title="Oxygen Saturation"
                       />
@@ -2079,7 +2083,7 @@ export default function BloodTransfusionPage() {
                       type="number"
                       step="0.1"
                       value={preVitals.temperature || ''}
-                      onChange={(e) => setPreVitals({ ...preVitals, temperature: parseFloat(e.target.value) || 36.5 })}
+                      onChange={(e) => setPreVitals({ ...preVitals, temperature: readVitalInput(e.target.value) })}
                       className="input"
                       title="Temperature in Celsius"
                     />
@@ -2089,7 +2093,7 @@ export default function BloodTransfusionPage() {
                     <input
                       type="number"
                       value={preVitals.pulse || ''}
-                      onChange={(e) => setPreVitals({ ...preVitals, pulse: parseInt(e.target.value) || 80 })}
+                      onChange={(e) => setPreVitals({ ...preVitals, pulse: readVitalInput(e.target.value) })}
                       className="input"
                       title="Pulse rate"
                     />
@@ -2105,9 +2109,9 @@ export default function BloodTransfusionPage() {
                       onChange={(e) => setPreVitals({
                         ...preVitals,
                         bloodPressure: {
-                          systolic: parseInt(e.target.value) || 120,
-                          diastolic: preVitals.bloodPressure?.diastolic || 80,
-                        },
+                          systolic: readVitalInput(e.target.value),
+                          diastolic: preVitals.bloodPressure?.diastolic,
+                        } as { systolic: number; diastolic: number },
                       })}
                       className="input"
                       title="Systolic blood pressure"
@@ -2121,9 +2125,9 @@ export default function BloodTransfusionPage() {
                       onChange={(e) => setPreVitals({
                         ...preVitals,
                         bloodPressure: {
-                          systolic: preVitals.bloodPressure?.systolic || 120,
-                          diastolic: parseInt(e.target.value) || 80,
-                        },
+                          systolic: preVitals.bloodPressure?.systolic,
+                          diastolic: readVitalInput(e.target.value),
+                        } as { systolic: number; diastolic: number },
                       })}
                       className="input"
                       title="Diastolic blood pressure"
@@ -2137,7 +2141,7 @@ export default function BloodTransfusionPage() {
                     <input
                       type="number"
                       value={preVitals.respiratoryRate || ''}
-                      onChange={(e) => setPreVitals({ ...preVitals, respiratoryRate: parseInt(e.target.value) || 16 })}
+                      onChange={(e) => setPreVitals({ ...preVitals, respiratoryRate: readVitalInput(e.target.value) })}
                       className="input"
                       title="Respiratory rate"
                     />
@@ -2147,7 +2151,7 @@ export default function BloodTransfusionPage() {
                     <input
                       type="number"
                       value={preVitals.oxygenSaturation || ''}
-                      onChange={(e) => setPreVitals({ ...preVitals, oxygenSaturation: parseInt(e.target.value) || 98 })}
+                      onChange={(e) => setPreVitals({ ...preVitals, oxygenSaturation: readVitalInput(e.target.value) })}
                       className="input"
                       title="Oxygen saturation"
                     />
@@ -2164,6 +2168,10 @@ export default function BloodTransfusionPage() {
                 </button>
                 <button
                   onClick={async () => {
+                    if (missingBaselineVitals(preVitals as BaselineVitalsDraft).length === 5) {
+                      toast.error('Enter at least one measured reading.');
+                      return;
+                    }
                     try {
                       // Update transfusion record with new vitals
                       await db.bloodTransfusions.update(selectedTransfusionForVitals.id, {
