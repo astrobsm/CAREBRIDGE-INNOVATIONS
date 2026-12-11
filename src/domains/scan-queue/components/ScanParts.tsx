@@ -27,7 +27,7 @@ export const StatusChip: React.FC<{ status: ScanJob['status'] }> = ({ status }) 
 
 /** Discard after asking (the job stays in the record as discarded). */
 export async function confirmDiscard(job: Pick<ScanJob, 'id' | 'label'>): Promise<boolean> {
-  if (!window.confirm(`Discard this scan (${job.label})? What Claude read will not be used. The page stays in the patient's photos.`)) return false;
+  if (!window.confirm(`Discard this scan (${job.label})? What Claude read will not be used. The page is kept, not deleted, but it no longer shows in the patient's photos; it still opens from Scanned documents.`)) return false;
   await discardScanJob(job.id);
   toast('Scan discarded');
   return true;

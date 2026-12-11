@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import jsPDF from 'jspdf';
 import toast from 'react-hot-toast';
@@ -31,6 +31,14 @@ import {
 } from '../utils/documentClassifier';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { Sheet } from '../../../components/motion';
+import type { CapturedPhoto } from '../../photos/photoService';
+import { enqueueScan, loadJobPages, markScanJobApplied, runScanJob, watchScanJob } from '../../scan-queue/queue';
+import { useFormScanJobs } from '../../scan-queue/hooks';
+import { captureDataUrl } from '../../scan-queue/capture';
+import { EarlierScans, SavedOnDevice } from '../../scan-queue/components/ScanParts';
+import type { ScanJob } from '../../scan-queue/records';
+import type { DocumentFields } from '../../scan-queue/readers';
+import { documentScanContext, documentScanReturnPath, pagesWithRead } from '../utils/documentScan';
 
 interface Props {
   patientId?: string;
@@ -39,6 +47,8 @@ interface Props {
   wardRoundId?: string;
   admissionId?: string;
   encounterId?: string;
+  /** Open this scan job for review (a scan read in the background). */
+  initialJobId?: string | null;
   onClose: () => void;
   onSaved?: (doc: ScannedDocument) => void;
 }
@@ -125,27 +135,31 @@ export default function DocumentScanner({
   wardRoundId,
   admissionId,
   encounterId,
+  initialJobId,
   onClose,
   onSaved,
 }: Props) {
   const { user } = useAuth();
   const [pages, setPages] = useState<ScannedDocumentPage[]>([]);
-  /** Images staged for scanning but not yet processed. */
+  /** Images staged for scanning but not yet saved. */
   const [queue, setQueue] = useState<QueuedImage[]>([]);
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<{ current: number; total: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [title, setTitle] = useState('');
   const [docType, setDocType] = useState<ScannedDocumentType>('other');
   const [fullText, setFullText] = useState('');
   const [fields, setFields] = useState<ScannedDocumentField[]>([]);
   const [autoApplied, setAutoApplied] = useState(false);
-
-  // Pre-warm the OCR engine as soon as the scanner opens so the first page is
-  // ready to read the moment the user finishes capturing — no cold-start wait.
-  useEffect(() => {
-    void ocrService.warmUpOcr('eng');
-  }, []);
+  /** The scan jobs behind the pages on screen (marked applied when the document is saved). */
+  const [jobIds, setJobIds] = useState<string[]>([]);
+  const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
+  /** The round's context of a scan reopened later (from its return path). */
+  const [ctx, setCtx] = useState<{ admissionId?: string; encounterId?: string; wardRoundId?: string }>({});
+  const here = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const earlier = useFormScanJobs('document', patientId ? { patientId } : { path: here });
+  const mounted = useRef(true);
+  const unwatch = useRef<() => void>(() => {});
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
 
   /** Stage one or more images (data URLs) for later batch scanning. */
   const enqueue = useCallback((dataUrls: string[]) => {
@@ -193,70 +207,98 @@ export default function DocumentScanner({
     setQueue((prev) => prev.filter((q) => q.id !== id));
   };
 
-  /** Run OCR on every staged image, then move them all into pages. */
-  const processQueue = useCallback(async () => {
-    if (queue.length === 0 || busy) return;
-    const items = [...queue];
-    setBusy(true);
-    setProgress({ current: 0, total: items.length });
-
-    const newPages: ScannedDocumentPage[] = [];
-    let failures = 0;
-
-    for (let i = 0; i < items.length; i++) {
-      setProgress({ current: i + 1, total: items.length });
-      try {
-        const result = await ocrService.performOCR(items[i].dataUrl, {
-          language: 'eng',
-          enhanceHandwriting: true,
-          preprocessImage: true,
-          useCloudOCR: true, // offline first, cloud fallback for handwriting when online
-          medicalContext: true,
-        });
-        newPages.push({
-          id: items[i].id,
-          imageDataUrl: items[i].dataUrl,
-          ocrText: result.text || '',
-          confidence: Math.round(result.confidence || 0),
-        });
-      } catch (e) {
-        console.error('[DocumentScanner] OCR failed on page', i + 1, e);
-        failures += 1;
-        // Keep the image so it is not lost — text can be typed in manually.
-        newPages.push({
-          id: items[i].id,
-          imageDataUrl: items[i].dataUrl,
-          ocrText: '',
-          confidence: 0,
-        });
-      }
-    }
-
-    setQueue([]);
+  /** What Claude read → the pages' text, the type and the fields (until the user edits them). */
+  const fill = useCallback((read: DocumentFields) => {
     setPages((prev) => {
-      const next = [...prev, ...newPages];
-      // Re-run auto classification/extraction until the user edits manually.
+      const next = pagesWithRead(prev, read);
       if (!autoApplied) {
-        const combined = next.map((p) => p.ocrText).join('\n\n');
+        const combined = next.map((p) => p.ocrText).filter(Boolean).join('\n\n');
         setFullText(combined);
         setDocType(classifyDocument(combined));
         setFields(extractFields(combined));
       }
       return next;
     });
+    const failed = read.pages.filter((p) => p.error).length;
+    if (failed) toast(`${read.pages.length - failed} page${read.pages.length - failed === 1 ? '' : 's'} read, ${failed} could not be read — add the text by hand.`, { icon: '⚠️' });
+  }, [autoApplied]);
 
-    setProgress(null);
-    setBusy(false);
-
-    const ok = newPages.length - failures;
-    if (failures === 0) {
-      toast.success(`${ok} page${ok === 1 ? '' : 's'} scanned.`);
-    } else if (ok === 0) {
-      toast.error('Could not read any pages. Try clearer photos.');
-    } else {
-      toast(`${ok} scanned, ${failures} unreadable — add text manually.`, { icon: '⚠️' });
+  /**
+   * Save every staged page and a scan job on this device FIRST (offline-first
+   * scan queue), then read them with Claude now, or later in the background.
+   * Nothing is read on the device (no on-device OCR fallback).
+   */
+  const processQueue = useCallback(async () => {
+    if (queue.length === 0 || busy) return;
+    if (!user) { toast.error('Sign in to scan'); return; }
+    const items = [...queue];
+    setBusy(true);
+    setDeferred(null);
+    try {
+      const captured: CapturedPhoto[] = [];
+      for (const item of items) {
+        try { captured.push(await captureDataUrl(item.dataUrl)); } catch { /* not an image: left out */ }
+      }
+      if (!captured.length) { toast.error('Those files are not images.'); return; }
+      const patient = patientId ? (await db.patients.get(patientId)) ?? null : null;
+      const job = await enqueueScan({
+        target: 'document',
+        label: captured.length > 1 ? `Document, ${captured.length} pages` : 'Document',
+        documentType: 'document',
+        patient: patientId
+          ? (patient ?? { id: patientId, firstName: patientName || '', lastName: '', hospitalNumber: '', hospitalId: hospitalId ?? '', registeredHospitalId: hospitalId ?? '' })
+          : null,
+        returnPath: documentScanReturnPath({ patientId, admissionId, encounterId, wardRoundId }, here),
+        pages: captured,
+        user,
+        photoKind: 'document',
+        caption: 'Document, scanned for reading',
+      });
+      if (!mounted.current) return;
+      setQueue([]);
+      setJobIds((ids) => [...ids, job.id]);
+      setPages((prev) => [...prev, ...captured.map((c) => ({ id: c.id, imageDataUrl: c.dataUrl, ocrText: '' }))]);
+      unwatch.current = watchScanJob(job.id);
+      const after = await runScanJob(job.id);
+      unwatch.current();
+      if (!mounted.current) return; // closed while reading: the toast announces it
+      if (after?.status === 'ready' && after.fields) {
+        fill(after.fields as DocumentFields);
+        toast.success(`${captured.length} page${captured.length === 1 ? '' : 's'} read by Claude. Check the text before saving.`);
+        return;
+      }
+      setDeferred({ reason: after?.lastError ?? null, failed: after?.status === 'failed' });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'The pages could not be saved');
+    } finally {
+      if (mounted.current) { unwatch.current(); setBusy(false); }
     }
-  }, [queue, busy, autoApplied]);
+  }, [queue, busy, user, patientId, patientName, hospitalId, admissionId, encounterId, wardRoundId, here, fill]);
+
+  /** Open a scan that has been read: its pages back, the text filled to check. */
+  const reviewJob = useCallback(async (job: ScanJob) => {
+    const stored = await loadJobPages(job);
+    if (!mounted.current) return;
+    if (!stored.length) { toast.error('The scanned pages are not on this device yet. Try again after the next sync.'); return; }
+    setQueue([]);
+    setDeferred(null);
+    setAutoApplied(false);
+    setJobIds([job.id]);
+    setCtx(documentScanContext(job.returnPath));
+    setPages(pagesWithRead(stored.map((p) => ({ id: p.id, imageDataUrl: p.dataUrl, ocrText: '' })), job.fields as DocumentFields | null));
+    const read = job.fields as DocumentFields | null;
+    const combined = read?.text ?? '';
+    setFullText(combined);
+    setDocType(read?.documentType ?? classifyDocument(combined));
+    setFields(read?.extractedFields ?? extractFields(combined));
+  }, []);
+
+  useEffect(() => {
+    if (!initialJobId) return;
+    void db.scanJobs.get(initialJobId).then((j) => {
+      if (j && j.status === 'ready' && j.target === 'document' && (!patientId || j.patientId === patientId)) void reviewJob(j);
+    });
+  }, [initialJobId, patientId, reviewJob]);
 
   const removePage = (id: string) => {
     setPages((prev) => {
@@ -290,9 +332,9 @@ export default function DocumentScanner({
         patientId,
         patientName,
         hospitalId,
-        wardRoundId,
-        encounterId,
-        admissionId,
+        wardRoundId: wardRoundId ?? ctx.wardRoundId,
+        encounterId: encounterId ?? ctx.encounterId,
+        admissionId: admissionId ?? ctx.admissionId,
         documentType: docType,
         title: title || DOCUMENT_TYPE_LABELS[docType],
         pages,
@@ -306,6 +348,8 @@ export default function DocumentScanner({
       };
       await db.scannedDocuments.add(doc);
       void syncRecord('scannedDocuments', doc as unknown as Record<string, unknown>);
+      // The clinician confirmed the text (read by Claude, or typed): the scans are applied.
+      if (user) for (const id of jobIds) await markScanJobApplied(id, user);
       toast.success('Document saved and attached.');
       onSaved?.(doc);
       onClose();
@@ -317,13 +361,11 @@ export default function DocumentScanner({
     }
   };
 
-  const avgConfidence = useMemo(
-    () =>
-      pages.length
-        ? Math.round(pages.reduce((s, p) => s + p.confidence, 0) / pages.length)
-        : 0,
-    [pages]
-  );
+  /** On-device OCR's confidence, for pages that have one (Claude gives none). */
+  const avgConfidence = useMemo(() => {
+    const scored = pages.filter((p) => typeof p.confidence === 'number');
+    return scored.length ? Math.round(scored.reduce((s, p) => s + (p.confidence as number), 0) / scored.length) : null;
+  }, [pages]);
 
   // Captured pages are unsaved work: Escape keeps them, and no backdrop close (as before).
   return (
@@ -336,7 +378,7 @@ export default function DocumentScanner({
           <div className="flex-1">
             <h2 className="text-sm font-semibold text-gray-900">Scan document</h2>
             <p className="text-xs text-gray-500">
-              {patientName ? `For ${patientName} · ` : ''}Add multiple pages, then scan all — auto-classified
+              {patientName ? `For ${patientName} · ` : ''}Add the pages in order, then save and read with Claude — auto-classified
             </p>
           </div>
           <button onClick={close} className="rounded-lg p-2 hover:bg-gray-100" title="Close">
@@ -378,32 +420,41 @@ export default function DocumentScanner({
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {busy ? <Loader2 size={16} className="animate-spin" /> : <ScanSearch size={16} />}
-              Scan &amp; process all ({queue.length})
+              Save and read with Claude ({queue.length})
             </button>
           )}
           {busy && (
             <span className="inline-flex items-center gap-2 text-sm text-indigo-600">
               <Loader2 size={16} className="animate-spin" />
-              {progress ? `Reading ${progress.current}/${progress.total}…` : 'Reading…'}
+              Saved on this device. Claude is reading…
             </span>
           )}
           {pages.length > 0 && !busy && (
             <span className="ml-auto self-center text-xs text-gray-500">
-              {pages.length} page{pages.length > 1 ? 's' : ''} · avg {avgConfidence}%
+              {pages.length} page{pages.length > 1 ? 's' : ''}{avgConfidence !== null ? ` · avg ${avgConfidence}%` : ''}
             </span>
           )}
         </div>
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-4 py-3">
+          {pages.length === 0 && queue.length === 0 && (
+            <EarlierScans jobs={earlier} onReview={(j) => void reviewJob(j)} />
+          )}
+          {deferred && (
+            <div className="mb-3">
+              <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={close}
+                extra={<button type="button" className="px-3 py-1.5 rounded-lg border text-sm" onClick={() => setDeferred(null)}>Type the text instead</button>} />
+            </div>
+          )}
           {pages.length === 0 && queue.length === 0 ? (
             <div className="flex h-full flex-col items-center justify-center text-center text-gray-400">
               <FileText size={40} />
               <p className="mt-3 max-w-xs text-sm">
                 Add multiple pages from the camera, gallery or files, then tap
-                <span className="font-medium"> Scan &amp; process all</span>. Each page is read
-                with OCR (offline, with a cloud fallback for handwriting when online), then
-                classified and its fields detected automatically.
+                <span className="font-medium"> Save and read with Claude</span>. The pages are saved on
+                this device first; Claude reads each page (now, or when the network returns), then
+                the document is classified and its fields detected. Check the text before saving.
               </p>
             </div>
           ) : (

@@ -5,7 +5,8 @@
  * Comprehensive blood transfusion management interface
  */
 
-import { useState, useMemo, useRef } from 'react';
+import { useEffect, useState, useMemo } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -26,8 +27,6 @@ import {
   ClipboardCheck,
   Download,
   Upload,
-  Camera,
-  FileUp,
   ClipboardList,
   Eye,
   BarChart3,
@@ -59,6 +58,9 @@ import {
   type TransfusionMonitoringChartData,
 } from '../../../utils/transfusionPdfGenerator';
 import TransfusionMonitoringChartView from '../components/TransfusionMonitoringChartView';
+import TransfusionChartScanSheet, { TRANSFUSION_SCAN_PATH } from '../components/TransfusionChartScanSheet';
+import { useFormScanJobs } from '../../scan-queue/hooks';
+import { ScanBanner } from '../../scan-queue/components/ScanParts';
 import type { TransfusionOrder, TransfusionMonitoringChart, TransfusionMonitoringEntry, Patient } from '../../../types';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
@@ -85,17 +87,31 @@ const urgencyColors: Record<TransfusionUrgency, string> = {
 
 export default function BloodTransfusionPage() {
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<TabType>('requests');
+  // A scanned chart to review (?scanJob=: the toast's Open, the tray, the banner) opens the Charts tab.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const scanJobParam = searchParams.get('scanJob');
+  const [activeTab, setActiveTab] = useState<TabType>(() => (searchParams.get('tab') === 'charts' || scanJobParam ? 'charts' : 'requests'));
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showStartModal, setShowStartModal] = useState(false);
   const [showReactionModal, setShowReactionModal] = useState(false);
-  const [showChartUploadModal, setShowChartUploadModal] = useState(false);
+  const [showChartUploadModal, setShowChartUploadModal] = useState(!!scanJobParam);
+  const chartScanJobs = useFormScanJobs('transfusion_chart', { path: TRANSFUSION_SCAN_PATH });
+  useEffect(() => {
+    if (!scanJobParam) return;
+    setActiveTab('charts');
+    setShowChartUploadModal(true);
+  }, [scanJobParam]);
+  const reviewChartScan = (jobId: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('tab', 'charts');
+    if (jobId) next.set('scanJob', jobId); else next.delete('scanJob');
+    setSearchParams(next, { replace: true });
+    setShowChartUploadModal(true);
+  };
   const [showVitalsModal, setShowVitalsModal] = useState(false);
   const [selectedTransfusionForVitals, setSelectedTransfusionForVitals] = useState<TransfusionRecord | null>(null);
   const [selectedOrderForView, setSelectedOrderForView] = useState<TransfusionOrder | null>(null);
   const [selectedChartForView, setSelectedChartForView] = useState<TransfusionMonitoringChart | null>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const cameraInputRef = useRef<HTMLInputElement>(null);
   const [selectedRequest, setSelectedRequest] = useState<TransfusionRequest | null>(null);
   const [expandedSections, setExpandedSections] = useState<string[]>(['checklist']);
 
@@ -104,12 +120,6 @@ export default function BloodTransfusionPage() {
   const [activeTransfusions, setActiveTransfusions] = useState<TransfusionRecord[]>([]);
   const [selectedPatientId, setSelectedPatientId] = useState('');
   
-  // Chart upload states
-  const [chartUploadFile, setChartUploadFile] = useState<File | null>(null);
-  const [chartUploadPreview, setChartUploadPreview] = useState<string>('');
-  const [chartOcrText, setChartOcrText] = useState('');
-  const [isProcessingOcr, setIsProcessingOcr] = useState(false);
-  const [selectedPatientForChart, setSelectedPatientForChart] = useState<Patient | null>(null);
   
   // Digital monitoring chart states
   const [showCreateDigitalChartModal, setShowCreateDigitalChartModal] = useState(false);
@@ -329,102 +339,6 @@ export default function BloodTransfusionPage() {
       console.error('Error generating chart template:', error);
       toast.error('Failed to generate chart template');
     }
-  };
-  
-  // Handle file upload for chart
-  const handleChartFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    
-    setChartUploadFile(file);
-    
-    // Create preview
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setChartUploadPreview(reader.result as string);
-    };
-    reader.readAsDataURL(file);
-  };
-  
-  // Simple OCR using Canvas (basic text extraction simulation)
-  const handleProcessOCR = async () => {
-    if (!chartUploadFile) {
-      toast.error('Please upload an image first');
-      return;
-    }
-    
-    setIsProcessingOcr(true);
-    
-    // Simulate OCR processing (in real implementation, use Tesseract.js or cloud OCR)
-    // For now, we'll create a placeholder
-    setTimeout(() => {
-      const simulatedOcrText = `
-BLOOD TRANSFUSION MONITORING CHART
-===================================
-Patient: ${selectedPatientForChart?.firstName || ''} ${selectedPatientForChart?.lastName || ''}
-Hospital No: ${selectedPatientForChart?.hospitalNumber || ''}
-Date: ${format(new Date(), 'dd/MM/yyyy')}
-
-Time-based monitoring entries would be extracted here.
-This is a placeholder for actual OCR text extraction.
-
-To implement full OCR:
-1. Install tesseract.js: npm install tesseract.js
-2. Use Tesseract.recognize() on the uploaded image
-
-Note: Uploaded chart stored successfully.
-      `.trim();
-      
-      setChartOcrText(simulatedOcrText);
-      setIsProcessingOcr(false);
-      toast.success('Chart processed. For full OCR, integrate Tesseract.js');
-    }, 2000);
-  };
-  
-  // Save uploaded chart to database
-  const handleSaveUploadedChart = async () => {
-    if (!selectedPatientForChart) {
-      toast.error('Please select a patient');
-      return;
-    }
-    
-    const newChart: TransfusionMonitoringChart = {
-      id: uuidv4(),
-      chartId: `CHART-${Date.now()}`,
-      patientId: selectedPatientForChart.id,
-      hospitalId: defaultHospital?.id,
-      patientName: patientFullName(selectedPatientForChart),
-      hospitalNumber: selectedPatientForChart.hospitalNumber,
-      wardBed: '',
-      chartDate: new Date(),
-      productType: '',
-      unitNumber: '',
-      entries: [],
-      uploadedChartBase64: chartUploadPreview,
-      ocrText: chartOcrText,
-      ocrProcessedAt: chartOcrText ? new Date() : undefined,
-      status: 'uploaded',
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    };
-    
-    try {
-      await db.transfusionMonitoringCharts.add(newChart);
-      syncRecord('transfusionMonitoringCharts', newChart as unknown as Record<string, unknown>);
-      toast.success('Chart uploaded successfully');
-      setShowChartUploadModal(false);
-      resetChartUploadForm();
-    } catch (error) {
-      console.error('Error saving chart:', error);
-      toast.error('Failed to save chart');
-    }
-  };
-  
-  const resetChartUploadForm = () => {
-    setChartUploadFile(null);
-    setChartUploadPreview('');
-    setChartOcrText('');
-    setSelectedPatientForChart(null);
   };
   
   // Create a new digital monitoring chart
@@ -1178,6 +1092,9 @@ Note: Uploaded chart stored successfully.
               </div>
             </div>
 
+            {/* Scanned charts saved on a device and read (or waiting) on the scan queue */}
+            <ScanBanner jobs={chartScanJobs} onReview={j => reviewChartScan(j.status === 'ready' ? j.id : null)} />
+
             {/* Two options info boxes */}
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
               <div className="bg-purple-50 border border-purple-200 rounded-xl p-4">
@@ -1208,7 +1125,7 @@ Note: Uploaded chart stored successfully.
                   <li>Download the blank monitoring chart template</li>
                   <li>Print and fill during transfusion</li>
                   <li>Scan or photograph the filled chart</li>
-                  <li>Upload here for digital storage</li>
+                  <li>Upload here: Claude reads it into pre-, during- and post-transfusion readings for you to check</li>
                 </ol>
                 <button
                   onClick={handleGenerateChartTemplate}
@@ -1983,142 +1900,13 @@ Note: Uploaded chart stored successfully.
         )}
       </Sheet>
 
-      {/* Chart Upload Modal */}
-      <Sheet open={showChartUploadModal} onClose={() => setShowChartUploadModal(false)} label="Upload Monitoring Chart" size="2xl">
-        {() => (
-            <div>
-              <div className="flex items-center justify-between p-4 border-b bg-green-50">
-                <h2 className="text-xl font-semibold flex items-center gap-2">
-                  <Upload className="text-green-600" />
-                  Upload Monitoring Chart
-                </h2>
-                <button onClick={() => { setShowChartUploadModal(false); resetChartUploadForm(); }} className="p-2 hover:bg-green-100 rounded-lg" title="Close">
-                  <X size={20} />
-                </button>
-              </div>
-
-              <div className="p-6 overflow-y-auto max-h-[calc(90vh-8rem)] space-y-6">
-                {/* Patient Selection */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Select Patient *</label>
-                  <PatientSelector
-                    value={selectedPatientForChart?.id || ''}
-                    onChange={(patientId, patient) => {
-                      setSelectedPatientForChart(patient || null);
-                    }}
-                    placeholder="Search patient for monitoring chart..."
-                  />
-                </div>
-
-                {/* Upload Options */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">Upload Chart Image</label>
-                  <div className="flex gap-3">
-                    <button
-                      onClick={() => fileInputRef.current?.click()}
-                      className="flex-1 p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-green-400 hover:bg-green-50 transition-colors"
-                    >
-                      <FileUp className="mx-auto text-gray-400 mb-2" size={32} />
-                      <p className="text-sm text-gray-600">Upload from device</p>
-                    </button>
-                    <button
-                      onClick={() => cameraInputRef.current?.click()}
-                      className="flex-1 p-4 border-2 border-dashed border-gray-300 rounded-lg hover:border-green-400 hover:bg-green-50 transition-colors"
-                    >
-                      <Camera className="mx-auto text-gray-400 mb-2" size={32} />
-                      <p className="text-sm text-gray-600">Take a photo</p>
-                    </button>
-                  </div>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/*"
-                    onChange={handleChartFileUpload}
-                    className="hidden"
-                    title="Upload chart image from device"
-                  />
-                  <input
-                    ref={cameraInputRef}
-                    type="file"
-                    accept="image/*"
-                    capture="environment"
-                    onChange={handleChartFileUpload}
-                    className="hidden"
-                    title="Capture chart image with camera"
-                  />
-                </div>
-
-                {/* Preview */}
-                {chartUploadPreview && (
-                  <div className="border rounded-lg overflow-hidden">
-                    <img
-                      src={chartUploadPreview}
-                      alt="Chart preview"
-                      className="w-full max-h-64 object-contain bg-gray-50"
-                    />
-                  </div>
-                )}
-
-                {/* OCR Section */}
-                {chartUploadFile && (
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <label className="block text-sm font-medium text-gray-700">Text Extraction (OCR)</label>
-                      <button
-                        onClick={handleProcessOCR}
-                        disabled={isProcessingOcr}
-                        className="px-3 py-1 bg-blue-600 text-white rounded-lg text-sm flex items-center gap-1 hover:bg-blue-700 disabled:opacity-50"
-                      >
-                        {isProcessingOcr ? (
-                          <>
-                            <RefreshCw className="animate-spin" size={14} />
-                            Processing...
-                          </>
-                        ) : (
-                          <>
-                            <FileText size={14} />
-                            Extract Text
-                          </>
-                        )}
-                      </button>
-                    </div>
-                    
-                    {chartOcrText && (
-                      <textarea
-                        value={chartOcrText}
-                        onChange={(e) => setChartOcrText(e.target.value)}
-                        rows={6}
-                        className="w-full px-4 py-2 border border-gray-200 rounded-lg text-sm font-mono"
-                        placeholder="Extracted text will appear here..."
-                      />
-                    )}
-                    
-                    <p className="text-xs text-gray-500">
-                      Note: For full OCR functionality, integrate Tesseract.js. The extracted text can be edited before saving.
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              <div className="flex justify-end gap-2 p-4 border-t bg-gray-50">
-                <button
-                  onClick={() => { setShowChartUploadModal(false); resetChartUploadForm(); }}
-                  className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  onClick={handleSaveUploadedChart}
-                  disabled={!selectedPatientForChart || !chartUploadFile}
-                  className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2"
-                >
-                  <CheckCircle2 size={16} />
-                  Save Chart
-                </button>
-              </div>
-            </div>
-        )}
-      </Sheet>
+      {/* Chart upload: saved on the device first, read by Claude on the scan queue, confirmed here */}
+      <TransfusionChartScanSheet
+        open={showChartUploadModal}
+        onClose={() => { setShowChartUploadModal(false); if (scanJobParam) { const next = new URLSearchParams(searchParams); next.delete('scanJob'); setSearchParams(next, { replace: true }); } }}
+        hospitalId={defaultHospital?.id}
+        initialJobId={scanJobParam}
+      />
 
       {/* Order View Modal */}
       <Sheet open={!!selectedOrderForView} onClose={() => setSelectedOrderForView(null)} label="Order details" size="2xl" dragToDismiss>

@@ -1,5 +1,14 @@
-import { useMemo, useState } from 'react';
+/**
+ * The patient's "Scanned documents": the documents saved from the document
+ * scanner and, on the patient's page (withScanJobs), every scan read by Claude
+ * on the offline-first scan queue (lab slips, MDT notes, scanned text,
+ * transfusion charts, documents), in ONE section. A document scan read in the
+ * background is checked and saved from here (?scanJob=, the toast's Open);
+ * the other scans open beside what was read (Open the form to confirm).
+ */
+import { useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useSearchParams } from 'react-router-dom';
 import { Sheet } from '../../../components/motion';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
@@ -10,10 +19,17 @@ import {
   Trash2,
   ExternalLink,
   FileScan,
+  ScanLine,
 } from 'lucide-react';
 import { db } from '../../../database';
-import type { ScannedDocument } from '../../../types';
+import type { Patient, ScannedDocument } from '../../../types';
 import { DOCUMENT_TYPE_LABELS } from '../utils/documentClassifier';
+import { scanJobsForSection } from '../utils/documentScan';
+import DocumentScanner from './DocumentScanner';
+import { PatientScanJobsList, usePatientScanList } from '../../scan-queue/components/PatientScanJobsSection';
+import ScanJobViewer from '../../scan-queue/components/ScanJobViewer';
+import type { ScanJob } from '../../scan-queue/records';
+import { patientFullName } from '../../../utils/patientName';
 
 interface Props {
   patientId?: string;
@@ -21,6 +37,9 @@ interface Props {
   /** Compact heading style for embedding inside a patient panel. */
   compact?: boolean;
   className?: string;
+  /** The patient's page: list the scans read by Claude in the same section, and scan from here. */
+  withScanJobs?: boolean;
+  patient?: Patient;
 }
 
 /** Convert a jsPDF data URI to a Blob URL so browsers open it reliably. */
@@ -42,8 +61,39 @@ export default function ScannedDocumentsPanel({
   wardRoundId,
   compact = false,
   className = '',
+  withScanJobs = false,
+  patient,
 }: Props) {
   const [preview, setPreview] = useState<ScannedDocument | null>(null);
+  const [viewing, setViewing] = useState<ScanJob | null>(null);
+  const [scanner, setScanner] = useState<{ jobId: string | null } | null>(null);
+  const [showDiscarded, setShowDiscarded] = useState(false);
+  const { jobs, localOnly } = usePatientScanList(patientId, withScanJobs && !!patientId);
+  const [params, setParams] = useSearchParams();
+  const scanJobParam = withScanJobs ? params.get('scanJob') : null;
+
+  // A scan read in the background, opened from the toast or the tray (?scanJob=).
+  useEffect(() => {
+    if (!scanJobParam) return;
+    let live = true;
+    void db.scanJobs.get(scanJobParam).then(j => {
+      if (!live || !j || j.patientId !== patientId) return;
+      if (j.target === 'document' && j.status === 'ready') setScanner({ jobId: j.id });
+      else setViewing(j);
+    });
+    return () => { live = false; };
+  }, [scanJobParam, patientId]);
+
+  const clearScanParam = () => {
+    if (!params.get('scanJob')) return;
+    const next = new URLSearchParams(params);
+    next.delete('scanJob');
+    setParams(next, { replace: true });
+  };
+  const openJob = (j: ScanJob) => {
+    if (j.target === 'document' && j.status === 'ready') setScanner({ jobId: j.id });
+    else setViewing(j);
+  };
 
   const docs = useLiveQuery(async () => {
     if (!patientId && !wardRoundId) return [] as ScannedDocument[];
@@ -88,25 +138,68 @@ export default function ScannedDocumentsPanel({
     toast.success('Document deleted.');
   };
 
-  const count = docs?.length ?? 0;
+  const scans = withScanJobs ? scanJobsForSection(jobs ?? [], docs ?? [], showDiscarded) : { list: [] as ScanJob[], hiddenDiscarded: 0 };
+  const count = (docs?.length ?? 0) + scans.list.length;
+
+  // The scanner (here: a new scan, or a document read in the background to check and save) and the scan viewer.
+  const overlays = (
+    <>
+      {scanner && patientId && (
+        <DocumentScanner
+          key={scanner.jobId ?? 'new'}
+          patientId={patientId}
+          patientName={patient ? patientFullName(patient) : undefined}
+          hospitalId={patient?.hospitalId || patient?.registeredHospitalId}
+          initialJobId={scanner.jobId}
+          onClose={() => { setScanner(null); clearScanParam(); }}
+        />
+      )}
+      {viewing && <ScanJobViewer job={viewing} localOnly={localOnly(viewing)} onClose={() => { setViewing(null); clearScanParam(); }} />}
+    </>
+  );
+  const scanButton = withScanJobs && patientId && (
+    <button type="button" onClick={() => setScanner({ jobId: null })} className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-indigo-300 px-2.5 py-1 text-xs font-medium text-indigo-700 hover:bg-indigo-50">
+      <ScanLine size={14} /> Scan a document
+    </button>
+  );
+
   if (count === 0) {
-    return compact ? null : (
-      <div className={`rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400 ${className}`}>
-        No scanned documents yet.
+    if (compact) return null;
+    return (
+      <div className={className} data-testid="scanned-documents-section">
+        {withScanJobs && (
+          <div className="mb-2 flex items-center gap-2">
+            <FileScan size={16} className="text-indigo-600" />
+            <h3 className="text-sm font-semibold text-gray-700">Scanned documents (0)</h3>
+            {scanButton}
+          </div>
+        )}
+        <div className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400">
+          No scanned documents yet.{withScanJobs ? ' Documents scanned here, and lab slips, MDT notes, transfusion charts and text read by Claude, appear here from every device.' : ''}
+        </div>
+        {scans.hiddenDiscarded > 0 && <button type="button" className="mt-1 text-xs text-sky-700" onClick={() => setShowDiscarded(true)}>Show {scans.hiddenDiscarded} discarded</button>}
+        {overlays}
       </div>
     );
   }
 
   return (
-    <div className={className}>
+    <div className={className} data-testid={withScanJobs ? 'scanned-documents-section' : undefined}>
       <div className="mb-2 flex items-center gap-2">
         <FileScan size={compact ? 14 : 16} className="text-indigo-600" />
         <h3 className={`font-semibold text-gray-700 ${compact ? 'text-xs' : 'text-sm'}`}>
           Scanned documents ({count})
         </h3>
+        {scanButton}
       </div>
+      {withScanJobs && (
+        <div className="mb-1.5">
+          <PatientScanJobsList jobs={scans.list} localOnly={localOnly} onOpen={openJob} />
+          {scans.hiddenDiscarded > 0 && <button type="button" className="mt-1 text-xs text-sky-700" onClick={() => setShowDiscarded(true)}>Show {scans.hiddenDiscarded} discarded</button>}
+        </div>
+      )}
       <div className="space-y-1.5">
-        {docs!.map((doc) => (
+        {(docs ?? []).map((doc) => (
           <button
             key={doc.id}
             onClick={() => setPreview(doc)}
@@ -226,6 +319,7 @@ export default function ScannedDocumentsPanel({
             </div>
         )}
       </Sheet>
+      {overlays}
     </div>
   );
 }

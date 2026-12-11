@@ -2338,7 +2338,8 @@ export interface ScannedDocumentPage {
   id: string;
   imageDataUrl: string;
   ocrText: string;
-  confidence: number;
+  /** On-device OCR's 0-100; absent when the page was read by Claude (which gives none). */
+  confidence?: number;
 }
 
 export interface ScannedDocument {
@@ -4142,6 +4143,10 @@ export interface TransfusionMonitoringEntry {
   volumeInfused?: number;
   symptoms?: string;
   nurseInitials?: string;
+  /** Pre-, during- or post-transfusion (set when the entry came from a scanned chart). Inside the entries JSONB. */
+  phase?: 'pre' | 'during' | 'post';
+  /** The clock time written beside a labelled row of a scanned chart. */
+  clockTime?: string;
 }
 
 export interface TransfusionMonitoringChart {

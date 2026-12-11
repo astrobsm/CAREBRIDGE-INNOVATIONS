@@ -6,11 +6,17 @@
  * the queue waits for the network. There is NO fallback to on-device OCR for
  * these scanners: its output is poor and the scan would look finished.
  */
-import { aiFailureReason, proxyVision } from '../../services/aiProxy';
+import { aiFailureReason, proxyVision, proxyVisionJsonText } from '../../services/aiProxy';
 import { scanLabSlip } from '../results/resultsService';
 import type { PageRead } from '../results/multiSlip';
 import { scanMdtNote } from '../mdt/service';
 import type { MdtScanResult } from '../mdt/scan';
+import {
+  TRANSFUSION_SCAN_SYSTEM_PROMPT, TRANSFUSION_SCAN_USER_TEXT, normaliseTransfusionScan, transfusionScanText,
+  type TransfusionChartScan,
+} from '../clinical/transfusionChartScan';
+import { classifyDocument, extractFields } from '../document-scanner/utils/documentClassifier';
+import type { ScannedDocumentField, ScannedDocumentType } from '../../types';
 import { isTransientError, type ScanTarget } from './records';
 
 export interface ReaderPage { id: string; dataUrl: string }
@@ -23,6 +29,19 @@ export interface LabSlipFields { reads: PageRead[] }
 export type MdtNoteFields = MdtScanResult;
 /** Scan to text: the text of every page, joined. */
 export interface ScanTextFields { text: string }
+/** Transfusion chart: the chart's fields and its series of readings (see transfusionChartScan.ts). */
+export type TransfusionChartFields = TransfusionChartScan;
+/**
+ * Document scanner: the text of each page, in page order (a page Claude could
+ * not read keeps its place with the reason), the joined text, and the type and
+ * fields the app's own classifier finds in that text.
+ */
+export interface DocumentFields {
+  pages: Array<{ id: string; text: string; error?: string }>;
+  text: string;
+  documentType: ScannedDocumentType;
+  extractedFields: ScannedDocumentField[];
+}
 
 const readLabSlip: ScanReader = async (pages, signal) => {
   const reads: PageRead[] = [];
@@ -70,8 +89,36 @@ const readText: ScanReader = async (pages, signal) => {
   return { fields, rawText: text, confidence: null };
 };
 
+/** The chart's pages read together (up to the proxy's image limit, as the MDT note). */
+const readTransfusionChart: ScanReader = async (pages, signal) => {
+  const raw = await proxyVisionJsonText(pages.map(p => p.dataUrl), TRANSFUSION_SCAN_SYSTEM_PROMPT, TRANSFUSION_SCAN_USER_TEXT, 4000, signal);
+  const scan = normaliseTransfusionScan(raw);
+  return { fields: scan, rawText: transfusionScanText(scan), confidence: null };
+};
+
+/** Every page read on its own, kept in page order (multi-page documents). */
+const readDocument: ScanReader = async (pages, signal) => {
+  const out: DocumentFields['pages'] = [];
+  let firstHard: unknown;
+  for (const p of pages) {
+    try {
+      out.push({ id: p.id, text: (await proxyVision(p.dataUrl, true, signal)).trim() });
+    } catch (e) {
+      if (isTransientError(e)) throw e; // wait for the network, read every page again
+      firstHard ??= e;
+      out.push({ id: p.id, text: '', error: aiFailureReason(e) });
+    }
+  }
+  if (firstHard !== undefined && out.every(x => x.error)) throw firstHard;
+  const text = out.map(x => x.text).filter(Boolean).join('\n\n');
+  const fields: DocumentFields = { pages: out, text, documentType: classifyDocument(text), extractedFields: extractFields(text) };
+  return { fields, rawText: text, confidence: null };
+};
+
 export const SCAN_READERS: Record<ScanTarget, ScanReader> = {
   lab_slip: readLabSlip,
   mdt_note: readMdtNote,
   scan_to_text: readText,
+  transfusion_chart: readTransfusionChart,
+  document: readDocument,
 };

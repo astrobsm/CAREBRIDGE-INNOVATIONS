@@ -14,6 +14,7 @@ import type { MonitoredWound, WoundAssessment } from '../../wounds/monitorTypes'
 import { PHOTO_KINDS, PHOTO_KIND_LABEL, type PhotoKind } from '../records';
 import { buildGallery, filterGallery, groupByDay, type GalleryItem } from '../gallery';
 import { AddPhotoSheet } from './PhotoCapture';
+import { visiblePatientPhotos } from '../../scan-queue/hiddenPages';
 
 const fmtDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const fmtTime = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -27,7 +28,8 @@ interface Props {
 }
 
 export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems, woundAssessments = [], monitoredWounds = [] }) => {
-  const photos = useLiveQuery(() => db.patientPhotos.where('patientId').equals(patientId).toArray(), [patientId]);
+  // Pages of a discarded scan are hidden here (kept, never deleted): scan-queue/hiddenPages.ts.
+  const photos = useLiveQuery(() => visiblePatientPhotos(patientId), [patientId]);
   const grafts = useLiveQuery(() => db.graftPhotoAssessments.where('patientId').equals(patientId).toArray(), [patientId]) || [];
   const [problemId, setProblemId] = useState('');
   const [kind, setKind] = useState<PhotoKind | ''>('');

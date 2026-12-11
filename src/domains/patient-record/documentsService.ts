@@ -5,6 +5,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../database';
 import { buildPatientDocuments, type DocumentQuery, type DocumentSources, type PatientDocument } from './documents';
+import { filterHiddenScanPages } from '../scan-queue/hiddenPages';
 
 /** The rows the list is built from. Scanned documents by patient, plus any stored under the surgery without a patient id. */
 export async function loadDocumentSources(patientId: string, surgeryId?: string | null): Promise<DocumentSources> {
@@ -18,7 +19,9 @@ export async function loadDocumentSources(patientId: string, surgeryId?: string 
   const scanned = [...byPatient, ...bySurgery.filter(d => !d.patientId || d.patientId === patientId)];
   const surgery = surgeryId ? surgeries.find(s => s.id === surgeryId) ?? (await db.surgeries.get(surgeryId)) : undefined;
   return {
-    scanned, photos, encounters,
+    scanned, encounters,
+    // Pages of a discarded scan are hidden (kept, never deleted): scan-queue/hiddenPages.ts.
+    photos: await filterHiddenScanPages(photos, patientId),
     surgeryIds: surgeries.map(s => s.id),
     attached: surgery?.preopPackage?.attachedDocuments ?? [],
   };

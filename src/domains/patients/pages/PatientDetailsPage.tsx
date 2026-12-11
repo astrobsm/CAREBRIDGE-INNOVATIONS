@@ -38,7 +38,7 @@ import toast from 'react-hot-toast';
 import { db } from '../../../database';
 import { format } from 'date-fns';
 import ScannedDocumentsPanel from '../../document-scanner/components/ScannedDocumentsPanel';
-import PatientScanJobsSection from '../../scan-queue/components/PatientScanJobsSection';
+import { filterHiddenScanPages } from '../../scan-queue/hiddenPages';
 import StructuredEncountersPanel from '../../clinical/components/clerking/StructuredEncounters';
 import { ProgressSheet } from '../../clinical/components/clerking/ProblemTracker';
 import { patientContext, patientIdentifiers, patientLabelOf } from '../../clinical/services/clerkingService';
@@ -673,7 +673,8 @@ export default function PatientDetailsPage() {
       db.consumableRequests.where('patientId').equals(pid).toArray(),
     ]);
     // The hub keeps only thumbnails; the gallery reads the full images itself.
-    const photos: TimelinePhoto[] = photoRows.map(({ id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption }) => ({
+    // Pages of a discarded scan are hidden (kept, never deleted): scan-queue/hiddenPages.ts.
+    const photos: TimelinePhoto[] = (await filterHiddenScanPages(photoRows, pid)).map(({ id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption }) => ({
       id, takenAt, kind, thumbDataUrl, progressEntryId, investigationId, problemId, caption,
     }));
     return {
@@ -1229,8 +1230,7 @@ export default function PatientDetailsPage() {
 
               {tab === 'documents' && (
                 <div className="p-3 sm:p-4 space-y-4">
-                  <PatientScanJobsSection patientId={patient.id} />
-                  <ScannedDocumentsPanel patientId={patient.id} />
+                  <ScannedDocumentsPanel patientId={patient.id} withScanJobs patient={patient} />
                   <div className="rounded-xl border border-gray-200">
                     <div className="px-4 pt-3 flex items-center justify-between gap-2">
                       <p className="text-sm font-semibold text-gray-900">Documents and education given</p>

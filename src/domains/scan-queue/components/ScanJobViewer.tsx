@@ -10,8 +10,45 @@ import { Sheet } from '../../../components/motion';
 import { loadJobPages } from '../queue';
 import { fetchCloudPage } from '../cloud';
 import { patientWords, type ScanJob } from '../records';
-import type { LabSlipFields, MdtNoteFields, ScanTextFields } from '../readers';
+import type { DocumentFields, LabSlipFields, MdtNoteFields, ScanTextFields, TransfusionChartFields } from '../readers';
 import { StatusChip, scanWhen } from './ScanParts';
+import { DOCUMENT_TYPE_LABELS } from '../../document-scanner/utils/documentClassifier';
+import { PHASE_LABEL, groupByPhase, readingName, type TransfusionScanReading } from '../../clinical/transfusionChartScan';
+
+/** The chart's readings, read-only, grouped pre / during / post (blank cells shown blank). */
+export const TransfusionReadings: React.FC<{ readings: TransfusionScanReading[] }> = ({ readings }) => {
+  const g = groupByPhase(readings ?? []);
+  const groups: Array<[string, TransfusionScanReading[]]> = [
+    [PHASE_LABEL.pre, g.pre], [PHASE_LABEL.during, g.during], [PHASE_LABEL.post, g.post], ['Not placed (the chart does not say)', g.unplaced],
+  ];
+  if (!readings?.length) return <p className="text-xs text-gray-600">No readings were read from the chart.</p>;
+  return (
+    <div className="space-y-2">
+      {groups.filter(([, list]) => list.length).map(([title, list]) => (
+        <section key={title} aria-label={title}>
+          <p className="text-xs font-semibold text-gray-700">{title}</p>
+          <table className="w-full text-xs">
+            <thead><tr className="text-left text-gray-500"><th className="pr-1">Time</th><th className="pr-1">T</th><th className="pr-1">P</th><th className="pr-1">BP</th><th className="pr-1">RR</th><th className="pr-1">SpO2</th><th className="pr-1">Vol</th><th>Notes</th></tr></thead>
+            <tbody className="divide-y divide-gray-100">
+              {list.map((r, i) => (
+                <tr key={r.id} className={r.readable ? '' : 'bg-amber-50'}>
+                  <td className="py-0.5 pr-1">{readingName(r, i)}{r.clockTime && r.rowLabel ? ` (${r.clockTime})` : ''}</td>
+                  <td className="py-0.5 pr-1">{r.temperature ?? ''}</td>
+                  <td className="py-0.5 pr-1">{r.pulse ?? ''}</td>
+                  <td className="py-0.5 pr-1">{r.bp ?? ''}</td>
+                  <td className="py-0.5 pr-1">{r.respiratoryRate ?? ''}</td>
+                  <td className="py-0.5 pr-1">{r.spo2 ?? ''}</td>
+                  <td className="py-0.5 pr-1">{r.volumeInfused ?? ''}</td>
+                  <td className="py-0.5">{[r.symptoms, r.initials && `(${r.initials})`].filter(Boolean).join(' ')}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      ))}
+    </div>
+  );
+};
 
 interface Page { id: string; dataUrl?: string; missing?: boolean }
 
@@ -83,6 +120,44 @@ export const ScanFields: React.FC<{ job: ScanJob }> = ({ job }) => {
         {line('Prescription', (s.prescriptions ?? []).map(p => [p.action, p.drug, p.dose, p.route, p.frequency, p.duration].filter(Boolean).join(' ')).join('; '))}
         {line('Follow-up', s.followUp)}
         {!!s.unreadable?.length && <p className="text-[11px] text-amber-800">Could not read: {s.unreadable.join('; ')}</p>}
+      </div>
+    );
+  }
+  if (job.target === 'transfusion_chart') {
+    const s = f as TransfusionChartFields;
+    const line = (k: string, v?: string | null) => (v ? <p className="text-xs"><span className="text-gray-500">{k}: </span>{v}</p> : null);
+    return (
+      <div className="space-y-2">
+        <div className="space-y-0.5">
+          {line('Chart date', s.chartDate)}
+          {line('Ward/bed', s.wardBed)}
+          {line('Product', s.productType)}
+          {line('Unit number', s.unitNumber)}
+          {line('Start', s.startTime)}
+          {line('End', s.endTime)}
+        </div>
+        <TransfusionReadings readings={s.readings ?? []} />
+        {line('Total volume (mL)', s.totalVolume)}
+        {line('Complications', s.complications)}
+        {line('Outcome', s.outcome ? s.outcome.replace(/_/g, ' ') : null)}
+        {!!s.unreadable?.length && <p className="text-[11px] text-amber-800">Could not read: {s.unreadable.join('; ')}</p>}
+      </div>
+    );
+  }
+  if (job.target === 'document') {
+    const d = f as DocumentFields;
+    return (
+      <div className="space-y-2">
+        <p className="text-xs"><span className="text-gray-500">Type (auto): </span>{DOCUMENT_TYPE_LABELS[d.documentType] ?? d.documentType}</p>
+        {!!d.extractedFields?.length && (
+          <ul className="text-xs space-y-0.5">{d.extractedFields.map(x => <li key={x.key}><span className="text-gray-500">{x.label}: </span>{x.value}</li>)}</ul>
+        )}
+        {(d.pages ?? []).map((p, i) => (
+          <section key={p.id} aria-label={`Page ${i + 1} text`}>
+            <p className="text-xs font-semibold text-gray-700">Page {i + 1}</p>
+            {p.error ? <p className="text-xs text-amber-800">{p.error}</p> : p.text ? <pre className="whitespace-pre-wrap text-xs text-gray-800">{p.text}</pre> : <p className="text-xs text-gray-500">No text found.</p>}
+          </section>
+        ))}
       </div>
     );
   }

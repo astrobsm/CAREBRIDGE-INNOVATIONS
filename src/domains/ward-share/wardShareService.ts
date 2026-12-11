@@ -27,6 +27,7 @@ import type { Admission, Patient, User } from '../../types';
 import type { PatientPhoto } from '../photos/records';
 import type { MonitoredWound } from '../wounds/monitorTypes';
 import { savePhotos } from '../photos/photoService';
+import { filterHiddenScanPages } from '../scan-queue/hiddenPages';
 import { THUMB_EDGE, THUMB_QUALITY } from '../photos/gallery';
 import { compressOnCanvas } from '../review-share/photoCompress';
 import { generatePin, generateSalt, generateToken, hashPin, sha256Hex } from '../review-share/shareCrypto';
@@ -176,7 +177,9 @@ export async function loadSnapshotInput(patientId: string, admissionId?: string)
   const hospital = hospitalId ? await db.hospitals.get(hospitalId) : undefined;
   return {
     patient, admission, hospitalId, hospitalName: hospital?.name, surgeries, encounters, problems, progress,
-    monitoredWounds, woundAssessments, photos, vitals, investigations, planItems,
+    monitoredWounds, woundAssessments, vitals, investigations, planItems,
+    // Pages of a discarded scan are not shared (kept, never deleted): scan-queue/hiddenPages.ts.
+    photos: await filterHiddenScanPages(photos, patientId),
     fluidLines: await fluidLinesFor(patient, vitals),
     userNames: new Map(users.filter(u => u.id).map(u => [u.id!, [u.firstName, u.lastName].filter(Boolean).join(' ')])),
   };
