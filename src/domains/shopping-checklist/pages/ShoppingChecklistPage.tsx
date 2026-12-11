@@ -24,7 +24,9 @@ import {
   UserPlus,
   MessageCircle,
   FileText,
-  Share2
+  Share2,
+  Save,
+  CheckCircle2,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import jsPDF from 'jspdf';
@@ -33,7 +35,8 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { db } from '../../../database';
 import { Patient } from '../../../types';
 import { consumableItems, getProcedurePresets } from '../data/consumables';
-import { ConsumableItem, ConsumableCategory, SelectedItem, categoryLabels } from '../types';
+import { ConsumableItem, ConsumableCategory, SelectedItem, categoryLabels, type ShoppingChecklistStatus } from '../types';
+import { saveShoppingChecklist, selectionFromLines } from '../checklistStore';
 import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { Sheet } from '../../../components/motion';
@@ -113,9 +116,10 @@ export const ShoppingChecklistPage: React.FC = () => {
   };
 
   // Opened from the patient's record (?patientId=): that patient is chosen.
-  // Checklists are not saved, so there is no ?id= to open.
-  const [searchParams] = useSearchParams();
+  // ?id= reopens a saved checklist (see below).
+  const [searchParams, setSearchParams] = useSearchParams();
   const linkedPatientId = searchParams.get('patientId');
+  const linkedChecklistId = searchParams.get('id');
   useEffect(() => {
     if (!linkedPatientId) return;
     let live = true;
@@ -131,8 +135,130 @@ export const ShoppingChecklistPage: React.FC = () => {
   // patient's record, start at the top so the chosen patient is in view.
   const topRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (linkedPatientId) topRef.current?.scrollIntoView({ block: 'start' });
+    if (linkedPatientId || linkedChecklistId) topRef.current?.scrollIntoView({ block: 'start' });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Saved checklists ─────────────────────────────────────────────────────
+  /** The saved checklist on screen; null = the next Save creates a new one. */
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const [savedPatientId, setSavedPatientId] = useState<string | null>(null);
+  const [savedStatus, setSavedStatus] = useState<ShoppingChecklistStatus | null>(null);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [missingChecklist, setMissingChecklist] = useState(false);
+  /** The checklist last loaded from ?id=, so saving does not reload it. */
+  const loadedIdRef = useRef<string | null>(null);
+
+  // ?id= reopens a saved checklist: patient, procedure, items and notes.
+  useEffect(() => {
+    if (!linkedChecklistId || loadedIdRef.current === linkedChecklistId) return;
+    let live = true;
+    (async () => {
+      const row = await db.shoppingChecklists.get(linkedChecklistId);
+      if (!live) return;
+      loadedIdRef.current = linkedChecklistId;
+      if (!row) { setMissingChecklist(true); return; }
+      setMissingChecklist(false);
+      const p = await db.patients.get(row.patientId);
+      if (!live) return;
+      setSelectedPatient(p ?? null);
+      setIsManualEntry(!p);
+      setPatientName(row.patientName || (p ? patientFullName(p) : ''));
+      setHospitalNumber(row.hospitalNumber || p?.hospitalNumber || '');
+      setPurpose(row.purpose);
+      setProcedureName(row.procedureName ?? '');
+      setNotes(row.notes ?? '');
+      const sel = selectionFromLines(row.items, consumableItems);
+      setSelectedItems(sel);
+      setVariantSelections(Object.fromEntries(
+        Object.values(sel).filter(s => s.selectedVariant).map(s => [s.item.id, s.selectedVariant as string]),
+      ));
+      setSavedId(row.id);
+      setSavedPatientId(row.patientId);
+      setSavedStatus(row.status);
+      setSavedAt(row.updatedAt);
+    })().catch(() => { if (live) setMissingChecklist(true); });
+    return () => { live = false; };
+  }, [linkedChecklistId]);
+
+  // The chosen patient's saved checklists, newest first.
+  const patientSavedChecklists = useLiveQuery(
+    async () => {
+      if (!selectedPatient?.id) return [];
+      const rows = await db.shoppingChecklists.where('patientId').equals(selectedPatient.id).toArray();
+      return rows.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+    },
+    [selectedPatient?.id],
+  );
+
+  const openSavedChecklist = (id: string) => {
+    const next = new URLSearchParams(searchParams);
+    next.set('id', id);
+    if (selectedPatient?.id) next.set('patientId', selectedPatient.id);
+    setSearchParams(next);
+  };
+
+  const startNewChecklist = () => {
+    setSavedId(null);
+    setSavedPatientId(null);
+    setSavedStatus(null);
+    setSavedAt(null);
+    loadedIdRef.current = null;
+    setSelectedItems({});
+    setVariantSelections({});
+    setProcedureName('');
+    setNotes('');
+    const next = new URLSearchParams(searchParams);
+    next.delete('id');
+    if (selectedPatient?.id) next.set('patientId', selectedPatient.id);
+    setSearchParams(next, { replace: true });
+  };
+
+  const handleSave = async (status: ShoppingChecklistStatus) => {
+    if (!selectedPatient) {
+      toast.error('Choose a registered patient to save the checklist. A manual entry can still be exported as a PDF.');
+      return;
+    }
+    if (selectedItemsList.length === 0) {
+      toast.error('Please select at least one item');
+      return;
+    }
+    setSaving(true);
+    try {
+      // Saved for a different patient than the one reopened: a new checklist.
+      const updating = savedId && savedPatientId === selectedPatient.id ? savedId : undefined;
+      const row = await saveShoppingChecklist(
+        {
+          id: updating,
+          patientId: selectedPatient.id,
+          hospitalId: user?.hospitalId || selectedPatient.registeredHospitalId,
+          patientName: patientName || patientFullName(selectedPatient),
+          hospitalNumber: hospitalNumber || selectedPatient.hospitalNumber,
+          purpose,
+          procedureName,
+          items: selectedItemsList,
+          notes,
+          status,
+        },
+        { id: user?.id ?? '', name: user ? `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() : undefined },
+      );
+      loadedIdRef.current = row.id;
+      setSavedId(row.id);
+      setSavedPatientId(row.patientId);
+      setSavedStatus(row.status);
+      setSavedAt(row.updatedAt);
+      const next = new URLSearchParams(searchParams);
+      next.set('patientId', row.patientId);
+      next.set('id', row.id);
+      setSearchParams(next, { replace: true });
+      toast.success(status === 'finalised' ? 'Checklist saved as final' : updating ? 'Checklist updated' : 'Checklist saved as a draft');
+    } catch (err) {
+      console.error('Shopping checklist save failed:', err);
+      toast.error(err instanceof Error && err.message ? err.message : 'The checklist could not be saved');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   // Clear patient selection
   const clearPatientSelection = () => {
@@ -787,6 +913,26 @@ export const ShoppingChecklistPage: React.FC = () => {
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Left Panel - Selection */}
           <div className="lg:col-span-2 space-y-4">
+            {missingChecklist && (
+              <p className="text-sm text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">
+                That saved checklist is not on this device.
+              </p>
+            )}
+            {savedId && (
+              <div className="bg-white rounded-xl shadow-sm p-4 border border-emerald-200 flex flex-wrap items-center justify-between gap-3" data-testid="shopping-saved-banner">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-wider text-gray-500">
+                    Saved checklist{savedAt ? ` · ${format(new Date(savedAt), 'dd MMM yyyy, HH:mm')}` : ''}
+                  </p>
+                  <p className="text-sm text-gray-700">
+                    {savedStatus === 'finalised' ? 'Final.' : 'Draft.'} Changes are kept when you save again.
+                  </p>
+                </div>
+                <button type="button" onClick={startNewChecklist} className="text-sm font-medium text-emerald-700 hover:underline" data-testid="shopping-start-new">
+                  Start a new checklist
+                </button>
+              </div>
+            )}
             {/* Purpose Selection */}
             <div className="bg-white rounded-xl shadow-sm p-4">
               <h2 className="font-semibold text-gray-800 mb-3">Procedure Type</h2>
@@ -934,6 +1080,34 @@ export const ShoppingChecklistPage: React.FC = () => {
                       <X className="w-5 h-5" />
                     </button>
                   </div>
+                </div>
+              )}
+
+              {/* The chosen patient's saved checklists */}
+              {selectedPatient && patientSavedChecklists && patientSavedChecklists.length > 0 && (
+                <div className="mb-4" data-testid="shopping-saved-list">
+                  <h3 className="text-sm font-semibold text-gray-700 mb-1">Saved checklists for this patient ({patientSavedChecklists.length})</h3>
+                  <ul className="divide-y divide-gray-100 border rounded-lg">
+                    {patientSavedChecklists.map(c => (
+                      <li key={c.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                        <span className="min-w-0 text-sm">
+                          <span className="block text-gray-800 truncate">
+                            {c.procedureName || purposeLabels[c.purpose as ProcedurePurpose] || 'Checklist'} · {c.items?.length ?? 0} items
+                          </span>
+                          <span className="block text-xs text-gray-500">
+                            {c.updatedAt ? format(new Date(c.updatedAt), 'dd MMM yyyy, HH:mm') : ''} · {c.status === 'finalised' ? 'Final' : 'Draft'}
+                          </span>
+                        </span>
+                        {c.id === savedId ? (
+                          <span className="text-xs font-medium text-emerald-700">Open</span>
+                        ) : (
+                          <button type="button" onClick={() => openSavedChecklist(c.id)} className="text-sm font-medium text-emerald-700 hover:underline">
+                            Open
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
@@ -1115,6 +1289,30 @@ export const ShoppingChecklistPage: React.FC = () => {
 
               {/* Actions */}
               <div className="mt-6 space-y-2">
+                {/* Save to the patient's record (needs a registered patient) */}
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => handleSave('draft')}
+                    disabled={saving || selectedItemsList.length === 0}
+                    data-testid="shopping-save-draft"
+                    className="flex items-center justify-center gap-2 px-3 py-3 bg-white border border-emerald-600 text-emerald-700 rounded-lg hover:bg-emerald-50 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-sm"
+                  >
+                    <Save className="w-4 h-4" />
+                    Save draft
+                  </button>
+                  <button
+                    onClick={() => handleSave('finalised')}
+                    disabled={saving || selectedItemsList.length === 0}
+                    data-testid="shopping-save-final"
+                    className="flex items-center justify-center gap-2 px-3 py-3 bg-emerald-700 text-white rounded-lg hover:bg-emerald-800 transition-colors disabled:opacity-50 disabled:cursor-not-allowed font-semibold text-sm"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    Save as final
+                  </button>
+                </div>
+                {!selectedPatient && selectedItemsList.length > 0 && (
+                  <p className="text-xs text-gray-500">Choose a registered patient to save this checklist to their record.</p>
+                )}
                 {/* Main Export Button */}
                 <button
                   onClick={() => setShowExportModal(true)}

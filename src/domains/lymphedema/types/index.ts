@@ -153,31 +153,31 @@ export interface LymphedemaAssessment {
 
   // Etiology & History
   etiology: LymphedemaEtiology;
-  etiologyDetails: string;
+  etiologyDetails?: string;
   onsetDate?: string;                    // Approximate onset
-  durationMonths: number;
+  durationMonths?: number;
   affectedLimb: LymphedemaLimb;
   isUnilateral: boolean;
-  previousSurgery: string[];             // e.g. ['mastectomy', 'lymphadenectomy']
-  radiationHistory: boolean;
+  previousSurgery?: string[];             // e.g. ['mastectomy', 'lymphadenectomy']
+  radiationHistory?: boolean;
   radiationDetails?: string;
-  filariasisStatus: 'positive' | 'negative' | 'not_tested';
-  episodesOfCellulitis: number;          // Count of acute dermatolymphangioadenitis
+  filariasisStatus?: 'positive' | 'negative' | 'not_tested';
+  episodesOfCellulitis?: number;          // Count of acute dermatolymphangioadenitis
   lastCellulitisDate?: string;
   comorbidities: string[];
-  medications: string[];
+  medications?: string[];
   bmi: number;
   
   // Clinical Examination
-  stemmerSign: StemmerSignResult;
+  stemmerSign: StemmerSignResult | 'not_tested';
   pittingGrade: PittingGrade;
   skinConditions: SkinCondition[];
-  tissueConsistency: TissueConsistency;
+  tissueConsistency: TissueConsistency | 'normal';
   limbElevationResponse: 'reduces_significantly' | 'reduces_partially' | 'no_change';
   kaposi_stemmer_positive: boolean;
   
   // Measurements
-  limbMeasurements: LimbMeasurement[];
+  limbMeasurements?: LimbMeasurement[];
   volumeCalculation?: LimbVolumeCalculation;
   bioimpedance?: BioimpedanceResult;
   
@@ -189,11 +189,11 @@ export interface LymphedemaAssessment {
   qualityOfLifeScore: QualityOfLifeScore;
   
   // Investigations
-  investigationsOrdered: LymphedemaInvestigation[];
+  investigationsOrdered?: LymphedemaInvestigation[];
   
   // Treatment Plan
   currentTreatmentPhase: TreatmentPhase;
-  treatmentPlan: LymphedemaTreatmentPlan;
+  treatmentPlan?: LymphedemaTreatmentPlan;
   
   // Surgical Candidacy
   surgicalCandidacy?: SurgicalCandidacyAssessment;
@@ -201,6 +201,31 @@ export interface LymphedemaAssessment {
   // Audit
   auditLog: LymphedemaAuditEntry[];
   
+  // ── What the assessment page records and generates ──
+  // The page collects a narrower set than the full model above. Each field
+  // here has its own column in the cloud table (supabase-lymphedema-migration.sql),
+  // so a saved assessment round-trips without loss and can be reopened.
+  episodesOfCellulitisPerYear?: number;
+  hasActiveInfection?: boolean;
+  previousCdtMonths?: number;
+  previousCdtVolumeReductionPercent?: number;
+  patientMotivated?: boolean;
+  psychosocialImpact?: string;
+  clinicalNotes?: string;
+  /** The circumference entry as typed, both sides (BilateralMeasurementValue). */
+  affectedLimbMeasurements?: unknown;
+  affectedLimbVolumeMl?: number | null;
+  contralateralLimbVolumeMl?: number | null;
+  /** Excess over the comparator; null when not determinable. */
+  volumeDifferenceMl?: number | null;
+  volumeDifferencePercent?: number | null;
+  cdtIntensivePlan?: CDTIntensivePlan;
+  cdtMaintenancePlan?: CDTMaintenancePlan;
+  infectionControlPlan?: InfectionControlPlan;
+  debulkingCriteria?: DebulkingCriteria;
+  surgicalPlan?: SurgicalPlan | null;
+  treatmentTimeline?: TreatmentTimeline;
+
   createdAt: Date;
   updatedAt: Date;
   syncedAt?: Date;

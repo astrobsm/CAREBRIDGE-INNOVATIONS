@@ -11,6 +11,7 @@
 import type { LimbSalvageAssessment } from '../../types';
 import type { LymphedemaAssessment } from '../lymphedema/types';
 import type { TumourBoardCase } from '../tumour-board/tumourBoardTypes';
+import type { ShoppingChecklistRecord } from '../shopping-checklist/types';
 
 export type ProgrammeId = 'limb-salvage' | 'lymphoedema' | 'tumour-board' | 'shopping-checklist';
 
@@ -176,12 +177,41 @@ export function summariseTumourBoardCase(c: TumourBoardCase): ProgrammeRecord {
   };
 }
 
+const PURPOSE: Record<string, string> = {
+  surgery: 'Surgery',
+  bedside_debridement: 'Bedside debridement',
+  wound_dressing: 'Wound dressing',
+  intralesional_injection: 'Intralesional injection',
+  other: 'Other procedure',
+};
+
+export function summariseShoppingChecklist(c: ShoppingChecklistRecord, patientId: string): ProgrammeRecord {
+  const items = Array.isArray(c.items) ? c.items : [];
+  const purpose = c.purpose ? PURPOSE[c.purpose] ?? words(c.purpose) : '';
+  const first = items.slice(0, 3).map(i => i.name).filter(Boolean).join(', ');
+  const parts = [
+    `${items.length} item${items.length === 1 ? '' : 's'}`,
+    first ? first + (items.length > 3 ? ', …' : '') : '',
+  ].filter(Boolean);
+  return {
+    id: c.id,
+    at: iso(c.updatedAt) || iso(c.createdAt),
+    title: c.procedureName?.trim()
+      ? `Shopping checklist · ${c.procedureName.trim()}`
+      : purpose ? `Shopping checklist · ${purpose}` : 'Shopping checklist',
+    summary: parts.join(' · '),
+    status: c.status === 'finalised' ? 'final' : 'draft',
+    href: `/shopping-checklist?patientId=${q(patientId)}&id=${q(c.id)}`,
+  };
+}
+
 // ── The sections ───────────────────────────────────────────────────────────
 
 export interface ProgrammeSources {
   limbSalvage?: LimbSalvageAssessment[];
   lymphoedema?: LymphedemaAssessment[];
   tumourBoard?: TumourBoardCase[];
+  shoppingChecklists?: ShoppingChecklistRecord[];
 }
 
 /** The four programme sections for one patient, each with its records newest first. */
@@ -220,9 +250,8 @@ export function patientProgrammes(patient: ProgrammePatient, src: ProgrammeSourc
       label: 'Shopping checklist',
       startHref: `/shopping-checklist?patientId=${q(pid)}`,
       startLabel: 'Make a checklist',
-      // The checklist is printed or shared as a PDF; it is not kept in the record.
-      records: [],
-      empty: 'Checklists are printed or shared as a PDF, not kept in the record.',
+      records: mine(src.shoppingChecklists).map(c => summariseShoppingChecklist(c, pid)).sort(newestFirst),
+      empty: 'No saved shopping checklist yet.',
     },
   ];
 }
