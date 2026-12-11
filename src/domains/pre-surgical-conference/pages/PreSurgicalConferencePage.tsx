@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { patientFullName } from '../../../utils/patientName';
+import { visiblePatientPhotos } from '../../scan-queue/hiddenPages';
 import { SurgicalFitnessButton } from '../../surgery/fitness/components/SurgicalFitnessButton';
 
 const slideIcons: Record<string, React.ReactNode> = {
@@ -153,7 +154,7 @@ export default function PreSurgicalConferencePage() {
         getPatientLabs(patientId, { anyAge: true }),
         loadMedContext(patientId).catch(err => { console.error('Medicines could not be read:', err); return null; }),
         getPatientDocuments(patientId, { surgeryId: planned?.id ?? null }),
-        db.patientPhotos.where('patientId').equals(patientId).toArray(),
+        visiblePatientPhotos(patientId), // pages of a discarded scan hidden
         db.woundAssessments.where('patientId').equals(patientId).toArray(),
         db.monitoredWounds.where('patientId').equals(patientId).toArray(),
         db.graftPhotoAssessments.where('patientId').equals(patientId).toArray(),

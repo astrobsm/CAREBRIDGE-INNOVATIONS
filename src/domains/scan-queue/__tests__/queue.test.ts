@@ -42,6 +42,7 @@ import {
 } from '../queue';
 import { MAX_ATTEMPTS, isOpen, mergeScanJob, type ScanJob } from '../records';
 import type { ReadResult } from '../readers';
+import { withoutDiscardedScanPages } from '../hiddenPages';
 
 const USER = { id: 'u-test', firstName: 'Test', lastName: 'Clinician', role: 'consultant', hospitalId: 'h-test', email: 't@example.test', isActive: true } as any;
 const PATIENT = { id: 'pt-test-ada', firstName: 'Ada', lastName: 'Testpatient', hospitalNumber: 'TEST 0042', hospitalId: 'h-test', registeredHospitalId: 'h-test' };
@@ -298,5 +299,45 @@ describe('confirming', () => {
     await markScanJobApplied(a.id, USER);
     const stale = { ...job(a.id), status: 'queued' as const, appliedBy: null, appliedAt: null, updatedAt: '2026-12-11T10:00:00.000Z' };
     expect(mergeScanJob(job(a.id), stale).status).toBe('applied');
+  });
+});
+
+describe('Stage B scanners on the queue: transfusion chart and document', () => {
+  it('a transfusion chart is saved first (pages = the patient\'s document photos, in order), then read, then waits as ready', async () => {
+    online = false;
+    const pages = [page(), page()];
+    const j = await enqueue({ target: 'transfusion_chart', label: 'Transfusion chart, 2 pages', documentType: 'document', photoKind: 'document',
+      returnPath: '/blood-transfusion?tab=charts&scanJob=:jobId', pages });
+    expect(job(j.id)).toMatchObject({ status: 'queued', target: 'transfusion_chart', returnPath: `/blood-transfusion?tab=charts&scanJob=${j.id}` });
+    expect(job(j.id).pageRefs).toEqual(pages.map(p => ({ id: p.id, store: 'patientPhotos' })));
+    expect(pages.every(p => h.stores.patientPhotos.get(p.id)?.kind === 'document')).toBe(true);
+    expect(read).not.toHaveBeenCalled(); // offline: nothing sent
+    online = true;
+    read.mockResolvedValueOnce({ fields: { readings: [] }, rawText: '', confidence: null });
+    await runScanJob(j.id);
+    expect(read.mock.calls[0][0]).toBe('transfusion_chart');
+    expect(read.mock.calls[0][1].map(p => p.id)).toEqual(pages.map(p => p.id)); // page order kept
+    expect(job(j.id).status).toBe('ready');
+  });
+
+  it('a multi-page document keeps its page order on the job', async () => {
+    online = false;
+    const pages = [page(), page(), page()];
+    const j = await enqueue({ target: 'document', label: 'Document, 3 pages', documentType: 'document', photoKind: 'document', returnPath: '/patients/pt-test-ada?tab=documents&scanJob=:jobId', pages });
+    expect(job(j.id).pageRefs.map(r => r.id)).toEqual(pages.map(p => p.id));
+  });
+
+  it('discarding a scan hides its pages from the patient\'s photos, and keeps them stored', async () => {
+    online = false;
+    const kept = await enqueue({ target: 'document', documentType: 'document', photoKind: 'document', label: 'Document' });
+    const thrown = await enqueue({ target: 'transfusion_chart', documentType: 'document', photoKind: 'document', label: 'Transfusion chart' });
+    await discardScanJob(thrown.id);
+    expect(job(thrown.id).status).toBe('discarded');
+    const photos = [...h.stores.patientPhotos.values()];
+    const shown = withoutDiscardedScanPages(photos, [...h.stores.scanJobs.values()]);
+    expect(shown.map(p => p.id)).toEqual(kept.pageRefs.map(r => r.id));
+    expect(h.stores.patientPhotos.has(thrown.pageRefs[0].id)).toBe(true); // never deleted
+    // the discard is mirrored (the cloud row carries it to other devices)
+    expect(h.events).toContain('sync:scanJobs:discarded:stored');
   });
 });

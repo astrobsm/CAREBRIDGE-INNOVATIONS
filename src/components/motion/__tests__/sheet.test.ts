@@ -194,7 +194,9 @@ const BATCH_2: Record<string, { sheets: number; rawAllowed?: number; why?: strin
   'src/domains/scar/pages/ScarMonitorPage.tsx': { sheets: 1 },
   'src/domains/skin-graft/pages/SkinGraftMonitorPage.tsx': { sheets: 1 },
   'src/domains/vascular/pages/VascularAssessmentPage.tsx': { sheets: 1 },
-  'src/domains/clinical/pages/BloodTransfusionPage.tsx': { sheets: 8 },
+  // The chart upload sheet moved into its own component (offline-first scan queue, Stage B).
+  'src/domains/clinical/pages/BloodTransfusionPage.tsx': { sheets: 7 },
+  'src/domains/clinical/components/TransfusionChartScanSheet.tsx': { sheets: 1 },
   'src/domains/clinical/components/TransfusionMonitoringChartView.tsx': { sheets: 3 },
   'src/domains/admissions/pages/AdmissionsPage.tsx': { sheets: 2 },
   'src/domains/adt/pages/ADTPage.tsx': { sheets: 1 },
