@@ -28,8 +28,19 @@ import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import type { Patient } from '../../../types';
-import { aiWoundMeasurement, type WoundProgressEntry, type AiWoundAssessment } from '../services/aiWoundMeasurement';
-import { analyzeWoundWithAI } from '../services/aiWoundVision';
+import { aiWoundMeasurement, type WoundProgressEntry, type AiWoundAssessment, type WoundMeasurementResult } from '../services/aiWoundMeasurement';
+// Claude's reading of a wound photo runs through the scan queue (offline-first
+// scanning, Stage C): the photo is saved on the device first, read now or when
+// the network returns, and reaches the record only when this form is saved.
+import { capturePhoto, type CapturedPhoto } from '../../photos/photoService';
+import { enqueueScan, loadJobPages, markScanJobApplied, runScanJob, setScanJobReturnPath, watchScanJob } from '../../scan-queue/queue';
+import { fetchCloudPage } from '../../scan-queue/cloud';
+import { isFinal, normaliseJob, type ScanJob } from '../../scan-queue/records';
+import { SavedOnDevice } from '../../scan-queue/components/ScanParts';
+import {
+  WOUND_SCAN_TARGET, changedByReading, fillFromReading, normaliseWoundReading, parseWoundScanPath,
+  withWoundScanContext, woundScanReturnPath,
+} from '../services/woundPhotoScan';
 import {
   REFERENCE_PHOTO_MAX_PX, TRACE_FRAME_MAX_PX,
   renderReferencePhoto, downscaleDataUrl, prepareTraceFrame,
@@ -55,9 +66,9 @@ import { chronicityOf, woundClassLabel, type WoundChronicity } from '../../../da
 import {
   listWounds, getWoundTimeline, getMonitorDashboard, createWound, addAssessment, updateAssessment,
   importLegacyWounds,
-  computeHealingAnalytics, healingAlerts, HEALING_STATUS_META, INFECTION_SIGNS,
+  computeHealingAnalytics, healingAlerts, HEALING_STATUS_META,
   type MonitoredWound, type WoundAssessment, type HealingStatus, type MonitoredWoundSummary,
-  type MonitorDashboard, type ExudateAmount, type ExudateType, type TissueType,
+  type MonitorDashboard, type TissueType,
   type WoundAssessmentPhoto,
   type HealingAnalytics,
 } from '../services/woundMonitorService';
@@ -157,7 +168,7 @@ const fmtDateTime = (iso?: string) =>
 type View =
   | { kind: 'dashboard' }
   | { kind: 'patient'; patient: Patient }
-  | { kind: 'wound'; patient: Patient; wound: MonitoredWound };
+  | { kind: 'wound'; patient: Patient; wound: MonitoredWound; scanJobId?: string };
 
 const fmtArea = (v: number | null | undefined) =>
   v == null || !Number.isFinite(v) ? '—' : `${Number(v).toFixed(1)} cm²`;
@@ -172,7 +183,7 @@ const WoundProgressMonitorPage: React.FC = () => {
 
   // Opened from a patient (e.g. the patient hub with ?patientId=): go straight
   // to that patient's wounds. Applied once, so it never fights later navigation.
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const linkedPatientId = searchParams.get('patientId');
   const linkedApplied = useRef(false);
   useEffect(() => {
@@ -182,6 +193,38 @@ const WoundProgressMonitorPage: React.FC = () => {
       if (p) setView(v => (v.kind === 'dashboard' ? { kind: 'patient', patient: p } : v));
     });
   }, [linkedPatientId]);
+
+  // A wound photo read by Claude, to confirm (?scanJob=: the toast's Open, the
+  // scan tray, the patient's Scanned documents): open its wound and its form.
+  const scanJobParam = searchParams.get('scanJob');
+  useEffect(() => {
+    if (!scanJobParam) return;
+    let live = true;
+    void (async () => {
+      const stored = await db.scanJobs.get(scanJobParam);
+      if (!live) return;
+      if (!stored || stored.target !== WOUND_SCAN_TARGET) { toast.error('That wound photo is not on this device yet. Try again after the next sync.'); return; }
+      const ctx = parseWoundScanPath(stored.returnPath);
+      const wound = ctx.woundId ? await db.monitoredWounds.get(ctx.woundId) : undefined;
+      const patient = wound ? await db.patients.get(wound.patientId) : undefined;
+      if (!live) return;
+      if (!wound || !patient) { toast.error('The wound for this photo is not on this device yet. Try again after the next sync.'); return; }
+      setView({ kind: 'wound', patient, wound, scanJobId: stored.id });
+    })();
+    return () => { live = false; };
+  }, [scanJobParam]);
+
+  /** The scan was dealt with (saved, or the form closed): leave the link, so a reload does not reopen it. */
+  const scanHandled = useCallback(() => {
+    setView(v => (v.kind === 'wound' && v.scanJobId ? { ...v, scanJobId: undefined } : v));
+    if (searchParams.get('scanJob')) {
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        for (const k of ['scanJob', 'wound', 'assessment', 'calib']) next.delete(k);
+        return next;
+      }, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   return (
     <div className="min-h-screen bg-gray-50 -m-4 sm:-m-6 p-4 md:p-6">
@@ -215,6 +258,8 @@ const WoundProgressMonitorPage: React.FC = () => {
           <WoundDetailView
             patient={view.patient}
             wound={view.wound}
+            scanJobId={view.scanJobId}
+            onScanHandled={scanHandled}
             onBack={() => setView({ kind: 'patient', patient: view.patient })}
           />
         )}
@@ -554,13 +599,46 @@ const PatientView: React.FC<{
 
 // ── Wound detail: three panels + trend ──────────────────────────────────────
 
-const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBack: () => void }> = ({ patient, wound, onBack }) => {
+const WoundDetailView: React.FC<{
+  patient: Patient;
+  wound: MonitoredWound;
+  /** A wound photo read by Claude, to review in the assessment form. */
+  scanJobId?: string;
+  onScanHandled?: () => void;
+  onBack: () => void;
+}> = ({ patient, wound, scanJobId, onScanHandled, onBack }) => {
   const [assessments, setAssessments] = useState<WoundAssessment[]>([]);
   const [loading, setLoading] = useState(true);
   const [capturing, setCapturing] = useState(false);
   // The recorded assessment being adjusted, if any (same modal, edit mode).
   const [editing, setEditing] = useState<WoundAssessment | null>(null);
+  // The scanned photo the form is opened on (a new assessment from it, or the
+  // assessment saved before its reading came back).
+  const [reviewJob, setReviewJob] = useState<ScanJob | null>(null);
   const { user } = useAuth();
+  const scanHandledRef = useRef(onScanHandled);
+  scanHandledRef.current = onScanHandled;
+
+  useEffect(() => {
+    if (!scanJobId) return;
+    let live = true;
+    void (async () => {
+      const stored = await db.scanJobs.get(scanJobId);
+      if (!live || !stored) return;
+      const job = normaliseJob(stored);
+      if (isFinal(job.status)) {
+        toast(job.status === 'applied' ? 'This photo\'s reading has already been confirmed.' : 'This photo\'s reading was discarded.');
+        scanHandledRef.current?.();
+        return;
+      }
+      const ctx = parseWoundScanPath(job.returnPath);
+      const saved = ctx.assessmentId ? await db.woundAssessments.get(ctx.assessmentId) : undefined;
+      if (!live) return;
+      setReviewJob(job);
+      if (saved) { setCapturing(false); setEditing(saved); } else { setEditing(null); setCapturing(true); }
+    })();
+    return () => { live = false; };
+  }, [scanJobId]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -875,11 +953,12 @@ const WoundDetailView: React.FC<{ patient: Patient; wound: MonitoredWound; onBac
 
       {(capturing || editing) && (
         <CaptureAssessmentModal
-          key={editing?.id ?? 'new'}
+          key={`${editing?.id ?? 'new'}:${reviewJob?.id ?? ''}`}
           wound={wound}
           existing={editing ?? undefined}
-          onClose={() => { setCapturing(false); setEditing(null); }}
-          onSaved={() => { setCapturing(false); setEditing(null); load(); }}
+          scanJob={reviewJob}
+          onClose={() => { setCapturing(false); setEditing(null); if (reviewJob) { setReviewJob(null); onScanHandled?.(); } }}
+          onSaved={() => { setCapturing(false); setEditing(null); if (reviewJob) { setReviewJob(null); onScanHandled?.(); } load(); }}
         />
       )}
 
@@ -1547,22 +1626,29 @@ const NewWoundModal: React.FC<{ patient: Patient; onClose: () => void; onCreated
 const CaptureAssessmentModal: React.FC<{
   wound: MonitoredWound;
   existing?: WoundAssessment;
+  /**
+   * A wound photo read (or still to be read) by Claude, opened from the toast,
+   * the scan tray or the patient's Scanned documents. With `existing` it is the
+   * assessment saved before the reading came back; without, the photo is
+   * measured here as if just taken.
+   */
+  scanJob?: ScanJob | null;
   onClose: () => void;
   onSaved: () => void;
-}> = ({ wound, existing, onClose, onSaved }) => {
+}> = ({ wound, existing, scanJob, onClose, onSaved }) => {
   const { user } = useAuth();
   const editing = !!existing;
   // The photo saved with the assessment being edited (the first one; any
   // others, e.g. from an imported record, are kept as they are).
   const savedPhoto = existing?.photos?.[0] ?? null;
-  const [mode, setMode] = useState<'trace' | 'photo' | 'guided' | 'manual'>(editing ? 'manual' : 'trace');
+  const [mode, setMode] = useState<'trace' | 'photo' | 'guided' | 'manual'>(editing ? 'manual' : scanJob ? 'photo' : 'trace');
   // Edit mode: when the visit happened, and why it is being changed.
   const initialAssessedLocal = useMemo(
     () => (existing ? toLocalInput(existing.assessedAt || existing.createdAt) : ''),
     [existing],
   );
   const [assessedLocal, setAssessedLocal] = useState(initialAssessedLocal);
-  const [reason, setReason] = useState('');
+  const [reason, setReason] = useState(existing && scanJob ? 'Claude\'s reading of the wound photo, checked' : '');
 
   // Tracing: the captured frame and the scale read from its marker.
   const [traceSource, setTraceSource] = useState<TraceSource | null>(null);
@@ -1589,6 +1675,8 @@ const CaptureAssessmentModal: React.FC<{
   const [error, setError] = useState('');
   // Editable measurement fields (auto-filled by AI, clinician confirms).
   const [m, setM] = useState<Partial<WoundAssessment>>(() => (existing ? { ...existing } : {}));
+  const mRef = useRef(m);
+  mRef.current = m;
   const [scaleReliable, setScaleReliable] = useState(existing?.scaleReliable ?? false);
   const [calibType, setCalibType] = useState(existing ? (existing.calibrationType ?? '') : 'reference-card');
   // Optional Vision enrichment layer — supplements the on-device measurement.
@@ -1602,17 +1690,135 @@ const CaptureAssessmentModal: React.FC<{
   // being edited counts as typed from the start.
   const editedRef = useRef(editing);
 
-  const analyzePhoto = async (file: File) => {
+  // ── The photo's scan job (offline-first scanning) ─────────────────────────
+  // Claude's reading comes from the job. Saving the form confirms the reading
+  // it shows; a reading not back yet is linked to the saved assessment, and
+  // offered for it (toast, tray) when it is.
+  const [jobId, setJobId] = useState<string | null>(scanJob?.id ?? null);
+  // Claude's reading is in this form (shown; filled where the rule allows).
+  const [readingShown, setReadingShown] = useState(false);
+  const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
+  const [filledByReading, setFilledByReading] = useState<string[]>([]);
+  // The on-device result the reading is merged with (mergeAiAssessment).
+  const measuredRef = useRef<Pick<WoundMeasurementResult, 'area' | 'scaleReliable' | 'tissue' | 'warnings'> | null>(null);
+  // Reviewing a saved assessment: the reading fills it once, unless the
+  // clinician has typed in the form first.
+  const forceFillRef = useRef(!!(scanJob && existing));
+  const mounted = useRef(true);
+  const unwatch = useRef<() => void>(() => {});
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; unwatch.current(); };
+  }, []);
+
+  /** Claude's reading into the form: shown, merged with the on-device result, filled where allowed. */
+  const applyReading = (raw: unknown) => {
+    let ai: AiWoundAssessment;
+    try {
+      ai = normaliseWoundReading(raw);
+    } catch {
+      setVisionState('unavailable');
+      return;
+    }
+    const cur = mRef.current;
+    const base = measuredRef.current ?? { area: Number(cur.areaCm2) || 0, scaleReliable, tissue: tissueOf(cur), warnings: [] };
+    // Geometry stays with the calibrated on-device result; mergeAiAssessment
+    // takes only the qualitative read and flags any size disagreement.
+    const merged = aiWoundMeasurement.mergeAiAssessment({ ...base, warnings: [...(base.warnings || [])] } as WoundMeasurementResult, ai);
+    setVision(ai);
+    setWarnings(merged.warnings || []);
+    setVisionState('done');
+    setDeferred(null);
+    setReadingShown(true);
+
+    // The Vision pass already reads exudate, peri-wound skin and infection
+    // signs; they pre-fill the clinical fields, which stay fully editable.
+    if (!editedRef.current || forceFillRef.current) {
+      forceFillRef.current = false;
+      setM(prev => {
+        const next = fillFromReading(prev, ai, merged.tissue);
+        setFilledByReading(changedByReading(prev, next));
+        return next;
+      });
+    }
+  };
+
+  /**
+   * Take the job's reading if it is back; otherwise read it now. A read that
+   * cannot finish (offline, slow network) leaves the photo saved on the device
+   * and the job queued: it is read in the background and announced.
+   */
+  const readJob = async (id: string) => {
+    const stored = await db.scanJobs.get(id);
+    if (!stored || !mounted.current) return;
+    const job = normaliseJob(stored);
+    if (job.status === 'ready') { applyReading(job.fields); return; }
+    if (isFinal(job.status)) return;
+    if (job.status === 'failed') { setDeferred({ reason: job.lastError ?? null, failed: true }); return; }
+    setVisionState('running');
+    const stop = watchScanJob(id);
+    let stopped = false;
+    unwatch.current = () => { if (!stopped) { stopped = true; stop(); } };
+    let after: ScanJob | undefined;
+    try {
+      after = await runScanJob(id);
+    } finally {
+      unwatch.current();
+    }
+    if (!mounted.current) return; // closed while reading: the toast announces it
+    if (after?.status === 'ready') { applyReading(after.fields); return; }
+    setVisionState('idle');
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    setDeferred({
+      reason: after?.lastError ?? (offline ? 'You are offline: it will be read when the network returns.' : null),
+      failed: after?.status === 'failed',
+    });
+  };
+
+  const analyzePhoto = async (file: File, fromJob?: { job: ScanJob; page: CapturedPhoto }) => {
     setAnalyzing(true);
     setError('');
     setVision(null);
     setVisionState('idle');
     setWarnings([]);
+    setDeferred(null);
+    setReadingShown(false);
+    setFilledByReading([]);
+    measuredRef.current = null;
     // Editing a recorded assessment: the Vision pass must not overwrite it.
     editedRef.current = editing;
 
+    // First, before anything is sent: the photo is saved on this device (a
+    // patient photo, <= 1600 px, synced through patient_photos) with a scan
+    // job for Claude to read now or when the network returns.
+    let job: ScanJob | null = fromJob?.job ?? null;
+    let page: CapturedPhoto | null = fromJob?.page ?? null;
+    if (!job) {
+      try {
+        if (!user) throw new Error('sign in first');
+        page = await capturePhoto(file);
+        const patient = await db.patients.get(wound.patientId);
+        const where = wound.label || wound.anatomicalLocation || wound.woundType || 'wound';
+        job = await enqueueScan({
+          target: WOUND_SCAN_TARGET,
+          label: `Wound photo: ${where}`,
+          documentType: WOUND_SCAN_TARGET,
+          patient: patient ?? null,
+          returnPath: woundScanReturnPath({ woundId: wound.id, assessmentId: existing?.id }),
+          pages: [page],
+          user,
+          photoKind: 'wound',
+          caption: `Wound monitor photo: ${where}`,
+        });
+      } catch (e: any) {
+        job = null;
+        toast.error(`The photo could not be kept for Claude to read (${e?.message || 'unknown error'}). The on-device measurement still runs.`);
+      }
+    }
+    if (!mounted.current) return;
+    setJobId(job?.id ?? null);
+
     let result: Awaited<ReturnType<typeof aiWoundMeasurement.measureWound>>;
-    let dataUrl = '';
     try {
       const bitmap = await createImageBitmap(file);
       const canvas = document.createElement('canvas');
@@ -1620,8 +1826,6 @@ const CaptureAssessmentModal: React.FC<{
       const ctx = canvas.getContext('2d')!;
       ctx.drawImage(bitmap, 0, 0);
       const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      // Full resolution for the Vision pass, which reads wound-bed detail.
-      dataUrl = canvas.toDataURL('image/jpeg', 0.85);
 
       await aiWoundMeasurement.initialize();
       // measureWound auto-detects the calibration marker internally (green
@@ -1697,49 +1901,73 @@ const CaptureAssessmentModal: React.FC<{
       setM(prev => (editing ? { ...prev, ...measured } : measured));
     } catch (e: any) {
       setError(e?.message || 'Could not analyse the image. Try manual entry.');
+      // The photo is still kept with the assessment, as a plain frame: no
+      // outline and no scale, so it is not relied on for the size.
+      if (page) {
+        setPhoto({
+          id: crypto.randomUUID(), imageData: page.dataUrl, takenAt: new Date().toISOString(),
+          widthPx: page.width || undefined, heightPx: page.height || undefined,
+          pixelsPerCm: null, scaleReliable: false, hasContourOverlay: false,
+        });
+      }
       setMode('manual');
       setAnalyzing(false);
+      // Claude's reading is still wanted (it is saved and queued either way).
+      if (job) await readJob(job.id);
       return;
     }
     // The measurement is complete and editable from here — the enrichment pass
     // below must never block the clinician.
+    measuredRef.current = { area: result.area, scaleReliable: result.scaleReliable, tissue: result.tissue, warnings: result.warnings || [] };
     setAnalyzing(false);
+    if (!job) { setVisionState('unavailable'); return; }
 
-    setVisionState('running');
-    const ai = await analyzeWoundWithAI(dataUrl, wound.patientId, {
-      woundRecordId: wound.id,
-      calibrationType: result.calibrationMethod,
-      calibrationValue: result.scaleReliable ? 'calibrated on-device' : undefined,
-    });
-    if (!ai) { setVisionState('unavailable'); return; }
+    // The calibration the measurement relied on goes into Claude's prompt, as
+    // it always did; it travels with the job, for a read made later.
+    if (result.scaleReliable && result.calibrationMethod) {
+      try {
+        await setScanJobReturnPath(job.id, withWoundScanContext(job.returnPath, { calibration: result.calibrationMethod }));
+      } catch { /* read without it */ }
+    }
+    await readJob(job.id);
+  };
 
-    // Geometry stays with the calibrated on-device result; mergeAiAssessment
-    // takes only the qualitative read and flags any size disagreement.
-    const merged = aiWoundMeasurement.mergeAiAssessment(result, ai);
-    setVision(ai);
-    setWarnings(merged.warnings || []);
-    setVisionState('done');
+  // Opened on a scanned photo: a saved assessment takes the reading when it is
+  // ready; otherwise the photo is measured on the device, as if just taken.
+  useEffect(() => {
+    if (!scanJob) return;
+    if (existing) { void readJob(scanJob.id); return; }
+    void (async () => {
+      const ref = scanJob.pageRefs[0];
+      const local = (await loadJobPages(scanJob))[0];
+      const cloud = !local && ref?.store === 'patientPhotos' ? await fetchCloudPage(ref.id) : null;
+      const dataUrl = local?.dataUrl ?? cloud?.dataUrl;
+      if (!mounted.current) return;
+      if (!ref || !dataUrl) { setError('The photo is not on this device yet. Try again after the next sync.'); return; }
+      const page: CapturedPhoto = {
+        id: ref.id, dataUrl, thumbDataUrl: local?.thumbDataUrl ?? cloud?.thumbDataUrl ?? dataUrl,
+        width: local?.width ?? 0, height: local?.height ?? 0, bytes: local?.bytes ?? 0,
+      };
+      void analyzePhoto(dataUrlToFile(dataUrl), { job: scanJob, page });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    // The Vision pass already reads exudate, peri-wound skin and infection
-    // signs. Previously those were only rendered for the clinician to retype;
-    // now they pre-fill the clinical fields, which stay fully editable.
-    if (!editedRef.current) {
-      setM(prev => ({
-        ...prev,
-        ...(merged.tissue ? {
-          granulationPct: round(merged.tissue.granulation),
-          sloughPct: round(merged.tissue.slough),
-          necroticPct: round(merged.tissue.necrotic),
-          epithelialPct: round(merged.tissue.epithelial),
-        } : {}),
-        healingStage: ai.healing_stage || prev.healingStage,
-        clinicalDescription: prev.clinicalDescription || visionSummary(ai),
-        exudateAmount: prev.exudateAmount ?? matchExudateAmount(ai.exudate),
-        exudateType: prev.exudateType ?? matchExudateType(ai.exudate_type),
-        periWoundCondition: prev.periWoundCondition || ai.surrounding_skin || undefined,
-        infectionSigns: prev.infectionSigns ?? matchInfectionSigns(ai.signs_of_infection),
-        odor: prev.odor ?? mentionsOdour(ai),
-      }));
+  /**
+   * After the assessment is saved: the reading shown in the form is confirmed
+   * (the job is applied); a reading not back yet is linked to this assessment,
+   * so it is offered for it when it is. Never fails the save.
+   */
+  const settleScan = async (assessmentId: string) => {
+    if (!jobId || !user) return;
+    try {
+      if (readingShown) { await markScanJobApplied(jobId, user); return; }
+      const j = await db.scanJobs.get(jobId);
+      if (!j || isFinal(normaliseJob(j).status)) return;
+      await setScanJobReturnPath(jobId, withWoundScanContext(j.returnPath, { assessmentId }));
+      toast('The photo is saved on this device. When Claude has read it, you will be asked to confirm the reading for this assessment.');
+    } catch (e) {
+      console.warn('[WoundMonitor] The photo scan was not updated:', e);
     }
   };
 
@@ -1768,6 +1996,7 @@ const CaptureAssessmentModal: React.FC<{
       // The measured and bedside values, as the batch flow saves them too.
       const fields = assessmentFieldValues(m, { areaCm2: area, calibrationType: calibType, scaleReliable });
 
+      let savedId: string;
       if (existing) {
         // The first photo is the one shown and edited; any others stay.
         const otherPhotos = (existing.photos ?? []).slice(1);
@@ -1788,8 +2017,9 @@ const CaptureAssessmentModal: React.FC<{
         });
         if (changes.length) toast.success(`Assessment updated (${changes.length} change${changes.length === 1 ? '' : 's'}).`);
         else toast('Nothing was changed.');
+        savedId = existing.id;
       } else {
-        await addAssessment({
+        const saved = await addAssessment({
           ...fields,
           woundId: wound.id,
           patientId: wound.patientId,
@@ -1798,7 +2028,9 @@ const CaptureAssessmentModal: React.FC<{
           photos: photoToSave ? [photoToSave] : undefined,
           assessedAt: new Date().toISOString(),
         });
+        savedId = saved.id;
       }
+      await settleScan(savedId);
       onSaved();
     } catch (e: any) {
       setError(e?.message || 'Could not save the assessment.');
@@ -2162,6 +2394,7 @@ const CaptureAssessmentModal: React.FC<{
   /** A change typed into the form, marking the record as clinician-edited. */
   const editForm = (update: (prev: Partial<WoundAssessment>) => Partial<WoundAssessment>) => {
     editedRef.current = true;
+    forceFillRef.current = false; // typed first: a reading arriving later does not overwrite it
     setM(update);
   };
 
@@ -2325,19 +2558,6 @@ const CaptureAssessmentModal: React.FC<{
             </p>
           )}
 
-          {/* Vision enrichment status. Absence is normal (offline / not
-              configured), so it is stated plainly rather than as an error. */}
-          {visionState === 'running' && (
-            <p className="text-xs mt-1 text-gray-500 flex items-center gap-1.5">
-              <Loader2 className="w-3 h-3 animate-spin" /> Adding clinical assessment…
-            </p>
-          )}
-          {visionState === 'unavailable' && (
-            <p className="text-xs mt-1 text-gray-400">
-              Clinical assessment unavailable offline — on-device measurement only.
-            </p>
-          )}
-
           {warnings.length > 0 && (
             <ul className="mt-2 space-y-1">
               {warnings.map((w, i) => (
@@ -2347,9 +2567,38 @@ const CaptureAssessmentModal: React.FC<{
               ))}
             </ul>
           )}
+        </div>
+      )}
 
+      {/* Claude's reading of the photo (the scan queue). The photo is saved on
+          this device before it is sent; a reading that cannot finish now is
+          read later and announced, and nothing reaches the record until this
+          form is saved. */}
+      {(mode === 'photo' || mode === 'manual') && (visionState !== 'idle' || vision || deferred) && (
+        <div className="mb-4 space-y-2" data-testid="wound-photo-reading">
+          {visionState === 'running' && (
+            <p className="text-xs text-gray-500 flex items-center gap-1.5">
+              <Loader2 className="w-3 h-3 animate-spin" /> Claude is reading the photo (already saved on this device)…
+            </p>
+          )}
+          {visionState === 'unavailable' && (
+            <p className="text-xs text-gray-400">
+              Claude's reading is not available for this photo — on-device measurement only.
+            </p>
+          )}
+          {deferred && (
+            <>
+              <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={() => setDeferred(null)} />
+              {!deferred.failed && (
+                <p className="text-xs text-gray-600">
+                  You can save the measurement now. When Claude has read the photo you will be asked to confirm
+                  the reading for this assessment.
+                </p>
+              )}
+            </>
+          )}
           {vision && (
-            <div className="mt-3 rounded-lg border border-teal-200 bg-teal-50/60 p-3 space-y-1">
+            <div className="rounded-lg border border-teal-200 bg-teal-50/60 p-3 space-y-1" data-testid="wound-photo-reading-panel">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-teal-800">Clinical assessment (AI — confirm before saving)</span>
                 {vision.confidence != null && (
@@ -2364,6 +2613,11 @@ const CaptureAssessmentModal: React.FC<{
                 <p className="text-xs text-red-700 flex gap-1.5 pt-0.5">
                   <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0 mt-0.5" />
                   Possible infection: {vision.signs_of_infection.join(', ')}
+                </p>
+              )}
+              {filledByReading.length > 0 && (
+                <p className="text-xs text-teal-900 pt-1">
+                  Filled in below from this reading — check before saving: {filledByReading.join(', ')}.
                 </p>
               )}
             </div>
@@ -2447,75 +2701,28 @@ const VisionRow: React.FC<{ label: string; value: string }> = ({ label, value })
   <p className="text-xs text-gray-700"><span className="text-gray-500">{label}:</span> {value}</p>
 );
 
-/**
- * Condense the Vision assessment into a clinical description the clinician can
- * edit. Only the descriptive findings — never the AI's own size estimate, which
- * is a cross-check and not the recorded measurement.
- */
-function visionSummary(ai: AiWoundAssessment): string {
-  const parts = [
-    ai.color_assessment ? `Wound bed: ${ai.color_assessment}.` : '',
-    ai.edges ? `Edges: ${ai.edges}.` : '',
-    ai.exudate ? `Exudate: ${[ai.exudate, ai.exudate_type].filter(Boolean).join(', ')}.` : '',
-    ai.surrounding_skin ? `Periwound skin: ${ai.surrounding_skin}.` : '',
-    ai.signs_of_infection?.length ? `Possible infection: ${ai.signs_of_infection.join(', ')}.` : '',
-    ai.observations || '',
-  ].filter(Boolean);
-  return parts.join(' ').trim();
+// The form-filling rule and the Vision → clinical field matchers live in
+// services/woundPhotoScan, shared by the live read and a later review.
+
+/** The tissue split in the form, as the on-device result shape (for mergeAiAssessment). */
+function tissueOf(m: Partial<WoundAssessment>): WoundMeasurementResult['tissue'] {
+  if (m.granulationPct == null && m.sloughPct == null && m.necroticPct == null && m.epithelialPct == null) return undefined;
+  return {
+    granulation: Number(m.granulationPct) || 0,
+    slough: Number(m.sloughPct) || 0,
+    necrotic: Number(m.necroticPct) || 0,
+    epithelial: Number(m.epithelialPct) || 0,
+  };
 }
 
-// ── Vision → clinical field matchers ────────────────────────────────────────
-// The Vision layer returns free text ("moderate serous exudate"), so each value
-// is matched against the closed vocabulary the form stores. Anything that does
-// not match confidently is left unset for the clinician rather than guessed at.
-
-function matchExudateAmount(text?: string): ExudateAmount | undefined {
-  if (!text) return undefined;
-  const t = text.toLowerCase();
-  if (/\bnone\b|\bdry\b|absent/.test(t)) return 'none';
-  if (/heavy|copious|profuse|high/.test(t)) return 'heavy';
-  if (/moderate|medium/.test(t)) return 'moderate';
-  if (/light|scant|minimal|small|low/.test(t)) return 'light';
-  return undefined;
-}
-
-function matchExudateType(text?: string): ExudateType | undefined {
-  if (!text) return undefined;
-  const t = text.toLowerCase();
-  // Check the compound term before its two constituents.
-  if (/serosanguin/.test(t)) return 'serosanguineous';
-  if (/purulent|pus\b/.test(t)) return 'purulent';
-  if (/sanguin|blood|haemorrhag|hemorrhag/.test(t)) return 'sanguineous';
-  if (/serous/.test(t)) return 'serous';
-  return undefined;
-}
-
-/** Map free-text infection findings onto the INFECTION_SIGNS vocabulary. */
-function matchInfectionSigns(signs?: string[]): string[] | undefined {
-  if (!signs?.length) return undefined;
-  const blob = signs.join(' ').toLowerCase();
-  const matched = INFECTION_SIGNS.filter(sign => {
-    switch (sign) {
-      case 'Erythema': return /erythem|redness|red\b|inflam/.test(blob);
-      case 'Warmth': return /warm|hot\b|heat/.test(blob);
-      case 'Swelling': return /swell|oedema|edema/.test(blob);
-      case 'Purulent discharge': return /purulent|pus\b|discharge/.test(blob);
-      case 'Malodour': return /odour|odor|smell|malodor|foul/.test(blob);
-      case 'Increasing pain': return /pain|tender/.test(blob);
-      case 'Delayed healing': return /delay|stall|static|non-?healing/.test(blob);
-      case 'Friable granulation': return /friable|bleed/.test(blob);
-      default: return false;
-    }
-  });
-  return matched.length ? [...matched] : undefined;
-}
-
-/** True when the Vision read mentions odour anywhere it reports findings. */
-function mentionsOdour(ai: AiWoundAssessment): boolean | undefined {
-  const blob = [ai.exudate, ai.exudate_type, ...(ai.signs_of_infection || [])]
-    .filter(Boolean).join(' ').toLowerCase();
-  if (!blob) return undefined;
-  return /odour|odor|smell|malodor|foul/.test(blob) || undefined;
+/** A stored photo (data URL) back into a File, to measure it as if just taken. */
+function dataUrlToFile(dataUrl: string, name = 'wound-photo.jpg'): File {
+  const comma = dataUrl.indexOf(',');
+  const mime = /^data:([^;,]+)/.exec(dataUrl)?.[1] || 'image/jpeg';
+  const bin = atob(dataUrl.slice(comma + 1));
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new File([bytes], name, { type: mime });
 }
 
 function round(v: number): number { return Math.round(v * 10) / 10; }

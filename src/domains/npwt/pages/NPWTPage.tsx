@@ -55,6 +55,7 @@ import WoundClassificationPicker from '../../../components/common/WoundClassific
 import { woundClassLabel, type WoundChronicity } from '../../../data/woundClassification';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
+import { capturePhoto } from '../../photos/photoService';
 
 // Form validation schema
 const npwtFormSchema = z.object({
@@ -182,16 +183,16 @@ export default function NPWTPage() {
 
   const cycleType = watch('cycleType');
 
-  // Handle image upload
+  // Handle image upload. The wound photo is compressed like every patient
+  // photo (<= 1600 px, ~600 KB JPEG) before it is kept: it is saved with the
+  // session on this device first and synced later, and a raw camera frame
+  // (several MB of base64) could be refused by the cloud as too large.
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setImagePreview(event.target?.result as string);
-    };
-    reader.readAsDataURL(file);
+    capturePhoto(file)
+      .then(p => setImagePreview(p.dataUrl))
+      .catch(err => toast.error(err instanceof Error ? err.message : 'The photo could not be read'));
   };
 
   // Calculate next change date

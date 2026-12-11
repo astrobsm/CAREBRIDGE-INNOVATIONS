@@ -31,7 +31,7 @@ import {
   confidenceOrNull, isFinal, isTransientError, mergeScanJob, normaliseJob, statusMayMove,
   type ScanJob, type ScanPage, type ScanPageRef, type ScanTarget,
 } from './records';
-import type { ReadResult, ReaderPage } from './readers';
+import type { ReadResult, ReaderJob, ReaderPage } from './readers';
 
 // ── Environment (replaceable in tests) ─────────────────────────────────────
 
@@ -50,12 +50,12 @@ function defaultDeviceId(): string {
   }
 }
 
-type Reader = (target: ScanTarget, pages: ReaderPage[], signal: AbortSignal) => Promise<ReadResult>;
+type Reader = (target: ScanTarget, pages: ReaderPage[], signal: AbortSignal, job?: ReaderJob) => Promise<ReadResult>;
 
-const defaultReader: Reader = async (target, pages, signal) => {
+const defaultReader: Reader = async (target, pages, signal, job) => {
   // Loaded when first needed: the readers pull in the lab and MDT services.
   const { SCAN_READERS } = await import('./readers');
-  return SCAN_READERS[target](pages, signal);
+  return SCAN_READERS[target](pages, signal, job);
 };
 
 interface QueueEnv {
@@ -132,8 +132,12 @@ export interface EnqueueInput {
   returnPath: string;
   pages: CapturedPhoto[];
   user: User;
-  /** Patient photo kind for the pages ('lab_slip', 'document'). */
-  photoKind?: 'lab_slip' | 'document';
+  /**
+   * Patient photo kind for the pages ('lab_slip', 'document', 'wound'). A
+   * wound-monitor photo is 'wound': the monitor has never recorded consent for
+   * photography, so none is asked for here and none is recorded (false).
+   */
+  photoKind?: 'lab_slip' | 'document' | 'wound';
   /** Caption of the pages in the patient's photos. */
   caption?: string;
 }
@@ -155,7 +159,7 @@ export async function enqueueScan(input: EnqueueInput): Promise<ScanJob> {
       patientId: p.id, hospitalId: hospitalId ?? undefined, kind: input.photoKind ?? 'document', takenAt: ts,
       consentForPhotography: false,
       caption: input.caption ?? `Scanned for reading: ${input.label}`,
-    }, input.user);
+    }, input.user, input.photoKind === 'wound' ? { consentKinds: [] } : undefined);
   } else {
     pages = input.pages.map(c => ({ id: c.id, jobId: id, dataUrl: c.dataUrl, thumbDataUrl: c.thumbDataUrl, width: c.width, height: c.height, bytes: c.bytes, createdAt: ts }));
   }
@@ -240,7 +244,7 @@ async function readOnce(id: string): Promise<ScanJob | undefined> {
     controllers.set(id, ctrl);
     const timer = setTimeout(() => ctrl.abort(), env.readTimeoutMs);
     try {
-      result = await env.read(job.target, pages.map(p => ({ id: p.id, dataUrl: p.dataUrl })), ctrl.signal);
+      result = await env.read(job.target, pages.map(p => ({ id: p.id, dataUrl: p.dataUrl })), ctrl.signal, { id: job.id, returnPath: job.returnPath });
     } catch (e) {
       failure = e;
     } finally {
@@ -359,6 +363,16 @@ export async function discardScanJob(id: string): Promise<ScanJob | undefined> {
   controllers.get(id)?.abort();
   return change(id, j => (statusMayMove(j.status, 'discarded') && !isFinal(j.status))
     ? { ...j, status: 'discarded', updatedAt: iso() }
+    : null);
+}
+
+/**
+ * Change where a job returns to (its form's context: the wound-monitor photo
+ * saved with an assessment before its reading came back). Not once final.
+ */
+export async function setScanJobReturnPath(id: string, returnPath: string): Promise<ScanJob | undefined> {
+  return change(id, j => (!isFinal(j.status) && j.returnPath !== returnPath)
+    ? { ...j, returnPath, updatedAt: iso() }
     : null);
 }
 

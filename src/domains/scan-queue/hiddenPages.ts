@@ -12,13 +12,22 @@
  *
  * A page that is also part of a scan that was NOT discarded (the same pages
  * read again, then the first job discarded) stays visible.
+ *
+ * Wound-monitor photos (Stage C) are hidden once APPLIED as well: the photo is
+ * then on the wound assessment, which keeps its own copy of the frame (with
+ * the measured outline) and which the gallery already shows, so the scan page
+ * would be the same photograph twice. While the reading waits to be confirmed
+ * it shows, and it still opens from the scan itself afterwards.
  */
 import { db } from '../../database';
 import type { ScanJob } from './records';
 
-type JobPages = Pick<ScanJob, 'status' | 'pageRefs'>;
+type JobPages = Pick<ScanJob, 'status' | 'pageRefs'> & Partial<Pick<ScanJob, 'target'>>;
 
-/** The ids of patient photos that only discarded scans use. Pure. */
+/** Does this job's page leave the patient's photos? */
+const hidesPages = (j: JobPages) => j.status === 'discarded' || (j.status === 'applied' && j.target === 'wound_photo');
+
+/** The ids of patient photos that only discarded scans (or applied wound-photo scans) use. Pure. */
 export function discardedPageIds(jobs: ReadonlyArray<JobPages | null | undefined>): Set<string> {
   const discarded = new Set<string>();
   const kept = new Set<string>();
@@ -26,7 +35,7 @@ export function discardedPageIds(jobs: ReadonlyArray<JobPages | null | undefined
     if (!j || !Array.isArray(j.pageRefs)) continue;
     for (const ref of j.pageRefs) {
       if (!ref || ref.store !== 'patientPhotos' || !ref.id) continue;
-      (j.status === 'discarded' ? discarded : kept).add(ref.id);
+      (hidesPages(j) ? discarded : kept).add(ref.id);
     }
   }
   for (const id of kept) discarded.delete(id);

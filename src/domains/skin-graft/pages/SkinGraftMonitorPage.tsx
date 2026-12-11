@@ -27,6 +27,7 @@ import { useEncounterHospital } from '../../../components/hospital';
 import { ANATOMICAL_SITES } from '../../../data/anatomy';
 import { assessCanvasQuality } from '../../../services/imageQualityService';
 import { detectCalibrationMarker } from '../../../services/woundMeasurementEngine';
+import { prepareScarFrame } from '../../scar/services/capturePhoto';
 import type { Trace } from '../../../services/planimetry';
 import {
   createEpisode, listEpisodes, createSite, listSites, recordAssessment,
@@ -624,15 +625,23 @@ const CaptureModal: React.FC<{
 
       // The gate runs before anything else: a frame that cannot be measured
       // honestly should be re-shot while the patient is still in front of you.
-      const quality = assessCanvasQuality(canvas);
+      // Gate and marker run on the FULL frame; the frame is then kept at most
+      // 1600 px (JPEG ~0.8, as the scar photos since #134) with pixels-per-cm
+      // rescaled to match, so the traced areas are unchanged. The traced copy
+      // is saved with the assessment on this device and synced later; a raw
+      // camera frame (several MB of base64) could be refused as too large.
+      const frame = await prepareScarFrame(canvas, {
+        assessQuality: c => assessCanvasQuality(c),
+        detectPixelsPerCm: async c => (await detectCalibrationMarker(c))?.pixelsPerCm || null,
+        createCanvas: (width, height) => {
+          const out = document.createElement('canvas');
+          out.width = width;
+          out.height = height;
+          return out;
+        },
+      });
 
-      let pxPerCm: number | null = null;
-      try {
-        const cal = await detectCalibrationMarker(canvas);
-        if (cal?.pixelsPerCm) pxPerCm = cal.pixelsPerCm;
-      } catch { /* reported by the gate's calibration check */ }
-
-      setPrepared({ dataUrl: canvas.toDataURL('image/jpeg', 0.85), pxPerCm, quality });
+      setPrepared({ dataUrl: frame.dataUrl, pxPerCm: frame.pixelsPerCm, quality: frame.quality });
     } catch (e: any) {
       setError(e?.message || 'Could not read the photograph.');
     } finally {

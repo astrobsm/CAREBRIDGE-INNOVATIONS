@@ -17,11 +17,16 @@ import {
 } from '../clinical/transfusionChartScan';
 import { classifyDocument, extractFields } from '../document-scanner/utils/documentClassifier';
 import type { ScannedDocumentField, ScannedDocumentType } from '../../types';
-import { isTransientError, type ScanTarget } from './records';
+import { readWoundPhoto } from '../wounds/services/aiWoundVision';
+import type { AiWoundAssessment } from '../wounds/services/aiWoundMeasurement';
+import { normaliseWoundReading, parseWoundScanPath, woundReadingText } from '../wounds/services/woundPhotoScan';
+import { confidenceOrNull, isTransientError, type ScanJob, type ScanTarget } from './records';
 
 export interface ReaderPage { id: string; dataUrl: string }
 export interface ReadResult { fields: unknown; rawText: string; confidence: number | null }
-export type ScanReader = (pages: ReaderPage[], signal: AbortSignal) => Promise<ReadResult>;
+/** What a reader may know about the job besides its pages (the context in its return path). */
+export type ReaderJob = Pick<ScanJob, 'id' | 'returnPath'>;
+export type ScanReader = (pages: ReaderPage[], signal: AbortSignal, job?: ReaderJob) => Promise<ReadResult>;
 
 /** Lab slip: every page read on its own (as the sheet always did); fields = { reads }. */
 export interface LabSlipFields { reads: PageRead[] }
@@ -115,10 +120,31 @@ const readDocument: ScanReader = async (pages, signal) => {
   return { fields, rawText: text, confidence: null };
 };
 
+/**
+ * Wound monitor photo: Claude's qualitative wound assessment, with the
+ * monitor's prompt unchanged (aiWoundVision). The calibration the on-device
+ * measurement relied on travels in the job's return path and goes into the
+ * prompt exactly as the live call always added it. Geometry stays with the
+ * on-device measurement; this is the clinical layer only.
+ */
+const readWoundPhotoPage: ScanReader = async (pages, signal, job) => {
+  const calibration = parseWoundScanPath(job?.returnPath).calibration;
+  const raw = await readWoundPhoto(pages[0].dataUrl, {
+    calibrationType: calibration ?? undefined,
+    calibrationValue: calibration ? 'calibrated on-device' : undefined,
+    signal,
+  });
+  const ai = normaliseWoundReading(raw);
+  return { fields: ai, rawText: woundReadingText(ai), confidence: confidenceOrNull(ai.confidence) };
+};
+/** Wound photo: Claude's reply as the monitor has always parsed it. */
+export type WoundPhotoFields = AiWoundAssessment;
+
 export const SCAN_READERS: Record<ScanTarget, ScanReader> = {
   lab_slip: readLabSlip,
   mdt_note: readMdtNote,
   scan_to_text: readText,
   transfusion_chart: readTransfusionChart,
   document: readDocument,
+  wound_photo: readWoundPhotoPage,
 };
