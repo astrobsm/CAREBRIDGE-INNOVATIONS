@@ -38,6 +38,7 @@ import toast from 'react-hot-toast';
 import { db } from '../../../database';
 import { format } from 'date-fns';
 import ScannedDocumentsPanel from '../../document-scanner/components/ScannedDocumentsPanel';
+import PatientScanJobsSection from '../../scan-queue/components/PatientScanJobsSection';
 import StructuredEncountersPanel from '../../clinical/components/clerking/StructuredEncounters';
 import { ProgressSheet } from '../../clinical/components/clerking/ProblemTracker';
 import { patientContext, patientIdentifiers, patientLabelOf } from '../../clinical/services/clerkingService';
@@ -1228,6 +1229,7 @@ export default function PatientDetailsPage() {
 
               {tab === 'documents' && (
                 <div className="p-3 sm:p-4 space-y-4">
+                  <PatientScanJobsSection patientId={patient.id} />
                   <ScannedDocumentsPanel patientId={patient.id} />
                   <div className="rounded-xl border border-gray-200">
                     <div className="px-4 pt-3 flex items-center justify-between gap-2">

@@ -8,6 +8,14 @@
  * - File upload
  * - Image paste from clipboard
  * - Advanced handwriting recognition
+ *
+ * Offline-first (src/domains/scan-queue): "Read with Claude" saves the page
+ * and a scan job on the device first (a patient's page, when the route is a
+ * patient's, becomes one of their document photos), then reads it. When it
+ * cannot be read now, "Saved on this device" is shown and it is read in the
+ * background; scans from this page are listed here to use once read. Claude
+ * never falls back to on-device OCR by itself; reading on this device is a
+ * separate, explicit choice.
  */
 
 import { useState, useRef, useEffect } from 'react';
@@ -31,6 +39,14 @@ import {
 import toast from 'react-hot-toast';
 import ocrService, { OCRResult, OCROptions } from '../../services/ocrService';
 import { Sheet } from '../motion';
+import { useOptionalAuth } from '../../contexts/AuthContext';
+import { db } from '../../database';
+import { enqueueScan, loadJobPages, markScanJobApplied, runScanJob, watchScanJob } from '../../domains/scan-queue/queue';
+import { patientIdFromPath, useFormScanJobs } from '../../domains/scan-queue/hooks';
+import { captureDataUrl } from '../../domains/scan-queue/capture';
+import { EarlierScans, SavedOnDevice } from '../../domains/scan-queue/components/ScanParts';
+import type { ScanJob } from '../../domains/scan-queue/records';
+import type { ScanTextFields } from '../../domains/scan-queue/readers';
 
 export interface ScanToTextProps {
   /** Callback when text is recognized */
@@ -89,6 +105,16 @@ export default function ScanToText({
   const [showCamera, setShowCamera] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [stream, setStream] = useState<MediaStream | null>(null);
+  // Claude through the scan queue, or Tesseract on this device (explicit choice).
+  const [engine, setEngine] = useState<'claude' | 'device' | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
+  const user = useOptionalAuth()?.user ?? null;
+  const path = isOpen && typeof window !== 'undefined' ? window.location.pathname : '';
+  const earlier = useFormScanJobs('scan_to_text', { path });
+  const mounted = useRef(true);
+  const unwatch = useRef<() => void>(() => {});
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -211,7 +237,59 @@ export default function ScanToText({
     }
   };
 
+  /**
+   * Read with Claude through the scan queue: the page is saved on the device
+   * first; a read that cannot happen now waits for the network.
+   */
   const processImage = async () => {
+    if (!capturedImage) return;
+    if (!user) { await processOnDevice(); return; } // no account here (no AI either): this device only
+    setIsProcessing(true); setDeferred(null);
+    try {
+      const page = await captureDataUrl(capturedImage);
+      const pathname = window.location.pathname;
+      const pid = patientIdFromPath(pathname);
+      const patient = pid ? await db.patients.get(pid) : undefined;
+      const job = await enqueueScan({
+        target: 'scan_to_text', label: 'Scanned text',
+        documentType: 'document', patient: patient ?? null, returnPath: pathname + window.location.search,
+        pages: [page], user, photoKind: 'document', caption: 'Scanned text, scanned for reading',
+      });
+      if (!mounted.current) return;
+      setJobId(job.id);
+      unwatch.current = watchScanJob(job.id);
+      const after = await runScanJob(job.id);
+      unwatch.current();
+      if (!mounted.current) return;
+      if (after?.status === 'ready') { applyJobText(after); return; }
+      setDeferred({ reason: after?.lastError ?? null, failed: after?.status === 'failed' });
+    } catch (error) {
+      toast.error(error instanceof Error && error.message ? error.message : 'The scan could not be saved');
+    } finally {
+      if (mounted.current) { unwatch.current(); setIsProcessing(false); }
+    }
+  };
+
+  /** A scan read by Claude → the text to check (accepting it marks the scan applied). */
+  const applyJobText = (job: ScanJob) => {
+    const text = ((job.fields ?? {}) as ScanTextFields).text ?? job.rawText ?? '';
+    setJobId(job.id);
+    setEngine('claude');
+    setDeferred(null);
+    setRecognizedText(text);
+    setConfidence(0);
+    if (!text) toast.error('Claude found no text on this page. Retake it closer and in good light.');
+  };
+
+  /** An earlier scan from this page, read meanwhile. */
+  const reviewJob = async (job: ScanJob) => {
+    const pages = await loadJobPages(job);
+    if (pages[0]) setCapturedImage(pages[0].dataUrl);
+    applyJobText(job);
+  };
+
+  /** Tesseract on this device: works offline, less accurate (chosen explicitly). */
+  const processOnDevice = async () => {
     if (!capturedImage) return;
 
     setIsProcessing(true);
@@ -223,6 +301,7 @@ export default function ScanToText({
         confidence_threshold: minConfidence,
         aggressiveHandwritingMode: aggressiveMode,
         multiPassOCR: true, // Enable multi-pass for better handwriting recognition
+        useCloudOCR: false, // this device only: Claude is the other button
       };
 
       toast.loading('Recognizing text... This may take a moment for handwriting.', { id: 'ocr-processing' });
@@ -240,6 +319,8 @@ export default function ScanToText({
 
       setRecognizedText(processedText);
       setConfidence(result.confidence);
+      setEngine('device');
+      setJobId(null);
 
       if (onResultReceived) {
         onResultReceived(result);
@@ -277,6 +358,7 @@ export default function ScanToText({
   const acceptText = () => {
     if (recognizedText) {
       onTextRecognized(recognizedText);
+      if (engine === 'claude' && jobId && user) void markScanJobApplied(jobId, user);
       toast.success('Text added to field');
       closeModal();
     }
@@ -288,6 +370,9 @@ export default function ScanToText({
     setRecognizedText('');
     setConfidence(0);
     setZoom(1);
+    setEngine(null);
+    setJobId(null);
+    setDeferred(null);
     stopCamera();
   };
 
@@ -295,6 +380,9 @@ export default function ScanToText({
     setCapturedImage(null);
     setRecognizedText('');
     setConfidence(0);
+    setEngine(null);
+    setJobId(null);
+    setDeferred(null);
   };
 
   const sizeClasses = {
@@ -460,26 +548,44 @@ export default function ScanToText({
                       <button
                         type="button"
                         onClick={processImage}
-                        disabled={isProcessing}
+                        disabled={isProcessing || !!deferred || !!recognizedText}
                         className="flex-1 flex items-center justify-center gap-2 py-2 px-4 bg-purple-600 text-white rounded-lg hover:bg-purple-700 transition-colors disabled:opacity-50"
                       >
                         {isProcessing ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            Processing...
+                            {user ? 'Claude is reading…' : 'Processing...'}
                           </>
                         ) : (
                           <>
                             <Scan className="w-4 h-4" />
-                            Recognize Text
+                            {user ? 'Read with Claude' : 'Recognize Text'}
                           </>
                         )}
                       </button>
                     </div>
+                    {user && !recognizedText && !deferred && (
+                      <button type="button" onClick={() => void processOnDevice()} disabled={isProcessing}
+                        className="mt-2 text-xs text-gray-600 underline disabled:opacity-50">
+                        Read on this device instead (works offline, less accurate)
+                      </button>
+                    )}
+                    {deferred && (
+                      <div className="mt-3">
+                        <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={closeModal} />
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Handwriting Mode Toggle */}
+                {/* Earlier scans from this page, read meanwhile */}
+                {user && !recognizedText && !isProcessing && (
+                  <div className="mb-4">
+                    <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} reviewLabel="Use this text" />
+                  </div>
+                )}
+
+                {/* Handwriting Mode Toggle (on-device reading) */}
                 <div className="mb-4 p-3 bg-gradient-to-r from-amber-50 to-orange-50 rounded-xl border border-amber-200">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
@@ -581,7 +687,7 @@ export default function ScanToText({
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
                       <h3 className="font-semibold text-gray-900">Recognized Text</h3>
-                      {showConfidence && (
+                      {showConfidence && engine !== 'claude' && (
                         <span className={`text-sm px-2 py-1 rounded-full ${
                           confidence >= 80 ? 'bg-green-100 text-green-700' :
                           confidence >= 50 ? 'bg-yellow-100 text-yellow-700' :

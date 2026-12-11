@@ -19,6 +19,20 @@ export interface ProxyChatArgs {
   effort?: 'low' | 'medium' | 'high';
 }
 
+/**
+ * A failed AI request that carries the HTTP status, so a caller can tell a
+ * passing problem (5xx, 408, 429: try again later) from a refusal. The
+ * message is unchanged, so aiFailureReason reads it as before.
+ */
+export class AiHttpError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = 'AiHttpError';
+    this.status = status;
+  }
+}
+
 async function errorMessage(res: Response, fallback: string): Promise<string> {
   try {
     const j = await res.json();
@@ -98,13 +112,14 @@ export async function prepareImageForAI(dataUrl: string, maxEdge = AI_IMAGE_MAX_
 }
 
 /** Read the text in an image (handwritten or printed) with Claude vision. Returns '' if none. */
-export async function proxyVision(imageDataUrl: string, medicalContext = true): Promise<string> {
+export async function proxyVision(imageDataUrl: string, medicalContext = true, signal?: AbortSignal): Promise<string> {
   const res = await fetch('/api/ai-vision', {
     method: 'POST',
     headers: await withAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ imageDataUrl: await prepareImageForAI(imageDataUrl), medicalContext }),
+    signal,
   });
-  if (!res.ok) throw new Error(await errorMessage(res, 'Vision request failed'));
+  if (!res.ok) throw new AiHttpError(await errorMessage(res, 'Vision request failed'), res.status);
   const data = await res.json();
   return (data.text || '').trim();
 }
@@ -119,14 +134,15 @@ export const AI_MULTI_IMAGE_EDGE = 1100;
  * document (raw text; the caller validates it). Used by the derm & rheum
  * review, where the clinical text and the lesion photos go together.
  */
-export async function proxyVisionJsonText(imageDataUrls: string[], system: string, userText: string, maxTokens?: number): Promise<string> {
+export async function proxyVisionJsonText(imageDataUrls: string[], system: string, userText: string, maxTokens?: number, signal?: AbortSignal): Promise<string> {
   const images = await Promise.all(imageDataUrls.slice(0, AI_MAX_IMAGES).map(u => prepareImageForAI(u, AI_MULTI_IMAGE_EDGE)));
   const res = await fetch('/api/ai-vision', {
     method: 'POST',
     headers: await withAuthHeaders({ 'Content-Type': 'application/json' }),
     body: JSON.stringify({ imageDataUrls: images, system, userText, jsonMode: true, max_tokens: maxTokens }),
+    signal,
   });
-  if (!res.ok) throw new Error(await errorMessage(res, 'Vision analysis failed'));
+  if (!res.ok) throw new AiHttpError(await errorMessage(res, 'Vision analysis failed'), res.status);
   const data = await res.json();
   return (data.text || '').trim();
 }
@@ -155,7 +171,7 @@ export async function proxyVisionJson<T = unknown>(
     body: JSON.stringify({ imageDataUrl: await prepareImageForAI(imageDataUrl), system, userText, jsonMode: true }),
     signal: opts.signal,
   });
-  if (!res.ok) throw new Error(await errorMessage(res, 'Vision analysis failed'));
+  if (!res.ok) throw new AiHttpError(await errorMessage(res, 'Vision analysis failed'), res.status);
   const data = await res.json();
   const raw = (data.text || '').trim();
   if (!raw) throw new Error('Vision analysis returned an empty response');

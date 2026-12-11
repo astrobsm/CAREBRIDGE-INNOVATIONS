@@ -14,6 +14,7 @@ import { syncBannerFor, type SyncBanner, type SyncSnapshot } from './syncBanner'
 import OfflineSessionBanner from '../../domains/auth/components/OfflineSessionBanner';
 import AdmittedChartKeeper from '../../domains/medications/components/AdmittedChartKeeper';
 import AppHeadshotPrompt from '../../domains/headshots/AppHeadshotPrompt';
+import ScanQueueKeeper from '../../domains/scan-queue/components/ScanQueueKeeper';
 
 // Offline Banner Component
 function OfflineBanner() {
@@ -166,6 +167,9 @@ export default function MainLayout() {
 
       {/* Today's medication chart for every admitted patient, kept in step with the prescriptions (renders nothing) */}
       <AdmittedChartKeeper />
+
+      {/* Scans saved on this device, read in the background (renders nothing; a toast when one is read) */}
+      <ScanQueueKeeper />
 
       {/* No photo on the user's profile yet: ask for a headshot ("Not now" until the app is next opened) */}
       <AppHeadshotPrompt />

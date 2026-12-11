@@ -33,6 +33,9 @@ const LOCAL_ONLY_STORES = new Set([
   // A read cache of the cloud-only home_care_visit_photos (written only by the
   // anonymous photo RPC); refreshed by visits/visitService.ts, never pushed.
   'homeCareVisitPhotos',
+  // Pages of a scan with no patient: kept on the scanning device only (a
+  // patient's pages are patientPhotos, synced). src/domains/scan-queue.
+  'scanPages',
 ]);
 
 // ── parse the sources ──────────────────────────────────────────────────────

@@ -133,6 +133,7 @@ import type { ConsumableRequest } from '../domains/consumables/types';
 import type { OwnerSignoffAnswer } from '../domains/owner-signoff/types';
 import type { HomeCareEnrolment, SharedHomeCareSettings } from '../domains/home-care/types';
 import type { ShoppingChecklistRecord } from '../domains/shopping-checklist/types';
+import type { ScanJob, ScanPage } from '../domains/scan-queue/records';
 import type { HomeCareDutyEvent, HomeCareVisit, HomeCareVisitPhoto } from '../domains/home-care/visits/visitTypes';
 import type { HomeCareReport } from '../domains/home-care/reports/reportTypes';
 import type {
@@ -363,6 +364,9 @@ export class AstroHEALTHDatabase extends Dexie {
   homeCareVisitPhotos!: Table<HomeCareVisitPhoto, string>;
   // Saved shopping checklists for a patient (cloud: shopping_checklists).
   shoppingChecklists!: Table<ShoppingChecklistRecord, string>;
+  // Offline-first scanning: jobs (synced, scan_jobs) and pages with no patient (this device only)
+  scanJobs!: Table<ScanJob, string>;
+  scanPages!: Table<ScanPage, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -718,6 +722,15 @@ export class AstroHEALTHDatabase extends Dexie {
     this.version(110).stores({
       shoppingChecklists: 'id, patientId, hospitalId, status, createdAt, updatedAt',
     });
+
+    // v111: offline-first scanning (src/domains/scan-queue). scanJobs is
+    // synced (scan_jobs, 20261218100000); scanPages holds the pages of a scan
+    // with no patient and never leaves the device (a patient's pages are
+    // patientPhotos). New stores only; every existing store string is unchanged.
+    this.version(111).stores({
+      scanJobs: 'id, status, target, patientId, hospitalId, deviceId, createdAt, updatedAt',
+      scanPages: 'id, jobId, createdAt',
+    });
   }
 }
 
@@ -737,6 +750,8 @@ const AUDIT_SKIP_TABLES = new Set([
   'webrtcSignaling',
   // Base64 photos: a read cache of the cloud; an audit copy of each would double the device storage.
   'homeCareVisitPhotos',
+  // Scanned pages kept on this device only (base64), as above.
+  'scanPages',
 ]);
 
 // Flag to suppress audit during bulk sync operations

@@ -19,6 +19,7 @@ import SyncIndicator from '../pwa/SyncIndicator';
 import { describeConnection } from '../pwa/connectionStatus';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import BackForwardButtons, { clearNavRecord } from './BackForwardButtons';
+import ScanTray from '../../domains/scan-queue/components/ScanTray';
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -172,6 +173,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
             {connection.kind === 'cloud' ? <Wifi size={14} /> : connection.kind === 'local' ? <CloudOff size={14} /> : <WifiOff size={14} />}
             <span className="hidden sm:inline">{connection.label}</span>
           </div>
+
+          {/* Scans waiting, ready to confirm or failed (hidden when none) */}
+          <ScanTray />
 
           {/* Notifications */}
           <div className="relative" ref={notificationsRef}>

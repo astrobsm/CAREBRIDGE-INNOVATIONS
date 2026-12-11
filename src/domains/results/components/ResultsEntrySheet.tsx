@@ -16,13 +16,19 @@
  * per component), optionally linked to a problem / plan item, or completing a
  * requested investigation. If Claude fails, the reason is shown and the
  * clinician can type the results instead.
+ *
+ * Offline-first (src/domains/scan-queue): "Read" first saves the pages (as the
+ * patient's lab_slip photos) and a scan job on the device, then reads. When
+ * the network is too slow or absent the sheet shows "Saved on this device";
+ * the job is read in the background and waits, 'ready', until it is reviewed
+ * here (earlier scans list, the Results banner, the header tray or the
+ * toast's Open) and confirmed, which marks it applied.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Camera, FolderOpen, Keyboard, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, Sheet, useActionStatus } from '../../../components/motion';
-import { aiFailureReason } from '../../../services/aiProxy';
 import { INVESTIGATION_CATALOG } from '../../../services/investigationRequestService';
 import type { Investigation, Patient } from '../../../types';
 import type { ClinicalPlanItem, ClinicalProblem } from '../../clinical/clerking/records';
@@ -31,8 +37,15 @@ import { MAX_SLIP_PAGES, groupPages, pagesLabel, trayRoom, type PageRead } from 
 import { filesToSlips } from '../slipFiles';
 import { nowLocalInput } from '../../photos/components/PhotoCapture';
 import { LAB_PANELS, PANEL_BY_ID, buildResultRows, flagOfResult, panelRows, unitsFor, type EntryRow, type Flag, type Sex } from '../labPanels';
-import { saveResults, scanLabSlip } from '../resultsService';
+import { saveResults } from '../resultsService';
 import { FLAG_LABEL } from './TrendChart';
+import { enqueueScan, loadJobPages, markScanJobApplied, runScanJob, watchScanJob } from '../../scan-queue/queue';
+import { useFormScanJobs } from '../../scan-queue/hooks';
+import { asCaptured } from '../../scan-queue/capture';
+import { EarlierScans, SavedOnDevice } from '../../scan-queue/components/ScanParts';
+import type { ScanJob } from '../../scan-queue/records';
+import type { LabSlipFields } from '../../scan-queue/readers';
+import { db } from '../../../database';
 
 type Mode = 'type' | 'scan';
 interface Row extends EntryRow {
@@ -79,12 +92,14 @@ interface Props {
   investigations: Investigation[];
   admissionId?: string;
   initialMode: Mode;
+  /** Open this scan job for review (from the banner, the tray or the toast). */
+  initialJobId?: string;
   onClose: () => void;
 }
 
 const CATALOG_ITEMS = INVESTIGATION_CATALOG.flatMap(c => c.groups.flatMap(g => g.items.map(i => ({ ...i, group: g.group }))));
 
-export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItems, investigations, admissionId, initialMode, onClose }) => {
+export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItems, investigations, admissionId, initialMode, initialJobId, onClose }) => {
   const { user } = useAuth();
   const fx = useActionStatus();
   const sex: Sex = patient.gender === 'male' || patient.gender === 'female' ? patient.gender : 'unspecified';
@@ -110,6 +125,16 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
   const [groups, setGroups] = useState<GroupForm[]>([]);
   const [active, setActive] = useState(0);
   const [pageNotes, setPageNotes] = useState<string[]>([]);
+  // The scan job on screen (being read, or opened for review), and a read
+  // that had to wait for the network.
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
+  const earlier = useFormScanJobs('lab_slip', { patientId: patient.id });
+  const mounted = useRef(true);
+  // While a read runs the sheet watches its job (no toast); closing the sheet
+  // stops watching, so the toast announces the result instead.
+  const unwatch = useRef<() => void>(() => {});
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
 
   const offered = problems.filter(p => p.status !== 'withdrawn' && p.status !== 'ruled_out');
   const openItems = planItems.filter(i => i.kind === 'investigation' && (i.status === 'pending' || i.status === 'in_progress') && (!problemId || !i.problemId || i.problemId === problemId));
@@ -135,7 +160,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
   const preview = useMemo(() => new Map(rows.map(r => [r.id, buildResultRows([r], { sex, at: Number.isNaN(atDate.getTime()) ? new Date() : atDate })])), [rows, sex, atDate]);
 
   // Any change to the pages means they have to be read again.
-  const resetRead = () => { setScanned(false); setScanError(null); setRows([]); setGroups([]); setActive(0); setPageNotes([]); setUnreadable([]); };
+  const resetRead = () => { setScanned(false); setScanError(null); setRows([]); setGroups([]); setActive(0); setPageNotes([]); setUnreadable([]); setJobId(null); setDeferred(null); };
 
   /** A photo from the camera: added to the tray, so several can be taken before reading. */
   const takePhoto = async (files: FileList | null) => {
@@ -194,23 +219,57 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
     showGroup(list, Math.min(i, list.length - 1));
   };
 
+  /**
+   * Save the pages and a scan job on the device, then read them. A read that
+   * cannot happen now (offline, too slow, Claude busy) leaves the scan saved
+   * and shows "Saved on this device"; if the sheet is closed while reading,
+   * the toast says when it is ready.
+   */
   const readSlips = async () => {
     if (!slips.length) return;
-    setScanning(true); setScanError(null); setPageNotes([]);
-    const reads: PageRead[] = [];
+    if (!user) { toast.error('Sign in to scan'); return; }
+    setScanning(true); setScanError(null); setPageNotes([]); setDeferred(null);
     try {
-      for (let i = 0; i < slips.length; i++) {
-        setReadProgress({ done: i, total: slips.length });
-        try {
-          reads.push({ page: i + 1, slipId: slips[i].id, scan: await scanLabSlip(slips[i].dataUrl) });
-        } catch (e) {
-          reads.push({ page: i + 1, slipId: slips[i].id, error: aiFailureReason(e) });
-        }
-      }
+      const job = await enqueueScan({
+        target: 'lab_slip', label: slips.length > 1 ? `Lab slip, ${slips.length} pages` : 'Lab slip', documentType: 'lab_slip',
+        patient, returnPath: `/patients/${encodeURIComponent(patient.id)}?tab=results&scanJob=:jobId`, pages: slips, user,
+        photoKind: 'lab_slip', caption: `Lab slip${slips.length > 1 ? ` (${slips.length} pages)` : ''}, scanned for reading`,
+      });
+      if (!mounted.current) return;
+      setJobId(job.id);
+      unwatch.current = watchScanJob(job.id);
+      const after = await runScanJob(job.id);
+      unwatch.current();
+      if (!mounted.current) return; // closed while reading: the toast announces it
+      if (after?.status === 'ready') { showReads(((after.fields ?? {}) as LabSlipFields).reads ?? []); return; }
+      setDeferred({ reason: after?.lastError ?? null, failed: after?.status === 'failed' });
+    } catch (e) {
+      setScanError(messageOf(e, 'The scan could not be saved'));
     } finally {
-      setReadProgress(null);
-      setScanning(false);
+      if (mounted.current) { unwatch.current(); setReadProgress(null); setScanning(false); }
     }
+  };
+
+  /** Open an earlier scan that has been read: its pages back in the tray, its tables to check. */
+  const reviewJob = async (job: ScanJob) => {
+    const pages = await loadJobPages(job);
+    if (!mounted.current) return;
+    if (!pages.length) { toast.error('The scanned pages are not on this device yet. Try again after the next sync.'); return; }
+    setMode('scan');
+    setSlips(pages.map(asCaptured));
+    setDeferred(null); setScanError(null);
+    setJobId(job.id);
+    showReads(((job.fields ?? {}) as LabSlipFields).reads ?? []);
+  };
+
+  useEffect(() => {
+    if (!initialJobId) return;
+    void db.scanJobs.get(initialJobId).then(j => { if (j && j.status === 'ready' && j.patientId === patient.id) void reviewJob(j); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialJobId]);
+
+  /** The pages' reads → one editable table per test found (several tests: tabs). */
+  const showReads = (reads: PageRead[]) => {
     const { groups: found, notes } = groupPages(reads);
     if (!found.length) {
       setScanned(false); setRows([]); setGroups([]);
@@ -264,6 +323,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
         saved++;
         count += results.length;
       }
+      if (jobId) await markScanJobApplied(jobId, user);
       fx.done();
       toast.success(ready.length > 1
         ? `${count} results from ${ready.length} tests saved`
@@ -346,7 +406,8 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
 
           {mode === 'scan' && (
             <div className="rounded-lg border border-dashed border-gray-300 p-3 space-y-2">
-              <p className="text-xs text-gray-600">Add every page: photograph the slips one after another, or choose several photos or PDFs from the phone. Photograph each page whole, flat and in good light. Claude reads the results only; no patient details are sent with the pages, and nothing is saved until you confirm the tables.</p>
+              <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} />
+              <p className="text-xs text-gray-600">Add every page: photograph the slips one after another, or choose several photos or PDFs from the phone. Photograph each page whole, flat and in good light. The pages are saved on this device first; Claude reads the results only (no patient details are sent with the pages), and no result is saved until you confirm the tables.</p>
               {slips.length > 0 && (
                 <ol className="flex flex-wrap gap-3 pt-1" aria-label="Pages to read">
                   {slips.map((p, i) => (
@@ -374,12 +435,16 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
                 </label>
                 <AsyncButton type="button" status={scanning ? 'working' : 'idle'}
                   workingLabel={readProgress && readProgress.total > 1 ? `Reading page ${readProgress.done + 1} of ${readProgress.total}…` : 'Claude is reading…'}
-                  disabled={!slips.length || scanning || adding} onClick={readSlips}
+                  disabled={!slips.length || scanning || adding || !!deferred} onClick={readSlips}
                   className="col-span-2 px-3 py-2 text-sm rounded-lg bg-indigo-700 text-white disabled:opacity-50">
                   {slips.length > 1 ? `Read ${slips.length} pages with Claude` : 'Read with Claude'}
                 </AsyncButton>
               </div>
               {slips.length > 0 && <p className="text-[11px] text-gray-500">{slips.length} of up to {MAX_SLIP_PAGES} pages</p>}
+              {deferred && (
+                <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={close}
+                  extra={<button type="button" className="px-3 py-1.5 rounded-lg border text-sm" onClick={() => { setDeferred(null); setMode('type'); choosePanel('fbc'); }}>Type the results instead</button>} />
+              )}
               {scanError && (
                 <div className="rounded bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900 space-y-1">
                   <p>{scanError}</p>

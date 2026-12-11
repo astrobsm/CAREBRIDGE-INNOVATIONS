@@ -61,8 +61,8 @@ export async function entriesForPatient(patientId: string): Promise<MdtEntry[]> 
 // ── Scan ───────────────────────────────────────────────────────────────────
 
 /** Read up to three photographs of the note with Claude. Throws on transport failure (show aiFailureReason). */
-export async function scanMdtNote(imageDataUrls: string[]): Promise<MdtScanResult> {
-  const raw = await proxyVisionJsonText(imageDataUrls, MDT_SCAN_SYSTEM_PROMPT, MDT_SCAN_USER_TEXT, 3000);
+export async function scanMdtNote(imageDataUrls: string[], signal?: AbortSignal): Promise<MdtScanResult> {
+  const raw = await proxyVisionJsonText(imageDataUrls, MDT_SCAN_SYSTEM_PROMPT, MDT_SCAN_USER_TEXT, 3000, signal);
   return normaliseMdtScan(raw);
 }
 
