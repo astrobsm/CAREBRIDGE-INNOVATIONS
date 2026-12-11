@@ -297,7 +297,7 @@ export async function generateTransfusionOrderPDF(data: TransfusionOrderData): P
     } else {
       doc.setTextColor(...PDF_COLORS.gray);
     }
-    doc.text(value?.toUpperCase() || 'N/A', x + boxWidth / 2, y + 12, { align: 'center' });
+    doc.text(value ? value.replace(/_/g, ' ').toUpperCase() : 'NOT DONE', x + boxWidth / 2, y + 12, { align: 'center' });
     doc.setTextColor(...PDF_COLORS.text);
   });
   y += 22;
