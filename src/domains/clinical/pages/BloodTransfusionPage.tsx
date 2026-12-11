@@ -48,6 +48,7 @@ import {
   BLOOD_GROUPS,
   SCREENING_TESTS,
   orderFactsProblems,
+  readPositiveNumber,
   recordedBloodGroup,
   splitBloodGroup,
   unreportedScreening,
@@ -55,7 +56,16 @@ import {
   type BloodGroup,
   type OrderFactsDraft,
 } from '../transfusionOrderFacts';
-import type { ScreeningTestResult } from '../../../types';
+import {
+  addMonitoringVitals,
+  completeTransfusionChanges,
+  isSameDay,
+  reactionChanges,
+  recordProducts,
+  requestToRecord,
+  startTransfusionChanges,
+} from '../transfusionRecord';
+import type { BloodTransfusion, ScreeningTestResult, TransfusionReactionType } from '../../../types';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PatientSelector } from '../../../components/patient';
 import {
@@ -64,9 +74,6 @@ import {
   reactionProtocols,
   type BloodType,
   type BloodProduct,
-  type TransfusionRequest,
-  type TransfusionRecord,
-  type TransfusionVitals,
   type TransfusionUrgency,
   type ReactionType,
 } from '../../../services/bloodTransfusionService';
@@ -96,6 +103,16 @@ const bloodTypeColors: Record<BloodType, string> = {
   'AB-': 'bg-purple-100 text-purple-800',
   'AB+': 'bg-purple-200 text-purple-900',
 };
+
+// The reaction choices offered, with the protocol each one's name is taken from.
+const REACTION_CHOICES: { type: TransfusionReactionType; protocol: ReactionType }[] = [
+  { type: 'febrile', protocol: 'febrile_non_hemolytic' },
+  { type: 'allergic', protocol: 'allergic_urticarial' },
+  { type: 'hemolytic_acute', protocol: 'acute_hemolytic' },
+  { type: 'taco', protocol: 'transfusion_associated_circulatory_overload' },
+  { type: 'trali', protocol: 'transfusion_related_acute_lung_injury' },
+  { type: 'anaphylactic', protocol: 'anaphylactic' },
+];
 
 const urgencyColors: Record<TransfusionUrgency, string> = {
   routine: 'bg-gray-100 text-gray-700',
@@ -128,15 +145,18 @@ export default function BloodTransfusionPage() {
     setShowChartUploadModal(true);
   };
   const [showVitalsModal, setShowVitalsModal] = useState(false);
-  const [selectedTransfusionForVitals, setSelectedTransfusionForVitals] = useState<TransfusionRecord | null>(null);
+  const [selectedTransfusionForVitals, setSelectedTransfusionForVitals] = useState<BloodTransfusion | null>(null);
   const [selectedOrderForView, setSelectedOrderForView] = useState<TransfusionOrder | null>(null);
   const [selectedChartForView, setSelectedChartForView] = useState<TransfusionMonitoringChart | null>(null);
-  const [selectedRequest, setSelectedRequest] = useState<TransfusionRequest | null>(null);
+  const [selectedRequest, setSelectedRequest] = useState<BloodTransfusion | null>(null);
+  const [reactionTransfusionId, setReactionTransfusionId] = useState<string | null>(null);
   const [expandedSections, setExpandedSections] = useState<string[]>(['checklist']);
 
-  // Mock data states
-  const [requests, setRequests] = useState<TransfusionRequest[]>([]);
-  const [activeTransfusions, setActiveTransfusions] = useState<TransfusionRecord[]>([]);
+  // Requests and transfusions are saved records (bloodTransfusions, synced to
+  // the cloud): they survive a reload and arrive from other devices.
+  const transfusionRows = useLiveQuery(() => db.bloodTransfusions.orderBy('createdAt').reverse().toArray(), []);
+  const requests: BloodTransfusion[] = transfusionRows ?? [];
+  const activeTransfusions: BloodTransfusion[] = transfusionRows ?? [];
   const [selectedPatientId, setSelectedPatientId] = useState('');
   
   
@@ -149,8 +169,9 @@ export default function BloodTransfusionPage() {
   const [digitalChartUnitNumber, setDigitalChartUnitNumber] = useState('');
   const [digitalChartWardBed, setDigitalChartWardBed] = useState('');
 
-  // Form states
-  const [patientBloodType, setPatientBloodType] = useState<BloodType>('O+');
+  // Form states. The blood type shown on the request starts unset: it is the
+  // patient's recorded group when there is one, never a default.
+  const [patientBloodType, setPatientBloodType] = useState<BloodType | ''>('');
   const [urgency, setUrgency] = useState<TransfusionUrgency>('routine');
   const [indication, setIndication] = useState('');
   const [hemoglobin, setHemoglobin] = useState<number | ''>('');
@@ -159,13 +180,15 @@ export default function BloodTransfusionPage() {
   const [selectedProducts, setSelectedProducts] = useState<{ type: BloodProduct; units: number }[]>([]);
 
   // Vital signs for starting transfusion: measured, never pre-filled.
-  const [preVitals, setPreVitals] = useState<Partial<TransfusionVitals>>({});
+  const [preVitals, setPreVitals] = useState<BaselineVitalsDraft>({});
 
   // Data queries
   const patients = useLiveQuery(() => db.patients.filter(p => p.isActive === true).toArray(), []);
   const hospitals = useLiveQuery(() => db.hospitals.toArray(), []);
   const transfusionOrders = useLiveQuery(() => db.transfusionOrders.orderBy('createdAt').reverse().toArray(), []);
   const transfusionCharts = useLiveQuery(() => db.transfusionMonitoringCharts.orderBy('createdAt').reverse().toArray(), []);
+  // Requests still waiting for an order (an order keeps the request's id in requestId).
+  const awaitingOrder = requests.filter(r => r.status === 'requested' && !transfusionOrders?.some(o => o.requestId === r.id));
   
   // Get default hospital
   const defaultHospital = useMemo(() => {
@@ -183,24 +206,14 @@ export default function BloodTransfusionPage() {
   const handlePatientSelect = (patientId: string) => {
     setSelectedPatientId(patientId);
     const patient = patients?.find(p => p.id === patientId);
-    if (patient?.bloodGroup) {
-      // Map blood group to BloodType
-      const bloodTypeMap: Record<string, BloodType> = {
-        'A+': 'A+', 'A-': 'A-',
-        'B+': 'B+', 'B-': 'B-',
-        'AB+': 'AB+', 'AB-': 'AB-',
-        'O+': 'O+', 'O-': 'O-',
-      };
-      if (bloodTypeMap[patient.bloodGroup]) {
-        setPatientBloodType(bloodTypeMap[patient.bloodGroup]);
-      }
-    }
+    // The recorded group, or unset when none is recorded (never carried over from another patient).
+    setPatientBloodType(recordedBloodGroup(patient?.bloodGroup));
   };
 
   // Completing an order: facts come from the record or the clinician, never assumed.
-  const [orderRequest, setOrderRequest] = useState<TransfusionRequest | null>(null);
+  const [orderRequest, setOrderRequest] = useState<BloodTransfusion | null>(null);
   const [orderFacts, setOrderFacts] = useState<OrderFactsDraft>({
-    bloodGroup: '', screening: unreportedScreening(), wardBed: '', consentObtained: false,
+    bloodGroup: '', screening: unreportedScreening(), wardBed: '', consentObtained: false, rate: '', volumePerUnit: '',
   });
   const [orderConsentWitness, setOrderConsentWitness] = useState('');
 
@@ -210,7 +223,7 @@ export default function BloodTransfusionPage() {
 
   // Get compatible blood types
   const compatibleTypes = useMemo(() => {
-    return bloodTransfusionService.getCompatibleTypes(patientBloodType, 'rbc');
+    return patientBloodType ? bloodTransfusionService.getCompatibleTypes(patientBloodType, 'rbc') : [];
   }, [patientBloodType]);
 
   // Assess transfusion need
@@ -231,29 +244,44 @@ export default function BloodTransfusionPage() {
   };
 
   // Handle request creation
-  const handleCreateRequest = () => {
+  // Save a transfusion record on this device, then send it to the cloud.
+  const saveTransfusionChanges = async (id: string, changes: Partial<BloodTransfusion>) => {
+    await db.bloodTransfusions.update(id, changes);
+    const saved = await db.bloodTransfusions.get(id);
+    if (saved) syncRecord('bloodTransfusions', saved as unknown as Record<string, unknown>);
+    return saved;
+  };
+
+  const handleCreateRequest = async () => {
     if (!selectedPatientId || !indication || selectedProducts.length === 0) {
       toast.error('Please fill in all required fields');
       return;
     }
 
-    const newRequest = bloodTransfusionService.createRequest({
+    // Consent is not asked here, so none is recorded: the order sheet asks.
+    const row = requestToRecord({
+      id: uuidv4(),
       patientId: selectedPatientId,
+      hospitalId: defaultHospital?.id,
       requestedBy: user?.id || '',
       urgency,
       indication,
-      hemoglobinLevel: hemoglobin as number,
-      plateletCount: platelets as number,
-      inr: inr as number,
-      products: selectedProducts.map(p => ({
-        id: Date.now().toString(),
-        productType: p.type,
-        units: p.units,
-      })),
-      consentObtained: true,
-    });
+      hemoglobinLevel: hemoglobin === '' ? undefined : hemoglobin,
+      plateletCount: platelets === '' ? undefined : platelets,
+      inr: inr === '' ? undefined : inr,
+      products: selectedProducts.map(p => ({ productType: p.type, units: p.units })),
+      crossmatchType: bloodTransfusionService.determineCrossmatchType(urgency),
+      patientRecordedBloodGroup: selectedPatient?.bloodGroup,
+    }, new Date());
 
-    setRequests(prev => [...prev, newRequest]);
+    try {
+      await db.bloodTransfusions.add(row);
+      syncRecord('bloodTransfusions', row as unknown as Record<string, unknown>);
+    } catch (error) {
+      console.error('Error saving transfusion request:', error);
+      toast.error('Failed to save the transfusion request');
+      return;
+    }
     toast.success('Transfusion request submitted');
     setShowRequestModal(false);
     resetRequestForm();
@@ -261,6 +289,7 @@ export default function BloodTransfusionPage() {
 
   const resetRequestForm = () => {
     setSelectedPatientId('');
+    setPatientBloodType('');
     setIndication('');
     setHemoglobin('');
     setPlatelets('');
@@ -467,7 +496,7 @@ export default function BloodTransfusionPage() {
   };
   
   // Open "Complete the order", pre-filled only with what the record holds.
-  const openOrderSheet = async (request: TransfusionRequest) => {
+  const openOrderSheet = async (request: BloodTransfusion) => {
     const patient = patients?.find(p => p.id === request.patientId);
     if (!patient) {
       toast.error('Patient not found');
@@ -485,13 +514,15 @@ export default function BloodTransfusionPage() {
       screening: unreportedScreening(),
       wardBed,
       consentObtained: false,
+      rate: '',
+      volumePerUnit: '',
     });
     setOrderConsentWitness('');
     setOrderRequest(request);
   };
 
   // Create transfusion order from request
-  const handleCreateOrderFromRequest = async (request: TransfusionRequest) => {
+  const handleCreateOrderFromRequest = async (request: BloodTransfusion) => {
     const patient = patients?.find(p => p.id === request.patientId);
     if (!patient) {
       toast.error('Patient not found');
@@ -504,7 +535,9 @@ export default function BloodTransfusionPage() {
     }
     const bloodGroup = splitBloodGroup(orderFacts.bloodGroup as BloodGroup);
     const orderBaseline = completeBaselineVitals(preVitals as BaselineVitalsDraft);
-    
+    const requestedProducts = recordProducts(request);
+    const firstProduct = requestedProducts[0]?.productType;
+
     const newOrder: TransfusionOrder = {
       id: uuidv4(),
       orderId: `ORD-${Date.now().toString().slice(-8)}`,
@@ -522,14 +555,16 @@ export default function BloodTransfusionPage() {
       hemoglobinLevel: request.hemoglobinLevel,
       plateletCount: request.plateletCount,
       inr: request.inr,
-      productType: request.products[0]?.productType ? bloodProductInfo[request.products[0].productType].name : 'Packed Red Blood Cells',
+      productType: firstProduct ? (bloodProductInfo[firstProduct]?.name ?? firstProduct) : 'Packed Red Blood Cells',
       productCode: `PROD-${Date.now().toString().slice(-6)}`,
-      numberOfUnits: request.products.reduce((sum, p) => sum + p.units, 0),
-      volumePerUnit: 300,
+      numberOfUnits: requestedProducts.reduce((sum, p) => sum + (p.units ?? 0), 0),
+      // Known only when the blood bank issues the unit: blank stays blank.
+      volumePerUnit: readPositiveNumber(orderFacts.volumePerUnit),
       // The product's own group is known only when the blood bank issues a unit.
       bloodGroupOfProduct: undefined,
       screeningTests: { ...orderFacts.screening },
-      rateOfTransfusion: 150,
+      // As prescribed on the order sheet (required there; no default).
+      rateOfTransfusion: readPositiveNumber(orderFacts.rate) as number,
       estimatedDuration: '2-4 hours',
       // Only vitals that were actually measured go on the order.
       preTransfusionVitals: orderBaseline
@@ -556,6 +591,15 @@ export default function BloodTransfusionPage() {
     try {
       await db.transfusionOrders.add(newOrder);
       syncRecord('transfusionOrders', newOrder as unknown as Record<string, unknown>);
+      // Consent recorded on the order sheet is recorded on the request too.
+      if (newOrder.consentObtained) {
+        await saveTransfusionChanges(request.id, {
+          consentObtained: true,
+          consentDate: newOrder.consentDate,
+          ...(newOrder.consentWitness ? { consentWitness: newOrder.consentWitness } : {}),
+          updatedAt: new Date(),
+        });
+      }
       toast.success('Transfusion order created');
       setOrderRequest(null);
       
@@ -568,8 +612,8 @@ export default function BloodTransfusionPage() {
   };
 
   // Handle starting transfusion
-  const handleStartTransfusion = () => {
-    if (!selectedRequest || !verifyingNurse1 || !verifyingNurse2) {
+  const handleStartTransfusion = async () => {
+    if (!selectedRequest || !verifyingNurse1.trim() || !verifyingNurse2.trim()) {
       toast.error('Two staff members must verify');
       return;
     }
@@ -579,73 +623,48 @@ export default function BloodTransfusionPage() {
       return;
     }
 
-    const record = bloodTransfusionService.startTransfusion(
-      selectedRequest.id,
-      selectedRequest.patientId,
-      'UNIT-' + Date.now(),
-      selectedRequest.products[0]?.productType || 'packed_red_cells',
-      {
-        timestamp: new Date(),
-        temperature: baseline.temperature,
-        pulse: baseline.pulse,
-        bloodPressure: baseline.bloodPressure,
-        respiratoryRate: baseline.respiratoryRate,
-        oxygenSaturation: baseline.oxygenSaturation,
-      },
-      { nurse1: verifyingNurse1, nurse2: verifyingNurse2 }
-    );
-
-    setActiveTransfusions(prev => [...prev, record]);
-    setRequests(prev =>
-      prev.map(r => r.id === selectedRequest.id ? { ...r, status: 'in_progress' } : r)
-    );
+    try {
+      // No unit number is asked on this form, so none is written (it used to be made up).
+      await saveTransfusionChanges(selectedRequest.id, startTransfusionChanges({
+        baseline,
+        administeredBy: verifyingNurse1,
+        witnessedBy: verifyingNurse2,
+      }, new Date()));
+    } catch (error) {
+      console.error('Error starting transfusion:', error);
+      toast.error('Failed to save the transfusion start');
+      return;
+    }
     toast.success('Transfusion started');
     setShowStartModal(false);
     setSelectedRequest(null);
   };
 
   // Handle completing transfusion
-  const handleCompleteTransfusion = (recordId: string) => {
-    setActiveTransfusions(prev =>
-      prev.map(t =>
-        t.id === recordId
-          ? { ...t, status: 'completed', endTime: new Date() }
-          : t
-      )
-    );
+  const handleCompleteTransfusion = async (recordId: string) => {
+    try {
+      await saveTransfusionChanges(recordId, completeTransfusionChanges(new Date()));
+    } catch (error) {
+      console.error('Error completing transfusion:', error);
+      toast.error('Failed to save the completion');
+      return;
+    }
     toast.success('Transfusion completed');
   };
 
-  // Handle reporting reaction
-  const handleReportReaction = (recordId: string, reactionType: ReactionType) => {
-    setActiveTransfusions(prev =>
-      prev.map(t =>
-        t.id === recordId
-          ? {
-              ...t,
-              status: 'stopped',
-              reaction: {
-                id: Date.now().toString(),
-                transfusionId: recordId,
-                detectedAt: new Date(),
-                type: reactionType,
-                severity: 'moderate',
-                symptoms: [],
-                vitalsAtReaction: t.preVitals,
-                transfusionStopped: true,
-                interventions: [],
-                medicationsGiven: [],
-                bloodBankNotified: false,
-                samplesCollected: [],
-                outcome: 'ongoing',
-                reportedToHemovigilance: false,
-              },
-            }
-          : t
-      )
-    );
+  // Handle reporting reaction: the transfusion is stopped. Severity and
+  // management are not asked here, so they are not written.
+  const handleReportReaction = async (recordId: string, reactionType: TransfusionReactionType) => {
+    try {
+      await saveTransfusionChanges(recordId, reactionChanges({ type: reactionType }, new Date()));
+    } catch (error) {
+      console.error('Error reporting reaction:', error);
+      toast.error('Failed to save the reaction');
+      return;
+    }
     toast.error('Transfusion stopped - Reaction reported');
     setShowReactionModal(false);
+    setReactionTransfusionId(null);
   };
 
   // Add product to request
@@ -719,16 +738,18 @@ export default function BloodTransfusionPage() {
                         <div className="flex items-center gap-2">
                           <Droplets className="text-red-600" size={18} />
                           <span className="font-medium">
-                            {request.products.map(p => 
-                              `${p.units} ${bloodProductInfo[p.productType].name}`
+                            {recordProducts(request).map(p =>
+                              `${p.units ?? ''} ${bloodProductInfo[p.productType]?.name ?? p.productType}`.trim()
                             ).join(', ')}
                           </span>
                         </div>
-                        <p className="text-sm text-gray-500 mt-1">{request.indication}</p>
+                        <p className="text-sm text-gray-500 mt-1">
+                          {patientFullName(patients?.find(p => p.id === request.patientId))} · {request.indication}
+                        </p>
                         <div className="flex items-center gap-4 text-sm text-gray-500 mt-2">
-                          <span>Hb: {request.hemoglobinLevel} g/dL</span>
-                          {request.plateletCount && <span>Plt: {request.plateletCount}/µL</span>}
-                          {request.inr && <span>INR: {request.inr}</span>}
+                          {request.hemoglobinLevel !== undefined && <span>Hb: {request.hemoglobinLevel} g/dL</span>}
+                          {request.plateletCount !== undefined && <span>Plt: {request.plateletCount}/µL</span>}
+                          {request.inr !== undefined && <span>INR: {request.inr}</span>}
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
@@ -784,12 +805,15 @@ export default function BloodTransfusionPage() {
                         <div>
                           <h4 className="font-semibold flex items-center gap-2">
                             <Droplets className="text-red-600" />
-                            {bloodProductInfo[transfusion.productType].name}
+                            {bloodProductInfo[transfusion.productType]?.name ?? transfusion.productType}
                           </h4>
-                          <p className="text-sm text-gray-600">Unit: {transfusion.unitId}</p>
-                          <p className="text-sm text-gray-500">
-                            Started: {format(new Date(transfusion.startTime), 'HH:mm')}
-                          </p>
+                          <p className="text-sm text-gray-600">{patientFullName(patients?.find(p => p.id === transfusion.patientId))}</p>
+                          <p className="text-sm text-gray-600">Unit: {transfusion.unitNumber || 'Not recorded'}</p>
+                          {transfusion.transfusionStart && (
+                            <p className="text-sm text-gray-500">
+                              Started: {format(new Date(transfusion.transfusionStart), 'HH:mm')}
+                            </p>
+                          )}
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="px-3 py-1 bg-blue-100 text-blue-700 rounded-full text-sm animate-pulse">
@@ -805,27 +829,27 @@ export default function BloodTransfusionPage() {
                       <div className="grid grid-cols-3 gap-3 text-center sm:grid-cols-5">
                         <div className="p-2 bg-gray-50 rounded-lg">
                           <Thermometer className="mx-auto text-orange-500 mb-1" size={18} />
-                          <p className="text-lg font-semibold">{transfusion.preVitals.temperature}°C</p>
+                          <p className="text-lg font-semibold">{transfusion.preVitals?.temperature ?? '—'}°C</p>
                           <p className="text-xs text-gray-500">Temp</p>
                         </div>
                         <div className="p-2 bg-gray-50 rounded-lg">
                           <Heart className="mx-auto text-red-500 mb-1" size={18} />
-                          <p className="text-lg font-semibold">{transfusion.preVitals.pulse}</p>
+                          <p className="text-lg font-semibold">{transfusion.preVitals?.pulse ?? '—'}</p>
                           <p className="text-xs text-gray-500">Pulse</p>
                         </div>
                         <div className="p-2 bg-gray-50 rounded-lg">
                           <Activity className="mx-auto text-blue-500 mb-1" size={18} />
                           <p className="text-lg font-semibold">
-                            {transfusion.preVitals.bloodPressure.systolic}/{transfusion.preVitals.bloodPressure.diastolic}
+                            {transfusion.preVitals?.bloodPressureSystolic ?? '—'}/{transfusion.preVitals?.bloodPressureDiastolic ?? '—'}
                           </p>
                           <p className="text-xs text-gray-500">BP</p>
                         </div>
                         <div className="p-2 bg-gray-50 rounded-lg">
-                          <p className="text-lg font-semibold">{transfusion.preVitals.respiratoryRate}</p>
+                          <p className="text-lg font-semibold">{transfusion.preVitals?.respiratoryRate ?? '—'}</p>
                           <p className="text-xs text-gray-500">RR</p>
                         </div>
                         <div className="p-2 bg-gray-50 rounded-lg">
-                          <p className="text-lg font-semibold">{transfusion.preVitals.oxygenSaturation}%</p>
+                          <p className="text-lg font-semibold">{transfusion.preVitals?.oxygenSaturation ?? '—'}%</p>
                           <p className="text-xs text-gray-500">SpO2</p>
                         </div>
                       </div>
@@ -834,7 +858,7 @@ export default function BloodTransfusionPage() {
                     {/* Actions */}
                     <div className="p-4 border-t bg-gray-50 flex gap-2">
                       <button
-                        onClick={() => handleCompleteTransfusion(transfusion.id)}
+                        onClick={() => { void handleCompleteTransfusion(transfusion.id); }}
                         className="px-4 py-2 bg-green-600 text-white rounded-lg flex items-center gap-2"
                       >
                         <CheckCircle2 size={16} />
@@ -843,6 +867,7 @@ export default function BloodTransfusionPage() {
                       <button
                         onClick={() => {
                           setSelectedRequest(null);
+                          setReactionTransfusionId(transfusion.id);
                           setShowReactionModal(true);
                         }}
                         className="px-4 py-2 bg-red-600 text-white rounded-lg flex items-center gap-2"
@@ -987,11 +1012,11 @@ export default function BloodTransfusionPage() {
             </div>
             
             {/* Pending Requests for Order Creation */}
-            {requests.filter(r => r.status === 'requested').length > 0 && (
+            {awaitingOrder.length > 0 && (
               <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4">
                 <h4 className="font-medium text-yellow-800 mb-3">Pending Requests - Click to Generate Order</h4>
                 <div className="space-y-2">
-                  {requests.filter(r => r.status === 'requested').map(request => {
+                  {awaitingOrder.map(request => {
                     const patient = patients?.find(p => p.id === request.patientId);
                     return (
                       <button
@@ -1002,7 +1027,7 @@ export default function BloodTransfusionPage() {
                         <div>
                           <span className="font-medium">{patientFullName(patient)}</span>
                           <span className="text-sm text-gray-500 ml-2">
-                            {request.products.map(p => bloodProductInfo[p.productType]?.name).join(', ')}
+                            {recordProducts(request).map(p => bloodProductInfo[p.productType]?.name ?? p.productType).join(', ')}
                           </span>
                         </div>
                         <span className="text-sm text-yellow-600 flex items-center gap-1">
@@ -1407,11 +1432,11 @@ export default function BloodTransfusionPage() {
           <p className="text-sm text-gray-500">Active Transfusions</p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <p className="text-2xl font-bold text-green-600">{activeTransfusions.filter(t => t.status === 'completed').length}</p>
+          <p className="text-2xl font-bold text-green-600">{activeTransfusions.filter(t => t.status === 'completed' && isSameDay(t.transfusionEnd, new Date())).length}</p>
           <p className="text-sm text-gray-500">Completed Today</p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm border">
-          <p className="text-2xl font-bold text-red-600">{activeTransfusions.filter(t => t.reaction).length}</p>
+          <p className="text-2xl font-bold text-red-600">{activeTransfusions.filter(t => t.reactionOccurred).length}</p>
           <p className="text-sm text-gray-500">Reactions</p>
         </div>
         <div className="bg-white rounded-xl p-4 shadow-sm border">
@@ -1539,15 +1564,16 @@ export default function BloodTransfusionPage() {
                     <label className="block text-sm font-medium text-gray-700 mb-1">Patient Blood Type</label>
                     <select
                       value={patientBloodType}
-                      onChange={(e) => setPatientBloodType(e.target.value as BloodType)}
+                      onChange={(e) => setPatientBloodType(e.target.value as BloodType | '')}
                       className="w-full px-4 py-2 border border-gray-200 rounded-lg"
                       title="Patient blood type"
                     >
+                      <option value="">Not recorded</option>
                       {(['O-', 'O+', 'A-', 'A+', 'B-', 'B+', 'AB-', 'AB+'] as BloodType[]).map(type => (
                         <option key={type} value={type}>{type}</option>
                       ))}
                     </select>
-                    {selectedPatient?.bloodGroup && selectedPatient.bloodGroup !== patientBloodType && (
+                    {selectedPatient?.bloodGroup && patientBloodType && selectedPatient.bloodGroup !== patientBloodType && (
                       <p className="text-xs text-orange-600 mt-1">
                         ⚠️ Different from patient record ({selectedPatient.bloodGroup})
                       </p>
@@ -1569,6 +1595,9 @@ export default function BloodTransfusionPage() {
                 {/* Compatible Types */}
                 <div className="p-3 bg-green-50 border border-green-200 rounded-lg">
                   <p className="text-sm font-medium text-green-700">Compatible RBC Types:</p>
+                  {compatibleTypes.length === 0 && (
+                    <p className="text-xs text-gray-600 mt-1">Select the patient's blood type to see compatible types.</p>
+                  )}
                   <div className="flex gap-2 mt-1">
                     {compatibleTypes.map(type => (
                       <span key={type} className={`px-2 py-1 rounded text-sm ${bloodTypeColors[type]}`}>
@@ -1802,6 +1831,36 @@ export default function BloodTransfusionPage() {
                 />
               </div>
 
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="order-rate">Rate (mL/hour)</label>
+                  <input
+                    id="order-rate"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    value={orderFacts.rate}
+                    onChange={(e) => setOrderFacts(f => ({ ...f, rate: e.target.value }))}
+                    placeholder="As prescribed"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="order-volume">Volume per unit (mL)</label>
+                  <input
+                    id="order-volume"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    value={orderFacts.volumePerUnit}
+                    onChange={(e) => setOrderFacts(f => ({ ...f, volumePerUnit: e.target.value }))}
+                    placeholder="Optional"
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">Leave blank until the unit is issued.</p>
+                </div>
+              </div>
+
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm">
                   <input
@@ -1984,7 +2043,7 @@ export default function BloodTransfusionPage() {
                   Cancel
                 </button>
                 <button
-                  onClick={handleStartTransfusion}
+                  onClick={() => { void handleStartTransfusion(); }}
                   className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 flex items-center gap-2"
                 >
                   <Play size={16} />
@@ -2019,19 +2078,18 @@ export default function BloodTransfusionPage() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">Reaction Type</label>
                   <div className="grid grid-cols-2 gap-2">
-                    {(['febrile', 'allergic', 'hemolytic_acute', 'taco', 'trali', 'anaphylactic'] as ReactionType[]).map(type => (
+                    {REACTION_CHOICES.map(({ type, protocol }) => (
                       <button
                         key={type}
                         onClick={() => {
-                          // Find first in-progress transfusion
-                          const activeTransfusion = activeTransfusions.find(t => t.status === 'in_progress');
-                          if (activeTransfusion) {
-                            handleReportReaction(activeTransfusion.id, type);
+                          // The transfusion whose Report Reaction was pressed
+                          if (reactionTransfusionId) {
+                            void handleReportReaction(reactionTransfusionId, type);
                           }
                         }}
                         className="p-2 text-left border border-gray-200 rounded-lg hover:border-red-300 hover:bg-red-50 text-sm"
                       >
-                        {reactionProtocols[type]?.name || type}
+                        {reactionProtocols[protocol]?.name || type}
                       </button>
                     ))}
                   </div>
@@ -2215,10 +2273,10 @@ export default function BloodTransfusionPage() {
               <div className="p-6 space-y-4">
                 <div className="p-3 bg-blue-50 rounded-lg">
                   <p className="text-sm text-blue-800">
-                    Patient: <strong>{selectedTransfusionForVitals.patientName}</strong>
+                    Patient: <strong>{patientFullName(patients?.find(p => p.id === selectedTransfusionForVitals.patientId))}</strong>
                   </p>
                   <p className="text-xs text-blue-600 mt-1">
-                    Product: {selectedTransfusionForVitals.productName}
+                    Product: {bloodProductInfo[selectedTransfusionForVitals.productType]?.name ?? selectedTransfusionForVitals.productType}
                   </p>
                 </div>
 
@@ -2319,17 +2377,16 @@ export default function BloodTransfusionPage() {
                       return;
                     }
                     try {
-                      // Update transfusion record with new vitals
-                      await db.bloodTransfusions.update(selectedTransfusionForVitals.id, {
-                        vitals: [
-                          ...(selectedTransfusionForVitals.vitals || []),
-                          {
-                            recordedAt: new Date(),
-                            ...preVitals,
-                          } as TransfusionVitals,
-                        ],
-                        updatedAt: new Date(),
-                      });
+                      // Append the reading (only the boxes filled) to the saved record,
+                      // read fresh so a reading from another device is kept.
+                      const current = await db.bloodTransfusions.get(selectedTransfusionForVitals.id);
+                      if (!current) throw new Error('Transfusion record not found');
+                      const changes = addMonitoringVitals(current, preVitals, new Date());
+                      if (!changes) {
+                        toast.error('Enter at least one measured reading.');
+                        return;
+                      }
+                      await saveTransfusionChanges(current.id, changes);
                       
                       toast.success('Vitals recorded successfully');
                       setShowVitalsModal(false);

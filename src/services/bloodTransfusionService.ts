@@ -758,7 +758,9 @@ class BloodTransfusionService {
     patientType: BloodType,
     product: 'rbc' | 'plasma'
   ): BloodType[] {
+    // An unknown or unrecorded type has no compatible list (never a guess).
     const compatibility = compatibilityMatrix[patientType];
+    if (!compatibility) return [];
     return product === 'rbc' ? compatibility.canReceiveRBC : compatibility.canReceivePlasma;
   }
 
