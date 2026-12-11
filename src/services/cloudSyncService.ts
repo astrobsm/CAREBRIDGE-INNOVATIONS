@@ -16,6 +16,12 @@ import {
   EPOCH_ISO, recordTimestamp, planScopePurge, parseAccessPolicy, purgeKey, shouldReconcile,
   keptUnsyncedMessage, type PurgeMark, type CachedAccessPolicy,
 } from './scopePurge';
+import {
+  loadExcludedRegistry, saveExcludedRegistry, recordExcludedColumn, clearExcludedColumns, isDueForCheck,
+  classifyColumnProbe, hasValue, keepAwaitingColumns, watermarkFor, watermarkMs, isPayloadTooLarge,
+  batchBySize, jsonBytes, recordOversizedRow, forgetOversizedRows, loadOversizedRows,
+  COLUMN_RETRY_MS, type ExcludedRegistry, type OversizedRow,
+} from './syncRepair';
 
 // Sync state management
 export interface CloudSyncState {
@@ -174,6 +180,46 @@ const excludedColumnsPerTable = new Map<string, Set<string>>();
 // already embedded in the generated PDF. The PDF, OCR text and extracted fields
 // still sync, so the document survives device loss without bloating the payload.
 excludedColumnsPerTable.set('scanned_documents', new Set(['pages']));
+// Exclusions by design (as set just above): never persisted, re-checked or re-sent.
+const PERMANENT_EXCLUSIONS: Record<string, ReadonlySet<string>> = {
+  scanned_documents: new Set(['pages']),
+};
+
+// Columns dropped because the cloud did not have them yet, persisted with the
+// time they were first dropped (syncRepair.ts). Kept across restarts so that,
+// once the owner runs the SQL that adds a column, every row that went up
+// without it is sent again (recheckExcludedColumns), and so that a pull does
+// not overwrite the device's value with the cloud's empty one meanwhile.
+let excludedRegistry: ExcludedRegistry = {};
+function safeStorage(): Storage | null {
+  try { return typeof localStorage !== 'undefined' ? localStorage : null; } catch { return null; }
+}
+function hydrateExcludedColumns(): void {
+  excludedRegistry = loadExcludedRegistry(safeStorage());
+  for (const [table, entry] of Object.entries(excludedRegistry)) {
+    let set = excludedColumnsPerTable.get(table);
+    if (!set) { set = new Set(); excludedColumnsPerTable.set(table, set); }
+    for (const c of Object.keys(entry.columns)) set.add(c);
+  }
+}
+hydrateExcludedColumns();
+
+/** Local (camelCase) field name of a cloud column, as convertFromSupabase names it. */
+function cloudKeyToLocal(key: string): string {
+  return REVERSE_FIELD_MAPPINGS[key] || key.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+}
+
+/** Local field names of the columns this device dropped for a table and has not re-sent yet. */
+function awaitingLocalKeys(localTableName: string): string[] {
+  const cloud = getCloudTableName(localTableName);
+  const entry = cloud ? excludedRegistry[cloud] : undefined;
+  return entry ? Object.keys(entry.columns).map(cloudKeyToLocal) : [];
+}
+
+/** A row from the cloud, with this device's values kept for columns the cloud never received. */
+function withAwaitingColumns(localTableName: string, local: Record<string, unknown> | null | undefined, incoming: Record<string, unknown>): Record<string, unknown> {
+  return keepAwaitingColumns(local, incoming, awaitingLocalKeys(localTableName));
+}
 
 /**
  * Strip columns that have been flagged as missing from Supabase schema.
@@ -219,6 +265,215 @@ function markColumnExcluded(cloudTableName: string, column: string): void {
     excluded.add(column);
     console.warn(`[CloudSync] Column "${column}" excluded from "${cloudTableName}" syncs (not in Supabase schema). Run the latest SQL migration to add it.`);
   }
+  // Remembered (with when) so the rows sent without it go up again once it exists.
+  if (!PERMANENT_EXCLUSIONS[cloudTableName]?.has(column)) {
+    if (recordExcludedColumn(excludedRegistry, cloudTableName, column, new Date().toISOString())) {
+      saveExcludedRegistry(safeStorage(), excludedRegistry);
+    }
+  }
+}
+
+/**
+ * Ask the cloud whether the columns this device had to drop exist yet (a
+ * select of the column with limit 0: 42703 / PGRST204 means still missing),
+ * at most once a day per table unless `force`. For a column that now exists:
+ * it is no longer stripped, and every local row with a value in it is sent
+ * again through the push engine (same filters, same chart merge path). It is
+ * forgotten only once those rows went up without error; until then a pull
+ * keeps the device's value. Never throws.
+ */
+export async function recheckExcludedColumns(opts: { force?: boolean } = {}): Promise<{
+  restored: Array<{ table: string; columns: string[]; resent: number; failed: number }>;
+  stillMissing: Array<{ table: string; columns: string[] }>;
+}> {
+  const restored: Array<{ table: string; columns: string[]; resent: number; failed: number }> = [];
+  const stillMissing: Array<{ table: string; columns: string[] }> = [];
+  if (!supabase || !isNetworkAvailable() || !hasCloudSession()) return { restored, stillMissing };
+  const now = Date.now();
+  for (const cloudTable of Object.keys(excludedRegistry)) {
+    const entry = excludedRegistry[cloudTable];
+    if (!isDueForCheck(entry, now, opts.force)) continue;
+    try {
+      const present: string[] = [];
+      const missing: string[] = [];
+      let unknown = false;
+      for (const column of Object.keys(entry.columns)) {
+        const { error, status } = await supabase.from(cloudTable).select(column).limit(0);
+        if (error && isSupabasePaymentError(error, status)) { pauseSupabaseForPayment(error, cloudTable); return { restored, stillMissing }; }
+        const verdict = classifyColumnProbe(error);
+        if (verdict === 'present') present.push(column);
+        else if (verdict === 'missing') missing.push(column);
+        else unknown = true;
+      }
+      if (missing.length) stillMissing.push({ table: cloudTable, columns: missing });
+
+      let retrySoon = unknown;
+      if (present.length) {
+        const excluded = excludedColumnsPerTable.get(cloudTable);
+        for (const c of present) excluded?.delete(c);
+        console.log(`[CloudSync] Column(s) ${present.join(', ')} now exist in "${cloudTable}": re-sending the rows that went up without them.`);
+        let resent = 0;
+        let failed = 0;
+        let incomplete = false;
+        const locals = Object.keys(LOCAL_TO_CLOUD_TABLE).filter(l => LOCAL_TO_CLOUD_TABLE[l] === cloudTable);
+        for (const local of locals) {
+          const outcome = await pushTable(local, cloudTable, {
+            selection: 'rows',
+            filter: (row) => {
+              const cloudRow = convertToSupabase(row);
+              return present.some(c => hasValue(cloudRow[c]));
+            },
+          });
+          resent += outcome.pushed;
+          failed += outcome.failed;
+          if (outcome.failed > 0 || outcome.paused || outcome.error) incomplete = true;
+        }
+        // Dropped again on the re-send (the cloud's schema cache not reloaded yet): keep it.
+        const settled = present.filter(c => !excludedColumnsPerTable.get(cloudTable)?.has(c));
+        if (!incomplete && settled.length) clearExcludedColumns(excludedRegistry, cloudTable, settled);
+        if (incomplete || settled.length < present.length) retrySoon = true;
+        restored.push({ table: cloudTable, columns: present, resent, failed });
+      }
+      const still = excludedRegistry[cloudTable];
+      if (still) {
+        still.checkedAt = new Date(now).toISOString();
+        if (retrySoon) still.retryAt = new Date(now + COLUMN_RETRY_MS).toISOString();
+        else delete still.retryAt;
+      }
+      saveExcludedRegistry(safeStorage(), excludedRegistry);
+    } catch (err) {
+      console.warn(`[CloudSync] Could not re-check dropped columns of ${cloudTable}:`, err);
+    }
+  }
+  return { restored, stillMissing };
+}
+
+// ===== Settings -> Re-send all records on this device =====
+
+export interface ResendProgress {
+  phase: 'counting' | 'pull' | 'columns' | 'push' | 'done';
+  tablesDone: number;
+  tablesTotal: number;
+  table?: string;
+  recordsTotal: number;
+  pushed: number;
+  failed: number;
+  tooLarge: number;
+}
+
+export interface ResendSummary {
+  ok: boolean;
+  message: string;
+  tables: number;
+  selected: number;
+  pushed: number;
+  failed: number;
+  tooLarge: number;
+  failedTables: string[];
+}
+
+let resendRunning = false;
+
+const refusedResend = (message: string): ResendSummary => ({
+  ok: false, message, tables: 0, selected: 0, pushed: 0, failed: 0, tooLarge: 0, failedTables: [],
+});
+
+/**
+ * Re-send every local row of every synced table to the cloud: the repair for a
+ * device that missed rows. Administrators only (super_admin, hospital_admin).
+ * Brings the device up to date from the cloud first (so a stale copy is not
+ * sent over a newer one), re-checks dropped columns, then sends every row
+ * through the same push engine as the normal sync: the same per-table rules
+ * (users, sign-off answers, home-care settings, medication charts merged on
+ * the server), batched, upserts by id (idempotent). Never deletes anything,
+ * here or in the cloud, and never moves the watermarks.
+ */
+export async function resendAllRecords(onProgress?: (p: ResendProgress) => void): Promise<ResendSummary> {
+  const session = getCloudSession();
+  if (!session) return refusedResend('Sign in online first: this device has no cloud session.');
+  if (!session.isAdmin) return refusedResend('Only an administrator can re-send all records.');
+  if (!isSupabaseConfigured() || !supabase) return refusedResend('Cloud sync is not configured on this device.');
+  if (!navigator.onLine) return refusedResend('This device is offline. Connect to the internet and try again.');
+  if (isSupabasePaymentPaused()) return refusedResend('Cloud sync is paused (Supabase returned HTTP 402). Try again later.');
+  if (resendRunning) return refusedResend('A re-send is already running on this device.');
+
+  resendRunning = true;
+  let claimed = false;
+  try {
+    // Let a running sync finish (it would otherwise race this one).
+    const deadline = Date.now() + 120_000;
+    while (syncState.isSyncing && Date.now() < deadline) await new Promise(r => setTimeout(r, 500));
+    if (syncState.isSyncing) return refusedResend('A sync is still running. Try again in a minute.');
+    // While this runs the periodic sync sees "in progress" and waits.
+    updateSyncState({ isSyncing: true, error: null });
+    claimed = true;
+
+    const p: ResendProgress = { phase: 'counting', tablesDone: 0, tablesTotal: 0, recordsTotal: 0, pushed: 0, failed: 0, tooLarge: 0 };
+    const report = () => { try { onProgress?.({ ...p }); } catch { /* the screen's problem */ } };
+    report();
+    await pushAllToCloud({ selection: 'all', dryRun: true, onTable: (_t, o) => { p.tablesTotal++; p.recordsTotal += o.selected; } });
+
+    p.phase = 'pull'; report();
+    await pullAllFromCloud();
+
+    p.phase = 'columns'; report();
+    await recheckExcludedColumns({ force: true });
+
+    p.phase = 'push'; report();
+    const failedTables: string[] = [];
+    let selected = 0;
+    await pushAllToCloud({
+      selection: 'all',
+      onTable: (table, o) => {
+        p.tablesDone++;
+        p.table = table;
+        p.pushed += o.pushed;
+        p.failed += o.failed;
+        p.tooLarge += o.tooLarge;
+        selected += o.selected;
+        if (o.failed > 0 || o.error || o.paused) failedTables.push(table);
+        report();
+      },
+    });
+
+    p.phase = 'done'; report();
+    const ok = p.failed === 0 && failedTables.length === 0;
+    const parts = [`${p.pushed} of ${selected} records sent`];
+    if (p.failed) parts.push(`${p.failed} failed`);
+    if (p.tooLarge) parts.push(`${p.tooLarge} too large to upload`);
+    const message = ok
+      ? `Done: ${parts.join(', ')}.`
+      : `Finished with problems: ${parts.join(', ')}${failedTables.length ? ` (${failedTables.join(', ')})` : ''}. Nothing was deleted; run it again later.`;
+    console.log(`[CloudSync] Re-send all records: ${message}`);
+    return { ok, message, tables: p.tablesDone, selected, pushed: p.pushed, failed: p.failed, tooLarge: p.tooLarge, failedTables };
+  } catch (err) {
+    console.error('[CloudSync] Re-send all records failed:', err);
+    return refusedResend(`Re-send stopped: ${err instanceof Error ? err.message : String(err)}. Nothing was deleted.`);
+  } finally {
+    resendRunning = false;
+    if (claimed) updateSyncState({ isSyncing: false });
+  }
+}
+
+/** Test hook: forget the dropped-column state and reload it from storage. */
+export function reloadExcludedColumnsForTests(): void {
+  excludedColumnsPerTable.clear();
+  for (const [t, cols] of Object.entries(PERMANENT_EXCLUSIONS)) excludedColumnsPerTable.set(t, new Set(cols));
+  hydrateExcludedColumns();
+}
+
+/** The columns this device is waiting to re-send, per cloud table (for the Settings screen). */
+export function getAwaitingColumns(): Array<{ table: string; columns: string[]; since: string }> {
+  return Object.entries(excludedRegistry).map(([table, e]) => ({
+    table,
+    columns: Object.keys(e.columns),
+    since: Object.values(e.columns).sort()[0],
+  }));
+}
+
+/** Rows the server refused as too large to upload (for the Settings screen). */
+export function getOversizedRows(): OversizedRow[] {
+  return loadOversizedRows(safeStorage());
 }
 
 // Subscribe to sync state changes
@@ -763,6 +1018,11 @@ export async function fullSync(): Promise<void> {
     // previous user's patients on a shared device). Never throws.
     await reconcileLocalScope();
 
+    // Columns dropped because the cloud lacked them: once a day per table, ask
+    // whether they exist yet and, if so, re-send the rows that went up without
+    // them. Never throws.
+    await recheckExcludedColumns();
+
     resetBackoff();
     rescheduleSync();
     updateSyncState({
@@ -860,7 +1120,9 @@ export async function reconcileLocalScope(): Promise<{ purged: number; keptUnsyn
       if (rows.length === 0) continue;
       const visible = await fetchVisibleIds(cloud);
       if (!visible) { complete = false; continue; } // could not ask: leave this table alone
-      const plan = planScopePurge(rows, visible, getLastPushTime(local), protect);
+      // Until this table's first complete push after the Date-key fix, rows the
+      // old engine skipped may look synced by their time: keep everything.
+      const plan = planScopePurge(rows, visible, catchUpDone(local) ? getLastPushTime(local) : EPOCH_ISO, protect);
       if (plan.purge.length) {
         suppressAudit();
         try { await table.bulkDelete(plan.purge); } finally { resumeAudit(); }
@@ -1145,7 +1407,16 @@ async function pullAllFromCloud(): Promise<void> {
 }
 
 // Push all local data to cloud
-async function pushAllToCloud(): Promise<void> {
+/** One table through the push engine (pushAllToCloud's list calls it through a local pushTable). */
+function pushOneTable(localTableName: string, cloudTableName: string, run: PushRun): Promise<PushOutcome> {
+  return pushTable(localTableName, cloudTableName, run);
+}
+
+async function pushAllToCloud(run: PushRun = DIRTY_PUSH): Promise<void> {
+  // Every table below goes through the same run (dirty: the normal sync;
+  // all: Settings -> Re-send all records). Shadows the module pushTable so the
+  // list stays one plain line per table.
+  const pushTable = (localTableName: string, cloudTableName: string) => pushOneTable(localTableName, cloudTableName, run);
   console.log('[CloudSync] Pushing data to cloud...');
   
   // Core tables - USERS FIRST for authentication
@@ -1418,9 +1689,13 @@ export async function refreshRecordFromCloud(localTableName: string, id: string)
   try {
     const { data, error } = await supabase.from(cloudTableName).select('*').eq('id', id).maybeSingle();
     if (error || !data) return null;
-    const record = convertFromSupabase(data as Record<string, unknown>);
+    let record = convertFromSupabase(data as Record<string, unknown>);
     // A medication chart is merged with the device's copy (doses never replaced).
     if (localTableName === 'medicationCharts') return (await applyRemoteChart(record)).stored;
+    if (awaitingLocalKeys(localTableName).length) {
+      const existing = await (db as any)[localTableName].get(id);
+      if (existing) record = withAwaitingColumns(localTableName, existing, record);
+    }
     suppressAudit();
     try { await (db as any)[localTableName].put(record); } finally { resumeAudit(); }
     return record;
@@ -1614,9 +1889,14 @@ async function pullTable(cloudTableName: string, localTableName: string, orderCo
       // Merge with local data (cloud wins for conflicts based on updated_at)
       let added = 0, updated = 0, skipped = 0;
       
-      for (const record of records) {
+      for (const pulled of records) {
+        let record = pulled;
         try {
           const localRecord = await (db as any)[localTableName].get(record.id);
+          // A column this device had to drop is empty in the cloud only because
+          // the cloud never received it: keep the device's value (re-sent once
+          // the column exists), never overwrite it with the empty one.
+          if (localRecord) record = withAwaitingColumns(localTableName, localRecord, record);
 
           // A medication chart is never replaced by the cloud's copy, whichever
           // is newer: the two are merged (doses on either kept), and a merge the
@@ -1704,39 +1984,155 @@ function reportDuplicateHospitalNumber(recordId: unknown, error: { message?: str
   );
 }
 
-/** Test hook: the push engine for one table. */
-export const pushTableForTests = (localTableName: string, cloudTableName: string) => pushTable(localTableName, cloudTableName);
+/**
+ * Which local rows a push sends:
+ *  - 'dirty': changed since the table's watermark (the normal push, every sync);
+ *  - 'all':   every row (Settings -> Re-send all records on this device);
+ *  - 'rows':  every row the filter accepts (re-sending rows after a dropped
+ *             column appeared in the cloud).
+ * Only 'dirty' reads or moves the watermark. The same per-table rules apply
+ * to all three (users / sign-off answers / home-care settings filters, the
+ * medication chart merge, secrets and dropped columns stripped).
+ */
+export type PushRun = (
+  | { selection: 'dirty' }
+  | { selection: 'all' }
+  | { selection: 'rows'; filter: (row: Record<string, unknown>) => boolean }
+) & {
+  /** Count what would be sent, send nothing. */
+  dryRun?: boolean;
+  /** Called once per table when its push is over. */
+  onTable?: (localTableName: string, outcome: PushOutcome) => void;
+};
 
-// Push a single table to cloud (only dirty / recently-modified records)
-async function pushTable(localTableName: string, cloudTableName: string): Promise<void> {
-  if (!supabase) return;
-  if (isSupabasePaymentPaused()) return;
+export interface PushOutcome {
+  /** Rows selected after the per-table filters. */
+  selected: number;
+  /** Rows the cloud accepted. */
+  pushed: number;
+  /** Rows that failed (retried by the next push). */
+  failed: number;
+  /** Rows the server refused as too large (reported, not retried until changed or re-sent). */
+  tooLarge: number;
+  /** Stopped by the Supabase payment pause. */
+  paused: boolean;
+  /** The push stopped on an unexpected error. */
+  error?: string;
+}
+
+const DIRTY_PUSH: PushRun = { selection: 'dirty' };
+
+/** Test hook: the push engine for one table. */
+export const pushTableForTests = (localTableName: string, cloudTableName: string, run?: PushRun) => pushTable(localTableName, cloudTableName, run);
+
+// Per table, once: the first push after this fix also sends every row whose
+// updatedAt is a Date or a number, whatever its time (see readDirtyRows).
+const DATE_KEY_CATCHUP_PREFIX = 'astro_sync_datekey_catchup_v1_';
+const IDB_MAX_DATE = new Date(8.64e15);
+const IDB_MIN_DATE = new Date(-8.64e15);
+
+function catchUpDone(localTableName: string): boolean {
+  try { return !!localStorage.getItem(DATE_KEY_CATCHUP_PREFIX + localTableName); } catch { return true; }
+}
+function markCatchUpDone(localTableName: string): void {
+  try { localStorage.setItem(DATE_KEY_CATCHUP_PREFIX + localTableName, new Date().toISOString()); } catch { /* ignore */ }
+}
+
+/**
+ * The rows changed since the watermark.
+ *
+ * IndexedDB orders keys by type before value (number < Date < string), so a
+ * range over ISO strings never contains a Date or a number. Most of the app
+ * stores updatedAt as a Date (`new Date()`), and on a table with an updatedAt
+ * index `.where('updatedAt').above(watermark)` therefore never returned those
+ * rows: they went up only if the screen that saved them called syncRecord
+ * while online. One range per key type, each compared at full precision
+ * (milliseconds); the first push per table after this fix also takes every
+ * Date / number keyed row once, whatever its time, to send what was missed.
+ */
+async function readDirtyRows(localTableName: string, lastPush: string): Promise<{ rows: any[]; catchUp: boolean }> {
+  const table = (db as any)[localTableName];
+  try {
+    const lastMs = watermarkMs(lastPush);
+    const catchUp = !catchUpDone(localTableName);
+    const [asStrings, asDates, asNumbers] = await Promise.all([
+      table.where('updatedAt').above(lastPush).toArray(),
+      table.where('updatedAt').between(catchUp ? IDB_MIN_DATE : new Date(lastMs), IDB_MAX_DATE, catchUp, true).toArray(),
+      table.where('updatedAt').between(catchUp ? -Infinity : lastMs, Infinity, catchUp, true).toArray(),
+    ]);
+    const byId = new Map<unknown, any>();
+    for (const r of [...asStrings, ...asDates, ...asNumbers]) byId.set(r?.id ?? Symbol('no-id'), r);
+    return { rows: [...byId.values()], catchUp };
+  } catch {
+    // Table lacks an updatedAt index — fall back to a full scan, comparing the
+    // record's effective timestamp against the watermark. Records with NO
+    // comparable timestamp are pushed only on the very first sync (epoch
+    // watermark), then treated as synced; otherwise they would be re-pushed on
+    // every cycle forever (this was hammering auditLogs/vitalSigns/labRequests
+    // and burning the Supabase quota).
+    const all = await table.toArray();
+    const rows = all.filter((r: any) => {
+      const ts = recordTimestamp(r);
+      if (!ts) return lastPush === EPOCH_ISO;
+      return ts > lastPush;
+    });
+    // A full scan compares Dates correctly: nothing to catch up, but the first
+    // successful push still marks the table done (the purge waits for it).
+    return { rows, catchUp: !catchUpDone(localTableName) };
+  }
+}
+
+function reportOversized(cloudTableName: string, record: Record<string, unknown>): void {
+  const id = String(record.id ?? '');
+  const bytes = jsonBytes(record);
+  console.error(
+    `[CloudSync] ${cloudTableName} ${id} was NOT uploaded: the server refused it as too large ` +
+    `(~${Math.round(bytes / 1024)} KB). It stays on this device and is not retried until it changes ` +
+    'or an administrator uses Settings -> Offline & Sync -> Re-send all records.',
+  );
+  recordOversizedRow(safeStorage(), { table: cloudTableName, id, bytes, at: new Date().toISOString() });
+}
+
+// Push a single table to cloud (only dirty / recently-modified records, unless run says otherwise)
+async function pushTable(localTableName: string, cloudTableName: string, run: PushRun = DIRTY_PUSH): Promise<PushOutcome> {
+  const outcome: PushOutcome = { selected: 0, pushed: 0, failed: 0, tooLarge: 0, paused: false };
+  const done = (): PushOutcome => { run.onTable?.(localTableName, outcome); return outcome; };
+  if (!supabase) { outcome.error = 'Cloud sync is not configured'; return done(); }
+  if (isSupabasePaymentPaused()) { outcome.paused = true; return done(); }
 
   try {
     // ── Dirty-record tracking: only push records modified since last successful push ──
-    const lastPush = getLastPushTime(localTableName);
+    // The watermark this push may advance to is taken NOW, before any row is
+    // read: a row saved while the push is running is newer than it and goes
+    // up next time. (It was taken at the end, which skipped such rows for good.)
+    const pushStartedAt = Date.now();
+    let catchUp = false;
     let localRecords: any[];
 
-    try {
-      // Attempt indexed query on updatedAt (faster when the index exists)
-      localRecords = await (db as any)[localTableName]
-        .where('updatedAt')
-        .above(lastPush)
-        .toArray();
-    } catch {
-      // Table lacks an updatedAt index — fall back to a full scan, comparing the
-      // record's effective timestamp against the watermark. Records with NO
-      // comparable timestamp are pushed only on the very first sync (epoch
-      // watermark), then treated as synced; otherwise they would be re-pushed on
-      // every cycle forever (this was hammering auditLogs/vitalSigns/labRequests
-      // and burning the Supabase quota).
-      const all = await (db as any)[localTableName].toArray();
-      localRecords = all.filter((r: any) => {
-        const ts = recordTimestamp(r);
-        if (!ts) return lastPush === EPOCH_ISO;
-        return ts > lastPush;
-      });
+    if (run.selection === 'dirty') {
+      const read = await readDirtyRows(localTableName, getLastPushTime(localTableName));
+      localRecords = read.rows;
+      catchUp = read.catchUp;
+    } else {
+      const table = (db as any)[localTableName];
+      localRecords = await table.toArray();
+      // On a table pushed by its updatedAt index, a row without updatedAt is one
+      // the normal push never sends (nutrition reference data seeded with the
+      // app): not sent here either.
+      if (table?.schema?.indexes?.some?.((i: { name?: string }) => i?.name === 'updatedAt')) {
+        localRecords = localRecords.filter((r: any) => r && r.updatedAt != null);
+      }
+      if (run.selection === 'rows') {
+        const keep = run.filter;
+        localRecords = localRecords.filter((r: any) => r && keep(r));
+      }
     }
+    /** Only after a push in which nothing failed. */
+    const advanceWatermark = () => {
+      if (run.selection !== 'dirty') return;
+      setLastPushTime(localTableName, watermarkFor(pushStartedAt));
+      if (catchUp) markCatchUpDone(localTableName);
+    };
 
     // Only an administrator's device pushes other people's accounts.
     if (localTableName === 'users') {
@@ -1755,12 +2151,15 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
       localRecords = localRecords.filter((r: any) => mayPushHomeCareSettings(getCloudSession(), r));
     }
 
+    outcome.selected = localRecords.length;
     if (localRecords.length === 0) {
       if (localTableName === 'users') {
         console.log('[CloudSync] No dirty users to push');
       }
-      return;
+      if (catchUp) markCatchUpDone(localTableName);
+      return done();
     }
+    if (run.dryRun) return done();
 
     // Enhanced logging for users table
     if (localTableName === 'users') {
@@ -1776,19 +2175,30 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
       for (; i < localRecords.length; i++) {
         const result = await mergeChartInCloud(localRecords[i] as Record<string, unknown>);
         if (result === 'missing') break;
-        if (result === 'failed') failed++;
-        if (isSupabasePaymentPaused()) return;
+        if (result === 'failed') failed++; else outcome.pushed++;
+        if (isSupabasePaymentPaused()) { outcome.paused = true; outcome.failed = failed; return done(); }
       }
       if (i === localRecords.length) {
+        outcome.failed = failed;
         if (failed > 0) {
           console.warn(`[CloudSync] Merged ${localRecords.length - failed}/${localRecords.length} medication charts (${failed} failed)`);
         } else {
-          setLastPushTime(localTableName, new Date().toISOString());
+          advanceWatermark();
           console.log(`[CloudSync] Merged ${localRecords.length} dirty medication charts`);
         }
-        return;
+        return done();
       }
+      outcome.failed = failed;
       localRecords = localRecords.slice(i);
+      // Re-sending (not a dirty push): every chart, not only changed ones, so
+      // each is read from the cloud and merged first (pushMedicationChart),
+      // never put whole over doses recorded elsewhere.
+      if (run.selection !== 'dirty') {
+        for (const chart of localRecords) {
+          try { await pushMedicationChart(String(chart.id)); outcome.pushed++; } catch { outcome.failed++; }
+        }
+        return done();
+      }
     }
 
     // Our own push comes back as a realtime UPDATE: do not re-apply it (see handleRealtimePayload).
@@ -1798,20 +2208,19 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
     const preparedRecords = localRecords.map((record: Record<string, unknown>) =>
       stripExcludedColumns(cloudTableName, stripSecretColumns(cloudTableName, convertToSupabase(record)))
     );
-    
+
     // Debug log for users
     if (localTableName === 'users') {
       console.log('[CloudSync] Prepared users for upload:', preparedRecords);
     }
 
-    // Upsert in batches of 100
-    const batchSize = 100;
+    // Upsert in batches of at most 100 rows and ~2 MB (a larger row goes alone)
     let successCount = 0;
-    let errorCount = 0;
-    
-    for (let i = 0; i < preparedRecords.length; i += batchSize) {
-      let batch = preparedRecords.slice(i, i + batchSize);
-      
+    let errorCount = outcome.failed;
+    const sentIds = new Set<string>();
+    const sent = (rows: Record<string, unknown>[]) => { for (const r of rows) if (r.id != null) sentIds.add(String(r.id)); };
+
+    for (let batch of batchBySize(preparedRecords)) {
       const { error, status } = await supabase
         .from(cloudTableName)
         .upsert(batch, {
@@ -1822,7 +2231,10 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
       if (error) {
         if (isSupabasePaymentError(error, status)) {
           pauseSupabaseForPayment(error, cloudTableName);
-          return;
+          outcome.paused = true;
+          outcome.pushed += successCount;
+          outcome.failed = errorCount;
+          return done();
         }
         // Auto-learn missing columns from PGRST204 errors and retry the batch
         if (error.code === 'PGRST204') {
@@ -1834,17 +2246,25 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
             const { error: retryError } = await supabase
               .from(cloudTableName)
               .upsert(batch, { onConflict: 'id', ignoreDuplicates: false });
-            
+
             if (!retryError) {
               successCount += batch.length;
+              sent(batch);
               continue; // batch succeeded on retry
             }
             // If still failing, there may be more missing columns - fall through to per-record retry
           }
         }
-        
+
+        // One row the server will not take at this size: retrying cannot help.
+        if (batch.length === 1 && isPayloadTooLarge(error, status)) {
+          reportOversized(cloudTableName, batch[0]);
+          outcome.tooLarge++;
+          continue;
+        }
+
         console.error(`[CloudSync] Error pushing to ${cloudTableName}:`, error.message, error.code, error.details, error.hint);
-        
+
         // Specific diagnostic for users table
         if (cloudTableName === 'users') {
           console.error('[CloudSync] USERS PUSH FAILED!');
@@ -1858,18 +2278,18 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
             console.error('[CloudSync] Permission denied - check RLS policies on users table');
           }
         }
-        
+
         errorCount += batch.length;
-        
+
         // Try individual records if batch fails (to identify problematic records)
         if (batch.length > 1) {
           for (const record of batch) {
             try {
               let cleanedRecord = stripExcludedColumns(cloudTableName, record);
-              let { error: singleError } = await supabase
+              let { error: singleError, status: singleStatus } = await supabase
                 .from(cloudTableName)
                 .upsert(cleanedRecord, { onConflict: 'id' });
-              
+
               // Auto-learn from per-record PGRST204 errors (one retry per missing column)
               let retries = 0;
               while (singleError && singleError.code === 'PGRST204' && retries < MAX_MISSING_COLUMN_RETRIES) {
@@ -1881,16 +2301,22 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
                   .from(cloudTableName)
                   .upsert(cleanedRecord, { onConflict: 'id' });
                 singleError = retryResult.error;
+                singleStatus = retryResult.status;
                 retries++;
               }
-              
-              if (singleError && isDuplicateHospitalNumberRejection(cloudTableName, singleError)) {
+
+              if (singleError && isPayloadTooLarge(singleError, singleStatus)) {
+                reportOversized(cloudTableName, record);
+                outcome.tooLarge++;
+                errorCount--;
+              } else if (singleError && isDuplicateHospitalNumberRejection(cloudTableName, singleError)) {
                 reportDuplicateHospitalNumber((record as any).id, singleError);
               } else if (singleError) {
                 console.error(`[CloudSync] Failed record in ${cloudTableName}:`, (record as any).id, singleError.message, singleError.code);
               } else {
                 successCount++;
                 errorCount--;
+                sent([cleanedRecord]);
               }
             } catch {
               // Individual record failed
@@ -1899,23 +2325,30 @@ async function pushTable(localTableName: string, cloudTableName: string): Promis
         }
       } else {
         successCount += batch.length;
+        sent(batch);
         // Log success for users
         if (cloudTableName === 'users') {
           console.log(`[CloudSync] Successfully pushed batch of ${batch.length} users to cloud`);
         }
       }
     }
-    
+
+    outcome.pushed += successCount;
+    outcome.failed = errorCount;
+    forgetOversizedRows(safeStorage(), cloudTableName, sentIds);
+
     if (errorCount > 0) {
       console.warn(`[CloudSync] Pushed ${successCount}/${localRecords.length} dirty records to ${cloudTableName} (${errorCount} failed)`);
     } else {
-      // All records pushed successfully — update last-push watermark
-      setLastPushTime(localTableName, new Date().toISOString());
-      console.log(`[CloudSync] Pushed ${localRecords.length} dirty records to ${cloudTableName}`);
+      // Nothing failed — advance the watermark to when this push STARTED
+      advanceWatermark();
+      console.log(`[CloudSync] Pushed ${successCount}/${localRecords.length} records to ${cloudTableName}` + (outcome.tooLarge ? ` (${outcome.tooLarge} too large, reported)` : ''));
     }
   } catch (error) {
     console.error(`[CloudSync] Failed to push ${localTableName}:`, error);
+    outcome.error = error instanceof Error ? error.message : String(error);
   }
+  return done();
 }
 
 // Guard to prevent re-entrant calls to setupRealtimeSubscriptions
@@ -1947,7 +2380,7 @@ function handleRealtimePayload(local: string, payload: any): void {
           // An unchanged large JSON column can arrive null or missing: keep the device's copy (mergeRealtimeUpdate).
           if (payload.eventType === 'UPDATE' && incomingId) {
             const existing = await (db as any)[local].get(incomingId);
-            if (existing) record = mergeRealtimeUpdate(existing, record as Record<string, unknown>);
+            if (existing) record = withAwaitingColumns(local, existing, mergeRealtimeUpdate(existing, record as Record<string, unknown>));
           }
           // A medication chart: merged with the device's copy, never put over it (a
           // stale copy from another device must not remove a dose recorded here).

@@ -38,6 +38,7 @@ import ScaleForm from './ScaleForm';
 import ImageCropper from './ImageCropper';
 import ProfileMeasure from './ProfileMeasure';
 import { vssHeightFor } from '../services/profileElevation';
+import { prepareScarFrame } from '../services/capturePhoto';
 
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
 
@@ -197,22 +198,28 @@ const AssessmentWizard: React.FC<Props> = ({ scar, userId, onCancel, onSaved }) 
     // The crop flag matters. Without it the framing check asks whether the
     // subject reaches the border — which a crop to the lesion guarantees — so
     // cropping a rejected photograph would make the rejection worse.
-    const quality = assessCanvasQuality(canvas, { cropped: options.cropped });
-
-    let pixelsPerCm: number | null = null;
-    try {
-      const cal = await detectCalibrationMarker(canvas);
-      if (cal?.pixelsPerCm) pixelsPerCm = cal.pixelsPerCm;
-    } catch { /* the gate's calibration check reports this */ }
-
-    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    //
+    // Gate and marker run on the full frame; the stored image is then at most
+    // 1600 px on its long edge (JPEG ~0.8, < ~400 KB), with pixels-per-cm
+    // rescaled to match it, so every trace and measurement is made on exactly
+    // the image that is stored (services/capturePhoto.ts).
+    const frame = await prepareScarFrame(canvas, {
+      assessQuality: (c, o) => assessCanvasQuality(c, o),
+      detectPixelsPerCm: async (c) => (await detectCalibrationMarker(c))?.pixelsPerCm || null,
+      createCanvas: (width, height) => {
+        const out = document.createElement('canvas');
+        out.width = width;
+        out.height = height;
+        return out;
+      },
+    }, { cropped: options.cropped });
     return {
-      dataUrl: canvas.toDataURL('image/jpeg', 0.85),
-      width: canvas.width,
-      height: canvas.height,
-      pixelsPerCm,
-      quality,
-      pixels: imageData.data,
+      dataUrl: frame.dataUrl,
+      width: frame.width,
+      height: frame.height,
+      pixelsPerCm: frame.pixelsPerCm,
+      quality: frame.quality,
+      pixels: frame.pixels,
     };
   };
 
