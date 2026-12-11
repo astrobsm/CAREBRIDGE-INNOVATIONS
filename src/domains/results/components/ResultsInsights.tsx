@@ -3,7 +3,8 @@
  * rule-based interpretation (always), the optional Claude draft, and the
  * per-component trend charts grouped by panel (small multiples).
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import { AlertTriangle, Keyboard, Sparkles } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -21,6 +22,8 @@ import { interpretWithClaude } from '../resultsService';
 import type { Sex } from '../labPanels';
 import { TrendChart } from './TrendChart';
 import { ResultsEntrySheet } from './ResultsEntrySheet';
+import { useFormScanJobs } from '../../scan-queue/hooks';
+import { ScanBanner } from '../../scan-queue/components/ScanParts';
 
 const SEVERITY_STYLE: Record<Recommendation['severity'], string> = {
   critical: 'border-red-300 bg-red-50 text-red-900', warning: 'border-amber-300 bg-amber-50 text-amber-900', info: 'border-sky-200 bg-sky-50 text-sky-900',
@@ -70,6 +73,19 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
   const { user } = useAuth();
   const sex: Sex = patient.gender === 'male' || patient.gender === 'female' ? patient.gender : 'unspecified';
   const [entry, setEntry] = useState<'type' | 'scan' | null>(null);
+  // A lab-slip scan to review: from the banner, or ?scanJob= (the toast's Open, the tray).
+  const [reviewJobId, setReviewJobId] = useState<string | undefined>();
+  const scanJobs = useFormScanJobs('lab_slip', { patientId: patient.id });
+  const [params, setParams] = useSearchParams();
+  const scanJobParam = params.get('scanJob');
+  useEffect(() => {
+    if (!scanJobParam) return;
+    setReviewJobId(scanJobParam);
+    setEntry('scan');
+    const next = new URLSearchParams(params);
+    next.delete('scanJob');
+    setParams(next, { replace: true });
+  }, [scanJobParam, params, setParams]);
   const panels = useMemo(() => buildSeries(investigations, { sex }), [investigations, sex]);
   const series = useMemo(() => allSeries(panels), [panels]);
   const interp = useMemo(() => interpretSeries(series, { woundPatient }), [series, woundPatient]);
@@ -118,6 +134,8 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
         <button type="button" onClick={() => setEntry('scan')} className="btn btn-secondary text-sm"><Sparkles size={16} /> Scan with Claude</button>
       </div>
 
+      <ScanBanner jobs={scanJobs} onReview={j => { setReviewJobId(j.status === 'ready' ? j.id : undefined); setEntry('scan'); }} />
+
       {series.length > 0 && (
         <section className="rounded-xl border border-gray-200 p-3 space-y-2" aria-label="Interpretation">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -162,7 +180,7 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
 
       {entry && (
         <ResultsEntrySheet patient={patient} problems={problems} planItems={planItems} investigations={investigations}
-          admissionId={admissionId} initialMode={entry} onClose={() => setEntry(null)} />
+          admissionId={admissionId} initialMode={entry} initialJobId={reviewJobId} onClose={() => { setEntry(null); setReviewJobId(undefined); }} />
       )}
     </div>
   );

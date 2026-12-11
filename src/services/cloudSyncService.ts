@@ -9,6 +9,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getCloudSession, hasCloudSession, setCloudSession, type CloudSession } from './cloudSession';
 import { canPushUserRow, mayPushHomeCareSettings, mayPushSignoffAnswer, prepareUserRowsForPush, stripSecretColumns } from './userSyncRules';
 import { mergeRealtimeUpdate } from './realtimeMerge';
+import { mergeScanJob, type ScanJob } from '../domains/scan-queue/records';
 import { mergeChartCopies } from '../domains/medications/chartMerge';
 import { dayFromChartId } from '../domains/medications/chart';
 import type { DailyMedicationChart } from '../domains/medication-chart/types';
@@ -1110,7 +1111,7 @@ export async function reconcileLocalScope(): Promise<{ purged: number; keptUnsyn
     let purged = 0;
     let keptUnsynced = 0;
     let complete = true;
-    const protect = new Set([String(session.appUserId)]);
+    const protectAlways = new Set([String(session.appUserId)]);
 
     for (const [local, cloud] of Object.entries(LOCAL_TO_CLOUD_TABLE)) {
       if (SCOPE_SKIP_STORES.has(local)) continue;
@@ -1122,6 +1123,11 @@ export async function reconcileLocalScope(): Promise<{ purged: number; keptUnsyn
       if (!visible) { complete = false; continue; } // could not ask: leave this table alone
       // Until this table's first complete push after the Date-key fix, rows the
       // old engine skipped may look synced by their time: keep everything.
+      // A scan with no patient is never sent (it stays on the device that
+      // scanned it), so "not in the cloud" says nothing about its scope.
+      const protect = local === 'scanJobs'
+        ? new Set([...protectAlways, ...rows.filter((r: any) => !r?.patientId).map((r: any) => String(r.id))])
+        : protectAlways;
       const plan = planScopePurge(rows, visible, catchUpDone(local) ? getLastPushTime(local) : EPOCH_ISO, protect);
       if (plan.purge.length) {
         suppressAudit();
@@ -1330,6 +1336,9 @@ async function pullAllFromCloud(): Promise<void> {
 
   // Saved shopping checklists
   await pullTable(TABLES.shoppingChecklists, 'shoppingChecklists');
+
+  // Scan jobs (offline-first scanning); merged by status order, never backwards
+  await pullTable(TABLES.scanJobs, 'scanJobs');
 
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
@@ -1578,6 +1587,9 @@ async function pushAllToCloud(run: PushRun = DIRTY_PUSH): Promise<void> {
 
   // Saved shopping checklists
   await pushTable('shoppingChecklists', TABLES.shoppingChecklists);
+
+  // Scan jobs (offline-first scanning)
+  await pushTable('scanJobs', TABLES.scanJobs);
 
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);
@@ -1913,6 +1925,17 @@ async function pullTable(cloudTableName: string, localTableName: string, orderCo
             updated++;
             continue;
           }
+
+          // A scan job never moves backwards (a late copy of a queued job must
+          // not undo a read or an apply), whatever the clocks say: merged by
+          // status order, the same rule as the scan_jobs trigger.
+          if (localRecord && localTableName === 'scanJobs') {
+            const merged = mergeScanJob(localRecord as ScanJob, record as unknown as ScanJob);
+            if (merged === localRecord || isEchoOnly(localRecord, merged as unknown as Record<string, unknown>)) { skipped++; continue; }
+            await db.scanJobs.put(merged);
+            updated++;
+            continue;
+          }
           
           if (!localRecord) {
             // Record doesn't exist locally, add it. A pulled patient is a
@@ -2153,6 +2176,12 @@ async function pushTable(localTableName: string, cloudTableName: string, run: Pu
     // Shared home-care settings: only the device whose user changed them pushes
     // them (a pulled copy is not re-sent; the server lets only members who may
     // manage home care write, and keeps the newer copy).
+    // A scan with no patient (a field scanned on a page that is not a
+    // patient's) stays on the device that scanned it: only patients' scans go
+    // to scan_jobs (hospital-scoped by patient).
+    if (localTableName === 'scanJobs') {
+      localRecords = localRecords.filter((r: any) => !!r?.patientId);
+    }
     if (localTableName === 'homeCareSettings') {
       localRecords = localRecords.filter((r: any) => mayPushHomeCareSettings(getCloudSession(), r));
     }
@@ -2587,6 +2616,7 @@ export async function syncRecord(localTableName: string, record: Record<string, 
   if (cloudTableName === TABLES.users && !canPushUserRow(getCloudSession(), record)) return;
   if (localTableName === 'ownerSignoffAnswers' && !mayPushSignoffAnswer(getCloudSession(), record)) return;
   if (localTableName === 'homeCareSettings' && !mayPushHomeCareSettings(getCloudSession(), record)) return;
+  if (localTableName === 'scanJobs' && !record?.patientId) return; // a scan with no patient stays on this device
   // A medication chart is merged on the server, never upserted whole (the
   // upsert below only until merge_medication_chart exists).
   if (localTableName === 'medicationCharts' && (await mergeChartInCloud(record)) !== 'missing') return;

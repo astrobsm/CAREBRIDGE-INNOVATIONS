@@ -212,6 +212,8 @@ export const TABLES = {
   homeCareSettings: 'home_care_settings',
   // Saved shopping checklists (20261217100000)
   shoppingChecklists: 'shopping_checklists',
+  // Offline-first scanning: scan jobs (20261218100000)
+  scanJobs: 'scan_jobs',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
@@ -411,6 +413,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   homeCareSettings: 'home_care_settings',
   // Saved shopping checklists (20261217100000)
   shoppingChecklists: 'shopping_checklists',
+  // Offline-first scanning: scan jobs (20261218100000)
+  scanJobs: 'scan_jobs',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',

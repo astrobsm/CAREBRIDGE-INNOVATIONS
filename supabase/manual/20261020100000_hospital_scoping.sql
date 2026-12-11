@@ -278,6 +278,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('staff_id_card_secret',              'service_only',  NULL,         NULL,          NULL,                NULL),
   -- saved shopping checklists (20261217100000)
   ('shopping_checklists',               'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- offline-first scan jobs (20261218100000)
+  ('scan_jobs',                         'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('clinical_comments',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('investigation_approval_logs',       'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('keloid_care_plans',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),

@@ -19,6 +19,8 @@ import { medText } from '../medParse';
 import { canApproveMdt, decideAdvice } from '../service';
 import MdtEntryForm from './MdtEntryForm';
 import HarmonisationPanel from './HarmonisationPanel';
+import { useFormScanJobs } from '../../scan-queue/hooks';
+import { ScanBanner } from '../../scan-queue/components/ScanParts';
 
 function AdviceRow({ entry, a, kind }: { entry: MdtEntry; a: MdtAdvice; kind: 'recommendation' | 'investigation' }) {
   const { user } = useAuth();
@@ -108,6 +110,9 @@ export default function MdtEntriesPage() {
   const entries = useLiveQuery(() => db.mdtEntries.where('patientId').equals(patientId).toArray(), [patientId]);
   const list = [...(entries ?? [])].sort((a, b) => b.reviewedAt.localeCompare(a.reviewedAt));
   const creating = params.get('new') === '1';
+  // A scanned MDT note to review (?scanJob=: the toast's Open, the tray, the banner).
+  const scanJobId = params.get('scanJob') || undefined;
+  const scanJobs = useFormScanJobs('mdt_note', { patientId });
   const selected = list.find(e => e.id === params.get('entry')) ?? (!creating ? list[0] : undefined);
   const go = (patch: Record<string, string | null>) => {
     const next = new URLSearchParams(params);
@@ -122,9 +127,11 @@ export default function MdtEntriesPage() {
         <h2 className="text-lg font-semibold text-gray-900">MDT reviews</h2>
         {!creating && <button type="button" className="btn btn-primary text-sm" onClick={() => go({ new: '1', entry: null })}><Plus size={16} /> New MDT entry</button>}
       </div>
+      {!creating && <ScanBanner jobs={scanJobs} onReview={j => go({ new: '1', entry: null, scanJob: j.status === 'ready' ? j.id : null })} />}
       {creating && (
-        <MdtEntryForm patientId={patientId} hospitalId={patient?.hospitalId || patient?.registeredHospitalId} admissionId={admission?.id}
-          onSaved={e => go({ new: null, entry: e.id })} onCancel={() => go({ new: null })} />
+        <MdtEntryForm key={scanJobId ?? 'new'} patientId={patientId} hospitalId={patient?.hospitalId || patient?.registeredHospitalId} admissionId={admission?.id}
+          patient={patient} initialJobId={scanJobId}
+          onSaved={e => go({ new: null, entry: e.id, scanJob: null })} onCancel={() => go({ new: null, scanJob: null })} />
       )}
       {entries === undefined && <p className="text-sm text-gray-500">Loading…</p>}
       {entries && !list.length && !creating && <p className="text-sm text-gray-600">No MDT review recorded for this patient yet.</p>}

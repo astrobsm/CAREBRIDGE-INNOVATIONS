@@ -2,18 +2,32 @@
  * Record an MDT entry: TYPE it, or SCAN WITH CLAUDE (photographs of the MDT
  * doctor's note read into this same form). Nothing is saved until "Save MDT
  * entry"; the photographs are saved with the entry.
+ *
+ * Offline-first (src/domains/scan-queue): "Read" first saves the photographs
+ * (the patient's document photos) and a scan job on the device, then reads.
+ * When it cannot be read now the form shows "Saved on this device"; the job
+ * is read in the background and reopened here (?scanJob=, the earlier scans
+ * list, the banner, the tray) to be checked; saving the entry marks it applied.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { Camera, Keyboard, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
-import { aiFailureReason, AI_MAX_IMAGES } from '../../../services/aiProxy';
+import { AI_MAX_IMAGES } from '../../../services/aiProxy';
 import { capturePhoto, type CapturedPhoto } from '../../photos/photoService';
 import { messageOf } from '../../clinical/clerking/lifecycle';
 import { emptyForm, formProblems, type MdtEntryForm as Form } from '../entry';
 import { MDT_RX_ACTIONS, MDT_SETTINGS, MDT_SETTING_LABEL, MDT_SPECIALTIES, type MdtAdvice, type MdtEntry, type MdtPrescriptionLine } from '../records';
-import { saveMdtEntry, scanMdtNote } from '../service';
+import { saveMdtEntry } from '../service';
+import type { MdtScanResult } from '../scan';
+import type { Patient } from '../../../types';
+import { db } from '../../../database';
+import { enqueueScan, loadJobPages, markScanJobApplied, runScanJob, watchScanJob } from '../../scan-queue/queue';
+import { useFormScanJobs } from '../../scan-queue/hooks';
+import { asCaptured } from '../../scan-queue/capture';
+import { EarlierScans, SavedOnDevice } from '../../scan-queue/components/ScanParts';
+import type { ScanJob } from '../../scan-queue/records';
 
 const field = 'w-full rounded-lg border border-gray-300 px-2.5 py-1.5 text-sm';
 const label = 'block text-xs font-medium text-gray-600 mb-0.5';
@@ -25,6 +39,10 @@ interface Props {
   patientId: string;
   hospitalId?: string;
   admissionId?: string;
+  /** For the scan's label (name and hospital number). */
+  patient?: Patient;
+  /** Open this scan job for review. */
+  initialJobId?: string;
   onSaved: (e: MdtEntry) => void;
   onCancel: () => void;
 }
@@ -45,9 +63,9 @@ function AdviceList({ title, items, onChange, placeholder }: { title: string; it
   );
 }
 
-export default function MdtEntryForm({ patientId, hospitalId, admissionId, onSaved, onCancel }: Props) {
+export default function MdtEntryForm({ patientId, hospitalId, admissionId, patient, initialJobId, onSaved, onCancel }: Props) {
   const { user } = useAuth();
-  const [mode, setMode] = useState<'type' | 'scan' | null>(null);
+  const [mode, setMode] = useState<'type' | 'scan' | null>(initialJobId ? 'scan' : null);
   const [f, setF] = useState<Form>(() => ({ ...emptyForm(), admissionId }));
   const [photos, setPhotos] = useState<CapturedPhoto[]>([]);
   const [scanning, setScanning] = useState(false);
@@ -56,6 +74,12 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, onSav
   const [scanError, setScanError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(null);
+  const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
+  const earlier = useFormScanJobs('mdt_note', { patientId });
+  const mounted = useRef(true);
+  const unwatch = useRef<() => void>(() => {});
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
   const set = (patch: Partial<Form>) => setF(x => ({ ...x, ...patch }));
   const setRx = (id: string, patch: Partial<MdtPrescriptionLine>) => set({ prescriptions: f.prescriptions.map(p => (p.id === id ? { ...p, ...patch, unreadable: patch.drug !== undefined || patch.dose !== undefined || patch.frequency !== undefined ? false : p.unreadable } : p)) });
 
@@ -65,30 +89,69 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, onSav
       const got: CapturedPhoto[] = [];
       for (const file of list) got.push(await capturePhoto(file));
       setPhotos(p => [...p, ...got].slice(0, AI_MAX_IMAGES));
-      setScanned(false);
+      setScanned(false); setJobId(null); setDeferred(null);
     } catch (e) { toast.error(messageOf(e, 'The photo could not be read')); }
   };
 
+  /** What Claude read → the form (blank where nothing was read). */
+  const fill = (s: MdtScanResult) => {
+    setScanned(true);
+    setUnreadable(s.unreadable);
+    setF(x => ({
+      ...x, inputMode: 'scan',
+      specialty: s.specialty ?? x.specialty, mdtDoctorName: s.mdtDoctorName ?? x.mdtDoctorName, mdtDoctorDesignation: s.mdtDoctorDesignation ?? x.mdtDoctorDesignation,
+      reviewedAt: s.reviewedAt ?? x.reviewedAt, setting: s.setting ?? x.setting, reason: s.reason ?? x.reason, findings: s.findings ?? x.findings,
+      impression: s.impression ?? x.impression, diagnoses: s.diagnoses.length ? s.diagnoses : x.diagnoses,
+      recommendations: s.recommendations.length ? s.recommendations : x.recommendations, investigations: s.investigations.length ? s.investigations : x.investigations,
+      prescriptions: s.prescriptions.length ? s.prescriptions : x.prescriptions, followUp: s.followUp ?? x.followUp,
+    }));
+    if (!s.recommendations.length && !s.prescriptions.length && !s.findings && !s.impression) setScanError('Claude found nothing it could read on these photos. Retake them closer and in good light, or type the entry.');
+  };
+
+  /** Save the photographs and a scan job on the device, then read them (now, or later in the background). */
   const read = async () => {
     if (!photos.length) return;
-    setScanning(true); setScanError(null);
+    if (!user) { toast.error('Sign in to scan'); return; }
+    setScanning(true); setScanError(null); setDeferred(null);
     try {
-      const s = await scanMdtNote(photos.map(p => p.dataUrl));
-      setScanned(true);
-      setUnreadable(s.unreadable);
-      setF(x => ({
-        ...x, inputMode: 'scan',
-        specialty: s.specialty ?? x.specialty, mdtDoctorName: s.mdtDoctorName ?? x.mdtDoctorName, mdtDoctorDesignation: s.mdtDoctorDesignation ?? x.mdtDoctorDesignation,
-        reviewedAt: s.reviewedAt ?? x.reviewedAt, setting: s.setting ?? x.setting, reason: s.reason ?? x.reason, findings: s.findings ?? x.findings,
-        impression: s.impression ?? x.impression, diagnoses: s.diagnoses.length ? s.diagnoses : x.diagnoses,
-        recommendations: s.recommendations.length ? s.recommendations : x.recommendations, investigations: s.investigations.length ? s.investigations : x.investigations,
-        prescriptions: s.prescriptions.length ? s.prescriptions : x.prescriptions, followUp: s.followUp ?? x.followUp,
-      }));
-      if (!s.recommendations.length && !s.prescriptions.length && !s.findings && !s.impression) setScanError('Claude found nothing it could read on these photos. Retake them closer and in good light, or type the entry.');
+      const job = await enqueueScan({
+        target: 'mdt_note', label: photos.length > 1 ? `MDT note, ${photos.length} pages` : 'MDT note', documentType: 'document',
+        patient: patient ?? { id: patientId, firstName: '', lastName: '', hospitalNumber: '', hospitalId, registeredHospitalId: hospitalId ?? '' },
+        returnPath: `/patients/${encodeURIComponent(patientId)}/mdt?new=1&scanJob=:jobId`, pages: photos, user,
+        photoKind: 'document', caption: 'MDT note, scanned for reading',
+      });
+      if (!mounted.current) return;
+      setJobId(job.id);
+      unwatch.current = watchScanJob(job.id);
+      const after = await runScanJob(job.id);
+      unwatch.current();
+      if (!mounted.current) return; // closed while reading: the toast announces it
+      if (after?.status === 'ready' && after.fields) { fill(after.fields as MdtScanResult); return; }
+      setDeferred({ reason: after?.lastError ?? null, failed: after?.status === 'failed' });
     } catch (e) {
-      setScanError(aiFailureReason(e));
-    } finally { setScanning(false); }
+      setScanError(messageOf(e, 'The scan could not be saved'));
+    } finally {
+      if (mounted.current) { unwatch.current(); setScanning(false); }
+    }
   };
+
+  /** Open a scan that has been read: its photographs back, the form filled to check. */
+  const reviewJob = async (job: ScanJob) => {
+    const pages = await loadJobPages(job);
+    if (!mounted.current) return;
+    if (!pages.length) { toast.error('The scanned pages are not on this device yet. Try again after the next sync.'); return; }
+    setMode('scan');
+    setPhotos(pages.map(asCaptured));
+    setDeferred(null); setScanError(null);
+    setJobId(job.id);
+    if (job.fields) fill(job.fields as MdtScanResult);
+  };
+
+  useEffect(() => {
+    if (!initialJobId) return;
+    void db.scanJobs.get(initialJobId).then(j => { if (j && j.status === 'ready' && j.patientId === patientId) void reviewJob(j); });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialJobId]);
 
   const save = async () => {
     if (!user) { toast.error('Sign in to save'); return; }
@@ -97,6 +160,7 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, onSav
     setSaving(true); setError(null);
     try {
       const e = await saveMdtEntry({ ...f, inputMode: mode === 'scan' ? 'scan' : 'typed' }, user, { patientId, hospitalId, photos: mode === 'scan' ? photos : [], unreadable });
+      if (mode === 'scan' && jobId) await markScanJobApplied(jobId, user);
       toast.success(e.harmonisationStatus === 'pending' ? 'MDT entry saved. The medicines are waiting for a doctor to approve the harmonisation.' : 'MDT entry saved');
       onSaved(e);
     } catch (err) { setError(messageOf(err, 'The MDT entry could not be saved')); } finally { setSaving(false); }
@@ -131,12 +195,13 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, onSav
 
       {mode === 'scan' && (
         <section className="rounded-lg border border-cyan-200 bg-cyan-50/40 p-3 space-y-2">
-          <p className="text-sm text-gray-700">Photograph the MDT note (up to {AI_MAX_IMAGES} pages). Claude reads only what is written and marks what it cannot read; check every field before saving.</p>
+          <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} />
+          <p className="text-sm text-gray-700">Photograph the MDT note (up to {AI_MAX_IMAGES} pages). The photographs are saved on this device first; Claude reads only what is written and marks what it cannot read; check every field before saving.</p>
           <div className="flex flex-wrap gap-2">
             {photos.map(p => (
               <div key={p.id} className="relative">
                 <img src={p.thumbDataUrl} alt="MDT note page" className="h-20 w-16 object-cover rounded border" />
-                <button type="button" className="absolute -top-1.5 -right-1.5 bg-white rounded-full border p-0.5" aria-label="Remove photo" onClick={() => { setPhotos(ps => ps.filter(x => x.id !== p.id)); setScanned(false); }}><Trash2 size={12} /></button>
+                <button type="button" className="absolute -top-1.5 -right-1.5 bg-white rounded-full border p-0.5" aria-label="Remove photo" onClick={() => { setPhotos(ps => ps.filter(x => x.id !== p.id)); setScanned(false); setJobId(null); setDeferred(null); }}><Trash2 size={12} /></button>
               </div>
             ))}
             {photos.length < AI_MAX_IMAGES && (
@@ -146,9 +211,13 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, onSav
               </label>
             )}
           </div>
-          <button type="button" className="btn btn-primary text-sm" disabled={!photos.length || scanning} onClick={() => void read()}>
+          <button type="button" className="btn btn-primary text-sm" disabled={!photos.length || scanning || !!deferred} onClick={() => void read()}>
             <Sparkles size={16} /> {scanning ? 'Claude is reading the note…' : scanned ? 'Read again' : 'Read with Claude'}
           </button>
+          {deferred && (
+            <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={onCancel}
+              extra={<button type="button" className="px-3 py-1.5 rounded-lg border text-sm" onClick={() => { setDeferred(null); setMode('type'); }}>Type the entry instead</button>} />
+          )}
           {scanError && <p className="text-sm text-red-700">{scanError}</p>}
           {scanned && (
             <p className="text-xs text-gray-600">Filled from the note. Fields Claude could not read are left blank or marked in amber{unreadable.length ? `: ${unreadable.join('; ')}` : ''}.</p>
