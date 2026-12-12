@@ -11,7 +11,8 @@
  *     procedure_review JSONB) with photographyConsent 'yes' or 'no';
  *   - a signed procedure consent (surgeries.preop_package JSONB; this is also
  *     where a consent signed through a link is filed) with photographyConsent
- *     'yes' or 'no';
+ *     'yes' or 'no'. A signed consent that was later WITHDRAWN counts as
+ *     'no' from the time it was withdrawn (owner decision, 12 Dec 2026);
  *   - a confirmation given on this device in this session, not yet saved with
  *     any photo.
  *
@@ -20,7 +21,7 @@
  * otherwise any 'yes' makes consent known; nothing at all is "unknown".
  */
 
-export type PhotoConsentSource = 'photo' | 'wound_photo' | 'procedure_review' | 'signed_consent' | 'this_session';
+export type PhotoConsentSource = 'photo' | 'wound_photo' | 'procedure_review' | 'signed_consent' | 'withdrawn_consent' | 'this_session';
 
 export interface PhotoConsentAnswer {
   answer: 'yes' | 'no';
@@ -41,7 +42,7 @@ export interface PhotoConsentEvidence {
     procedureReview?: { status?: string; counselling?: { photographyConsent?: string; recordedAt?: string } | null } | null;
   }>;
   surgeries?: Array<{
-    preopPackage?: { consents?: Array<{ status?: string; content?: { photographyConsent?: string; signedAt?: string } | null }> | null } | null;
+    preopPackage?: { consents?: Array<{ status?: string; withdrawal?: { at?: string } | null; content?: { photographyConsent?: string; signedAt?: string } | null }> | null } | null;
   }>;
   /** Confirmed on this device in this session (ISO time), not yet saved with a photo. */
   confirmedAt?: string | null;
@@ -57,6 +58,7 @@ export const SOURCE_LABEL: Record<PhotoConsentSource, string> = {
   wound_photo: 'a wound photo',
   procedure_review: 'the procedure review',
   signed_consent: 'the signed procedure consent',
+  withdrawn_consent: 'the procedure consent, withdrawn',
   this_session: 'this device',
 };
 
@@ -89,8 +91,12 @@ export function photoConsentAnswers(e: PhotoConsentEvidence): PhotoConsentAnswer
   }
   for (const s of e.surgeries ?? []) {
     for (const c of s?.preopPackage?.consents ?? []) {
-      // A withdrawn consent no longer stands, for or against.
-      if (!c || c.status === 'withdrawn') continue;
+      if (!c) continue;
+      // A withdrawn consent is a 'no' from the moment it was withdrawn.
+      if (c.status === 'withdrawn') {
+        out.push({ answer: 'no', at: iso(c.withdrawal?.at) || iso(c.content?.signedAt), source: 'withdrawn_consent' });
+        continue;
+      }
       const answer = yesNo(c.content?.photographyConsent);
       if (answer) out.push({ answer, at: iso(c.content?.signedAt), source: 'signed_consent' });
     }
