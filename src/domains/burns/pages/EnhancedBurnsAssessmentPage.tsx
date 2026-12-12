@@ -34,6 +34,7 @@ import { format, differenceInDays, differenceInHours } from 'date-fns';
 import type { BurnAssessment, BurnDepth, BurnArea } from '../../../types';
 import { generateBurnsPDFFromEntity } from '../../../utils/clinicalPdfGenerators';
 import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import { PatientSelector } from '../../../components/patient';
 
 // Import new WHO/ISBI components
@@ -143,6 +144,7 @@ export default function EnhancedBurnsAssessmentPage() {
     watch,
     reset,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<BurnFormData>({
     resolver: zodResolver(burnSchema),
@@ -1008,7 +1010,7 @@ export default function EnhancedBurnsAssessmentPage() {
                     <label className="label">Mechanism of Injury *</label>
                     <div className="flex items-center gap-1">
                       <input {...register('mechanism')} className="input flex-1" placeholder="e.g., Hot water scald, open flame" />
-                      <ScanToText onTextRecognized={(t) => setValue('mechanism', t)} iconOnly size="sm" />
+                      <ScanToText scanField="mechanism" scanScope="burns-assessment-enhanced" scanPatient={watch('patientId') || null} onTextRecognized={(t) => setValue('mechanism', appendScanText(getValues('mechanism'), t, ' '))} iconOnly size="sm" />
                     </div>
                   </div>
 
@@ -1030,7 +1032,7 @@ export default function EnhancedBurnsAssessmentPage() {
                     <label className="label">Associated Injuries</label>
                     <div className="flex items-start gap-1">
                       <textarea {...register('associatedInjuries')} rows={2} className="input flex-1" placeholder="Any other injuries..." />
-                      <ScanToText onTextRecognized={(t) => setValue('associatedInjuries', t)} iconOnly size="sm" />
+                      <ScanToText scanField="associatedInjuries" scanScope="burns-assessment-enhanced" scanPatient={watch('patientId') || null} onTextRecognized={(t) => setValue('associatedInjuries', appendScanText(getValues('associatedInjuries'), t))} iconOnly size="sm" />
                     </div>
                   </div>
 
@@ -1038,7 +1040,7 @@ export default function EnhancedBurnsAssessmentPage() {
                     <label className="label">Prior Medical History</label>
                     <div className="flex items-start gap-1">
                       <textarea {...register('priorMedicalHistory')} rows={2} className="input flex-1" placeholder="Relevant medical history..." />
-                      <ScanToText onTextRecognized={(t) => setValue('priorMedicalHistory', t)} iconOnly size="sm" />
+                      <ScanToText scanField="priorMedicalHistory" scanScope="burns-assessment-enhanced" scanPatient={watch('patientId') || null} onTextRecognized={(t) => setValue('priorMedicalHistory', appendScanText(getValues('priorMedicalHistory'), t))} iconOnly size="sm" />
                     </div>
                   </div>
 

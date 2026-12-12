@@ -43,7 +43,9 @@ import {
   CheckCircle, Circle, Shield,
   Users, Syringe, ScanLine, FlaskConical, Eye, AlertTriangle, TrendingUp, Share2
 } from 'lucide-react';
-import { performOCR } from '../../../services/ocrService';
+import { scanImageAsText, savedForLaterText, settleReadNow } from '../../scan-queue/textScan';
+import { textFieldTarget } from '../../scan-queue/records';
+import { FieldScanBanner } from '../../scan-queue/components/FieldScan';
 
 import type {
   Patient, Surgery, Investigation, ConsumableBOM,
@@ -930,45 +932,58 @@ export default function SurgicalWorkflowPage() {
   // Auto-save draft on state changes
   useEffect(() => { saveWorkflowDraft(); }, [saveWorkflowDraft]);
 
-  // ---- OCR scan handler for lab results ----
+  // ---- Scan handler for lab results ----
+  // The page goes through the scan queue (saved first, read by Claude now or
+  // when the network returns) under its own target; a page read later is
+  // offered back in the results panel (Review) and fills empty boxes the same way.
+  const labScanTarget = textFieldTarget('surgical-workflow', 'lab-results');
+
+  /** Fill EMPTY result boxes from text read off a lab result (now, or on Review). */
+  const fillFromLabText = useCallback((text: string) => {
+    if (text) {
+      const parsed = parseLabResultOCR(text);
+      setInvResults(prev => {
+        const merged = { ...prev };
+        (Object.keys(parsed) as (keyof InvResultsState)[]).forEach(k => {
+          if (k === 'ureaUnit') return;
+          if (parsed[k] && !merged[k]) merged[k] = parsed[k] as any;
+        });
+        // A scanned BUN fills an empty urea box in BUN mg/dL.
+        if (parsed.ureaUnit && !prev.urea && merged.urea) merged.ureaUnit = parsed.ureaUnit;
+        return merged;
+      });
+      const fieldsFilled = Object.values(parsed).filter(v => v).length;
+      toast.success(`Lab result read — ${fieldsFilled} field(s) auto-filled. Check each value.`);
+      setShowResultsPanel(true);
+    } else {
+      toast.error('No text could be read — try a clearer image');
+    }
+  }, []);
+
   const handleOCRScan = useCallback(async (file: File) => {
+    if (!user || !labScanTarget) return;
     setIsOCRScanning(true);
-    toast.loading('Scanning lab result... this may take 15-30 seconds', { id: 'ocr-scan' });
+    toast.loading('Scanning lab result...', { id: 'ocr-scan' });
     try {
-      const result = await performOCR(file, {
-        enhanceHandwriting: true,
-        multiPassOCR: true,
-        aggressiveHandwritingMode: true,
-        useCloudOCR: true,
-        language: 'eng',
+      const outcome = await scanImageAsText({
+        image: file, target: labScanTarget, patient: patient ?? null, user,
+        returnPath: window.location.pathname + window.location.search, label: 'Lab result (surgical workflow)',
       });
       toast.dismiss('ocr-scan');
-      if (result.text) {
-        const parsed = parseLabResultOCR(result.text);
-        setInvResults(prev => {
-          const merged = { ...prev };
-          (Object.keys(parsed) as (keyof InvResultsState)[]).forEach(k => {
-            if (k === 'ureaUnit') return;
-            if (parsed[k] && !merged[k]) merged[k] = parsed[k] as any;
-          });
-          // A scanned BUN fills an empty urea box in BUN mg/dL.
-          if (parsed.ureaUnit && !prev.urea && merged.urea) merged.ureaUnit = parsed.ureaUnit;
-          return merged;
-        });
-        const fieldsFilled = Object.values(parsed).filter(v => v).length;
-        toast.success(`OCR complete (${Math.round(result.confidence)}% confidence) — ${fieldsFilled} field(s) auto-filled`);
-        setShowResultsPanel(true);
-      } else {
-        toast.error('OCR could not extract text — try a clearer image');
+      if (outcome.text === null) {
+        toast(savedForLaterText(outcome), { icon: '🕒', duration: 7000 });
+        return;
       }
+      fillFromLabText(outcome.text);
+      await settleReadNow(outcome, user);
     } catch (err) {
       toast.dismiss('ocr-scan');
-      toast.error('OCR scan failed — enter results manually');
+      toast.error((err as Error)?.message || 'Scan failed — enter results manually');
       console.error(err);
     } finally {
       setIsOCRScanning(false);
     }
-  }, []);
+  }, [user, labScanTarget, patient, fillFromLabText]);
 
   // ---- Auto-calculate eGFR when creatinine changes ----
   useEffect(() => {
@@ -2427,7 +2442,7 @@ export default function SurgicalWorkflowPage() {
                       <p className="text-purple-200 text-sm mt-0.5">Enter manually or scan lab result image with AI OCR</p>
                     </div>
                     <div className="flex gap-2 flex-wrap">
-                      <input ref={ocrFileRef} type="file" accept="image/*,.pdf" className="hidden"
+                      <input ref={ocrFileRef} type="file" accept="image/*" className="hidden"
                         onChange={e => { const f = e.target.files?.[0]; if (f) { handleOCRScan(f); e.target.value = ''; } }} />
                       <button
                         onClick={() => ocrFileRef.current?.click()}
@@ -2447,8 +2462,10 @@ export default function SurgicalWorkflowPage() {
                   </div>
                   <p className="text-purple-200 text-xs mt-2 flex items-center gap-1">
                     <ScanLine className="w-3 h-3" />
-                    Supports handwritten &amp; typed Nigerian lab reports • Multi-engine AI OCR • Auto eGFR calculation
+                    Supports handwritten &amp; typed Nigerian lab reports • Read by Claude (saved first if offline) • Auto eGFR calculation
                   </p>
+                  <FieldScanBanner target={labScanTarget} patientId={patient?.id ?? patientId ?? null}
+                    onApply={fillFromLabText} className="mt-2" />
                 </div>
 
                 <div className="p-4 sm:p-6 space-y-6">

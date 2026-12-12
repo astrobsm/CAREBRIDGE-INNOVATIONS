@@ -30,6 +30,7 @@ import toast from 'react-hot-toast';
 import { motion, AnimatePresence } from 'framer-motion';
 import { db } from '../../../database';
 import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, Sheet, useActionStatus } from '../../../components/motion';
 import { PatientSelector } from '../../../components/patient';
@@ -596,7 +597,7 @@ export default function AppointmentBookingForm({
                         <FileText className="w-4 h-4 inline mr-2" />
                         Reason for Visit *
                       </label>
-                      <ScanToText onTextRecognized={(t) => setValue('reasonForVisit', t)} iconOnly size="sm" />
+                      <ScanToText scanField="reasonForVisit" scanScope="appointment" scanPatient={watch('patientId') || null} onTextRecognized={(t) => setValue('reasonForVisit', appendScanText(getValues('reasonForVisit'), t))} iconOnly size="sm" />
                     </div>
                     <textarea
                       {...register('reasonForVisit')}
@@ -861,7 +862,7 @@ export default function AppointmentBookingForm({
                           <label className="block text-sm font-medium text-gray-700">
                             Home Address *
                           </label>
-                          <ScanToText onTextRecognized={(t) => setValue('homeAddress', t)} iconOnly size="sm" />
+                          <ScanToText scanField="homeAddress" scanScope="appointment" scanPatient={watch('patientId') || null} onTextRecognized={(t) => setValue('homeAddress', appendScanText(getValues('homeAddress'), t))} iconOnly size="sm" />
                         </div>
                         <textarea
                           {...register('homeAddress')}
@@ -893,7 +894,7 @@ export default function AppointmentBookingForm({
                           <label className="block text-sm font-medium text-gray-700">
                             Landmarks/Directions
                           </label>
-                          <ScanToText onTextRecognized={(t) => setValue('homeLandmarks', t)} iconOnly size="sm" />
+                          <ScanToText scanField="homeLandmarks" scanScope="appointment" scanPatient={watch('patientId') || null} onTextRecognized={(t) => setValue('homeLandmarks', appendScanText(getValues('homeLandmarks'), t, ' '))} iconOnly size="sm" />
                         </div>
                         <input
                           type="text"

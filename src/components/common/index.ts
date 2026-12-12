@@ -6,11 +6,8 @@
 export { VoiceDictation } from './VoiceDictation';
 export { SpeechToTextInput } from './SpeechToTextInput';
 export type { SpeechToTextInputRef } from './SpeechToTextInput';
-export { OCRScanner } from './OCRScanner';
 export { default as ScanToText } from './ScanToText';
 export type { ScanToTextProps } from './ScanToText';
-export { default as ScanToTextInput } from './ScanToTextInput';
-export type { ScanToTextInputProps } from './ScanToTextInput';
 export { default as EntryTrackingBadge, EntryTrackingCell } from './EntryTrackingBadge';
 export type { EntryTrackingInfo, EntryTrackingBadgeProps } from './EntryTrackingBadge';
 export { default as LoadingScreen } from './LoadingScreen';

@@ -2464,7 +2464,7 @@ export default function MDTPage() {
                     </div>
                   </div>
                   <div className="mb-2">
-                    <ScanToText
+                    <ScanToText scanField="clinicalFindings" scanScope="mdt" scanPatient={selectedPatientId || null}
                       onTextRecognized={(text) => setClinicalFindings(prev => prev ? prev + '\n' + text : text)}
                       medicalContext={true}
                       buttonLabel="Scan Handwritten Plan"

@@ -16,6 +16,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, useActionStatus } from '../../../components/motion';
 import { syncRecord } from '../../../services/cloudSyncService';
 import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import { 
   categorizePatient, 
   categorizePregnancy,
@@ -185,6 +186,7 @@ export default function NewPatientPage() {
     handleSubmit,
     watch,
     setValue,
+    getValues,
     control,
     formState: { errors },
   } = useForm<PatientFormData>({
@@ -512,7 +514,7 @@ export default function NewPatientPage() {
               <label className="label">First Name *</label>
               <div className="flex items-center gap-1">
                 <input {...register('firstName')} className={`input flex-1 ${errors.firstName ? 'input-error' : ''}`} />
-                <ScanToText onTextRecognized={(t) => setValue('firstName', t)} iconOnly size="sm" medicalContext={false} />
+                <ScanToText scanField="firstName" scanScope="new-patient" scanPatient={null} onTextRecognized={(t) => setValue('firstName', appendScanText(getValues('firstName'), t, ' '))} iconOnly size="sm" medicalContext={false} />
               </div>
               {errors.firstName && <p className="text-sm text-red-500 mt-1">{errors.firstName.message}</p>}
             </div>
@@ -520,7 +522,7 @@ export default function NewPatientPage() {
               <label className="label">Last Name *</label>
               <div className="flex items-center gap-1">
                 <input {...register('lastName')} className={`input flex-1 ${errors.lastName ? 'input-error' : ''}`} />
-                <ScanToText onTextRecognized={(t) => setValue('lastName', t)} iconOnly size="sm" medicalContext={false} />
+                <ScanToText scanField="lastName" scanScope="new-patient" scanPatient={null} onTextRecognized={(t) => setValue('lastName', appendScanText(getValues('lastName'), t, ' '))} iconOnly size="sm" medicalContext={false} />
               </div>
               {errors.lastName && <p className="text-sm text-red-500 mt-1">{errors.lastName.message}</p>}
             </div>
@@ -752,7 +754,7 @@ export default function NewPatientPage() {
               <label className="label">Street Address</label>
               <div className="flex items-center gap-1">
                 <input {...register('address')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('address', t)} iconOnly size="sm" medicalContext={false} />
+                <ScanToText scanField="address" scanScope="new-patient" scanPatient={null} onTextRecognized={(t) => setValue('address', appendScanText(getValues('address'), t, ' '))} iconOnly size="sm" medicalContext={false} />
               </div>
             </div>
             <div>
@@ -799,7 +801,7 @@ export default function NewPatientPage() {
                   />
                 </div>
                 <div className="pt-7">
-                  <ScanToText onTextRecognized={(t) => setValue('allergies', t)} iconOnly size="sm" />
+                  <ScanToText scanField="allergies" scanScope="new-patient" scanPatient={null} onTextRecognized={(t) => setValue('allergies', appendScanText(getValues('allergies'), t, ', '))} iconOnly size="sm" />
                 </div>
               </div>
             </div>
@@ -807,7 +809,7 @@ export default function NewPatientPage() {
               <label className="label">Chronic Conditions</label>
               <div className="flex items-center gap-1">
                 <input {...register('chronicConditions')} className="input flex-1" placeholder="Separate multiple conditions with commas" />
-                <ScanToText onTextRecognized={(t) => setValue('chronicConditions', t)} iconOnly size="sm" />
+                <ScanToText scanField="chronicConditions" scanScope="new-patient" scanPatient={null} onTextRecognized={(t) => setValue('chronicConditions', appendScanText(getValues('chronicConditions'), t, ', '))} iconOnly size="sm" />
               </div>
               <p className="text-xs text-gray-500 mt-1">e.g., Diabetes, Hypertension, Asthma</p>
             </div>
@@ -1358,14 +1360,14 @@ export default function NewPatientPage() {
               <label className="label">Full Name</label>
               <div className="flex items-center gap-1">
                 <input {...register('nextOfKinName')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('nextOfKinName', t)} iconOnly size="sm" medicalContext={false} />
+                <ScanToText scanField="nextOfKinName" scanScope="new-patient" scanPatient={null} onTextRecognized={(t) => setValue('nextOfKinName', appendScanText(getValues('nextOfKinName'), t, ' '))} iconOnly size="sm" medicalContext={false} />
               </div>
             </div>
             <div>
               <label className="label">Relationship</label>
               <div className="flex items-center gap-1">
                 <input {...register('nextOfKinRelationship')} className="input flex-1" placeholder="e.g., Spouse, Parent, Sibling" />
-                <ScanToText onTextRecognized={(t) => setValue('nextOfKinRelationship', t)} iconOnly size="sm" medicalContext={false} />
+                <ScanToText scanField="nextOfKinRelationship" scanScope="new-patient" scanPatient={null} onTextRecognized={(t) => setValue('nextOfKinRelationship', appendScanText(getValues('nextOfKinRelationship'), t, ' '))} iconOnly size="sm" medicalContext={false} />
               </div>
             </div>
             <div>

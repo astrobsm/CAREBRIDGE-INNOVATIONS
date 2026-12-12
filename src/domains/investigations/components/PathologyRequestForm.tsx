@@ -202,7 +202,7 @@ export default function PathologyRequestForm({
               <label className="block text-sm font-medium text-gray-700">
                 Clinical History <span className="text-red-500">*</span>
               </label>
-              <ScanToText onTextRecognized={(t) => onChange({ clinicalHistory: formData.clinicalHistory ? formData.clinicalHistory + '\n' + t : t })} iconOnly size="sm" />
+              <ScanToText scanField="clinicalHistory" onTextRecognized={(t) => onChange({ clinicalHistory: formData.clinicalHistory ? formData.clinicalHistory + '\n' + t : t })} iconOnly size="sm" />
             </div>
             <textarea
               value={formData.clinicalHistory}
@@ -219,7 +219,7 @@ export default function PathologyRequestForm({
               <label className="block text-sm font-medium text-gray-700">
                 Clinical/Provisional Diagnosis <span className="text-red-500">*</span>
               </label>
-              <ScanToText onTextRecognized={(t) => onChange({ clinicalDiagnosis: formData.clinicalDiagnosis ? formData.clinicalDiagnosis + '\n' + t : t })} iconOnly size="sm" />
+              <ScanToText scanField="clinicalDiagnosis" onTextRecognized={(t) => onChange({ clinicalDiagnosis: formData.clinicalDiagnosis ? formData.clinicalDiagnosis + '\n' + t : t })} iconOnly size="sm" />
             </div>
             <textarea
               value={formData.clinicalDiagnosis}
@@ -236,7 +236,7 @@ export default function PathologyRequestForm({
               <label className="block text-sm font-medium text-gray-700">
                 Relevant Investigations
               </label>
-              <ScanToText onTextRecognized={(t) => onChange({ relevantInvestigations: formData.relevantInvestigations ? formData.relevantInvestigations + '\n' + t : t })} iconOnly size="sm" />
+              <ScanToText scanField="relevantInvestigations" onTextRecognized={(t) => onChange({ relevantInvestigations: formData.relevantInvestigations ? formData.relevantInvestigations + '\n' + t : t })} iconOnly size="sm" />
             </div>
             <textarea
               value={formData.relevantInvestigations}
@@ -252,7 +252,7 @@ export default function PathologyRequestForm({
               <label className="block text-sm font-medium text-gray-700">
                 Previous Biopsies/Pathology
               </label>
-              <ScanToText onTextRecognized={(t) => onChange({ previousBiopsies: formData.previousBiopsies ? formData.previousBiopsies + '\n' + t : t })} iconOnly size="sm" />
+              <ScanToText scanField="previousBiopsies" onTextRecognized={(t) => onChange({ previousBiopsies: formData.previousBiopsies ? formData.previousBiopsies + '\n' + t : t })} iconOnly size="sm" />
             </div>
             <textarea
               value={formData.previousBiopsies}
@@ -530,7 +530,7 @@ export default function PathologyRequestForm({
                 <label className="block text-sm font-medium text-gray-700">
                   Intraoperative Findings
                 </label>
-                <ScanToText onTextRecognized={(t) => onChange({ operativeFindings: formData.operativeFindings ? formData.operativeFindings + '\n' + t : t })} iconOnly size="sm" />
+                <ScanToText scanField="operativeFindings" onTextRecognized={(t) => onChange({ operativeFindings: formData.operativeFindings ? formData.operativeFindings + '\n' + t : t })} iconOnly size="sm" />
               </div>
               <textarea
                 value={formData.operativeFindings}
@@ -672,7 +672,7 @@ export default function PathologyRequestForm({
               <label className="block text-sm font-medium text-gray-700">
                 Previous Treatment
               </label>
-              <ScanToText onTextRecognized={(t) => onChange({ treatmentHistory: formData.treatmentHistory ? formData.treatmentHistory + '\n' + t : t })} iconOnly size="sm" />
+              <ScanToText scanField="treatmentHistory" onTextRecognized={(t) => onChange({ treatmentHistory: formData.treatmentHistory ? formData.treatmentHistory + '\n' + t : t })} iconOnly size="sm" />
             </div>
             <textarea
               value={formData.treatmentHistory}

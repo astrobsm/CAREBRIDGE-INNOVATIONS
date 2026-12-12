@@ -54,8 +54,8 @@ type Reader = (target: ScanTarget, pages: ReaderPage[], signal: AbortSignal, job
 
 const defaultReader: Reader = async (target, pages, signal, job) => {
   // Loaded when first needed: the readers pull in the lab and MDT services.
-  const { SCAN_READERS } = await import('./readers');
-  return SCAN_READERS[target](pages, signal, job);
+  const { readerFor } = await import('./readers');
+  return readerFor(target)(pages, signal, job);
 };
 
 interface QueueEnv {
@@ -142,6 +142,11 @@ export interface EnqueueInput {
   consentForPhotography?: boolean;
   /** Caption of the pages in the patient's photos. */
   caption?: string;
+  /**
+   * What the reader needs besides the pages, kept in `fields` until the job is
+   * read (a report's plan: its text-layer pages). Replaced by the read fields.
+   */
+  fields?: unknown;
 }
 
 /**
@@ -173,7 +178,7 @@ export async function enqueueScan(input: EnqueueInput): Promise<ScanJob> {
     patientName: p ? (patientFullName(p) || null) : null, hospitalNumber: p?.hospitalNumber || null,
     returnPath: input.returnPath.replace(':jobId', encodeURIComponent(id)), pageRefs, mime: 'image/jpeg',
     deviceId: env.deviceId(), createdBy: input.user.id, createdByName: name || null,
-    attempts: 0, lastError: null, fields: null, rawText: null, confidence: null,
+    attempts: 0, lastError: null, fields: input.fields ?? null, rawText: null, confidence: null,
     appliedBy: null, appliedByName: null, appliedAt: null,
     createdAt: ts, updatedAt: ts,
   };
@@ -246,7 +251,7 @@ async function readOnce(id: string): Promise<ScanJob | undefined> {
     controllers.set(id, ctrl);
     const timer = setTimeout(() => ctrl.abort(), env.readTimeoutMs);
     try {
-      result = await env.read(job.target, pages.map(p => ({ id: p.id, dataUrl: p.dataUrl })), ctrl.signal, { id: job.id, returnPath: job.returnPath });
+      result = await env.read(job.target, pages.map(p => ({ id: p.id, dataUrl: p.dataUrl })), ctrl.signal, { id: job.id, returnPath: job.returnPath, fields: job.fields });
     } catch (e) {
       failure = e;
     } finally {

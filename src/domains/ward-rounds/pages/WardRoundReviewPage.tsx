@@ -669,7 +669,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
                 {/* Clinical Findings */}
                 <div>
                   <label className="label">Clinical Findings *</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="clinicalFindings" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                     value={clinicalFindings}
                     onChange={(value) => setValue('clinicalFindings', value)}
                     placeholder="Document your clinical findings from examination..."
@@ -685,7 +685,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
                 {/* Assessment */}
                 <div>
                   <label className="label">Assessment *</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="assessment" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                     value={assessment}
                     onChange={(value) => setValue('assessment', value)}
                     placeholder="Your clinical assessment and impression..."
@@ -701,7 +701,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
                 {/* Plan */}
                 <div>
                   <label className="label">Plan *</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="plan" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                     value={plan}
                     onChange={(value) => setValue('plan', value)}
                     placeholder="Management plan for today..."
@@ -731,7 +731,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
                     <div className="space-y-4 mt-4">
                       <div>
                         <label className="label">Treatment Plan Changes</label>
-                        <VoiceDictation
+                        <VoiceDictation scanField="treatmentPlanChanges" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                           value={treatmentPlanChanges}
                           onChange={(value) => setValue('treatmentPlanChanges', value)}
                           placeholder="Describe changes to the treatment plan..."
@@ -743,7 +743,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
 
                       <div>
                         <label className="label">Medication Changes</label>
-                        <VoiceDictation
+                        <VoiceDictation scanField="medicationChanges" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                           value={medicationChanges}
                           onChange={(value) => setValue('medicationChanges', value)}
                           placeholder="Any medication additions, modifications, or discontinuations..."
@@ -760,7 +760,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="label">Investigations to Order</label>
-                    <VoiceDictation
+                    <VoiceDictation scanField="investigationsOrdered" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                       value={investigationsOrdered}
                       onChange={(value) => setValue('investigationsOrdered', value)}
                       placeholder="Labs, imaging, etc..."
@@ -772,7 +772,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
 
                   <div>
                     <label className="label">Consultations Requested</label>
-                    <VoiceDictation
+                    <VoiceDictation scanField="consultationsRequested" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                       value={consultationsRequested}
                       onChange={(value) => setValue('consultationsRequested', value)}
                       placeholder="Specialty consultations needed..."
@@ -787,7 +787,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="label">Nursing Instructions</label>
-                    <VoiceDictation
+                    <VoiceDictation scanField="nursingInstructions" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                       value={nursingInstructions}
                       onChange={(value) => setValue('nursingInstructions', value)}
                       placeholder="Special nursing care instructions..."
@@ -799,7 +799,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
 
                   <div>
                     <label className="label">Dietary Instructions</label>
-                    <VoiceDictation
+                    <VoiceDictation scanField="dietaryInstructions" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                       value={dietaryInstructions}
                       onChange={(value) => setValue('dietaryInstructions', value)}
                       placeholder="Diet modifications, restrictions..."
@@ -825,7 +825,7 @@ Discharge Consideration: ${data.dischargeConsideration.replace(/_/g, ' ')}
                 {/* Additional Notes */}
                 <div>
                   <label className="label">Additional Notes (Optional)</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="notes" scanScope="ward-round-review" scanPatient={patient ?? patientId ?? null}
                     value={notes}
                     onChange={(value) => setValue('notes', value)}
                     placeholder="Any other observations or notes..."

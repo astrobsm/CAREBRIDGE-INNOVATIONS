@@ -516,7 +516,7 @@ export default function FollowUpEncounterPage() {
             </h2>
 
             <div>
-              <VoiceDictation
+              <VoiceDictation scanField="intervalHistory" scanScope="follow-up-encounter" scanPatient={patient ?? patientId ?? null}
                 label="Changes Since Last Visit *"
                 value={intervalHistory}
                 onChange={(text: string) => setValue('intervalHistory', text)}
@@ -529,7 +529,7 @@ export default function FollowUpEncounterPage() {
             </div>
 
             <div>
-              <VoiceDictation
+              <VoiceDictation scanField="symptomsUpdate" scanScope="follow-up-encounter" scanPatient={patient ?? patientId ?? null}
                 label="Current Symptoms"
                 value={symptomsUpdate}
                 onChange={(text: string) => setValue('symptomsUpdate', text)}
@@ -957,7 +957,7 @@ export default function FollowUpEncounterPage() {
             )}
 
             <div>
-              <VoiceDictation
+              <VoiceDictation scanField="treatmentPlanUpdate" scanScope="follow-up-encounter" scanPatient={patient ?? patientId ?? null}
                 label="Updated Treatment Plan"
                 value={treatmentPlanUpdate}
                 onChange={(text: string) => setValue('treatmentPlanUpdate', text)}

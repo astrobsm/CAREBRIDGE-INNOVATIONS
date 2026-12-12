@@ -9,7 +9,7 @@ import { ExternalLink } from 'lucide-react';
 import { Sheet } from '../../../components/motion';
 import { loadJobPages } from '../queue';
 import { fetchCloudPage } from '../cloud';
-import { patientWords, type ScanJob } from '../records';
+import { isTextTarget, patientWords, type ScanJob } from '../records';
 import type { DocumentFields, LabSlipFields, MdtNoteFields, ScanTextFields, TransfusionChartFields, WoundPhotoFields } from '../readers';
 import { StatusChip, scanWhen } from './ScanParts';
 import { DOCUMENT_TYPE_LABELS } from '../../document-scanner/utils/documentClassifier';
@@ -210,7 +210,7 @@ export const ScanJobViewer: React.FC<{ job: ScanJob; onClose: () => void; localO
             <div className="space-y-2" aria-label="What was read">
               <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Read by Claude{job.status === 'ready' ? ': not confirmed yet' : ''}</p>
               <ScanFields job={job} />
-              {job.rawText && job.target !== 'scan_to_text' && job.target !== 'wound_photo' && (
+              {job.rawText && !isTextTarget(job.target) && job.target !== 'wound_photo' && job.target !== 'report_text' && (
                 <details className="text-xs text-gray-600"><summary className="cursor-pointer">Raw text</summary><pre className="whitespace-pre-wrap mt-1">{job.rawText}</pre></details>
               )}
             </div>

@@ -264,7 +264,7 @@ export default function AMADischargeForm({ admission, patient, onClose, onComple
                 <FileText size={16} className="text-gray-500" />
                 Patient's Statement *
               </label>
-              <VoiceDictation
+              <VoiceDictation scanField="patientStatement" scanScope={`ama-discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                 value={patientStatement}
                 onChange={(value) => setValue('patientStatement', value)}
                 placeholder="I, [patient name], hereby state that I have decided to leave [hospital name] against the advice of my doctors..."
@@ -281,7 +281,7 @@ export default function AMADischargeForm({ admission, patient, onClose, onComple
                 <User size={16} className="text-gray-500" />
                 Reasons for Leaving Against Medical Advice *
               </label>
-              <VoiceDictation
+              <VoiceDictation scanField="reasonsForLeaving" scanScope={`ama-discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                 value={reasonsForLeaving}
                 onChange={(value) => setValue('reasonsForLeaving', value)}
                 placeholder="Document patient's stated reasons for leaving..."
@@ -347,7 +347,7 @@ export default function AMADischargeForm({ admission, patient, onClose, onComple
                 <Shield size={16} className="text-gray-500" />
                 Alternatives Offered to Patient *
               </label>
-              <VoiceDictation
+              <VoiceDictation scanField="alternativesOffered" scanScope={`ama-discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                 value={alternativesOffered}
                 onChange={(value) => setValue('alternativesOffered', value)}
                 placeholder="Document alternatives offered (e.g., continued hospitalization, outpatient treatment, transfer to another facility)..."
@@ -471,7 +471,7 @@ export default function AMADischargeForm({ admission, patient, onClose, onComple
             {/* Follow-up Instructions */}
             <div className="space-y-2">
               <label className="label">Follow-up Instructions (if accepted by patient)</label>
-              <VoiceDictation
+              <VoiceDictation scanField="followUpInstructions" scanScope={`ama-discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                 value={followUpInstructions}
                 onChange={(value) => setValue('followUpInstructions', value)}
                 placeholder="Any follow-up care instructions provided to the patient..."

@@ -15,7 +15,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertTriangle, ArrowLeft, Calculator, ClipboardList, ExternalLink, FileText,
   Loader2, RefreshCw, Save, Search, Stethoscope,
@@ -28,7 +28,8 @@ import {
 } from '../services/clinicianAssistantService';
 import type { Severity } from '../services/engine/types';
 import BedsideCalculators from '../components/BedsideCalculators';
-import ScanReportsPanel from '../components/ScanReportsPanel';
+import ScanReportsPanel, { ASSISTANT_PATH, readyReportJobs } from '../components/ScanReportsPanel';
+import { useFormScanJobs } from '../../scan-queue/hooks';
 import { buildFromPatientRecord, type RecordReport } from '../services/patientBridge';
 import { runForContext } from '../services/clinicianAssistantService';
 import type { Extraction } from '../services/engine/context';
@@ -90,6 +91,13 @@ export default function ClinicianAssistantPage() {
   const [analysisSource, setAnalysisSource] = useState<'record' | 'scan' | 'mixed'>('record');
   // Reports already scanned for the patient, offered on the scan path so paper is not scanned twice.
   const [recordReports, setRecordReports] = useState<RecordReport[]>([]);
+  // Reports photographed for this patient and read since (through the scan
+  // queue): offered here too, so they are not missed when the panel is closed.
+  const readyReports = readyReportJobs(useFormScanJobs('report_text', { patientId: selected?.id ?? null, path: ASSISTANT_PATH }));
+  // The "read and ready" toast's Open comes back with ?patient=<id>.
+  const [searchParams] = useSearchParams();
+  const wantedPatient = searchParams.get('patient');
+  const openedFromLink = useRef<string | null>(null);
   const selectedId = selected?.id;
   useEffect(() => {
     if (mode !== 'scan' || !selectedId) { setRecordReports([]); return; }
@@ -141,6 +149,15 @@ export default function ClinicianAssistantPage() {
     setMode('choose');
     setHistory(await listForPatient(patient.id).catch(() => []));
   }, []);
+
+  // Opened from a scan's toast (?patient=<id>): that patient, once per link.
+  useEffect(() => {
+    if (!wantedPatient || openedFromLink.current === wantedPatient || !patients.length) return;
+    const row = patients.find(p => p.id === wantedPatient);
+    if (!row) return;
+    openedFromLink.current = wantedPatient;
+    void choosePatient(row);
+  }, [wantedPatient, patients, choosePatient]);
 
   const run = useCallback(async (patient: PatientRow) => {
     setSelected(patient);
@@ -368,6 +385,18 @@ export default function ClinicianAssistantPage() {
         )}
       </div>
 
+      {readyReports.length > 0 && mode !== 'scan' && (
+        <div data-testid="assistant-queued-reports" className="bg-green-50 border border-green-300 rounded-lg p-3 mb-4 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm text-green-900">
+            {readyReports.length} scanned report(s) for this patient read and ready to add to an analysis.
+          </p>
+          <button onClick={() => { setResult(null); setMode('scan'); setAnalysisSource('scan'); setTab('analysis'); }}
+            className="px-3 py-1.5 rounded-md bg-green-700 text-white text-sm font-medium">
+            Open the scan panel
+          </button>
+        </div>
+      )}
+
       {/* The source chooser. Selecting a patient used to run the record
           analysis immediately, which left no way to reach the scan path at all. */}
       {mode === 'choose' && tab === 'analysis' && (
@@ -420,6 +449,8 @@ export default function ClinicianAssistantPage() {
               name: `${selected.first_name || ''} ${selected.last_name || ''}`.trim(),
               hospitalNumber: selected.hospital_number || '',
             } as any}
+            patientId={selected.id}
+            returnPath={`/clinician-assistant?patient=${encodeURIComponent(selected.id)}`}
             recordExtraction={recordExtraction}
             recordReports={recordReports}
             onCancel={() => setMode('choose')}

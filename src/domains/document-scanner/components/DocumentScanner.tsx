@@ -14,7 +14,7 @@ import {
   ScanLine,
   ScanSearch,
 } from 'lucide-react';
-import ocrService from '../../../services/ocrService';
+import { captureFromCamera, selectFromGalleryMultiple } from '../../../services/imagePicker';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import { syncRecord } from '../../../services/cloudSyncService';
@@ -171,7 +171,7 @@ export default function DocumentScanner({
 
   const handleCamera = async () => {
     try {
-      const dataUrl = await ocrService.captureFromCamera();
+      const dataUrl = await captureFromCamera();
       if (dataUrl) enqueue([dataUrl]);
     } catch {
       toast.error('Camera unavailable on this device.');
@@ -180,7 +180,7 @@ export default function DocumentScanner({
 
   const handleGallery = async () => {
     try {
-      const dataUrls = await ocrService.selectFromGalleryMultiple();
+      const dataUrls = await selectFromGalleryMultiple();
       enqueue(dataUrls);
     } catch {
       /* user cancelled */

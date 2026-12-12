@@ -970,7 +970,7 @@ export default function ClinicSchedulingTab({ searchQuery, selectedHospital }: C
                 {/* Notes */}
                 <div>
                   <label className="label">Notes (Optional)</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="notes" scanScope="clinic-session" scanPatient={null}
                     value={notes}
                     onChange={(value) => form.setValue('notes', value)}
                     placeholder="Add any special instructions or notes..."

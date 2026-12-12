@@ -15,7 +15,7 @@ vi.mock('../../../services/aiProxy', () => ({
 }));
 vi.mock('../../../services/ocrService', () => { throw new Error('on-device OCR must never be loaded by the queue readers'); });
 
-import { SCAN_READERS, type DocumentFields, type LabSlipFields, type TransfusionChartFields } from '../readers';
+import { SCAN_READERS, readerFor, type DocumentFields, type LabSlipFields, type TransfusionChartFields } from '../readers';
 import { SCAN_TARGETS } from '../records';
 
 const pages = [{ id: 'p1', dataUrl: 'data:image/jpeg;base64,AA' }, { id: 'p2', dataUrl: 'data:image/jpeg;base64,BB' }];
@@ -66,6 +66,20 @@ describe('MDT note and scanned text readers', () => {
     const r = await SCAN_READERS.scan_to_text(pages.slice(0, 1), signal);
     expect(r).toEqual({ fields: { text: 'Wound clean and dry' }, rawText: 'Wound clean and dry', confidence: null });
     expect(m.proxyVision).toHaveBeenLastCalledWith('data:image/jpeg;base64,AA', true, signal);
+  });
+});
+
+describe('a text field\'s own target (text:<form>:<field>)', () => {
+  it('is read as plain text by Claude, like scan_to_text', async () => {
+    expect(readerFor('text:discharge:hospitalcourse')).toBe(SCAN_READERS.scan_to_text);
+    expect(readerFor('scan_to_text')).toBe(SCAN_READERS.scan_to_text);
+    m.proxyVision.mockResolvedValueOnce('Afebrile, tolerating diet');
+    const r = await readerFor('text:ward-round-review:plan')(pages.slice(0, 1), signal);
+    expect(r.fields).toEqual({ text: 'Afebrile, tolerating diet' });
+  });
+  it('other targets keep their own reader; an unknown one is refused', () => {
+    expect(readerFor('lab_slip')).toBe(SCAN_READERS.lab_slip);
+    expect(() => readerFor('nonsense')).toThrow(/No reader/);
   });
 });
 

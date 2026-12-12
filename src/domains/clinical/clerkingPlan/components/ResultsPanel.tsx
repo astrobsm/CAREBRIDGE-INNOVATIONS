@@ -1,8 +1,9 @@
 /**
  * Results for the planned investigations: direct entry (value + unit,
  * converted and graded by the clinician-assistant engine) or "Scan report"
- * (the clinician-assistant scan pipeline: PDF text layer, else OCR through
- * Claude vision, then labParser), mapped to the planned rows and confirmed by
+ * (the clinician-assistant scan pipeline: PDF text layer on this device, else
+ * the page images saved first and read by Claude through the scan queue, then
+ * labParser; a report read later is offered back here), mapped to the planned rows and confirmed by
  * the clinician. Shows "7 of 11 results in"; when all are in (or on
  * "Interpret now") the deterministic interpretation runs, and "Interpret with
  * Claude" offers a narrative and plan changes to accept or reject. Confirmed
@@ -14,7 +15,12 @@ import { useAuth } from '../../../../contexts/AuthContext';
 import { db } from '../../../../database';
 import type { PatientContext } from '../../clerking/engine';
 import { emptyPatient } from '../../../clinician-assistant/services/engine/types';
-import { scanReports } from '../../../clinician-assistant/services/scanPipeline';
+import { addQueuedReports, scanReports, WAITING_TEXT, type ScanResult } from '../../../clinician-assistant/services/scanPipeline';
+import { readyReportJobs } from '../../../clinician-assistant/components/ScanReportsPanel';
+import { useFormScanJobs } from '../../../scan-queue/hooks';
+import { markScanJobApplied } from '../../../scan-queue/queue';
+import { resolveScanPatient } from '../../../scan-queue/textScan';
+import type { ScanJob } from '../../../scan-queue/records';
 import { ANALYTE_BY_KEY } from '../../../clinician-assistant/services/engine/referenceRanges';
 import { completeness, enterValue, interpretResults, mapScanned, plannedRows, qualitativeValue, type ResultValue } from '../results';
 import { requestClaudeInterpretation, interpretationToLines } from '../aiInterpret';
@@ -45,6 +51,9 @@ export const ResultsPanel: React.FC<Props> = ({ record, finalLines, rules, ensur
   const [showInterp, setShowInterp] = useState(false);
   const [aiState, setAiState] = useState<{ loading?: boolean; message?: string }>({});
   const fileRef = useRef<HTMLInputElement>(null);
+  // Reports scanned on this page and read later (the scan queue): offered back here.
+  const here = typeof window !== 'undefined' ? window.location.pathname : '';
+  const readyReports = readyReportJobs(useFormScanJobs('report_text', { patientId, path: here }));
   const entry = { sex: sexOf(ctx.sex), ageYears: ctx.ageYears ?? null };
   const deterministic = useMemo(() => interpretResults(values, { ...entry, ageMonths: ctx.ageMonths ?? null, isChild: (ctx.ageYears ?? 99) < 18 }), [values]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -67,20 +76,37 @@ export const ResultsPanel: React.FC<Props> = ({ record, finalLines, rules, ensur
     setDraft(s => ({ ...s, [`${testId}:${key}`]: { value: '', unit: d.unit } }));
   };
 
+  const parserPatient = () => ({ ...emptyPatient(), age: ctx.ageYears ?? null, sex: sexOf(ctx.sex) ?? 'unspecified' as const });
+
+  const propose = (res: ScanResult) => {
+    const { proposals: p, unplanned } = mapScanned(res.extraction.analytes, rows, entry);
+    setProposals(p);
+    if (!p.length) toast.error('No planned results were found on the report. Enter them directly.');
+    else toast.success(`${p.length} value(s) read — check and confirm each one`);
+    if (unplanned.length) toast(`Also on the report (not planned): ${unplanned.slice(0, 5).join(', ')}`);
+  };
+
   const onScan = async (files: FileList | null) => {
     if (!files?.length) return;
     setScanning('Reading the report…');
     try {
-      const res = await scanReports([...files], { ...emptyPatient(), age: ctx.ageYears ?? null, sex: sexOf(ctx.sex) ?? 'unspecified' }, fs => setScanning(fs.map(f => `${f.name}: ${f.status}`).join(', ')));
-      const { proposals: p, unplanned } = mapScanned(res.extraction.analytes, rows, entry);
-      setProposals(p);
-      if (!p.length) toast.error('No planned results were found on the report. Enter them directly.');
-      else toast.success(`${p.length} value(s) read — check and confirm each one`);
-      if (unplanned.length) toast(`Also on the report (not planned): ${unplanned.slice(0, 5).join(', ')}`);
+      const record = await resolveScanPatient(patientId);
+      const queue = user && record ? { patient: record, user, returnPath: `${window.location.pathname}${window.location.search}` } : null;
+      const res = await scanReports([...files], parserPatient(), fs => setScanning(fs.map(f => `${f.name}: ${f.status === 'waiting' ? WAITING_TEXT : f.status}`).join(', ')), queue);
+      const waiting = res.files.filter(f => f.status === 'waiting').length;
+      if (waiting) toast(`${waiting} report(s) ${WAITING_TEXT.charAt(0).toLowerCase()}${WAITING_TEXT.slice(1)}. They are offered here once read.`, { icon: '🕒' });
+      if (res.files.some(f => f.status === 'done') || !waiting) propose(res);
+      if (user) for (const id of res.jobIds) void markScanJobApplied(id, user).catch(() => { /* stays ready */ });
     } catch (e) {
       toast.error('Could not read the report');
       console.error(e);
     } finally { setScanning(null); if (fileRef.current) fileRef.current.value = ''; }
+  };
+
+  /** A report read later: its values become proposals to confirm, like a fresh scan. */
+  const addReadReport = (job: ScanJob) => {
+    propose(addQueuedReports(null, [job], parserPatient()));
+    if (user) void markScanJobApplied(job.id, user).catch(() => { /* stays ready */ });
   };
 
   const confirmProposals = async (which: ResultValue[]) => {
@@ -111,6 +137,17 @@ export const ResultsPanel: React.FC<Props> = ({ record, finalLines, rules, ensur
         </div>
       </div>
       {scanning && <p className="text-xs text-indigo-700">{scanning}</p>}
+      {readyReports.length > 0 && (
+        <div className="rounded-lg border border-green-300 bg-green-50 p-2 text-xs space-y-1" data-testid="clerking-queued-reports">
+          <p className="font-semibold text-green-900">Scanned report(s) read and ready</p>
+          {readyReports.map(j => (
+            <div key={j.id} className="flex items-center justify-between gap-2">
+              <span className="truncate">{j.label}</span>
+              <button type="button" className="px-2 py-0.5 rounded bg-green-700 text-white" onClick={() => addReadReport(j)}>Read the values</button>
+            </div>
+          ))}
+        </div>
+      )}
       {proposals.length > 0 && (
         <div className="rounded-lg border border-indigo-300 bg-indigo-50 p-2 text-xs space-y-1" data-testid="scan-proposals">
           <p className="font-semibold text-indigo-900">Read from the report — confirm each value</p>

@@ -10,12 +10,19 @@
  * - Advanced handwriting recognition
  *
  * Offline-first (src/domains/scan-queue): "Read with Claude" saves the page
- * and a scan job on the device first (a patient's page, when the route is a
- * patient's, becomes one of their document photos), then reads it. When it
- * cannot be read now, "Saved on this device" is shown and it is read in the
- * background; scans from this page are listed here to use once read. Claude
- * never falls back to on-device OCR by itself; reading on this device is a
- * separate, explicit choice.
+ * and a scan job on the device first (with a patient, it becomes one of their
+ * document photos), then reads it.
+ *   - Read now: the text is added to the field at once; the clinician's edit
+ *     before saving the form is the confirmation.
+ *   - Not read now: "Saved on this device". Each field has its own target
+ *     (text:<form scope>:<field name>), so the "read and ready" banner appears
+ *     under THIS field only, for this patient only; Review adds the text.
+ *   - No patient on the form: still kept and read, in the header tray, but not
+ *     offered back to the field (the user is told).
+ * The form and patient come from a surrounding <ScanFieldScope> or the
+ * scanScope / scanPatient props; the field name from scanField. Claude never
+ * falls back to on-device OCR by itself; reading on this device is a separate,
+ * explicit choice (its engine is loaded only then).
  */
 
 import { useState, useRef, useEffect } from 'react';
@@ -37,18 +44,22 @@ import {
   Wand2,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import ocrService, { OCRResult, OCROptions } from '../../services/ocrService';
+import type { OCRResult, OCROptions } from '../../services/ocrService';
 import { Sheet } from '../motion';
 import { useOptionalAuth } from '../../contexts/AuthContext';
-import { db } from '../../database';
-import { enqueueScan, loadJobPages, markScanJobApplied, runScanJob, watchScanJob } from '../../domains/scan-queue/queue';
-import { patientIdFromPath, useFormScanJobs } from '../../domains/scan-queue/hooks';
+import { useFieldScanJobs } from '../../domains/scan-queue/hooks';
 import { captureDataUrl } from '../../domains/scan-queue/capture';
 import { EarlierScans, SavedOnDevice } from '../../domains/scan-queue/components/ScanParts';
+import { FieldScanBanner, useFieldScanSetup, type FieldScanProps } from '../../domains/scan-queue/components/FieldScan';
 import type { ScanJob } from '../../domains/scan-queue/records';
-import type { ScanTextFields } from '../../domains/scan-queue/readers';
+import { applyTextJob, notOfferedBackText, resolveScanPatient, scanTextNow, settleReadNow } from '../../domains/scan-queue/textScan';
 
-export interface ScanToTextProps {
+export interface ScanToTextProps extends FieldScanProps {
+  /**
+   * Show this field's "read and ready" banner beside the button (default on).
+   * A field that draws the banner itself, under its text box, turns this off.
+   */
+  showFieldBanner?: boolean;
   /** Callback when text is recognized */
   onTextRecognized: (text: string) => void;
   /** Callback when OCR result with full details is available */
@@ -94,6 +105,10 @@ export default function ScanToText({
   allowPaste = true,
   size = 'md',
   medicalContext = true,
+  showFieldBanner = true,
+  scanField,
+  scanScope,
+  scanPatient,
 }: ScanToTextProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
@@ -108,10 +123,11 @@ export default function ScanToText({
   // Claude through the scan queue, or Tesseract on this device (explicit choice).
   const [engine, setEngine] = useState<'claude' | 'device' | null>(null);
   const [jobId, setJobId] = useState<string | null>(null);
-  const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
+  const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean; offeredBack: boolean; hasPatient: boolean } | null>(null);
   const user = useOptionalAuth()?.user ?? null;
-  const path = isOpen && typeof window !== 'undefined' ? window.location.pathname : '';
-  const earlier = useFormScanJobs('scan_to_text', { path });
+  // This field's own target and its patient (see FieldScan.tsx).
+  const field = useFieldScanSetup({ scanField, scanScope, scanPatient });
+  const earlier = useFieldScanJobs(isOpen ? field.target : null, field.patientId);
   const mounted = useRef(true);
   const unwatch = useRef<() => void>(() => {});
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
@@ -247,22 +263,32 @@ export default function ScanToText({
     setIsProcessing(true); setDeferred(null);
     try {
       const page = await captureDataUrl(capturedImage);
-      const pathname = window.location.pathname;
-      const pid = patientIdFromPath(pathname);
-      const patient = pid ? await db.patients.get(pid) : undefined;
-      const job = await enqueueScan({
-        target: 'scan_to_text', label: 'Scanned text',
-        documentType: 'document', patient: patient ?? null, returnPath: pathname + window.location.search,
-        pages: [page], user, photoKind: 'document', caption: 'Scanned text, scanned for reading',
+      const patient = await resolveScanPatient(field.patient);
+      const outcome = await scanTextNow({
+        // A field whose form gives no scope keeps the generic target: kept and
+        // read, in the tray, but offered back to no field.
+        target: field.target ?? 'scan_to_text',
+        patient, user, page,
+        returnPath: window.location.pathname + window.location.search,
+        label: buttonLabel && buttonLabel !== 'Scan Text' && buttonLabel !== 'Scan' ? `Scanned text: ${buttonLabel}` : 'Scanned text',
       });
+      if (outcome.text !== null) {
+        // Read now: straight into the field. The clinician's edit before
+        // saving the form is the confirmation.
+        if (outcome.text) onTextRecognized(outcome.text);
+        await settleReadNow(outcome, user);
+        if (!mounted.current) return;
+        if (outcome.text) {
+          toast.success('Scanned text added to the field. Check it before you save the form.');
+          closeModal();
+        } else {
+          toast.error('Claude found no text on this page. Retake it closer and in good light.');
+        }
+        return;
+      }
       if (!mounted.current) return;
-      setJobId(job.id);
-      unwatch.current = watchScanJob(job.id);
-      const after = await runScanJob(job.id);
-      unwatch.current();
-      if (!mounted.current) return;
-      if (after?.status === 'ready') { applyJobText(after); return; }
-      setDeferred({ reason: after?.lastError ?? null, failed: after?.status === 'failed' });
+      setJobId(outcome.job.id);
+      setDeferred({ ...outcome.deferred!, offeredBack: outcome.offeredBack, hasPatient: !!patient });
     } catch (error) {
       toast.error(error instanceof Error && error.message ? error.message : 'The scan could not be saved');
     } finally {
@@ -270,22 +296,14 @@ export default function ScanToText({
     }
   };
 
-  /** A scan read by Claude → the text to check (accepting it marks the scan applied). */
-  const applyJobText = (job: ScanJob) => {
-    const text = ((job.fields ?? {}) as ScanTextFields).text ?? job.rawText ?? '';
-    setJobId(job.id);
-    setEngine('claude');
-    setDeferred(null);
-    setRecognizedText(text);
-    setConfidence(0);
-    if (!text) toast.error('Claude found no text on this page. Retake it closer and in good light.');
-  };
-
-  /** An earlier scan from this page, read meanwhile. */
+  /** An earlier scan of this field, read meanwhile: into the field, applied. */
   const reviewJob = async (job: ScanJob) => {
-    const pages = await loadJobPages(job);
-    if (pages[0]) setCapturedImage(pages[0].dataUrl);
-    applyJobText(job);
+    if (!user) return;
+    const done = await applyTextJob(job, user, text => { if (text) onTextRecognized(text); });
+    if (done) {
+      toast.success('Scanned text added to the field. Check it before you save the form.');
+      closeModal();
+    }
   };
 
   /** Tesseract on this device: works offline, less accurate (chosen explicitly). */
@@ -294,6 +312,8 @@ export default function ScanToText({
 
     setIsProcessing(true);
     try {
+      // The OCR engine is loaded only when this is chosen, never with the form.
+      const { default: ocrService } = await import('../../services/ocrService');
       const options: OCROptions = {
         language,
         enhanceHandwriting: true,
@@ -358,7 +378,6 @@ export default function ScanToText({
   const acceptText = () => {
     if (recognizedText) {
       onTextRecognized(recognizedText);
-      if (engine === 'claude' && jobId && user) void markScanJobApplied(jobId, user);
       toast.success('Text added to field');
       closeModal();
     }
@@ -420,6 +439,9 @@ export default function ScanToText({
         <ScanLine size={iconSizes[size]} />
         {!iconOnly && <span>{buttonLabel}</span>}
       </button>
+      {showFieldBanner && user && (
+        <FieldScanBanner compact target={field.target} patientId={field.patientId} onApply={onTextRecognized} />
+      )}
 
       {/* Modal */}
       <Sheet open={isOpen} onClose={() => closeModal()} label="Scan to Text" size="2xl">
@@ -571,17 +593,22 @@ export default function ScanToText({
                       </button>
                     )}
                     {deferred && (
-                      <div className="mt-3">
+                      <div className="mt-3 space-y-2">
                         <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={closeModal} />
+                        {deferred.offeredBack ? (
+                          !deferred.failed && <p className="text-xs text-gray-600" data-testid="scan-offered-back-note">When it is read, it is offered under this field: press Review to add it.</p>
+                        ) : (
+                          <p className="text-xs rounded border border-amber-200 bg-amber-50 p-2 text-amber-900" data-testid="scan-not-offered-back">{notOfferedBackText(deferred.hasPatient)}</p>
+                        )}
                       </div>
                     )}
                   </div>
                 )}
 
-                {/* Earlier scans from this page, read meanwhile */}
+                {/* Earlier scans of this field for this patient, read meanwhile */}
                 {user && !recognizedText && !isProcessing && (
                   <div className="mb-4">
-                    <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} reviewLabel="Use this text" />
+                    <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} reviewLabel="Add to the field" />
                   </div>
                 )}
 

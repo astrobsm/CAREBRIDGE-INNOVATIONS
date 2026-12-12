@@ -20,12 +20,12 @@ import type { ScannedDocumentField, ScannedDocumentType } from '../../types';
 import { readWoundPhoto } from '../wounds/services/aiWoundVision';
 import type { AiWoundAssessment } from '../wounds/services/aiWoundMeasurement';
 import { normaliseWoundReading, parseWoundScanPath, woundReadingText } from '../wounds/services/woundPhotoScan';
-import { confidenceOrNull, isTransientError, type ScanJob, type ScanTarget } from './records';
+import { confidenceOrNull, isTextTarget, isTransientError, type BaseScanTarget, type ScanJob, type ScanTarget } from './records';
 
 export interface ReaderPage { id: string; dataUrl: string }
 export interface ReadResult { fields: unknown; rawText: string; confidence: number | null }
 /** What a reader may know about the job besides its pages (the context in its return path). */
-export type ReaderJob = Pick<ScanJob, 'id' | 'returnPath'>;
+export type ReaderJob = Pick<ScanJob, 'id' | 'returnPath'> & Partial<Pick<ScanJob, 'fields'>>;
 export type ScanReader = (pages: ReaderPage[], signal: AbortSignal, job?: ReaderJob) => Promise<ReadResult>;
 
 /** Lab slip: every page read on its own (as the sheet always did); fields = { reads }. */
@@ -121,6 +121,61 @@ const readDocument: ScanReader = async (pages, signal) => {
 };
 
 /**
+ * Report for the clinician assistant: one file, saved with its plan (each
+ * page's text-layer text, null for a page read from its image). Only the image
+ * pages are queued, in page order.
+ */
+export interface ReportPlan { fileName: string; pages: Array<{ text: string | null }> }
+/** A read report: every page in its place, and the joined text the parsers take. */
+export interface ReportTextFields {
+  fileName: string;
+  pages: Array<{ source: 'text-layer' | 'image'; text: string; error?: string }>;
+  text: string;
+}
+
+/**
+ * Put a report back together in page order: text-layer pages from the plan,
+ * image pages from what Claude read, taken in turn. Pure (tests). With no
+ * usable plan every read is an image page.
+ */
+export function orderReportPages(plan: ReportPlan | null | undefined, imageReads: Array<{ text: string; error?: string }>): ReportTextFields {
+  const reads = [...imageReads];
+  const planPages = Array.isArray(plan?.pages) ? plan!.pages : null;
+  const pages: ReportTextFields['pages'] = [];
+  if (planPages) {
+    for (const p of planPages) {
+      if (typeof p?.text === 'string' && p.text) pages.push({ source: 'text-layer', text: p.text });
+      else {
+        const r = reads.shift();
+        pages.push(r ? { source: 'image', text: r.text, ...(r.error ? { error: r.error } : {}) } : { source: 'image', text: '', error: 'This page was not read' });
+      }
+    }
+  }
+  // Reads beyond the plan (no plan, or a plan that miscounted) are kept, after it.
+  for (const r of reads) pages.push({ source: 'image', text: r.text, ...(r.error ? { error: r.error } : {}) });
+  const text = pages.map(p => p.text.trim()).filter(Boolean).join('\n\n');
+  return { fileName: String(plan?.fileName ?? ''), pages, text };
+}
+
+/** Each image page read as text on its own; the file put back in page order with its text-layer pages. */
+const readReport: ScanReader = async (pages, signal, job) => {
+  const reads: Array<{ text: string; error?: string }> = [];
+  let firstHard: unknown;
+  for (const p of pages) {
+    try {
+      reads.push({ text: (await proxyVision(p.dataUrl, true, signal)).trim() });
+    } catch (e) {
+      if (isTransientError(e)) throw e; // wait for the network, read every page again
+      firstHard ??= e;
+      reads.push({ text: '', error: aiFailureReason(e) });
+    }
+  }
+  if (firstHard !== undefined && reads.every(r => r.error)) throw firstHard;
+  const fields = orderReportPages(job?.fields as ReportPlan | null | undefined, reads);
+  return { fields, rawText: fields.text, confidence: null };
+};
+
+/**
  * Wound monitor photo: Claude's qualitative wound assessment, with the
  * monitor's prompt unchanged (aiWoundVision). The calibration the on-device
  * measurement relied on travels in the job's return path and goes into the
@@ -140,11 +195,20 @@ const readWoundPhotoPage: ScanReader = async (pages, signal, job) => {
 /** Wound photo: Claude's reply as the monitor has always parsed it. */
 export type WoundPhotoFields = AiWoundAssessment;
 
-export const SCAN_READERS: Record<ScanTarget, ScanReader> = {
+export const SCAN_READERS: Record<BaseScanTarget, ScanReader> = {
   lab_slip: readLabSlip,
   mdt_note: readMdtNote,
   scan_to_text: readText,
   transfusion_chart: readTransfusionChart,
   document: readDocument,
   wound_photo: readWoundPhotoPage,
+  report_text: readReport,
 };
+
+/** The reader of a target: a field's own target (`text:<form>:<field>`) is read as plain text. */
+export function readerFor(target: ScanTarget | string): ScanReader {
+  if (isTextTarget(target)) return readText;
+  const r = SCAN_READERS[target as BaseScanTarget];
+  if (!r) throw new Error(`No reader for scans of type "${target}"`);
+  return r;
+}

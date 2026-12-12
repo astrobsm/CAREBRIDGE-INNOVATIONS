@@ -7,21 +7,37 @@
  * them by eye.
  *
  * The values read off the paper stay visible and editable before anything is
- * interpreted. OCR misreads, and a number nobody checked is a number nobody
- * should act on.
+ * interpreted. Recognition misreads, and a number nobody checked is a number
+ * nobody should act on.
+ *
+ * A PDF with a text layer is read on this device. Photographs and scanned PDF
+ * pages go through the scan queue (saved first, read by Claude now or when the
+ * network returns): one waiting is shown as "Saved — waiting for the network",
+ * with no values, and once read it is offered back here (and on the assistant
+ * page) to add to the analysis. The identity check runs on that text too.
  */
 
-import React, { useRef, useState } from 'react';
-import { AlertTriangle, Camera, CheckCircle2, FileText, Loader2, Upload, X } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { AlertTriangle, Camera, CheckCircle2, Clock, FileText, Loader2, Plus, Upload, X } from 'lucide-react';
 import {
-  scanReports, identityWarning, readRecordedReports, type ScannedFile, type ScanResult,
+  scanReports, identityWarnings, readRecordedReports, addQueuedReports, WAITING_TEXT,
+  type ScannedFile, type ScanResult,
 } from '../services/scanPipeline';
+import { useOptionalAuth } from '../../../contexts/AuthContext';
+import { useFormScanJobs } from '../../scan-queue/hooks';
+import { markScanJobApplied } from '../../scan-queue/queue';
+import { resolveScanPatient } from '../../scan-queue/textScan';
+import type { ScanJob } from '../../scan-queue/records';
 import type { RecordReport } from '../services/patientBridge';
 import type { PatientContext } from '../services/engine/types';
 import type { Extraction } from '../services/engine/context';
 
 interface Props {
   patient: PatientContext;
+  /** The selected patient's id: photographed reports are saved under it and offered back for it. */
+  patientId: string;
+  /** Where the "read and ready" toast's Open goes back to. */
+  returnPath?: string;
   /** Values already read from the record, so scans can add to them. */
   recordExtraction?: Extraction | null;
   /** Reports already scanned onto the patient's record: read again from their stored text, no re-scan. */
@@ -36,9 +52,21 @@ const STATUS_LABEL: Record<ScannedFile['status'], string> = {
   parsing: 'Parsing',
   done: 'Read',
   failed: 'Failed',
+  waiting: WAITING_TEXT,
 };
 
-export default function ScanReportsPanel({ patient, recordExtraction, recordReports = [], onCancel, onAnalyse }: Props) {
+/** The assistant's route: its reports are offered back here, not in the clerking plan's results. */
+export const ASSISTANT_PATH = '/clinician-assistant';
+
+/** Report jobs for this patient that have been read and wait to be added. */
+export function readyReportJobs(jobs: ScanJob[] | undefined, exclude: string[] = []): ScanJob[] {
+  return (jobs ?? []).filter(j => j.status === 'ready' && !exclude.includes(j.id))
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+}
+
+export default function ScanReportsPanel({ patient, patientId, returnPath, recordExtraction, recordReports = [], onCancel, onAnalyse }: Props) {
+  const user = useOptionalAuth()?.user ?? null;
+  const reportJobs = useFormScanJobs('report_text', { patientId, path: ASSISTANT_PATH });
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
@@ -59,7 +87,10 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
 
   const addFiles = (list: FileList | null) => {
     if (!list?.length) return;
-    setQueue(prev => [...prev, ...Array.from(list)]);
+    // Copied now: the input is cleared straight after, which empties a live FileList
+    // before a deferred state update would read it.
+    const files = Array.from(list);
+    setQueue(prev => [...prev, ...files]);
     setResult(null);
   };
 
@@ -68,14 +99,35 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
     setScanning(true);
     setProgress([]);
     try {
-      const r = await scanReports(queue, patient, setProgress);
+      const record = await resolveScanPatient(patientId);
+      const ctx = user && record
+        ? { patient: record, user, returnPath: returnPath ?? `${ASSISTANT_PATH}?patient=${encodeURIComponent(patientId)}` }
+        : null;
+      const r = await scanReports(queue, patient, setProgress, ctx);
+      // Reports already read and waiting stay offered below; nothing is lost.
       setResult(r);
+      setProgress([]);
     } finally {
       setScanning(false);
     }
   };
 
-  const warning = result ? identityWarning(result.demographics, patient) : null;
+  // Read later (through the queue), not yet in this analysis.
+  const readyJobs = useMemo(() => readyReportJobs(reportJobs, result?.jobIds ?? []), [reportJobs, result]);
+  const addJob = (job: ScanJob) => {
+    setQueue([]);
+    setProgress([]);
+    setResult(prev => addQueuedReports(prev, [job], patient));
+  };
+
+  const warnings = identityWarnings(result, patient);
+
+  const analyse = () => {
+    if (!result) return;
+    onAnalyse(merged(), result.documents);
+    // The queued reports in this analysis are done with: they leave the tray.
+    if (user) for (const id of result.jobIds) void markScanJobApplied(id, user).catch(() => { /* stays ready; harmless */ });
+  };
 
   const merged = (): Extraction => {
     if (!result) return { analytes: [], observations: [], micro: [], ecg: [] };
@@ -97,7 +149,7 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
     : 0;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4" data-testid="scan-reports-panel">
       <div className="flex items-start justify-between gap-3">
         <div>
           <h2 className="font-semibold text-gray-900">Scan diagnostic reports</h2>
@@ -106,7 +158,7 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
             ECG. They are interpreted together, which is what makes the correlations possible.
           </p>
         </div>
-        <button onClick={onCancel} className="p-1 text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+        <button onClick={onCancel} aria-label="Close the scan panel" className="p-1 text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
       </div>
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" multiple className="hidden"
@@ -136,6 +188,28 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
             className="px-3 py-1.5 rounded-md border border-primary-300 text-primary-700 text-sm font-medium disabled:opacity-50 inline-flex items-center gap-2">
             <FileText className="w-4 h-4" />Read {ticked.size || ''} report(s) from the record
           </button>
+        </div>
+      )}
+
+      {readyJobs.length > 0 && (
+        <div data-testid="queued-reports" className="bg-green-50 border border-green-300 rounded-lg p-3">
+          <p className="text-sm font-medium text-green-900">
+            {readyJobs.length} scanned report(s) read and ready
+          </p>
+          <p className="text-xs text-green-800 mb-2">
+            Saved earlier and read by Claude since. Add them to this analysis; their values are shown for checking first.
+          </p>
+          <ul className="space-y-1">
+            {readyJobs.map(j => (
+              <li key={j.id} className="flex items-center justify-between gap-2 text-sm">
+                <span className="truncate">{j.label}</span>
+                <button onClick={() => addJob(j)} disabled={scanning}
+                  className="px-2 py-1 rounded border border-green-400 text-green-800 text-xs font-medium inline-flex items-center gap-1 disabled:opacity-50">
+                  <Plus className="w-3 h-3" />Add to the analysis
+                </button>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -184,8 +258,9 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
           </button>
           {scanning && (
             <p className="text-xs text-gray-500 mt-2">
-              Pages are read one at a time. Recognition runs on this device, so it works with no
-              network — but it is slower than a server would be.
+              Files are read one at a time. A PDF with a text layer is read on this device.
+              Photographs and scanned pages are saved here first and read by Claude; with no
+              network they wait, and are read when it returns.
             </p>
           )}
         </div>
@@ -197,11 +272,12 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
             <div key={f.id} className="p-2.5 flex items-center justify-between gap-3 text-sm">
               <span className="truncate flex-1">{f.name}</span>
               <span className="text-xs text-gray-500 whitespace-nowrap">
-                {f.kind ? `${f.kind} · ` : ''}{f.readMethod === 'text-layer' ? 'PDF text · ' : f.readMethod === 'mixed' ? 'PDF mixed · ' : ''}{STATUS_LABEL[f.status]}
+                {f.kind ? `${f.kind} · ` : ''}{f.readMethod === 'text-layer' ? 'PDF text · ' : f.readMethod === 'mixed' ? 'PDF mixed · ' : ''}{f.confidence === null && f.status === 'done' ? 'Read by Claude — check against the original · ' : ''}{STATUS_LABEL[f.status]}
                 {f.status === 'done' && ` · ${f.valueCount} value(s)`}
               </span>
               {f.status === 'done' && <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />}
               {f.status === 'failed' && <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />}
+              {f.status === 'waiting' && <Clock className="w-4 h-4 text-amber-600 flex-shrink-0" />}
               {(f.status === 'reading' || f.status === 'parsing') && (
                 <Loader2 className="w-4 h-4 animate-spin text-gray-400 flex-shrink-0" />
               )}
@@ -212,12 +288,37 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
 
       {result && (
         <>
-          {warning && (
-            <div className="bg-red-50 border border-red-300 rounded-lg p-3">
+          {warnings.map(w => (
+            <div key={w} data-testid="identity-warning" className="bg-red-50 border border-red-300 rounded-lg p-3">
               <p className="text-sm text-red-900 flex gap-2">
                 <AlertTriangle className="w-4 h-4 flex-shrink-0 mt-0.5" />
-                <span>{warning}</span>
+                <span>{w}</span>
               </p>
+            </div>
+          ))}
+
+          {result.files.length > 0 && (
+            <div className="bg-white border rounded-lg divide-y">
+              {result.files.map(f => (
+                <div key={f.id} className="p-2.5 flex items-center justify-between gap-3 text-sm">
+                  <span className="truncate flex-1">{f.name}</span>
+                  <span className="text-xs text-gray-500 whitespace-nowrap">
+                    {f.kind ? `${f.kind} · ` : ''}{f.readMethod === 'text-layer' ? 'PDF text · ' : f.readMethod === 'mixed' ? 'PDF mixed · ' : ''}{f.confidence === null && f.status === 'done' ? 'Read by Claude — check against the original · ' : ''}{STATUS_LABEL[f.status]}
+                    {f.status === 'done' && ` · ${f.valueCount} value(s)`}
+                  </span>
+                  {f.status === 'done' && <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />}
+                  {f.status === 'failed' && <AlertTriangle className="w-4 h-4 text-amber-600 flex-shrink-0" />}
+                  {f.status === 'waiting' && <Clock className="w-4 h-4 text-amber-600 flex-shrink-0" />}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {result.files.some(f => f.status === 'waiting') && (
+            <div className="bg-amber-50 border border-amber-300 rounded-lg p-3 text-sm text-amber-900">
+              {result.files.filter(f => f.status === 'waiting').length} report(s) saved on this device and
+              waiting for the network. No values are taken from them until they are read; then they are
+              offered here and on the assistant page to add to the analysis.
             </div>
           )}
 
@@ -274,7 +375,7 @@ export default function ScanReportsPanel({ patient, recordExtraction, recordRepo
 
           <div className="flex gap-2">
             <button
-              onClick={() => onAnalyse(merged(), result.documents)}
+              onClick={analyse}
               disabled={totalValues === 0}
               className="px-4 py-2 rounded-md bg-primary-600 text-white text-sm font-medium disabled:opacity-50"
             >

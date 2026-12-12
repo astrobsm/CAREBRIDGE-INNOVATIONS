@@ -30,6 +30,7 @@ import { upsertPostOpNote, noteChecklistFlags } from '../journey/operationRecord
 import { pushMedicationChart } from '../../../services/cloudSyncService';
 import { VoiceDictation } from '../../../components/common';
 import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
 import type { BNFMedication } from '../../../data/bnfMedicationDatabase';
 import type { PostoperativeMedication } from '../../../types';
@@ -130,6 +131,7 @@ export default function PostOpNoteFormPage() {
     control,
     watch,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<PostOpNoteFormData>({
     resolver: zodResolver(postOpNoteSchema),
@@ -445,7 +447,7 @@ export default function PostOpNoteFormPage() {
                   {...register('preOperativeDiagnosis')}
                   className={`input flex-1 ${errors.preOperativeDiagnosis ? 'input-error' : ''}`}
                 />
-                <ScanToText onTextRecognized={(t) => setValue('preOperativeDiagnosis', t)} iconOnly size="sm" />
+                <ScanToText scanField="preOperativeDiagnosis" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('preOperativeDiagnosis', appendScanText(getValues('preOperativeDiagnosis'), t, ' '))} iconOnly size="sm" />
               </div>
               {errors.preOperativeDiagnosis && (
                 <p className="text-sm text-red-500 mt-1">{errors.preOperativeDiagnosis.message}</p>
@@ -458,14 +460,14 @@ export default function PostOpNoteFormPage() {
                   {...register('postOperativeDiagnosis')}
                   className={`input flex-1 ${errors.postOperativeDiagnosis ? 'input-error' : ''}`}
                 />
-                <ScanToText onTextRecognized={(t) => setValue('postOperativeDiagnosis', t)} iconOnly size="sm" />
+                <ScanToText scanField="postOperativeDiagnosis" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('postOperativeDiagnosis', appendScanText(getValues('postOperativeDiagnosis'), t, ' '))} iconOnly size="sm" />
               </div>
               {errors.postOperativeDiagnosis && (
                 <p className="text-sm text-red-500 mt-1">{errors.postOperativeDiagnosis.message}</p>
               )}
             </div>
             <div className="md:col-span-2">
-              <VoiceDictation
+              <VoiceDictation scanField="indication" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null}
                 label="Indication *"
                 value={indication}
                 onChange={(value) => setValue('indication', value)}
@@ -477,7 +479,7 @@ export default function PostOpNoteFormPage() {
               />
             </div>
             <div className="md:col-span-2">
-              <VoiceDictation
+              <VoiceDictation scanField="procedurePerformed" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null}
                 label="Procedure Performed *"
                 value={procedurePerformed}
                 onChange={(value) => setValue('procedurePerformed', value)}
@@ -489,7 +491,7 @@ export default function PostOpNoteFormPage() {
               />
             </div>
             <div className="md:col-span-2">
-              <VoiceDictation
+              <VoiceDictation scanField="findings" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null}
                 label="Intraoperative Findings *"
                 value={findings}
                 onChange={(value) => setValue('findings', value)}
@@ -632,14 +634,14 @@ export default function PostOpNoteFormPage() {
                 <label className="label">Site</label>
                 <div className="flex items-center gap-1">
                   <input {...register(`specimens.${index}.site`)} className="input flex-1" />
-                  <ScanToText onTextRecognized={(t) => setValue(`specimens.${index}.site`, t)} iconOnly size="sm" />
+                  <ScanToText scanField={`specimens.${index}.site`} scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue(`specimens.${index}.site`, appendScanText(getValues(`specimens.${index}.site`), t, ' '))} iconOnly size="sm" />
                 </div>
               </div>
               <div className="md:col-span-2">
                 <label className="label">Description</label>
                 <div className="flex items-start gap-1">
                   <textarea {...register(`specimens.${index}.description`)} rows={2} className="input flex-1" />
-                  <ScanToText onTextRecognized={(t) => setValue(`specimens.${index}.description`, t)} iconOnly size="sm" />
+                  <ScanToText scanField={`specimens.${index}.description`} scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue(`specimens.${index}.description`, appendScanText(getValues(`specimens.${index}.description`), t))} iconOnly size="sm" />
                 </div>
               </div>
               <div className="flex items-center gap-4">
@@ -900,7 +902,7 @@ export default function PostOpNoteFormPage() {
               <input type="date" {...register('followUpDate')} className="input" />
             </div>
             <div className="md:col-span-2">
-              <VoiceDictation
+              <VoiceDictation scanField="followUpInstructions" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null}
                 label="Follow-up Instructions"
                 value={followUpInstructions}
                 onChange={(value) => setValue('followUpInstructions', value)}
@@ -918,42 +920,42 @@ export default function PostOpNoteFormPage() {
               <label className="label">Day 0 Ambulation</label>
               <div className="flex items-center gap-1">
                 <input {...register('day0Ambulation')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('day0Ambulation', t)} iconOnly size="sm" />
+                <ScanToText scanField="day0Ambulation" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('day0Ambulation', appendScanText(getValues('day0Ambulation'), t, ' '))} iconOnly size="sm" />
               </div>
             </div>
             <div>
               <label className="label">Day 1 Ambulation</label>
               <div className="flex items-center gap-1">
                 <input {...register('day1Ambulation')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('day1Ambulation', t)} iconOnly size="sm" />
+                <ScanToText scanField="day1Ambulation" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('day1Ambulation', appendScanText(getValues('day1Ambulation'), t, ' '))} iconOnly size="sm" />
               </div>
             </div>
             <div>
               <label className="label">Ongoing Ambulation</label>
               <div className="flex items-center gap-1">
                 <input {...register('ongoingAmbulation')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('ongoingAmbulation', t)} iconOnly size="sm" />
+                <ScanToText scanField="ongoingAmbulation" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('ongoingAmbulation', appendScanText(getValues('ongoingAmbulation'), t, ' '))} iconOnly size="sm" />
               </div>
             </div>
             <div>
               <label className="label">Oral Intake Timing</label>
               <div className="flex items-center gap-1">
                 <input {...register('oralIntakeTiming')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('oralIntakeTiming', t)} iconOnly size="sm" />
+                <ScanToText scanField="oralIntakeTiming" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('oralIntakeTiming', appendScanText(getValues('oralIntakeTiming'), t, ' '))} iconOnly size="sm" />
               </div>
             </div>
             <div>
               <label className="label">Oral Intake Type</label>
               <div className="flex items-center gap-1">
                 <input {...register('oralIntakeType')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('oralIntakeType', t)} iconOnly size="sm" />
+                <ScanToText scanField="oralIntakeType" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('oralIntakeType', appendScanText(getValues('oralIntakeType'), t, ' '))} iconOnly size="sm" />
               </div>
             </div>
             <div className="md:col-span-2">
               <label className="label">Oral Intake Progression</label>
               <div className="flex items-center gap-1">
                 <input {...register('oralIntakeProgression')} className="input flex-1" />
-                <ScanToText onTextRecognized={(t) => setValue('oralIntakeProgression', t)} iconOnly size="sm" />
+                <ScanToText scanField="oralIntakeProgression" scanScope={`post-op-note.${surgeryId ?? ''}`} scanPatient={patient?.id ?? null} onTextRecognized={(t) => setValue('oralIntakeProgression', appendScanText(getValues('oralIntakeProgression'), t, ' '))} iconOnly size="sm" />
               </div>
             </div>
           </div>
