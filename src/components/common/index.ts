@@ -6,7 +6,6 @@
 export { VoiceDictation } from './VoiceDictation';
 export { SpeechToTextInput } from './SpeechToTextInput';
 export type { SpeechToTextInputRef } from './SpeechToTextInput';
-export { OCRScanner } from './OCRScanner';
 export { default as ScanToText } from './ScanToText';
 export type { ScanToTextProps } from './ScanToText';
 export { default as EntryTrackingBadge, EntryTrackingCell } from './EntryTrackingBadge';

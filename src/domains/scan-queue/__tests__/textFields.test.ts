@@ -31,10 +31,12 @@ vi.mock('../../photos/photoService', () => ({
   photoRows: (captured: any[], details: any, user: any) => captured.map(c => ({ ...details, id: c.id, dataUrl: c.dataUrl, thumbDataUrl: c.thumbDataUrl, authorId: user.id, createdAt: details.takenAt, updatedAt: details.takenAt })),
   syncPhotos: vi.fn(async () => {}),
 }));
+// No canvas in the test runner: a page image is kept as given.
+vi.mock('../capture', () => ({ captureDataUrl: async (src: string) => ({ id: `cap-${src.length}-${Math.random()}`, dataUrl: src, thumbDataUrl: src, width: 1, height: 1, bytes: 1 }) }));
 
 import { configureScanQueue, resetScanQueueForTests, runScanQueue } from '../queue';
 import { appendScanText, fieldJobs, isOpen, isTextTarget, targetLabel, textFieldTarget, textOfJob, type ScanJob } from '../records';
-import { applyTextJob, notOfferedBackText, patientIdOf, resolveScanPatient, scanTextNow, settleReadNow } from '../textScan';
+import { applyTextJob, notOfferedBackText, patientIdOf, resolveScanPatient, savedForLaterText, scanImageAsText, scanTextNow, settleReadNow } from '../textScan';
 import type { ReadResult } from '../readers';
 
 const USER = { id: 'u-test', firstName: 'Test', lastName: 'Clinician', role: 'consultant', hospitalId: 'h-test', email: 't@example.test', isActive: true } as any;
@@ -208,5 +210,34 @@ describe('helpers', () => {
     expect(await resolveScanPatient({ id: BEN.id })).toMatchObject({ hospitalNumber: 'TEST 0043' });
     expect(await resolveScanPatient('pt-missing')).toBeNull();
     expect(await resolveScanPatient(null)).toBeNull();
+  });
+});
+
+describe('a page reader\'s "scan a document" button', () => {
+  const SCRIBE = textFieldTarget('encounter', 'scribe')!;
+  it('saves the page under the patient (given by id) and offers it back to that button when read later', async () => {
+    h.stores.patients.set(ADA.id, ADA);
+    online = false;
+    const out = await scanImageAsText({ image: 'data:image/jpeg;base64,QUJD', target: SCRIBE, patient: ADA.id, user: USER, returnPath: '/patients/pt-test-ada/encounter' });
+    expect(out.text).toBeNull();
+    expect(out.offeredBack).toBe(true);
+    expect(stored(out.job.id)).toMatchObject({ target: SCRIBE, patientId: ADA.id, status: 'queued' });
+    expect(savedForLaterText(out)).toMatch(/offered back here/);
+    online = true;
+    read.mockResolvedValueOnce(textRead('Presenting complaint: fictional test text'));
+    await runScanQueue();
+    expect(fieldJobs(allJobs(), SCRIBE, ADA.id).map(j => j.status)).toEqual(['ready']);
+  });
+  it('with no patient it is kept for the tray only, and says so', async () => {
+    online = false;
+    const out = await scanImageAsText({ image: 'data:image/jpeg;base64,QUJD', target: SCRIBE, patient: null, user: USER, returnPath: '/x' });
+    expect(out.offeredBack).toBe(false);
+    expect(stored(out.job.id).pageRefs[0].store).toBe('scanPages');
+    expect(savedForLaterText(out)).toMatch(/No patient is selected/);
+  });
+  it('refuses a PDF (these buttons read photographs)', async () => {
+    const pdf = new Blob([new Uint8Array([1])], { type: 'application/pdf' });
+    await expect(scanImageAsText({ image: pdf, target: SCRIBE, patient: null, user: USER, returnPath: '/x' })).rejects.toThrow(/not a PDF/);
+    expect(allJobs()).toEqual([]);
   });
 });

@@ -39,7 +39,8 @@ import { format } from 'date-fns';
 import { getLabResultPDFDoc, getLabRequestFormPDFDoc, type LabResultPDFOptions, type LabRequestFormPDFOptions } from '../../../utils/clinicalPdfGenerators';
 import { createSimpleThermalPDF } from '../../../utils/thermalPdfGenerator';
 import { ExportButtonWithModal } from '../../../components/common/ExportOptionsModal';
-import { OCRScanner } from '../../../components/common';
+import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import type { LabRequest, LabTest, LabCategory } from '../../../types';
 import { PatientSelector } from '../../../components/patient';
 import { Sheet } from '../../../components/motion';
@@ -1269,12 +1270,16 @@ export default function LaboratoryPage() {
                   {/* OCR Scanner for Lab Reports */}
                   {showOCRScanner && (
                     <div className="mb-4">
-                      <OCRScanner
-                        onTextExtracted={(text) => {
-                          setOcrExtractedText(text);
+                      {/* Read by Claude through the scan queue (saved first; offered back under the button when read later). */}
+                      <ScanToText
+                        scanField="report"
+                        scanScope={`laboratory.${selectedRequest.id}`}
+                        scanPatient={selectedRequest.patientId || null}
+                        buttonLabel="Scan lab report"
+                        onTextRecognized={(text) => {
+                          setOcrExtractedText(prev => appendScanText(prev, text));
                           toast.success('Lab report scanned! Review the extracted text below.');
                         }}
-                        documentType="lab_report"
                       />
                       {ocrExtractedText && (
                         <div className="mt-4 p-4 bg-gray-50 rounded-lg border">
