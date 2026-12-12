@@ -43,11 +43,12 @@ describe('start-up', () => {
     // switched the same way, and so are the home-care link (/home-care-link/<token>) and the
     // home-care visit log (/home-care-visit/<token>), the surgery links (/surgery-link/<token>) and the
     // consent link (/consent-link/<token>): import-free route modules, nothing else.
-    expect(staticImports).toEqual(['./domains/wounds/public-tool/route', './domains/home-care/visits/route', './domains/review-share/route', './domains/ward-share/route', './domains/surgery-share/route', './domains/consent-share/route', './domains/home-care/route', './domains/staff-id-cards/route']);
+    expect(staticImports).toEqual(['./domains/wounds/public-tool/route', './domains/home-care/visits/route', './domains/review-share/route', './domains/ward-share/route', './domains/surgery-share/route', './domains/consent-share/route', './domains/home-care/route', './domains/staff-id-cards/route', './domains/public-site/route']);
     expect(read('src/domains/consent-share/route.ts')).not.toMatch(/^import\s/m);
     expect(read('src/domains/home-care/route.ts')).not.toMatch(/^import\s/m);
     expect(read('src/domains/home-care/visits/route.ts')).not.toMatch(/^import\s/m);
     expect(read('src/domains/staff-id-cards/route.ts')).not.toMatch(/^import\s/m);
+    expect(read('src/domains/public-site/route.ts')).not.toMatch(/^import\s/m);
     expect(main).toMatch(/if \(isPublicWoundToolPath\(window\.location\.pathname\)\) \{\s*void import\('\.\/domains\/wounds\/public-tool\/boot'\);\s*\} else if/);
     expect(main).toMatch(/\} else \{\s*void import\('\.\/bootEmr'\);\s*\}/);
   });

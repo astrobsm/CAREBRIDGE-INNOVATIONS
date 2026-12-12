@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
@@ -14,6 +14,9 @@ import path from 'path';
  */
 function manualChunks(id: string): string | undefined {
   if (/vite\/preload-helper|commonjsHelpers|vite\/modulepreload-polyfill/.test(id)) return 'runtime';
+  // The public website's path check is read by both pages (main.tsx and astrohealth.html):
+  // kept in the runtime chunk the EMR page preloads anyway, not in a chunk of its own.
+  if (/src[\\/]domains[\\/]public-site[\\/]route\.ts$/.test(id)) return 'runtime';
   const pkg = id.replace(/\\/g, '/').match(/\/node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1];
   if (!pkg) return undefined;
   if (['react', 'react-dom', 'react-router-dom', 'react-router', '@remix-run/router', 'scheduler'].includes(pkg)) return 'vendor';
@@ -22,6 +25,26 @@ function manualChunks(id: string): string | undefined {
   if (pkg === 'jspdf' || pkg.startsWith('@react-pdf/')) return 'pdf';
   if (pkg === 'recharts') return 'charts';
   return undefined;
+}
+
+/**
+ * The public website (astrohealth.html) must not register the EMR's service
+ * worker: vite-plugin-pwa adds its register script to every page, and on the
+ * website it would download the EMR's precache (megabytes) on a visitor's
+ * phone. index.html keeps it.
+ */
+function noServiceWorkerOnWebsite(): Plugin {
+  return {
+    name: 'astrohealth-no-service-worker',
+    enforce: 'post',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, ctx) {
+        if (!/astrohealth\.html$/.test(ctx.filename.replace(/\\/g, '/'))) return html;
+        return html.replace(/<script id="vite-plugin-pwa:register-sw"[^>]*><\/script>/g, '').replace(/<link rel="manifest"[^>]*>/g, '');
+      },
+    },
+  };
 }
 
 export default defineConfig({
@@ -69,7 +92,8 @@ export default defineConfig({
       devOptions: {
         enabled: false
       }
-    })
+    }),
+    noServiceWorkerOnWebsite(),
   ],
   resolve: {
     alias: {
@@ -95,6 +119,12 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
+      // Two pages: the EMR (index.html) and the public website (astrohealth.html,
+      // served for /astrohealth by vercel.json, with its own title and link-preview tags).
+      input: {
+        main: path.resolve(__dirname, 'index.html'),
+        astrohealth: path.resolve(__dirname, 'astrohealth.html'),
+      },
       output: {
         manualChunks,
       }

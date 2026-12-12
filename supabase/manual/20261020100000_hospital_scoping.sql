@@ -280,6 +280,15 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('shopping_checklists',               'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   -- offline-first scan jobs (20261218100000)
   ('scan_jobs',                         'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- the public website (20261220100000): practice-wide, members read and
+  -- the members who manage home care write via the RESTRICTIVE app_site_*
+  -- policies. Visitors only reach it through app_site_public and
+  -- app_site_enquiry_submit.
+  ('site_content',                      'members',       NULL,         NULL,          NULL,                NULL),
+  ('site_events',                       'members',       NULL,         NULL,          NULL,                NULL),
+  ('site_media',                        'members',       NULL,         NULL,          NULL,                NULL),
+  ('site_enquiries',                    'members',       NULL,         NULL,          NULL,                NULL),
+  ('site_enquiry_log',                  'service_only',  NULL,         NULL,          NULL,                NULL),
   ('clinical_comments',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('investigation_approval_logs',       'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('keloid_care_plans',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),

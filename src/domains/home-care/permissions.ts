@@ -26,6 +26,11 @@ const ROLES: Record<HomeCareAction, string[]> = {
   capacity: [...CLINICAL_LEADS, 'house_officer'],
 };
 
+/** Every role allowed an action (super_admin first). For menus that list roles. */
+export function homeCareRoles(action: HomeCareAction): string[] {
+  return ['super_admin', ...ROLES[action]];
+}
+
 export function canHomeCare(role: string | null | undefined, action: HomeCareAction): boolean {
   if (!role) return false;
   if (role === 'super_admin') return true;

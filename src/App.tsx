@@ -136,6 +136,8 @@ const PublicHomeCareApplyApp = lazy(() => import('./domains/home-care/public/App
 const PublicHomeCareJoinApp = lazy(() => import('./domains/home-care/public/JoinApp'));
 // The staff ID card check (/verify-staff/<code>, the card's QR code): same arrangement.
 const PublicVerifyStaffApp = lazy(() => import('./domains/staff-id-cards/public/VerifyStaffApp'));
+// The public website's editor (Settings -> Website); the site itself (/astrohealth) never loads the EMR.
+const WebsiteEditorPage = lazy(() => import('./domains/public-site/admin/WebsiteEditorPage'));
 const HomeCareListPage = lazy(() => import('./domains/home-care/pages/HomeCareListPage'));
 const HomeCareEnrolmentPage = lazy(() => import('./domains/home-care/pages/HomeCareEnrolmentPage'));
 import ChildLoginPage from './domains/family/pages/child/ChildLoginPage';
@@ -366,6 +368,7 @@ function App() {
         <Route path="pharmacy" element={<PharmacyPage />} />
         <Route path="nutrition" element={<Suspense fallback={<p className="p-6 text-sm text-gray-500">Loading the nutrition planner…</p>}><NutritionPlannerPage /></Suspense>} />
         <Route path="billing" element={<BillingPage />} />
+        <Route path="website" element={<Suspense fallback={null}><WebsiteEditorPage /></Suspense>} />
         <Route path="home-care" element={<Suspense fallback={null}><HomeCareListPage /></Suspense>} />
         <Route path="home-care/:id" element={<Suspense fallback={null}><HomeCareEnrolmentPage /></Suspense>} />
         <Route path="billing/payroll" element={<PayrollDashboardPage />} />

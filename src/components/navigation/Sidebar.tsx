@@ -6,7 +6,7 @@ import {
   CircleDot, Flame, Layers, ScanLine, Shield, Wind, Footprints, HeartPulse, Apple,
   ClipboardList, Activity, BedDouble, ShoppingCart, Wallet, Heart, GitMerge,
   Building2, MessageSquare, Send, Droplets, Microscope, Pill, FileText,
-  Presentation, FlaskConical, Stethoscope, X, ChevronDown, Search,
+  Presentation, FlaskConical, Stethoscope, Globe, X, ChevronDown, Search,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -37,6 +37,7 @@ const ICONS: Record<MenuIconKey, (size: number) => ReactNode> = {
   send: s => <Send size={s} />, droplets: s => <Droplets size={s} />, microscope: s => <Microscope size={s} />,
   pill: s => <Pill size={s} />, fileText: s => <FileText size={s} />, presentation: s => <Presentation size={s} />,
   flask: s => <FlaskConical size={s} />, stethoscope: s => <Stethoscope size={s} />,
+  globe: s => <Globe size={s} />,
 };
 
 export default function Sidebar({ isOpen, onClose }: SidebarProps) {
