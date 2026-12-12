@@ -295,7 +295,8 @@ export interface ScannedDocument {
   mime: string;
   pageCount: number;
   rawText: string;
-  meanConfidence: number;
+  /** null when no reading confidence exists (read by Claude). */
+  meanConfidence: number | null;
   detectedModules: ModuleId[];
   addedAt: string;
   status: 'queued' | 'ocr' | 'parsing' | 'done' | 'error';

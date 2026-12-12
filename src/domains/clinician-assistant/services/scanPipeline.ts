@@ -52,7 +52,8 @@ export interface ScannedFile {
   kind?: string;
   /** How many values were read off it. */
   valueCount: number;
-  confidence: number;
+  /** 1 for a PDF's own text layer; null when Claude read the image (it reports no confidence). */
+  confidence: number | null;
   error?: string;
   text?: string;
   /** Pages in the source document; 1 for a photograph. */
@@ -88,10 +89,11 @@ export interface ReportQueueContext {
 }
 
 /**
- * The confidence given to text Claude read from an image: the value the app's
- * Claude-vision path has always reported (ocrService, 97%). Text-layer text is 1.
+ * Claude reports no confidence for text it reads from an image, so none is
+ * recorded (owner decision, 12 Dec 2026): no made-up percentage. Text-layer
+ * text is 1.
  */
-export const CLAUDE_READ_CONFIDENCE = 0.97;
+export const CLAUDE_READ_CONFIDENCE = null;
 
 const newId = () => `scan-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -162,7 +164,8 @@ function parsedEntry(entry: ScannedFile, text: string, patient: PatientContext, 
   if (!text.trim()) {
     return { file: { ...entry, status: 'failed', error: 'No text could be read from this page' }, extraction, document: null };
   }
-  const classification = parseReportText(text, patient, entry.id, entry.confidence, extraction);
+  // With no reading confidence (a Claude read), values carry only the parser's own certainty.
+  const classification = parseReportText(text, patient, entry.id, entry.confidence ?? 1, extraction);
   entry.kind = classification.primary;
   entry.valueCount = extraction.analytes.length + extraction.micro.length + extraction.ecg.length;
   entry.status = 'done';

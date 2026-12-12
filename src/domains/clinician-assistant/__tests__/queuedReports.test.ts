@@ -106,6 +106,9 @@ describe('a photographed report', () => {
     expect(job.pageRefs).toHaveLength(1);
     expect(job.status).toBe('ready');
     expect(r.files[0].status).toBe('done');
+    // Claude reports no confidence, so none is recorded (no made-up percentage).
+    expect(r.files[0].confidence).toBeNull();
+    expect(r.documents[0].meanConfidence).toBeNull();
     expect(r.files[0].jobId).toBe(job.id);
     expect(r.jobIds).toEqual([job.id]);
     expect(r.extraction.analytes.map(a => a.key)).toEqual(expect.arrayContaining(['hb', 'k']));
@@ -163,6 +166,7 @@ describe('PDFs', () => {
     expect(jobs()).toEqual([]);
     expect(h.proxyVision).not.toHaveBeenCalled();
     expect(r.files[0].readMethod).toBe('text-layer');
+    expect(r.files[0].confidence).toBe(1);
     expect(r.files[0].status).toBe('done');
     expect(r.extraction.analytes.map(a => a.key)).toEqual(expect.arrayContaining(['hb', 'k', 'na']));
   });
