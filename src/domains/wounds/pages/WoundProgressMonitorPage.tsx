@@ -38,9 +38,10 @@ import { fetchCloudPage } from '../../scan-queue/cloud';
 import { isFinal, normaliseJob, type ScanJob } from '../../scan-queue/records';
 import { SavedOnDevice } from '../../scan-queue/components/ScanParts';
 import {
-  WOUND_SCAN_TARGET, changedByReading, fillFromReading, normaliseWoundReading, parseWoundScanPath,
-  withWoundScanContext, woundScanReturnPath,
+  WOUND_SCAN_TARGET, formAfterReading, normaliseWoundReading, parseWoundScanPath,
+  suggestionText, withWoundScanContext, woundScanReturnPath, type ReadingSuggestion,
 } from '../services/woundPhotoScan';
+import { useWoundPhotoConsent } from '../components/WoundPhotoConsent';
 import {
   REFERENCE_PHOTO_MAX_PX, TRACE_FRAME_MAX_PX,
   renderReferencePhoto, downscaleDataUrl, prepareTraceFrame,
@@ -1638,6 +1639,10 @@ const CaptureAssessmentModal: React.FC<{
 }> = ({ wound, existing, scanJob, onClose, onSaved }) => {
   const { user } = useAuth();
   const editing = !!existing;
+  // Consent for clinical photography: asked once per patient, before the
+  // first photo (Trace, Auto measure, Guided capture). Manual entry stores no
+  // photo and does not ask.
+  const consent = useWoundPhotoConsent(wound.patientId);
   // The photo saved with the assessment being edited (the first one; any
   // others, e.g. from an imported record, are kept as they are).
   const savedPhoto = existing?.photos?.[0] ?? null;
@@ -1699,11 +1704,14 @@ const CaptureAssessmentModal: React.FC<{
   const [readingShown, setReadingShown] = useState(false);
   const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
   const [filledByReading, setFilledByReading] = useState<string[]>([]);
+  // A reading that came back after the assessment was saved: what it offered
+  // for fields it did not fill (the saved values are kept).
+  const [readingSuggestions, setReadingSuggestions] = useState<ReadingSuggestion[]>([]);
   // The on-device result the reading is merged with (mergeAiAssessment).
   const measuredRef = useRef<Pick<WoundMeasurementResult, 'area' | 'scaleReliable' | 'tissue' | 'warnings'> | null>(null);
-  // Reviewing a saved assessment: the reading fills it once, unless the
-  // clinician has typed in the form first.
-  const forceFillRef = useRef(!!(scanJob && existing));
+  // Reviewing a saved assessment: the reading arrived after it was saved, so it
+  // only fills what is still empty and never replaces a saved value.
+  const reviewingSaved = !!(scanJob && existing);
   const mounted = useRef(true);
   const unwatch = useRef<() => void>(() => {});
   useEffect(() => {
@@ -1732,15 +1740,14 @@ const CaptureAssessmentModal: React.FC<{
     setReadingShown(true);
 
     // The Vision pass already reads exudate, peri-wound skin and infection
-    // signs; they pre-fill the clinical fields, which stay fully editable.
-    if (!editedRef.current || forceFillRef.current) {
-      forceFillRef.current = false;
-      setM(prev => {
-        const next = fillFromReading(prev, ai, merged.tissue);
-        setFilledByReading(changedByReading(prev, next));
-        return next;
-      });
-    }
+    // signs; they pre-fill the clinical fields, which stay fully editable. A
+    // saved assessment is only filled where it is empty; for the other fields
+    // the form shows what the reading suggested, to apply by hand.
+    const out = formAfterReading({ reviewingSaved, edited: editedRef.current, form: mRef.current, ai, tissue: merged.tissue });
+    if (!out) return;
+    setM(out.next);
+    setFilledByReading(out.filled);
+    setReadingSuggestions(out.suggestions);
   };
 
   /**
@@ -1784,6 +1791,7 @@ const CaptureAssessmentModal: React.FC<{
     setDeferred(null);
     setReadingShown(false);
     setFilledByReading([]);
+    setReadingSuggestions([]);
     measuredRef.current = null;
     // Editing a recorded assessment: the Vision pass must not overwrite it.
     editedRef.current = editing;
@@ -1808,6 +1816,9 @@ const CaptureAssessmentModal: React.FC<{
           pages: [page],
           user,
           photoKind: 'wound',
+          // Confirmed before the camera opened (consent.ensure); the gallery's
+          // consent rule applies to it like any other wound photo.
+          consentForPhotography: consent.grantedNow(),
           caption: `Wound monitor photo: ${where}`,
         });
       } catch (e: any) {
@@ -1991,7 +2002,13 @@ const CaptureAssessmentModal: React.FC<{
       // confirmed with Done is applied here, before the tracer closes with the
       // modal; a guided frame still being prepared is waited for.
       const guidedPhoto = pendingPhotoRef.current ? await pendingPhotoRef.current : null;
-      const photoToSave = keepTracedFrame(guidedPhoto ?? photo);
+      const framed = keepTracedFrame(guidedPhoto ?? photo);
+      // A photo taken now carries the patient's consent, so it is remembered
+      // on every device (wound_assessments.photos JSONB). The photo already
+      // saved with the assessment is left as it was.
+      const photoToSave = framed && framed.id !== savedPhoto?.id && consent.grantedNow()
+        ? { ...framed, consentForPhotography: true }
+        : framed;
 
       // The measured and bedside values, as the batch flow saves them too.
       const fields = assessmentFieldValues(m, { areaCm2: area, calibrationType: calibType, scaleReliable });
@@ -2393,8 +2410,9 @@ const CaptureAssessmentModal: React.FC<{
 
   /** A change typed into the form, marking the record as clinician-edited. */
   const editForm = (update: (prev: Partial<WoundAssessment>) => Partial<WoundAssessment>) => {
+    // (Reviewing a saved assessment, a reading arriving later fills only what
+    // is still empty, so it cannot overwrite what was typed either.)
     editedRef.current = true;
-    forceFillRef.current = false; // typed first: a reading arriving later does not overwrite it
     setM(update);
   };
 
@@ -2423,7 +2441,7 @@ const CaptureAssessmentModal: React.FC<{
       )}
       <div className="flex flex-wrap gap-2 mb-4">
         {(['trace', 'photo', 'guided', 'manual'] as const).map(t => (
-          <button key={t} onClick={() => switchMode(t)} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${mode === t ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
+          <button key={t} onClick={() => (t === 'guided' && mode !== 'guided' ? consent.ensure(() => switchMode(t)) : switchMode(t))} className={`px-3 py-1.5 rounded-lg text-sm font-medium ${mode === t ? 'bg-teal-600 text-white' : 'bg-gray-100 text-gray-600'}`}>
             {t === 'trace' ? 'Trace the margin'
               : t === 'photo' ? 'Auto measure'
                 : t === 'guided' ? 'Guided capture' : 'Manual entry'}
@@ -2494,6 +2512,7 @@ const CaptureAssessmentModal: React.FC<{
             )}
             <PhotoSourceButtons
               onFile={prepareTraceImage}
+              beforePick={consent.ensure}
               busy={analyzing}
               busyText="Reading the marker…"
               takeLabel={editing && savedPhoto ? 'Take a new photo' : 'Take photo'}
@@ -2532,6 +2551,7 @@ const CaptureAssessmentModal: React.FC<{
         <div className="mb-4">
           <PhotoSourceButtons
             onFile={f => { void analyzePhoto(f); }}
+            beforePick={consent.ensure}
             busy={analyzing}
             busyText="Analysing…"
             hint="The photo must show the printed green marker flat beside the wound: it is what gives an accurate size."
@@ -2620,6 +2640,18 @@ const CaptureAssessmentModal: React.FC<{
                   Filled in below from this reading — check before saving: {filledByReading.join(', ')}.
                 </p>
               )}
+              {readingSuggestions.length > 0 && (
+                <div className="pt-1" data-testid="wound-reading-suggestions">
+                  <p className="text-xs text-gray-700">
+                    Your saved values are kept. Change a field below by hand if you agree with the reading:
+                  </p>
+                  <ul className="mt-0.5 space-y-0.5">
+                    {readingSuggestions.map(sg => (
+                      <li key={sg.field} className="text-xs text-gray-800">{suggestionText(sg)}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -2685,6 +2717,7 @@ const CaptureAssessmentModal: React.FC<{
       )}
 
       {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+      {consent.sheet}
       <div className="flex gap-2 pt-3">
         <button onClick={onClose} className="flex-1 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg text-sm font-medium">Cancel</button>
         <button onClick={save} disabled={saving} className="flex-1 py-2 bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white rounded-lg text-sm font-medium flex items-center justify-center gap-2">

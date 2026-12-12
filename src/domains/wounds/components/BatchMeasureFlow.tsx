@@ -49,6 +49,7 @@ import { StoredWoundImage } from './StoredWoundImage';
 import { AssessmentFieldsForm } from './AssessmentFieldsForm';
 import { NewWoundFields } from './NewWoundFields';
 import { Field, Modal } from './monitorUi';
+import { useWoundPhotoConsent } from './WoundPhotoConsent';
 
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
 
@@ -135,6 +136,8 @@ export default function BatchMeasureFlow({ patient, wounds, resume, onClose, onS
   const [storageProblem, setStorageProblem] = useState(false);
   // Wounds created by this batch, until the caller's list catches up.
   const [created, setCreated] = useState<MonitoredWound[]>([]);
+  // Consent for clinical photography: asked once per patient, before the first photo.
+  const consent = useWoundPhotoConsent(patient.id);
 
   const onSavedRef = useRef(onSaved);
   onSavedRef.current = onSaved;
@@ -351,6 +354,7 @@ export default function BatchMeasureFlow({ patient, wounds, resume, onClose, onS
           patient={patient}
           draft={draft}
           item={measuring}
+          consentGranted={consent.grantedNow}
           wounds={allWounds}
           onWork={onWork}
           onChangeTarget={target => changeItem(measuring.id, { target })}
@@ -368,6 +372,7 @@ export default function BatchMeasureFlow({ patient, wounds, resume, onClose, onS
           expandedId={expandedId}
           onExpand={setExpandedId}
           onAddFile={f => { void addFile(f); }}
+          beforePick={consent.ensure}
           onChangeItem={changeItem}
           onRemove={id => {
             if (!window.confirm('Remove this photo from the batch?')) return;
@@ -383,6 +388,7 @@ export default function BatchMeasureFlow({ patient, wounds, resume, onClose, onS
           onFinish={finishEarly}
         />
       )}
+      {consent.sheet}
     </Modal>
   );
 }
@@ -397,6 +403,8 @@ const CaptureStage: React.FC<{
   expandedId: string | null;
   onExpand: (id: string | null) => void;
   onAddFile: (f: File) => void;
+  /** Asks for consent for photography first, when it is not yet known. */
+  beforePick: (open: () => void) => void;
   onChangeItem: (id: string, patch: Partial<BatchItem>) => void;
   onRemove: (id: string) => void;
   onAnotherWound: (photoId: string) => void;
@@ -404,7 +412,7 @@ const CaptureStage: React.FC<{
   onMeasure: (id: string) => void;
   onFinish: () => void;
 }> = ({
-  draft, wounds, woundIds, reading, expandedId, onExpand, onAddFile, onChangeItem, onRemove,
+  draft, wounds, woundIds, reading, expandedId, onExpand, onAddFile, beforePick, onChangeItem, onRemove,
   onAnotherWound, onStart, onMeasure, onFinish,
 }) => {
   const items = draft?.items ?? [];
@@ -453,6 +461,7 @@ const CaptureStage: React.FC<{
         </p>
         <PhotoSourceButtons
           onFile={onAddFile}
+          beforePick={beforePick}
           busy={reading}
           busyText="Reading the photo and the marker…"
           takeLabel={items.length ? 'Take another photo' : 'Take photo'}
@@ -679,6 +688,8 @@ const MeasureItemScreen: React.FC<{
   patient: Patient;
   draft: BatchDraft;
   item: BatchItem;
+  /** Consent for photography is known for the patient: the saved frame carries it. */
+  consentGranted: () => boolean;
   wounds: MonitoredWound[];
   onWork: (itemId: string, work: { fields: Partial<WoundAssessment>; trace: BatchTraceState }) => void;
   onChangeTarget: (target: BatchTarget) => void;
@@ -686,7 +697,7 @@ const MeasureItemScreen: React.FC<{
   onSaved: (itemId: string, record: BatchSavedRecord) => void;
   onSkip: () => void;
   onBack: () => void;
-}> = ({ patient, draft, item, wounds, onWork, onChangeTarget, onWoundCreated, onSaved, onSkip, onBack }) => {
+}> = ({ patient, draft, item, consentGranted, wounds, onWork, onChangeTarget, onWoundCreated, onSaved, onSkip, onBack }) => {
   const { user } = useAuth();
   const photo = photoOf(draft, item);
   const { index, total } = queuePosition(draft, item.id);
@@ -854,7 +865,7 @@ const MeasureItemScreen: React.FC<{
         patientId: patient.id,
         assessedBy: user?.id,
         aiConfidence: Number(fields.aiConfidence) || 0,
-        photos: [photoRecord],
+        photos: [consentGranted() ? { ...photoRecord, consentForPhotography: true } : photoRecord],
         assessedAt: nowIso(),
       });
       toast.success(`Saved: ${item.label} — ${area.toFixed(1)} cm²`);

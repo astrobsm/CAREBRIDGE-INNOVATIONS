@@ -17,8 +17,15 @@ export function PhotoSourceButtons({
   hint,
   takeLabel = 'Take photo',
   uploadLabel = 'Upload from device',
+  beforePick,
 }: {
   onFile: (file: File) => void;
+  /**
+   * Runs before the camera or the file picker opens; it calls `open` to go on
+   * (e.g. once consent for photography is confirmed) or never, to stop. `open`
+   * must be called from a click for the picker to open on every browser.
+   */
+  beforePick?: (open: () => void) => void;
   busy?: boolean;
   busyText?: string;
   /** One line under the buttons, e.g. what must be in frame. */
@@ -34,6 +41,11 @@ export function PhotoSourceButtons({
     // Cleared so choosing the same file again still fires.
     e.target.value = '';
     if (f) onFile(f);
+  };
+
+  const pick = (ref: React.RefObject<HTMLInputElement>) => {
+    const open = () => ref.current?.click();
+    if (beforePick) beforePick(open); else open();
   };
 
   const btn =
@@ -52,7 +64,7 @@ export function PhotoSourceButtons({
         <div className="flex flex-col sm:flex-row gap-2">
           <button
             type="button"
-            onClick={() => cameraRef.current?.click()}
+            onClick={() => pick(cameraRef)}
             className={`${btn} border-teal-300 text-teal-700 hover:bg-teal-50`}
           >
             <Camera className="w-6 h-6" />
@@ -60,7 +72,7 @@ export function PhotoSourceButtons({
           </button>
           <button
             type="button"
-            onClick={() => uploadRef.current?.click()}
+            onClick={() => pick(uploadRef)}
             className={`${btn} border-gray-300 text-gray-700 hover:bg-gray-50`}
           >
             <ImagePlus className="w-6 h-6" />

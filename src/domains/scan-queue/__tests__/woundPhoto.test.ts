@@ -38,9 +38,10 @@ vi.mock('../../../services/aiProxy', () => ({
   aiFailureReason: (e: unknown) => `reason: ${e instanceof Error ? e.message : String(e)}`,
 }));
 vi.mock('../../photos/photoService', () => ({
-  // The real consent rule, so a wound photo without consent recorded is shown to pass only by the override.
-  photoRows: (captured: any[], details: any, user: any, opts: { consentKinds?: string[] } = {}) => captured.map(c => {
-    if ((opts.consentKinds ?? ['clinical', 'wound']).includes(details.kind) && !details.consentForPhotography) throw new Error('consent');
+  // The real consent rule (CONSENT_KINDS): a wound photo needs consent recorded, with no override.
+  photoRows: (captured: any[], details: any, user: any, ...rest: unknown[]) => captured.map(c => {
+    if (rest.length) throw new Error('photoRows takes no override');
+    if (['clinical', 'wound'].includes(details.kind) && !details.consentForPhotography) throw new Error('Record consent for clinical photography first');
     return { ...details, id: c.id, dataUrl: c.dataUrl, thumbDataUrl: c.thumbDataUrl, authorId: user.id, createdAt: details.takenAt, updatedAt: details.takenAt };
   }),
   syncPhotos: vi.fn(async (rows: any[]) => { for (const r of rows) h.events.push(`syncPhoto:${h.stores.patientPhotos.has(r.id) ? 'stored' : 'NOT-STORED'}`); }),
@@ -63,7 +64,7 @@ const page = () => ({ id: `wp-${++n}`, dataUrl: 'data:image/jpeg;base64,AAAA', t
 const job = (id: string) => h.stores.scanJobs.get(id) as ScanJob;
 const enqueueWound = (o: Partial<Parameters<typeof enqueueScan>[0]> = {}) => enqueueScan({
   target: 'wound_photo', label: 'Wound photo: left heel', documentType: 'wound_photo', patient: PATIENT,
-  returnPath: woundScanReturnPath({ woundId: 'w-test-1' }), pages: [page()], user: USER, photoKind: 'wound', ...o,
+  returnPath: woundScanReturnPath({ woundId: 'w-test-1' }), pages: [page()], user: USER, photoKind: 'wound', consentForPhotography: true, ...o,
 });
 const abortError = () => Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
 
@@ -89,17 +90,21 @@ describe('saving a wound photo', () => {
     expect(h.proxyVisionJson).not.toHaveBeenCalled();
     expect(job(j.id)).toMatchObject({ status: 'queued', target: 'wound_photo', patientId: 'pt-test-ada' });
     expect(parseWoundScanPath(job(j.id).returnPath)).toMatchObject({ woundId: 'w-test-1', jobId: j.id });
-    // Kind 'wound', and no consent recorded (the monitor has never asked for it), not invented.
-    expect(h.stores.patientPhotos.get(j.pageRefs[0].id)).toMatchObject({ kind: 'wound', consentForPhotography: false, patientId: 'pt-test-ada' });
+    // Kind 'wound', with the consent the monitor confirmed (so it is remembered through patient_photos).
+    expect(h.stores.patientPhotos.get(j.pageRefs[0].id)).toMatchObject({ kind: 'wound', consentForPhotography: true, patientId: 'pt-test-ada' });
     await Promise.resolve();
     expect(h.events.every(e => e.endsWith(':stored'))).toBe(true);
   });
 
-  it('only the wound kind skips the consent rule', async () => {
-    await expect(enqueueWound({ target: 'scan_to_text', photoKind: 'document' })).resolves.toBeTruthy();
-    // A 'clinical' kind would still need consent; 'wound' is passed through on purpose.
-    const j = await enqueueWound();
-    expect(j.pageRefs[0].store).toBe('patientPhotos');
+  it('a wound photo without consent is refused and nothing is stored (the usual rule, no special case)', async () => {
+    await expect(enqueueWound({ consentForPhotography: undefined })).rejects.toThrow(/consent/);
+    await expect(enqueueWound({ consentForPhotography: false })).rejects.toThrow(/consent/);
+    expect(h.stores.patientPhotos.size).toBe(0);
+    expect(h.stores.scanJobs.size).toBe(0);
+    expect(h.events).toEqual([]);
+    // A document page still needs none, and its consent is not invented.
+    const d = await enqueueWound({ target: 'scan_to_text', photoKind: 'document', consentForPhotography: undefined });
+    expect(h.stores.patientPhotos.get(d.pageRefs[0].id)).toMatchObject({ kind: 'document', consentForPhotography: false });
   });
 });
 

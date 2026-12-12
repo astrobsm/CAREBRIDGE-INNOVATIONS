@@ -123,6 +123,13 @@ export interface WoundAssessmentPhoto {
   sourceImageData?: string;
   /** The two-point scale line set on the frame, in the same pixels, redrawn when re-traced. */
   scaleLine?: { a: Point; b: Point; cm: number } | null;
+  /**
+   * The patient (or guardian) consented to clinical photography when this
+   * frame was taken (asked once per patient by the monitor). Kept in the
+   * photos JSONB, so no column is needed; frames saved before it was asked
+   * have none.
+   */
+  consentForPhotography?: boolean;
 }
 
 /** One field changed by an edit: its value before and after. */
