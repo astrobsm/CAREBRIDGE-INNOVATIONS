@@ -5,7 +5,20 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../../database';
 import { thisDeviceId } from './queue';
-import { isOpen, normaliseJob, sortNewestFirst, type ScanJob, type ScanTarget } from './records';
+import { fieldJobs, isOpen, normaliseJob, sortNewestFirst, type ScanJob, type ScanTarget } from './records';
+
+/**
+ * Open scans of one text field (its own target) for one patient. With no
+ * target or no patient, nothing: a scan without a patient is never offered
+ * back to a field (it waits in the header tray instead).
+ */
+export function useFieldScanJobs(target: string | null | undefined, patientId: string | null | undefined): ScanJob[] | undefined {
+  return useLiveQuery(async () => {
+    if (!target || !patientId) return [];
+    const rows = await db.scanJobs.where('patientId').equals(patientId).toArray();
+    return sortNewestFirst(fieldJobs(rows.map(normaliseJob), target, patientId));
+  }, [target, patientId]);
+}
 
 /** Open jobs (waiting, ready, failed) saved on this device or by this user. */
 export function useTrayJobs(userId?: string): ScanJob[] | undefined {

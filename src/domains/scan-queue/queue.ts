@@ -54,8 +54,8 @@ type Reader = (target: ScanTarget, pages: ReaderPage[], signal: AbortSignal, job
 
 const defaultReader: Reader = async (target, pages, signal, job) => {
   // Loaded when first needed: the readers pull in the lab and MDT services.
-  const { SCAN_READERS } = await import('./readers');
-  return SCAN_READERS[target](pages, signal, job);
+  const { readerFor } = await import('./readers');
+  return readerFor(target)(pages, signal, job);
 };
 
 interface QueueEnv {

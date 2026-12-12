@@ -70,6 +70,7 @@ import PathologyRequestForm, {
 import { generatePathologyRequestPDF } from '../../../utils/clinicalPdfGenerators';
 import { InvestigationApprovalPanel } from '../../../components/investigations';
 import ScanToText from '../../../components/common/ScanToText';
+import { ScanFieldScope } from '../../scan-queue/components/FieldScan';
 import ECGReader from '../components/ECGReader';
 import RadiologyReader from '../components/RadiologyReader';
 import { performOCR } from '../../../services/ocrService';
@@ -1596,7 +1597,7 @@ function RequestModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-sm font-medium text-gray-700">Clinical Details</label>
-                <ScanToText onTextRecognized={(t) => { const prev = form.getValues('clinicalDetails') || ''; form.setValue('clinicalDetails', prev ? prev + '\n' + t : t); }} iconOnly size="sm" />
+                <ScanToText scanField="clinicalDetails" scanScope="lab-request" scanPatient={selectedPatientId || null} onTextRecognized={(t) => { const prev = form.getValues('clinicalDetails') || ''; form.setValue('clinicalDetails', prev ? prev + '\n' + t : t); }} iconOnly size="sm" />
               </div>
               <textarea
                 {...form.register('clinicalDetails')}
@@ -1768,11 +1769,13 @@ function RequestModal({
 
             {/* WHO Pathology Request Form - Shows when pathology tests selected */}
             {hasPathologySelected && (
-              <PathologyRequestForm
-                formData={pathologyFormData}
-                onChange={(updates) => setPathologyFormData(prev => ({ ...prev, ...updates }))}
-                selectedTests={selectedTests}
-              />
+              <ScanFieldScope scope="pathology-request" patient={selectedPatientId || null}>
+                <PathologyRequestForm
+                  formData={pathologyFormData}
+                  onChange={(updates) => setPathologyFormData(prev => ({ ...prev, ...updates }))}
+                  selectedTests={selectedTests}
+                />
+              </ScanFieldScope>
             )}
           </div>
 
@@ -2304,7 +2307,7 @@ Return ONLY valid JSON, no commentary, no markdown.`;
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="block text-sm font-medium text-gray-700">Interpretation</label>
-              <ScanToText onTextRecognized={(t) => setInterpretation(interpretation ? interpretation + '\n' + t : t)} iconOnly size="sm" />
+              <ScanToText scanField="interpretation" scanScope={`lab-result.${investigation.id}`} scanPatient={investigation.patientId || null} onTextRecognized={(t) => setInterpretation(interpretation ? interpretation + '\n' + t : t)} iconOnly size="sm" />
             </div>
             <textarea
               value={interpretation}

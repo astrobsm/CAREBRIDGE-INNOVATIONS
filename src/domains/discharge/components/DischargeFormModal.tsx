@@ -34,6 +34,7 @@ import { generateDischargeBillSummary } from '../../../services/staffEarningsSer
 import { useAuth } from '../../../contexts/AuthContext';
 import { VoiceDictation } from '../../../components/common';
 import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import MultiCheckSelect from '../../../components/common/MultiCheckSelect';
 import { parseLegacy } from '../../../components/common/multiCheckSelectLogic';
 import { COMORBIDITY_GROUPS, COMORBIDITY_OPTIONS } from '../../../data/conditionLists';
@@ -182,6 +183,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
     control,
     watch,
     setValue,
+    getValues,
     formState: { errors },
   } = useForm<DischargeFormData>({
     resolver: zodResolver(dischargeFormSchema),
@@ -565,7 +567,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                       className="input flex-1"
                       placeholder="Primary diagnosis at admission"
                     />
-                    <ScanToText onTextRecognized={(t) => setValue('admittingDiagnosis', t)} iconOnly size="sm" />
+                    <ScanToText scanField="admittingDiagnosis" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('admittingDiagnosis', appendScanText(getValues('admittingDiagnosis'), t, ' '))} iconOnly size="sm" />
                   </div>
                   {errors.admittingDiagnosis && (
                     <p className="text-red-500 text-sm mt-1">{errors.admittingDiagnosis.message}</p>
@@ -581,7 +583,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                       rows={2}
                       placeholder="Final diagnosis at discharge (separate multiple with commas)"
                     />
-                    <ScanToText onTextRecognized={(t) => setValue('finalDiagnosis', t)} iconOnly size="sm" />
+                    <ScanToText scanField="finalDiagnosis" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('finalDiagnosis', appendScanText(getValues('finalDiagnosis'), t))} iconOnly size="sm" />
                   </div>
                   {errors.finalDiagnosis && (
                     <p className="text-red-500 text-sm mt-1">{errors.finalDiagnosis.message}</p>
@@ -602,7 +604,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                       />
                     </div>
                     <div className="pt-7">
-                      <ScanToText onTextRecognized={(t) => setValue('comorbidities', t)} iconOnly size="sm" />
+                      <ScanToText scanField="comorbidities" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('comorbidities', appendScanText(getValues('comorbidities'), t, ', '))} iconOnly size="sm" />
                     </div>
                   </div>
                 </div>
@@ -642,7 +644,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
                 <div>
                   <label className="label">Hospital Course Summary *</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="hospitalCourse" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                     value={hospitalCourse}
                     onChange={(value) => setValue('hospitalCourse', value)}
                     placeholder="Detailed summary of patient's hospital stay, treatments given, response to treatment, complications if any..."
@@ -655,7 +657,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
                 <div>
                   <label className="label">Procedures Performed (one per line)</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="proceduresPerformed" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                     value={proceduresPerformed}
                     onChange={(value) => setValue('proceduresPerformed', value)}
                     placeholder="List any surgeries or procedures performed..."
@@ -702,7 +704,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                       className="input flex-1"
                       placeholder="Cardiology, Infectious Disease, etc."
                     />
-                    <ScanToText onTextRecognized={(t) => setValue('consultations', t)} iconOnly size="sm" />
+                    <ScanToText scanField="consultations" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('consultations', appendScanText(getValues('consultations'), t, ' '))} iconOnly size="sm" />
                   </div>
                 </div>
               </div>
@@ -851,7 +853,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                       className="input flex-1"
                       placeholder="List medications that were stopped during admission"
                     />
-                    <ScanToText onTextRecognized={(t) => setValue('medicationsDiscontinued', t)} iconOnly size="sm" />
+                    <ScanToText scanField="medicationsDiscontinued" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('medicationsDiscontinued', appendScanText(getValues('medicationsDiscontinued'), t, ' '))} iconOnly size="sm" />
                   </div>
                 </div>
               </div>
@@ -867,7 +869,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
                 <div>
                   <label className="label">Dietary Instructions *</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="dietaryInstructions" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                     value={dietaryInstructions}
                     onChange={(value) => setValue('dietaryInstructions', value)}
                     placeholder="Specific dietary recommendations or restrictions"
@@ -880,7 +882,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
                 <div>
                   <label className="label">Activity Restrictions *</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="activityRestrictions" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                     value={activityRestrictions}
                     onChange={(value) => setValue('activityRestrictions', value)}
                     placeholder="Physical activity guidelines and restrictions"
@@ -893,7 +895,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
                 <div>
                   <label className="label">Wound Care Instructions</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="woundCareInstructions" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                     value={woundCareInstructions}
                     onChange={(value) => setValue('woundCareInstructions', value)}
                     placeholder="Instructions for wound care if applicable"
@@ -905,7 +907,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
 
                 <div>
                   <label className="label">Warning Signs to Watch For * (comma-separated)</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="warningSignsToWatch" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId}
                     value={warningSignsToWatch}
                     onChange={(value) => setValue('warningSignsToWatch', value)}
                     placeholder="Symptoms that require immediate medical attention"
@@ -925,7 +927,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                         className="input flex-1"
                         placeholder="Emergency phone number"
                       />
-                      <ScanToText onTextRecognized={(t) => setValue('emergencyContact', t)} iconOnly size="sm" medicalContext={false} />
+                      <ScanToText scanField="emergencyContact" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('emergencyContact', appendScanText(getValues('emergencyContact'), t, ' '))} iconOnly size="sm" medicalContext={false} />
                     </div>
                     {errors.emergencyContact && (
                       <p className="text-red-500 text-sm mt-1">{errors.emergencyContact.message}</p>
@@ -939,7 +941,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                         className="input flex-1"
                         placeholder="Clinic or hospital phone"
                       />
-                      <ScanToText onTextRecognized={(t) => setValue('clinicContact', t)} iconOnly size="sm" medicalContext={false} />
+                      <ScanToText scanField="clinicContact" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('clinicContact', appendScanText(getValues('clinicContact'), t, ' '))} iconOnly size="sm" medicalContext={false} />
                     </div>
                     {errors.clinicContact && (
                       <p className="text-red-500 text-sm mt-1">{errors.clinicContact.message}</p>
@@ -1048,7 +1050,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                       className="input flex-1"
                       placeholder="Any tests with pending results"
                     />
-                    <ScanToText onTextRecognized={(t) => setValue('pendingTests', t)} iconOnly size="sm" />
+                    <ScanToText scanField="pendingTests" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('pendingTests', appendScanText(getValues('pendingTests'), t, ' '))} iconOnly size="sm" />
                   </div>
                 </div>
 
@@ -1060,7 +1062,7 @@ export default function DischargeFormModal({ admission, patient, onClose, onComp
                       className="input flex-1"
                       placeholder="Any referrals that need to be followed up"
                     />
-                    <ScanToText onTextRecognized={(t) => setValue('pendingReferrals', t)} iconOnly size="sm" />
+                    <ScanToText scanField="pendingReferrals" scanScope={`discharge.${admission.id}`} scanPatient={patient ?? admission.patientId} onTextRecognized={(t) => setValue('pendingReferrals', appendScanText(getValues('pendingReferrals'), t, ' '))} iconOnly size="sm" />
                   </div>
                 </div>
               </div>

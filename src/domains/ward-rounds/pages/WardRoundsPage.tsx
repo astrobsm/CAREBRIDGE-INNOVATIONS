@@ -755,7 +755,7 @@ export default function WardRoundsPage() {
 
                 <div>
                   <label className="label">Notes (Optional)</label>
-                  <VoiceDictation
+                  <VoiceDictation scanField="roundNotes" scanScope="ward-round-schedule" scanPatient={null}
                     value={roundNotes}
                     onChange={(value) => roundForm.setValue('notes', value)}
                     placeholder="Enter ward round notes..."

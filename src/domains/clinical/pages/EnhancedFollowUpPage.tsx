@@ -78,6 +78,7 @@ import { createAppointment } from '../../../services/appointmentService';
 import { buildFollowUpAppointment } from '../services/followUpAppointment';
 import { VoiceDictation } from '../../../components/common';
 import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import { performOCR } from '../../../services/ocrService';
 import PreviousPlansReviewGuard, { type AckSummary } from '../../../components/clinical/PreviousPlansReviewGuard';
 import StructuredEncountersPanel from '../components/clerking/StructuredEncounters';
@@ -1014,8 +1015,8 @@ export default function EnhancedFollowUpPage() {
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-sm font-medium text-gray-700">Chief Complaint *</label>
                       <div className="flex items-center gap-1">
-                        <VoiceDictation onTextReceived={(t) => setValue('chiefComplaint', (getValues('chiefComplaint') || '') + ' ' + t)} size="sm" />
-                        <ScanToText onTextRecognized={(t) => setValue('chiefComplaint', (getValues('chiefComplaint') || '') + '\n' + t)} iconOnly size="sm" />
+                        <VoiceDictation showScanToText={false} onTextReceived={(t) => setValue('chiefComplaint', (getValues('chiefComplaint') || '') + ' ' + t)} size="sm" />
+                        <ScanToText scanField="chiefComplaint" scanScope="follow-up" scanPatient={patient ?? patientId ?? null} onTextRecognized={(t) => setValue('chiefComplaint', appendScanText(getValues('chiefComplaint'), t))} iconOnly size="sm" />
                       </div>
                     </div>
                     <textarea
@@ -1032,8 +1033,8 @@ export default function EnhancedFollowUpPage() {
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-sm font-medium text-gray-700">Interval History / Changes Since Last Visit</label>
                       <div className="flex items-center gap-1">
-                        <VoiceDictation onTextReceived={(t) => setValue('intervalHistory', (getValues('intervalHistory') || '') + ' ' + t)} size="sm" />
-                        <ScanToText onTextRecognized={(t) => setValue('intervalHistory', (getValues('intervalHistory') || '') + '\n' + t)} iconOnly size="sm" />
+                        <VoiceDictation showScanToText={false} onTextReceived={(t) => setValue('intervalHistory', (getValues('intervalHistory') || '') + ' ' + t)} size="sm" />
+                        <ScanToText scanField="intervalHistory" scanScope="follow-up" scanPatient={patient ?? patientId ?? null} onTextRecognized={(t) => setValue('intervalHistory', appendScanText(getValues('intervalHistory'), t))} iconOnly size="sm" />
                       </div>
                     </div>
                     <textarea
@@ -1049,8 +1050,8 @@ export default function EnhancedFollowUpPage() {
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-sm font-medium text-gray-700">Physical Examination</label>
                       <div className="flex items-center gap-1">
-                        <VoiceDictation onTextReceived={(t) => setValue('physicalExamination', (getValues('physicalExamination') || '') + ' ' + t)} size="sm" />
-                        <ScanToText onTextRecognized={(t) => setValue('physicalExamination', (getValues('physicalExamination') || '') + '\n' + t)} iconOnly size="sm" />
+                        <VoiceDictation showScanToText={false} onTextReceived={(t) => setValue('physicalExamination', (getValues('physicalExamination') || '') + ' ' + t)} size="sm" />
+                        <ScanToText scanField="physicalExamination" scanScope="follow-up" scanPatient={patient ?? patientId ?? null} onTextRecognized={(t) => setValue('physicalExamination', appendScanText(getValues('physicalExamination'), t))} iconOnly size="sm" />
                       </div>
                     </div>
                     <textarea
@@ -1110,8 +1111,8 @@ export default function EnhancedFollowUpPage() {
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-sm font-medium text-gray-700">Treatment Plan</label>
                       <div className="flex items-center gap-1">
-                        <VoiceDictation onTextReceived={(t) => setValue('treatmentPlan', (getValues('treatmentPlan') || '') + ' ' + t)} size="sm" />
-                        <ScanToText onTextRecognized={(t) => setValue('treatmentPlan', (getValues('treatmentPlan') || '') + '\n' + t)} iconOnly size="sm" />
+                        <VoiceDictation showScanToText={false} onTextReceived={(t) => setValue('treatmentPlan', (getValues('treatmentPlan') || '') + ' ' + t)} size="sm" />
+                        <ScanToText scanField="treatmentPlan" scanScope="follow-up" scanPatient={patient ?? patientId ?? null} onTextRecognized={(t) => setValue('treatmentPlan', appendScanText(getValues('treatmentPlan'), t))} iconOnly size="sm" />
                       </div>
                     </div>
                     <textarea
@@ -1127,8 +1128,8 @@ export default function EnhancedFollowUpPage() {
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-sm font-medium text-gray-700">Additional Notes</label>
                       <div className="flex items-center gap-1">
-                        <VoiceDictation onTextReceived={(t) => setValue('notes', (getValues('notes') || '') + ' ' + t)} size="sm" />
-                        <ScanToText onTextRecognized={(t) => setValue('notes', (getValues('notes') || '') + '\n' + t)} iconOnly size="sm" />
+                        <VoiceDictation showScanToText={false} onTextReceived={(t) => setValue('notes', (getValues('notes') || '') + ' ' + t)} size="sm" />
+                        <ScanToText scanField="notes" scanScope="follow-up" scanPatient={patient ?? patientId ?? null} onTextRecognized={(t) => setValue('notes', appendScanText(getValues('notes'), t))} iconOnly size="sm" />
                       </div>
                     </div>
                     <textarea
@@ -1157,7 +1158,7 @@ export default function EnhancedFollowUpPage() {
                   <div className="flex items-center gap-2 p-3 bg-violet-50 border border-violet-200 rounded-lg">
                     <ScanLine size={18} className="text-violet-600" />
                     <span className="text-sm text-violet-700 flex-1">Scan a vitals chart/sheet to auto-fill multiple readings</span>
-                    <ScanToText
+                    <ScanToText scanField="vitalsChart" scanScope="follow-up" scanPatient={patient ?? patientId ?? null}
                       onTextRecognized={handleVitalsOCR}
                       iconOnly={false}
                       size="sm"
@@ -1678,7 +1679,7 @@ export default function EnhancedFollowUpPage() {
                   <div className="flex items-center gap-2 p-3 bg-violet-50 border border-violet-200 rounded-lg">
                     <ScanLine size={18} className="text-violet-600" />
                     <span className="text-sm text-violet-700 flex-1">Scan a prescription to auto-fill medications</span>
-                    <ScanToText
+                    <ScanToText scanField="medications" scanScope="follow-up" scanPatient={patient ?? patientId ?? null}
                       onTextRecognized={(text) => {
                         const lines = text.split('\n').filter(l => l.trim());
                         const newMeds: MedEntry[] = [];
@@ -1825,7 +1826,7 @@ export default function EnhancedFollowUpPage() {
                   <div>
                     <label className="text-sm font-medium text-gray-700 mb-1 block">Follow-Up Instructions</label>
                     <div className="flex items-center justify-end mb-1">
-                      <ScanToText onTextRecognized={(t) => setFollowUpNotes(prev => prev ? prev + '\n' + t : t)} iconOnly size="sm" />
+                      <ScanToText scanField="followUpNotes" scanScope="follow-up" scanPatient={patient ?? patientId ?? null} onTextRecognized={(t) => setFollowUpNotes(prev => appendScanText(prev, t))} iconOnly size="sm" />
                     </div>
                     <textarea
                       value={followUpNotes}

@@ -441,7 +441,7 @@ export default function PostOpCarePlanModal({
                 <Target className="w-5 h-5 text-amber-500" />
                 <h3 className="font-semibold text-gray-900">Wound Care Instructions *</h3>
               </div>
-              <VoiceDictation
+              <VoiceDictation scanField="woundCare" scanScope={`post-op-care-plan.${surgery.id}`} scanPatient={patient}
                 value={woundCare}
                 onChange={(val) => form.setValue('woundCareInstructions', val)}
                 placeholder="Enter wound care instructions..."
@@ -547,7 +547,7 @@ export default function PostOpCarePlanModal({
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div className="space-y-2">
                 <label className="label">Nursing Instructions</label>
-                <VoiceDictation
+                <VoiceDictation scanField="nursingInstructions" scanScope={`post-op-care-plan.${surgery.id}`} scanPatient={patient}
                   value={nursingInstructions || ''}
                   onChange={(val) => form.setValue('nursingInstructions', val)}
                   placeholder="Special nursing care..."
@@ -557,7 +557,7 @@ export default function PostOpCarePlanModal({
               </div>
               <div className="space-y-2">
                 <label className="label">Doctor Instructions</label>
-                <VoiceDictation
+                <VoiceDictation scanField="doctorInstructions" scanScope={`post-op-care-plan.${surgery.id}`} scanPatient={patient}
                   value={doctorInstructions || ''}
                   onChange={(val) => form.setValue('doctorInstructions', val)}
                   placeholder="Medical orders..."
@@ -567,7 +567,7 @@ export default function PostOpCarePlanModal({
               </div>
               <div className="space-y-2">
                 <label className="label">Patient Instructions</label>
-                <VoiceDictation
+                <VoiceDictation scanField="patientInstructions" scanScope={`post-op-care-plan.${surgery.id}`} scanPatient={patient}
                   value={patientInstructions || ''}
                   onChange={(val) => form.setValue('patientInstructions', val)}
                   placeholder="Patient education..."

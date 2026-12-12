@@ -30,8 +30,10 @@ import type {
 } from '../../types/webSpeech';
 import { isSpeechRecognitionSupported, getSpeechRecognitionConstructor } from '../../types/webSpeech';
 import ScanToText from './ScanToText';
+import { FieldScanBanner, useFieldScanSetup, type FieldScanProps } from '../../domains/scan-queue/components/FieldScan';
+import { appendScanText } from '../../domains/scan-queue/records';
 
-interface VoiceDictationProps {
+interface VoiceDictationProps extends FieldScanProps {
   /** Current value of the text field */
   value?: string;
   /** Callback when text changes */
@@ -83,7 +85,13 @@ export function VoiceDictation({
   error,
   required = false,
   name,
+  scanField,
+  scanScope,
+  scanPatient,
 }: VoiceDictationProps) {
+  // The Scan button's own target: text:<form scope>:<field> (the field defaults to `name`).
+  const scanSetupField = scanField ?? name;
+  const scanSetup = useFieldScanSetup({ scanField: scanSetupField, scanScope, scanPatient });
   // Unified change emitter — supports either onChange(fullText) or onTextReceived(text)
   const emit = (text: string) => {
     if (onChange) onChange(text);
@@ -545,14 +553,17 @@ export function VoiceDictation({
           {showScanToText && (
             <ScanToText
               onTextRecognized={(text) => {
-                // Append scanned text to existing value
-                const newValue = value ? `${value}\n${text}` : text;
-                emit(newValue);
+                // Append scanned text to the value as it is now
+                emit(appendScanText(valueRef.current, text));
               }}
               buttonLabel="Scan"
               size="sm"
               disabled={disabled}
               medicalContext={true}
+              scanField={scanSetupField}
+              scanScope={scanScope}
+              scanPatient={scanPatient}
+              showFieldBanner={false}
             />
           )}
 
@@ -592,6 +603,12 @@ export function VoiceDictation({
           {value.length} characters
         </div>
       </div>
+
+      {/* This field's own scans for this patient, read later: Review adds them. */}
+      {showScanToText && (
+        <FieldScanBanner target={scanSetup.target} patientId={scanSetup.patientId}
+          onApply={(text) => emit(appendScanText(valueRef.current, text))} />
+      )}
 
       {/* Help text */}
       {helpText && !error && !recognitionError && (

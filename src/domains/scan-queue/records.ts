@@ -15,9 +15,19 @@ export type ScanStatus = typeof SCAN_STATUSES[number];
 
 /** Which scanner (and so which reader and which form) a job belongs to. */
 export const SCAN_TARGETS = ['lab_slip', 'mdt_note', 'scan_to_text', 'transfusion_chart', 'document', 'wound_photo'] as const;
-export type ScanTarget = typeof SCAN_TARGETS[number];
+export type BaseScanTarget = typeof SCAN_TARGETS[number];
+/**
+ * One text field of one form: `text:<form scope>:<field name>`. Read as plain
+ * text, like 'scan_to_text' (which stays for scans saved before fields had
+ * their own target, and for a field whose form gives no scope). A scan read
+ * later is offered back only to the field with the same target, for the same
+ * patient, so "Additional notes" of one form never receives another form's scan.
+ * scan_jobs.target is free text: no database change.
+ */
+export type TextFieldTarget = `text:${string}`;
+export type ScanTarget = BaseScanTarget | TextFieldTarget;
 
-export const SCAN_TARGET_LABEL: Record<ScanTarget, string> = {
+export const SCAN_TARGET_LABEL: Record<BaseScanTarget, string> = {
   lab_slip: 'Lab slip',
   mdt_note: 'MDT note',
   scan_to_text: 'Scanned text',
@@ -25,6 +35,55 @@ export const SCAN_TARGET_LABEL: Record<ScanTarget, string> = {
   document: 'Scanned document',
   wound_photo: 'Wound photo',
 };
+
+/** A target part: lower case; letters, digits, dots, dashes and underscores only (a colon would split the target). */
+const targetPart = (s: string) => String(s ?? '').trim().toLowerCase().replace(/[^a-z0-9.\-_]+/g, '-').replace(/^-+|-+$/g, '');
+
+/** The target of one field of one form, or null when either part is missing. */
+export function textFieldTarget(scope: string | null | undefined, field: string | null | undefined): TextFieldTarget | null {
+  const s = targetPart(scope ?? '');
+  const f = targetPart(field ?? '');
+  return s && f ? `text:${s}:${f}` : null;
+}
+
+/** Is this job read as plain text (a field scan, old or new)? */
+export const isTextTarget = (t: string | null | undefined): boolean => t === 'scan_to_text' || /^text:/.test(String(t ?? ''));
+
+/**
+ * The scans a text field offers back: open, with the field's own target and
+ * the same patient. No target or no patient: none (it stays in the tray).
+ */
+export function fieldJobs<T extends Pick<ScanJob, 'target' | 'patientId' | 'status'>>(jobs: T[], target: string | null | undefined, patientId: string | null | undefined): T[] {
+  if (!target || !patientId || !/^text:/.test(target)) return [];
+  return jobs.filter(j => j.target === target && j.patientId === patientId && !isFinal(j.status));
+}
+
+/** The text a text job read ('' when none). */
+export function textOfJob(job: Pick<ScanJob, 'fields' | 'rawText'>): string {
+  const f = (job.fields ?? null) as { text?: unknown } | null;
+  const t = f && typeof f.text === 'string' ? f.text : (job.rawText ?? '');
+  return String(t ?? '').trim();
+}
+
+/**
+ * A field's value with scanned text added (never replacing what is there):
+ * on a new line for a text box; joined with `sep` for a one-line input (' ')
+ * or a comma list (', '), where the scanned lines are joined the same way.
+ */
+export function appendScanText(current: string | null | undefined, add: string | null | undefined, sep = '\n'): string {
+  const cur = String(current ?? '');
+  const lines = String(add ?? '').split(/\r?\n/).map(l => l.trim());
+  const a = sep === '\n' ? String(add ?? '').trim() : lines.filter(Boolean).join(sep);
+  if (!a) return cur;
+  if (!cur.trim()) return a;
+  return sep === '\n' ? `${cur.replace(/\s+$/, '')}\n${a}` : `${cur.trim()}${sep}${a}`;
+}
+
+/** A job's kind in words, for lists. */
+export function targetLabel(t: ScanTarget | string): string {
+  if ((SCAN_TARGETS as readonly string[]).includes(t)) return SCAN_TARGET_LABEL[t as BaseScanTarget];
+  return isTextTarget(t) ? 'Scanned text' : String(t);
+}
 
 /**
  * Where a page image is kept. Pages of a patient's scan are patient photos

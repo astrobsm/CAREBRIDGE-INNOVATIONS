@@ -3,6 +3,27 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import path from 'path';
 
+/**
+ * The named library chunks. This was the object form of `manualChunks`, but
+ * with it Rollup also put its own small helpers (the dynamic-import preloader,
+ * the CommonJS interop) INSIDE the pdf chunk, so the 7 KB entry page imported
+ * the pdf chunk (jsPDF, ~1.7 MB) and with it the ai chunk (TensorFlow, ~1.6 MB)
+ * on every first load, public links included. Now the helpers get a small
+ * chunk of their own and each named chunk holds its own packages.
+ * Check after any change here: dist/index.html must not modulepreload ai or pdf.
+ */
+function manualChunks(id: string): string | undefined {
+  if (/vite\/preload-helper|commonjsHelpers|vite\/modulepreload-polyfill/.test(id)) return 'runtime';
+  const pkg = id.replace(/\\/g, '/').match(/\/node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1];
+  if (!pkg) return undefined;
+  if (['react', 'react-dom', 'react-router-dom', 'react-router', '@remix-run/router', 'scheduler'].includes(pkg)) return 'vendor';
+  if (pkg === 'dexie' || pkg === 'dexie-react-hooks') return 'database';
+  if (pkg.startsWith('@tensorflow/')) return 'ai';
+  if (pkg === 'jspdf' || pkg.startsWith('@react-pdf/')) return 'pdf';
+  if (pkg === 'recharts') return 'charts';
+  return undefined;
+}
+
 export default defineConfig({
   plugins: [
     react(),
@@ -75,13 +96,7 @@ export default defineConfig({
   build: {
     rollupOptions: {
       output: {
-        manualChunks: {
-          vendor: ['react', 'react-dom', 'react-router-dom'],
-          database: ['dexie', 'dexie-react-hooks'],
-          ai: ['@tensorflow/tfjs'],
-          pdf: ['@react-pdf/renderer', 'jspdf'],
-          charts: ['recharts']
-        }
+        manualChunks,
       }
     }
   }

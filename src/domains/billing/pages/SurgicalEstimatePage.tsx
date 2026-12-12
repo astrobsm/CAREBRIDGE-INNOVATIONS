@@ -1217,7 +1217,7 @@ export default function SurgicalEstimatePage() {
             <div className="mt-4">
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-sm font-medium text-gray-700">Additional Notes</label>
-                <ScanToText onTextRecognized={(t) => setEstimateNotes(prev => prev ? prev + '\n' + t : t)} iconOnly size="sm" />
+                <ScanToText scanField="estimateNotes" scanScope="surgical-estimate" scanPatient={selectedPatient} onTextRecognized={(t) => setEstimateNotes(prev => prev ? prev + '\n' + t : t)} iconOnly size="sm" />
               </div>
               <textarea
                 value={estimateNotes}

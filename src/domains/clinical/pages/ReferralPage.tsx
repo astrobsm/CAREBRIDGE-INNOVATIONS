@@ -18,6 +18,7 @@ import toast from 'react-hot-toast';
 import { format } from 'date-fns';
 import { db } from '../../../database';
 import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PatientSelector } from '../../../components/patient';
 import { downloadReferralPDF } from '../../../utils/referralPdfGenerator';
@@ -74,7 +75,7 @@ export default function ReferralPage() {
   const [currentItem, setCurrentItem] = useState('');
   const [currentInvestigation, setCurrentInvestigation] = useState({ name: '', date: '', result: '' });
 
-  const { register, handleSubmit, formState: { errors }, watch, setValue } = useForm<ReferralFormData>({
+  const { register, handleSubmit, formState: { errors }, watch, setValue, getValues } = useForm<ReferralFormData>({
     resolver: zodResolver(referralSchema),
     defaultValues: {
       urgency: 'routine',
@@ -342,7 +343,7 @@ export default function ReferralPage() {
             <div>
               <div className="flex items-center justify-between">
                 <label className="label">Presenting Complaint *</label>
-                <ScanToText onTextRecognized={(t) => setValue('presentingComplaint', t)} iconOnly size="sm" />
+                <ScanToText scanField="presentingComplaint" scanScope="referral" scanPatient={patientId || null} onTextRecognized={(t) => setValue('presentingComplaint', appendScanText(getValues('presentingComplaint'), t))} iconOnly size="sm" />
               </div>
               <textarea
                 {...register('presentingComplaint')}
@@ -355,7 +356,7 @@ export default function ReferralPage() {
             <div>
               <div className="flex items-center justify-between">
                 <label className="label">History of Presenting Complaint *</label>
-                <ScanToText onTextRecognized={(t) => setValue('historyOfPresentingComplaint', t)} iconOnly size="sm" />
+                <ScanToText scanField="historyOfPresentingComplaint" scanScope="referral" scanPatient={patientId || null} onTextRecognized={(t) => setValue('historyOfPresentingComplaint', appendScanText(getValues('historyOfPresentingComplaint'), t))} iconOnly size="sm" />
               </div>
               <textarea
                 {...register('historyOfPresentingComplaint')}
@@ -470,7 +471,7 @@ export default function ReferralPage() {
               <div>
                 <div className="flex items-center justify-between">
                   <label className="label">General Examination</label>
-                  <ScanToText onTextRecognized={(t) => setValue('generalExamination', t)} iconOnly size="sm" />
+                  <ScanToText scanField="generalExamination" scanScope="referral" scanPatient={patientId || null} onTextRecognized={(t) => setValue('generalExamination', appendScanText(getValues('generalExamination'), t))} iconOnly size="sm" />
                 </div>
                 <textarea
                   {...register('generalExamination')}
@@ -482,7 +483,7 @@ export default function ReferralPage() {
               <div>
                 <div className="flex items-center justify-between">
                   <label className="label">Systemic Examination</label>
-                  <ScanToText onTextRecognized={(t) => setValue('systemicExamination', t)} iconOnly size="sm" />
+                  <ScanToText scanField="systemicExamination" scanScope="referral" scanPatient={patientId || null} onTextRecognized={(t) => setValue('systemicExamination', appendScanText(getValues('systemicExamination'), t))} iconOnly size="sm" />
                 </div>
                 <textarea
                   {...register('systemicExamination')}
@@ -596,7 +597,7 @@ export default function ReferralPage() {
             <div>
               <div className="flex items-center justify-between">
                 <label className="label">Reason for Referral *</label>
-                <ScanToText onTextRecognized={(t) => setValue('reasonForReferral', t)} iconOnly size="sm" />
+                <ScanToText scanField="reasonForReferral" scanScope="referral" scanPatient={patientId || null} onTextRecognized={(t) => setValue('reasonForReferral', appendScanText(getValues('reasonForReferral'), t))} iconOnly size="sm" />
               </div>
               <textarea
                 {...register('reasonForReferral')}
@@ -634,7 +635,7 @@ export default function ReferralPage() {
             <div>
               <div className="flex items-center justify-between">
                 <label className="label">Additional Notes</label>
-                <ScanToText onTextRecognized={(t) => setValue('additionalNotes', t)} iconOnly size="sm" />
+                <ScanToText scanField="additionalNotes" scanScope="referral" scanPatient={patientId || null} onTextRecognized={(t) => setValue('additionalNotes', appendScanText(getValues('additionalNotes'), t))} iconOnly size="sm" />
               </div>
               <textarea
                 {...register('additionalNotes')}

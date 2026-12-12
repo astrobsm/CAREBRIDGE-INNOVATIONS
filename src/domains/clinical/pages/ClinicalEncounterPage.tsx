@@ -1263,7 +1263,7 @@ export default function ClinicalEncounterPage() {
                 )}
               </div>
               <div className="sm:col-span-2">
-                <VoiceDictation
+                <VoiceDictation scanField="chiefComplaint" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                   label="Chief Complaint *"
                   value={chiefComplaint}
                   onChange={(value) => setValue('chiefComplaint', value)}
@@ -1362,7 +1362,7 @@ export default function ClinicalEncounterPage() {
                 />
               )}
 
-              <VoiceDictation
+              <VoiceDictation scanField="historyOfPresentIllness" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="History of Present Illness"
                 value={historyOfPresentIllness}
                 onChange={(value) => setValue('historyOfPresentIllness', value)}
@@ -1371,7 +1371,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="patient_history"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="pastMedicalHistory" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Past Medical History"
                 value={pastMedicalHistory}
                 onChange={(value) => setValue('pastMedicalHistory', value)}
@@ -1380,7 +1380,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="patient_history"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="pastSurgicalHistory" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Past Surgical History"
                 value={pastSurgicalHistory}
                 onChange={(value) => setValue('pastSurgicalHistory', value)}
@@ -1389,7 +1389,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="patient_history"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="familyHistory" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Family History"
                 value={familyHistory}
                 onChange={(value) => setValue('familyHistory', value)}
@@ -1398,7 +1398,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="patient_history"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="socialHistory" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Social History"
                 value={socialHistory}
                 onChange={(value) => setValue('socialHistory', value)}
@@ -1455,7 +1455,7 @@ export default function ClinicalEncounterPage() {
               <h2 className="font-semibold text-gray-900">Physical Examination</h2>
             </div>
             <div className="card-body grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.generalAppearance" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="General Appearance"
                 value={physicalExam.generalAppearance || ''}
                 onChange={(value) => updatePhysicalExam('generalAppearance', value)}
@@ -1464,7 +1464,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.head" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Head/HEENT"
                 value={physicalExam.head || ''}
                 onChange={(value) => updatePhysicalExam('head', value)}
@@ -1473,7 +1473,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.neck" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Neck"
                 value={physicalExam.neck || ''}
                 onChange={(value) => updatePhysicalExam('neck', value)}
@@ -1482,7 +1482,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.chest" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Chest/Respiratory"
                 value={physicalExam.chest || ''}
                 onChange={(value) => updatePhysicalExam('chest', value)}
@@ -1491,7 +1491,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.cardiovascular" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Cardiovascular"
                 value={physicalExam.cardiovascular || ''}
                 onChange={(value) => updatePhysicalExam('cardiovascular', value)}
@@ -1500,7 +1500,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.abdomen" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Abdomen"
                 value={physicalExam.abdomen || ''}
                 onChange={(value) => updatePhysicalExam('abdomen', value)}
@@ -1509,7 +1509,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.musculoskeletal" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Musculoskeletal"
                 value={physicalExam.musculoskeletal || ''}
                 onChange={(value) => updatePhysicalExam('musculoskeletal', value)}
@@ -1518,7 +1518,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.neurological" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Neurological"
                 value={physicalExam.neurological || ''}
                 onChange={(value) => updatePhysicalExam('neurological', value)}
@@ -1527,7 +1527,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.skin" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Skin"
                 value={physicalExam.skin || ''}
                 onChange={(value) => updatePhysicalExam('skin', value)}
@@ -1536,7 +1536,7 @@ export default function ClinicalEncounterPage() {
                 medicalContext="examination"
                 showAIEnhance={true}
               />
-              <VoiceDictation
+              <VoiceDictation scanField="physicalExam.additionalFindings" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                 label="Additional Findings"
                 value={physicalExam.additionalFindings || ''}
                 onChange={(value) => updatePhysicalExam('additionalFindings', value)}
@@ -1755,7 +1755,7 @@ export default function ClinicalEncounterPage() {
                 <h2 className="font-semibold text-gray-900">Treatment Plan</h2>
               </div>
               <div className="card-body space-y-4">
-                <VoiceDictation
+                <VoiceDictation scanField="treatmentPlan" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                   label="Treatment Plan"
                   value={treatmentPlan}
                   onChange={(value) => setValue('treatmentPlan', value)}
@@ -1764,7 +1764,7 @@ export default function ClinicalEncounterPage() {
                   medicalContext="treatment_plan"
                   showAIEnhance={true}
                 />
-                <VoiceDictation
+                <VoiceDictation scanField="notes" scanScope="encounter" scanPatient={patient ?? patientId ?? null}
                   label="Additional Notes"
                   value={notes}
                   onChange={(value) => setValue('notes', value)}

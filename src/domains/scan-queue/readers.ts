@@ -20,7 +20,7 @@ import type { ScannedDocumentField, ScannedDocumentType } from '../../types';
 import { readWoundPhoto } from '../wounds/services/aiWoundVision';
 import type { AiWoundAssessment } from '../wounds/services/aiWoundMeasurement';
 import { normaliseWoundReading, parseWoundScanPath, woundReadingText } from '../wounds/services/woundPhotoScan';
-import { confidenceOrNull, isTransientError, type ScanJob, type ScanTarget } from './records';
+import { confidenceOrNull, isTextTarget, isTransientError, type BaseScanTarget, type ScanJob, type ScanTarget } from './records';
 
 export interface ReaderPage { id: string; dataUrl: string }
 export interface ReadResult { fields: unknown; rawText: string; confidence: number | null }
@@ -140,7 +140,7 @@ const readWoundPhotoPage: ScanReader = async (pages, signal, job) => {
 /** Wound photo: Claude's reply as the monitor has always parsed it. */
 export type WoundPhotoFields = AiWoundAssessment;
 
-export const SCAN_READERS: Record<ScanTarget, ScanReader> = {
+export const SCAN_READERS: Record<BaseScanTarget, ScanReader> = {
   lab_slip: readLabSlip,
   mdt_note: readMdtNote,
   scan_to_text: readText,
@@ -148,3 +148,11 @@ export const SCAN_READERS: Record<ScanTarget, ScanReader> = {
   document: readDocument,
   wound_photo: readWoundPhotoPage,
 };
+
+/** The reader of a target: a field's own target (`text:<form>:<field>`) is read as plain text. */
+export function readerFor(target: ScanTarget | string): ScanReader {
+  if (isTextTarget(target)) return readText;
+  const r = SCAN_READERS[target as BaseScanTarget];
+  if (!r) throw new Error(`No reader for scans of type "${target}"`);
+  return r;
+}
