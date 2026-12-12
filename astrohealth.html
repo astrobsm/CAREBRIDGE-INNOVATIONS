@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      The public website's own page (vercel.json sends /astrohealth and below here).
+      Link previews (WhatsApp, Facebook, X) read these tags without running any
+      script, so the title, description and picture are written here.
+      It starts src/domains/public-site/boot.tsx directly: nothing of the EMR.
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>AstroHealth Services — Home Care</title>
+    <meta name="description" content="Skilled home care: wound care, care after an operation, nursing, physiotherapy and more. Apply online, chat on WhatsApp or call." />
+    <meta name="theme-color" content="#02040c" />
+    <meta name="robots" content="index, follow" />
+    <link rel="icon" type="image/png" href="/astrohealth/icon-192.png" />
+    <link rel="apple-touch-icon" href="/astrohealth/icon-192.png" />
+    <link rel="canonical" href="https://carebridge-innovations.vercel.app/astrohealth" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="AstroHealth Services — Home Care" />
+    <meta property="og:title" content="AstroHealth Services — Home Care" />
+    <meta property="og:description" content="Skilled home care: wound care, care after an operation, nursing, physiotherapy and more. Apply online, chat on WhatsApp or call." />
+    <meta property="og:url" content="https://carebridge-innovations.vercel.app/astrohealth" />
+    <meta property="og:image" content="https://carebridge-innovations.vercel.app/astrohealth/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="AstroHealth Services Home Care logo" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="AstroHealth Services — Home Care" />
+    <meta name="twitter:description" content="Skilled home care: wound care, care after an operation, nursing, physiotherapy and more. Apply online, chat on WhatsApp or call." />
+    <meta name="twitter:image" content="https://carebridge-innovations.vercel.app/astrohealth/og-image.jpg" />
+
+    <link rel="preload" as="image" href="/astrohealth/logo-800.jpg" imagesrcset="/astrohealth/logo-480.jpg 480w, /astrohealth/logo-800.jpg 800w, /astrohealth/logo-1200.jpg 1200w" imagesizes="(min-width: 1024px) 480px, 90vw" />
+    <style>
+      /* Drawn before any script: the dark background, so a slow phone never flashes white. */
+      html, body { background: #02040c; margin: 0; }
+      .boot { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; color: #e2e8f0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; text-align: center; padding: 24px; }
+      .boot img { width: min(80vw, 420px); height: auto; border-radius: 24px; box-shadow: 0 0 80px -10px rgba(37, 99, 235, 0.7); }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot">
+        <img src="/astrohealth/logo-800.jpg" srcset="/astrohealth/logo-480.jpg 480w, /astrohealth/logo-800.jpg 800w, /astrohealth/logo-1200.jpg 1200w" sizes="(min-width: 1024px) 420px, 80vw" width="1536" height="1024" alt="AstroHealth Services Home Care" />
+      </div>
+    </div>
+    <noscript>
+      <div style="padding: 20px; text-align: center; font-family: sans-serif; color: #e2e8f0;">
+        <h1>AstroHealth Services — Home Care</h1>
+        <p>Please turn on JavaScript to see this website.</p>
+      </div>
+    </noscript>
+    <script type="module" src="/src/domains/public-site/boot.tsx"></script>
+  </body>
+</html>

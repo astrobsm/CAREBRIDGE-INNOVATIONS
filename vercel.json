@@ -16,6 +16,14 @@
       "destination": "/api/$1"
     },
     {
+      "source": "/astrohealth",
+      "destination": "/astrohealth.html"
+    },
+    {
+      "source": "/astrohealth/:path*",
+      "destination": "/astrohealth.html"
+    },
+    {
       "source": "/(.*)",
       "destination": "/index.html"
     }

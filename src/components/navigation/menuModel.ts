@@ -10,6 +10,8 @@
  * decides what the menu offers. Kept pure (no React) so the rules are tested.
  */
 
+import { WEBSITE_EDITOR_ROLES } from '../../domains/public-site/admin/rules';
+
 export type MenuIconKey =
   | 'home' | 'users' | 'userPlus' | 'calendar' | 'scissors' | 'testTube'
   | 'book' | 'calculator' | 'receipt' | 'settings' | 'more' | 'apps'
@@ -17,7 +19,7 @@ export type MenuIconKey =
   | 'shield' | 'wind' | 'footprints' | 'heartPulse' | 'apple' | 'clipboard'
   | 'activity' | 'bed' | 'cart' | 'wallet' | 'heart' | 'gitMerge'
   | 'building' | 'message' | 'send' | 'droplets' | 'microscope' | 'pill'
-  | 'fileText' | 'presentation' | 'flask' | 'stethoscope';
+  | 'fileText' | 'presentation' | 'flask' | 'stethoscope' | 'globe';
 
 export interface MenuLink {
   name: string;
@@ -171,6 +173,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
       { name: 'Users', href: '/users', icon: 'users', permission: 'manage_hospital', keywords: 'staff accounts' },
       { name: 'Duplicate patients', href: '/patients/duplicates', icon: 'gitMerge', roles: ADMINS, keywords: 'merge' },
       { name: 'Practice admin', href: '/practice-admin', icon: 'building', roles: ADMINS, keywords: 'admin dashboard statistics' },
+      // The public website (/astrohealth): its editor, for the members who manage home care.
+      { name: 'Website', href: '/website', icon: 'globe', roles: WEBSITE_EDITOR_ROLES, keywords: 'public site astrohealth home care marketing events enquiries gallery' },
     ],
   },
   {

@@ -11,6 +11,9 @@
  * /review/<token> is a view-only patient review link, opened by an invited
  * doctor without signing in. Same rule: its own light start-up, which talks
  * to the server only through two anonymous RPCs (src/domains/review-share/viewer).
+ *
+ * /astrohealth is the public website (src/domains/public-site): the same rule,
+ * two anonymous RPCs and the public site-media bucket, nothing of the EMR.
  */
 
 import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
@@ -21,6 +24,7 @@ import { isPublicSurgeryLinkPath } from './domains/surgery-share/route';
 import { isPublicConsentLinkPath } from './domains/consent-share/route';
 import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/home-care/route';
 import { isPublicVerifyStaffPath } from './domains/staff-id-cards/route';
+import { isPublicSitePath } from './domains/public-site/route';
 
 // /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
 // the same rule, three anonymous RPCs and nothing of the EMR.
@@ -46,6 +50,11 @@ if (isPublicWoundToolPath(window.location.pathname)) {
 } else if (isPublicVerifyStaffPath(window.location.pathname)) {
   // /verify-staff/<code>: the QR code on a staff ID card (VALID / NOT VALID, no sign-in).
   void import('./domains/staff-id-cards/public/boot');
+} else if (isPublicSitePath(window.location.pathname)) {
+  // /astrohealth and below: the public website (AstroHealth Services - Home Care).
+  // Normally served from astrohealth.html (vercel.json); this covers index.html
+  // answering instead (the EMR's service worker, a local preview).
+  void import('./domains/public-site/boot');
 } else if (isPublicReviewPath(window.location.pathname)) {
   void import('./domains/review-share/viewer/boot');
 } else {

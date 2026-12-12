@@ -31,7 +31,8 @@ describe('practice menu: super_admin', () => {
   it('keeps top-level entries to a slim set', () => {
     const top = visibleMenu(owner).filter(g => !g.bottom && !g.defaultCollapsed).flatMap(g => g.items);
     // 28: External review and Pharmacy restored to the menu at the owner's request (2026-12-01).
-    expect(top.length).toBeLessThanOrEqual(28);
+    // 29: Settings -> Website, the public website's editor (owner, 2026-12-12).
+    expect(top.length).toBeLessThanOrEqual(29);
   });
 
   it('hides multi-hospital modules unless the setting is on', () => {
