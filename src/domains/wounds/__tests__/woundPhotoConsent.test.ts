@@ -95,10 +95,25 @@ describe('the rule', () => {
     })).toMatchObject({ state: 'declined' });
   });
 
-  it('a review entered in error, and a withdrawn signed consent, record nothing', () => {
+  it('a review entered in error records nothing', () => {
     expect(photographyConsentStatus({ encounters: [review('yes', '2026-11-20T09:00:00Z', { status: 'cancelled' })] })).toEqual({ state: 'unknown' });
     expect(photographyConsentStatus({ encounters: [{ procedureReview: { status: 'entered_in_error', counselling: { photographyConsent: 'no', recordedAt: '2026-11-20T09:00:00Z' } } }] })).toEqual({ state: 'unknown' });
-    expect(photographyConsentStatus({ surgeries: [surgery([{ status: 'withdrawn', photographyConsent: 'yes', signedAt: '2026-11-21T09:00:00Z' }])] })).toEqual({ state: 'unknown' });
+  });
+
+  it('a withdrawn signed consent counts as declined from the time it was withdrawn', () => {
+    const withdrawn = { status: 'withdrawn', withdrawal: { at: '2026-11-25T10:00:00Z' }, content: { photographyConsent: 'yes', signedAt: '2026-11-21T09:00:00Z' } };
+    expect(photographyConsentStatus({ surgeries: [{ preopPackage: { consents: [withdrawn] } }] }))
+      .toEqual({ state: 'declined', declinedAt: '2026-11-25T10:00:00.000Z', source: 'withdrawn_consent' });
+    // A photo taken with consent before the withdrawal does not outweigh it...
+    expect(photographyConsentStatus({
+      photos: [{ consentForPhotography: true, takenAt: '2026-11-22T09:00:00Z' }],
+      surgeries: [{ preopPackage: { consents: [withdrawn] } }],
+    })).toMatchObject({ state: 'declined' });
+    // ...but new consent confirmed afterwards does.
+    expect(photographyConsentStatus({
+      surgeries: [{ preopPackage: { consents: [withdrawn] } }],
+      confirmedAt: '2026-11-26T08:00:00Z',
+    })).toMatchObject({ state: 'known', source: 'this_session' });
   });
 
   it('answers are listed oldest first, a record without a date first', () => {
