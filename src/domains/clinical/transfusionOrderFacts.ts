@@ -72,6 +72,23 @@ export function orderFactsProblems(d: OrderFactsDraft): string[] {
   return problems;
 }
 
+/**
+ * The order's estimated duration, worked out from what was entered: total
+ * volume (units x volume per unit) at the prescribed rate. When the volume
+ * per unit is not known yet, it says so instead of guessing.
+ */
+export function estimatedDurationText(units: number, volumePerUnit: number | undefined, rate: number | undefined): string {
+  if (!rate || rate <= 0) return 'Not calculated (rate not entered)';
+  if (!volumePerUnit || volumePerUnit <= 0) return 'Not calculated (volume per unit not recorded)';
+  if (!units || units <= 0) return 'Not calculated (number of units not recorded)';
+  const total = units * volumePerUnit;
+  const minutes = Math.round((total / rate) * 60);
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  const time = h > 0 ? `${h} h${m ? ` ${m} min` : ''}` : `${m} min`;
+  return `About ${time} (${units} unit${units === 1 ? '' : 's'} x ${volumePerUnit} mL at ${rate} mL/hour)`;
+}
+
 /** Split "A+" into the order's group and Rh fields. */
 export function splitBloodGroup(g: BloodGroup): { group: string; rh: 'positive' | 'negative' } {
   return { group: g.replace(/[+-]$/, ''), rh: g.endsWith('+') ? 'positive' : 'negative' };

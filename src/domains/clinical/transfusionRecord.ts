@@ -156,6 +156,27 @@ export function completeTransfusionChanges(now: Date, postDraft?: BaselineVitals
  * What changes when a reaction is reported: the transfusion is stopped.
  * Severity and management are written only when someone entered them.
  */
+/** Reaction severities, as stored (BloodTransfusion.reactionSeverity). */
+export const REACTION_SEVERITIES: { value: NonNullable<BloodTransfusion['reactionSeverity']>; label: string }[] = [
+  { value: 'mild', label: 'Mild' },
+  { value: 'moderate', label: 'Moderate' },
+  { value: 'severe', label: 'Severe' },
+  { value: 'life_threatening', label: 'Life-threatening' },
+];
+
+/** What still has to be entered before a reaction can be reported. */
+export function reactionProblems(r: { type?: string | null; severity?: string | null }): string[] {
+  const out: string[] = [];
+  if (!r.type) out.push('Choose the type of reaction.');
+  if (!r.severity) out.push('Choose how severe it is.');
+  return out;
+}
+
+/** What still has to be entered before a transfusion can be started (besides vitals and the two checkers). */
+export function startProblems(unitNumber: string): string[] {
+  return unitNumber.trim() ? [] : ['Enter the unit number from the blood bag label.'];
+}
+
 export function reactionChanges(
   reaction: { type: TransfusionReactionType; severity?: BloodTransfusion['reactionSeverity']; management?: string },
   now: Date,

@@ -49,6 +49,7 @@ import {
   SCREENING_TESTS,
   orderFactsProblems,
   readPositiveNumber,
+  estimatedDurationText,
   recordedBloodGroup,
   splitBloodGroup,
   unreportedScreening,
@@ -64,6 +65,9 @@ import {
   recordProducts,
   requestToRecord,
   startTransfusionChanges,
+  REACTION_SEVERITIES,
+  reactionProblems,
+  startProblems,
 } from '../transfusionRecord';
 import type { BloodTransfusion, ScreeningTestResult, TransfusionReactionType } from '../../../types';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -220,6 +224,11 @@ export default function BloodTransfusionPage() {
   // Verification staff
   const [verifyingNurse1, setVerifyingNurse1] = useState('');
   const [verifyingNurse2, setVerifyingNurse2] = useState('');
+  const [startUnitNumber, setStartUnitNumber] = useState('');
+  // Reaction report: type and severity are required; management is optional.
+  const [reactionType, setReactionType] = useState<TransfusionReactionType | null>(null);
+  const [reactionSeverity, setReactionSeverity] = useState<NonNullable<BloodTransfusion['reactionSeverity']> | null>(null);
+  const [reactionManagement, setReactionManagement] = useState('');
 
   // Get compatible blood types
   const compatibleTypes = useMemo(() => {
@@ -565,7 +574,12 @@ export default function BloodTransfusionPage() {
       screeningTests: { ...orderFacts.screening },
       // As prescribed on the order sheet (required there; no default).
       rateOfTransfusion: readPositiveNumber(orderFacts.rate) as number,
-      estimatedDuration: '2-4 hours',
+      // Worked out from the entered volume and rate; never a fixed guess.
+      estimatedDuration: estimatedDurationText(
+        requestedProducts.reduce((sum, p) => sum + (p.units ?? 0), 0),
+        readPositiveNumber(orderFacts.volumePerUnit),
+        readPositiveNumber(orderFacts.rate),
+      ),
       // Only vitals that were actually measured go on the order.
       preTransfusionVitals: orderBaseline
         ? {
@@ -623,12 +637,18 @@ export default function BloodTransfusionPage() {
       return;
     }
 
+    const unitIssue = startProblems(startUnitNumber);
+    if (unitIssue.length) {
+      toast.error(unitIssue[0]);
+      return;
+    }
+
     try {
-      // No unit number is asked on this form, so none is written (it used to be made up).
       await saveTransfusionChanges(selectedRequest.id, startTransfusionChanges({
         baseline,
         administeredBy: verifyingNurse1,
         witnessedBy: verifyingNurse2,
+        unitNumber: startUnitNumber,
       }, new Date()));
     } catch (error) {
       console.error('Error starting transfusion:', error);
@@ -652,11 +672,18 @@ export default function BloodTransfusionPage() {
     toast.success('Transfusion completed');
   };
 
-  // Handle reporting reaction: the transfusion is stopped. Severity and
-  // management are not asked here, so they are not written.
-  const handleReportReaction = async (recordId: string, reactionType: TransfusionReactionType) => {
+  // Handle reporting reaction: the transfusion is stopped, with the type,
+  // severity and (if entered) the management recorded.
+  const handleReportReaction = async (recordId: string) => {
+    const problems = reactionProblems({ type: reactionType, severity: reactionSeverity });
+    if (problems.length || !reactionType || !reactionSeverity) {
+      toast.error(problems[0]);
+      return;
+    }
     try {
-      await saveTransfusionChanges(recordId, reactionChanges({ type: reactionType }, new Date()));
+      await saveTransfusionChanges(recordId, reactionChanges({
+        type: reactionType, severity: reactionSeverity, management: reactionManagement,
+      }, new Date()));
     } catch (error) {
       console.error('Error reporting reaction:', error);
       toast.error('Failed to save the reaction');
@@ -770,6 +797,7 @@ export default function BloodTransfusionPage() {
                         <button
                           onClick={() => {
                             setSelectedRequest(request);
+                            setStartUnitNumber('');
                             setShowStartModal(true);
                           }}
                           className="px-3 py-1 bg-green-600 text-white rounded-lg text-sm flex items-center gap-1"
@@ -868,6 +896,9 @@ export default function BloodTransfusionPage() {
                         onClick={() => {
                           setSelectedRequest(null);
                           setReactionTransfusionId(transfusion.id);
+                          setReactionType(null);
+                          setReactionSeverity(null);
+                          setReactionManagement('');
                           setShowReactionModal(true);
                         }}
                         className="px-4 py-2 bg-red-600 text-white rounded-lg flex items-center gap-2"
@@ -1860,6 +1891,13 @@ export default function BloodTransfusionPage() {
                   <p className="text-xs text-gray-500 mt-1">Leave blank until the unit is issued.</p>
                 </div>
               </div>
+              <p className="text-sm text-gray-600" data-testid="order-duration">
+                Estimated duration: {estimatedDurationText(
+                  recordProducts(orderRequest).reduce((sum, p) => sum + (p.units ?? 0), 0),
+                  readPositiveNumber(orderFacts.volumePerUnit),
+                  readPositiveNumber(orderFacts.rate),
+                )}
+              </p>
 
               <div className="space-y-2">
                 <label className="flex items-center gap-2 text-sm">
@@ -1937,6 +1975,17 @@ export default function BloodTransfusionPage() {
                 {/* Verification */}
                 <div className="p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
                   <h4 className="font-medium mb-3">Two-Person Verification Required</h4>
+                  <div className="mb-4">
+                    <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="start-unit-number">Unit number (from the blood bag label) *</label>
+                    <input
+                      id="start-unit-number"
+                      type="text"
+                      value={startUnitNumber}
+                      onChange={(e) => setStartUnitNumber(e.target.value)}
+                      className="w-full px-4 py-2 border border-gray-200 rounded-lg"
+                      placeholder="As printed on the bag"
+                    />
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Verifying Staff 1 *</label>
@@ -2081,18 +2130,44 @@ export default function BloodTransfusionPage() {
                     {REACTION_CHOICES.map(({ type, protocol }) => (
                       <button
                         key={type}
-                        onClick={() => {
-                          // The transfusion whose Report Reaction was pressed
-                          if (reactionTransfusionId) {
-                            void handleReportReaction(reactionTransfusionId, type);
-                          }
-                        }}
-                        className="p-2 text-left border border-gray-200 rounded-lg hover:border-red-300 hover:bg-red-50 text-sm"
+                        type="button"
+                        aria-pressed={reactionType === type}
+                        onClick={() => setReactionType(type)}
+                        className={`p-2 text-left border rounded-lg text-sm ${reactionType === type ? 'border-red-500 bg-red-50 font-medium' : 'border-gray-200 hover:border-red-300 hover:bg-red-50'}`}
                       >
                         {reactionProtocols[protocol]?.name || type}
                       </button>
                     ))}
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-2">Severity</label>
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    {REACTION_SEVERITIES.map(s => (
+                      <button
+                        key={s.value}
+                        type="button"
+                        aria-pressed={reactionSeverity === s.value}
+                        onClick={() => setReactionSeverity(s.value)}
+                        className={`p-2 border rounded-lg text-sm ${reactionSeverity === s.value ? 'border-red-500 bg-red-50 font-medium' : 'border-gray-200 hover:border-red-300 hover:bg-red-50'}`}
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1" htmlFor="reaction-management">Management given (optional)</label>
+                  <textarea
+                    id="reaction-management"
+                    value={reactionManagement}
+                    onChange={(e) => setReactionManagement(e.target.value)}
+                    rows={3}
+                    className="w-full px-3 py-2 border border-gray-200 rounded-lg"
+                    placeholder="What was done, e.g. drugs given, bag and samples sent to the lab"
+                  />
                 </div>
               </div>
 
@@ -2102,6 +2177,13 @@ export default function BloodTransfusionPage() {
                   className="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded-lg"
                 >
                   Cancel
+                </button>
+                <button
+                  onClick={() => { if (reactionTransfusionId) void handleReportReaction(reactionTransfusionId); }}
+                  disabled={reactionProblems({ type: reactionType, severity: reactionSeverity }).length > 0}
+                  className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 disabled:opacity-50"
+                >
+                  Stop transfusion and report
                 </button>
               </div>
             </div>
