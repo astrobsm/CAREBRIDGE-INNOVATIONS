@@ -14,7 +14,7 @@ export const SCAN_STATUSES = ['queued', 'reading', 'failed', 'ready', 'applied',
 export type ScanStatus = typeof SCAN_STATUSES[number];
 
 /** Which scanner (and so which reader and which form) a job belongs to. */
-export const SCAN_TARGETS = ['lab_slip', 'mdt_note', 'scan_to_text', 'transfusion_chart', 'document', 'wound_photo'] as const;
+export const SCAN_TARGETS = ['lab_slip', 'mdt_note', 'scan_to_text', 'transfusion_chart', 'document', 'wound_photo', 'report_text'] as const;
 export type BaseScanTarget = typeof SCAN_TARGETS[number];
 /**
  * One text field of one form: `text:<form scope>:<field name>`. Read as plain
@@ -34,6 +34,7 @@ export const SCAN_TARGET_LABEL: Record<BaseScanTarget, string> = {
   transfusion_chart: 'Transfusion chart',
   document: 'Scanned document',
   wound_photo: 'Wound photo',
+  report_text: 'Report for analysis',
 };
 
 /** A target part: lower case; letters, digits, dots, dashes and underscores only (a colon would split the target). */

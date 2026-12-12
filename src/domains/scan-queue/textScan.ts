@@ -16,6 +16,7 @@ import { db } from '../../database';
 import type { Patient, User } from '../../types';
 import type { CapturedPhoto } from '../photos/photoService';
 import { discardScanJob, enqueueScan, markScanJobApplied, runScanJob, watchScanJob, type EnqueueInput } from './queue';
+import { captureDataUrl } from './capture';
 import { textOfJob, type ScanJob, type ScanTarget } from './records';
 
 export type ScanPatient = NonNullable<EnqueueInput['patient']>;
@@ -97,4 +98,37 @@ export async function applyTextJob(job: ScanJob, user: Pick<User, 'id' | 'firstN
 /** Shown when a deferred scan will not come back to the field. */
 export function notOfferedBackText(hasPatient: boolean): string {
   return `${hasPatient ? 'This field is not linked to a form' : 'No patient is selected on this form'}, so when it is read it will not come back to this field. It is kept on this device and read when the network allows: find it under the scan icon in the header, where View shows the text to copy.`;
+}
+
+/** An image file as a data URL (a PDF is refused: these scanners read photographs). */
+export function imageFileToDataUrl(file: Blob): Promise<string> {
+  if (file.type && !file.type.startsWith('image/')) return Promise.reject(new Error('Choose a photograph of the page (an image), not a PDF.'));
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(new Error('Could not open this file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
+ * A page reader's "scan a document" button (a photo or file, read as text,
+ * then parsed by the page): the page saved first, then read now when it can.
+ */
+export async function scanImageAsText(input: Omit<TextScanInput, 'page' | 'patient'> & { image: File | Blob | string; patient: ScanPatientInput }): Promise<TextScanOutcome> {
+  const src = typeof input.image === 'string' ? input.image : await imageFileToDataUrl(input.image);
+  const page = await captureDataUrl(src);
+  const patient = await resolveScanPatient(input.patient);
+  const { image: _image, patient: _patient, ...rest } = input;
+  return scanTextNow({ ...rest, patient, page });
+}
+
+/** What the clinician is told when a page reader's scan waits. */
+export function savedForLaterText(outcome: Pick<TextScanOutcome, 'offeredBack' | 'deferred'>): string {
+  if (outcome.deferred?.failed) {
+    return `Saved on this device, but Claude could not read it${outcome.deferred.reason ? ` (${outcome.deferred.reason})` : ''}. Retry it ${outcome.offeredBack ? 'below' : 'from the scan icon in the header'}.`;
+  }
+  return outcome.offeredBack
+    ? 'Saved on this device. It is read when the network allows and offered back here: press Review to use it.'
+    : `Saved on this device. ${notOfferedBackText(false)}`;
 }

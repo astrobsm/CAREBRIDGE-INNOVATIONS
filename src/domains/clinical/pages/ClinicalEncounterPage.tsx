@@ -63,7 +63,9 @@ import { useUnsavedChangesGuard } from '../../../hooks/useUnsavedChangesGuard';
 import {
   loadEncounterDraft, saveEncounterDraft, clearEncounterDraft, draftHasContent, type EncounterDraft,
 } from '../services/encounterDraft';
-import { performOCR } from '../../../services/ocrService';
+import { scanImageAsText, savedForLaterText, settleReadNow } from '../../scan-queue/textScan';
+import { textFieldTarget } from '../../scan-queue/records';
+import { FieldScanBanner } from '../../scan-queue/components/FieldScan';
 import { proxyChat } from '../../../services/aiProxy';
 import type { ClinicalEncounter, Diagnosis, EncounterType, PhysicalExamination, Investigation, Prescription, ClinicalPhoto } from '../../../types';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
@@ -360,76 +362,90 @@ export default function ClinicalEncounterPage() {
     }
   }, []);
 
+  // The scribe's page goes through the scan queue (saved first, read by
+  // Claude now or when the network returns) under its own target; a page read
+  // later is offered back here (Review) and filled in the same way.
+  const scribeTarget = textFieldTarget('encounter', 'scribe');
+
+  /** Fill the encounter from text read off a scanned page (now, or on Review). */
+  const fillFromScribeText = useCallback(async (scannedText: string) => {
+    const result = { text: scannedText, engine: 'Claude' };
+    if (!result.text?.trim()) {
+      toast.error('No text detected in document', { id: 'scribe-scan' });
+      return;
+    }
+
+    // Try the AI parser; always compute the local heuristic parse too, and
+    // merge (AI wins per-field). This keeps the scribe working even when the
+    // AI proxy is unavailable (no key / offline).
+    const aiParsed = await parseEncounterWithAI(result.text);
+    const heuristicParsed = parseEncounterHeuristic(result.text);
+    const fields = [
+      'chiefComplaint',
+      'historyOfPresentIllness',
+      'pastMedicalHistory',
+      'pastSurgicalHistory',
+      'familyHistory',
+      'socialHistory',
+      'treatmentPlan',
+      'notes',
+    ] as const;
+
+    let filled = 0;
+    for (const key of fields) {
+      const value = (aiParsed[key] ?? heuristicParsed[key] ?? '').toString().trim();
+      if (value) {
+        setValue(key as any, value);
+        filled++;
+      }
+    }
+
+    // Never waste a successful scan: if no field could be mapped, drop the
+    // full extracted text into Notes so the user has something to work from.
+    let usedNotesFallback = false;
+    if (filled === 0) {
+      setValue('notes' as any, result.text.trim());
+      usedNotesFallback = true;
+    }
+
+    setScribeEngine(result.engine);
+    if (usedNotesFallback) {
+      toast.success(
+        `Scanned (${result.engine}). No labelled sections found — full text placed in Notes; edit as needed.`,
+        { id: 'scribe-scan', duration: 6000 }
+      );
+    } else {
+      const aiUsed = Object.values(aiParsed).some((v) => v && String(v).trim());
+      toast.success(
+        `Scribe complete — ${filled} field${filled !== 1 ? 's' : ''} filled (${result.engine}${aiUsed ? '' : ' · offline parse'})`,
+        { id: 'scribe-scan', duration: 5000 }
+      );
+    }
+    setActiveTab('history');
+  }, [parseEncounterWithAI, setValue]);
+
   const handleMedicalScribe = useCallback(async (file: File) => {
+    if (!user || !scribeTarget) return;
     setIsScribing(true);
     try {
       toast.loading('Scanning document...', { id: 'scribe-scan' });
-      const result = await performOCR(file, {
-        enhanceHandwriting: true,
-        aggressiveHandwritingMode: true,
-        useCloudOCR: true,
-        multiPassOCR: true,
+      const outcome = await scanImageAsText({
+        image: file, target: scribeTarget, patient: patient ?? null, user,
+        returnPath: window.location.pathname + window.location.search, label: 'Encounter scribe page',
       });
-      if (!result.text?.trim()) {
-        toast.error('No text detected in document', { id: 'scribe-scan' });
+      if (outcome.text === null) {
+        toast(savedForLaterText(outcome), { id: 'scribe-scan', icon: '🕒', duration: 7000 });
         return;
       }
-
-      // Try the AI parser; always compute the local heuristic parse too, and
-      // merge (AI wins per-field). This keeps the scribe working even when the
-      // AI proxy is unavailable (no key / offline).
-      const aiParsed = await parseEncounterWithAI(result.text);
-      const heuristicParsed = parseEncounterHeuristic(result.text);
-      const fields = [
-        'chiefComplaint',
-        'historyOfPresentIllness',
-        'pastMedicalHistory',
-        'pastSurgicalHistory',
-        'familyHistory',
-        'socialHistory',
-        'treatmentPlan',
-        'notes',
-      ] as const;
-
-      let filled = 0;
-      for (const key of fields) {
-        const value = (aiParsed[key] ?? heuristicParsed[key] ?? '').toString().trim();
-        if (value) {
-          setValue(key as any, value);
-          filled++;
-        }
-      }
-
-      // Never waste a successful scan: if no field could be mapped, drop the
-      // full extracted text into Notes so the user has something to work from.
-      let usedNotesFallback = false;
-      if (filled === 0) {
-        setValue('notes' as any, result.text.trim());
-        usedNotesFallback = true;
-      }
-
-      setScribeEngine(result.engine || 'OCR');
-      const confidence = Math.round(result.confidence || 0);
-      if (usedNotesFallback) {
-        toast.success(
-          `Scanned (${result.engine || 'OCR'}, ${confidence}%). No labelled sections found — full text placed in Notes; edit as needed.`,
-          { id: 'scribe-scan', duration: 6000 }
-        );
-      } else {
-        const aiUsed = Object.values(aiParsed).some((v) => v && String(v).trim());
-        toast.success(
-          `Scribe complete — ${filled} field${filled !== 1 ? 's' : ''} filled (${result.engine || 'OCR'}, ${confidence}%${aiUsed ? '' : ' · offline parse'})`,
-          { id: 'scribe-scan', duration: 5000 }
-        );
-      }
-      setActiveTab('history');
+      await fillFromScribeText(outcome.text);
+      await settleReadNow(outcome, user);
     } catch (err) {
       console.error('[MedicalScribe]', err);
-      toast.error('Failed to scan document', { id: 'scribe-scan' });
+      toast.error((err as Error)?.message || 'Failed to scan document', { id: 'scribe-scan' });
     } finally {
       setIsScribing(false);
     }
-  }, [parseEncounterWithAI, setValue]);
+  }, [user, scribeTarget, patient, fillFromScribeText]);
 
   const handleScribeFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -1193,10 +1209,12 @@ export default function ClinicalEncounterPage() {
             <span className="text-indigo-200 text-xs flex-shrink-0">Last scan: {scribeEngine}</span>
           )}
         </div>
+        <FieldScanBanner target={scribeTarget} patientId={patient?.id ?? patientId ?? null}
+          onApply={(text) => { void fillFromScribeText(text); }} className="mt-2" />
         <input
           ref={scribeFileRef}
           type="file"
-          accept="image/*,application/pdf"
+          accept="image/*"
           className="hidden"
           title="Upload clinical document for OCR"
           aria-label="Upload clinical document for OCR"

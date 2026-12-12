@@ -49,7 +49,9 @@ import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import { useAuth } from '../../../contexts/AuthContext';
 import { HospitalSelector } from '../../../components/hospital';
-import { OCRScanner, ExportOptionsModal } from '../../../components/common';
+import { ExportOptionsModal } from '../../../components/common';
+import ScanToText from '../../../components/common/ScanToText';
+import { appendScanText } from '../../scan-queue/records';
 import { PatientSelector } from '../../../components/patient';
 import { createSimpleThermalPDF, THERMAL_PAGE_WIDTH, THERMAL_PAGE_HEIGHT, THERMAL_MARGIN } from '../../../utils/thermalPdfGenerator';
 import ClinicalCommentsSection from '../../../components/clinical/ClinicalCommentsSection';
@@ -1401,12 +1403,16 @@ export default function InvestigationsPage() {
                 {/* OCR Scanner for Imaging/Lab Reports */}
                 {showOCRScanner && (
                   <div className="mb-4">
-                    <OCRScanner
-                      onTextExtracted={(text) => {
-                        setOcrExtractedText(text);
+                    {/* Read by Claude through the scan queue (saved first; offered back under the button when read later). */}
+                    <ScanToText
+                      scanField="report"
+                      scanScope={`investigation.${selectedInvestigation.id}`}
+                      scanPatient={selectedInvestigation.patientId || null}
+                      buttonLabel="Scan report"
+                      onTextRecognized={(text) => {
+                        setOcrExtractedText(prev => appendScanText(prev, text));
                         toast.success('Report scanned successfully! Review the extracted text below.');
                       }}
-                      documentType={selectedInvestigation.category === 'imaging' ? 'imaging_report' : 'lab_report'}
                     />
                     {ocrExtractedText && (
                       <div className="mt-4 p-4 bg-gray-50 rounded-lg border">

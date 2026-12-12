@@ -78,8 +78,9 @@ import { createAppointment } from '../../../services/appointmentService';
 import { buildFollowUpAppointment } from '../services/followUpAppointment';
 import { VoiceDictation } from '../../../components/common';
 import ScanToText from '../../../components/common/ScanToText';
-import { appendScanText } from '../../scan-queue/records';
-import { performOCR } from '../../../services/ocrService';
+import { appendScanText, textFieldTarget } from '../../scan-queue/records';
+import { scanImageAsText, savedForLaterText, settleReadNow } from '../../scan-queue/textScan';
+import { FieldScanBanner } from '../../scan-queue/components/FieldScan';
 import PreviousPlansReviewGuard, { type AckSummary } from '../../../components/clinical/PreviousPlansReviewGuard';
 import StructuredEncountersPanel from '../components/clerking/StructuredEncounters';
 import { patientContext, patientIdentifiers, patientLabelOf } from '../services/clerkingService';
@@ -337,73 +338,81 @@ export default function EnhancedFollowUpPage() {
   // ═══════════════════════════════════════════════════════════════════
   // FULL DOCUMENT OCR SCANNER
   // ═══════════════════════════════════════════════════════════════════
+  // The page goes through the scan queue (saved first, read by Claude now or
+  // when the network returns) under its own target; a page read later is
+  // offered back under the button (Review) and filled in the same way.
+  const documentTarget = textFieldTarget('follow-up', 'document');
+
+  /** Distribute text read off a scanned page into the form (now, or on Review). */
+  const fillFromDocumentText = (fullText: string) => {
+    if (!fullText.trim()) {
+      toast.error('No text detected in scanned document', { id: 'doc-scan' });
+      return;
+    }
+
+    // Parse and distribute text into form fields using keyword matching
+    const parsed = parseEncounterDocument(fullText);
+
+    // Step 3: Auto-fill fields
+    if (parsed.chiefComplaint) setValue('chiefComplaint', parsed.chiefComplaint);
+    if (parsed.intervalHistory) setValue('intervalHistory', parsed.intervalHistory);
+    if (parsed.physicalExamination) setValue('physicalExamination', parsed.physicalExamination);
+    if (parsed.treatmentPlan) setValue('treatmentPlan', parsed.treatmentPlan);
+    if (parsed.notes) setValue('notes', parsed.notes);
+    if (parsed.diagnoses.length > 0) {
+      setDiagnoses(prev => [...prev, ...parsed.diagnoses]);
+    }
+
+    // Parse vital signs if found
+    if (parsed.vitals) {
+      const v = { ...emptyVital(), ...parsed.vitals };
+      setVitalEntries(prev => {
+        if (prev.length === 1 && !prev[0].temperature && !prev[0].pulse) {
+          return [v];
+        }
+        return [...prev, v];
+      });
+    }
+
+    // Parse medications if found
+    if (parsed.medications.length > 0) {
+      setMedications(prev => [...prev, ...parsed.medications]);
+    }
+
+    toast.success(
+      `Document scanned! Filled ${Object.values(parsed).filter(v => v && (typeof v === 'string' ? v.length > 0 : Array.isArray(v) ? v.length > 0 : true)).length} sections`,
+      { id: 'doc-scan', duration: 4000 }
+    );
+  };
+
   const handleFullDocumentScan = useCallback(async (imageSource: string | File) => {
+    if (!user || !documentTarget) return;
     setIsScanningDoc(true);
     setScanProgress(10);
 
     try {
       toast.loading('Scanning document...', { id: 'doc-scan' });
-
-      // Step 1: Run OCR on the full document image
       setScanProgress(20);
-      const result = await performOCR(imageSource, {
-        enhanceHandwriting: true,
-        multiPassOCR: true,
-        aggressiveHandwritingMode: true,
-        useCloudOCR: true,
-        medicalContext: true,
+      const outcome = await scanImageAsText({
+        image: imageSource, target: documentTarget, patient: patient ?? null, user,
+        returnPath: window.location.pathname + window.location.search, label: 'Follow-up document',
       });
-
-      setScanProgress(60);
-      const fullText = result.text || '';
-      if (!fullText.trim()) {
-        toast.error('No text detected in scanned document', { id: 'doc-scan' });
+      setScanProgress(80);
+      if (outcome.text === null) {
+        toast(savedForLaterText(outcome), { id: 'doc-scan', icon: '🕒', duration: 7000 });
         return;
       }
-
-      // Step 2: Parse and distribute text into form fields using keyword matching
-      setScanProgress(80);
-      const parsed = parseEncounterDocument(fullText);
-
-      // Step 3: Auto-fill fields
-      if (parsed.chiefComplaint) setValue('chiefComplaint', parsed.chiefComplaint);
-      if (parsed.intervalHistory) setValue('intervalHistory', parsed.intervalHistory);
-      if (parsed.physicalExamination) setValue('physicalExamination', parsed.physicalExamination);
-      if (parsed.treatmentPlan) setValue('treatmentPlan', parsed.treatmentPlan);
-      if (parsed.notes) setValue('notes', parsed.notes);
-      if (parsed.diagnoses.length > 0) {
-        setDiagnoses(prev => [...prev, ...parsed.diagnoses]);
-      }
-
-      // Parse vital signs if found
-      if (parsed.vitals) {
-        const v = { ...emptyVital(), ...parsed.vitals };
-        setVitalEntries(prev => {
-          if (prev.length === 1 && !prev[0].temperature && !prev[0].pulse) {
-            return [v];
-          }
-          return [...prev, v];
-        });
-      }
-
-      // Parse medications if found
-      if (parsed.medications.length > 0) {
-        setMedications(prev => [...prev, ...parsed.medications]);
-      }
-
+      fillFromDocumentText(outcome.text);
       setScanProgress(100);
-      toast.success(
-        `Document scanned! Filled ${Object.values(parsed).filter(v => v && (typeof v === 'string' ? v.length > 0 : Array.isArray(v) ? v.length > 0 : true)).length} sections`,
-        { id: 'doc-scan', duration: 4000 }
-      );
+      await settleReadNow(outcome, user);
     } catch (err) {
       console.error('[DocScan] Error:', err);
-      toast.error('Failed to scan document', { id: 'doc-scan' });
+      toast.error((err as Error)?.message || 'Failed to scan document', { id: 'doc-scan' });
     } finally {
       setIsScanningDoc(false);
       setScanProgress(0);
     }
-  }, [setValue]);
+  }, [user, documentTarget, patient]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Document Parser ──────────────────────────────────────────────
   function parseEncounterDocument(text: string) {
@@ -927,6 +936,8 @@ export default function EnhancedFollowUpPage() {
               }}
             />
           </div>
+          <FieldScanBanner target={documentTarget} patientId={patient?.id ?? patientId ?? null}
+            onApply={fillFromDocumentText} className="mt-2" />
         </div>
       </div>
 

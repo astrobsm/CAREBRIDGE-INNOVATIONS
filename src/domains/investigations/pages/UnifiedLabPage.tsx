@@ -73,7 +73,9 @@ import ScanToText from '../../../components/common/ScanToText';
 import { ScanFieldScope } from '../../scan-queue/components/FieldScan';
 import ECGReader from '../components/ECGReader';
 import RadiologyReader from '../components/RadiologyReader';
-import { performOCR } from '../../../services/ocrService';
+import { scanImageAsText, savedForLaterText, settleReadNow } from '../../scan-queue/textScan';
+import { textFieldTarget } from '../../scan-queue/records';
+import { FieldScanBanner } from '../../scan-queue/components/FieldScan';
 import { proxyChat } from '../../../services/aiProxy';
 // investigationApprovalService import removed (unused - approval handled via InvestigationApprovalPanel)
 import type { Investigation } from '../../../types';
@@ -1872,10 +1874,13 @@ function ResultModal({
   setUploadedFiles: React.Dispatch<React.SetStateAction<File[]>>;
   onSubmit: () => void;
 }) {
+  const { user } = useAuth();
+  // The scan goes through the scan queue (saved first, read by Claude now or
+  // when the network returns); a page read later is offered back here (Review).
+  const resultScanTarget = textFieldTarget(`lab-result.${investigation.id}`, 'document');
   // OCR state
   const [isOCRScanning, setIsOCRScanning] = useState(false);
   const [ocrEngine, setOcrEngine] = useState<string>('');
-  const [ocrConfidence, setOcrConfidence] = useState<number>(0);
   const [capturedImage, setCapturedImage] = useState<string | null>(null);
   const ocrFileRef = useRef<HTMLInputElement>(null);
 
@@ -2005,24 +2010,11 @@ Return ONLY valid JSON, no commentary, no markdown.`;
     return res;
   }, [uniqueParams]);
 
-  // OCR scan handler
-  const handleOCRScan = useCallback(async (imageFile: File | string) => {
-    setIsOCRScanning(true);
-    setOcrEngine('');
-    setOcrConfidence(0);
-    toast.loading('🔍 Scanning document with AI engines...', { id: 'ocr-result' });
+  /** Fill the result fields from text read off a scanned report (now, or on Review). */
+  const fillFromResultText = useCallback(async (scannedText: string) => {
+    const ocrResult = { text: scannedText, engine: 'Claude' };
+    setOcrEngine(ocrResult.engine);
     try {
-      // Step 1: OCR (Claude vision; Tesseract on the device when offline)
-      const ocrResult = await performOCR(imageFile, {
-        enhanceHandwriting: true,
-        aggressiveHandwritingMode: true,
-        useCloudOCR: true,
-        multiPassOCR: true,
-      });
-
-      setOcrEngine(ocrResult.engine);
-      setOcrConfidence(ocrResult.confidence);
-
       if (!ocrResult.text.trim()) {
         toast.error('Could not extract text — try a clearer image', { id: 'ocr-result' });
         return;
@@ -2064,25 +2056,47 @@ Return ONLY valid JSON, no commentary, no markdown.`;
         setInterpretation(ocrResult.text.trim());
       }
 
-      const confidence = Math.round(ocrResult.confidence);
       if (filled === 0) {
         toast.success(
-          `Scanned via ${ocrResult.engine} (${confidence}%). No parameters auto-matched — raw text placed in Interpretation.`,
+          `Scanned via ${ocrResult.engine}. No parameters auto-matched — raw text placed in Interpretation.`,
           { id: 'ocr-result', duration: 6000 }
         );
       } else {
         toast.success(
-          `✅ Scanned via ${ocrResult.engine} (${confidence}%) — ${filled} field(s) filled${aiUsed ? '' : ' · offline parse'}`,
+          `✅ Scanned via ${ocrResult.engine} — ${filled} field(s) filled${aiUsed ? '' : ' · offline parse'}`,
           { id: 'ocr-result', duration: 4000 }
         );
       }
     } catch (err) {
       console.error('[ResultModal OCR]', err);
-      toast.error('OCR scan failed — enter values manually', { id: 'ocr-result' });
+      toast.error('Could not fill the fields — enter values manually', { id: 'ocr-result' });
+    }
+  }, [parseOCRWithAI, parseOCRHeuristic, setResultValues, setInterpretation, uniqueParams]);
+
+  // Scan handler: saved on the device first, read now when it can.
+  const handleOCRScan = useCallback(async (imageFile: File | string) => {
+    if (!user || !resultScanTarget) return;
+    setIsOCRScanning(true);
+    setOcrEngine('');
+    toast.loading('🔍 Scanning document...', { id: 'ocr-result' });
+    try {
+      const outcome = await scanImageAsText({
+        image: imageFile, target: resultScanTarget, patient: investigation.patientId || null, user,
+        returnPath: window.location.pathname + window.location.search, label: `Lab result: ${investigation.typeName || investigation.type || 'investigation'}`,
+      });
+      if (outcome.text === null) {
+        toast(savedForLaterText(outcome), { id: 'ocr-result', icon: '🕒', duration: 7000 });
+        return;
+      }
+      await fillFromResultText(outcome.text);
+      await settleReadNow(outcome, user);
+    } catch (err) {
+      console.error('[ResultModal OCR]', err);
+      toast.error((err as Error)?.message || 'Scan failed — enter values manually', { id: 'ocr-result' });
     } finally {
       setIsOCRScanning(false);
     }
-  }, [parseOCRWithAI, parseOCRHeuristic, setResultValues, setInterpretation, uniqueParams]);
+  }, [user, resultScanTarget, investigation.patientId, investigation.typeName, investigation.type, fillFromResultText]);
 
   const handleFileOCR = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -2133,7 +2147,7 @@ Return ONLY valid JSON, no commentary, no markdown.`;
                 </p>
                 {ocrEngine && !isOCRScanning && (
                   <p className="text-xs text-green-700 mt-1 font-medium">
-                    ✓ Last scan: {ocrEngine} • {ocrConfidence}% confidence
+                    ✓ Last scan: {ocrEngine}
                   </p>
                 )}
               </div>
@@ -2165,7 +2179,7 @@ Return ONLY valid JSON, no commentary, no markdown.`;
                   Upload Image
                   <input
                     type="file"
-                    accept="image/*,application/pdf"
+                    accept="image/*"
                     className="hidden"
                     onChange={handleFileOCR}
                   />
@@ -2188,6 +2202,8 @@ Return ONLY valid JSON, no commentary, no markdown.`;
                 </div>
               </div>
             )}
+            <FieldScanBanner target={resultScanTarget} patientId={investigation.patientId || null}
+              onApply={(text) => { void fillFromResultText(text); }} className="mt-2" />
           </div>
 
           {/* ── Parameter inputs ── */}
