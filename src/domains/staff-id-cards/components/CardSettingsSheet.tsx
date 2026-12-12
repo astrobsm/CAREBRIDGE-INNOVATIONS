@@ -3,6 +3,8 @@
  * logo (optional; replaces the drawn logo and lettering), the signatory's
  * signature (optional; a blank line when absent), the signatory's name and
  * title, the tagline, the footer line and how long a card is valid for.
+ * The signature can be uploaded (photo or scan) or signed here with a finger
+ * or mouse; a drawn signature is cropped and its white made transparent.
  * Only members who may manage home care save them (the server checks too).
  */
 import { useEffect, useMemo, useState } from 'react';
@@ -13,9 +15,31 @@ import { previewModel } from '../model';
 import { DEFAULT_CARD_SETTINGS, normaliseCardSettings, type IdCardSettings } from '../settings';
 import { cardErrorMessage, loadCardSettings, saveCardSettings } from '../service';
 import { settingsImageFrom } from '../cardImages';
+import { signatureFromPad } from '../signatureInk';
+import SignaturePad, { type SignatureValue } from '../../surgery/preop/components/SignaturePad';
 import { CardPreview, btn, btnPrimary } from './StaffCardSheet';
 
 const field = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-base disabled:bg-gray-50';
+
+/** Sign on the screen; "Use this signature" hands back the card-ready PNG. */
+function SignHere({ disabled, onUse, onCancel }: { disabled: boolean; onUse: (png: string) => void; onCancel: () => void }) {
+  const [pad, setPad] = useState<SignatureValue>({ method: 'signature' });
+  const [busy, setBusy] = useState(false);
+  const use = async () => {
+    if (!pad.imageDataUrl) { toast.error('Sign in the box first.'); return; }
+    setBusy(true);
+    try { onUse(await signatureFromPad(pad.imageDataUrl)); } catch (err) { toast.error(err instanceof Error ? err.message : 'The signature could not be used.'); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/40 p-2" data-testid="idcard-sign-here">
+      <SignaturePad label="Sign here (finger, stylus or mouse)" value={pad} onChange={setPad} />
+      <div className="flex gap-2">
+        <button type="button" className={btnPrimary} disabled={disabled || busy || !pad.imageDataUrl} onClick={() => void use()} data-testid="idcard-sign-use">{busy ? 'Preparing…' : 'Use this signature'}</button>
+        <button type="button" className={btn} onClick={onCancel}>Cancel</button>
+      </div>
+    </div>
+  );
+}
 
 function ImageField({ label, help, value, onChange, maxW, maxH, disabled, testId }: {
   label: string; help: string; value: string | null; onChange: (v: string | null) => void; maxW: number; maxH: number; disabled: boolean; testId: string;
@@ -51,6 +75,7 @@ export default function CardSettingsSheet({ canManage, hospitalId, actorName, on
   const [s, setS] = useState<IdCardSettings>(DEFAULT_CARD_SETTINGS);
   const [loaded, setLoaded] = useState<'no' | 'server' | 'device'>('no');
   const [busy, setBusy] = useState(false);
+  const [signing, setSigning] = useState(false);
   useEffect(() => { let live = true; void loadCardSettings(hospitalId).then(r => { if (live) { setS(r.settings); setLoaded(r.fromServer ? 'server' : 'device'); } }); return () => { live = false; }; }, [hospitalId]);
 
   const set = <K extends keyof IdCardSettings>(k: K, v: IdCardSettings[K]) => setS(p => ({ ...p, [k]: v }));
@@ -74,7 +99,9 @@ export default function CardSettingsSheet({ canManage, hospitalId, actorName, on
         <ImageField label="Practice logo (optional)" testId="idcard-logo" value={s.logo} onChange={v => set('logo', v)} maxW={600} maxH={300} disabled={off}
           help="Use the whole logo with the name in it: it replaces the drawn house logo and the “AstroHealth Services” lettering on both sides. PNG with a transparent background looks best." />
         <ImageField label="Signature of the authorised signatory (optional)" testId="idcard-signature" value={s.signature} onChange={v => set('signature', v)} maxW={600} maxH={200} disabled={off}
-          help="A photo or scan of the signature on white paper (or a PNG with a transparent background). Without it the card has a blank line to sign by hand." />
+          help="Sign here on the screen, or upload a photo or scan of the signature on white paper (or a PNG with a transparent background). Without it the card has a blank line to sign by hand." />
+        {!signing && <button type="button" className={btn} disabled={off} onClick={() => setSigning(true)} data-testid="idcard-sign-open">Sign here instead</button>}
+        {signing && <SignHere disabled={off} onCancel={() => setSigning(false)} onUse={png => { set('signature', png); setSigning(false); toast.success('Signature captured. Press Save to keep it.'); }} />}
         <div className="grid sm:grid-cols-2 gap-2">
           <label className="block"><span className="text-sm font-medium">Signatory (first line)</span><input className={field} disabled={off} value={s.signatoryName} maxLength={60} onChange={e => set('signatoryName', e.target.value)} /></label>
           <label className="block"><span className="text-sm font-medium">Signatory (second line)</span><input className={field} disabled={off} value={s.signatoryTitle} maxLength={60} onChange={e => set('signatoryTitle', e.target.value)} /></label>
