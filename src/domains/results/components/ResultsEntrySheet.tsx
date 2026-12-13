@@ -4,6 +4,12 @@
  *   Type results      pick a test (a common panel, or any catalogue test) →
  *                     a form of its components with units and the app's
  *                     reference ranges; the printed range may be typed too
+ *   Paste results     results copied as text (a lab's message, email, portal
+ *                     or PDF text) → identifiers removed on the device →
+ *                     Claude reads them into the same editable tables, one per
+ *                     test per date (pasteLab.ts); nothing is saved until the
+ *                     clinician confirms. The text is kept on the device until
+ *                     saved, so a reload does not lose it.
  *   Scan with Claude  photograph the slips one after another, or choose
  *                     several photos / PDFs from the phone → Claude reads
  *                     each page through the server proxy → pages of the same
@@ -26,7 +32,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { Camera, FolderOpen, Keyboard, Plus, Sparkles, Trash2, X } from 'lucide-react';
+import { Camera, ClipboardPaste, FolderOpen, Keyboard, Plus, Sparkles, Trash2, X } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, Sheet, useActionStatus } from '../../../components/motion';
 import { INVESTIGATION_CATALOG } from '../../../services/investigationRequestService';
@@ -37,7 +43,11 @@ import { MAX_SLIP_PAGES, groupPages, pagesLabel, trayRoom, type PageRead } from 
 import { filesToSlips } from '../slipFiles';
 import { nowLocalInput } from '../../photos/components/PhotoCapture';
 import { LAB_PANELS, PANEL_BY_ID, buildResultRows, flagOfResult, panelRows, unitsFor, type EntryRow, type Flag, type Sex } from '../labPanels';
-import { saveResults } from '../resultsService';
+import { readPastedResults, saveResults } from '../resultsService';
+import { loadPasteDraft, groupPasted, PASTE_MAX_CHARS, savePasteDraft } from '../pasteLab';
+import { clearTrayDraft, loadTrayDraft, saveTrayDraft } from '../slipTrayDraft';
+import { aiFailureReason } from '../../../services/aiProxy';
+import { patientIdentifiers } from '../../clinical/services/clerkingService';
 import { FLAG_LABEL } from './TrendChart';
 import { enqueueScan, loadJobPages, markScanJobApplied, runScanJob, watchScanJob } from '../../scan-queue/queue';
 import { useFormScanJobs } from '../../scan-queue/hooks';
@@ -47,7 +57,7 @@ import type { ScanJob } from '../../scan-queue/records';
 import type { LabSlipFields } from '../../scan-queue/readers';
 import { db } from '../../../database';
 
-type Mode = 'type' | 'scan';
+type Mode = 'type' | 'scan' | 'paste';
 interface Row extends EntryRow {
   id: string;
   units?: string[];
@@ -67,6 +77,11 @@ const toLocalInput = (iso?: string) => {
   d.setHours(9, 0, 0, 0);
   d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
   return d.toISOString().slice(0, 16);
+};
+/** "12 Dec 2026" for a table's tab when it has no pages (pasted). */
+const groupDateLabel = (local: string) => {
+  const d = new Date(local);
+  return Number.isNaN(d.getTime()) ? 'no date' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 };
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
 
@@ -130,11 +145,35 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
   const [jobId, setJobId] = useState<string | null>(null);
   const [deferred, setDeferred] = useState<{ reason: string | null; failed: boolean } | null>(null);
   const earlier = useFormScanJobs('lab_slip', { patientId: patient.id });
+  // Paste: the text (kept on this device until saved) and its read.
+  const pasteStore = typeof localStorage === 'undefined' ? null : localStorage;
+  const [pasteText, setPasteText] = useState(() => loadPasteDraft(pasteStore, patient.id));
+  const [pasting, setPasting] = useState(false);
+  useEffect(() => { savePasteDraft(pasteStore, patient.id, pasteText); }, [pasteStore, patient.id, pasteText]);
+  const readMode = mode === 'scan' || mode === 'paste';
+  // Pages photographed but not yet read are kept on the device (slipTrayDraft.ts).
+  const [restoredPages, setRestoredPages] = useState(0);
+  const trayLoaded = useRef(false);
   const mounted = useRef(true);
   // While a read runs the sheet watches its job (no toast); closing the sheet
   // stops watching, so the toast announces the result instead.
   const unwatch = useRef<() => void>(() => {});
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
+  useEffect(() => {
+    if (initialJobId) { trayLoaded.current = true; return; }
+    let live = true;
+    void loadTrayDraft(patient.id).then(kept => {
+      if (live && kept.length) { setSlips(ss => (ss.length ? ss : kept)); setRestoredPages(kept.length); }
+    }).finally(() => { trayLoaded.current = true; });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patient.id]);
+  useEffect(() => {
+    if (!trayLoaded.current) return;
+    // Read (a scan job holds the pages now) or emptied: nothing to keep.
+    if (jobId || !slips.length) void clearTrayDraft(patient.id);
+    else void saveTrayDraft(patient.id, slips);
+  }, [slips, jobId, patient.id]);
 
   const offered = problems.filter(p => p.status !== 'withdrawn' && p.status !== 'ruled_out');
   const openItems = planItems.filter(i => i.kind === 'investigation' && (i.status === 'pending' || i.status === 'in_progress') && (!problemId || !i.problemId || i.problemId === problemId));
@@ -250,6 +289,44 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
     }
   };
 
+  /** The pasted text → Claude → one editable table per test per date. */
+  const readPasted = async () => {
+    const text = pasteText.trim();
+    if (!text) return;
+    setScanError(null); setPageNotes([]); setUnreadable([]); setScanned(false); setGroups([]); setRows([]);
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      setScanError('You are offline. The pasted text is kept on this device: read it when the network returns, or type the results.');
+      return;
+    }
+    setPasting(true);
+    try {
+      const { scans, notes } = await readPastedResults(text, patientIdentifiers(patient));
+      if (!mounted.current) return;
+      const found = groupPasted(scans);
+      if (!found.length) {
+        setScanError(notes.length ? `Claude found no results: ${notes.join('; ')}` : 'Claude found no results in the pasted text. Check that it holds the results, or type them.');
+        return;
+      }
+      setPageNotes(notes);
+      showGroup(found.map(formOf), 0);
+      setScanned(true);
+    } catch (e) {
+      if (mounted.current) setScanError(`${aiFailureReason(e)} The pasted text is kept here.`);
+    } finally {
+      if (mounted.current) setPasting(false);
+    }
+  };
+
+  const pasteFromClipboard = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t.trim()) { setPasteText(t.slice(0, PASTE_MAX_CHARS)); resetRead(); }
+      else toast.error('The clipboard is empty');
+    } catch {
+      toast.error('The app may not read the clipboard here: long-press the box and choose Paste');
+    }
+  };
+
   /** Open an earlier scan that has been read: its pages back in the tray, its tables to check. */
   const reviewJob = async (job: ScanJob) => {
     const pages = await loadJobPages(job);
@@ -316,7 +393,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
           : [];
         await saveResults({
           patient, testName: g.testName.trim(), panelId: g.panelId && g.panelId !== 'other' ? g.panelId : undefined,
-          results, at: d, mode: 'scan',
+          results, at: d, mode: mode === 'paste' ? 'paste' : 'scan',
           problemId: problemId || undefined, planItemId: g.planItemId || undefined, completePlanItem: !!g.planItemId && g.completePlanItem,
           investigationId: g.requestedId || undefined, slips: slipRows, admissionId,
         }, user);
@@ -324,6 +401,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
         count += results.length;
       }
       if (jobId) await markScanJobApplied(jobId, user);
+      if (mode === 'paste') { savePasteDraft(pasteStore, patient.id, ''); setPasteText(''); }
       fx.done();
       toast.success(ready.length > 1
         ? `${count} results from ${ready.length} tests saved`
@@ -339,7 +417,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
   };
 
   const save = async (close: () => void) => {
-    if (mode === 'scan') { await saveScanned(close); return; }
+    if (readMode) { await saveScanned(close); return; }
     if (!user) { toast.error('Sign in to save results'); return; }
     if (!testName.trim()) { setError('Name the test'); fx.error(); return; }
     if (Number.isNaN(atDate.getTime()) || atDate.getTime() > Date.now() + 5 * 60_000) { setError('Give the date the sample was taken (not in the future)'); fx.error(); return; }
@@ -382,6 +460,8 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
                 className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'type' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><Keyboard size={14} /> Type results</button>
               <button type="button" role="tab" aria-selected={mode === 'scan'} onClick={() => { setMode('scan'); resetRead(); }}
                 className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'scan' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><Sparkles size={14} /> Scan with Claude</button>
+              <button type="button" role="tab" aria-selected={mode === 'paste'} onClick={() => { setMode('paste'); resetRead(); }}
+                className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'paste' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><ClipboardPaste size={14} /> Paste results</button>
             </div>
           </div>
 
@@ -407,6 +487,11 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
           {mode === 'scan' && (
             <div className="rounded-lg border border-dashed border-gray-300 p-3 space-y-2">
               <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} />
+              {restoredPages > 0 && slips.length > 0 && !jobId && (
+                <p className="rounded bg-sky-50 border border-sky-200 p-2 text-xs text-sky-900" data-testid="tray-restored">
+                  {restoredPages === 1 ? 'The page you photographed earlier was kept' : `The ${restoredPages} pages you photographed earlier were kept`} on this device. Add more, or read them with Claude.
+                </p>
+              )}
               <p className="text-xs text-gray-600">Add every page: photograph the slips one after another, or choose several photos or PDFs from the phone. Photograph each page whole, flat and in good light. The pages are saved on this device first; Claude reads the results only (no patient details are sent with the pages), and no result is saved until you confirm the tables.</p>
               {slips.length > 0 && (
                 <ol className="flex flex-wrap gap-3 pt-1" aria-label="Pages to read">
@@ -456,14 +541,45 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
             </div>
           )}
 
-          {mode === 'scan' && scanned && groups.length > 1 && (
+          {mode === 'paste' && (
+            <div className="rounded-lg border border-dashed border-gray-300 p-3 space-y-2">
+              <p className="text-xs text-gray-600">Paste the results as text: from the lab's WhatsApp message, an email, a portal page or a PDF. Several tests and several dates are fine; each date is saved as its own result, so the trends get every point. The patient's name, hospital number and phone are removed on this device before Claude reads it, and no result is saved until you confirm the tables.</p>
+              <textarea aria-label="Pasted results" data-testid="paste-text" rows={8} maxLength={PASTE_MAX_CHARS} value={pasteText}
+                onChange={e => { setPasteText(e.target.value); if (scanned) resetRead(); }}
+                placeholder={'e.g.\nFBC 12/12/2026\nHb 10.2 g/dL (12-16)\nWBC 14.5 x10^9/L H\nPlatelets 320'}
+                className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm font-mono" />
+              <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+                <button type="button" onClick={() => void pasteFromClipboard()} disabled={pasting} className="btn btn-secondary text-sm inline-flex items-center justify-center gap-1 disabled:opacity-50">
+                  <ClipboardPaste size={16} /> Paste from clipboard
+                </button>
+                {pasteText && (
+                  <button type="button" onClick={() => { setPasteText(''); resetRead(); }} disabled={pasting} className="btn btn-secondary text-sm disabled:opacity-50">Clear</button>
+                )}
+                <AsyncButton type="button" status={pasting ? 'working' : 'idle'} workingLabel="Claude is reading…"
+                  disabled={!pasteText.trim() || pasting} onClick={readPasted}
+                  className="col-span-2 px-3 py-2 text-sm rounded-lg bg-indigo-700 text-white disabled:opacity-50">Read with Claude</AsyncButton>
+              </div>
+              <p className="text-[11px] text-gray-500">{pasteText.length.toLocaleString()} of {PASTE_MAX_CHARS.toLocaleString()} characters · kept on this device until saved</p>
+              {scanError && (
+                <div className="rounded bg-amber-50 border border-amber-200 p-2 text-xs text-amber-900 space-y-1">
+                  <p>{scanError}</p>
+                  <button type="button" className="underline" onClick={() => { setMode('type'); choosePanel('fbc'); }}>Type the results instead</button>
+                </div>
+              )}
+              {pageNotes.length > 0 && <p className="text-xs text-amber-800">Claude's notes: {pageNotes.join(' · ')}</p>}
+            </div>
+          )}
+
+          {readMode && scanned && groups.length > 1 && (
             <div className="space-y-2">
-              <p className="text-xs text-gray-600">Claude found {groups.length} tests. Check each one; they are saved together, each with its own pages.</p>
+              <p className="text-xs text-gray-600">{mode === 'paste'
+                ? `Claude found ${groups.length} tables (a test on a date each). Check each one; they are saved together.`
+                : `Claude found ${groups.length} tests. Check each one; they are saved together, each with its own pages.`}</p>
               <div role="tablist" aria-label="Tests found" className="flex flex-wrap gap-2">
                 {groups.map((g, i) => (
                   <button key={g.key} type="button" role="tab" aria-selected={i === active} onClick={() => switchGroup(i)}
                     className={`rounded-full border px-3 py-1.5 text-xs ${i === active ? 'border-sky-700 bg-sky-700 text-white' : 'border-gray-300 bg-white text-gray-700'}`}>
-                    {(i === active ? testName : g.testName) || 'Unnamed test'} · {pagesLabel(g.pages)}
+                    {(i === active ? testName : g.testName) || 'Unnamed test'} · {g.pages.length ? pagesLabel(g.pages) : groupDateLabel(i === active ? at : g.at)}
                   </button>
                 ))}
               </div>
@@ -534,7 +650,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
                   })}
                 </tbody>
               </table>
-              {(panelId === 'other' || mode === 'scan') && (
+              {(panelId === 'other' || readMode) && (
                 <button type="button" onClick={() => setRows(rs => [...rs, blank(rs.length)])} className="mt-1 text-xs text-sky-700 inline-flex items-center gap-1"><Plus size={12} /> Add a row</button>
               )}
             </div>
@@ -573,7 +689,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
             <button type="button" onClick={close} className="px-3 py-2 text-sm rounded-lg border">Cancel</button>
             {showForm && (
               <AsyncButton type="button" status={fx.status} workingLabel="Saving…" doneLabel="Saved" onClick={() => save(close)}
-                className="px-4 py-2 text-sm rounded-lg bg-sky-700 text-white">{mode === 'scan' ? 'Confirm and save' : 'Save results'}</AsyncButton>
+                className="px-4 py-2 text-sm rounded-lg bg-sky-700 text-white">{readMode ? 'Confirm and save' : 'Save results'}</AsyncButton>
             )}
           </div>
         </div>

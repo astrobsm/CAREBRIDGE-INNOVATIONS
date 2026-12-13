@@ -27,7 +27,7 @@ import type { PatientPhoto } from '../photos/records';
 import type { Patient, User } from '../../types';
 import { patientFullName } from '../../utils/patientName';
 import {
-  MAX_ATTEMPTS, READ_TIMEOUT_MS, RUN_INTERVAL_MS, STALE_READING_MS,
+  MAX_ATTEMPTS, READ_TIMEOUT_MS, RUN_INTERVAL_MS, readTimeoutFor, staleReadingAfter,
   confidenceOrNull, isFinal, isTransientError, mergeScanJob, normaliseJob, statusMayMove,
   type ScanJob, type ScanPage, type ScanPageRef, type ScanTarget,
 } from './records';
@@ -249,7 +249,8 @@ async function readOnce(id: string): Promise<ScanJob | undefined> {
   } else {
     const ctrl = new AbortController();
     controllers.set(id, ctrl);
-    const timer = setTimeout(() => ctrl.abort(), env.readTimeoutMs);
+    // Page-by-page readers get the timeout once per page (records.ts).
+    const timer = setTimeout(() => ctrl.abort(), readTimeoutFor(job.target, pages.length, env.readTimeoutMs));
     try {
       result = await env.read(job.target, pages.map(p => ({ id: p.id, dataUrl: p.dataUrl })), ctrl.signal, { id: job.id, returnPath: job.returnPath, fields: job.fields });
     } catch (e) {
@@ -311,7 +312,7 @@ export function runScanQueue(): Promise<number> {
       const now = env.now().getTime();
       const all = (await db.scanJobs.where('deviceId').equals(mine).toArray()).map(normaliseJob);
       for (const j of all) {
-        if (j.status === 'reading' && !inflight.has(j.id) && now - new Date(j.updatedAt).getTime() > STALE_READING_MS) {
+        if (j.status === 'reading' && !inflight.has(j.id) && now - new Date(j.updatedAt).getTime() > staleReadingAfter(j.target, j.pageRefs?.length ?? 1)) {
           await change(j.id, cur => (cur.status === 'reading' ? { ...cur, status: 'queued', lastError: 'The read was interrupted: it will be read again.', updatedAt: iso() } : null));
         }
       }
