@@ -577,7 +577,21 @@ export const planEn = {
       warning: [
         'A lump becomes very painful and swollen, or you have a fever.',
         'An area stays open and does not heal for many weeks.',
+        'Redness spreads fast, the skin turns dark, or you feel very unwell.',
+        'Your skin or eyes turn yellow, or you have bad or bloody diarrhoea while on the tablets.',
       ],
+      plan: {
+        about: 'This is a long-term condition of the skin folds. It is common, it is not an infection, it is not caused by poor washing and you cannot pass it to anyone. Treating it early stops tunnels and scars forming.',
+        skin: 'Wash the affected areas once a day with the antiseptic wash we give you. Trim hair with clippers instead of shaving over sore spots. Wear loose cotton clothes.',
+        smoking: 'Stopping smoking is one of the most helpful things you can do for this condition. Ask us for help to stop.',
+        weight: 'If we have advised it, losing a little weight (5 to 10 kg for every 100 kg you weigh) often means fewer and milder flares.',
+        pain: 'Use the pain tablets as agreed. A warm, clean cloth held on a new painful lump can ease it.',
+        dressings: 'Cover areas that leak with a soft dressing that does not stick, and change it when it is wet through. Avoid sticky tape on sore skin.',
+        iandd: 'Draining the boil gives quick relief, but the lump usually comes back. We will plan a small procedure to stop it returning at this spot.',
+        deroof: 'A small procedure under local anaesthetic opens the tunnel under the skin so it heals from the bottom up. It needs daily dressings for 2 to 6 weeks.',
+        surgery: 'An operation to remove the affected skin in long-standing areas. It is the treatment most likely to stop it coming back in that area.',
+        review: 'Come back on the date we give you, and bring your medicines. We will check each area, ask how you are coping and adjust the treatment.',
+      },
     },
     acute_burn: {
       name: 'A burn injury',

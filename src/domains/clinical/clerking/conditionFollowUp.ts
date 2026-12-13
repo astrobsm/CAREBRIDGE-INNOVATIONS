@@ -32,6 +32,7 @@ import {
   CONDITIONS, CONDITION_BY_ID, PAEDIATRIC_ADDON, anticipatedComplicationsFor, conditionsIn, findCondition, followUpItemsFor, isPaediatric,
   type AnticipatedComplication, type FollowUpItem,
 } from '../clerkingPlan/conditions';
+import { hsBaselineFrom } from '../clerkingPlan/conditions/hidradenitis';
 
 // ── Who is a child ─────────────────────────────────────────────────────────
 
@@ -211,6 +212,8 @@ export function baselineValues(data: ClerkingData): Record<string, ItemValue> {
     ['head_circumference', all.paed_hc], ['muac', all.paed_muac], ['pain_score', vit.pain_score ?? all.pain_score],
   ];
   for (const [id, v] of map) { const n = numOf(v); if (out[id] == null && n != null) out[id] = n; }
+  // Hidradenitis: the per-area counts and stages, totalled (IHS4, AN count, worst Hurley).
+  for (const [id, v] of Object.entries(hsBaselineFrom(all))) if (out[id] == null) out[id] = v;
   return out;
 }
 
@@ -232,6 +235,13 @@ export function valueHistory(followUps: DatedFollowUp[], baseline?: { at: string
       }
     }
   }
+  return out;
+}
+
+/** The oldest value of each item (the baseline: usually the initial clerking). */
+export function firstValues(history: Record<string, RecordedValue[]>): Record<string, RecordedValue> {
+  const out: Record<string, RecordedValue> = {};
+  for (const [id, xs] of Object.entries(history)) if (xs.length) out[id] = xs[0];
   return out;
 }
 

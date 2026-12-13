@@ -163,7 +163,7 @@ export function lesionFeatures(c: Answers, facts: Pick<PatientFacts, 'diabetes' 
     thickenedNerves: S(AU.signs[12]),
     grains: S(AU.signs[13]) || c.is('au_ex_base', AU.base[5]),
     acralPigmented: S(AU.signs[14]) || c.is('pig_site_type', 'Sole of foot', 'Palm', 'Under a nail') || c.is('pig_ex_morphology', 'Nail streak / Hutchinson sign'),
-    flexuralSinuses: S(AU.signs[15]) || c.has('hs_ex_hurley'),
+    flexuralSinuses: S(AU.signs[15]) || c.has('hs_ex_hurley') || c.has('hs_ex_regions'),
     protuberantPlaque: S(AU.signs[16]),
     venous: S(AU.signs[17]) || c.is('cw_cause', 'Venous') || c.is('cw_ex_skin', 'Venous eczema / haemosiderin / lipodermatosclerosis'),
     absentPulses: c.is('au_ex_pulses', AU.pulses[1]) || c.is('cw_ex_pulses', 'Both absent', 'Weak / one absent'),
@@ -191,7 +191,7 @@ export function lesionFeatures(c: Answers, facts: Pick<PatientFacts, 'diabetes' 
       nikolsky: c.is('sjs_ex_morphology', SJS.morphology[3]),
     },
     pigmented: { abcde, evolving },
-    hsNodules: c.has('hs_ex_hurley') || S(AU.signs[15]),
+    hsNodules: c.has('hs_ex_hurley') || c.has('hs_ex_regions') || S(AU.signs[15]),
     histology: (() => { const h = c.a('au_histo'); return typeof h === 'string' && h !== 'Not done' ? h : null; })(),
     darkSkin: c.is('au_ex_skin', AU.skin[0]) || !c.has('au_ex_skin'),
     documented: false,
@@ -201,4 +201,4 @@ export function lesionFeatures(c: Answers, facts: Pick<PatientFacts, 'diabetes' 
 }
 
 /** Answers that mean the clinician described a lesion or ulcer at all. */
-const PREFIX_PROBE = ['au_duration', 'au_ex_edge', 'au_ex_signs', 'au_systemic', 'au_assoc', 'au_progress', 'cw_duration', 'cw_ex_edge', 'cw_atypical', 'cw_cause', 'pig_ex_abcde', 'pig_site_type', 'pig_change', 'sjs_mucosa', 'sjs_ex_morphology', 'hs_ex_hurley', 'kel_ex_type'];
+const PREFIX_PROBE = ['au_duration', 'au_ex_edge', 'au_ex_signs', 'au_systemic', 'au_assoc', 'au_progress', 'cw_duration', 'cw_ex_edge', 'cw_atypical', 'cw_cause', 'pig_ex_abcde', 'pig_site_type', 'pig_change', 'sjs_mucosa', 'sjs_ex_morphology', 'hs_ex_hurley', 'hs_ex_regions', 'kel_ex_type'];

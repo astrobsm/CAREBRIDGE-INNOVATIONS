@@ -30,7 +30,7 @@ import { savePlanDraft, updatePlan } from '../../clerkingPlan/service';
 import { formTitle, ReturnedNotice, ReviewBanner, useClerkingReview } from './NurseReview';
 import type { ComplaintEntry } from '../../clerking/types';
 import {
-  activeConditions, complicationFlags, conditionPanels, lastValues, suggestNextReview, valueHistory,
+  activeConditions, complicationFlags, conditionPanels, firstValues, lastValues, suggestNextReview, valueHistory,
   type ConditionReview, type DatedFollowUp,
 } from '../../clerking/conditionFollowUp';
 import { ConditionFollowUpSection } from './ConditionFollowUpSection';
@@ -193,7 +193,9 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
   const active = useMemo(() => (history ? activeConditions({
     initial: initialData, laterComplaints: [...history.later, ...data.newComplaints], planConditionIds: history.planIds, problems, ctx,
   }) : null), [history, initialData, data.newComplaints, problems, ctx]);
-  const last = useMemo(() => (history ? lastValues(valueHistory(history.followUps, initialData?.version && initial ? { at: new Date(initial.createdAt).toISOString(), data: initialData } : null)) : {}), [history, initialData, initial]);
+  const valueHist = useMemo(() => (history ? valueHistory(history.followUps, initialData?.version && initial ? { at: new Date(initial.createdAt).toISOString(), data: initialData } : null) : null), [history, initialData, initial]);
+  const last = useMemo(() => (valueHist ? lastValues(valueHist) : {}), [valueHist]);
+  const baselines = useMemo(() => (valueHist ? firstValues(valueHist) : {}), [valueHist]);
   const statusNow = encounter?.clerking.status;
   // Add a review for every active condition not yet in the follow-up (never remove one), with the last values.
   useEffect(() => {
@@ -408,7 +410,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             ))}
           </Section>
 
-          <ConditionFollowUpSection reviews={data.conditions || []} panels={panels} problems={problems.filter(p => open(p.status))} at={data.visitAt || new Date().toISOString()}
+          <ConditionFollowUpSection reviews={data.conditions || []} panels={panels} problems={problems.filter(p => open(p.status))} at={data.visitAt || new Date().toISOString()} baselines={baselines}
             onChange={conditions => setData(d => ({ ...d, conditions }))} nextReview={data.nextReview} suggested={suggestedReview}
             onNextReview={nextReview => setData(d => ({ ...d, nextReview }))} onAddToPlan={readOnly ? undefined : addReviewToPlan} readOnly={readOnly} />
 
