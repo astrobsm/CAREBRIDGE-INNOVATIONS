@@ -1,6 +1,7 @@
 /**
  * Dermatology and rheumatology conditions: the "Atypical ulcer / possible
- * inflammatory cause" screen, SJS / TEN, and hidradenitis suppurativa.
+ * inflammatory cause" screen, SJS / TEN, and hidradenitis suppurativa (its
+ * template lives in ./hidradenitis.ts, driven by the HS care-planning protocol).
  *
  * Their plan lines come from the derm & rheum knowledge base
  * (domains/derm-rheum/kb), so the investigations, referrals and warnings are
@@ -13,6 +14,7 @@ import { screen, type Candidate } from '../../../derm-rheum/screen';
 import { dermHardRules } from '../../../derm-rheum/hardRules';
 import { KB_BY_ID, KB_VERSION, SPECIALTY_LABEL, type KbCondition } from '../../../derm-rheum/kb';
 import { SCORTEN, scortenItems } from '../../../derm-rheum/scores';
+import { HIDRADENITIS } from './hidradenitis';
 
 const L = P.conditions;
 const DR = P.dermRheum;
@@ -197,57 +199,7 @@ export const SJS_TEN: ConditionTemplate = {
   },
 };
 
-// ── Hidradenitis suppurativa ──────────────────────────────────────────────
-const HURLEY_OPTS = ['Hurley I — abscesses without tracts or scarring', 'Hurley II — recurrent abscesses with tracts and scarring, separate areas', 'Hurley III — diffuse, interconnected tracts across the area'];
-export const HIDRADENITIS: ConditionTemplate = {
-  id: 'hidradenitis', label: 'Hidradenitis suppurativa', group: 'Skin and soft tissue', prefix: 'hs_',
-  synonyms: ['hidradenitis suppurativa', 'hidradenitis', 'acne inversa', 'HS', 'recurrent armpit boils', 'groin boils'],
-  complaintIds: [], suggestFor: ['lump', 'sinus_fistula'],
-  history: {
-    id: 'cond_hidradenitis', title: 'Hidradenitis history',
-    questions: [
-      multi('hs_sites', 'Areas affected', ['Armpits', 'Groin', 'Buttocks / perianal', 'Under the breasts', 'Neck / nape', 'Other']),
-      sel('hs_duration', 'Recurrent for', ['Under 6 months', '6 months–2 years', 'Over 2 years']),
-      sel('hs_flares', 'Flares', ['Under 2 a year', '2–6 a year', 'Constant']),
-      multi('hs_previous', 'Treatment so far', ['None', 'Incision and drainage', 'Antibiotic courses', 'Excision', 'Biologic']),
-    ],
-  },
-  exam: {
-    id: 'cond_hidradenitis_exam', title: 'Hidradenitis examination',
-    questions: [
-      exSel('hs_ex_hurley', 'Hurley stage (worst area)', HURLEY_OPTS),
-      exSel('hs_ex_chronic', 'A long-standing open area that does not heal', ['No', 'Yes'], { redFlags: ['Yes'] }),
-    ],
-  },
-  classification: { name: 'Hurley staging (I–III)', source: 'Hurley HJ 1989, in Roenigk RK, Roenigk HH, eds. Dermatologic Surgery.' },
-  sources: ['Zouboulis CC et al. J Eur Acad Dermatol Venereol. 2015;29(4):619-644.', 'Alikhan A et al. J Am Acad Dermatol. 2019;81(1):76-90 and 91-101.'],
-  anticipatedComplications: [
-    comp('hs_flare', 'Flare / acute abscess', 'routine', 'any time', ['Painful new nodules or abscesses'], 'Short course of antibiotics, deroofing or drainage; review long-term treatment'),
-    comp('hs_recurrence', 'Recurrence after surgery', 'routine', 'months', ['New tracts at or beyond the excision margin'], 'Medical treatment; wider excision; weight and smoking support'),
-    comp('hs_scc', 'Squamous cell carcinoma in long-standing perineal / gluteal disease', 'urgent', 'years', ['Non-healing ulcer, new growth or bleeding in chronic tracts'], 'Biopsy; Skin / soft-tissue malignancy template'),
-    comp('immunosuppression_harm', 'Adverse effects of steroids / immunosuppressants', 'urgent', 'weeks to months', ['Cough, night sweats, weight loss (TB reactivation on biologics)', 'Fever'], 'Screen for TB and hepatitis before biologics; urgent review if symptoms'),
-    CX.woundInfection,
-  ],
-  followUp: {
-    items: [fuCheck('hs_hurley', 'Hurley stage', ['I', 'II', 'III']), fuScore('hs_ihs4', 'IHS4 score'), fuMeasure('hs_draining_tunnels', 'Draining tunnels', 'count'), fuAsk('hs_flares', 'Flares since the last visit', ['None', '1–2', '3 or more']), FU.pain, FU.weight],
-    reviewIntervalDays: 84,
-    dischargeCriteria: ['Long-term condition: controlled and managed with dermatology; discharge from the surgical clinic once wounds have healed'],
-  },
-  plan: c => {
-    const stage = HURLEY_OPTS.findIndex(o => c.is('hs_ex_hurley', o)) + 1;
-    const kb = KB_BY_ID.hidradenitis;
-    const out: TemplateLine[] = [
-      problem('hs', `Hidradenitis suppurativa${stage ? `, Hurley ${['', 'I', 'II', 'III'][stage]}` : ' (Hurley stage not documented)'}${list(c.a('hs_sites')).length ? `: ${list(c.a('hs_sites')).join(', ')}` : ''}`, { patient: L.hidradenitis.name }),
-      proc('hs_medical', stage >= 2 ? kb.management.definitive[0] : 'Topical clindamycin 1% twice daily to lesions; stop smoking; weight support', 'Hurley-based treatment (European S1 2015; North American 2019)', { patient: L.hidradenitis.options.medicines }),
-      ...counselAll('hs', L.hidradenitis.counselling),
-      followUp('hs_review', 'In 8–12 weeks', 'Response to treatment', 70, { patient: 'A check of how the treatment is working' }),
-    ];
-    if (stage >= 2) out.push(proc('hs_surgery', kb.management.definitive[1], 'Hurley II–III: tracts do not resolve with medicines alone', { procedureReviewModuleId: 'wound_care_review', patient: L.hidradenitis.options.surgery }), ...kbLines([{ id: 'hidradenitis', label: kb.label, score: 4, why: [], mustNotMiss: false }]).filter(l => l.section === 'referrals'));
-    if (c.is('hs_ex_chronic', 'Yes')) out.push({ id: 'inv:hs_biopsy', section: 'investigations', text: 'Biopsy of the long-standing non-healing area', why: 'Squamous cell carcinoma in chronic hidradenitis (especially buttocks / perineum)', urgency: 'soon', test: { id: 'histo_wound_edge' }, patient: P.tests.biopsy });
-    return out;
-  },
-};
-
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : v == null || v === '' ? [] : [String(v)]);
 
+export { HIDRADENITIS };
 export const DERM_RHEUM_TEMPLATES: ConditionTemplate[] = [ATYPICAL_ULCER, SJS_TEN, HIDRADENITIS];

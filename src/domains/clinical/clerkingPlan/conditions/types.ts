@@ -89,6 +89,8 @@ export interface FollowUpItem {
   kind: FollowUpItemKind;
   unit?: string;
   options?: string[];
+  /** Worked out from the other items (shown, not typed). */
+  computed?: boolean;
 }
 
 export interface FollowUpSpec {

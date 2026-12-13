@@ -6,6 +6,10 @@
  * complication entry when the follow-up is signed); new complications not
  * listed; the discharge criteria; and the next review date from the
  * conditions' review intervals.
+ *
+ * Hidradenitis gets a worked-out review (derm-rheum/hs): AN count, IHS4,
+ * HiSCR and IHS4-55 against the baseline, the targets, one response category
+ * and what to do next, from the counts typed here.
  */
 import React from 'react';
 import type { ClinicalProblem, ComplicationSeverity } from '../../clerking/records';
@@ -18,6 +22,8 @@ import type { FollowUpItem } from '../../clerkingPlan/conditions';
 import { Section } from './fields';
 import { analyteForQuestion } from '../../clerking/questionUnits';
 import { ClerkingUnitInput } from './ClerkingUnitInput';
+import { HS_CONDITION_ID, hsReviewFromValues, withHsComputed } from '../../../derm-rheum/hs/hsFollowUp';
+import type { HsReview } from '../../../derm-rheum/hs/hsEngine';
 
 const SEV_TONE: Record<string, string> = { routine: 'bg-gray-100 text-gray-700', urgent: 'bg-amber-100 text-amber-900', emergency: 'bg-red-100 text-red-800' };
 const fmtDay = (iso: string) => new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
@@ -29,6 +35,15 @@ const ItemField: React.FC<{ item: FollowUpItem; value: ItemValue | undefined; la
   const change = last && value !== undefined && value !== '' ? describeChange(item, last, value, at) : null;
   // A measure in a unit of a shared analyte (creatinine, bilirubin, weight...) can be typed in any of its units; stored as before.
   const analyte = item.kind === 'measure' ? analyteForQuestion(item.label, item.unit) : undefined;
+  if (item.computed) {
+    return (
+      <div className="py-1.5 flex flex-wrap items-center justify-between gap-2" data-testid={`computed-${item.id}`}>
+        <span className="text-sm text-gray-800">{item.label} <span className="text-[11px] text-gray-500">(worked out)</span></span>
+        <span className="text-sm font-semibold text-gray-900">{value === undefined || value === '' ? '—' : withUnit(value, item.unit)}</span>
+        {change && <p className="w-full text-[11px] text-sky-800">{change.line}</p>}
+      </div>
+    );
+  }
   return (
     <div className="py-1.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -73,12 +88,36 @@ interface Props {
   nextReview?: NextReview;
   suggested: NextReview | null;
   onNextReview: (n: NextReview | undefined) => void;
+  /** The first recorded value of each item (the baseline), for worked-out reviews (hidradenitis). */
+  baselines?: Record<string, { value: ItemValue; at: string }>;
   /** Adds the next review to the treatment plan as a follow-up line (booked with the plan). Absent: no plan open. */
   onAddToPlan?: () => void;
   readOnly?: boolean;
 }
 
-export const ConditionFollowUpSection: React.FC<Props> = ({ reviews, panels, problems, at, onChange, nextReview, suggested, onNextReview, onAddToPlan, readOnly }) => {
+const TICK = (met: boolean | null) => (met == null ? '·' : met ? '✓' : '✗');
+const HISCR = { achieved: 'achieved', not_achieved: 'not achieved', not_applicable: 'not applicable (baseline AN under 3)' } as const;
+const RESPONSE_TONE: Record<string, string> = { controlled: 'bg-emerald-100 text-emerald-900', partial_response: 'bg-amber-100 text-amber-900', non_response: 'bg-red-100 text-red-800', worsening: 'bg-red-100 text-red-800', intolerance: 'bg-amber-100 text-amber-900', poor_adherence: 'bg-amber-100 text-amber-900' };
+const pct = (n: number | null) => (n == null ? '—' : `${n > 0 ? '−' : n < 0 ? '+' : ''}${Math.abs(n)}%`);
+
+/** The worked-out HS review (counts vs baseline → response and next step). */
+const HsReviewCard: React.FC<{ review: HsReview | null }> = ({ review: r }) => (
+  <div className="rounded-lg border border-violet-200 bg-violet-50/50 p-2 space-y-1.5 text-xs text-gray-800" data-testid="hs-review">
+    <p className="font-semibold text-violet-900">HS review (worked out from the counts)</p>
+    {!r ? <p className="text-gray-600">Record the nodule, abscess and draining-tunnel counts to get the assessment.</p> : (
+      <>
+        <p>AN count <b>{r.an ?? '—'}</b>{r.baselineAn != null && <> (baseline {r.baselineAn}, {pct(r.anChangePct)})</>} · IHS4 <b>{r.ihs4 ?? '—'}</b>{r.ihs4Band && ` ${r.ihs4Band}`}{r.baselineIhs4 != null && <> (baseline {r.baselineIhs4}, {pct(r.ihs4ChangePct)})</>}</p>
+        <p>HiSCR50 {HISCR[r.hiscr50]} · HiSCR75 {HISCR[r.hiscr75]} · HiSCR90 {HISCR[r.hiscr90]} · IHS4-55 {r.ihs4_55 ? r.ihs4_55.replace('_', ' ') : '—'}</p>
+        <ul className="grid gap-0.5 sm:grid-cols-2">{r.targets.map(t => <li key={t.id}><span className={t.met == null ? 'text-gray-400' : t.met ? 'text-emerald-700' : 'text-red-700'}>{TICK(t.met)}</span> {t.label}</li>)}</ul>
+        {r.response && <p><span className={`px-1.5 py-0.5 rounded-full font-semibold ${RESPONSE_TONE[r.response]}`} data-testid="hs-response">{r.response.replace('_', ' ')}</span> <span className="text-gray-600">{r.reasoning}</span></p>}
+        <p className="font-medium text-gray-900" data-testid="hs-action">Next: {r.action}</p>
+        {r.nextReviewWeeks && <p className="text-gray-600">Review in {r.nextReviewWeeks}. A draft for the clinician to confirm.</p>}
+      </>
+    )}
+  </div>
+);
+
+export const ConditionFollowUpSection: React.FC<Props> = ({ reviews, panels, problems, at, baselines, onChange, nextReview, suggested, onNextReview, onAddToPlan, readOnly }) => {
   const set = (i: number, patch: Partial<ConditionReview>) => onChange(reviews.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   if (!reviews.length) return null;
   return (
@@ -88,9 +127,13 @@ export const ConditionFollowUpSection: React.FC<Props> = ({ reviews, panels, pro
         const panel = panels.find(p => p.conditionId === r.conditionId);
         if (!panel) return null;
         const positives = positiveComplications(r);
+        const isHs = r.conditionId === HS_CONDITION_ID;
+        const base = isHs ? Object.fromEntries(Object.entries(baselines || {}).map(([k, x]) => [k, x.value])) : {};
+        const prev = isHs ? Object.fromEntries(Object.entries(r.previous || {}).map(([k, x]) => [k, x.value])) : {};
         const setValue = (id: string, v: ItemValue | undefined) => {
-          const values = { ...r.values };
+          let values: Record<string, ItemValue> = { ...r.values };
           if (v === undefined) delete values[id]; else values[id] = v;
+          if (isHs) values = withHsComputed(values, base, prev);
           set(i, { values });
         };
         const setSign = (cid: string, sign: string, a: SignAnswer | undefined) => {
@@ -118,6 +161,8 @@ export const ConditionFollowUpSection: React.FC<Props> = ({ reviews, panels, pro
                 {panel.items.map(item => <ItemField key={item.id} item={item} value={r.values[item.id]} last={r.previous?.[item.id]} at={at} onChange={v => setValue(item.id, v)} />)}
               </div>
             )}
+
+            {isHs && <HsReviewCard review={hsReviewFromValues(r.values, base, prev)} />}
 
             {panel.complications.length > 0 && (
               <div className="rounded-lg border border-amber-200 bg-amber-50/40 p-2 space-y-2">
