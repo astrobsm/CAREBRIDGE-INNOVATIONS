@@ -420,9 +420,10 @@ export function hsPlan(i: HsInput): HsPlan {
   } else if (bmi == null) missing.push('Weight and height (BMI decides weight support and metformin)');
   text('counselling', 'diet', 'Some patients improve avoiding dairy and brewer\'s yeast (low-quality evidence; patient preference)');
   // Pain plan
-  med('paracetamol', 'core', 'Pain plan');
-  med('ibuprofen', 'option', 'Pain plan: add an NSAID if no contraindication');
-  text('counselling', 'pain', 'Warm compress for acute nodules; avoid long-term opioids', { patientKey: 'pain' });
+  // Pain: the plan's own analgesia lines (paracetamol, and an NSAID unless contraindicated) are the medicines;
+  // the protocol's pain plan is written here so there is never a second active paracetamol line.
+  const pc = HS_DRUGS.paracetamol.med, nsaid = HS_DRUGS.ibuprofen.med;
+  text('counselling', 'pain', `Pain plan: ${pc.drug.toLowerCase()} ${pc.dose} ${pc.frequency} (${pc.cautions.join('; ')}) ± an NSAID such as ${nsaid.drug.toLowerCase()} ${nsaid.dose} ${nsaid.frequency} (${nsaid.cautions.join('; ')}). Warm compress for acute nodules; avoid long-term opioids`, { patientKey: 'pain' });
   if (fset.has('neuropathic_pain')) text('counselling', 'neuropathic', 'Neuropathic features: consider amitriptyline 10–25 mg at night, or gabapentin (specialist titration)');
   text('monitoring', 'photos', 'Baseline photos of each affected area (same position, distance and lighting) for comparison');
   text('monitoring', 'phq', i.phq2 != null && i.phq2 >= 3 ? `PHQ-2 ${i.phq2}: complete a PHQ-9 today` : 'PHQ-2 at every visit (PHQ-9 if 3 or more)');

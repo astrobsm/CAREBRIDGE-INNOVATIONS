@@ -80,8 +80,10 @@ describe('HS plan: the worked example (protocol Appendix B)', () => {
     for (const id of ['hba1c', 'fbc', 'crp', 'hiv']) expect(line(p, id), id).toBeTruthy();
     expect(p.reviewDays).toBe(42);
   });
-  it('alternatives are options, not active medicines', () => {
-    expect(meds(p).filter(l => l.role === 'option').map(l => l.drug)).toEqual(expect.arrayContaining(['ibuprofen', 'zinc']));
+  it('alternatives are options, not active medicines; the pain plan is written, never a second paracetamol line', () => {
+    expect(meds(p).filter(l => l.role === 'option').map(l => l.drug)).toEqual(expect.arrayContaining(['zinc']));
+    expect(meds(p).some(l => l.drug === 'paracetamol' || l.drug === 'ibuprofen')).toBe(false);
+    expect((line(p, 'pain') as { text: string }).text).toMatch(/^Pain plan: paracetamol 1 g every 6–8 hours \(Max 4 g\/day; 2–3 g\/day if low weight/);
   });
 });
 

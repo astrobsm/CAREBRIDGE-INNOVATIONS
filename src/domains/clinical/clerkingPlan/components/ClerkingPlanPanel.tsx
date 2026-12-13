@@ -187,7 +187,7 @@ export const ClerkingPlanPanel: React.FC<ClerkingPlanPanelProps> = React.memo(fu
     const res = await requestClaudePlan({ data: p.data, ctx: p.ctx, rules, weightKg: Number(p.data.vitals?.weight) || null, results, identifiers: p.identifiers });
     if (res.status === 'error') { setAi({ state: 'error', message: res.message }); return; }
     setAi({ state: 'loading', stage: 2 });
-    await updatePlan(r.id, { aiDraft: { draft: res.value, lines: draftToLines(res.value), inputsHash: rules.inputsHash, at: new Date().toISOString(), by: user?.id, missingHardRules: res.missingHardRules } });
+    await updatePlan(r.id, { aiDraft: { draft: res.value, lines: draftToLines(res.value, rules), inputsHash: rules.inputsHash, at: new Date().toISOString(), by: user?.id, missingHardRules: res.missingHardRules } });
     setAi({ state: 'idle' });
     toast.success('Claude drafted a plan — check each line before accepting it');
   };

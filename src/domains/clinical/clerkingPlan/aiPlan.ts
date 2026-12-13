@@ -22,6 +22,8 @@ import type { ClerkingData } from '../clerking/types';
 import { norm, objArray, str, strArray } from '../../calculators/ai/calculatorAiPlan';
 import type { PlanLine, PlanSection, RulesPlan } from './types';
 
+import { HS_CONDITION, hsCheckAiLines, hsProtocolBrief } from '../../derm-rheum/hs/hsAiCheck';
+
 export const AI_SOURCE = { kind: 'ai' as const, label: 'Claude (AI-drafted — check before use)' };
 
 export const CLERKING_PLAN_SYSTEM_PROMPT = `You are a senior consultant plastic and reconstructive surgeon and wound-care specialist in a private practice in Nigeria. Resources are limited: intermittent laboratory access, results that may take days, no guaranteed ICU, and drugs and dressings commonly stocked in Nigerian pharmacies; patients usually pay out of pocket.
@@ -115,7 +117,9 @@ export function buildPlanPrompt(i: PlanAiContext): string {
   const header = i.rules.hardRules.length
     ? `HARD RULES (quote each verbatim in hard_rules_quoted; never break one):\n${i.rules.hardRules.map(r => `- ${r}`).join('\n')}\n\n`
     : 'There are no hard rules for this plan; return "hard_rules_quoted": [].\n\n';
-  return deidentifyText(`${header}CLERKING AND RULES PLAN:\n${json}`, i.identifiers ?? []);
+  // Condition protocols the practice owns: their rules and dose tables (hidradenitis).
+  const protocols = hasHs(i.rules) ? `${hsProtocolBrief()}\n\n` : '';
+  return deidentifyText(`${header}${protocols}CLERKING AND RULES PLAN:\n${json}`, i.identifiers ?? []);
 }
 
 // ── Validation ──────────────────────────────────────────────────────────────
@@ -190,7 +194,14 @@ export function daysFromWhen(when: string): number | undefined {
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50);
 
 /** The draft as plan lines (source: Claude), for accept / reject / edit. */
-export function draftToLines(d: AiPlanDraft): PlanLine[] {
+const hasHs = (rules: Pick<RulesPlan, 'conditions'>) => rules.conditions.some(c => c.id === HS_CONDITION);
+
+/**
+ * Claude's draft as plan lines. With the rules plan: lines that conflict with a
+ * condition protocol (hidradenitis: an excluded medicine or an off-table dose)
+ * are marked not recommended, with the reason.
+ */
+export function draftToLines(d: AiPlanDraft, rules?: Pick<RulesPlan, 'conditions' | 'lines'>): PlanLine[] {
   const out: PlanLine[] = [];
   const add = (section: PlanSection, key: string, l: Omit<PlanLine, 'id' | 'section' | 'source'>) => {
     const id = `ai:${section}:${slug(key)}`;
@@ -208,7 +219,7 @@ export function draftToLines(d: AiPlanDraft): PlanLine[] {
   d.monitoring.forEach(m => add('monitoring', m, { text: m }));
   d.followUp.forEach(f => add('follow_up', `${f.when}_${f.purpose}`, { text: `${f.when}: ${f.purpose}`, followUp: { when: f.when, purpose: f.purpose, days: daysFromWhen(f.when) }, patient: undefined }));
   d.referrals.forEach(r => add('referrals', r, { text: r }));
-  return out;
+  return rules && hasHs(rules) ? hsCheckAiLines(out, rules.lines) : out;
 }
 
 // ── Request ─────────────────────────────────────────────────────────────────
