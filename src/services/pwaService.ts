@@ -1,5 +1,6 @@
 // PWA Service - Install prompt, Service Worker registration, and update handling
 import { useState, useEffect, useCallback } from 'react';
+import { applyWaitingVersionNow, reloadOnControllerChange, UPDATE_CHECK_EVERY_MS } from './pwaUpdateRules';
 
 // Types
 interface BeforeInstallPromptEvent extends Event {
@@ -19,6 +20,42 @@ interface PWAState {
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let swRegistration: ServiceWorkerRegistration | null = null;
 let updateAvailable = false;
+// A new version never reloads the page on its own once the user is working:
+// a reload loses anything typed or scanned but not yet saved. See pwaUpdateRules.ts.
+const loadedAt = Date.now();
+let userInteracted = false;
+let reloadRequested = false;
+let reloading = false;
+let lastUpdateCheck = Date.now();
+
+function reloadOnce(): void {
+  if (reloading) return;
+  reloading = true;
+  window.location.reload();
+}
+
+/** Ask the waiting version to take over, then reload this page once it has. */
+function activateWaiting(registration: ServiceWorkerRegistration): void {
+  if (!registration.waiting) {
+    reloadOnce();
+    return;
+  }
+  reloadRequested = true;
+  registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+  // If the controller change never arrives, reload anyway.
+  setTimeout(reloadOnce, 4000);
+}
+
+/** A new version has finished downloading and is waiting. */
+function onVersionWaiting(registration: ServiceWorkerRegistration): void {
+  if (applyWaitingVersionNow({ msSinceLoad: Date.now() - loadedAt, userInteracted })) {
+    console.log('[PWA] New version waiting at start-up; applying before any work begins');
+    activateWaiting(registration);
+    return;
+  }
+  updateAvailable = true;
+  window.dispatchEvent(new CustomEvent('pwa-update-available'));
+}
 
 // Register Service Worker
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
@@ -36,28 +73,41 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
       swRegistration = registration;
       console.log('[PWA] Service Worker already registered:', registration.scope);
 
+      // A version downloaded earlier may already be waiting.
+      if (registration.waiting && navigator.serviceWorker.controller) {
+        onVersionWaiting(registration);
+      }
+
       // Check for updates
       registration.addEventListener('updatefound', () => {
         const newWorker = registration.installing;
         if (newWorker) {
           newWorker.addEventListener('statechange', () => {
             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-              updateAvailable = true;
-              // Dispatch custom event for update notification
-              window.dispatchEvent(new CustomEvent('pwa-update-available'));
+              onVersionWaiting(registration);
             }
           });
         }
       });
 
-      // Handle controller change (after update)
-      // Only reload in production to avoid dev server reload loops
-      let reloadScheduled = false;
+      // Controller change: reload only if this page asked for the update.
+      // (Another tab may have applied it; this page then just offers the bar.)
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (!reloadScheduled && process.env.NODE_ENV === 'production') {
-          reloadScheduled = true;
-          window.location.reload();
+        if (reloadOnControllerChange({ reloadRequested, alreadyReloading: reloading })) {
+          reloadOnce();
+        } else {
+          updateAvailable = true;
+          window.dispatchEvent(new CustomEvent('pwa-update-available'));
         }
+      });
+
+      // Look for a new version when the user comes back to the app (it is
+      // downloaded quietly; nothing reloads).
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState !== 'visible') return;
+        if (Date.now() - lastUpdateCheck < UPDATE_CHECK_EVERY_MS) return;
+        lastUpdateCheck = Date.now();
+        registration.update().catch(() => { /* offline */ });
       });
 
       // Register for background sync
@@ -175,6 +225,7 @@ export function clearServiceWorkerCache(): void {
 // Apply pending update
 export async function applyUpdate(): Promise<void> {
   if (swRegistration?.waiting) {
+    reloadRequested = true;
     swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
   }
 }
@@ -226,12 +277,9 @@ export function getAppVersion(): string {
 
 // Force reload to apply update
 export function forceReloadForUpdate(): void {
-  // Skip waiting and reload
-  if (swRegistration?.waiting) {
-    swRegistration.waiting.postMessage({ type: 'SKIP_WAITING' });
-  }
-  // Reload will happen via 'controllerchange' event handler
-  window.location.reload();
+  // Only ever called from a tap on "Reload now" / "Install Update".
+  if (swRegistration) activateWaiting(swRegistration);
+  else reloadOnce();
 }
 
 // Check if app is installed
@@ -281,6 +329,11 @@ export async function promptInstall(): Promise<boolean> {
 
 // Initialize PWA
 export function initPWA(): void {
+  // Once the user touches the app, a new version waits for their tap.
+  const markInteracted = () => { userInteracted = true; };
+  window.addEventListener('pointerdown', markInteracted, { once: true, capture: true });
+  window.addEventListener('keydown', markInteracted, { once: true, capture: true });
+
   // Listen for install prompt
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();

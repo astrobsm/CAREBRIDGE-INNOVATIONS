@@ -403,11 +403,15 @@ class OfflineRequestQueue {
 const offlineQueue = new OfflineRequestQueue();
 
 // ============================================================
-// SW LIFECYCLE — Immediate activation for instant updates
+// SW LIFECYCLE — a new version WAITS until the app asks for it
 // ============================================================
+// No skipWaiting() here: taking over at once made every open page reload by
+// itself after each release, losing unsaved work (a scan in progress, a
+// clerking). The page sends SKIP_WAITING when the user taps "Reload now", or
+// in the first seconds after the app opens (src/services/pwaUpdateRules.ts);
+// otherwise the new version starts when the app is next opened.
 self.addEventListener('install', () => {
-  console.log(`[SW] Installing Service Worker v${CACHE_VERSION} (Workbox offline-first)...`);
-  self.skipWaiting();
+  console.log(`[SW] Installed Service Worker v${CACHE_VERSION}; waiting until the app applies it`);
 });
 
 self.addEventListener('activate', (event) => {
