@@ -5,9 +5,8 @@ import { Download, X, Smartphone, Monitor, Tablet, Check, WifiOff, RefreshCw } f
 import { usePWA } from '../../services/pwaService';
 
 export default function InstallPrompt() {
-  const { isInstallable, isInstalled, isUpdateAvailable, install, update } = usePWA();
+  const { isInstallable, isInstalled, install } = usePWA();
   const [showPrompt, setShowPrompt] = useState(false);
-  const [showUpdateBanner, setShowUpdateBanner] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [showInstalledToast, setShowInstalledToast] = useState(false);
 
@@ -30,12 +29,6 @@ export default function InstallPrompt() {
       return () => clearTimeout(timer);
     }
   }, [isInstallable, isInstalled, dismissed]);
-
-  useEffect(() => {
-    if (isUpdateAvailable) {
-      setShowUpdateBanner(true);
-    }
-  }, [isUpdateAvailable]);
 
   // Show installed toast briefly when app is installed, then auto-dismiss
   useEffect(() => {
@@ -77,11 +70,6 @@ export default function InstallPrompt() {
     localStorage.setItem('pwa_install_dismissed', Date.now().toString());
   };
 
-  const handleUpdate = async () => {
-    await update();
-    setShowUpdateBanner(false);
-  };
-
   // Detect device type for icon
   const getDeviceIcon = () => {
     const userAgent = navigator.userAgent.toLowerCase();
@@ -99,38 +87,8 @@ export default function InstallPrompt() {
       {/* No offline indicator here: MainLayout's top banner is the single
           "you're offline" message (this one used to sit fixed over the header). */}
 
-      {/* Update Banner */}
-      <AnimatePresence>
-        {showUpdateBanner && (
-          <motion.div
-            initial={{ y: -100, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: -100, opacity: 0 }}
-            className="fixed top-0 left-0 right-0 z-[99] bg-indigo-600 text-white py-3 px-4"
-          >
-            <div className="max-w-4xl mx-auto flex items-center justify-between gap-4">
-              <div className="flex items-center gap-3">
-                <RefreshCw className="w-5 h-5 animate-spin" />
-                <span className="text-sm font-medium">A new version of AstroHEALTH is available!</span>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setShowUpdateBanner(false)}
-                  className="px-3 py-1.5 text-sm text-white/80 hover:text-white transition-colors"
-                >
-                  Later
-                </button>
-                <button
-                  onClick={handleUpdate}
-                  className="px-4 py-1.5 bg-white text-indigo-600 rounded-lg text-sm font-medium hover:bg-indigo-50 transition-colors"
-                >
-                  Update Now
-                </button>
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {/* No update banner here either: UpdatePrompt ("Update ready", App.tsx)
+          is the single one, and it never reloads until the user taps. */}
 
       {/* Install Prompt Modal */}
       <AnimatePresence>

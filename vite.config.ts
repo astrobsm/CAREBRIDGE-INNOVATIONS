@@ -51,7 +51,8 @@ export default defineConfig({
   plugins: [
     react(),
     VitePWA({
-      registerType: 'autoUpdate',
+      // 'prompt': a new version waits for the user (see src/services/pwaUpdateRules.ts)
+      registerType: 'prompt',
       strategies: 'injectManifest',
       srcDir: 'public',
       filename: 'sw.js',

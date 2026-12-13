@@ -176,7 +176,7 @@ export default function UpdatePrompt({ variant = 'banner', onUpdateApplied }: Up
 
           {/* Info Text */}
           <p className="text-xs text-gray-500 text-center">
-            Updates are downloaded automatically. Click "Check for Updates" to verify you have the latest version.
+            Updates download in the background and install when you tap Install Update or next open the app. The app never reloads by itself while you work.
           </p>
         </div>
       </div>
@@ -199,16 +199,16 @@ export default function UpdatePrompt({ variant = 'banner', onUpdateApplied }: Up
                 <Download className="w-5 h-5" />
               </div>
               <div className="flex-1">
-                <h4 className="font-semibold">Update Available</h4>
+                <h4 className="font-semibold">Update ready</h4>
                 <p className="text-sm text-white/80 mt-0.5">
-                  A new version of AstroHEALTH is ready to install.
+                  Finish and save what you are doing, then reload. Nothing reloads until you tap; it also installs next time you open the app.
                 </p>
                 <div className="flex gap-2 mt-3">
                   <button
                     onClick={handleApplyUpdate}
                     className="px-4 py-1.5 bg-white text-violet-700 text-sm font-medium rounded-lg hover:bg-white/90 transition-colors"
                   >
-                    Update Now
+                    Reload now
                   </button>
                   <button
                     onClick={handleDismiss}
