@@ -80,6 +80,8 @@ export interface PatientRequirements {
   youngPersonSigns?: boolean;
   /** v3 document (signingRules.nextOfKinOrder): a relative signing for an adult who cannot decide gives their place in the order. */
   nextOfKinOrder?: boolean;
+  /** The document is one plan of a link with plan options: its id must be sent as planChoice. */
+  planChoice?: string;
 }
 
 /**
@@ -151,7 +153,8 @@ export function youngPersonProblem(y: unknown): string | null {
 export function patientPayloadProblem(p: unknown, required: PatientRequirements): string | null {
   if (!p || typeof p !== 'object' || Array.isArray(p)) return 'not an object';
   const o = p as Record<string, unknown>;
-  for (const k of Object.keys(o)) if (!PATIENT_KEYS.has(k) && !(required.youngPersonSigns && k === 'youngPerson')) return `unknown field ${k.slice(0, 40)}`;
+  for (const k of Object.keys(o)) if (!PATIENT_KEYS.has(k) && !(required.youngPersonSigns && k === 'youngPerson') && !(required.planChoice && k === 'planChoice')) return `unknown field ${k.slice(0, 40)}`;
+  if (required.planChoice && o.planChoice !== required.planChoice) return 'plan choice';
   if (o.kind !== 'patient') return 'kind';
   const s = o.signer as Record<string, unknown> | undefined;
   if (!s || typeof s !== 'object' || Array.isArray(s)) return 'signer';
@@ -179,12 +182,14 @@ export function patientRequirementsOf(doc: PatientLinkDocument, contentHash: str
     ageGroup: doc.patient.ageGroup, assentExpected: doc.patient.assentExpected,
     youngPersonSigns: doc.signingRules?.youngPersonSigns === true,
     nextOfKinOrder: doc.signingRules?.nextOfKinOrder === true,
+    ...(doc.planOption ? { planChoice: doc.planOption.id } : {}),
   };
 }
 
 /** The server's problem code in words. */
 export function problemInWords(code: string): string {
   if (/^signer name/.test(code)) return 'Type your full name (first name and surname).';
+  if (code === 'plan choice') return 'Choose the 2-weekly or the monthly plan before signing.';
   if (code === 'child signer') return 'The patient is a child: the agreement must be signed by a parent or legal guardian, not by the child.';
   if (code === 'parental responsibility') return 'Confirm that you are the child\'s parent or legal guardian with parental responsibility.';
   if (code === 'assent') return 'Record whether the child agrees (assent), declines, or is unable to say.';

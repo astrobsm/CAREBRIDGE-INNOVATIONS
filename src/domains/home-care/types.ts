@@ -407,6 +407,17 @@ export interface FeeItem {
 
 export type PaymentTerms = 'full_package' | 'first_period';
 
+/**
+ * The two plans the family chooses between on the signing link (owner,
+ * 14 Dec 2026): the same weekly rate, paid up front for the whole period,
+ * renewed before it ends. Monthly = 4 weeks.
+ */
+export const PLAN_OPTIONS = [
+  { id: '2_weekly', label: '2-weekly plan', weeks: 2 },
+  { id: 'monthly', label: 'Monthly plan', weeks: 4 },
+] as const;
+export type PlanChoiceId = typeof PLAN_OPTIONS[number]['id'];
+
 export interface HomeCareFees {
   /** Practice coordination / admin fee. */
   coordinationFee?: { amount: number; basis: FeeBasis };
@@ -416,6 +427,10 @@ export interface HomeCareFees {
   terms?: PaymentTerms;
   /** With 'first_period': how many weeks are paid before care starts (and then each period in advance). */
   periodWeeks?: number;
+  /** The family chooses a 2-weekly or monthly plan on the signing link (each paid up front, then renewed). */
+  planOptions?: boolean;
+  /** The plan the family chose and signed (set when the signature is accepted). */
+  planChoice?: PlanChoiceId;
   notes?: string;
 }
 
@@ -522,6 +537,20 @@ export interface SignedAgreement {
   acceptedAt: string;
 }
 
+/** One renewal of the chosen plan: the period it pays for and the payment. */
+export interface PlanRenewal {
+  id: string;
+  plan: PlanChoiceId;
+  /** YYYY-MM-DD, inclusive. */
+  periodStart: string;
+  periodEnd: string;
+  amount: number;
+  paymentId: string;
+  at: string;
+  by: string;
+  byName: string;
+}
+
 // ── Status ─────────────────────────────────────────────────────────────────
 
 export const ENROLMENT_STATUSES = [
@@ -585,6 +614,11 @@ export interface HomeCareEnrolment {
   /** The application this enrolment came from (home_care_applications.id). */
   applicationId?: string;
   history: StatusEvent[];
+  /** Plan options: each renewal paid (a further period of the chosen plan). Never read by a link document. */
+  renewals?: PlanRenewal[];
+  /** The period end (YYYY-MM-DD) a renewal reminder was last sent for. */
+  renewalReminderSentFor?: string;
+  renewalReminderSentAt?: string;
   notes?: string;
   activatedAt?: string;
   completedAt?: string;
@@ -720,6 +754,8 @@ export interface PatientLinkDocument {
    * their place in NEXT_OF_KIN_ORDER and confirms no one higher is available.
    */
   signingRules?: { youngPersonSigns: boolean; nextOfKinOrder: boolean };
+  /** Plan options on: which plan this document is (absent otherwise, so older hashes do not change). */
+  planOption?: { id: PlanChoiceId; label: string; weeks: number; total: number };
   safeguarding: { lead?: string; phone?: string };
   plan: { title: string; lines: string[] }[];
   team: { role: string; name: string; visitsPerWeek?: number; feePerVisit?: number; isLead?: boolean }[];
@@ -754,6 +790,12 @@ export interface LinkSnapshot {
   snapshotAt: string;
   contentHash: string;
   document: LinkDocument;
+  /**
+   * Plan options on (patient links): one complete document per plan, each with
+   * its own hash. `document` / `contentHash` are the first option, so an
+   * older page still opens it.
+   */
+  options?: { id: PlanChoiceId; label: string; weeks: number; total: number; contentHash: string; document: PatientLinkDocument }[];
 }
 
 /** A team member's submission. */
@@ -785,6 +827,8 @@ export interface PatientSubmissionPayload {
   device?: string;
   /** Only when the document's signingRules.youngPersonSigns. */
   youngPerson?: YoungPersonSignature;
+  /** Only on a link with plan options: the plan chosen (contentHash is that plan's document). */
+  planChoice?: PlanChoiceId;
 }
 
 export type SubmissionPayload = MemberSubmissionPayload | PatientSubmissionPayload;

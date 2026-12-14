@@ -18,7 +18,7 @@ import { syncRecord } from '../../services/cloudSyncService';
 import { logAuditEvent } from '../../services/auditService';
 import { generatePin, generateSalt, generateToken, hashPin, sha256Hex } from '../review-share/shareCrypto';
 import { ageProfile } from './ageProfile';
-import { agreementVersionFor, documentHash, memberDocument, patientDocument, patientName, snapshotOf, type PatientBasics } from './documents';
+import { agreementVersionFor, documentHash, memberDocument, patientDocument, patientName, patientOptionsSnapshot, snapshotOf, type PatientBasics } from './documents';
 import { canSendPlan } from './lifecycle';
 import { withDerived, type SubmissionRow } from './model';
 import { homeCareLink } from './route';
@@ -163,6 +163,8 @@ export function buildSnapshot(i: Pick<CreateLinkInput, 'enrolment' | 'kind' | 'm
     if (!i.member) throw new HomeCareError('Choose the team member to send the link to.', 'not_found');
     return snapshotOf(memberDocument(i.enrolment, i.member, i.patient, i.settings, now), now);
   }
+  // Plan options: one document per plan; the family chooses and signs one.
+  if (i.enrolment.fees?.planOptions) return patientOptionsSnapshot(i.enrolment, i.patient, i.settings, now);
   return snapshotOf(patientDocument(i.enrolment, i.patient, i.settings, now), now);
 }
 

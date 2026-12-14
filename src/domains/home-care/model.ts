@@ -15,7 +15,7 @@ import type {
   CapacityNote, EnrolmentStatus, HomeCareEnrolment, HomeCarePayment, HomeCareSettings, MemberSubmissionPayload, NeedsAssessment, PatientSubmissionPayload,
   SignedAgreement, StatusEvent, TeamMember, TeamRole,
 } from './types';
-import { DEFAULT_REGISTRATION_BODY } from './types';
+import { DEFAULT_REGISTRATION_BODY, PLAN_OPTIONS } from './types';
 import { hivDefaultFor } from './conditions';
 
 export interface Actor { id: string; name?: string }
@@ -46,8 +46,8 @@ export function newEnrolment(o: {
     },
     diet: {},
     fees: o.settings.defaultCoordinationFee > 0
-      ? { coordinationFee: { amount: o.settings.defaultCoordinationFee, basis: o.settings.defaultCoordinationBasis }, terms: 'full_package' }
-      : { terms: 'full_package' },
+      ? { coordinationFee: { amount: o.settings.defaultCoordinationFee, basis: o.settings.defaultCoordinationBasis }, terms: 'full_package' as const, planOptions: true }
+      : { terms: 'full_package' as const, planOptions: true },
     payments: [],
     assessment: o.assessment ?? { source: 'direct' },
     ...(o.applicationId ? { applicationId: o.applicationId } : {}),
@@ -134,7 +134,8 @@ export function acceptSignature(e: HomeCareEnrolment, sub: SubmissionRow, actor:
   const p = sub.payload as PatientSubmissionPayload;
   const agreement: SignedAgreement = {
     agreementVersion: p.agreementVersion,
-    contentHash: sub.content_hash,
+    // The plan chosen on a link with plan options has its own document hash (the server checked it).
+    contentHash: p.planChoice && /^[0-9a-f]{64}$/.test(p.contentHash ?? '') ? p.contentHash : sub.content_hash,
     signer: { ...p.signer },
     clauses: [...p.clauses],
     signatureDataUrl: `data:image/png;base64,${p.signature.data}`,
@@ -149,7 +150,9 @@ export function acceptSignature(e: HomeCareEnrolment, sub: SubmissionRow, actor:
     acceptedByName: actor.name,
     acceptedAt: iso(now),
   };
-  return withDerived({ ...e, agreement, history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: `Agreement signed by ${p.signer.name} (${p.signer.capacity.replace('_', ' ')}) accepted.` }] }, now, actor);
+  const chosen = e.fees?.planOptions ? PLAN_OPTIONS.find(o => o.id === p.planChoice) ?? PLAN_OPTIONS[0] : null;
+  const fees = chosen ? { ...e.fees, planChoice: chosen.id } : e.fees;
+  return withDerived({ ...e, fees, agreement, history: [...e.history, { status: 'note', at: iso(now), by: actor.id, byName: actor.name, note: `Agreement signed by ${p.signer.name} (${p.signer.capacity.replace('_', ' ')}) accepted${chosen ? ` — ${chosen.label} chosen` : ''}.` }] }, now, actor);
 }
 
 /** What is missing from a doctor's capacity note, or null. */

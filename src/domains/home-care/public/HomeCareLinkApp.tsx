@@ -33,7 +33,7 @@ import { naira } from '../fees';
 import { homeCareTokenFromPath } from '../route';
 import {
   CHILD_ASSENT, NEXT_OF_KIN_ORDER, SIGNER_CAPACITY_LABEL, type ChildAssent, type MemberLinkDocument, type MemberSubmissionPayload,
-  type NextOfKinRank, type PatientLinkDocument, type PatientSubmissionPayload, type SignerCapacity,
+  type LinkSnapshot, type NextOfKinRank, type PatientLinkDocument, type PatientSubmissionPayload, type SignerCapacity,
 } from '../types';
 import { LIMITS, memberPayloadProblem, patientPayloadProblem, patientRequirementsOf, problemInWords } from '../validate';
 import { recordFromPayload, type CertificateInput } from '../certificate';
@@ -50,8 +50,43 @@ type Screen =
   | { name: 'pin'; message?: string; lockedUntil?: string }
   | { name: 'invalid' }
   | { name: 'error'; message: string }
-  | { name: 'open'; share: LinkMeta; document: MemberLinkDocument | PatientLinkDocument; submission: SentSubmission | null; hashOk: boolean }
+  | { name: 'open'; share: LinkMeta; document: MemberLinkDocument | PatientLinkDocument; submission: SentSubmission | null; hashOk: boolean; options?: PlanOptions }
   | { name: 'sent'; at: string; kind: 'member' | 'patient' };
+
+type PlanOptions = NonNullable<LinkSnapshot['options']>;
+
+/** The link's document and the plan options (each checked against its own hash). */
+export function openedSnapshot(snapshot: LinkSnapshot, shareHash: string): { document: LinkSnapshot['document']; options?: PlanOptions; hashOk: boolean } {
+  const opts = snapshot.options;
+  if (!opts?.length) return { document: snapshot.document, hashOk: hashOf(snapshot.document) === shareHash };
+  const hashOk = opts[0].contentHash === shareHash && opts.every(o => hashOf(o.document) === o.contentHash);
+  return { document: snapshot.document, options: opts, hashOk };
+}
+
+/** The family chooses the 2-weekly or monthly plan: both paid up front, renewed before they end. */
+export function PlanChooser({ options, chosen, onChoose }: { options: PlanOptions; chosen: string | null; onChoose: (id: string) => void }) {
+  return (
+    <div className="space-y-2" data-testid="hc-plan-chooser">
+      <p className="text-lg font-bold text-gray-900">Choose your plan</p>
+      <p className="text-sm text-gray-700">The care and the weekly rate are the same. Each plan is paid in full before it starts, and we remind you to renew 3 days before it ends.</p>
+      <div className="grid gap-2 sm:grid-cols-2">
+        {options.map(o => {
+          const on = chosen === o.id;
+          const renewal = Math.round(o.document.fees.perWeek * o.weeks);
+          return (
+            <button key={o.id} type="button" onClick={() => onChoose(o.id)} aria-pressed={on} data-testid={`hc-plan-choice-${o.id}`}
+              className={`text-left rounded-xl border-2 p-3 min-h-[48px] ${on ? 'border-teal-700 bg-teal-50' : 'border-gray-300 bg-white'}`}>
+              <span className="block font-semibold text-gray-900">{o.label} · {o.weeks} weeks</span>
+              <span className="block text-2xl font-bold text-teal-900">{naira(o.total)}</span>
+              <span className="block text-xs text-gray-700">paid before care starts{o.total !== renewal ? ` (includes one-off items); then ${naira(renewal)}` : '; then the same'} for each renewal of {o.weeks} weeks</span>
+              {on && <span className="mt-1 inline-flex items-center gap-1 text-sm font-semibold text-teal-800"><CheckCircle2 size={16} /> Chosen</span>}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 const fmt = (v?: string | null) => {
   if (!v) return '';
@@ -389,6 +424,8 @@ export function signFormToPayload(f: SignForm, signaturePng: string, doc: Patien
     signature: { mime: 'image/png', data: signaturePng.replace(PNG_PREFIX, '') },
     agreementVersion: doc.agreement.version,
     contentHash,
+    // A link with plan options: the plan this document is.
+    ...(doc.planOption ? { planChoice: doc.planOption.id } : {}),
     ...(device ? { device } : {}),
     ...(teen ? {
       youngPerson: f.ypUnable
@@ -607,6 +644,7 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
   const [busy, setBusy] = useState(false);
   const [pin, setPin] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [planChoice, setPlanChoice] = useState<string | null>(null);
   const storeKey = `homecare-link:${token ?? ''}`;
   // A team member's headshot, asked for once the PIN has opened the link (async: a refusal never breaks the page).
   const headshotApi = useMemo<HeadshotLinkApi | null>(() => (token && pin ? {
@@ -628,8 +666,7 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
       const r = await api.open(token, p);
       if (r.ok) {
         setPin(p);
-        const hashOk = hashOf(r.snapshot.document) === r.share.content_hash;
-        setScreen({ name: 'open', share: r.share, document: r.snapshot.document, submission: r.submission, hashOk });
+        setScreen({ name: 'open', share: r.share, submission: r.submission, ...openedSnapshot(r.snapshot, r.share.content_hash) });
       } else refusal(r);
     } catch (e) {
       setScreen({ name: 'error', message: e instanceof LinkApiError ? e.message : 'Something went wrong. Please try again.' });
@@ -659,7 +696,7 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
         try { store?.removeItem(storeKey); } catch { /* ignore */ }
         // Re-open to show the read-only copy.
         const again = await api.open(token, pin).catch(() => null);
-        if (again && again.ok) setScreen({ name: 'open', share: again.share, document: again.snapshot.document, submission: again.submission, hashOk: true });
+        if (again && again.ok) setScreen({ name: 'open', share: again.share, submission: again.submission, ...openedSnapshot(again.snapshot, again.share.content_hash) });
         else setScreen({ name: 'sent', at: r.submitted_at, kind: payload.kind });
         return;
       }
@@ -696,8 +733,13 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
     );
   }
   if (screen.name === 'open') {
-    const doc = screen.document;
     const sub = screen.submission;
+    // Plan options: the plan signed, else the plan being chosen (nothing until one is chosen).
+    const signedChoice = sub ? (sub.payload as PatientSubmissionPayload).planChoice ?? screen.options?.[0]?.id : undefined;
+    const option = screen.options?.find(o => o.id === (signedChoice ?? planChoice));
+    const doc = option ? option.document : screen.document;
+    const docHash = option ? option.contentHash : screen.share.content_hash;
+    const mustChoose = !!screen.options && !option;
     return (
       <Shell wide>
         <div className="space-y-4">
@@ -719,11 +761,18 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
           ) : (
             <>
               {pin && token && <WeeklyUpdates api={api} token={token} pin={pin} />}
-              <PatientPlan doc={doc} />
-              {pin && token && screen.hashOk && doc.fees.requiredUpfront > 0 && <PlanPayments api={api} token={token} pin={pin} upfront={doc.fees.requiredUpfront} signed={!!sub} practice={doc.practice} patient={doc.patient} />}
-              <AgreementText doc={doc} />
-              {sub ? <SignedCopy doc={doc} submission={sub} hash={screen.share.content_hash} share={screen.share} hashOk={screen.hashOk} />
-                : screen.hashOk && <SignFormView doc={doc} contentHash={screen.share.content_hash} storeKey={storeKey} store={store} busy={busy} error={submitError} onSubmit={p => void send(p)} />}
+              {screen.options && !sub && screen.hashOk && <PlanChooser options={screen.options} chosen={planChoice} onChoose={id => { setPlanChoice(id); setSubmitError(null); }} />}
+              {mustChoose ? (
+                <p className="rounded-lg border border-teal-200 bg-teal-50 p-3 text-sm text-teal-950" data-testid="hc-plan-choose-first">Choose a plan above to see its fees and the agreement to sign.</p>
+              ) : doc.kind === 'patient' && (
+                <>
+                  <PatientPlan doc={doc} />
+                  {pin && token && screen.hashOk && doc.fees.requiredUpfront > 0 && <PlanPayments api={api} token={token} pin={pin} upfront={doc.fees.requiredUpfront} signed={!!sub} practice={doc.practice} patient={doc.patient} />}
+                  <AgreementText doc={doc} />
+                  {sub ? <SignedCopy doc={doc} submission={sub} hash={docHash} share={screen.share} hashOk={screen.hashOk} />
+                    : screen.hashOk && <SignFormView key={docHash} doc={doc} contentHash={docHash} storeKey={storeKey} store={store} busy={busy} error={submitError} onSubmit={p => void send(p)} />}
+                </>
+              )}
             </>
           )}
           <p className="text-xs text-gray-500 text-center">Sent by {screen.share.shared_by || 'the practice'} · link valid until {fmt(screen.share.expires_at)}</p>
