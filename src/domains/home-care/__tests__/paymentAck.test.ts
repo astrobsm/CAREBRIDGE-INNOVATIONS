@@ -1,5 +1,9 @@
 /** Acknowledgement of payment: the words, the two sources, the PDF. Fictional people only. */
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ackFromPaymentFacts, feeFactsFromAnswer, ackFromFeeFacts, lagosDay, type FeeReceiptAnswer } from '../receiptCore';
+import { practiceOf } from '../receipt';
 import type { PatientBasics } from '../documents';
 import type { ApplicationRow } from '../intakeMapping';
 import { newEnrolment, withDerived } from '../model';
@@ -122,5 +126,54 @@ describe('the PDF', () => {
     const a = ackFromApplication(row(), [proof()], S, NOW);
     expect(ackFileName(a)).toBe('payment-acknowledgement-ack-hc-abc234-ada-testperson.pdf');
     expect(ackShareText(a)).toContain('NGN 30,000 received');
+  });
+});
+
+// ── The family's pages print the same receipt ────────────────────────────────
+
+describe('family receipts match the staff receipts', () => {
+  it('fee page answer -> the same acknowledgement as the staff application', () => {
+    const answer: FeeReceiptAnswer = {
+      applicant_name: 'Emeka Testperson', fee: 30000, confirmed_at: '2026-12-13T15:00:00Z', confirmed_by_name: 'Nurse Coordinator', note: null,
+      proof: { payer_name: 'Chika Testperson', amount: 30000, paid_on: '2026-12-12', reference: 'MNP123', decided_by_name: 'Dr Test' },
+    };
+    const family = ackFromFeeFacts(feeFactsFromAnswer('HC-ABC234', 'Ada Testperson', answer), practiceOf(S), NOW);
+    expect(family).toEqual(ackFromApplication(row(), [proof()], S, NOW));
+    const cash = ackFromFeeFacts(feeFactsFromAnswer('HC-ABC234', 'Ada Testperson', { ...answer, proof: null, note: 'Cash, receipt no. 12' }), practiceOf(S), NOW);
+    expect(cash).toEqual(ackFromApplication(row({ fee_note: 'Cash, receipt no. 12' }), [], S, NOW));
+  });
+  it('a fee confirmed late at night is dated by the Lagos calendar', () => {
+    expect(lagosDay('2026-12-13T23:30:00Z')).toBe('2026-12-14');
+    expect(lagosDay(null)).toBeUndefined();
+    expect(ackFromApplication(row({ fee_confirmed_at: '2026-12-13T23:30:00Z' }), [], S, NOW).paidOn).toBe('2026-12-14');
+  });
+  it('plan link payments (server keys) -> the same acknowledgement as the staff enrolment', () => {
+    const pays = [pay('aaaa1111-x', 10000, '2026-12-10T09:00:00Z'), pay('cccc3333-x', 15000, '2026-12-12T09:00:00Z', { method: 'cash', reference: undefined })];
+    const e = enrolment(pays);
+    const required = 30000;
+    const family = ackFromPaymentFacts({ payments: pays.map(p => ({ ...p, payerName: null })), paymentId: 'cccc3333-x', requiredUpfront: required, patientName: 'Ada Testperson', hospitalNumber: 'H1', payerName: null, practice: practiceOf(S), now: NOW });
+    expect(family).toEqual(ackFromPayment(e, 'cccc3333-x', basics, S, NOW));
+  });
+});
+
+describe('the family-receipts migration', () => {
+  const sql = readFileSync(join(process.cwd(), 'supabase/migrations/20261222100000_home_care_family_receipts.sql'), 'utf8');
+  it('adds no table and grants anon nothing new', () => {
+    expect(sql).not.toMatch(/CREATE TABLE/i);
+    expect(sql).not.toMatch(/GRANT [^;]*ON (TABLE )?public\.\w+ TO anon/i);
+    const anonGrants = [...sql.matchAll(/GRANT EXECUTE ON FUNCTION public\.(\w+)\([^)]*\) TO anon/g)].map(m => m[1]).sort();
+    expect(anonGrants).toEqual(['app_home_care_apply_fee', 'app_home_care_link_payment']);
+    for (const h of ['app_home_care_fee_receipt', 'app_home_care_link_payment_list']) expect(sql).toMatch(new RegExp(`REVOKE ALL ON FUNCTION public\\.${h}\\([^)]*\\) FROM PUBLIC, anon, authenticated`));
+  });
+  it('the fee page sends the receipt only once confirmed, never the picture', () => {
+    expect(sql).toMatch(/a\.fee_status IS DISTINCT FROM 'confirmed' THEN NULL/);
+    const receiptFn = sql.slice(sql.indexOf('FUNCTION public.app_home_care_fee_receipt('), sql.indexOf('$$;', sql.indexOf('FUNCTION public.app_home_care_fee_receipt(')));
+    expect(receiptFn).not.toMatch(/'data'|pp\.data/);
+  });
+  it('the plan link leaves voided payments out', () => expect(sql).toMatch(/\(p ->> 'voidedAt'\) IS NULL/));
+  it('the staged copy is the migration', () => {
+    let staged: string | null = null;
+    try { staged = readFileSync(join(process.cwd(), '..', 'stage5-inputs', 'run-in-supabase-home-care-family-receipts.sql'), 'utf8'); } catch { /* not on CI */ }
+    if (staged !== null) expect(staged).toBe(sql);
   });
 });

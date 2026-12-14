@@ -7,7 +7,7 @@
  */
 import type { jsPDF as JsPdf } from 'jspdf';
 import { pdfSafe } from './signedCopyPdf';
-import { ACK_PURPOSE, ackFileName, ackShareText, nairaInWords, type Acknowledgement } from './receipt';
+import { ACK_PURPOSE, ackFileName, ackShareText, nairaInWords, type Acknowledgement } from './receiptCore';
 
 const M = 18;
 const TEAL: [number, number, number] = [15, 94, 89];

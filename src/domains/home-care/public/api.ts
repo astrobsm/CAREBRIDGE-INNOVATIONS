@@ -12,6 +12,7 @@ import type { HeadshotPayload } from '../../headshots/headshotRules';
 import type { HeadshotLinkResult } from '../../headshots/LinkHeadshotPrompt';
 import type { LinkKind, LinkSnapshot, MemberSubmissionPayload, PatientSubmissionPayload } from '../types';
 import type { ProofListItem, ProofPayload } from '../paymentProof';
+import type { AckPayment } from '../receiptCore';
 
 /** A weekly update as the patient's link shows it (never the clinician's notes). */
 export type LinkReport =
@@ -51,7 +52,8 @@ export interface SentSubmission {
 
 /** The plan link's payment receipts (20261221100000_home_care_assessment_fee.sql). */
 export type PaymentsResult =
-  | { ok: true; proofs: ProofListItem[] }
+  /** payments: the recorded payments (20261222100000_home_care_family_receipts.sql; absent before). */
+  | { ok: true; proofs: ProofListItem[]; payments?: AckPayment[] }
   | { ok: false; error: 'invalid' | 'pin_required' | 'wrong_pin' | 'locked' | 'not_available' | 'too_many' | 'bad_payload'; detail?: string; max?: number; attempts_left?: number; locked_until?: string };
 
 export type StatusResult = { needs_pin: boolean; expired_or_invalid: boolean };

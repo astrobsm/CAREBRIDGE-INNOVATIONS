@@ -19,6 +19,8 @@ import { EMERGENCY_NOTICE } from '../intake';
 import { IntakeApiError, type FeePageResult, type IntakeApi, type PublicInfo } from './intakeApi';
 import { CallPractice, EmergencyNotice, Shell } from './intakeUi';
 import PaymentProofForm, { ProofList } from './PaymentProofForm';
+import ReceiptDownload from './ReceiptDownload';
+import { ackFromFeeFacts, feeFactsFromAnswer } from '../receiptCore';
 
 type Open = Extract<FeePageResult, { ok: true }>;
 
@@ -93,6 +95,12 @@ export default function FeePage({ api, info, title, reference, token, justSent, 
           <div className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3 space-y-1" data-testid="hc-fee-confirmed">
             <p className="font-semibold text-emerald-900">{page.fee_status === 'not_required' ? 'No assessment fee is needed.' : 'Your assessment fee is confirmed — thank you.'}</p>
             <p className="text-sm text-emerald-900">We will call you to book the home visit. A clinician assesses the patient at home, and you receive the care plan and its fees straight after. Care starts once those fees are paid.</p>
+            {page.fee_status === 'confirmed' && page.receipt && (
+              <ReceiptDownload testId="hc-fee-receipt" make={() => ackFromFeeFacts(feeFactsFromAnswer(page.reference, page.patient_name, page.receipt!), {
+                name: info?.practice_name?.trim() || title, address: info?.practice_address?.trim() || undefined,
+                phone: info?.practice_phone?.trim() || undefined, email: info?.practice_email?.trim() || undefined,
+              }, new Date())} />
+            )}
           </div>
         )}
 
