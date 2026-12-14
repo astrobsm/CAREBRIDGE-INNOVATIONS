@@ -16,6 +16,8 @@
  */
 
 import React, { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import ScoredToolPicker from '../../../components/clinical/ScoredToolPicker';
+import { GCS_TOOL, type ToolAnswers } from '../../../components/clinical/scoredTools';
 import {
   Activity, Apple, Bed, Droplet, Flame, FlaskConical, Heart, HeartPulse, Loader2,
   Pill, Soup, TrendingDown, TrendingUp, UtensilsCrossed, Zap,
@@ -266,6 +268,7 @@ function Resuscitation({ weightKg, patient }: { weightKg: number; patient?: Repo
   const tempBox = useUnitValue('temperature', '°C');
   const temp = tempBox.native;
   const [gcs, setGcs] = useState('');
+  const [gcsItems, setGcsItems] = useState<ToolAnswers>({});
   const [wbc, setWbc] = useState('');
   const lactateBox = useUnitValue('lactate', 'mmol/L');
   const lactate = lactateBox.native;
@@ -302,10 +305,13 @@ function Resuscitation({ weightKg, patient }: { weightKg: number; patient?: Repo
         <Field label="Heart rate"><input type="number" value={hr} onChange={e => setHr(e.target.value)} className="input" /></Field>
         <Field label="Respiratory rate"><input type="number" value={rr} onChange={e => setRr(e.target.value)} className="input" /></Field>
         <Field label="Temperature"><div className="flex gap-1"><input type="number" step="0.1" value={tempBox.text} onChange={e => tempBox.setText(e.target.value)} className="input min-w-0 flex-1" /><UnitSelect analyte="temperature" value={tempBox.unit} onChange={tempBox.changeUnit} className="input w-20" data-testid="unit-temperature-sepsis" /></div></Field>
-        <Field label="GCS"><input type="number" value={gcs} onChange={e => setGcs(e.target.value)} className="input" /></Field>
         <Field label="WBC (×10⁹/L)"><input type="number" step="0.1" value={wbc} onChange={e => setWbc(e.target.value)} className="input" /></Field>
         <Field label="Lactate"><div className="flex gap-1"><input type="number" step="0.1" value={lactateBox.text} onChange={e => lactateBox.setText(e.target.value)} className="input min-w-0 flex-1" /><UnitSelect analyte="lactate" value={lactateBox.unit} onChange={lactateBox.changeUnit} className="input w-20" data-testid="unit-lactate-sepsis" /></div></Field>
       </div>
+
+      <ScoredToolPicker tool={GCS_TOOL} answers={gcsItems} testId="bedside-gcs"
+        intro="Pick eye, verbal and motor: the GCS total feeds qSOFA. Leave blank if not assessed."
+        onChange={(a, r) => { setGcsItems(a); setGcs(r.complete ? String(r.score) : ''); }} />
 
       {vitalWarnings.length > 0 && <p className="text-xs text-amber-700">{vitalWarnings.join(' ')}</p>}
 

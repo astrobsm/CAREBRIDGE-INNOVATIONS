@@ -28,6 +28,9 @@ import { VERDICT_LABEL, type ConditionId, type DomainResult, type FitnessInputs,
 import type { AssistedResult } from '../assisted';
 import { EcgCapture } from './EcgCapture';
 import { DopplerCapture } from './DopplerCapture';
+import ScoredToolPicker from '../../../../components/clinical/ScoredToolPicker';
+import { DASI_TOOL, FOUR_AT_TOOL, MNA_SF_TOOL, MUST_TOOL, STRONG_KIDS_TOOL, totalAfterPick } from '../../../../components/clinical/scoredTools';
+import { CLINICAL_FRAILTY_SCALE } from '../../../home-care/ageProfile';
 
 export interface SurgicalFitnessSheetProps {
   open: boolean;
@@ -475,9 +478,21 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
 
       <Section title="Function, frailty and cognition" flag={miss('functional')}>
         <YesNo label="Can climb 2 flights of stairs (≥4 METs)" value={inputs.functional.metsAtLeast4} onChange={v => patch({ functional: { metsAtLeast4: v } })} />
-        {!child && <Num label="DASI score" value={inputs.functional.dasi} onChange={v => patch({ functional: { dasi: v } })} />}
-        {(older || !child) && <Num label="Clinical Frailty Scale (1–9)" value={inputs.functional.cfs} onChange={v => patch({ functional: { cfs: v } })} />}
-        {older && <Num label="4AT (delirium screen)" value={inputs.functional.fourAT} onChange={v => patch({ functional: { fourAT: v } })} />}
+        {!child && <ScoredToolPicker tool={DASI_TOOL} answers={inputs.functional.dasiItems} legacyTotal={inputs.functional.dasi} testId="fit-dasi"
+          intro="Tick what the patient CAN do now; the app adds the DASI score."
+          onChange={(a, r) => patch({ functional: { dasiItems: a, dasi: totalAfterPick(a, r, inputs.functional.dasi) } })} />}
+        {(older || !child) && (
+          <label className="flex items-center gap-2 text-sm">
+            <span className="flex-1 text-gray-700">Clinical Frailty Scale (1–9)</span>
+            <select className="border rounded px-2 py-1 max-w-[60%]" value={inputs.functional.cfs ?? ''} data-testid="fit-cfs"
+              onChange={e => patch({ functional: { cfs: e.target.value === '' ? null : Number(e.target.value) } })}>
+              <option value="">Not recorded</option>
+              {CLINICAL_FRAILTY_SCALE.map(c => <option key={c.score} value={c.score}>{c.score} — {c.label}</option>)}
+            </select>
+          </label>
+        )}
+        {older && <ScoredToolPicker tool={FOUR_AT_TOOL} answers={inputs.functional.fourATItems} legacyTotal={inputs.functional.fourAT} testId="fit-4at"
+          onChange={(a, r) => patch({ functional: { fourATItems: a, fourAT: totalAfterPick(a, r, inputs.functional.fourAT) } })} />}
         <Pick label="Capacity for this decision" value={(inputs.functional.capacity ?? '') as 'has' | 'lacks' | 'unknown' | ''} options={{ '': 'Not recorded', has: 'Has capacity', lacks: 'Lacks capacity', unknown: 'Not yet assessed' }} onChange={v => patch({ functional: { capacity: v || null } })} />
       </Section>
 
@@ -542,10 +557,14 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
           <Num label="Weight-for-height z" value={inputs.nutrition.whz} onChange={v => patch({ nutrition: { whz: v } })} />
           <Num label="Height-for-age z" value={inputs.nutrition.haz} onChange={v => patch({ nutrition: { haz: v } })} />
           <Num label="BMI-for-age z (5 years and over)" value={inputs.nutrition.bmiForAgeZ} onChange={v => patch({ nutrition: { bmiForAgeZ: v } })} />
-          <Num label="STRONGkids score" value={inputs.nutrition.strongKids} onChange={v => patch({ nutrition: { strongKids: v } })} />
+          <ScoredToolPicker tool={STRONG_KIDS_TOOL} answers={inputs.nutrition.strongKidsItems} legacyTotal={inputs.nutrition.strongKids} testId="fit-strongkids"
+            onChange={(a, r) => patch({ nutrition: { strongKidsItems: a, strongKids: totalAfterPick(a, r, inputs.nutrition.strongKids) } })} />
         </>) : (<>
-          <Num label="MUST score" value={inputs.nutrition.mustScore} onChange={v => patch({ nutrition: { mustScore: v } })} />
-          {older && <Num label="MNA-SF score" value={inputs.nutrition.mnaSf} onChange={v => patch({ nutrition: { mnaSf: v } })} />}
+          <ScoredToolPicker tool={MUST_TOOL} answers={inputs.nutrition.mustItems} legacyTotal={inputs.nutrition.mustScore} testId="fit-must"
+            intro="Leave it blank to let the app calculate MUST from the BMI and weight loss above."
+            onChange={(a, r) => patch({ nutrition: { mustItems: a, mustScore: totalAfterPick(a, r, inputs.nutrition.mustScore) } })} />
+          {older && <ScoredToolPicker tool={MNA_SF_TOOL} answers={inputs.nutrition.mnaSfItems} legacyTotal={inputs.nutrition.mnaSf} testId="fit-mnasf"
+            onChange={(a, r) => patch({ nutrition: { mnaSfItems: a, mnaSf: totalAfterPick(a, r, inputs.nutrition.mnaSf) } })} />}
           {older && <Num label="Calf circumference" unit="cm" value={inputs.nutrition.calfCm} onChange={v => patch({ nutrition: { calfCm: v } })} />}
         </>)}
       </Section>
