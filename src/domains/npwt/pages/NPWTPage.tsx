@@ -6,7 +6,7 @@
  * material tracking, and progress monitoring.
  */
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -35,6 +35,7 @@ import {
   TrendingUp,
   Package,
   BookOpen,
+  Download,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -56,6 +57,7 @@ import { woundClassLabel, type WoundChronicity } from '../../../data/woundClassi
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import { capturePhoto } from '../../photos/photoService';
+import { monitorImportOptions, type MonitorImportOption } from '../woundMonitorImport';
 
 // Form validation schema
 const npwtFormSchema = z.object({
@@ -182,6 +184,40 @@ export default function NPWTPage() {
   });
 
   const cycleType = watch('cycleType');
+
+  // The chosen patient's wounds in the Wound Progress Monitor: the form can
+  // take the latest record and the latest photo from there (owner, 15 Dec 2026).
+  const monitorPatientId = selectedPatient?.id ?? '';
+  const monitorWounds = useLiveQuery(
+    () => (monitorPatientId ? db.monitoredWounds.where('patientId').equals(monitorPatientId).toArray() : []),
+    [monitorPatientId],
+  );
+  const monitorAssessments = useLiveQuery(
+    () => (monitorPatientId ? db.woundAssessments.where('patientId').equals(monitorPatientId).toArray() : []),
+    [monitorPatientId],
+  );
+  const importOptions = useMemo(
+    () => (monitorPatientId ? monitorImportOptions(monitorWounds ?? [], monitorAssessments ?? [], monitorPatientId) : []),
+    [monitorWounds, monitorAssessments, monitorPatientId],
+  );
+  const [importWoundId, setImportWoundId] = useState('');
+  const importChoice: MonitorImportOption | undefined = importOptions.find(o => o.woundId === importWoundId) ?? importOptions[0];
+  const [imported, setImported] = useState<{ label: string; at?: string; filled: number; photo: boolean; missing: string[] } | null>(null);
+  useEffect(() => { setImported(null); setImportWoundId(''); }, [monitorPatientId]);
+
+  const importFromMonitor = (o: MonitorImportOption, withPhoto: boolean) => {
+    const entries = Object.entries(o.fields) as [keyof NPWTFormData, never][];
+    for (const [k, v] of entries) setValue(k, v, { shouldValidate: isSubmitted, shouldDirty: true });
+    const photo = withPhoto && !!o.photo;
+    if (photo) setImagePreview(o.photo!.dataUrl);
+    setImported({ label: o.label, at: o.assessedAt, filled: entries.length, photo, missing: o.missing });
+    toast.success(photo ? 'Record and photo imported from the Wound Progress Monitor' : 'Record imported from the Wound Progress Monitor');
+  };
+  const importPhotoOnly = (o: MonitorImportOption) => {
+    if (!o.photo) return;
+    setImagePreview(o.photo.dataUrl);
+    toast.success('Latest photo imported from the Wound Progress Monitor');
+  };
 
   // Handle image upload. The wound photo is compressed like every patient
   // photo (<= 1600 px, ~600 KB JPEG) before it is kept: it is saved with the
@@ -323,6 +359,8 @@ export default function NPWTPage() {
     reset();
     setSelectedPatient(linkedPatient);
     setImagePreview(null);
+    setImported(null);
+    setImportWoundId('');
     setAgentsUsed({ heraGel: false, honeycareGauze: false, sofratule: false });
     setCleaningAgents({ saline: false, woundClex: false, hydrogenPeroxide: false, povidoneIodine: false });
     setShowNewSession(false);
@@ -641,6 +679,54 @@ export default function NPWTPage() {
                     </button>
                   )}
                 </div>
+
+                {/* Import from the Wound Progress Monitor */}
+                {selectedPatient && (
+                  importOptions.length === 0 ? (
+                    <p className="text-sm text-gray-500" data-testid="npwt-import-none">
+                      This patient has no wound in the Wound Progress Monitor, so there is nothing to import.
+                    </p>
+                  ) : importChoice && (
+                    <div className="rounded-lg border border-purple-200 bg-purple-50 p-4 space-y-3" data-testid="npwt-import">
+                      <div className="flex items-start gap-3">
+                        {importChoice.photo ? (
+                          <img src={importChoice.photo.dataUrl} alt="Latest photo in the Wound Progress Monitor" className="w-16 h-16 rounded-lg object-cover shrink-0" />
+                        ) : (
+                          <div className="w-16 h-16 rounded-lg bg-white border flex items-center justify-center shrink-0"><Camera className="w-6 h-6 text-gray-300" /></div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-purple-900">From the Wound Progress Monitor</p>
+                          {importOptions.length > 1 ? (
+                            <select value={importChoice.woundId} onChange={e => setImportWoundId(e.target.value)} className="input mt-1" data-testid="npwt-import-wound" aria-label="Which wound">
+                              {importOptions.map(o => <option key={o.woundId} value={o.woundId}>{o.label}</option>)}
+                            </select>
+                          ) : (
+                            <p className="text-sm text-purple-900">{importChoice.label}</p>
+                          )}
+                          <p className="text-xs text-purple-800 mt-1" data-testid="npwt-import-summary">
+                            {importChoice.assessedAt ? `Latest record ${format(new Date(importChoice.assessedAt), 'd MMM yyyy')}` : 'No assessment recorded yet'}
+                            {importChoice.fields.length !== undefined && importChoice.fields.width !== undefined ? ` · ${importChoice.fields.length} × ${importChoice.fields.width}${importChoice.fields.depth !== undefined ? ` × ${importChoice.fields.depth}` : ''} cm` : ''}
+                            {importChoice.fields.granulationPercent !== undefined ? ` · granulation ${importChoice.fields.granulationPercent}%` : ''}
+                            {importChoice.photo?.takenAt ? ` · photo ${format(new Date(importChoice.photo.takenAt), 'd MMM yyyy')}` : ' · no photo on this device'}
+                          </p>
+                        </div>
+                      </div>
+                      <button type="button" onClick={() => importFromMonitor(importChoice, true)} data-testid="npwt-import-monitor"
+                        className="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-purple-600 text-white text-sm font-medium hover:bg-purple-700">
+                        <Download size={16} /> Import the latest record{importChoice.photo ? ' and photo' : ''}
+                      </button>
+                      {importChoice.photoOnlyOnline && (
+                        <p className="text-xs text-amber-800">A newer photo is stored online only, so it cannot be copied here; the newest photo on this device is used.</p>
+                      )}
+                      {imported && (
+                        <p className="text-xs text-purple-900" data-testid="npwt-import-done">
+                          Imported {imported.filled} field{imported.filled === 1 ? '' : 's'}{imported.photo ? ' and the photo' : ''} from {imported.label}
+                          {imported.at ? ` (${format(new Date(imported.at), 'd MMM yyyy')})` : ''}. Check them, then fill in: {imported.missing.join(', ')}.
+                        </p>
+                      )}
+                    </div>
+                  )
+                )}
 
                 {/* Wound Information */}
                 <div>
@@ -1118,6 +1204,13 @@ export default function NPWTPage() {
                         <span className="text-xs text-gray-500 mt-1">Upload Photo</span>
                         <input type="file" accept="image/*" capture="environment" onChange={handleImageUpload} className="hidden" />
                       </label>
+                    )}
+                    {!imagePreview && importChoice?.photo && (
+                      <button type="button" onClick={() => importPhotoOnly(importChoice)} data-testid="npwt-import-photo"
+                        className="flex flex-col items-center justify-center w-32 h-32 border-2 border-dashed border-purple-300 rounded-lg text-purple-700 hover:bg-purple-50 text-xs text-center px-2">
+                        <Download className="w-7 h-7 mb-1" />
+                        Use the latest photo from the Wound Progress Monitor
+                      </button>
                     )}
                     <div className="flex-1">
                       <p className="text-sm text-gray-600">
