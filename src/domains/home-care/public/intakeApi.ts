@@ -9,6 +9,7 @@
 
 import type { ApplicationPayload, TeamProfilePayload } from '../intake';
 import type { ProofListItem, ProofPayload } from '../paymentProof';
+import type { FeeReceiptAnswer } from '../receiptCore';
 
 export interface PublicInfo {
   practice_name: string | null;
@@ -46,6 +47,8 @@ export type FeePageResult =
     ok: true; reference: string; patient_name: string; submitted_at: string;
     status: 'pending' | 'accepted' | 'declined'; fee_status: 'awaiting' | 'confirmed' | 'not_required';
     assessment_fee: number | null; fee: FeeInfo; proofs: ProofListItem[];
+    /** Once the fee is confirmed: what the receipt says (20261222100000_home_care_family_receipts.sql; absent before). */
+    receipt?: FeeReceiptAnswer | null;
   }
   | { ok: false; error: 'invalid' | 'rate_limited' | 'closed' | 'already_confirmed' | 'too_many'; max?: number }
   | { ok: false; error: 'bad_payload'; detail?: string };
