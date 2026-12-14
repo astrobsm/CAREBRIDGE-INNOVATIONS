@@ -214,6 +214,8 @@ export const TABLES = {
   shoppingChecklists: 'shopping_checklists',
   // Offline-first scanning: scan jobs (20261218100000)
   scanJobs: 'scan_jobs',
+  // Assisted reviews of wound photographs (20261223100000)
+  woundReviews: 'wound_reviews',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
@@ -415,6 +417,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   shoppingChecklists: 'shopping_checklists',
   // Offline-first scanning: scan jobs (20261218100000)
   scanJobs: 'scan_jobs',
+  // Assisted reviews of wound photographs (20261223100000)
+  woundReviews: 'wound_reviews',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',

@@ -841,6 +841,16 @@ export interface WoundAssessmentPDFOptions {
   protocol?: string[];
   healingProgress?: 'improving' | 'static' | 'deteriorating';
   notes?: string;
+  /**
+   * The APPROVED assisted review of this assessment's photo (never a draft):
+   * printed on its own page with the approving doctor's name, role and time.
+   */
+  assistedReview?: {
+    sections: Array<{ label: string; body: string }>;
+    approvedByName: string;
+    approvedRole?: string;
+    approvedAt: Date;
+  };
 }
 
 export function generateWoundAssessmentPDF(options: WoundAssessmentPDFOptions): void {
@@ -1080,7 +1090,43 @@ export function generateWoundAssessmentPDF(options: WoundAssessmentPDFOptions): 
   doc.setFont(PDF_FONTS.primary, 'normal');
   doc.text('Wound Care Specialist', pageWidth - 47.5, yPos + 12, { align: 'center' });
 
-  addBrandedFooter(doc, 1, 1);
+  // The approved assisted review, on its own page(s).
+  const review = options.assistedReview;
+  if (review && review.sections.length) {
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const bottom = pageHeight - 25;
+    const width = pageWidth - 30;
+    doc.addPage();
+    let y = addSectionTitle(doc, 20, 'Assisted review (approved)');
+    doc.setFontSize(8);
+    doc.setFont(PDF_FONTS.primary, 'italic');
+    doc.setTextColor(...PDF_COLORS.gray);
+    const by = `Approved by ${review.approvedByName}${review.approvedRole ? ` (${review.approvedRole.replace(/_/g, ' ')})` : ''}, ${format(review.approvedAt, 'MMM d, yyyy h:mm a')}. Drafted with assistance from the wound photograph and the recorded details; edited and approved by the clinician named.`;
+    for (const line of doc.splitTextToSize(by, width) as string[]) { doc.text(line, 15, y); y += 4; }
+    y += 3;
+    for (const sec of review.sections) {
+      if (y > bottom - 12) { doc.addPage(); y = 20; }
+      doc.setFontSize(9.5);
+      doc.setFont(PDF_FONTS.primary, 'bold');
+      doc.setTextColor(...PDF_COLORS.dark);
+      doc.text(sec.label, 15, y);
+      y += 5;
+      doc.setFontSize(9);
+      doc.setFont(PDF_FONTS.primary, 'normal');
+      for (const line of doc.splitTextToSize(sec.body, width) as string[]) {
+        if (y > bottom) { doc.addPage(); y = 20; }
+        doc.text(line, 15, y);
+        y += 4.5;
+      }
+      y += 4;
+    }
+  }
+
+  const totalPages = doc.getNumberOfPages();
+  for (let i = 1; i <= totalPages; i++) {
+    doc.setPage(i);
+    addBrandedFooter(doc, i, totalPages);
+  }
 
   const patientName = patient.name.replace(/\s+/g, '_');
   doc.save(`Wound_Assessment_${patientName}_${format(assessmentDate, 'yyyyMMdd')}.pdf`);

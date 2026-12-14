@@ -20,7 +20,7 @@ import {
   Activity, AlertTriangle, ArrowLeft, Camera, ChevronLeft, ChevronRight, Download, FileText,
   Image as ImageIcon,
   LineChart, Plus, Printer, RefreshCw, Ruler, Search, TrendingDown, TrendingUp,
-  Minus, Loader2, Pencil, X,
+  Minus, Loader2, Pencil, Sparkles, X,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
@@ -93,6 +93,18 @@ import { Field, Modal } from '../components/monitorUi';
 import { AssessmentFieldsForm } from '../components/AssessmentFieldsForm';
 import { NewWoundFields } from '../components/NewWoundFields';
 import { patientFullName } from '../../../utils/patientName';
+import { AssistedReviewBadge, AssistedReviewSheet, useCurrentReviews, type AssistedReviewTarget } from '../assisted/AssistedReviewSheet';
+import { woundMonitorTarget } from '../assisted/targets';
+import { REVIEW_SECTIONS, type WoundReview } from '../assisted/core';
+
+/** An APPROVED assisted review, as the assessment PDF prints it; a draft prints nothing. */
+function approvedReviewForPdf(r?: WoundReview) {
+  if (!r || r.status !== 'approved' || !r.approvedAt) return undefined;
+  return {
+    sections: REVIEW_SECTIONS.map(x => ({ label: x.label, body: (r.review[x.key] ?? '').trim() })).filter(x => x.body),
+    approvedByName: r.approvedByName || 'the approving doctor', approvedRole: r.approvedRole, approvedAt: new Date(r.approvedAt),
+  };
+}
 
 const WoundHealingMap = lazy(() => import('../components/WoundHealingMap'));
 const MonitorTrendChart = lazy(() => import('../components/MonitorTrendChart'));
@@ -674,6 +686,13 @@ const WoundDetailView: React.FC<{
 
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [openHistory, setOpenHistory] = useState<string | null>(null);
+  // Assisted review of an assessment's photo (draft → edited → approved by a doctor).
+  const [assistTarget, setAssistTarget] = useState<AssistedReviewTarget | null>(null);
+  const reviewOf = useCurrentReviews(patient.id);
+  const openAssisted = (a: WoundAssessment) => {
+    const t = woundMonitorTarget(patient, wound, assessments, a, analytics);
+    if (t) setAssistTarget(t); else toast.error('This assessment has no photo to review.');
+  };
 
   /** Open the viewer on this assessment's photo. */
   const openPhotoOf = (a: WoundAssessment) => {
@@ -844,9 +863,10 @@ const WoundDetailView: React.FC<{
             Dressing protocol PDF
           </DocButton>
           <DocButton icon={<FileText className="w-4 h-4" />} disabled={!latest}
-            onClick={() => latest && generateWoundAssessmentPDF(
-              woundReportOptions(patient, wound, latest, analytics, user),
-            )}>
+            onClick={() => latest && generateWoundAssessmentPDF({
+              ...woundReportOptions(patient, wound, latest, analytics, user),
+              assistedReview: approvedReviewForPdf(reviewOf.get(latest.id)),
+            })}>
             Assessment report PDF
           </DocButton>
           <DocButton icon={<Ruler className="w-4 h-4" />} onClick={() => generateCalibrationRulerPDF()}>
@@ -925,6 +945,7 @@ const WoundDetailView: React.FC<{
                         {a.photos.length} photo{a.photos.length === 1 ? '' : 's'}
                       </span>
                     )}
+                    <AssistedReviewBadge review={reviewOf.get(a.id)} />
                   </div>
                   <EditedNote
                     assessment={a}
@@ -945,6 +966,16 @@ const WoundDetailView: React.FC<{
                   >
                     <Pencil className="w-3.5 h-3.5" /> Edit
                   </button>
+                  {primaryPhoto(a) && (
+                    <button
+                      onClick={() => openAssisted(a)}
+                      className="flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                      aria-label={`Assisted review of the photo of ${fmtDateTime(a.assessedAt)}`}
+                      data-testid={`wound-assisted-review-${a.id}`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" /> Assisted review
+                    </button>
+                  )}
                 </div>
               </li>
             ))}
@@ -962,6 +993,8 @@ const WoundDetailView: React.FC<{
           onSaved={() => { setCapturing(false); setEditing(null); if (reviewJob) { setReviewJob(null); onScanHandled?.(); } load(); }}
         />
       )}
+
+      {assistTarget && <AssistedReviewSheet target={assistTarget} onClose={() => setAssistTarget(null)} />}
 
       {viewerIndex !== null && (
         <PhotoViewer

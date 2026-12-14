@@ -134,6 +134,7 @@ import type { OwnerSignoffAnswer } from '../domains/owner-signoff/types';
 import type { HomeCareEnrolment, SharedHomeCareSettings } from '../domains/home-care/types';
 import type { ShoppingChecklistRecord } from '../domains/shopping-checklist/types';
 import type { ScanJob, ScanPage } from '../domains/scan-queue/records';
+import type { WoundReview } from '../domains/wounds/assisted/core';
 import type { HomeCareDutyEvent, HomeCareVisit, HomeCareVisitPhoto } from '../domains/home-care/visits/visitTypes';
 import type { HomeCareReport } from '../domains/home-care/reports/reportTypes';
 import type {
@@ -367,6 +368,8 @@ export class AstroHEALTHDatabase extends Dexie {
   // Offline-first scanning: jobs (synced, scan_jobs) and pages with no patient (this device only)
   scanJobs!: Table<ScanJob, string>;
   scanPages!: Table<ScanPage, string>;
+  // Assisted reviews of wound photographs: draft, edited, approved by a doctor (synced, wound_reviews)
+  woundReviews!: Table<WoundReview, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -730,6 +733,12 @@ export class AstroHEALTHDatabase extends Dexie {
     this.version(111).stores({
       scanJobs: 'id, status, target, patientId, hospitalId, deviceId, createdAt, updatedAt',
       scanPages: 'id, jobId, createdAt',
+    });
+
+    // v112: assisted reviews of wound photographs (src/domains/wounds/assisted),
+    // synced as wound_reviews (20261223100000). New store only.
+    this.version(112).stores({
+      woundReviews: 'id, patientId, sourceId, woundId, status, updatedAt',
     });
   }
 }

@@ -284,6 +284,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('shopping_checklists',               'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   -- offline-first scan jobs (20261218100000)
   ('scan_jobs',                         'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- assisted reviews of wound photographs (20261223100000)
+  ('wound_reviews',                     'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   -- the public website (20261220100000): practice-wide, members read and
   -- the members who manage home care write via the RESTRICTIVE app_site_*
   -- policies. Visitors only reach it through app_site_public and
