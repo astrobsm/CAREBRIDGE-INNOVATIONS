@@ -18,8 +18,10 @@ type Actor = { id: string; name: string };
 
 export const ASSESSMENT_STATE_TEXT = { complete: 'done', pending: 'to do — needed before the plan is sent', not_recorded: 'not recorded' } as const;
 
-export default function AssessmentSection({ e, editable, actor, onEdit, onAct }: {
+export default function AssessmentSection({ e, editable, actor, onEdit, onAct, blockReason }: {
   e: HomeCareEnrolment;
+  /** Why it cannot be completed yet beyond the form (a booked visit whose fee is still owed). */
+  blockReason?: string | null;
   editable: boolean;
   actor: Actor;
   /** Change the draft (unsaved). */
@@ -33,7 +35,7 @@ export default function AssessmentSection({ e, editable, actor, onEdit, onAct }:
   const [quick, setQuick] = useState(false);
   const [note, setNote] = useState('');
   const set = (patch: Partial<NeedsAssessment>) => onEdit({ ...a, ...patch });
-  const problem = assessmentProblem(a);
+  const problem = assessmentProblem(a) ?? blockReason ?? null;
   const toggleNeed = (id: string, on: boolean) => set({ needs: on ? [...new Set([...(a.needs ?? []), id])] : (a.needs ?? []).filter(x => x !== id) });
 
   return (
@@ -61,7 +63,7 @@ export default function AssessmentSection({ e, editable, actor, onEdit, onAct }:
             {CARE_NEEDS.map(n => <Toggle key={n.id} checked={!!a.needs?.includes(n.id)} onChange={v => toggleNeed(n.id, v)}>{n.label}</Toggle>)}
           </div>
           <Toggle checked={!!a.homeVisit} onChange={v => set({ homeVisit: v })}>A home visit is needed for the assessment</Toggle>
-          {a.homeVisit && (
+          {a.homeVisit && !a.visit && (
             <Num label="Assessment-visit fee (₦, optional)" value={a.visitFee} onChange={v => set({ visitFee: v })}
               help="Told to the family before the visit. It is never added to the package or charged automatically." />
           )}
@@ -79,7 +81,7 @@ export default function AssessmentSection({ e, editable, actor, onEdit, onAct }:
           <div className="rounded-lg border border-gray-300 p-2 space-y-2">
             <Text label="Note" value={note} onChange={setNote} placeholder="e.g. Seen in clinic on discharge; needs daily dressings" />
             <div className="flex gap-2">
-              <button type="button" className={btnPrimary} disabled={!!assessmentProblem(a, note)}
+              <button type="button" className={btnPrimary} disabled={!!(assessmentProblem(a, note) ?? blockReason)}
                 onClick={() => onAct(() => quickCompleteAssessment(e, note, actor, new Date()), 'Needs assessment recorded')}>Complete</button>
               <button type="button" className={btn} onClick={() => setQuick(false)}>Cancel</button>
             </div>

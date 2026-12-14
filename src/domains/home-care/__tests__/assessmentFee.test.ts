@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { documentHash, patientDocument, type PatientBasics } from '../documents';
 import { WHAT_HAPPENS_NEXT } from '../intake';
-import { feeBlocksAccept, feeChip, feeConfirmedText, feeRequestText, plannedVisitText, type ApplicationRow } from '../intakeMapping';
+import { feeChip, feeConfirmedText, feeRequestText, plannedVisitText, type ApplicationRow } from '../intakeMapping';
 import { newEnrolment, newMember, paymentFromProof, recordPayment, startIfReady, withDerived } from '../model';
 import {
   BUILT_IN_ACCOUNT, DEFAULT_ASSESSMENT_FEE, PROOF_LIMITS, assessmentFeeOf, feePageFromHash, feePageUrl, proofPayloadOf, proofPayloadProblem, proofRefusalInWords,
@@ -112,14 +112,7 @@ const row = (patch: Partial<ApplicationRow> = {}) => ({
   ...patch,
 }) as unknown as ApplicationRow;
 
-describe('staff: the fee before accepting', () => {
-  it('blocks Accept only while the fee is awaited (nothing blocked before the SQL is run)', () => {
-    expect(feeBlocksAccept(row({ fee_status: 'awaiting' }))).toBe(true);
-    expect(feeBlocksAccept(row({ fee_status: 'confirmed' }))).toBe(false);
-    expect(feeBlocksAccept(row({ fee_status: 'not_required' }))).toBe(false);
-    expect(feeBlocksAccept(row())).toBe(false);
-  });
-
+describe('staff: the fee on the application', () => {
   it('shows the fee state on the list', () => {
     expect(feeChip(row({ fee_status: 'awaiting' }), true)?.text).toBe('Receipt to check');
     expect(feeChip(row({ fee_status: 'awaiting' }), false)?.text).toBe('Fee awaited');

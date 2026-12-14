@@ -5,8 +5,10 @@
  *
  *   Fee      the home assessment fee: the receipts the family uploaded
  *            (confirm against the bank, or "not received" with a reason),
- *            or "paid another way" with a note. Accepting needs the fee
- *            confirmed (owner, 14 Dec 2026; the server refuses otherwise).
+ *            or "paid another way" with a note. Accepting does NOT wait for
+ *            the fee any more (owner, 14 Dec 2026, reversing #154): accept,
+ *            then book the visit day and time on the enrolment page, send
+ *            the fee with it, and confirm the visit once the fee is in.
  *
  *   Accept   find the patient among existing records (hospital number,
  *            phone, name + date of birth) or register a new one
@@ -32,7 +34,7 @@ import { ageProfile } from '../ageProfile';
 import { saveEnrolment } from '../homeCareService';
 import { APPLY_CONSENTS, intakeHashMatches } from '../intake';
 import {
-  applicantContact, applicationSummary, assessmentFromApplication, assessmentInviteText, declineText, enrolmentFromApplication, feeBlocksAccept, feeChip, feeConfirmedText, feeRequestText,
+  applicantContact, applicationSummary, assessmentFromApplication, assessmentInviteText, declineText, enrolmentFromApplication, feeChip, feeConfirmedText, feeRequestText,
   matchCandidates, registrationInputFrom, type ApplicationRow, type ApplicationStatus,
 } from '../intakeMapping';
 import { acceptApplication, declineApplication, intakeErrorMessage, listApplications, markApplicationSpam, restoreApplication } from '../intakeService';
@@ -191,14 +193,13 @@ function ApplicationSheet({ row, user, canManage, onClose, onChanged, onRefresh 
 
         {!declined && canManage && row.status === 'pending' && mode === 'view' && (
           <div className="flex flex-wrap gap-2 sticky bottom-0 bg-white py-2">
-            <button type="button" className={btnPrimary} onClick={() => setMode('accept')} disabled={feeBlocksAccept(row)} data-testid="hc-app-accept"
-              title={feeBlocksAccept(row) ? 'Confirm the assessment fee first' : undefined}>Accept…</button>
+            <button type="button" className={btnPrimary} onClick={() => setMode('accept')} data-testid="hc-app-accept">Accept…</button>
             <button type="button" className={btn} onClick={() => setMode('decline')}>Decline…</button>
             <AsyncButton type="button" className={btn} busy={busy} onClick={() => void spam()}>Spam</AsyncButton>
           </div>
         )}
-        {!declined && canManage && row.status === 'pending' && mode === 'view' && feeBlocksAccept(row) && (
-          <p className="text-xs text-amber-800" data-testid="hc-app-fee-first">Confirm the assessment fee above before accepting: the home visit is booked only after the fee is paid.</p>
+        {!declined && canManage && row.status === 'pending' && mode === 'view' && row.fee_status === 'awaiting' && (
+          <p className="text-xs text-gray-600" data-testid="hc-app-fee-next">You can accept now. On the enrolment you set the visit day and time and send them with the fee; the visit is confirmed once the fee is received.</p>
         )}
         {!declined && canManage && row.status === 'spam' && <AsyncButton type="button" className={btn} busy={busy} onClick={() => void restore()}>Not spam — back to pending</AsyncButton>}
         {row.status === 'accepted' && row.enrolment_id && <button type="button" className={btnPrimary} onClick={() => navigate(`/home-care/${row.enrolment_id}`)}>Open the enrolment</button>}
@@ -214,7 +215,7 @@ function ApplicationSheet({ row, user, canManage, onClose, onChanged, onRefresh 
         )}
         {mode === 'accept' && (
           <AcceptFlow row={row} user={user} onBack={() => setMode('view')}
-            onAccepted={(enrolmentId, text) => { onChanged(); navigate(`/home-care/${enrolmentId}`); if (wa) toast(t => (<span>Accepted. <a className="underline" href={whatsAppUrl(text, wa)} target="_blank" rel="noreferrer" onClick={() => toast.dismiss(t.id)}>Tell the applicant on WhatsApp</a></span>), { duration: 12000 }); }} />
+            onAccepted={enrolmentId => { onChanged(); navigate(`/home-care/${enrolmentId}#hc-visit`); toast.success('Accepted. Now set the day and time of the assessment visit and send it, with the fee, on WhatsApp.', { duration: 10000 }); }} />
         )}
       </div>
     </Sheet>
@@ -322,7 +323,7 @@ function FeeSection({ row, canManage, actor, wa, settings, onRefresh }: {
   const request = feeRequestText(row, { ...who, fee, bankName: settings.bankName, accountName: settings.accountName, accountNumber: settings.accountNumber });
   const message = feeConfirmedText(row, who);
 
-  const done = () => { setJustConfirmed(true); toast.success('Assessment fee confirmed — you can now accept the application'); onRefresh(); };
+  const done = () => { setJustConfirmed(true); toast.success('Assessment fee confirmed'); onRefresh(); };
   const confirmReceipt = async (p: { id: string }) => {
     await confirmProof(p.id, actor);
     await confirmApplicationFee(row.id, actor);

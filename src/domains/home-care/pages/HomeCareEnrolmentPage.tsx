@@ -32,6 +32,8 @@ import {
 } from '../types';
 import { whatsAppUrl } from '../whatsapp';
 import AssessmentSection from '../components/AssessmentSection';
+import AssessmentVisitSection, { useApplicationRow } from '../components/AssessmentVisitSection';
+import { visitFeeBlocksCompletion, visitFeeOf } from '../assessmentVisit';
 import CapacityNoteSection from '../components/CapacityNoteSection';
 import LinksSheet from '../components/LinksSheet';
 import PaymentSheet from '../components/PaymentSheet';
@@ -95,6 +97,7 @@ export default function HomeCareEnrolmentPage() {
   const actorRef = useRef(actor);
   actorRef.current = actor;
   const planProofs = useProofs({ enrolmentId: id }, !!saved?.patientLink);
+  const application = useApplicationRow(saved?.applicationId);
 
   if (saved === undefined) return <div className="p-4 text-sm text-gray-600">Loading…</div>;
   if (!saved || !draft) return <div className="p-4 space-y-2"><p>Home-care enrolment not found on this device.</p><Link className="text-teal-700 underline" to="/home-care">Back to home care</Link></div>;
@@ -246,7 +249,15 @@ export default function HomeCareEnrolmentPage() {
       <CapacityNoteSection e={e} ageGroup={profile.group} canRecord={canCapacity && isEditable(e)} actor={actor} dirty={dirty}
         onAct={(fn, ok) => void act(fn, ok)} />
 
+      {e.status !== 'withdrawn' && (assessment === 'pending' || !!e.assessment?.visit) && (
+        <AssessmentVisitSection e={e} editable={editable} canPay={canPay} actor={actor} settings={settings} dirty={dirty}
+          patient={patient ? { firstName: patient.firstName, name: [patient.firstName, patient.lastName].filter(Boolean).join(' '), phone: patient.phone, nextOfKin: patient.nextOfKin } : null}
+          app={application.row} appError={application.error} onAppChanged={() => void application.reload()}
+          onEdit={a => edit({ assessment: a })} persist={persist} />
+      )}
+
       <AssessmentSection e={e} editable={editable} actor={actor}
+        blockReason={visitFeeBlocksCompletion(e.assessment, visitFeeOf(e.assessment, settings.assessmentFee, application.row), application.row)}
         onEdit={a => edit({ assessment: a })}
         onAct={(fn, ok) => void act(fn, ok)} />
 
