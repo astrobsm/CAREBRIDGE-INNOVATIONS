@@ -206,7 +206,7 @@ export default function HomeCareEnrolmentPage() {
   const linkedDiet = nutritionPlans.find(n => n.id === e.diet.nutritionPlanId);
 
   return (
-    <div className="max-w-3xl mx-auto p-3 sm:p-4 space-y-3 pb-28" data-testid="hc-enrolment">
+    <div className="w-full min-w-0 max-w-3xl mx-auto p-3 sm:p-4 space-y-3 pb-28" data-testid="hc-enrolment">
       <div className="flex items-center gap-2">
         <button type="button" className={btn} onClick={() => navigate('/home-care')} aria-label="Back"><ArrowLeft size={18} /></button>
         <div className="flex-1 min-w-0">
