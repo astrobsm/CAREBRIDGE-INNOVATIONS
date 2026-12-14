@@ -39,6 +39,7 @@ import { LIMITS, memberPayloadProblem, patientPayloadProblem, patientRequirement
 import { recordFromPayload, type CertificateInput } from '../certificate';
 import { createLinkApi, envConfig, LinkApiError, signatureSrc, type LinkApi, type LinkMeta, type SentSubmission } from './api';
 import WeeklyUpdates from './WeeklyUpdates';
+import PlanPayments from './PlanPayments';
 import LinkHeadshotPrompt, { type HeadshotLinkApi } from '../../headshots/LinkHeadshotPrompt';
 
 export const PAGE_TITLE = 'AstroHEALTH — home care';
@@ -719,6 +720,7 @@ export default function HomeCareLinkApp({ api: apiProp, pathname, storage }: { a
             <>
               {pin && token && <WeeklyUpdates api={api} token={token} pin={pin} />}
               <PatientPlan doc={doc} />
+              {pin && token && screen.hashOk && doc.fees.requiredUpfront > 0 && <PlanPayments api={api} token={token} pin={pin} upfront={doc.fees.requiredUpfront} signed={!!sub} />}
               <AgreementText doc={doc} />
               {sub ? <SignedCopy doc={doc} submission={sub} hash={screen.share.content_hash} share={screen.share} hashOk={screen.hashOk} />
                 : screen.hashOk && <SignFormView doc={doc} contentHash={screen.share.content_hash} storeKey={storeKey} store={store} busy={busy} error={submitError} onSubmit={p => void send(p)} />}

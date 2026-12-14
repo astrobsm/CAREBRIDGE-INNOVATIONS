@@ -86,6 +86,8 @@ export default function SettingsSheet({ open, onClose, hospitalId, actor, canMan
           <Text label="Account name" value={s.accountName} onChange={v => set({ accountName: v })} />
           <Text label="Account number" inputMode="numeric" value={s.accountNumber} onChange={v => set({ accountNumber: v })} />
           <Area label="Payment note" value={s.paymentNote} onChange={v => set({ paymentNote: v })} rows={2} />
+          <Num label="Home assessment fee (₦)" value={s.assessmentFee} onChange={v => set({ assessmentFee: v ?? 0 })} testId="hc-settings-assessment-fee"
+            help="Shown to every family right after they send the online application, with the account above. 0 = no fee." />
           <p className="text-sm font-semibold pt-2">Defaults and terms</p>
           <div className="grid grid-cols-2 gap-2">
             <Num label="Coordination fee (₦)" value={s.defaultCoordinationFee} onChange={v => set({ defaultCoordinationFee: v ?? 0 })} />

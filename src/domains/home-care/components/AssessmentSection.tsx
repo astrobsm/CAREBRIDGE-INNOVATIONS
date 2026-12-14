@@ -85,6 +85,11 @@ export default function AssessmentSection({ e, editable, actor, onEdit, onAct }:
             </div>
           </div>
         )}
+        {done && !e.patientLink && !e.agreement && (
+          <p className="rounded-lg border border-teal-300 bg-teal-50 p-2 text-sm text-teal-950" data-testid="hc-assessment-next">
+            Next, while you are with the family: set the team and the fees, then send the plan with <strong>Links</strong>. Care starts by itself once they sign and the up-front fees are confirmed.
+          </p>
+        )}
         {editable && done && !e.agreement && (
           <button type="button" className={btn} onClick={() => onAct(() => reopenAssessment(e, actor, new Date()), 'Assessment re-opened')}>Re-open the assessment</button>
         )}

@@ -166,10 +166,10 @@ export const joinRegistrationRequired = (role: TeamRole | string | undefined) =>
 export const EMERGENCY_NOTICE = 'This is an application, not an emergency service. In an emergency, call 112 or go to the nearest hospital now.';
 
 export const WHAT_HAPPENS_NEXT = [
-  'We review your application and contact you.',
-  'A clinician assesses the patient\'s needs, at home or in clinic.',
-  'We prepare a care plan and fees for you to consider.',
-  'Care starts after you sign the agreement and pay the agreed fees up front.',
+  'Pay the home assessment fee and upload the receipt (the next page shows the amount and the account).',
+  'We confirm the payment and call you to book the assessment visit.',
+  'A clinician assesses the patient at home and gives you the care plan and its fees straight after.',
+  'Care starts once you sign the agreement and pay the plan fees.',
 ] as const;
 
 export const FEES_EXCLUSION_NOTICE = 'The home care fees cover the visits and services in your plan. Medicines, laboratory tests and other investigations are NOT included. They are charged separately, only if and when they are needed, and we will tell you before any such charge.';

@@ -18,7 +18,10 @@ import { feeSummaryText, patientName, type PatientBasics } from '../documents';
 import { feeSummary, naira, paidTotal } from '../fees';
 import { currentPatientHash, saveEnrolment } from '../homeCareService';
 import { STEPS, assessmentState, canComplete, canSendPlan, canStart, canWithdraw, commencementChecklist, isEditable, stepIndex } from '../lifecycle';
-import { completeCare, startCare, withdrawCare } from '../model';
+import { completeCare, paymentFromProof, recordPayment, startCare, startIfReady, withdrawCare } from '../model';
+import { confirmProof } from '../proofService';
+import ProofReview, { useProofs } from '../components/ProofReview';
+import type { ProofRow } from '../paymentProof';
 import { canHomeCare } from '../permissions';
 import { prefillAddress, prefillPlan, dietSummary, type RecordFacts } from '../prefill';
 import { renderAgreementPdf, renderFeesPdf, renderPlanPdf, renderSignedCopyForStaff, homeCareFileName } from '../pdf';
@@ -89,6 +92,7 @@ export default function HomeCareEnrolmentPage() {
 
   const actorRef = useRef(actor);
   actorRef.current = actor;
+  const planProofs = useProofs({ enrolmentId: id }, !!saved?.patientLink);
 
   if (saved === undefined) return <div className="p-4 text-sm text-gray-600">Loading…</div>;
   if (!saved || !draft) return <div className="p-4 space-y-2"><p>Home-care enrolment not found on this device.</p><Link className="text-teal-700 underline" to="/home-care">Back to home care</Link></div>;
@@ -107,9 +111,23 @@ export default function HomeCareEnrolmentPage() {
   const edit = (patch: Partial<HomeCareEnrolment>) => { setDraft(d => (d ? { ...d, ...patch } : d)); setDirty(true); };
 
   const persist = async (next: HomeCareEnrolment) => {
-    const s = await saveEnrolment(tidy(next), actorRef.current);
+    let n = tidy(next);
+    // Once the fees are paid (and everything else is in place) care begins by itself.
+    const started = basics && canManage ? startIfReady(n, actorRef.current, new Date(), currentPatientHash(n, basics, settings), profile.group) : null;
+    if (started) n = started;
+    const s = await saveEnrolment(n, actorRef.current);
     setDraft(s);
     setDirty(false);
+    if (started) { toast.success('Fees paid and everything is in place — home care has started', { duration: 8000 }); setSheet('visits'); }
+  };
+
+  /** A receipt from the plan link: confirmed on the server first (once), then recorded as a payment. */
+  const confirmPlanReceipt = async (p: ProofRow) => {
+    if (dirty) throw new Error('Save your changes first.');
+    const paymentId = globalThis.crypto.randomUUID();
+    await confirmProof(p.id, actorRef.current, paymentId);
+    await persist(recordPayment(e, paymentFromProof(p, actorRef.current, paymentId, new Date()), actorRef.current, new Date()));
+    toast.success(`${naira(p.amount)} recorded as paid`);
   };
 
   const save = async () => {
@@ -213,6 +231,14 @@ export default function HomeCareEnrolmentPage() {
             ))}
           </ul>
         </div>
+      )}
+
+      {(e.patientLink || (planProofs.proofs?.length ?? 0) > 0) && e.status !== 'completed' && e.status !== 'withdrawn' && (
+        <Section id="receipts" title="Payments from the family" summary={planProofs.proofs ? `${planProofs.proofs.filter(p => p.status === 'pending').length} to check` : 'online'}
+          open={(planProofs.proofs ?? []).some(p => p.status === 'pending')} tone={(planProofs.proofs ?? []).some(p => p.status === 'pending') ? 'amber' : undefined}>
+          <p className="text-xs text-gray-600">Receipts sent on the patient's plan link. Check the account, then confirm: the amount is recorded as a payment, and care starts by itself once the up-front fees ({naira(fees.requiredUpfront)}) are paid and every other item is done.</p>
+          <ProofReview {...planProofs} canDecide={canPay} actor={actor} confirmLabel="Money received — record it" onConfirm={confirmPlanReceipt} empty="No receipt uploaded on the plan link yet." />
+        </Section>
       )}
 
       <CapacityNoteSection e={e} ageGroup={profile.group} canRecord={canCapacity && isEditable(e)} actor={actor} dirty={dirty}

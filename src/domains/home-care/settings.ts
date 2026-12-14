@@ -18,6 +18,7 @@
  * everyone". A device's old copy never silently replaces a shared row.
  */
 
+import { BUILT_IN_ACCOUNT, DEFAULT_ASSESSMENT_FEE } from './paymentProof';
 import type { HomeCareSettings, SharedHomeCareSettings } from './types';
 
 /** The settings kept on this device before they were shared. */
@@ -36,10 +37,10 @@ export const DEFAULT_SETTINGS: HomeCareSettings = {
   // The practice's home-care account (owner, 7 Dec 2026). Built in so every
   // device shows it even if Settings was never saved; a blank saved value
   // falls back to these (normaliseSettings), a different saved value wins.
-  bankName: 'Moniepoint MFB',
-  accountName: 'Bonnesante Medicals - Astrohealth Services',
-  accountNumber: '4006537219',
+  ...BUILT_IN_ACCOUNT,
   paymentNote: 'Use the patient\'s name as the payment reference and send the receipt to the coordinator.',
+  // The home assessment fee (owner, 14 Dec 2026); the application's welcome page quotes it.
+  assessmentFee: DEFAULT_ASSESSMENT_FEE,
   defaultCoordinationFee: 0,
   defaultCoordinationBasis: 'one_off',
   visitCancellationHours: 12,

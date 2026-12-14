@@ -3,6 +3,11 @@
  * review sheet with everything submitted (and the signature, with its hash
  * re-checked), and the decisions:
  *
+ *   Fee      the home assessment fee: the receipts the family uploaded
+ *            (confirm against the bank, or "not received" with a reason),
+ *            or "paid another way" with a note. Accepting needs the fee
+ *            confirmed (owner, 14 Dec 2026; the server refuses otherwise).
+ *
  *   Accept   find the patient among existing records (hospital number,
  *            phone, name + date of birth) or register a new one
  *            (registerNewPatient — never silently: when candidates exist the
@@ -27,7 +32,7 @@ import { ageProfile } from '../ageProfile';
 import { saveEnrolment } from '../homeCareService';
 import { APPLY_CONSENTS, intakeHashMatches } from '../intake';
 import {
-  applicantContact, applicationSummary, assessmentFromApplication, assessmentInviteText, declineText, enrolmentFromApplication,
+  applicantContact, applicationSummary, assessmentFromApplication, assessmentInviteText, declineText, enrolmentFromApplication, feeBlocksAccept, feeChip, feeConfirmedText, feeRequestText,
   matchCandidates, registrationInputFrom, type ApplicationRow, type ApplicationStatus,
 } from '../intakeMapping';
 import { acceptApplication, declineApplication, intakeErrorMessage, listApplications, markApplicationSpam, restoreApplication } from '../intakeService';
@@ -35,6 +40,12 @@ import { newEnrolment } from '../model';
 import { loadSettings } from '../settings';
 import { signatureSrc } from '../public/api';
 import { whatsAppUrl } from '../whatsapp';
+import { naira } from '../fees';
+import { applicationsWithPendingProofs, confirmApplicationFee, confirmProof, proofErrorMessage } from '../proofService';
+import ProofReview, { useProofs } from './ProofReview';
+import type { PlannedVisit } from '../intakeMapping';
+import { plannedVisitText } from '../intakeMapping';
+import type { HomeCareSettings } from '../types';
 import { Text, btn, btnPrimary } from './ui';
 
 export interface StaffUser { id: string; firstName?: string; lastName?: string; role?: string; hospitalId?: string; phone?: string }
@@ -51,8 +62,10 @@ export default function ApplicationsPanel({ user, canManage, onPendingChange }: 
   const [rows, setRows] = useState<ApplicationRow[]>([]);
   const [show, setShow] = useState<'pending' | 'all'>('pending');
   const [loading, setLoading] = useState(false);
-  const [open, setOpen] = useState<ApplicationRow | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [receipts, setReceipts] = useState<Set<string>>(new Set());
+  const open = rows.find(r => r.id === openId) ?? null;
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -60,6 +73,7 @@ export default function ApplicationsPanel({ user, canManage, onPendingChange }: 
       const all = await listApplications();
       setRows(all); setError(null);
       onPendingChange?.(all.filter(r => r.status === 'pending').length);
+      if (all.some(r => r.fee_status)) setReceipts(await applicationsWithPendingProofs().catch(() => new Set<string>()));
     } catch (e) { setError(intakeErrorMessage(e)); } finally { setLoading(false); }
   }, [onPendingChange]);
   useEffect(() => { if (online) void refresh(); }, [online, refresh]);
@@ -78,24 +92,30 @@ export default function ApplicationsPanel({ user, canManage, onPendingChange }: 
       {error && <p className="rounded-lg bg-red-50 border border-red-200 p-2 text-sm text-red-800">{error}</p>}
       {online && !error && list.length === 0 && <p className="text-sm text-gray-600">{loading ? 'Loading…' : show === 'pending' ? 'No applications waiting.' : 'No applications yet.'}</p>}
       <ul className="space-y-2">
-        {list.map(r => (
+        {list.map(r => {
+          const chip = r.status === 'pending' ? feeChip(r, receipts.has(r.id)) : null;
+          return (
           <li key={r.id}>
-            <button type="button" onClick={() => setOpen(r)} className="w-full text-left rounded-xl border border-gray-200 bg-white p-3 hover:border-teal-400">
+            <button type="button" onClick={() => setOpenId(r.id)} className="w-full text-left rounded-xl border border-gray-200 bg-white p-3 hover:border-teal-400">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold">{r.patient_name}</span>
-                <span className={`text-xs rounded-full px-2 py-0.5 ${TONE[r.status]}`}>{STATUS_TEXT[r.status]}</span>
+                <span className="flex gap-1">
+                  {chip && <span className={`text-xs rounded-full px-2 py-0.5 ${chip.tone}`} data-testid="hc-app-fee-chip">{chip.text}</span>}
+                  <span className={`text-xs rounded-full px-2 py-0.5 ${TONE[r.status]}`}>{STATUS_TEXT[r.status]}</span>
+                </span>
               </div>
               <p className="text-xs text-gray-600">{r.reference} · {when(r.submitted_at)} · {[r.lga, r.state].filter(Boolean).join(', ')} · {r.care_needs.length} need(s){r.applicant_role !== 'patient' && r.applicant_name ? ` · by ${r.applicant_name}` : ''}</p>
             </button>
           </li>
-        ))}
+          );
+        })}
       </ul>
-      {open && <ApplicationSheet row={open} user={user} canManage={canManage} onClose={() => setOpen(null)} onChanged={() => { setOpen(null); void refresh(); }} />}
+      {open && <ApplicationSheet row={open} user={user} canManage={canManage} onClose={() => setOpenId(null)} onChanged={() => { setOpenId(null); void refresh(); }} onRefresh={() => void refresh()} />}
     </div>
   );
 }
 
-function ApplicationSheet({ row, user, canManage, onClose, onChanged }: { row: ApplicationRow; user: StaffUser; canManage: boolean; onClose: () => void; onChanged: () => void }) {
+function ApplicationSheet({ row, user, canManage, onClose, onChanged, onRefresh }: { row: ApplicationRow; user: StaffUser; canManage: boolean; onClose: () => void; onChanged: () => void; onRefresh: () => void }) {
   const navigate = useNavigate();
   const settings = useMemo(() => loadSettings(), []);
   const app = row.payload;
@@ -140,6 +160,10 @@ function ApplicationSheet({ row, user, canManage, onClose, onChanged }: { row: A
           {wa && <a className={`${btn} inline-flex items-center gap-1`} href={whatsAppUrl(`Hello ${contact.name.split(' ')[0]}, this is ${actor.name} from ${settings.practiceName} about your home-care application ${row.reference}.`, wa)} target="_blank" rel="noreferrer"><MessageCircle size={16} /> WhatsApp</a>}
         </div>
 
+        {row.fee_status && row.fee_status !== 'not_required' && (
+          <FeeSection row={row} canManage={canManage && row.status === 'pending'} actor={actor} wa={wa} settings={settings} onRefresh={onRefresh} />
+        )}
+
         {summary.map(b => (
           <section key={b.title} className="rounded-lg border border-gray-200 p-2.5">
             <h3 className="text-sm font-semibold">{b.title}</h3>
@@ -165,10 +189,14 @@ function ApplicationSheet({ row, user, canManage, onClose, onChanged }: { row: A
 
         {!declined && canManage && row.status === 'pending' && mode === 'view' && (
           <div className="flex flex-wrap gap-2 sticky bottom-0 bg-white py-2">
-            <button type="button" className={btnPrimary} onClick={() => setMode('accept')} data-testid="hc-app-accept">Accept…</button>
+            <button type="button" className={btnPrimary} onClick={() => setMode('accept')} disabled={feeBlocksAccept(row)} data-testid="hc-app-accept"
+              title={feeBlocksAccept(row) ? 'Confirm the assessment fee first' : undefined}>Accept…</button>
             <button type="button" className={btn} onClick={() => setMode('decline')}>Decline…</button>
             <AsyncButton type="button" className={btn} busy={busy} onClick={() => void spam()}>Spam</AsyncButton>
           </div>
+        )}
+        {!declined && canManage && row.status === 'pending' && mode === 'view' && feeBlocksAccept(row) && (
+          <p className="text-xs text-amber-800" data-testid="hc-app-fee-first">Confirm the assessment fee above before accepting: the home visit is booked only after the fee is paid.</p>
         )}
         {!declined && canManage && row.status === 'spam' && <AsyncButton type="button" className={btn} busy={busy} onClick={() => void restore()}>Not spam — back to pending</AsyncButton>}
         {row.status === 'accepted' && row.enrolment_id && <button type="button" className={btnPrimary} onClick={() => navigate(`/home-care/${row.enrolment_id}`)}>Open the enrolment</button>}
@@ -271,5 +299,73 @@ function AcceptFlow({ row, user, onBack, onAccepted }: { row: ApplicationRow; us
         <button type="button" className={btn} onClick={onBack}>Back</button>
       </div>
     </div>
+  );
+}
+
+/** The home assessment fee: the receipts, Confirm / not received, or "paid another way". */
+function FeeSection({ row, canManage, actor, wa, settings, onRefresh }: {
+  row: ApplicationRow; canManage: boolean; actor: { id: string; name: string }; wa: string | null; settings: HomeCareSettings; onRefresh: () => void;
+}) {
+  const { proofs, error, loading, reload } = useProofs({ applicationId: row.id });
+  const [other, setOther] = useState(false);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [justConfirmed, setJustConfirmed] = useState(false);
+  const [visit, setVisit] = useState<PlannedVisit>({});
+  // Sent before the fee page existed: the family never saw the fee — staff send it on WhatsApp.
+  const legacy = row.assessment_fee == null;
+  const fee = row.assessment_fee ?? settings.assessmentFee;
+  const confirmed = row.fee_status === 'confirmed';
+  const who = { practiceName: settings.practiceName, practicePhone: settings.practicePhone, signedBy: actor.name, visit };
+  const request = feeRequestText(row, { ...who, fee, bankName: settings.bankName, accountName: settings.accountName, accountNumber: settings.accountNumber });
+  const message = feeConfirmedText(row, who);
+
+  const done = () => { setJustConfirmed(true); toast.success('Assessment fee confirmed — you can now accept the application'); onRefresh(); };
+  const confirmReceipt = async (p: { id: string }) => {
+    await confirmProof(p.id, actor);
+    await confirmApplicationFee(row.id, actor);
+    done();
+  };
+  const confirmOther = async () => {
+    setBusy(true);
+    try { await confirmApplicationFee(row.id, actor, note); done(); } catch (e) { toast.error(proofErrorMessage(e)); } finally { setBusy(false); }
+  };
+
+  return (
+    <section className={`rounded-lg border-2 p-2.5 space-y-2 ${confirmed ? 'border-teal-200' : 'border-amber-300'}`} data-testid="hc-app-fee">
+      <h3 className="text-sm font-semibold">Home assessment fee · {naira(fee)}</h3>
+      {confirmed ? (
+        <p className="text-sm text-teal-900" data-testid="hc-app-fee-confirmed">Confirmed{row.fee_confirmed_by_name ? ` by ${row.fee_confirmed_by_name}` : ''}{row.fee_confirmed_at ? ` on ${when(row.fee_confirmed_at)}` : ''}{row.fee_note ? ` — ${row.fee_note}` : ''}.</p>
+      ) : (
+        <p className="text-sm text-amber-900">Not confirmed yet. Check the account, then confirm the family's receipt — or record a fee paid another way.</p>
+      )}
+      {legacy && !confirmed && <p className="text-xs text-gray-700" data-testid="hc-app-fee-legacy">Sent before the fee page existed: the family has not been told the fee. Send it on WhatsApp below; they send the receipt back there, and you confirm it with "Receipt on WhatsApp / cash / POS".</p>}
+      {(canManage || confirmed) && (
+        <div className="grid grid-cols-2 gap-2">
+          <Text label="Planned visit date" type="date" value={visit.date} onChange={v => setVisit(x => ({ ...x, date: v }))} testId="hc-app-visit-date" />
+          <Text label="Time" type="time" value={visit.time} onChange={v => setVisit(x => ({ ...x, time: v }))} testId="hc-app-visit-time" />
+        </div>
+      )}
+      {!confirmed && !justConfirmed && wa && canManage && (
+        <a className={`${legacy ? btnPrimary : btn} inline-flex items-center gap-1`} href={whatsAppUrl(request, wa)} target="_blank" rel="noreferrer" data-testid="hc-app-fee-request">
+          <MessageCircle size={16} /> {legacy ? 'Send the fee and visit details on WhatsApp' : 'Remind the family of the fee on WhatsApp'}</a>
+      )}
+      {(confirmed || justConfirmed) && wa && (
+        <a className={`${btnPrimary} inline-flex items-center gap-1`} href={whatsAppUrl(message, wa)} target="_blank" rel="noreferrer" data-testid="hc-app-fee-confirmed-msg"><MessageCircle size={16} /> Send the confirmation{plannedVisitText(visit) ? ' and visit time' : ''} on WhatsApp</a>
+      )}
+      {!wa && <p className="text-xs text-gray-600">No WhatsApp number on the application: call the family instead.</p>}
+      <ProofReview proofs={proofs} error={error} loading={loading} reload={reload} canDecide={canManage && !confirmed} actor={actor}
+        confirmLabel="Money received — confirm" onConfirm={confirmReceipt}
+        empty={row.fee_status && row.assessment_fee == null ? 'Sent before receipts could be uploaded: confirm the fee below once it is paid.' : 'No receipt uploaded yet.'} />
+      {canManage && !confirmed && (other ? (
+        <div className="space-y-2">
+          <Text label="How was it paid? (e.g. transfer, receipt sent on WhatsApp 14 Dec; or cash, receipt no. 123)" value={note} onChange={setNote} />
+          <div className="flex gap-2">
+            <AsyncButton type="button" className={btnPrimary} busy={busy} disabled={note.trim().length < 3} onClick={() => void confirmOther()}>Confirm the fee</AsyncButton>
+            <button type="button" className={btn} onClick={() => setOther(false)}>Back</button>
+          </div>
+        </div>
+      ) : <button type="button" className={btn} onClick={() => setOther(true)} data-testid="hc-app-fee-other">Receipt on WhatsApp / cash / POS…</button>)}
+    </section>
   );
 }

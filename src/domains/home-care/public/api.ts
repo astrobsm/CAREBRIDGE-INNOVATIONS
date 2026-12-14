@@ -11,6 +11,7 @@
 import type { HeadshotPayload } from '../../headshots/headshotRules';
 import type { HeadshotLinkResult } from '../../headshots/LinkHeadshotPrompt';
 import type { LinkKind, LinkSnapshot, MemberSubmissionPayload, PatientSubmissionPayload } from '../types';
+import type { ProofListItem, ProofPayload } from '../paymentProof';
 
 /** A weekly update as the patient's link shows it (never the clinician's notes). */
 export type LinkReport =
@@ -48,6 +49,11 @@ export interface SentSubmission {
   user_agent?: string | null;
 }
 
+/** The plan link's payment receipts (20261221100000_home_care_assessment_fee.sql). */
+export type PaymentsResult =
+  | { ok: true; proofs: ProofListItem[] }
+  | { ok: false; error: 'invalid' | 'pin_required' | 'wrong_pin' | 'locked' | 'not_available' | 'too_many' | 'bad_payload'; detail?: string; max?: number; attempts_left?: number; locked_until?: string };
+
 export type StatusResult = { needs_pin: boolean; expired_or_invalid: boolean };
 
 type Refusal =
@@ -78,6 +84,8 @@ export const RPC_SUBMIT = 'app_home_care_link_submit';
 export const RPC_REPORTS = 'app_home_care_link_reports';
 /** A team member's headshot (supabase/migrations/20261215100000_staff_headshots.sql). */
 export const RPC_MEMBER_PHOTO = 'app_home_care_member_photo';
+/** The patient link's payment receipts. */
+export const RPC_PAYMENT = 'app_home_care_link_payment';
 
 export function envConfig(): ApiConfig {
   return {
@@ -90,7 +98,7 @@ export function createLinkApi(cfg: ApiConfig) {
   const base = cfg.url.replace(/\/+$/, '');
   const doFetch = cfg.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 
-  async function rpc<T>(fn: typeof RPC_STATUS | typeof RPC_OPEN | typeof RPC_SUBMIT | typeof RPC_REPORTS | typeof RPC_MEMBER_PHOTO, body: Record<string, unknown>): Promise<T> {
+  async function rpc<T>(fn: typeof RPC_STATUS | typeof RPC_OPEN | typeof RPC_SUBMIT | typeof RPC_REPORTS | typeof RPC_MEMBER_PHOTO | typeof RPC_PAYMENT, body: Record<string, unknown>): Promise<T> {
     if (!base || !cfg.anonKey) throw new LinkApiError('This page is not connected to the AstroHEALTH server.', false);
     let res: Response;
     try {
@@ -124,6 +132,9 @@ export function createLinkApi(cfg: ApiConfig) {
     /** The photos the clinician included in one update. */
     reportPhotos: (token: string, pin: string, reportId: string) =>
       rpc<ReportPhotosResult>(RPC_REPORTS, { p_token: token, p_pin: pin, p_report_id: reportId }),
+    /** The plan fees' receipts sent on this patient link; with a proof, send a new one. */
+    payments: (token: string, pin: string, proof?: ProofPayload) =>
+      rpc<PaymentsResult>(RPC_PAYMENT, { p_token: token, p_pin: pin, p_proof: proof ?? null }),
     /** Is the team member's headshot on file? (Member invitations only.) */
     headshotStatus: (token: string, pin: string) => rpc<HeadshotLinkResult>(RPC_MEMBER_PHOTO, { p_token: token, p_pin: pin, p_kind: 'invite' }),
     /** Save the team member's headshot. */

@@ -582,6 +582,8 @@ export interface HomeCareSettings {
   accountName: string;
   accountNumber: string;
   paymentNote: string;
+  /** The home assessment fee quoted on the application's welcome page (N; 0 = none). */
+  assessmentFee: number;
   /** Default coordination fee for a new enrolment. */
   defaultCoordinationFee: number;
   defaultCoordinationBasis: FeeBasis;
