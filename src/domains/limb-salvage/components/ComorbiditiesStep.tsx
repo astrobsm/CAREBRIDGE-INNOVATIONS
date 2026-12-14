@@ -4,6 +4,9 @@ import type { RenalStatus, DiabeticFootComorbidities } from '../../../types';
 import { calculateEGFR } from '../../../services/investigationRequestService';
 import { normaliseAlbumin } from '../../nutrition/engine/labs';
 import { UnitValueInput } from '../../../components/common/UnitSelect';
+import { useState } from 'react';
+import ScoredToolPicker from '../../../components/clinical/ScoredToolPicker';
+import { MUST_TOOL, type ToolAnswers } from '../../../components/clinical/scoredTools';
 
 interface ComorbiditiesStepProps {
   renalStatus: RenalStatus;
@@ -36,6 +39,8 @@ export default function ComorbiditiesStep({
   patientGender,
   onUpdate,
 }: ComorbiditiesStepProps) {
+  // The MUST items are kept on this screen only (the saved record holds the total, as before).
+  const [mustItems, setMustItems] = useState<ToolAnswers>({});
 
   const updateRenal = (field: string, value: any) => {
     // Special handling: when creatinine changes and age+gender known, autocalc eGFR
@@ -487,17 +492,9 @@ export default function ComorbiditiesStep({
               className="w-full px-3 py-2 border rounded-lg"
             />
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">MUST Score</label>
-            <select
-              value={mustScore}
-              onChange={(e) => onUpdate({ mustScore: parseInt(e.target.value) })}
-              className="w-full px-3 py-2 border rounded-lg"
-            >
-              <option value={0}>0 - Low Risk</option>
-              <option value={1}>1 - Medium Risk</option>
-              <option value={2}>2+ - High Risk</option>
-            </select>
+          <div className="col-span-full">
+            <ScoredToolPicker tool={MUST_TOOL} answers={mustItems} legacyTotal={mustScore} legacyLabel="Saved MUST total" testId="ls-must"
+              onChange={(a, r) => { setMustItems(a); if (r.complete) onUpdate({ mustScore: r.score }); }} />
           </div>
         </div>
       </div>

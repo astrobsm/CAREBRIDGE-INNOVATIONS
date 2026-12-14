@@ -129,6 +129,9 @@ export interface FunctionalStatus {
   cfs?: number | null;
   adlDependent?: boolean | null;
   fourAT?: number | null;
+  /** The items behind dasi and fourAT, picked one by one (the totals are their sums once complete). */
+  dasiItems?: Record<string, number> | null;
+  fourATItems?: Record<string, number> | null;
   /** Decision-making capacity for this decision. */
   capacity?: 'has' | 'lacks' | 'unknown' | null;
   advanceWishes?: boolean | null;
@@ -208,6 +211,10 @@ export interface NutritionDetails {
   mustScore?: number | null;
   mnaSf?: number | null;
   strongKids?: number | null;
+  /** The items behind mustScore, mnaSf and strongKids, picked one by one. */
+  mustItems?: Record<string, number> | null;
+  mnaSfItems?: Record<string, number> | null;
+  strongKidsItems?: Record<string, number> | null;
   /** Large or deep wound / pressure injury (protein up to 2 g/kg). */
   largeWound?: boolean | null;
 }

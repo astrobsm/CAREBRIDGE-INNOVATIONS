@@ -5,7 +5,9 @@
  * with the admission risk tools; sickle cell and HIV.
  */
 import { Plus, Trash2 } from 'lucide-react';
-import { ITEM_TOOLS, scoreItemTool, type ItemToolId } from '../../admissions/risk/tools';
+import { ITEM_TOOLS, type ItemToolId } from '../../admissions/risk/tools';
+import ScoredToolPicker from '../../../components/clinical/ScoredToolPicker';
+import { BRADEN_TOOL, totalAfterPick, type ScoredResult, type ToolAnswers } from '../../../components/clinical/scoredTools';
 import { CLINICAL_FRAILTY_SCALE, PAIN_TOOLS, riskToolsFor, suggestedPainTool, type AgeProfile } from '../ageProfile';
 import type { HivPlan, SickleCellPlan } from '../conditions';
 import { missingRedFlags } from '../model';
@@ -45,10 +47,7 @@ export default function PlanEditor({ e, onChange, disabled, profile, onPrefill }
   const tools = riskToolsFor(profile);
   const ctx = { ageYears: profile.age?.years ?? null, ageMonths: profile.age?.months ?? null };
 
-  const answerTool = (id: ItemToolId, item: string, value: number) => {
-    const prev = p.riskTools?.[id]?.answers ?? {};
-    const answers = { ...prev, [item]: value };
-    const s = scoreItemTool(ITEM_TOOLS[id], answers, ctx);
+  const answerTool = (id: ItemToolId, answers: ToolAnswers, s: ScoredResult) => {
     set({ riskTools: { ...p.riskTools, [id]: { answers, score: s.score, complete: s.complete, band: s.band?.label, at: new Date().toISOString() } } });
   };
 
@@ -153,7 +152,9 @@ export default function PlanEditor({ e, onChange, disabled, profile, onPrefill }
         <Section title="Older adult: frailty, falls, skin, mind, medicines" tone="amber" open summary={profile.ageText}>
           <Select label="Clinical Frailty Scale" value={old.frailtyScore != null ? String(old.frailtyScore) : ''} options={CLINICAL_FRAILTY_SCALE.map(c => ({ id: String(c.score), label: `${c.score} — ${c.label}` }))} onChange={v => setOld({ frailtyScore: Number(v) })} />
           <Area label="Falls history" value={old.fallsHistory} onChange={v => setOld({ fallsHistory: v })} rows={2} />
-          <Num label="Braden score (6–23, from the Braden calculator)" value={old.bradenScore} onChange={v => setOld({ bradenScore: v })} />
+          <ScoredToolPicker tool={BRADEN_TOOL} ctx={{ ...ctx, inpatient: false }} answers={old.bradenItems} legacyTotal={old.bradenScore} testId="hc-braden"
+            intro="Pick each Braden subscale: the app adds the total and suggests the pressure-care plan."
+            onChange={(answers, r) => setOld({ bradenItems: answers, bradenScore: totalAfterPick(answers, r, old.bradenScore) ?? undefined })} />
           <Area label="Pressure care" value={old.pressureCare} onChange={v => setOld({ pressureCare: v })} rows={2} />
           <Area label="Usual cognition (and what a change would look like — delirium watch)" value={old.cognition} onChange={v => setOld({ cognition: v })} rows={2} />
           <Area label="Concern about capacity to decide" value={old.capacityConcern} onChange={v => setOld({ capacityConcern: v })} rows={2} />
@@ -177,10 +178,8 @@ export default function PlanEditor({ e, onChange, disabled, profile, onPrefill }
         return (
           <Section key={t.id} title={tool.name} summary={res ? `${res.score}${res.band ? ` · ${res.band}` : ' · incomplete'}` : 'not scored'}>
             <p className="text-xs text-gray-600">{t.reason}</p>
-            {tool.items.map(item => (
-              <Select key={item.id} label={item.label} value={res?.answers[item.id] != null ? String(res.answers[item.id]) : ''}
-                options={item.options.map(o => ({ id: String(o.value), label: o.label }))} onChange={v => answerTool(t.id as ItemToolId, item.id, Number(v))} />
-            ))}
+            <ScoredToolPicker tool={tool} ctx={ctx} answers={res?.answers} hideTitle testId={`hc-tool-${t.id}`}
+              onChange={(answers, s) => answerTool(t.id as ItemToolId, answers, s)} />
           </Section>
         );
       })}

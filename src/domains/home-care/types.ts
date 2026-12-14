@@ -331,6 +331,8 @@ export interface OlderAdultPlan {
   fallsHistory?: string;
   /** Braden score (6–23), from the Braden calculator. */
   bradenScore?: number;
+  /** The six Braden subscales picked one by one (bradenScore is their total once all six are picked). */
+  bradenItems?: Record<string, number>;
   pressureCare?: string;
   /** Usual cognition, and what a change would look like (delirium watch). */
   cognition?: string;
