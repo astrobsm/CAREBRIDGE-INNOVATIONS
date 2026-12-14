@@ -47,9 +47,35 @@ function noServiceWorkerOnWebsite(): Plugin {
   };
 }
 
+/**
+ * The service worker saves every file of the app for offline use, but Workbox
+ * silently leaves out any file over this size (it only prints a warning). The
+ * EMR start-up chunk grew past the old 8 MB limit, so it was never saved: after
+ * every release the installed app had to download it (13.8 MB) before showing
+ * anything, a white screen for minutes on a slow line, and forever offline.
+ * The build now fails instead of dropping a file.
+ */
+const PRECACHE_LIMIT_BYTES = 32 * 1024 * 1024;
+
+function failIfTooBigToPrecache(): Plugin {
+  return {
+    name: 'astrohealth-precache-size-guard',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      for (const file of Object.values(bundle)) {
+        const size = file.type === 'chunk' ? Buffer.byteLength(file.code) : Buffer.byteLength(file.source as string | Uint8Array);
+        if (/\.(js|css|html)$/.test(file.fileName) && size > PRECACHE_LIMIT_BYTES) {
+          this.error(`${file.fileName} is ${(size / 1048576).toFixed(1)} MB, over the ${PRECACHE_LIMIT_BYTES / 1048576} MB precache limit: the installed app would not work offline. Split it (lazy routes) or raise PRECACHE_LIMIT_BYTES.`);
+        }
+      }
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
     react(),
+    failIfTooBigToPrecache(),
     VitePWA({
       // 'prompt': a new version waits for the user (see src/services/pwaUpdateRules.ts)
       registerType: 'prompt',
@@ -58,7 +84,7 @@ export default defineConfig({
       filename: 'sw.js',
       injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,webmanifest}'],
-        maximumFileSizeToCacheInBytes: 8 * 1024 * 1024 // 8MB — main app chunk is ~6MB
+        maximumFileSizeToCacheInBytes: PRECACHE_LIMIT_BYTES,
       },
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {

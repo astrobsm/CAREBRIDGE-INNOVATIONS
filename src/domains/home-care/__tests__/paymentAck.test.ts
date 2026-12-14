@@ -174,6 +174,6 @@ describe('the family-receipts migration', () => {
   it('the staged copy is the migration', () => {
     let staged: string | null = null;
     try { staged = readFileSync(join(process.cwd(), '..', 'stage5-inputs', 'run-in-supabase-home-care-family-receipts.sql'), 'utf8'); } catch { /* not on CI */ }
-    if (staged !== null) expect(staged).toBe(sql);
+    if (staged !== null) expect(staged.replace(/\r\n/g, '\n')).toBe(sql.replace(/\r\n/g, '\n'));
   });
 });
