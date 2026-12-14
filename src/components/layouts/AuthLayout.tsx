@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import PageSuspense from '../common/PageSuspense';
 
 export default function AuthLayout() {
   return (
@@ -88,7 +89,7 @@ export default function AuthLayout() {
           transition={{ duration: 0.5 }}
           className="w-full max-w-md"
         >
-          <Outlet />
+          <PageSuspense><Outlet /></PageSuspense>
         </motion.div>
       </div>
     </div>

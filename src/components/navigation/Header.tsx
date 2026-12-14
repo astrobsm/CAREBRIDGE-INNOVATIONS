@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from 'react';
+import { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Menu,
@@ -19,7 +19,9 @@ import SyncIndicator from '../pwa/SyncIndicator';
 import { describeConnection } from '../pwa/connectionStatus';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import BackForwardButtons, { clearNavRecord } from './BackForwardButtons';
-import ScanTray from '../../domains/scan-queue/components/ScanTray';
+// The scan tray reaches the photo, clerking and risk engines (megabytes): it
+// loads just after the header appears instead of holding up the first paint.
+const ScanTray = lazy(() => import('../../domains/scan-queue/components/ScanTray'));
 
 interface HeaderProps {
   onMenuClick: () => void;
@@ -175,7 +177,7 @@ export default function Header({ onMenuClick }: HeaderProps) {
           </div>
 
           {/* Scans waiting, ready to confirm or failed (hidden when none) */}
-          <ScanTray />
+          <Suspense fallback={null}><ScanTray /></Suspense>
 
           {/* Notifications */}
           <div className="relative" ref={notificationsRef}>

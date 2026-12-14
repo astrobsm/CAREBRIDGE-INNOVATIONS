@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, lazy, Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
 import { usePageTransition, LongTaskProgress } from '../motion';
 import Sidebar from '../navigation/Sidebar';
@@ -12,9 +12,14 @@ import { isSupabaseConfigured } from '../../services/supabaseClient';
 import { useAuth } from '../../contexts/AuthContext';
 import { syncBannerFor, type SyncBanner, type SyncSnapshot } from './syncBanner';
 import OfflineSessionBanner from '../../domains/auth/components/OfflineSessionBanner';
-import AdmittedChartKeeper from '../../domains/medications/components/AdmittedChartKeeper';
-import AppHeadshotPrompt from '../../domains/headshots/AppHeadshotPrompt';
-import ScanQueueKeeper from '../../domains/scan-queue/components/ScanQueueKeeper';
+import PageSuspense from '../common/PageSuspense';
+
+// Background helpers that draw nothing until needed. They pull in the whole
+// prescribing and clerking engine (several MB), so they load just after the
+// app appears instead of holding up its first paint.
+const AdmittedChartKeeper = lazy(() => import('../../domains/medications/components/AdmittedChartKeeper'));
+const AppHeadshotPrompt = lazy(() => import('../../domains/headshots/AppHeadshotPrompt'));
+const ScanQueueKeeper = lazy(() => import('../../domains/scan-queue/components/ScanQueueKeeper'));
 
 // Offline Banner Component
 function OfflineBanner() {
@@ -166,13 +171,13 @@ export default function MainLayout() {
       <OfflineSessionBanner />
 
       {/* Today's medication chart for every admitted patient, kept in step with the prescriptions (renders nothing) */}
-      <AdmittedChartKeeper />
+      <Suspense fallback={null}><AdmittedChartKeeper /></Suspense>
 
       {/* Scans saved on this device, read in the background (renders nothing; a toast when one is read) */}
-      <ScanQueueKeeper />
+      <Suspense fallback={null}><ScanQueueKeeper /></Suspense>
 
       {/* No photo on the user's profile yet: ask for a headshot ("Not now" until the app is next opened) */}
-      <AppHeadshotPrompt />
+      <Suspense fallback={null}><AppHeadshotPrompt /></Suspense>
       
       <div className="flex-1 flex min-h-0">
         {/* Mobile sidebar overlay */}
@@ -192,7 +197,7 @@ export default function MainLayout() {
 
           <main ref={scrollRef} className="flex-1 overflow-y-auto py-6">
             <div ref={pageRef} className="px-4 sm:px-6 lg:px-8 flex flex-col gap-4 w-full max-w-full">
-              <Outlet />
+              <PageSuspense><Outlet /></PageSuspense>
             </div>
           </main>
         </div>

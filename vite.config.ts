@@ -57,6 +57,15 @@ function noServiceWorkerOnWebsite(): Plugin {
  */
 const PRECACHE_LIMIT_BYTES = 32 * 1024 * 1024;
 
+/**
+ * The EMR start-up chunk (src/bootEmr.tsx and what it imports eagerly). Pages,
+ * the dashboard and the background helpers are lazy (src/App.tsx,
+ * MainLayout, Header), which took it from 13.8 MB to about 0.7 MB. A static
+ * import of a page or an engine into the start-up path puts megabytes back on
+ * every first open, so the build fails past this.
+ */
+const BOOT_CHUNK_LIMIT_BYTES = 3 * 1024 * 1024;
+
 function failIfTooBigToPrecache(): Plugin {
   return {
     name: 'astrohealth-precache-size-guard',
@@ -64,6 +73,9 @@ function failIfTooBigToPrecache(): Plugin {
     generateBundle(_options, bundle) {
       for (const file of Object.values(bundle)) {
         const size = file.type === 'chunk' ? Buffer.byteLength(file.code) : Buffer.byteLength(file.source as string | Uint8Array);
+        if (/^assets\/bootEmr-.*\.js$/.test(file.fileName) && size > BOOT_CHUNK_LIMIT_BYTES) {
+          this.error(`${file.fileName} is ${(size / 1048576).toFixed(1)} MB, over the ${BOOT_CHUNK_LIMIT_BYTES / 1048576} MB start-up limit: something heavy is imported statically on the start-up path (App.tsx, MainLayout, Header, bootEmr.tsx). Load it with lazy().`);
+        }
         if (/\.(js|css|html)$/.test(file.fileName) && size > PRECACHE_LIMIT_BYTES) {
           this.error(`${file.fileName} is ${(size / 1048576).toFixed(1)} MB, over the ${PRECACHE_LIMIT_BYTES / 1048576} MB precache limit: the installed app would not work offline. Split it (lazy routes) or raise PRECACHE_LIMIT_BYTES.`);
         }

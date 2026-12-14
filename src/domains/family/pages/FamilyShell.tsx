@@ -7,6 +7,7 @@ import {
 import { useFamilyParent } from '../hooks/useFamilyParent';
 import { subscribeFamilyChanges } from '../hooks/useFamilyRealtime';
 import { useFamilyNotifications } from '../../../services/familyNotifications';
+import PageSuspense from '../../../components/common/PageSuspense';
 
 const links = [
   { to: '/family', label: 'Dashboard', icon: <Home size={16} />, end: true },
@@ -112,7 +113,7 @@ export default function FamilyShell() {
         ))}
       </nav>
       <main key={loc.pathname} className="flex-1 overflow-auto p-4">
-        {parent && <Outlet context={{ parent }} />}
+        {parent && <PageSuspense><Outlet context={{ parent }} /></PageSuspense>}
       </main>
     </div>
   );
