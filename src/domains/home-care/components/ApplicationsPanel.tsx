@@ -43,6 +43,8 @@ import { whatsAppUrl } from '../whatsapp';
 import { naira } from '../fees';
 import { applicationsWithPendingProofs, confirmApplicationFee, confirmProof, proofErrorMessage } from '../proofService';
 import ProofReview, { useProofs } from './ProofReview';
+import AckButtons from './AckButtons';
+import { ackFromApplication } from '../receipt';
 import type { PlannedVisit } from '../intakeMapping';
 import { plannedVisitText } from '../intakeMapping';
 import type { HomeCareSettings } from '../types';
@@ -353,6 +355,7 @@ function FeeSection({ row, canManage, actor, wa, settings, onRefresh }: {
       {(confirmed || justConfirmed) && wa && (
         <a className={`${btnPrimary} inline-flex items-center gap-1`} href={whatsAppUrl(message, wa)} target="_blank" rel="noreferrer" data-testid="hc-app-fee-confirmed-msg"><MessageCircle size={16} /> Send the confirmation{plannedVisitText(visit) ? ' and visit time' : ''} on WhatsApp</a>
       )}
+      {confirmed && <AckButtons testId="hc-app-fee-ack" label="Receipt" make={() => ackFromApplication(row, proofs, settings, new Date())} />}
       {!wa && <p className="text-xs text-gray-600">No WhatsApp number on the application: call the family instead.</p>}
       <ProofReview proofs={proofs} error={error} loading={loading} reload={reload} canDecide={canManage && !confirmed} actor={actor}
         confirmLabel="Money received — confirm" onConfirm={confirmReceipt}
