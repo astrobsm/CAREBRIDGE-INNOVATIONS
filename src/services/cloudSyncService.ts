@@ -1340,6 +1340,9 @@ async function pullAllFromCloud(): Promise<void> {
   // Scan jobs (offline-first scanning); merged by status order, never backwards
   await pullTable(TABLES.scanJobs, 'scanJobs');
 
+  // Assisted reviews of wound photographs (draft, edited, approved)
+  await pullTable(TABLES.woundReviews, 'woundReviews');
+
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
   
@@ -1590,6 +1593,9 @@ async function pushAllToCloud(run: PushRun = DIRTY_PUSH): Promise<void> {
 
   // Scan jobs (offline-first scanning)
   await pushTable('scanJobs', TABLES.scanJobs);
+
+  // Assisted reviews of wound photographs
+  await pushTable('woundReviews', TABLES.woundReviews);
 
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);

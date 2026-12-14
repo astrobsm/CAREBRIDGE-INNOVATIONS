@@ -7,7 +7,7 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Columns2, Plus, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Plus, Sparkles, X } from 'lucide-react';
 import { db } from '../../../database';
 import type { ClinicalProblem } from '../../clinical/clerking/records';
 import type { MonitoredWound, WoundAssessment } from '../../wounds/monitorTypes';
@@ -15,6 +15,11 @@ import { PHOTO_KINDS, PHOTO_KIND_LABEL, type PhotoKind } from '../records';
 import { buildGallery, filterGallery, groupByDay, type GalleryItem } from '../gallery';
 import { AddPhotoSheet } from './PhotoCapture';
 import { visiblePatientPhotos } from '../../scan-queue/hiddenPages';
+import { AssistedReviewBadge, AssistedReviewSheet, useCurrentReviews, type AssistedReviewTarget } from '../../wounds/assisted/AssistedReviewSheet';
+import { galleryTarget, gallerySourceOf } from '../../wounds/assisted/targets';
+
+/** Kinds an assisted review is offered for (a lab slip or a document is not a wound). */
+const REVIEWABLE: ReadonlyArray<PhotoKind> = ['wound', 'clinical'];
 
 const fmtDay = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 const fmtTime = (iso: string) => new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
@@ -36,6 +41,17 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
   const [viewing, setViewing] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Assisted review of a wound or clinical photo (draft → edited → approved by a doctor).
+  const patient = useLiveQuery(() => db.patients.get(patientId), [patientId]);
+  const reviewOf = useCurrentReviews(patientId);
+  const [assistTarget, setAssistTarget] = useState<AssistedReviewTarget | null>(null);
+  const openAssisted = (item: GalleryItem) => {
+    if (!patient) return;
+    const own = item.source === 'patient' ? (photos ?? []).find(p => p.id === item.id) : undefined;
+    const t = galleryTarget(patient, item, { bodySite: own?.bodySite, view: own?.view });
+    if (t) setAssistTarget(t);
+  };
+  const reviewFor = (item: GalleryItem) => reviewOf.get(gallerySourceOf(item).sourceId);
 
   const all = useMemo(() => buildGallery({ photos: photos ?? [], woundAssessments, monitoredWounds, graftAssessments: grafts }),
     [photos, woundAssessments, monitoredWounds, grafts]);
@@ -79,6 +95,7 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
                     <span className="block mt-0.5 text-[10px] text-gray-500 truncate">
                       {PHOTO_KIND_LABEL[i.kind]}{i.readOnly ? ` · ${i.source === 'skin_graft' ? 'graft' : 'monitor'}` : ''}{i.problemId && problemLabel.get(i.problemId) ? ` · ${problemLabel.get(i.problemId)}` : ''}
                     </span>
+                    <AssistedReviewBadge review={reviewFor(i)} />
                   </button>
                 </li>
               ))}
@@ -87,8 +104,10 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
         ))}
       </div>
       {viewing != null && items[viewing] && (
-        <PhotoViewer items={items} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} problemLabel={problemLabel} />
+        <PhotoViewer items={items} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} problemLabel={problemLabel}
+          onAssisted={patient ? openAssisted : undefined} reviewStatus={reviewFor} />
       )}
+      {assistTarget && <AssistedReviewSheet target={assistTarget} onClose={() => setAssistTarget(null)} zClassName="z-[80]" />}
       {comparing && <PhotoCompare days={days} onClose={() => setComparing(false)} />}
       {adding && <AddPhotoSheet patientId={patientId} hospitalId={hospitalId} problems={problems} defaultProblemId={problemId || undefined} onClose={() => setAdding(false)} />}
     </div>
@@ -96,7 +115,12 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
 };
 
 /** Full-screen viewer: swipe left/right on a phone, arrow keys or the buttons elsewhere. */
-export const PhotoViewer: React.FC<{ items: GalleryItem[]; index: number; onIndex: (i: number) => void; onClose: () => void; problemLabel?: Map<string, string> }> = ({ items, index, onIndex, onClose, problemLabel }) => {
+export const PhotoViewer: React.FC<{
+  items: GalleryItem[]; index: number; onIndex: (i: number) => void; onClose: () => void; problemLabel?: Map<string, string>;
+  /** Offer "Assisted review" for wound and clinical photos. */
+  onAssisted?: (item: GalleryItem) => void;
+  reviewStatus?: (item: GalleryItem) => import('../../wounds/assisted/core').WoundReview | undefined;
+}> = ({ items, index, onIndex, onClose, problemLabel, onAssisted, reviewStatus }) => {
   const touch = useRef<number | null>(null);
   const item = items[index];
   const go = (d: number) => onIndex((index + d + items.length) % items.length);
@@ -134,6 +158,15 @@ export const PhotoViewer: React.FC<{ items: GalleryItem[]; index: number; onInde
         {item.label && <p className="text-white/70">{item.label}</p>}
         {item.problemId && problemLabel?.get(item.problemId) && <p className="text-white/70">Problem: {problemLabel.get(item.problemId)}</p>}
         {item.caption && <p>{item.caption}</p>}
+        {onAssisted && REVIEWABLE.includes(item.kind) && (
+          <div className="pt-2 flex items-center gap-2">
+            <button type="button" onClick={() => onAssisted(item)} data-testid="photo-assisted-review"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-sm hover:bg-indigo-500">
+              <Sparkles size={15} /> Assisted review
+            </button>
+            <AssistedReviewBadge review={reviewStatus?.(item)} />
+          </div>
+        )}
       </div>
     </div>
   );
