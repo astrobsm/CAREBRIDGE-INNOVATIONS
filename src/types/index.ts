@@ -2473,7 +2473,7 @@ export interface Investigation {
   /** The accepted plan item (clinicalPlanItems) these results answer, when linked. */
   planItemId?: string;
   /** How the results were entered on the patient page (typed, or read from a slip by Claude). */
-  entryMode?: 'typed' | 'scan';
+  entryMode?: 'typed' | 'scan' | 'paste';
   createdAt: Date;
   updatedAt: Date;
 }

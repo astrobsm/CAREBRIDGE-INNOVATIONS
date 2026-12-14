@@ -103,6 +103,48 @@ describe('enqueue', () => {
   });
 });
 
+describe('a long, multi-page scan is not cut off (the 12 Dec stuck 7-page slip)', () => {
+  // readTimeoutMs is 200 here: one page may take up to 200 ms.
+  const slow = (msPerPage: number) => async (_t: string, pages: Array<{ id: string }>, signal: AbortSignal) => {
+    for (let i = 0; i < pages.length; i++) {
+      await new Promise<void>((resolve, reject) => {
+        const t = setTimeout(resolve, msPerPage);
+        signal.addEventListener('abort', () => { clearTimeout(t); reject(Object.assign(new Error('aborted'), { name: 'AbortError' })); });
+      });
+    }
+    return ok;
+  };
+
+  it('a lab slip read page by page gets the timeout once per page', async () => {
+    read.mockImplementation(slow(120) as never);
+    const j = await enqueue({ pages: [page(), page(), page()] }); // 3 × 120 ms > one 200 ms timer
+    const after = await runScanJob(j.id);
+    expect(after?.status).toBe('ready');
+  });
+
+  it('a reader that sends all pages in one call keeps one timeout', async () => {
+    read.mockImplementation(slow(120) as never);
+    const j = await enqueue({ target: 'mdt_note', documentType: 'mdt_note', pages: [page(), page(), page()] });
+    const after = await runScanJob(j.id);
+    expect(after?.status).toBe('queued');
+    expect(after?.lastError).toMatch(/took too long/);
+  });
+
+  it('a long read in progress is not mistaken for an interrupted one', async () => {
+    const pages = Array.from({ length: 7 }, page);
+    const j = await enqueue({ pages });
+    // Another tab sees it 'reading' for 6 minutes: 7 pages may take 7 × 65 s.
+    h.stores.scanJobs.set(j.id, { ...job(j.id), status: 'reading', updatedAt: new Date(clock.getTime() - 6 * 60_000).toISOString() });
+    read.mockResolvedValue(ok);
+    await runScanQueue();
+    expect(job(j.id).status).toBe('reading');
+    // Past 7 × 65 s + 1 min it is queued again and read.
+    h.stores.scanJobs.set(j.id, { ...job(j.id), status: 'reading', updatedAt: new Date(clock.getTime() - 10 * 60_000).toISOString() });
+    await runScanQueue();
+    expect(job(j.id).status).toBe('ready');
+  });
+});
+
 describe('reading', () => {
   it('reads nothing while offline', async () => {
     const j = await enqueue();

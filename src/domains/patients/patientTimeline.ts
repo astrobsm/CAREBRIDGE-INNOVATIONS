@@ -261,6 +261,7 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
         detail: join(
           abnormal.length ? `${shown.join(', ')}${abnormal.length > 3 ? ` +${abnormal.length - 3} more abnormal` : ''}` : `${results.length} component${results.length === 1 ? '' : 's'}, all within range`,
           i.entryMode === 'scan' && 'read from slip',
+          i.entryMode === 'paste' && 'pasted as text',
         ),
         status: critical ? 'critical' : abnormal.length ? 'abnormal' : undefined,
         href: hubHref(pid, 'results'),

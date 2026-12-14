@@ -160,6 +160,26 @@ export const RUN_INTERVAL_MS = 2 * 60_000;
 export const READ_TIMEOUT_MS = 65_000;
 
 /**
+ * Readers that send each page to Claude on its own, one after another (a lab
+ * slip, a document, a report, any text field). Their job gets the timeout
+ * once PER PAGE: with one 65 s timer for the whole job, a 7-page slip was cut
+ * off part-way through on every try and queued again for ever (12 Dec).
+ */
+export function readsPageByPage(target: string): boolean {
+  return target === 'lab_slip' || target === 'scan_to_text' || target === 'document' || target === 'report_text' || target.startsWith('text:');
+}
+
+/** How long one read of this job may take. */
+export function readTimeoutFor(target: string, pageCount: number, perRead: number = READ_TIMEOUT_MS): number {
+  return readsPageByPage(target) ? perRead * Math.max(1, pageCount) : perRead;
+}
+
+/** A job 'reading' longer than this was cut off (the tab closed): queue it again. Never shorter than its own read. */
+export function staleReadingAfter(target: string, pageCount: number): number {
+  return Math.max(STALE_READING_MS, readTimeoutFor(target, pageCount) + 60_000);
+}
+
+/**
  * Status order. A late update from an offline queue never moves a job
  * backwards. queued and reading are both "waiting" (a deferred read goes back
  * from reading to queued), and failed may go back to waiting (Retry).

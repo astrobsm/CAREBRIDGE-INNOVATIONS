@@ -14,6 +14,7 @@ import type { ClinicalPlanItem } from '../clinical/clerking/records';
 import type { PatientPhoto } from '../photos/records';
 import { syncPhotos } from '../photos/photoService';
 import { normaliseScan, SCAN_SYSTEM_PROMPT, SCAN_USER_TEXT, type NormalisedScan } from './scanLab';
+import { normalisePasted, prepPastedText, PASTE_SYSTEM_PROMPT, PASTE_USER_PREFIX } from './pasteLab';
 import { INTERPRET_SYSTEM_PROMPT, parseInterpretReply, type AiInterpretation } from './interpret';
 import { PANEL_BY_ID } from './labPanels';
 import { patientFullName } from '../../utils/patientName';
@@ -27,7 +28,7 @@ export interface SaveResultsInput {
   results: InvestigationResult[];
   /** When the sample was taken. */
   at: Date;
-  mode: 'typed' | 'scan';
+  mode: 'typed' | 'scan' | 'paste';
   problemId?: string;
   planItemId?: string;
   /** Complete this requested investigation instead of creating a new one. */
@@ -68,7 +69,9 @@ export function investigationFor(input: SaveResultsInput, user: User, existing?:
     requestedBy: user.id, requestedByName: actor.name, requestedAt: input.at,
     completedAt: input.at, completedBy: user.id, completedByName: actor.name,
     results: results.map(r => ({ ...r, investigationId: id })),
-    clinicalInfo: input.mode === 'scan' ? 'Results read from the lab slip by Claude and confirmed by the clinician' : 'Results typed on the patient page',
+    clinicalInfo: input.mode === 'scan' ? 'Results read from the lab slip by Claude and confirmed by the clinician'
+      : input.mode === 'paste' ? 'Results pasted as text, read by Claude and confirmed by the clinician'
+      : 'Results typed on the patient page',
     problemId: input.problemId, planItemId: input.planItemId, entryMode: input.mode,
     createdAt: now, updatedAt: now,
   } as Investigation;
@@ -110,6 +113,18 @@ export async function saveResults(input: SaveResultsInput, user: User): Promise<
 export async function scanLabSlip(imageDataUrl: string, signal?: AbortSignal): Promise<NormalisedScan> {
   const reply = await proxyVisionJson<unknown>(imageDataUrl, SCAN_SYSTEM_PROMPT, SCAN_USER_TEXT, { signal });
   return normaliseScan(reply);
+}
+
+/**
+ * Read pasted results with Claude (server proxy). The text is cleaned of
+ * identifiers first (prepPastedText); returns one scan per test per date.
+ * Throws on failure; the caller shows aiFailureReason.
+ */
+export async function readPastedResults(text: string, identifiers: Array<string | null | undefined>, signal?: AbortSignal): Promise<{ scans: NormalisedScan[]; notes: string[] }> {
+  const clean = prepPastedText(text, identifiers);
+  if (!clean) return { scans: [], notes: [] };
+  const raw = await proxyChat({ system: PASTE_SYSTEM_PROMPT, prompt: PASTE_USER_PREFIX + clean, maxTokens: 6000, responseFormat: { type: 'json_object' }, effort: 'low', signal });
+  return normalisePasted(raw);
 }
 
 /** Ask Claude for a draft interpretation of the de-identified payload. */

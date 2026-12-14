@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { AlertTriangle, Keyboard, Sparkles } from 'lucide-react';
+import { AlertTriangle, ClipboardPaste, Keyboard, Sparkles } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, useActionStatus } from '../../../components/motion';
 import { aiFailureReason } from '../../../services/aiProxy';
@@ -72,7 +72,7 @@ interface Props {
 export const ResultsInsights: React.FC<Props> = ({ patient, investigations, problems, planItems, woundPatient, admissionId }) => {
   const { user } = useAuth();
   const sex: Sex = patient.gender === 'male' || patient.gender === 'female' ? patient.gender : 'unspecified';
-  const [entry, setEntry] = useState<'type' | 'scan' | null>(null);
+  const [entry, setEntry] = useState<'type' | 'scan' | 'paste' | null>(null);
   // A lab-slip scan to review: from the banner, or ?scanJob= (the toast's Open, the tray).
   const [reviewJobId, setReviewJobId] = useState<string | undefined>();
   const scanJobs = useFormScanJobs('lab_slip', { patientId: patient.id });
@@ -132,6 +132,7 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setEntry('type')} className="btn btn-primary text-sm"><Keyboard size={16} /> Type results</button>
         <button type="button" onClick={() => setEntry('scan')} className="btn btn-secondary text-sm"><Sparkles size={16} /> Scan with Claude</button>
+        <button type="button" onClick={() => setEntry('paste')} className="btn btn-secondary text-sm"><ClipboardPaste size={16} /> Paste results</button>
       </div>
 
       <ScanBanner jobs={scanJobs} onReview={j => { setReviewJobId(j.status === 'ready' ? j.id : undefined); setEntry('scan'); }} />
@@ -176,7 +177,7 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
 
       {series.length > 0
         ? <TrendGrid series={series} />
-        : <p className="text-sm text-gray-500">No numeric results yet. Type them in or scan a lab slip to see trends here.</p>}
+        : <p className="text-sm text-gray-500">No numeric results yet. Type them in, scan a lab slip or paste them to see trends here.</p>}
 
       {entry && (
         <ResultsEntrySheet patient={patient} problems={problems} planItems={planItems} investigations={investigations}

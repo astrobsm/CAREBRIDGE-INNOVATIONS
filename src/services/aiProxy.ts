@@ -17,6 +17,8 @@ export interface ProxyChatArgs {
   responseFormat?: { type: 'json_object' };
   /** How hard Claude thinks (server default: medium). 'low' suits extraction. */
   effort?: 'low' | 'medium' | 'high';
+  /** Cancel the request (a timeout, or the sheet was closed). */
+  signal?: AbortSignal;
 }
 
 /**
@@ -71,6 +73,7 @@ export async function proxyChat(args: ProxyChatArgs): Promise<string> {
       response_format: args.responseFormat,
       ...(args.effort ? { effort: args.effort } : {}),
     }),
+    signal: args.signal,
   });
   if (!res.ok) throw new Error(await errorMessage(res, 'AI request failed'));
   const data = await res.json();
