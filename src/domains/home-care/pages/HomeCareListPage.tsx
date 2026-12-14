@@ -94,7 +94,7 @@ export default function HomeCareListPage() {
   };
 
   return (
-    <div className="max-w-3xl mx-auto p-3 sm:p-4 space-y-3" data-testid="hc-list">
+    <div className="w-full min-w-0 max-w-3xl mx-auto p-3 sm:p-4 space-y-3" data-testid="hc-list">
       <div className="flex items-center gap-2">
         <HeartHandshake className="text-teal-700" />
         <h1 className="text-xl font-bold flex-1">Home care</h1>
