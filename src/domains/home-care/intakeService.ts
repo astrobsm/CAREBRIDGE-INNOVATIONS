@@ -17,6 +17,8 @@ export const APPLICATIONS_TABLE = 'home_care_applications';
 export const TEAM_PROFILES_TABLE = 'home_care_team_profiles';
 export const INTAKE_MIGRATION_FILE = 'supabase/migrations/20261206100000_home_care_applications.sql';
 
+/** The fee columns (20261221100000_home_care_assessment_fee.sql); read only when the server has them. */
+export const APPLICATION_FEE_COLUMNS = ', assessment_fee, fee_status, fee_confirmed_at, fee_confirmed_by_name, fee_note';
 export const APPLICATION_COLUMNS = 'id, reference, hospital_id, patient_name, contact_phone, applicant_role, applicant_name, applicant_phone, care_needs, lga, state, payload, content_hash, consent_version, signer_name, submitted_at, status, reviewed_by_name, reviewed_at, decision_note, patient_id, enrolment_id, ip, user_agent';
 export const PROFILE_COLUMNS = 'id, reference, hospital_id, name, role, phone, email, registration_body, registration_number, registration_expires_on, home_area, competencies, fee_per_visit, payload, content_hash, consent_version, signer_name, submitted_at, status, reviewed_by_name, reviewed_at, decision_note, registration_verified_on, verification_note, ip, user_agent';
 /** The directory needs no signature images: lighter. */
@@ -32,9 +34,18 @@ export function intakeErrorMessage(e: unknown): string {
 
 export async function listApplications(status?: ApplicationStatus, deps: Partial<Deps> = {}): Promise<ApplicationRow[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
-  let q = sb.from(APPLICATIONS_TABLE).select(APPLICATION_COLUMNS);
-  if (status) q = q.eq('status', status);
-  return (await check(q.order('submitted_at', { ascending: false }).limit(200))) as unknown as ApplicationRow[];
+  const read = (columns: string) => {
+    let q = sb.from(APPLICATIONS_TABLE).select(columns);
+    if (status) q = q.eq('status', status);
+    return check(q.order('submitted_at', { ascending: false }).limit(200));
+  };
+  try {
+    return (await read(APPLICATION_COLUMNS + APPLICATION_FEE_COLUMNS)) as unknown as ApplicationRow[];
+  } catch (e) {
+    // Before the fee migration is run: the applications as they were.
+    if (e instanceof HomeCareError && e.kind === 'not_installed') return (await read(APPLICATION_COLUMNS)) as unknown as ApplicationRow[];
+    throw e;
+  }
 }
 
 export async function listTeamProfiles(status?: ProfileStatus, deps: Partial<Deps> = {}): Promise<TeamProfileRow[]> {

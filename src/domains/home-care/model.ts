@@ -246,6 +246,32 @@ export function startCare(e: HomeCareEnrolment, actor: Actor, now: Date, current
   return transition(e, 'active', actor, now, undefined, { activatedAt: iso(now) });
 }
 
+/**
+ * Care starts by itself once every item of the checklist is done — above all
+ * the up-front fees confirmed and the agreement signed (owner, 14 Dec 2026:
+ * "once the fees are paid the plan begins"). null = not yet (or already
+ * started / ended).
+ */
+export function startIfReady(e: HomeCareEnrolment, actor: Actor, now: Date, currentHash: string | null, ageGroup: HomeCareAgeGroup): HomeCareEnrolment | null {
+  if (e.status === 'active' || e.status === 'completed' || e.status === 'withdrawn') return null;
+  if (!canStart(withDerived(e, now), currentHash, ageGroup).ok) return null;
+  return transition(e, 'active', actor, now, 'Started automatically: the up-front fees are paid and every item is in place.', { activatedAt: iso(now) });
+}
+
+/** A receipt the family uploaded, confirmed by staff, as a payment on the enrolment. */
+export function paymentFromProof(p: { id: string; amount: number; paid_on: string; reference: string | null }, actor: Actor, paymentId: string, now: Date): HomeCarePayment {
+  return {
+    id: paymentId,
+    recordedAt: iso(now),
+    amount: Number(p.amount),
+    date: p.paid_on,
+    method: 'transfer',
+    reference: p.reference?.trim() || `Uploaded receipt ${p.id.slice(0, 8)}`,
+    receivedBy: actor.id,
+    receivedByName: actor.name,
+  };
+}
+
 export function completeCare(e: HomeCareEnrolment, actor: Actor, now: Date, note?: string): HomeCareEnrolment {
   if (!canComplete(e)) throw new Error('Only active home care can be completed.');
   return transition(e, 'completed', actor, now, note, { completedAt: iso(now) });

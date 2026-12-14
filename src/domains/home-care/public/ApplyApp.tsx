@@ -4,7 +4,8 @@
  *
  * Who is applying → the patient → home address → the care needed → health
  * background → mobility and home → preferences → consents → signature →
- * send. The answer is a reference (HC-XXXXXX) and what happens next. The
+ * send. The answer is a reference (HC-XXXXXX) and the fee page (FeePage.tsx):
+ * the home assessment fee, the account, and the receipt upload. The
  * practice reviews every application before anything happens; nothing is
  * created in the medical record until a member of staff accepts it.
  *
@@ -22,6 +23,8 @@ import {
 } from '../intake';
 import { applyFormToPayload, emptyApplyForm, restoreDraft, type ApplyForm } from './intakeForms';
 import { createIntakeApi, intakeEnvConfig, IntakeApiError, type IntakeApi, type PublicInfo } from './intakeApi';
+import { feePageFromHash, feePageUrl } from '../paymentProof';
+import FeePage from './FeePage';
 import {
   CallPractice, Card, Check, Chips, Choice, EmergencyNotice, Honeypot, Input, NextSteps, PrivacyNotice, Shell, TextArea,
   describeDevice, field, fitSignature, useDraft,
@@ -30,7 +33,16 @@ import {
 export const APPLY_TITLE = 'Apply for home care';
 export const APPLY_DRAFT_KEY = 'homecare-apply:v1';
 
-type Screen = { name: 'form' } | { name: 'sent'; reference: string | null; at: string } | { name: 'closed' };
+type Screen = { name: 'form' } | { name: 'sent'; reference: string | null; at: string } | { name: 'closed' }
+  | { name: 'fee'; reference: string; token: string; justSent: boolean };
+
+const origin = () => (typeof window !== 'undefined' ? window.location.origin : '');
+
+/** The private fee page from the address, when the page was opened from its link. */
+function initialScreen(): Screen {
+  const page = typeof window !== 'undefined' ? feePageFromHash(window.location.hash) : null;
+  return page ? { name: 'fee', ...page, justSent: false } : { name: 'form' };
+}
 
 const fmt = (v: string) => {
   const d = new Date(v);
@@ -59,7 +71,7 @@ export default function ApplyApp({ api: apiProp, storage }: { api?: IntakeApi; s
   const api = useMemo(() => apiProp ?? createIntakeApi(intakeEnvConfig()), [apiProp]);
   const store = storage === undefined ? (typeof window !== 'undefined' ? window.sessionStorage : null) : storage;
   const [info, setInfo] = useState<PublicInfo | null>(null);
-  const [screen, setScreen] = useState<Screen>({ name: 'form' });
+  const [screen, setScreen] = useState<Screen>(initialScreen);
   const [f, set, clearDraft] = useDraft<ApplyForm>(APPLY_DRAFT_KEY, store, () => restoreDraft(emptyApplyForm(), (() => { try { return store?.getItem(APPLY_DRAFT_KEY); } catch { return null; } })()));
   const [sig, setSig] = useState<SignatureValue>({ method: 'signature' });
   const [problem, setProblem] = useState<string | null>(null);
@@ -67,9 +79,15 @@ export default function ApplyApp({ api: apiProp, storage }: { api?: IntakeApi; s
   const [locating, setLocating] = useState(false);
 
   useEffect(() => { document.title = APPLY_TITLE; }, []);
+  // A fee-page link opened in a tab that already shows the form changes only the #fragment.
+  useEffect(() => {
+    const onHash = () => { const page = feePageFromHash(window.location.hash); if (page) setScreen({ name: 'fee', ...page, justSent: false }); };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   useEffect(() => {
     let live = true;
-    api.info().then(i => { if (!live) return; setInfo(i); if (i && i.applications_open === false) setScreen({ name: 'closed' }); }).catch(() => { /* offline: the form still works; sending will say so */ });
+    api.info().then(i => { if (!live) return; setInfo(i); if (i && i.applications_open === false) setScreen(s => (s.name === 'fee' ? s : { name: 'closed' })); }).catch(() => { /* offline: the form still works; sending will say so */ });
     return () => { live = false; };
   }, [api]);
 
@@ -108,6 +126,14 @@ export default function ApplyApp({ api: apiProp, storage }: { api?: IntakeApi; s
     setBusy(true);
     try {
       const r = await api.apply(payload);
+      if (r.ok && r.fee_token) {
+        clearDraft();
+        // The address becomes the private fee page: a reload or a bookmark comes back here.
+        try { window.history.replaceState(null, '', feePageUrl(origin(), r.reference, r.fee_token)); } catch { /* the page still shows */ }
+        setScreen({ name: 'fee', reference: r.reference, token: r.fee_token, justSent: true });
+        window.scrollTo?.(0, 0);
+        return;
+      }
       if (r.ok) { clearDraft(); setScreen({ name: 'sent', reference: r.reference, at: r.submitted_at }); window.scrollTo?.(0, 0); return; }
       if (r.error === 'bad_payload') setProblem(intakeProblemInWords(('detail' in r && r.detail) || ''));
       else if (r.error === 'rate_limited') setProblem('We have received several applications from this connection recently. Please try again later, or call the practice.');
@@ -118,6 +144,7 @@ export default function ApplyApp({ api: apiProp, storage }: { api?: IntakeApi; s
     } finally { setBusy(false); }
   };
 
+  if (screen.name === 'fee') return <FeePage api={api} info={info} title={APPLY_TITLE} reference={screen.reference} token={screen.token} justSent={screen.justSent} origin={origin()} />;
   if (screen.name === 'sent') return <SentScreen info={info} reference={screen.reference} at={screen.at} />;
   if (screen.name === 'closed') {
     return (

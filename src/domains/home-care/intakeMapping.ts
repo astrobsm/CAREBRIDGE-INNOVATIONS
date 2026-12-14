@@ -56,6 +56,15 @@ export interface ApplicationRow {
   enrolment_id: string | null;
   ip: string | null;
   user_agent: string | null;
+  /**
+   * The home assessment fee (20261221100000_home_care_assessment_fee.sql).
+   * fee_status undefined = that file is not run yet: nothing is blocked.
+   */
+  assessment_fee?: number | null;
+  fee_status?: 'awaiting' | 'confirmed' | 'not_required';
+  fee_confirmed_at?: string | null;
+  fee_confirmed_by_name?: string | null;
+  fee_note?: string | null;
 }
 
 export interface TeamProfileRow {
@@ -335,6 +344,83 @@ export function assessmentInviteText(row: Pick<ApplicationRow, 'reference' | 'pa
     ...(typeof o.visitFee === 'number' && o.visitFee > 0 ? ['', `The assessment visit fee is ₦${o.visitFee.toLocaleString('en-GB')}. It is separate from the home care fees.`] : []),
     '',
     'After the assessment we will send you the care plan and the fees to consider. Medicines, laboratory tests and other investigations are not included in the home care fees; they are charged separately, only if and when they are needed.',
+    ...(o.practicePhone ? ['', `Questions: ${o.practicePhone}.`] : []),
+    ...(o.signedBy ? ['', `${o.signedBy}, ${o.practiceName}`] : []),
+  ].join('\n');
+}
+
+/** The fee's state in a few words for the list, or null when the server has no fee yet. */
+export function feeChip(r: Pick<ApplicationRow, 'fee_status' | 'status'>, receiptWaiting: boolean): { text: string; tone: string } | null {
+  if (!r.fee_status || r.fee_status === 'not_required' || r.status === 'declined' || r.status === 'spam') return null;
+  if (r.fee_status === 'confirmed') return { text: 'Fee confirmed', tone: 'bg-teal-100 text-teal-900' };
+  if (receiptWaiting) return { text: 'Receipt to check', tone: 'bg-amber-500 text-white' };
+  return { text: 'Fee awaited', tone: 'bg-gray-100 text-gray-700' };
+}
+
+/** Accepting needs the fee confirmed (the server refuses too); before the fee migration nothing is blocked. */
+export const feeBlocksAccept = (r: Pick<ApplicationRow, 'fee_status'>) => r.fee_status === 'awaiting';
+
+/** The planned assessment visit, as staff type it (date YYYY-MM-DD, time HH:MM). */
+export interface PlannedVisit { date?: string; time?: string }
+
+/** "Tuesday 16 December 2026 at 10:00", or null when no valid date. */
+export function plannedVisitText(v: PlannedVisit | undefined): string | null {
+  if (!v?.date || !/^\d{4}-\d{2}-\d{2}$/.test(v.date)) return null;
+  const d = new Date(`${v.date}T12:00:00Z`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== v.date) return null;
+  // Spelled out by hand: the phone's own date format varies ("Wednesday, 16 December" vs "Wednesday 16 December").
+  const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const day = `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  return v.time && /^\d{2}:\d{2}$/.test(v.time) ? `${day} at ${v.time}` : day;
+}
+
+/**
+ * The home assessment fee, by WhatsApp: for an application sent before the
+ * fee page existed (or whenever staff want to remind the family). The family
+ * pays, sends the receipt back on WhatsApp, and staff confirm the fee.
+ */
+export function feeRequestText(row: Pick<ApplicationRow, 'reference' | 'payload'>, o: {
+  practiceName: string; practicePhone?: string; signedBy?: string; fee: number;
+  bankName: string; accountName: string; accountNumber: string; visit?: PlannedVisit;
+}): string {
+  const c = applicantContact(row);
+  const when = plannedVisitText(o.visit);
+  return [
+    hello(c.name),
+    '',
+    `Thank you for applying to ${o.practiceName} for home care (reference ${row.reference}). The next step is a home assessment: a clinician visits ${row.payload.applicant.role === 'patient' ? 'you' : 'the patient'} at home to assess the care needed, and you receive the care plan and its fees straight after the visit.`,
+    '',
+    `The home assessment fee is ₦${o.fee.toLocaleString('en-GB')}. It pays for the assessment only and is separate from the care fees.`,
+    '',
+    'Please pay into:',
+    `Bank: ${o.bankName}`,
+    `Account name: ${o.accountName}`,
+    `Account number: ${o.accountNumber}`,
+    `Use ${row.reference} as the narration, then send a picture or screenshot of the receipt to this WhatsApp number.`,
+    '',
+    when
+      ? `Once the fee is confirmed, the assessment visit is planned for ${when}. Please tell us if that time does not suit you.`
+      : 'Once the fee is confirmed, we will call you to agree the date and time of the visit.',
+    ...(o.practicePhone ? ['', `Questions: ${o.practicePhone}.`] : []),
+    ...(o.signedBy ? ['', `${o.signedBy}, ${o.practiceName}`] : []),
+  ].join('\n');
+}
+
+/** The assessment fee is confirmed: the visit date and time (or a call to agree one). */
+export function feeConfirmedText(row: Pick<ApplicationRow, 'reference' | 'payload'>, o: { practiceName: string; practicePhone?: string; signedBy?: string; visit?: PlannedVisit }): string {
+  const c = applicantContact(row);
+  const when = plannedVisitText(o.visit);
+  return [
+    hello(c.name),
+    '',
+    `We have received the home assessment fee for application ${row.reference} — thank you.`,
+    '',
+    when
+      ? `The clinician will visit on ${when}, at the address you gave. Please tell us if that time does not suit you.`
+      : 'We will call you shortly to agree the date and time of the home visit.',
+    '',
+    'You receive the care plan and its fees straight after the assessment. Care starts once those fees are paid.',
     ...(o.practicePhone ? ['', `Questions: ${o.practicePhone}.`] : []),
     ...(o.signedBy ? ['', `${o.signedBy}, ${o.practiceName}`] : []),
   ].join('\n');

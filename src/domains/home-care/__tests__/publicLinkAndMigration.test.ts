@@ -83,7 +83,7 @@ describe('the public home-care link does not reach the EMR', () => {
     }
     for (const f of ['src/domains/home-care/public/WeeklyUpdates.tsx', 'src/domains/home-care/public/updateViews.ts']) expect(graph.files, f).toContain(f);
     const api = strip(readFileSync(join(ROOT, 'src/domains/home-care/public/api.ts'), 'utf8'));
-    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_link_open', 'app_home_care_link_reports', 'app_home_care_link_status', 'app_home_care_link_submit', 'app_home_care_member_photo']);
+    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_link_open', 'app_home_care_link_payment', 'app_home_care_link_reports', 'app_home_care_link_status', 'app_home_care_link_submit', 'app_home_care_member_photo']);
     expect(api).toMatch(/credentials: 'omit'/);
   });
 
@@ -170,7 +170,7 @@ describe('the open home-care forms do not reach the EMR', () => {
     expect(intake.packages.filter(p => /supabase|dexie/.test(p))).toEqual([]);
   });
 
-  it('calls only its three anonymous RPCs, without cookies, and keeps nothing in localStorage', () => {
+  it('calls only its four anonymous RPCs, without cookies, and keeps nothing in localStorage', () => {
     for (const f of intake.files.filter(x => /\.tsx?$/.test(x))) {
       const c = strip(readFileSync(join(ROOT, f), 'utf8'));
       expect(c, f).not.toMatch(/createClient\(|['"`]\/api\//);
@@ -179,7 +179,7 @@ describe('the open home-care forms do not reach the EMR', () => {
       expect(c, f).not.toMatch(/localStorage|indexedDB/);
     }
     const api = strip(readFileSync(join(ROOT, 'src/domains/home-care/public/intakeApi.ts'), 'utf8'));
-    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_apply_submit', 'app_home_care_join_submit', 'app_home_care_public_info']);
+    expect([...api.matchAll(/'(app_[a-z_]+)'/g)].map(m => m[1]).sort()).toEqual(['app_home_care_apply_fee', 'app_home_care_apply_submit', 'app_home_care_join_submit', 'app_home_care_public_info']);
     expect(api).toMatch(/credentials: 'omit'/);
   });
 
