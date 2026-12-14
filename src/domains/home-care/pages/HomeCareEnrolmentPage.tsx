@@ -35,6 +35,8 @@ import AssessmentSection from '../components/AssessmentSection';
 import CapacityNoteSection from '../components/CapacityNoteSection';
 import LinksSheet from '../components/LinksSheet';
 import PaymentSheet from '../components/PaymentSheet';
+import AckButtons from '../components/AckButtons';
+import { ackFromPayment } from '../receipt';
 import PlanEditor from '../components/PlanEditor';
 import SettingsSheet from '../components/SettingsSheet';
 import TeamEditor from '../components/TeamEditor';
@@ -357,6 +359,18 @@ export default function HomeCareEnrolmentPage() {
             <button type="button" className={btn + ' inline-flex items-center gap-1'} disabled title={sendGate.reason}><MessageCircle size={16} /> Send summary to patient</button>
           )}
         </div>
+        {basics && (e.payments ?? []).some(p => !p.voidedAt) && (
+          <div className="mt-3 space-y-2 border-t pt-2" data-testid="hc-acks">
+            <p className="text-sm font-semibold">Acknowledgement of payment</p>
+            {(e.payments ?? []).filter(p => !p.voidedAt).map(p => (
+              <div key={p.id} className="rounded-lg border p-2 space-y-1">
+                <p className="text-sm">{p.date} · {naira(p.amount)}{p.reference ? ` · ref ${p.reference}` : ''}</p>
+                <AckButtons testId={`hc-ack-${p.id.slice(0, 8)}`} label="Receipt"
+                  make={() => ackFromPayment(e, p.id, basics, settings, new Date(), planProofs.proofs?.find(x => x.payment_id === p.id)?.payer_name)} />
+              </div>
+            ))}
+          </div>
+        )}
         {!sendGate.ok && <p className="text-xs text-amber-800 mt-1">{sendGate.reason}</p>}
         {sendGate.warning && <p className="text-xs text-amber-800 mt-1">{sendGate.warning}</p>}
       </Section>
