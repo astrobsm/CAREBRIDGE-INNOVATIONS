@@ -18,6 +18,7 @@ import { newEnrolment } from '../model';
 import { canHomeCare } from '../permissions';
 import { useSharedSettings } from '../settingsService';
 import { STATUS_LABEL, type EnrolmentStatus } from '../types';
+import { renewalState } from '../renewal';
 import { btn, btnPrimary } from '../components/ui';
 import DutiesPanel from '../visits/components/DutiesPanel';
 import ApplicationsPanel from '../components/ApplicationsPanel';
@@ -164,12 +165,19 @@ export default function HomeCareListPage() {
       <ul className="space-y-2">
         {rows.map(e => {
           const p = patients.get(e.patientId);
+          const ren = renewalState(e, new Date());
           return (
             <li key={e.id}>
               <Link to={`/home-care/${e.id}`} className="block rounded-xl border border-gray-200 bg-white p-3 hover:border-teal-400">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-semibold">{p ? `${p.firstName} ${p.lastName}` : 'Patient'}</span>
-                  <span className={`text-xs rounded-full px-2 py-0.5 ${TONE[e.status] ?? 'bg-amber-50 text-amber-900'}`}>{STATUS_LABEL[e.status]}</span>
+                  <span className="flex gap-1">
+                    {ren && ren.state !== 'ok' && (
+                      <span className={`text-xs rounded-full px-2 py-0.5 ${ren.state === 'ended' ? 'bg-red-700 text-white' : 'bg-amber-500 text-white'}`} data-testid="hc-list-renewal">
+                        {ren.state === 'ended' ? 'Plan ended' : 'Renewal due'}</span>
+                    )}
+                    <span className={`text-xs rounded-full px-2 py-0.5 ${TONE[e.status] ?? 'bg-amber-50 text-amber-900'}`}>{STATUS_LABEL[e.status]}</span>
+                  </span>
                 </div>
                 <p className="text-xs text-gray-600">
                   {e.team.length} in team{e.schedule.startDate ? ` · from ${e.schedule.startDate}` : ''} · up front {naira(e.requiredUpfront ?? 0)} · paid {naira(e.paidTotal ?? 0)}

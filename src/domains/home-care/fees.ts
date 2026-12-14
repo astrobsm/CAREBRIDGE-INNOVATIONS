@@ -14,8 +14,14 @@
  *    than the package.
  */
 
-import type { FeeBasis, HomeCareEnrolment, TeamMember } from './types';
-import { FEE_BASIS_LABEL, TEAM_ROLE_LABEL } from './types';
+import type { FeeBasis, HomeCareEnrolment, PlanChoiceId, TeamMember } from './types';
+import { FEE_BASIS_LABEL, PLAN_OPTIONS, TEAM_ROLE_LABEL } from './types';
+
+/** Plan options on: the plan in force (the one chosen, else the first: 2-weekly). */
+export function planOf(fees: HomeCareEnrolment['fees'] | undefined): (typeof PLAN_OPTIONS)[number] | null {
+  if (!fees?.planOptions) return null;
+  return PLAN_OPTIONS.find(o => o.id === fees.planChoice) ?? PLAN_OPTIONS[0];
+}
 
 export const DEFAULT_WEEKS = 4;
 export const WEEKS_PER_MONTH = 52 / 12;
@@ -120,17 +126,21 @@ export function feeSummary(e: Pick<HomeCareEnrolment, 'team' | 'fees' | 'schedul
   item('Consumables (estimate)', e.fees?.consumables?.amount, e.fees?.consumables?.basis);
   for (const it of e.fees?.otherItems ?? []) item(it.label?.trim() || 'Other', it.amount, it.basis);
 
-  const { weeks, assumed } = packageWeeks(e.schedule);
+  // Plan options: the plan's period, all paid up front (renewed before it ends).
+  const plan = planOf(e.fees);
+  const { weeks, assumed } = plan ? { weeks: plan.weeks, assumed: false } : packageWeeks(e.schedule);
   const perWeek = visitsCost + itemsWeekly;
   const packageTotal = r(perWeek * weeks + oneOff);
-  const terms = e.fees?.terms ?? 'full_package';
+  const terms = plan ? 'full_package' : (e.fees?.terms ?? 'full_package');
   const period = Math.max(1, Math.min(Math.ceil(Number(e.fees?.periodWeeks) || 0) || 1, weeks));
   const requiredUpfront = terms === 'first_period'
     ? Math.min(packageTotal, r(perWeek * period + oneOff))
     : packageTotal;
-  const upfrontLabel = terms === 'first_period' && period < weeks
-    ? `The first ${period} week${period === 1 ? '' : 's'} of care${oneOff ? ' and one-off items' : ''}, paid before care starts; each later period is paid before it starts`
-    : 'The whole package, paid before care starts';
+  const upfrontLabel = plan
+    ? `The whole ${plan.weeks}-week plan${oneOff ? ' (with the one-off items)' : ''}, paid before care starts; each renewal is paid before the next ${plan.weeks} weeks start`
+    : terms === 'first_period' && period < weeks
+      ? `The first ${period} week${period === 1 ? '' : 's'} of care${oneOff ? ' and one-off items' : ''}, paid before care starts; each later period is paid before it starts`
+      : 'The whole package, paid before care starts';
 
   return {
     lines,
@@ -146,6 +156,14 @@ export function feeSummary(e: Pick<HomeCareEnrolment, 'team' | 'fees' | 'schedul
     upfrontLabel,
     missingFees,
   };
+}
+
+/** Plan options: each plan's first payment (with one-off items) and its renewal price (without them). */
+export function planOptionTotals(e: Pick<HomeCareEnrolment, 'team' | 'fees' | 'schedule'>): { id: PlanChoiceId; label: string; weeks: number; total: number; renewal: number; perWeek: number }[] {
+  return PLAN_OPTIONS.map(o => {
+    const f = feeSummary({ ...e, fees: { ...e.fees, planOptions: true, planChoice: o.id } });
+    return { id: o.id, label: o.label, weeks: o.weeks, total: f.packageTotal, renewal: r(f.perWeek * o.weeks), perWeek: f.perWeek };
+  });
 }
 
 /** Payments that count (not voided). */

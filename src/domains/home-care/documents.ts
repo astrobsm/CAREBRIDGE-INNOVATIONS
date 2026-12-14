@@ -28,10 +28,10 @@ import { FEES_EXCLUSION_NOTICE } from './intake';
 import { ageConfirmations, agePrecautions, ageProfile, AGE_GROUP_TEXT, CLINICAL_FRAILTY_SCALE } from './ageProfile';
 import { safeguardingOf } from './settings';
 import { hivSharedWith, memberConditionBlocks, mentionsHiv, patientConditionSections, redactHiv, sickleOn } from './conditions';
-import { feeSummary, naira } from './fees';
+import { feeSummary, naira, planOf, planOptionTotals } from './fees';
 import { MEMBER_CONFIRMATIONS, TEAM_STANDARDS } from './standards';
 import {
-  ESCALATION_URGENCY_LABEL, TEAM_ROLE_LABEL, type HomeCareEnrolment, type HomeCareSettings, type LinkSnapshot,
+  ESCALATION_URGENCY_LABEL, PLAN_OPTIONS, TEAM_ROLE_LABEL, type HomeCareEnrolment, type HomeCareSettings, type LinkSnapshot,
   type MemberLinkDocument, type PatientLinkDocument, type TeamMember,
 } from './types';
 
@@ -235,8 +235,17 @@ export const agreementVersionFor = (e: Pick<HomeCareEnrolment, 'agreement'>) => 
 /** From this age a child patient co-signs the agreement (v3 on). */
 export const YOUNG_PERSON_SIGNS_FROM = 16;
 
+/** The last day of a period of `weeks` weeks starting on `start` (YYYY-MM-DD), or undefined. */
+export function periodEnd(start: string | undefined, weeks: number): string | undefined {
+  if (!start || !/^\d{4}-\d{2}-\d{2}$/.test(start)) return undefined;
+  const t = Date.parse(`${start}T00:00:00Z`);
+  if (Number.isNaN(t)) return undefined;
+  return new Date(t + (weeks * 7 - 1) * 86_400_000).toISOString().slice(0, 10);
+}
+
 export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date, version: string = AGREEMENT_VERSION): PatientLinkDocument {
   const f = feeSummary(e);
+  const plan = planOf(e.fees);
   const profile = ageProfile(p.dateOfBirth, now);
   // v3: a patient of 16 or 17 signs too (so the document also changes at 16).
   const rules = hasSigningRules(agreementVersionOr(version));
@@ -263,10 +272,17 @@ export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeC
     },
     // v1 / v2 documents are rebuilt exactly as they were signed (no rules in them).
     ...(rules ? { signingRules: { youngPersonSigns: youngPerson, nextOfKinOrder: profile.group !== 'child' } } : {}),
+    // Plan options only (older documents are rebuilt exactly as they were signed).
+    ...(plan ? { planOption: { id: plan.id, label: plan.label, weeks: plan.weeks, total: f.packageTotal } } : {}),
     safeguarding: sg,
     plan: planSections(e, profile.group),
     team: members.map(m => ({ role: roleName(m), name: m.name, visitsPerWeek: m.visitsPerWeek, feePerVisit: m.feePerVisit, isLead: !!m.isLead })),
-    schedule: { startDate: e.schedule?.startDate, endDate: e.schedule?.endDate, reviewDate: e.schedule?.reviewDate, weeks: f.weeks, visitsPerWeek: f.visitsPerWeek },
+    schedule: {
+      startDate: e.schedule?.startDate,
+      // Plan options: the first period's end (renewals extend it later, outside the signed document).
+      endDate: plan ? periodEnd(e.schedule?.startDate, plan.weeks) : e.schedule?.endDate,
+      reviewDate: e.schedule?.reviewDate, weeks: f.weeks, visitsPerWeek: f.visitsPerWeek,
+    },
     fees: {
       lines: f.lines.map(l => ({ label: l.label, amount: l.amount, note: l.basis === 'per_visit' ? `per visit · ${l.note}` : l.note })),
       perWeek: f.perWeek, perVisitAverage: f.perVisitAverage, packageTotal: f.packageTotal, requiredUpfront: f.requiredUpfront,
@@ -289,6 +305,25 @@ export function snapshotOf(doc: MemberLinkDocument | PatientLinkDocument, now: D
   return { v: 1, kind: d.kind, snapshotAt: now.toISOString(), contentHash: hashOf(d), document: d };
 }
 
+/**
+ * Plan options on: the patient link carries one complete document per plan
+ * (2-weekly, monthly), each with its own hash. The family chooses one and
+ * signs exactly that document; the first is also the link's own document.
+ */
+export function patientOptionsSnapshot(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date): LinkSnapshot {
+  const options = PLAN_OPTIONS.map(o => {
+    const d = plain(patientDocument({ ...e, fees: { ...e.fees, planOptions: true, planChoice: o.id } }, p, s, now));
+    return { id: o.id, label: o.label, weeks: o.weeks, total: d.fees.packageTotal, contentHash: hashOf(d), document: d };
+  });
+  return { v: 1, kind: 'patient', snapshotAt: now.toISOString(), contentHash: options[0].contentHash, document: options[0].document, options };
+}
+
+/** The document and hash the family chose (or the link's own document). */
+export function chosenDocument(snap: Pick<LinkSnapshot, 'document' | 'contentHash' | 'options'>, choice: string | undefined): { document: LinkSnapshot['document']; contentHash: string } {
+  const o = choice ? snap.options?.find(x => x.id === choice) : undefined;
+  return o ? { document: o.document, contentHash: o.contentHash } : { document: snap.document, contentHash: snap.contentHash };
+}
+
 /** The short fee summary sent to the patient on WhatsApp. */
 export function feeSummaryText(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings): string {
   const f = feeSummary(e);
@@ -298,8 +333,15 @@ export function feeSummaryText(e: HomeCareEnrolment, p: PatientBasics, s: HomeCa
     ...f.lines.map(l => `• ${l.label}: ${naira(l.amount)} ${l.basis === 'per_visit' ? `per visit (${l.note})` : l.note ?? ''}`.trimEnd()),
     '',
     `Per week: ${naira(f.perWeek)}`,
-    `Package (${f.weeks} week${f.weeks === 1 ? '' : 's'}${f.weeksAssumed ? ', assumed' : ''}): ${naira(f.packageTotal)}`,
-    `To pay before care starts: ${naira(f.requiredUpfront)} — ${f.upfrontLabel}.`,
+    ...(e.fees?.planOptions && !e.fees.planChoice
+      ? [
+        'Choose one plan (each paid in full before it starts, then renewed):',
+        ...planOptionTotals(e).map(o => `• ${o.label} (${o.weeks} weeks): ${naira(o.total)}${o.renewal !== o.total ? `, then ${naira(o.renewal)} each renewal` : ''}`),
+      ]
+      : [
+        `${e.fees?.planOptions ? planOf(e.fees)?.label ?? 'Plan' : 'Package'} (${f.weeks} week${f.weeks === 1 ? '' : 's'}${f.weeksAssumed ? ', assumed' : ''}): ${naira(f.packageTotal)}`,
+        `To pay before care starts: ${naira(f.requiredUpfront)} — ${f.upfrontLabel}.`,
+      ]),
     '',
     FEES_EXCLUSION_NOTICE,
   ];

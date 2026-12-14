@@ -15,7 +15,9 @@ import { AsyncButton, useActionStatus } from '../../../components/motion';
 import { whatsappNumber } from '../../patients/patientTimeline';
 import { ageProfile, extraSafetyChecks } from '../ageProfile';
 import { feeSummaryText, patientName, type PatientBasics } from '../documents';
-import { feeSummary, naira, paidTotal } from '../fees';
+import { feeSummary, naira, paidTotal, planOf, planOptionTotals } from '../fees';
+import { recordRenewal, renewalState } from '../renewal';
+import RenewalSection from '../components/RenewalSection';
 import { currentPatientHash, saveEnrolment } from '../homeCareService';
 import { STEPS, assessmentState, canComplete, canSendPlan, canStart, canWithdraw, commencementChecklist, isEditable, stepIndex } from '../lifecycle';
 import { completeCare, paymentFromProof, recordPayment, startCare, startIfReady, withdrawCare } from '../model';
@@ -108,6 +110,8 @@ export default function HomeCareEnrolmentPage() {
   const checklist = commencementChecklist(e, hash, profile.group);
   const gate = canStart(e, hash, profile.group);
   const fees = feeSummary(e);
+  const planTotals = planOptionTotals(e);
+  const renewal = renewalState(e, new Date());
   const gaps = settingsGaps(settings);
   const step = stepIndex(e.status);
   const assessment = assessmentState(e);
@@ -131,8 +135,11 @@ export default function HomeCareEnrolmentPage() {
     if (dirty) throw new Error('Save your changes first.');
     const paymentId = globalThis.crypto.randomUUID();
     await confirmProof(p.id, actorRef.current, paymentId);
-    await persist(recordPayment(e, paymentFromProof(p, actorRef.current, paymentId, new Date()), actorRef.current, new Date()));
-    toast.success(`${naira(p.amount)} recorded as paid`);
+    const pay = paymentFromProof(p, actorRef.current, paymentId, new Date());
+    // A receipt while the chosen plan is running pays its renewal.
+    const renewing = !!renewalState(e, new Date());
+    await persist(renewing ? recordRenewal(e, pay, actorRef.current, new Date()) : recordPayment(e, pay, actorRef.current, new Date()));
+    toast.success(renewing ? `${naira(p.amount)} recorded — the plan is renewed` : `${naira(p.amount)} recorded as paid`);
   };
 
   const save = async () => {
@@ -242,7 +249,7 @@ export default function HomeCareEnrolmentPage() {
         <Section id="receipts" title="Payments from the family" summary={planProofs.proofs ? `${planProofs.proofs.filter(p => p.status === 'pending').length} to check` : 'online'}
           open={(planProofs.proofs ?? []).some(p => p.status === 'pending')} tone={(planProofs.proofs ?? []).some(p => p.status === 'pending') ? 'amber' : undefined}>
           <p className="text-xs text-gray-600">Receipts sent on the patient's plan link. Check the account, then confirm: the amount is recorded as a payment, and care starts by itself once the up-front fees ({naira(fees.requiredUpfront)}) are paid and every other item is done.</p>
-          <ProofReview {...planProofs} canDecide={canPay} actor={actor} confirmLabel="Money received — record it" onConfirm={confirmPlanReceipt} empty="No receipt uploaded on the plan link yet." />
+          <ProofReview {...planProofs} canDecide={canPay} actor={actor} confirmLabel={renewal ? 'Money received — renew the plan' : 'Money received — record it'} onConfirm={confirmPlanReceipt} empty="No receipt uploaded on the plan link yet." />
         </Section>
       )}
 
@@ -260,6 +267,12 @@ export default function HomeCareEnrolmentPage() {
         blockReason={visitFeeBlocksCompletion(e.assessment, visitFeeOf(e.assessment, settings.assessmentFee, application.row), application.row)}
         onEdit={a => edit({ assessment: a })}
         onAct={(fn, ok) => void act(fn, ok)} />
+
+      {renewal && (
+        <RenewalSection e={e} r={renewal} canPay={canPay} canManage={canManage} actor={actor} settings={settings} dirty={dirty}
+          patient={patient ? { name: [patient.firstName, patient.lastName].filter(Boolean).join(' '), phone: patient.phone, nextOfKin: patient.nextOfKin } : null}
+          persist={persist} />
+      )}
 
       {(e.status === 'active' || e.status === 'completed') && (
         <Section id="duties" title="Duties and visits" summary="done · outstanding · overdue" open={e.status === 'active'}>
@@ -303,8 +316,14 @@ export default function HomeCareEnrolmentPage() {
       <Section title="Schedule" summary={e.schedule.startDate ? `from ${e.schedule.startDate}` : 'no start date'}>
         <fieldset disabled={!editable} className="grid grid-cols-2 gap-2">
           <Text label="Start" type="date" value={e.schedule.startDate} onChange={v => edit({ schedule: { ...e.schedule, startDate: v } })} />
-          <Text label="End" type="date" value={e.schedule.endDate} onChange={v => edit({ schedule: { ...e.schedule, endDate: v } })} />
-          <Num label="Or: weeks" value={e.schedule.durationWeeks} onChange={v => edit({ schedule: { ...e.schedule, durationWeeks: v } })} />
+          {e.fees.planOptions ? (
+            <p className="text-xs text-gray-600 self-end" data-testid="hc-schedule-plan-note">The length follows the plan the family chooses (2 or 4 weeks); each renewal adds another period.</p>
+          ) : (
+            <>
+              <Text label="End" type="date" value={e.schedule.endDate} onChange={v => edit({ schedule: { ...e.schedule, endDate: v } })} />
+              <Num label="Or: weeks" value={e.schedule.durationWeeks} onChange={v => edit({ schedule: { ...e.schedule, durationWeeks: v } })} />
+            </>
+          )}
           <Text label="First review" type="date" value={e.schedule.reviewDate} onChange={v => edit({ schedule: { ...e.schedule, reviewDate: v } })} />
           <div className="col-span-2"><Area label="Notes" value={e.schedule.notes} onChange={v => edit({ schedule: { ...e.schedule, notes: v } })} rows={2} /></div>
         </fieldset>
@@ -327,7 +346,9 @@ export default function HomeCareEnrolmentPage() {
         </fieldset>
       </Section>
 
-      <Section title="Fees" summary={`${naira(fees.packageTotal)} · up front ${naira(fees.requiredUpfront)}`}>
+      <Section title="Fees" summary={e.fees.planOptions && !e.fees.planChoice
+        ? planTotals.map(o => `${o.label.replace(' plan', '')} ${naira(o.total)}`).join(' · ')
+        : `${naira(fees.packageTotal)} · up front ${naira(fees.requiredUpfront)}`}>
         <fieldset disabled={!editable} className="space-y-2">
           <div className="grid grid-cols-2 gap-2">
             <Num label="Coordination fee (₦)" value={e.fees.coordinationFee?.amount} onChange={v => edit({ fees: { ...e.fees, coordinationFee: v != null ? { amount: v, basis: e.fees.coordinationFee?.basis ?? 'one_off' } : undefined } })} />
@@ -343,12 +364,29 @@ export default function HomeCareEnrolmentPage() {
             </div>
           ))}
           <button type="button" className={btn} onClick={() => edit({ fees: { ...e.fees, otherItems: [...(e.fees.otherItems ?? []), { id: globalThis.crypto.randomUUID(), label: '', amount: 0, basis: 'one_off' }] } })}>Add a fee item</button>
-          <Select label="Paid before care starts" value={e.fees.terms ?? 'full_package'} options={[{ id: 'full_package', label: 'The whole package' }, { id: 'first_period', label: 'The first period, then each period in advance' }]} onChange={t => edit({ fees: { ...e.fees, terms: t } })} />
-          {e.fees.terms === 'first_period' && <Num label="Weeks in each period" value={e.fees.periodWeeks} onChange={v => edit({ fees: { ...e.fees, periodWeeks: v } })} />}
+          <Toggle checked={!!e.fees.planOptions} disabled={!!e.agreement} testId="hc-plan-options"
+            onChange={v => edit({ fees: { ...e.fees, planOptions: v || undefined, planChoice: undefined } })}>
+            The family chooses a 2-weekly or a monthly plan on the link (each paid in full up front, then renewed)</Toggle>
+          {e.fees.planOptions ? (
+            <div className="rounded-lg border border-teal-200 bg-teal-50 p-2 text-sm space-y-1" data-testid="hc-plan-totals">
+              {planTotals.map(o => (
+                <p key={o.id} className={e.fees.planChoice === o.id ? 'font-semibold text-teal-950' : ''}>
+                  {o.label} ({o.weeks} weeks): <strong>{naira(o.total)}</strong> up front{o.renewal !== o.total ? `, then ${naira(o.renewal)} each renewal` : ', the same each renewal'}
+                  {e.fees.planChoice === o.id ? ' — chosen and signed' : ''}
+                </p>
+              ))}
+              {!e.fees.planChoice && <p className="text-xs text-gray-700">The family sees both on the plan link and signs the one they choose.</p>}
+            </div>
+          ) : (
+            <>
+              <Select label="Paid before care starts" value={e.fees.terms ?? 'full_package'} options={[{ id: 'full_package', label: 'The whole package' }, { id: 'first_period', label: 'The first period, then each period in advance' }]} onChange={t => edit({ fees: { ...e.fees, terms: t } })} />
+              {e.fees.terms === 'first_period' && <Num label="Weeks in each period" value={e.fees.periodWeeks} onChange={v => edit({ fees: { ...e.fees, periodWeeks: v } })} />}
+            </>
+          )}
           <table className="w-full text-sm mt-2"><tbody>
             {fees.lines.map((l, i) => <tr key={i} className="border-b"><td className="py-1">{l.label}<span className="block text-xs text-gray-500">{l.note}</span></td><td className="text-right">{naira(l.amount)}</td></tr>)}
             <tr><td>Per week</td><td className="text-right">{naira(fees.perWeek)}</td></tr>
-            <tr><td>Package ({fees.weeks} wk{fees.weeksAssumed ? ', assumed' : ''})</td><td className="text-right font-semibold">{naira(fees.packageTotal)}</td></tr>
+            <tr><td>{e.fees.planOptions ? `${planOf(e.fees)?.label ?? 'Plan'}${e.fees.planChoice ? '' : ' (until the family chooses)'}` : `Package (${fees.weeks} wk${fees.weeksAssumed ? ', assumed' : ''})`}</td><td className="text-right font-semibold">{naira(fees.packageTotal)}</td></tr>
             <tr><td>Up front</td><td className="text-right font-bold">{naira(fees.requiredUpfront)}</td></tr>
             <tr><td>Received</td><td className="text-right">{naira(paidTotal(e.payments))}</td></tr>
           </tbody></table>

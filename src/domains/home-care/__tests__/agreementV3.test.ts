@@ -90,7 +90,10 @@ describe('signed v1 and v2 agreements re-render byte for byte', () => {
     const [dob, v] = key.split('|');
     // The settings as they were when v1 / v2 were signed: no built-in bank account yet.
     const old = { ...DEFAULT_SETTINGS, visitCancellationHours: 24, disputeVenue: 'Enugu State', bankName: '', accountName: '', accountNumber: '' };
-    const e = newEnrolment({ id: 'e1', patientId: 'p1', actor: { id: 'u1', name: 'N' }, settings: old, now: NOW });
+    const fresh = newEnrolment({ id: 'e1', patientId: 'p1', actor: { id: 'u1', name: 'N' }, settings: old, now: NOW });
+    // As enrolled then: plan options (2-weekly / monthly, 15 Dec 2026) did not exist, so no signed v1 / v2 record has them.
+    const { planOptions: _po, ...feesThen } = fresh.fees;
+    const e = { ...fresh, fees: feesThen };
     const d = patientDocument(e, who(dob), old, NOW, v);
     expect(d.signingRules).toBeUndefined();
     expect(documentHash(d)).toBe(GOLDEN_DOCS[key]);
