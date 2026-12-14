@@ -240,3 +240,28 @@ describe('scar report', () => {
     expect(text).toMatch(/Patient record not attached/i);
   });
 });
+
+describe('scar report: assisted review', () => {
+  const review = {
+    assessedAt: '2026-01-01T00:00:00.000Z',
+    sections: [
+      { label: 'Scar characteristics', body: 'Raised firm keloid extending beyond the piercing site.' },
+      { label: 'Treatment plan (holistic)', body: 'Scar care and non-surgical treatment: silicone sheet nightly.' },
+    ],
+    approvedByName: 'Dr Test Consultant',
+    approvedRole: 'plastic_surgeon',
+    approvedAt: '2026-01-02T09:30:00.000Z',
+  };
+
+  it('prints an approved review with who approved it', async () => {
+    const text = await textOf(overview(), { assistedReview: review });
+    expect(text).toMatch(/Assisted review \(approved\)/);
+    expect(text).toMatch(/Approved by Dr Test Consultant \(plastic surgeon\)/);
+    expect(text).toMatch(/Raised firm keloid extending beyond the piercing site/);
+    expect(text).toMatch(/silicone sheet nightly/);
+  });
+
+  it('prints nothing about a review when none is approved', async () => {
+    expect(await textOf(overview())).not.toMatch(/Assisted review/);
+  });
+});
