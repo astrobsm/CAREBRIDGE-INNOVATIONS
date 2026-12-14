@@ -159,11 +159,38 @@ export interface NeedsAssessment {
   homeVisit?: boolean;
   /** Optional assessment-visit fee, told to the applicant before the visit. NOT added to the package automatically. */
   visitFee?: number;
+  /** The assessment visit booked from the enrolment page (assessmentVisit.ts): day, time, and when the family was told. */
+  visit?: AssessmentVisitBooking;
+  /** The assessment-visit fee received (or waived, with a reason). Until then the visit is not confirmed. */
+  visitFeeRecord?: AssessmentVisitFeeRecord;
   completedAt?: string;
   completedBy?: string;
   completedByName?: string;
   /** Completed in one tap with a short note. */
   quick?: boolean;
+}
+
+/** The planned assessment visit (date YYYY-MM-DD, time HH:MM). */
+export interface AssessmentVisitBooking {
+  date?: string;
+  time?: string;
+  /** When the day, time and fee were last sent to the family on WhatsApp. */
+  notifiedAt?: string;
+  /** When the confirmation (fee received, visit confirmed) was last sent. */
+  confirmedSentAt?: string;
+}
+
+export interface AssessmentVisitFeeRecord {
+  status: 'paid' | 'waived';
+  /** Naira received (paid). */
+  amount?: number;
+  /** How it was paid, or why it was waived. */
+  note: string;
+  at: string;
+  by: string;
+  byName: string;
+  /** Confirmed on the online application (its fee page receipt or the Applications tab). */
+  viaApplication?: boolean;
 }
 
 // ── Address and home ───────────────────────────────────────────────────────

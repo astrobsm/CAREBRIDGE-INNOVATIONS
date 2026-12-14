@@ -48,6 +48,18 @@ export async function listApplications(status?: ApplicationStatus, deps: Partial
   }
 }
 
+/** One application (for the enrolment it became): with its fee once the fee migration is run. */
+export async function getApplication(id: string, deps: Partial<Deps> = {}): Promise<ApplicationRow | null> {
+  const sb = ready({ ...defaultDeps(), ...deps });
+  const read = async (columns: string) => ((await check(sb.from(APPLICATIONS_TABLE).select(columns).eq('id', id).limit(1))) as unknown as ApplicationRow[] | null)?.[0] ?? null;
+  try {
+    return await read(APPLICATION_COLUMNS + APPLICATION_FEE_COLUMNS);
+  } catch (e) {
+    if (e instanceof HomeCareError && e.kind === 'not_installed') return read(APPLICATION_COLUMNS);
+    throw e;
+  }
+}
+
 export async function listTeamProfiles(status?: ProfileStatus, deps: Partial<Deps> = {}): Promise<TeamProfileRow[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
   let q = sb.from(TEAM_PROFILES_TABLE).select(PROFILE_COLUMNS);

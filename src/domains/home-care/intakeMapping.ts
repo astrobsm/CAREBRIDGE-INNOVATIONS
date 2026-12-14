@@ -357,8 +357,6 @@ export function feeChip(r: Pick<ApplicationRow, 'fee_status' | 'status'>, receip
   return { text: 'Fee awaited', tone: 'bg-gray-100 text-gray-700' };
 }
 
-/** Accepting needs the fee confirmed (the server refuses too); before the fee migration nothing is blocked. */
-export const feeBlocksAccept = (r: Pick<ApplicationRow, 'fee_status'>) => r.fee_status === 'awaiting';
 
 /** The planned assessment visit, as staff type it (date YYYY-MM-DD, time HH:MM). */
 export interface PlannedVisit { date?: string; time?: string }
