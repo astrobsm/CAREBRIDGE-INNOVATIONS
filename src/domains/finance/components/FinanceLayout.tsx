@@ -9,6 +9,7 @@ import {
   Settings as SettingsIcon,
 } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
+import PageSuspense from '../../../components/common/PageSuspense';
 
 const TABS = [
   { to: '/finance', label: 'Dashboard', icon: <LayoutDashboard size={16} />, end: true },
@@ -60,7 +61,7 @@ export default function FinanceLayout() {
           ))}
         </nav>
         <div className="p-4 sm:p-6">
-          <Outlet />
+          <PageSuspense><Outlet /></PageSuspense>
         </div>
       </div>
     </div>

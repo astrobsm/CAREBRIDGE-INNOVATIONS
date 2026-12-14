@@ -5,6 +5,7 @@ import { getChildSession, clearChildSession } from '../../../../services/childAu
 import type { ChildSession } from '../../../../services/childAuth';
 import { subscribeFamilyChanges } from '../../hooks/useFamilyRealtime';
 import { useFamilyNotifications } from '../../../../services/familyNotifications';
+import PageSuspense from '../../../../components/common/PageSuspense';
 
 export default function ChildShell() {
   const nav = useNavigate();
@@ -58,7 +59,7 @@ export default function ChildShell() {
         ))}
       </nav>
       <main className="flex-1 overflow-auto p-4">
-        <Outlet context={{ session }}/>
+        <PageSuspense><Outlet context={{ session }}/></PageSuspense>
       </main>
     </div>
   );
