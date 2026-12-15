@@ -15,6 +15,8 @@
  */
 
 import type { ImageQualityReport } from '../../services/imageQualityService';
+import type { Point, Trace } from '../../services/planimetry';
+import type { DonorDressingStage } from './services/graftTracing';
 
 // ── Provenance ──────────────────────────────────────────────────────────────
 
@@ -168,6 +170,10 @@ export interface SiteMeasurement {
   /** pixels per cm on the analysed frame. */
   pixelsPerCm: number | null;
   calibrationMethod?: string;
+  /** How the scale was set, in words, e.g. "two-point line, 2 cm". */
+  calibrationLabel?: string;
+  /** A scale set by tapping the two ends of a reference: its ends and length. */
+  scaleLine?: { a: Point; b: Point; cm: number };
   calibrationConfidence?: ConfidenceBand;
 }
 
@@ -189,6 +195,17 @@ export interface GraftTakeFindings {
   viableAreaCm2: number | null;
   nonviableAreaCm2: number | null;
   takePercent: number | null;
+
+  /** Graft at risk (dusky, blistered, over a collection), traced separately. */
+  suspiciousAreaCm2?: number | null;
+  suspiciousPercent?: number | null;
+  /** Graft gone (raw, slough, necrotic, granulating), over the baseline. */
+  lostPercent?: number | null;
+  /** True when good take was not traced but deduced from the outline. */
+  goodTakeInferred?: boolean;
+  /** The area the percentages are over, and whether it was today's outline (no baseline yet). */
+  denominatorCm2?: number | null;
+  denominatorIsToday?: boolean;
 
   /**
    * Everything still open: raw, sloughy, granulating or necrotic.
@@ -218,6 +235,12 @@ export interface EpithelializationFindings {
   epithelializedAreaCm2: number | null;
   openAreaCm2: number | null;
   epithelializedPercent: number | null;
+  /** Raw share of the traced donor site. */
+  rawPercent?: number | null;
+  /** True when epithelium was not traced but deduced from the outline. */
+  epithelializedInferred?: boolean;
+  /** Dressing stage named before the photo was traced. */
+  dressingStage?: DonorDressingStage;
   confidence: ConfidenceBand;
 }
 
@@ -253,6 +276,9 @@ export interface GraftPhotoAssessment {
     heightPx?: number;
     hasContourOverlay?: boolean;
   };
+
+  /** The traced rings, in the stored frame's pixels, so the tracing can be re-measured. */
+  traces?: Trace[];
 
   measurement?: SiteMeasurement;
   tissue?: TissueBreakdown;

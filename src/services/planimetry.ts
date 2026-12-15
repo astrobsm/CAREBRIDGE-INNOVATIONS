@@ -44,10 +44,14 @@ export type SurfaceKind =
   | 'slough'
   | 'epithelialised'
   | 'granulation'
-  | 'necrotic';
+  | 'necrotic'
+  /** Skin graft: graft that is adherent, pink and blanching. */
+  | 'graft_take'
+  /** Skin graft: graft at risk (dusky, blistered, over a haematoma or seroma). */
+  | 'suspicious';
 
 export const SURFACE_KINDS: SurfaceKind[] = [
-  'raw', 'slough', 'epithelialised', 'granulation', 'necrotic',
+  'raw', 'slough', 'epithelialised', 'granulation', 'necrotic', 'graft_take', 'suspicious',
 ];
 
 /** Surfaces that mean the wound is not yet closed at that spot. */
@@ -142,6 +146,7 @@ function emptySurfaces(): Record<SurfaceKind, SurfaceTally> {
   return {
     raw: emptyTally(), slough: emptyTally(), epithelialised: emptyTally(),
     granulation: emptyTally(), necrotic: emptyTally(),
+    graft_take: emptyTally(), suspicious: emptyTally(),
   };
 }
 

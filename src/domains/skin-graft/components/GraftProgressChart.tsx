@@ -39,6 +39,7 @@ type Row = ProgressPoint & { projected?: number | null };
 
 const HEALED = '#0d9488';   // teal — the line that matters most
 const TAKE = '#6366f1';     // indigo
+const AT_RISK = '#d97706';  // amber — graft at risk
 const AREA = '#f97316';     // orange, on the right axis
 const PROJECTED = '#0d9488';
 
@@ -182,6 +183,13 @@ const GraftProgressChart: React.FC<Props> = ({
               <Line
                 yAxisId="pct" type="monotone" dataKey="takePercent" name="Graft take %"
                 stroke={TAKE} strokeWidth={2} strokeDasharray="5 3"
+                dot={{ r: 2.5 }} connectNulls={false} isAnimationActive={false}
+              />
+            )}
+            {isRecipient && series.some(p => p.suspiciousPercent != null) && (
+              <Line
+                yAxisId="pct" type="monotone" dataKey="suspiciousPercent" name="Suspicious %"
+                stroke={AT_RISK} strokeWidth={1.75} strokeDasharray="2 3"
                 dot={{ r: 2.5 }} connectNulls={false} isAnimationActive={false}
               />
             )}
