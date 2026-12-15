@@ -13,7 +13,7 @@
 
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, AlertTriangle, ArrowLeft, Camera, ChevronRight, Layers, Plus, RefreshCw,
+  Activity, AlertTriangle, ArrowLeft, Camera, ChevronRight, Layers, Plus, RefreshCw, Sparkles,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
@@ -43,6 +43,8 @@ import GraftProgressChart from '../components/GraftProgressChart';
 import { HealingPredictionCard, HealingRecommendations } from '../components/HealingOutlook';
 import type { GraftSite, GraftType, SkinGraftEpisode, SiteKind } from '../types';
 import { patientFullName } from '../../../utils/patientName';
+import { AssistedReviewBadge, AssistedReviewSheet, useCurrentReviews, type AssistedReviewTarget } from '../../wounds/assisted/AssistedReviewSheet';
+import { graftTarget } from '../../wounds/assisted/targets';
 
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
 
@@ -479,6 +481,12 @@ const SiteDetail: React.FC<{
 }> = ({ episode, site, onBack }) => {
   const [summary, setSummary] = useState<SiteSummary | null>(null);
   const [capturing, setCapturing] = useState(false);
+  // Assisted review of an assessment's photo (draft → edited → approved by a doctor).
+  const reviewOf = useCurrentReviews(site.patientId);
+  const reviewPatient = useLiveQuery(() => db.patients.get(site.patientId), [site.patientId]);
+  const [assistTarget, setAssistTarget] = useState<AssistedReviewTarget | null>(null);
+  const assistFor = (a: SiteSummary['assessments'][number]) =>
+    summary && reviewPatient ? graftTarget(reviewPatient, episode, summary.site, summary.assessments, a, summary.rate) : null;
 
   const load = useCallback(async () => {
     const sites = await listSites(episode.id);
@@ -578,6 +586,20 @@ const SiteDetail: React.FC<{
                         {a.uncertaintyReasons[0]}
                       </div>
                     ) : null}
+                    {assistFor(a) && (
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => { const t = assistFor(a); if (t) setAssistTarget(t); }}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                          aria-label={`Assisted review of the photo of ${new Date(a.capturedAt).toLocaleDateString()}`}
+                          data-testid={`graft-assisted-review-${a.id}`}
+                        >
+                          <Sparkles className="w-3.5 h-3.5" /> Assisted review
+                        </button>
+                        <AssistedReviewBadge review={reviewOf.get(a.id)} />
+                      </div>
+                    )}
                   </div>
                   <div className="text-right shrink-0">
                     <span className="text-base font-semibold tabular-nums text-gray-900 block">
@@ -603,6 +625,7 @@ const SiteDetail: React.FC<{
           onSaved={() => { setCapturing(false); load(); }}
         />
       )}
+      {assistTarget && <AssistedReviewSheet target={assistTarget} onClose={() => setAssistTarget(null)} />}
     </div>
   );
 };

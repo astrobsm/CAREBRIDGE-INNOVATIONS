@@ -33,7 +33,9 @@ export interface AssistedReviewTarget {
   focusChoices?: readonly ReviewFocus[];
 }
 
-const SUBJECT: Record<ReviewFocus, string> = { wound: 'wound', scar: 'scar', burn: 'burn', npwt: 'wound and its response to NPWT' };
+const SUBJECT: Record<ReviewFocus, string> = {
+  wound: 'wound', scar: 'scar', burn: 'burn', npwt: 'wound and its response to NPWT', graft: 'skin graft', donor: 'donor site',
+};
 
 const ROLE_LABEL = (r?: string) => (r ? r.replace(/_/g, ' ') : '');
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');

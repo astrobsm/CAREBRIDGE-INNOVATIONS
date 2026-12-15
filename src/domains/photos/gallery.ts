@@ -27,6 +27,8 @@ export interface GalleryItem {
   progressEntryId?: string;
   /** Photos from other modules are shown, not edited, here. */
   readOnly: boolean;
+  /** A Skin Graft Monitor photo: the graft (recipient) or the donor site. */
+  graftSite?: 'recipient' | 'donor';
 }
 
 export interface GallerySources {
@@ -75,6 +77,7 @@ export function buildGallery(s: GallerySources): GalleryItem[] {
     out.push({
       id: `gr:${g.id}`, source: 'skin_graft', takenAt: at, kind: 'wound', src, thumb: src,
       label: `Skin graft · ${g.kind === 'donor' ? 'donor site' : 'graft'}${g.postOpDay != null ? ` · POD ${g.postOpDay}` : ''}`, readOnly: true,
+      graftSite: g.kind,
     });
   }
   return out.sort((a, b) => b.takenAt.localeCompare(a.takenAt) || a.id.localeCompare(b.id));
