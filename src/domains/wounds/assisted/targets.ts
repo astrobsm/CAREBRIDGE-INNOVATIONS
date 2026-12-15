@@ -11,6 +11,8 @@ import type { MonitoredWound, WoundAssessment } from '../monitorTypes';
 import type { GalleryItem } from '../../photos/gallery';
 import type { ScarAssessment, ScarCase, ScarTreatment } from '../../scar/types';
 import type { NPWTSession } from '../../npwt/types';
+import type { GraftPhotoAssessment, GraftSite, SkinGraftEpisode } from '../../skin-graft/types';
+import type { HealingRate } from '../../skin-graft/services/graftTracing';
 import { buildReviewContext, type ReviewFocus, type WoundReviewContextInput } from './core';
 import type { AssistedReviewTarget } from './AssistedReviewSheet';
 
@@ -104,7 +106,9 @@ export function galleryTarget(
 ): AssistedReviewTarget | null {
   if (!item.src) return null;
   const { source, sourceId } = gallerySourceOf(item);
-  const focus = extra?.focus && extra.focus !== 'wound' && extra.focus !== 'npwt' ? extra.focus : undefined;
+  // A Skin Graft Monitor photo is a graft or a donor site (the gallery knows which).
+  const focus = source === 'skin_graft' ? (item.graftSite === 'donor' ? 'donor' : 'graft')
+    : extra?.focus === 'scar' || extra?.focus === 'burn' ? extra.focus : undefined;
   const context = buildReviewContext({
     focus,
     ...patientFacts(patient),
@@ -184,6 +188,105 @@ export function scarTarget(
     photos,
     context,
     title: [scar.label || 'Scar', day(a.assessedAt)].filter(Boolean).join(', '),
+  };
+}
+
+// ── Skin Graft Monitor ──────────────────────────────────────────────────────
+
+const GRAFT_TYPE_LABEL: Record<string, string> = {
+  stsg: 'split-thickness skin graft', ftsg: 'full-thickness skin graft', composite: 'composite graft',
+  allograft: 'allograft', xenograft: 'xenograft', cultured_epithelium: 'cultured epithelium',
+};
+
+/**
+ * The colours the clinician's tracings are drawn in on the stored frame, by
+ * what they mark (kept equal to WoundTracer's STYLE; a test checks).
+ */
+export const GRAFT_TRACING_COLOURS = {
+  recipient: {
+    'grafted area (outer outline)': 'cyan #00E5FF', 'good take': 'bright green #76FF03', suspicious: 'orange #FF9100',
+    raw: 'red #FF5252', slough: 'yellow #FFD740', necrotic: 'purple #B388FF', granulation: 'pink #FF80AB',
+  },
+  donor: {
+    'donor site (outer outline)': 'cyan #00E5FF', epithelialised: 'light green #69F0AE', raw: 'red #FF5252', slough: 'yellow #FFD740',
+  },
+} as const;
+
+const graftSrc = (a: GraftPhotoAssessment) => a.photo?.imageData || a.photo?.url || '';
+
+/** A Skin Graft Monitor assessment: its stored frame plus up to two earlier ones of the same site. */
+export function graftTarget(
+  patient: PatientFacts, episode: SkinGraftEpisode, site: GraftSite, assessments: GraftPhotoAssessment[], a: GraftPhotoAssessment,
+  rate?: HealingRate | null,
+): AssistedReviewTarget | null {
+  if (!graftSrc(a)) return null;
+  const mine = assessments.filter(x => x.siteId === site.id && x.id !== a.id);
+  const earlier = mine
+    .filter(x => x.capturedAt < a.capturedAt && graftSrc(x))
+    .sort((x, y) => y.capturedAt.localeCompare(x.capturedAt))
+    .slice(0, MAX_PHOTOS - 1);
+  const photos = [a, ...earlier].map(x => ({ id: `gr:${x.id}`, recordId: x.id, takenAt: x.capturedAt, src: graftSrc(x) }));
+  const donor = site.kind === 'donor';
+  const figures = donor ? {
+    dressingStage: a.donor?.dressingStage, epithelialisedPercent: a.donor?.epithelializedPercent, rawPercent: a.donor?.rawPercent,
+    epithelialisedAreaCm2: a.donor?.epithelializedAreaCm2, openAreaCm2: a.donor?.openAreaCm2,
+    epithelialisedInferredFromOutline: a.donor?.epithelializedInferred || undefined, confidence: a.donor?.confidence,
+  } : {
+    takePercent: a.graft?.takePercent, suspiciousPercent: a.graft?.suspiciousPercent, lostPercent: a.graft?.lostPercent,
+    closedPercent: a.graft?.healedPercent, goodTakeAreaCm2: a.graft?.viableAreaCm2, openAreaCm2: a.graft?.openAreaCm2,
+    goodTakeInferredFromOutline: a.graft?.goodTakeInferred || undefined,
+    percentagesOverTodaysOutline: a.graft?.denominatorIsToday || undefined, confidence: a.graft?.confidence,
+  };
+  const pct = (x: GraftPhotoAssessment) => (donor ? x.donor?.epithelializedPercent : x.graft?.takePercent);
+  const series = [...mine.filter(x => x.capturedAt < a.capturedAt), a]
+    .sort((x, y) => x.capturedAt.localeCompare(y.capturedAt))
+    .filter(x => x.measurement?.areaCm2 != null || x.donor?.dressingStage)
+    .slice(-8)
+    .map(x => ({
+      postOpDay: x.postOpDay, date: x.capturedAt.slice(0, 10),
+      [donor ? 'epithelialisedPercent' : 'takePercent']: pct(x),
+      ...(donor ? { dressingStage: x.donor?.dressingStage } : { suspiciousPercent: x.graft?.suspiciousPercent, closedPercent: x.graft?.healedPercent }),
+    }));
+  const m = a.measurement;
+  const context = buildReviewContext({
+    focus: donor ? 'donor' : 'graft',
+    ...patientFacts(patient),
+    graft: {
+      siteKind: site.kind,
+      site: [site.anatomicalLocation, site.bodySide].filter(Boolean).join(', '),
+      graftType: episode.graftType ? GRAFT_TYPE_LABEL[episode.graftType] ?? episode.graftType : undefined,
+      meshRatio: episode.meshRatio ? `1:${episode.meshRatio}` : undefined,
+      graftThicknessMm: episode.graftThicknessMm,
+      graftedAt: episode.graftedAt?.slice(0, 10),
+      baselineAreaCm2: site.baselineAreaCm2,
+      assessment: {
+        postOpDay: a.postOpDay, capturedAt: a.capturedAt,
+        tracedAreaCm2: m?.areaCm2, lengthCm: m?.lengthCm, widthCm: m?.widthCm, scale: m?.calibrationLabel ?? m?.calibrationMethod,
+        imageQualityPercent: a.imageQuality?.score,
+        ...figures,
+        uncertaintyReasons: a.uncertaintyReasons,
+        clinicianCorrection: a.review?.corrected,
+      },
+      series: series.length >= 2 ? series : undefined,
+      healingRate: rate ? {
+        fromPod: rate.fromPod, toPod: rate.toPod, percentPerDay: rate.percentPerDay,
+        recentPercentPerDay: rate.recentPercentPerDay, openAreaCm2ClosedPerDay: rate.areaCm2PerDay,
+      } : undefined,
+      tracingColours: a.photo?.hasContourOverlay ? GRAFT_TRACING_COLOURS[site.kind] : undefined,
+    },
+    photoDates: photos.map(p => p.takenAt ?? '').filter(Boolean),
+  });
+  return {
+    patientId: patient.id,
+    hospitalId: episode.hospitalId || patient.hospitalId || patient.registeredHospitalId,
+    source: 'skin_graft',
+    sourceId: a.id,
+    woundId: site.id,
+    bodySite: [site.anatomicalLocation, site.bodySide].filter(Boolean).join(', ') || undefined,
+    photos,
+    context,
+    title: [donor ? 'Donor site' : 'Skin graft', site.anatomicalLocation, a.postOpDay != null ? `POD ${a.postOpDay}` : '', day(a.capturedAt)]
+      .filter(Boolean).join(', '),
   };
 }
 

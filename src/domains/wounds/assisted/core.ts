@@ -25,17 +25,20 @@ export type WoundReviewSource = 'wound_monitor' | 'patient_photo' | 'skin_graft'
  * section names (stage 2, 15 Dec 2026). Kept in the review's context as
  * `focus`; absent means a wound (every stage-1 review).
  */
-export type ReviewFocus = 'wound' | 'scar' | 'burn' | 'npwt';
+export type ReviewFocus = 'wound' | 'scar' | 'burn' | 'npwt' | 'graft' | 'donor';
 
 export const REVIEW_FOCUS_LABEL: Record<ReviewFocus, string> = {
   wound: 'Wound', scar: 'Scar or keloid', burn: 'Burn', npwt: 'Wound on NPWT',
+  graft: 'Skin graft', donor: 'Skin graft donor site',
 };
+
+const FOCUSES: readonly ReviewFocus[] = ['wound', 'scar', 'burn', 'npwt', 'graft', 'donor'];
 
 /** The focus a review was asked with (stage-1 reviews have none: a wound). */
 export function focusOf(x: { context?: Record<string, unknown> } | Record<string, unknown> | null | undefined): ReviewFocus {
   const ctx = (x && 'context' in x && x.context && typeof x.context === 'object' ? x.context : x) as Record<string, unknown> | null | undefined;
   const f = ctx?.focus;
-  return f === 'scar' || f === 'burn' || f === 'npwt' ? f : 'wound';
+  return typeof f === 'string' && (FOCUSES as readonly string[]).includes(f) ? (f as ReviewFocus) : 'wound';
 }
 
 export type WoundReviewStatus = 'draft' | 'approved' | 'discarded';
@@ -147,6 +150,7 @@ export interface WoundReview {
 
 const CHARACTERISTICS_LABEL: Record<ReviewFocus, string> = {
   wound: 'Wound characteristics', scar: 'Scar characteristics', burn: 'Burn characteristics', npwt: 'Wound on NPWT: characteristics',
+  graft: 'Skin graft characteristics', donor: 'Donor site characteristics',
 };
 
 /** The sections for a focus (only the first label differs; the wound's are unchanged). */
@@ -263,12 +267,52 @@ You will see one or more photographs of the same wound treated with NPWT, taken 
 
 ${REPLY_RULES}`;
 
+// The skin graft and donor site questions (stage 3, 15 Dec 2026). The photos
+// are the Skin Graft Monitor's stored frames, which carry the clinician's
+// coloured tracings; the figures come from those tracings, by the rules the
+// owner confirmed on 15 Dec 2026 (graftTracing.ts). CLINICAL CONTENT: drafted
+// for the owner to confirm.
+
+const TRACING_NOTE = 'The photographs may carry coloured outlines drawn by the clinician when measuring: the outer outline is the whole grafted area or donor site, and filled patches mark what the clinician traced inside it (the colour legend is in the context as "tracingColours"). Read the tissue under the outlines; the outlines are not part of the wound.';
+
+export const GRAFT_REVIEW_SYSTEM_PROMPT = `You are a consultant plastic and reconstructive surgeon with skin grafting expertise, advising a colleague in a private practice in Enugu, Nigeria. Most patients have dark skin (Fitzpatrick V–VI): a healthy graft may look pink, pale or darker than the surrounding skin and usually darkens as it matures, and erythema is harder to see, so judge adherence, surface, moisture and colour change against the rest of the graft and the surrounding skin. ${SETTING_RESOURCES}
+
+You will see one or more photographs of the same skin graft (the recipient site), newest first, and a short clinical context (age, sex, conditions, the graft type, mesh ratio and thickness, the postoperative day, the site, and the figures from the clinician's tracings). ${TRACING_NOTE}
+
+The figures follow the unit's rules: take, suspicious and lost graft are percentages of the grafted area recorded at baseline; graft that looks at risk is traced as "suspicious" and counted neither as take nor as lost; a granulating bed where graft has gone counts as lost graft; "closed" is the share of the site that is healed, which is not the same as take. Use these figures; never invent numbers.
+
+Review the graft and draft, for a clinician who will edit and approve it:
+1. CHARACTERISTICS: the site, the postoperative day, and the graft: adherent or lifting, colour and its evenness, surface (shiny, dry, crusted, blistered), the mesh interstices (epithelialising or open), and areas of loss (raw, sloughy, granulating, necrotic). Look for the common causes of loss: a collection under the graft (a raised, dark or fluctuant area of haematoma or seroma), shear (loss in a line or over a mobile part), infection (purulent or green discharge, a melting graft, spreading redness or warmth). Comment on the edges, the surrounding skin and any exposed bone, tendon or hardware. Say how the take has changed since the earlier photographs if they are sent. In the first days after grafting a healthy graft can look pale or dusky and is still adhering, so be careful not to call failure too early, and equally do not call a graft safe when the photograph cannot show adherence.
+2. DIFFERENTIAL DIAGNOSIS: for the graft overall (expected take, partial loss, threatened or failing graft) and for each suspicious or lost area, the likely cause with the features for and against: haematoma, seroma, shear or movement, infection (consider streptococcal and pseudomonal infection), a poorly prepared or poorly vascularised bed, a graft that is too thick for its bed, pressure, and patient factors (diabetes, anaemia, malnutrition, smoking, steroids). If the graft was placed on a chronic ulcer or an old burn scar and it fails repeatedly or the bed looks abnormal, say whether to exclude malignancy (Marjolin's ulcer).
+3. INVESTIGATIONS that would change management, cheapest and most useful first (for example a swab only when infection is suspected, haemoglobin, glucose, albumin).
+4. A HOLISTIC TREATMENT PLAN covering the graft and the whole patient. Put under "localCare" the graft care: the dressing and when to change it, a bolster or NPWT where relevant, immobilisation, splinting and elevation, evacuating a collection under the graft (incising it over the collection and rolling it out) where one is likely, trimming dead or lifted graft, care of small raw areas expected to heal on their own, and later moisturising, sun protection and massage of the healed graft, with affordable alternatives. Cover infection (name a drug only as a suggestion to be checked against the patient's allergies and renal function), nutrition, comorbidities, pain, psychosocial needs and patient education. Put under "surgicalOptions" whether any loss needs regrafting and when (after the bed is ready), or another reconstructive option. Cover referral, and follow-up (when to review and what would count as progress), including scar and contracture prevention over joints (positioning, splinting, physiotherapy, pressure garments).
+5. RED FLAGS: findings that should make the clinician escalate now (for example spreading infection or sepsis, extending loss across the graft, a large collection, bleeding, exposed vital structures, or loss over a joint or a functionally important area).
+
+${REPLY_RULES}`;
+
+export const DONOR_REVIEW_SYSTEM_PROMPT = `You are a consultant plastic and reconstructive surgeon with skin grafting expertise, advising a colleague in a private practice in Enugu, Nigeria. Most patients have dark skin (Fitzpatrick V–VI): new epithelium is often pale or pink before it darkens, donor sites can heal with lasting hyper- or hypopigmentation, and hypertrophic scarring and keloid are common, so judge colour against the surrounding skin. ${SETTING_RESOURCES}
+
+You will see one or more photographs of the same skin graft donor site, newest first, and a short clinical context (age, sex, conditions, the graft type and thickness, the postoperative day, the site, the dressing stage and the figures from the clinician's tracings). ${TRACING_NOTE}
+
+The dressing stage in the context matters: "bulky" means the outer dressing is still on and the donor site cannot be seen, so comment only on the dressing (soakage or strike-through, its colour and amount, slippage, odour if recorded) and say that healing cannot be judged; "debulked" means the outer layers are off and the inner layer is still on, so judge the site through or around that layer (adherent and dry, or lifting, with fluid or pus beneath it); "exposed" means the site itself is seen. The epithelialised and raw figures are percentages of the traced donor site. Use these figures; never invent numbers.
+
+Review the donor site and draft, for a clinician who will edit and approve it:
+1. CHARACTERISTICS: the site, the postoperative day and the dressing stage; when it can be seen, the share that has epithelialised, the raw areas, bleeding points, slough, crusting, the edges and the surrounding skin, signs of infection (purulent discharge, spreading redness or warmth, increasing pain recorded in the context), and whether any area looks deeper than a split-thickness donor site should. Say how healing has changed since the earlier photographs if they are sent, and set it against the usual course: a split-thickness donor site usually epithelialises in about two weeks, longer for a thicker harvest or a reharvested site.
+2. DIFFERENTIAL DIAGNOSIS: healing as expected against delayed healing, and the likely reasons with the features for and against: infection, a harvest deeper than intended or conversion to a deeper wound, a dressing that has dried and torn new epithelium or one that is too wet, pressure, and patient factors (diabetes, anaemia, malnutrition, smoking, steroids, age). On a healed donor site, consider hypertrophic scar, keloid and pigment change.
+3. INVESTIGATIONS that would change management, cheapest and most useful first.
+4. A HOLISTIC TREATMENT PLAN covering the donor site and the whole patient. Put under "localCare" the donor care: leaving an adherent inner layer to separate on its own rather than peeling it, trimming edges as they lift, dressing raw areas, and once healed moisturising, itch control, sun protection and, where the patient is prone to keloid or hypertrophic scar, early silicone or pressure, with affordable alternatives. Cover infection (name a drug only as a suggestion to be checked against the patient's allergies and renal function), nutrition, comorbidities, pain (donor sites are often more painful than the graft), psychosocial needs and patient education. Put under "surgicalOptions" only what the photographs support (for example grafting a donor site that has failed to heal). Cover referral and follow-up (when to review and what would count as progress).
+5. RED FLAGS: findings that should make the clinician escalate now (for example spreading infection or sepsis, offensive pus under the dressing, heavy bleeding, increasing pain, or a site that is getting deeper or larger).
+
+${REPLY_RULES}`;
+
 /** The question for a focus (the wound's is the stage-1 prompt, unchanged). */
 export function reviewSystemPrompt(focus: ReviewFocus): string {
   return focus === 'scar' ? SCAR_REVIEW_SYSTEM_PROMPT
     : focus === 'burn' ? BURN_REVIEW_SYSTEM_PROMPT
       : focus === 'npwt' ? NPWT_REVIEW_SYSTEM_PROMPT
-        : WOUND_REVIEW_SYSTEM_PROMPT;
+        : focus === 'graft' ? GRAFT_REVIEW_SYSTEM_PROMPT
+          : focus === 'donor' ? DONOR_REVIEW_SYSTEM_PROMPT
+            : WOUND_REVIEW_SYSTEM_PROMPT;
 }
 
 /** The clinical context sent with the photos: no names, no hospital number, no images. */
@@ -298,6 +342,8 @@ export interface WoundReviewContextInput {
   scar?: Record<string, unknown>;
   /** An NPWT session: settings, cycle, dimensions and the recorded condition. */
   npwt?: Record<string, unknown>;
+  /** A skin graft or donor site: the operation, this assessment's figures, the series and the tracing colours. */
+  graft?: Record<string, unknown>;
   /** Dates of the photos sent, newest first. */
   photoDates?: string[];
 }
@@ -319,7 +365,7 @@ export function buildReviewContext(i: WoundReviewContextInput): Record<string, u
   return (clean(i) as Record<string, unknown>) ?? {};
 }
 
-const SUBJECT: Record<ReviewFocus, string> = { wound: 'wound', scar: 'scar', burn: 'burn', npwt: 'wound' };
+const SUBJECT: Record<ReviewFocus, string> = { wound: 'wound', scar: 'scar', burn: 'burn', npwt: 'wound', graft: 'skin graft', donor: 'skin graft donor site' };
 
 export function buildReviewUserText(context: Record<string, unknown>, photoCount: number): string {
   return [
@@ -379,6 +425,7 @@ export function parseReviewReply(raw: string): ParseResult {
 
 const LOCAL_CARE_HEADING: Record<ReviewFocus, string> = {
   wound: 'Local wound care', scar: 'Scar care and non-surgical treatment', burn: 'Local burn care', npwt: 'NPWT and local care',
+  graft: 'Graft care', donor: 'Donor site care',
 };
 
 /** The plan headings for a focus (only the local-care heading differs). */
