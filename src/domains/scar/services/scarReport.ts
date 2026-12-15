@@ -60,6 +60,17 @@ export interface ScarReportOptions {
   preparedBy?: string;
   /** Include the stored photographs. Off for a text-only copy. */
   includeImages?: boolean;
+  /**
+   * The newest APPROVED assisted review of an assessment of this scar (never
+   * a draft), printed with the approving doctor's name, role and time.
+   */
+  assistedReview?: {
+    assessedAt: string;
+    sections: Array<{ label: string; body: string }>;
+    approvedByName: string;
+    approvedRole?: string;
+    approvedAt: string;
+  };
 }
 
 const LINE = 5;
@@ -420,6 +431,30 @@ export async function buildScarReport(options: ScarReportOptions): Promise<jsPDF
       body(`- ${l}`, { indent: 5, italic: true, size: PDF_FONT_SIZES.body - 2 });
     }
     gap(2);
+  }
+
+  // ── Assisted review (approved only) ───────────────────────────────────────
+  const review = options.assistedReview;
+  if (review && review.sections.length) {
+    gap(2);
+    heading('Assisted review (approved)');
+    body(
+      `Of the assessment of ${formatDateSafe(review.assessedAt, 'd MMM yyyy')}. Approved by ${review.approvedByName}`
+      + `${review.approvedRole ? ` (${review.approvedRole.replace(/_/g, ' ')})` : ''}, ${formatDateSafe(review.approvedAt, 'd MMM yyyy HH:mm')}. `
+      + 'Drafted with assistance from the scar photograph and the recorded details; edited and approved by the clinician named.',
+      { italic: true, size: PDF_FONT_SIZES.body - 1 },
+    );
+    gap(2);
+    for (const sec of review.sections) {
+      ensure(12);
+      doc.setFont(PDF_FONTS.primary, 'bold');
+      doc.setFontSize(PDF_FONT_SIZES.body);
+      doc.setTextColor(...PDF_COLORS.text);
+      doc.text(clean(sec.label), PDF_MARGINS.left, cursor.y);
+      cursor.y += LINE;
+      body(sec.body);
+      gap(2);
+    }
   }
 
   // ── Photographs ───────────────────────────────────────────────────────────

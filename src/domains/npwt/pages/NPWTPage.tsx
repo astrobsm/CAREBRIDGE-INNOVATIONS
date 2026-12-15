@@ -16,6 +16,7 @@ import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
 import { format, addDays } from 'date-fns';
 import {
+  Sparkles,
   Wind,
   Plus,
   Search,
@@ -57,6 +58,8 @@ import { woundClassLabel, type WoundChronicity } from '../../../data/woundClassi
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import { capturePhoto } from '../../photos/photoService';
+import { AssistedReviewBadge, AssistedReviewSheet, useCurrentReviewsOfSource, type AssistedReviewTarget } from '../../wounds/assisted/AssistedReviewSheet';
+import { npwtTarget } from '../../wounds/assisted/targets';
 import { monitorImportOptions, type MonitorImportOption } from '../woundMonitorImport';
 
 // Form validation schema
@@ -123,6 +126,10 @@ export default function NPWTPage() {
   );
 
   const isLoading = sessions === undefined || patients === undefined;
+
+  // Assisted review of a session's photo (draft → edited → approved by a doctor).
+  const reviewOf = useCurrentReviewsOfSource('npwt_session');
+  const [assistTarget, setAssistTarget] = useState<AssistedReviewTarget | null>(null);
 
   // Opened for one patient (?patientId=): list that patient's sessions and
   // start new sessions for them. Selected once the patient list has loaded;
@@ -626,11 +633,27 @@ export default function NPWTPage() {
                     </p>
                   </div>
                 </div>
+                {session.imageBase64 && patient && (
+                  <div className="mt-3 pt-2 border-t flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => { const t = npwtTarget(patient, sessions ?? [], session); if (t) setAssistTarget(t); }}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                      aria-label={`Assisted review of the photo of ${format(new Date(session.sessionDate), 'MMM d, yyyy')}`}
+                      data-testid={`npwt-assisted-review-${session.id}`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" /> Assisted review
+                    </button>
+                    <AssistedReviewBadge review={reviewOf.get(session.id)} />
+                  </div>
+                )}
               </motion.div>
             );
           })
         )}
       </div>
+
+      {assistTarget && <AssistedReviewSheet target={assistTarget} onClose={() => setAssistTarget(null)} />}
 
       {/* New Session Modal */}
       <Sheet open={showNewSession} onClose={() => setShowNewSession(false)} label="New NPWT Session" size="4xl">

@@ -13,7 +13,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, AlertOctagon, AlertTriangle, ArrowLeft, Info, Layers, Plus,
-  RefreshCw, ScanLine, Stethoscope, Syringe, Check, FileDown,
+  RefreshCw, ScanLine, Stethoscope, Syringe, Check, FileDown, Sparkles,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useSearchParams } from 'react-router-dom';
@@ -43,6 +43,9 @@ import AssessmentWizard from '../components/AssessmentWizard';
 import ImageComparison from '../components/ImageComparison';
 import { downloadScarReport } from '../services/scarReport';
 import { patientFullName } from '../../../utils/patientName';
+import { AssistedReviewBadge, AssistedReviewSheet, useCurrentReviews, type AssistedReviewTarget } from '../../wounds/assisted/AssistedReviewSheet';
+import { scarTarget } from '../../wounds/assisted/targets';
+import { approvedReviewPrint } from '../../wounds/assisted/core';
 
 // Registered at module load so the 3D status reads the same everywhere it is
 // shown, including before any assessment has been opened. Swapping in a
@@ -346,6 +349,13 @@ const ScarDashboard: React.FC<{ scarId: string; onBack: () => void }> = ({ scarI
   const [assessing, setAssessing] = useState(false);
   const [treating, setTreating] = useState(false);
   const [exporting, setExporting] = useState(false);
+  // Assisted review of an assessment's photo (draft → edited → approved by a doctor).
+  const scarPatientId = overview?.scar.patientId ?? '';
+  const reviewOf = useCurrentReviews(scarPatientId);
+  const reviewPatient = useLiveQuery(() => (scarPatientId ? db.patients.get(scarPatientId) : undefined), [scarPatientId]);
+  const [assistTarget, setAssistTarget] = useState<AssistedReviewTarget | null>(null);
+  const assistFor = (a: ScarOverview['assessments'][number]) =>
+    overview && reviewPatient ? scarTarget(reviewPatient, overview.scar, overview.assessments, a, overview.treatments) : null;
 
   const exportReport = useCallback(async () => {
     if (!overview) return;
@@ -354,15 +364,19 @@ const ScarDashboard: React.FC<{ scarId: string; onBack: () => void }> = ({ scarI
       // The patient block is looked up here rather than carried in the overview,
       // so the export is the only place that pulls identifying details together.
       const patient = await db.patients.get(overview.scar.patientId);
+      // The newest assessment with an APPROVED assisted review (a draft never prints).
+      const reviewed = [...overview.assessments].reverse()
+        .map(a => ({ a, p: approvedReviewPrint(reviewOf.get(a.id)) })).find(x => x.p);
       await downloadScarReport({
         overview,
         patient,
         preparedBy: user ? `${user.firstName} ${user.lastName}`.trim() || user.email : undefined,
+        assistedReview: reviewed ? { assessedAt: reviewed.a.assessedAt, ...reviewed.p! } : undefined,
       });
     } finally {
       setExporting(false);
     }
-  }, [overview, user]);
+  }, [overview, user, reviewOf]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -637,6 +651,20 @@ const ScarDashboard: React.FC<{ scarId: string; onBack: () => void }> = ({ scarI
                       {a.corrections.length} correction{a.corrections.length === 1 ? '' : 's'} recorded
                     </div>
                   ) : null}
+                  {assistFor(a) && (
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => { const t = assistFor(a); if (t) setAssistTarget(t); }}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-medium text-indigo-700 hover:bg-indigo-50"
+                        aria-label={`Assisted review of the photo of ${formatDateSafe(a.assessedAt, 'd MMM yyyy')}`}
+                        data-testid={`scar-assisted-review-${a.id}`}
+                      >
+                        <Sparkles className="w-3.5 h-3.5" /> Assisted review
+                      </button>
+                      <AssistedReviewBadge review={reviewOf.get(a.id)} />
+                    </div>
+                  )}
                 </div>
                 {a.images[0]?.annotatedDataUrl && (
                   <img
@@ -650,6 +678,8 @@ const ScarDashboard: React.FC<{ scarId: string; onBack: () => void }> = ({ scarI
           </ul>
         )}
       </div>
+
+      {assistTarget && <AssistedReviewSheet target={assistTarget} onClose={() => setAssistTarget(null)} />}
 
       {treating && (
         <TreatmentModal

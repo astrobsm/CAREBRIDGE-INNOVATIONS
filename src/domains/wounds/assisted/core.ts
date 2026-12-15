@@ -18,7 +18,25 @@
  */
 
 /** Where the photograph lives. */
-export type WoundReviewSource = 'wound_monitor' | 'patient_photo' | 'skin_graft';
+export type WoundReviewSource = 'wound_monitor' | 'patient_photo' | 'skin_graft' | 'scar_assessment' | 'npwt_session';
+
+/**
+ * What the photograph shows, which decides the questions asked and the
+ * section names (stage 2, 15 Dec 2026). Kept in the review's context as
+ * `focus`; absent means a wound (every stage-1 review).
+ */
+export type ReviewFocus = 'wound' | 'scar' | 'burn' | 'npwt';
+
+export const REVIEW_FOCUS_LABEL: Record<ReviewFocus, string> = {
+  wound: 'Wound', scar: 'Scar or keloid', burn: 'Burn', npwt: 'Wound on NPWT',
+};
+
+/** The focus a review was asked with (stage-1 reviews have none: a wound). */
+export function focusOf(x: { context?: Record<string, unknown> } | Record<string, unknown> | null | undefined): ReviewFocus {
+  const ctx = (x && 'context' in x && x.context && typeof x.context === 'object' ? x.context : x) as Record<string, unknown> | null | undefined;
+  const f = ctx?.focus;
+  return f === 'scar' || f === 'burn' || f === 'npwt' ? f : 'wound';
+}
 
 export type WoundReviewStatus = 'draft' | 'approved' | 'discarded';
 
@@ -26,6 +44,8 @@ export const WOUND_REVIEW_SOURCE_LABEL: Record<WoundReviewSource, string> = {
   wound_monitor: 'Wound Progress Monitor',
   patient_photo: 'Patient photo',
   skin_graft: 'Skin graft monitor',
+  scar_assessment: 'Scar Monitor',
+  npwt_session: 'NPWT session',
 };
 
 /** One differential, as drafted. */
@@ -71,7 +91,9 @@ export interface WoundReviewText {
   clinicianNote: string;
 }
 
-export const REVIEW_SECTIONS: ReadonlyArray<{ key: keyof WoundReviewText; label: string; rows: number }> = [
+export type ReviewSection = { key: keyof WoundReviewText; label: string; rows: number };
+
+export const REVIEW_SECTIONS: ReadonlyArray<ReviewSection> = [
   { key: 'characteristics', label: 'Wound characteristics', rows: 7 },
   { key: 'differentials', label: 'Differential diagnosis', rows: 6 },
   { key: 'investigations', label: 'Investigations', rows: 4 },
@@ -123,6 +145,16 @@ export interface WoundReview {
   updatedAt: string;
 }
 
+const CHARACTERISTICS_LABEL: Record<ReviewFocus, string> = {
+  wound: 'Wound characteristics', scar: 'Scar characteristics', burn: 'Burn characteristics', npwt: 'Wound on NPWT: characteristics',
+};
+
+/** The sections for a focus (only the first label differs; the wound's are unchanged). */
+export function reviewSections(focus: ReviewFocus): ReadonlyArray<ReviewSection> {
+  if (focus === 'wound') return REVIEW_SECTIONS;
+  return REVIEW_SECTIONS.map(s => (s.key === 'characteristics' ? { ...s, label: CHARACTERISTICS_LABEL[focus] } : s));
+}
+
 // ── Who may do what ──────────────────────────────────────────────────────────
 
 /** Doctors only approve (owner's choice, 14 Dec 2026). Mirrored in the SQL. */
@@ -172,8 +204,77 @@ Return ONLY valid JSON, exactly this shape:
   "confidence": number between 0 and 1
 }`;
 
+// The scar, burn and NPWT questions (stage 2). Same reply shape as the wound's,
+// so the parsing, editing, approval and the database rules are shared.
+// CLINICAL CONTENT: drafted for the owner to confirm (as the wound prompt).
+
+const SETTING_RESOURCES = 'Resources are limited: laboratory and imaging access is intermittent, results take days, and patients pay out of pocket, so prefer practical, affordable steps and say when something is a referral service.';
+
+const REPLY_RULES = `Rules:
+- This is a draft for a clinician, not a diagnosis. Be conservative: an over-optimistic reading delays escalation.
+- Use only what the photographs and the context show. If photo quality, lighting, framing or the lack of a scale limits the review, say so in "limitations" and lower "confidence".
+- Do not restate the patient's identity. Do not invent history, results or measurements.
+- Write in plain clinical English, short sentences, British spelling.
+
+Return ONLY valid JSON, exactly this shape:
+{
+  "characteristics": "string",
+  "differentials": [{ "diagnosis": "string", "likelihood": "most likely" | "possible" | "must exclude", "reasoning": "string" }],
+  "investigations": ["string"],
+  "plan": {
+    "localCare": ["string"], "infection": ["string"], "nutrition": ["string"], "comorbidities": ["string"],
+    "pain": ["string"], "psychosocial": ["string"], "surgicalOptions": ["string"], "referral": ["string"], "followUp": ["string"]
+  },
+  "redFlags": ["string"],
+  "limitations": "string",
+  "confidence": number between 0 and 1
+}`;
+
+export const SCAR_REVIEW_SYSTEM_PROMPT = `You are a consultant plastic and reconstructive surgeon with scar and keloid expertise, advising a colleague in a private practice in Enugu, Nigeria. Most patients have dark skin (Fitzpatrick V–VI): keloids are common, erythema is harder to see, and hyper- or hypopigmentation is a frequent concern, so judge vascularity and colour against the surrounding skin and use the recorded examination. ${SETTING_RESOURCES}
+
+You will see one or more photographs of the same scar, newest first, and a short clinical context (age, sex, conditions, the scar's recorded details and measurements, the examination, the patient's own scores and the treatments given so far). Review the scar and draft, for a clinician who will edit and approve it:
+1. CHARACTERISTICS: site and size (use the recorded measurements; never invent numbers), colour and pigmentation against the surrounding skin, vascularity, height and thickness, surface (shiny, stretched, ulcerated, crusted), border and whether it extends beyond the original wound, pliability, tethering and contracture from the recorded examination, symptoms (itch, pain), and the change since the earlier photographs if they are sent. Relate it to the observer items of the Vancouver Scar Scale and POSAS where the photograph allows; never give a score the photograph cannot support.
+2. DIFFERENTIAL DIAGNOSIS: keloid against hypertrophic scar (extension beyond the original wound margin, timing, regression), immature against mature scar, and scar contracture. Always say whether to exclude malignancy: Marjolin's ulcer in a chronic, unstable or ulcerated scar (especially a burn scar), dermatofibrosarcoma protuberans, and other skin cancers. Consider also acne keloidalis nuchae, suture or foreign-body granuloma, and infection where relevant.
+3. INVESTIGATIONS that would change management, cheapest and most useful first (for example a biopsy of an atypical, ulcerated or rapidly changing lesion before treatment).
+4. A HOLISTIC TREATMENT PLAN covering the scar and the whole patient. Put under "localCare" the scar care and non-surgical treatment: silicone gel or sheet, pressure therapy, massage, moisturising, sun protection, with affordable alternatives, and intralesional injection (triamcinolone, with or without 5-fluorouracil; name a drug or dose only as a suggestion to be checked, and note the risks of atrophy and hypopigmentation). Put under "surgicalOptions" excision, Z-plasty, release with graft or flap, and their timing, and say that excision of a keloid alone often recurs and needs an adjuvant (intralesional steroid, pressure, or radiotherapy as a referral service). Cover also inflammation or infection, nutrition and comorbidities where relevant, pain and itch, psychosocial needs and the patient's expectations, referral, and follow-up (when to review and what would count as a response).
+5. RED FLAGS: findings that should make the clinician escalate now (for example rapid growth, an ulcer in a scar that does not heal, bleeding, a new nodule in an old scar, a contracture that threatens function, or growth in a child).
+
+${REPLY_RULES}`;
+
+export const BURN_REVIEW_SYSTEM_PROMPT = `You are a consultant plastic and reconstructive surgeon with burn-care expertise, advising a colleague in a private practice in Enugu, Nigeria. Most patients have dark skin (Fitzpatrick V–VI): the colour changes that show burn depth and erythema are harder to see, so look at blistering, moistness, texture and eschar, and use the recorded details. ${SETTING_RESOURCES}
+
+You will see one or more photographs of the same burn, newest first, and a short clinical context (age, sex, conditions, and any recorded details of the photograph). Review the burn and draft, for a clinician who will edit and approve it:
+1. CHARACTERISTICS: site, appearance (blisters, colour, moist or dry, waxy, leathery eschar, charring), the likely depth (superficial, superficial partial thickness, deep partial thickness, full thickness), whether it looks circumferential, involvement of the face, hands, feet, perineum or major joints, signs of infection (new necrosis, colour change, cellulitis, offensive discharge), healing and epithelialisation, and the change since the earlier photographs if they are sent. Say that depth judged from a photograph is uncertain and can progress over 48 to 72 hours, and that capillary refill and sensation at the bedside decide it. Never estimate the total body surface area from a photograph of one part.
+2. DIFFERENTIAL DIAGNOSIS: the depth categories that fit, burn wound infection against colonisation, and conversion to a deeper burn. Consider the mechanism (scald, flame, contact, chemical, electrical) where the photograph suggests it, and say when the pattern does not fit the history and non-accidental injury should be considered in a child or a vulnerable adult. In a chronic or non-healing burn wound or scar, always say whether to exclude Marjolin's ulcer.
+3. INVESTIGATIONS that would change management, cheapest and most useful first (for example a wound swab only when infection is suspected, haemoglobin, electrolytes and albumin in a larger burn).
+4. A HOLISTIC TREATMENT PLAN covering the burn and the whole patient: local care (cleansing, blister management, dressing choice and frequency, with affordable alternatives), infection (when to swab, when antibiotics are and are not warranted; name a drug only as a suggestion to be checked against the patient's allergies and renal function), nutrition (energy and protein needs), comorbidities and the whole patient (fluid resuscitation follows the recorded body surface area and weight and the unit's protocol, never the photograph; tetanus status), pain (including at dressing changes), psychosocial needs and patient education, surgical options (escharotomy for a circumferential deep burn with compromise, excision and skin grafting for a burn unlikely to heal within about three weeks) and their timing, referral (burn-centre criteria), and follow-up, including scar and contracture prevention (positioning, splinting, physiotherapy, pressure garments).
+5. RED FLAGS: findings that should make the clinician escalate now (for example signs of inhalation injury, a circumferential burn with compromised circulation or breathing, sepsis, deepening of the burn, or a burn larger than the unit can manage).
+
+${REPLY_RULES}`;
+
+export const NPWT_REVIEW_SYSTEM_PROMPT = `You are a consultant plastic and reconstructive surgeon with wound-care and negative pressure wound therapy (NPWT) expertise, advising a colleague in a private practice in Enugu, Nigeria. Most patients have dark skin (Fitzpatrick V–VI): erythema is harder to see, so look for warmth, induration, colour change against the surrounding skin, swelling and pain reported in the context. ${SETTING_RESOURCES}
+
+You will see one or more photographs of the same wound treated with NPWT, taken at dressing changes, newest first, and a short clinical context (age, sex, conditions, the wound's recorded details and measurements, the NPWT settings and cycle, the materials used and the recorded condition). Review the wound and its response to NPWT and draft, for a clinician who will edit and approve it:
+1. CHARACTERISTICS: site and size (use the recorded measurements; never invent numbers), the wound bed (granulation quality: healthy red, pale, friable, over-granulated or bleeding; slough, necrosis, exposed bone, tendon, vessels, bowel or hardware), exudate, edges, the periwound skin (maceration, blistering or stripping from the drape, pressure marks from the tubing), signs of infection, and the response since the earlier photographs if they are sent.
+2. DIFFERENTIAL DIAGNOSIS: an expected response against a stalled or worsening wound, and the reasons for each: infection under the dressing, retained foam or dressing, bleeding, ischaemia, osteomyelitis, a fistula, and, for a chronic or atypical wound, whether to exclude malignant change.
+3. INVESTIGATIONS that would change management, cheapest and most useful first.
+4. A HOLISTIC TREATMENT PLAN covering the wound and the whole patient. Put under "localCare" whether to continue, adjust or stop NPWT (pressure, continuous or intermittent mode, change interval, a contact layer over exposed structures, protection of the periwound skin) and the other local care. Say if anything in the photographs or context suggests a reason not to continue NPWT (for example untreated osteomyelitis, malignancy in the wound, necrotic tissue with eschar, exposed vessels or organs, an unexplored fistula, or active bleeding). Cover also infection (name a drug only as a suggestion to be checked against the patient's allergies and renal function), nutrition, comorbidities (glycaemic control, anaemia, vascular status, offloading, oedema), pain at dressing changes, psychosocial needs and education, surgical options (readiness for delayed closure, skin graft or flap, and NPWT over a graft), referral, and follow-up (when to review and what would count as progress).
+5. RED FLAGS: findings that should make the clinician escalate now (for example bleeding into the canister or dressing, an exposed vessel, sepsis, ischaemia, or enteric content in the wound).
+
+${REPLY_RULES}`;
+
+/** The question for a focus (the wound's is the stage-1 prompt, unchanged). */
+export function reviewSystemPrompt(focus: ReviewFocus): string {
+  return focus === 'scar' ? SCAR_REVIEW_SYSTEM_PROMPT
+    : focus === 'burn' ? BURN_REVIEW_SYSTEM_PROMPT
+      : focus === 'npwt' ? NPWT_REVIEW_SYSTEM_PROMPT
+        : WOUND_REVIEW_SYSTEM_PROMPT;
+}
+
 /** The clinical context sent with the photos: no names, no hospital number, no images. */
 export interface WoundReviewContextInput {
+  /** What the photo shows; omitted for a wound. */
+  focus?: Exclude<ReviewFocus, 'wound'>;
   ageYears?: number | null;
   sex?: string | null;
   conditions?: string[];
@@ -193,6 +294,10 @@ export interface WoundReviewContextInput {
   trend?: { status?: string; percentAreaReduction?: number; velocityCm2PerWeek?: number; assessments?: number };
   /** Photo captions / view, for a gallery photo. */
   photo?: { kind?: string; bodySite?: string; view?: string; caption?: string; takenAt?: string };
+  /** A scar in the Scar Monitor: its recorded details, this assessment and the treatments so far. */
+  scar?: Record<string, unknown>;
+  /** An NPWT session: settings, cycle, dimensions and the recorded condition. */
+  npwt?: Record<string, unknown>;
   /** Dates of the photos sent, newest first. */
   photoDates?: string[];
 }
@@ -214,9 +319,11 @@ export function buildReviewContext(i: WoundReviewContextInput): Record<string, u
   return (clean(i) as Record<string, unknown>) ?? {};
 }
 
+const SUBJECT: Record<ReviewFocus, string> = { wound: 'wound', scar: 'scar', burn: 'burn', npwt: 'wound' };
+
 export function buildReviewUserText(context: Record<string, unknown>, photoCount: number): string {
   return [
-    `${photoCount} photograph${photoCount === 1 ? '' : 's'} of the same wound, newest first.`,
+    `${photoCount} photograph${photoCount === 1 ? '' : 's'} of the same ${SUBJECT[focusOf(context)]}, newest first.`,
     'Clinical context (JSON):',
     JSON.stringify(context, null, 1),
     'Draft the review as the JSON described.',
@@ -270,6 +377,15 @@ export function parseReviewReply(raw: string): ParseResult {
 
 // ── Draft → editable text ────────────────────────────────────────────────────
 
+const LOCAL_CARE_HEADING: Record<ReviewFocus, string> = {
+  wound: 'Local wound care', scar: 'Scar care and non-surgical treatment', burn: 'Local burn care', npwt: 'NPWT and local care',
+};
+
+/** The plan headings for a focus (only the local-care heading differs). */
+export function planHeadings(focus: ReviewFocus): ReadonlyArray<[keyof WoundPlanDraft, string]> {
+  return PLAN_HEADINGS.map(([k, h]) => [k, k === 'localCare' ? LOCAL_CARE_HEADING[focus] : h] as [keyof WoundPlanDraft, string]);
+}
+
 export const PLAN_HEADINGS: ReadonlyArray<[keyof WoundPlanDraft, string]> = [
   ['localCare', 'Local wound care'], ['infection', 'Infection'], ['nutrition', 'Nutrition'],
   ['comorbidities', 'Comorbidities and the whole patient'], ['pain', 'Pain'], ['psychosocial', 'Psychosocial and education'],
@@ -278,14 +394,14 @@ export const PLAN_HEADINGS: ReadonlyArray<[keyof WoundPlanDraft, string]> = [
 
 const bullets = (a: string[]) => a.map(x => `• ${x}`).join('\n');
 
-export function draftToText(d: WoundReviewDraft): WoundReviewText {
+export function draftToText(d: WoundReviewDraft, focus: ReviewFocus = 'wound'): WoundReviewText {
   const characteristics = [d.characteristics, d.limitations ? `Limitations: ${d.limitations}` : ''].filter(Boolean).join('\n\n');
   const order = { 'most likely': 0, 'possible': 1, 'must exclude': 2 } as const;
   const differentials = [...d.differentials]
     .sort((a, b) => order[a.likelihood] - order[b.likelihood])
     .map((x, i) => `${i + 1}. ${x.diagnosis} (${x.likelihood})${x.reasoning ? ` — ${x.reasoning}` : ''}`)
     .join('\n');
-  const plan = PLAN_HEADINGS.filter(([k]) => d.plan[k].length)
+  const plan = planHeadings(focus).filter(([k]) => d.plan[k].length)
     .map(([k, h]) => `${h}:\n${bullets(d.plan[k])}`).join('\n\n');
   return {
     characteristics, differentials,
@@ -347,8 +463,16 @@ export function assistedReviewFailure(reason: string): string {
     .replace(/\bAI\b/g, 'Assisted review');
 }
 
+/** An APPROVED review as a PDF prints it (sections with text, and who approved it); a draft gives nothing. */
+export function approvedReviewPrint(r?: WoundReview | null): { sections: Array<{ label: string; body: string }>; approvedByName: string; approvedRole?: string; approvedAt: string } | undefined {
+  if (!r || r.status !== 'approved' || !r.approvedAt) return undefined;
+  const sections = reviewSections(focusOf(r)).map(x => ({ label: x.label, body: (r.review[x.key] ?? '').trim() })).filter(x => x.body);
+  if (!sections.length) return undefined;
+  return { sections, approvedByName: r.approvedByName || 'the approving doctor', approvedRole: r.approvedRole, approvedAt: r.approvedAt };
+}
+
 /** Plain text of an approved review, for the record and the PDF. */
 export function reviewToPlainText(r: WoundReview): string {
-  return REVIEW_SECTIONS.filter(s => (r.review[s.key] ?? '').trim())
+  return reviewSections(focusOf(r)).filter(s => (r.review[s.key] ?? '').trim())
     .map(s => `${s.label}\n${r.review[s.key].trim()}`).join('\n\n');
 }

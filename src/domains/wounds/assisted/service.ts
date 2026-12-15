@@ -10,7 +10,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import {
-  WOUND_REVIEW_SYSTEM_PROMPT, assistedReviewFailure, buildReviewUserText, draftToText, parseReviewReply,
+  assistedReviewFailure, buildReviewUserText, draftToText, focusOf, parseReviewReply, reviewSystemPrompt,
   approveReview, discardReview, editReview,
   type Actor, type WoundReview, type WoundReviewPhotoRef, type WoundReviewSource, type WoundReviewText,
 } from './core';
@@ -54,9 +54,10 @@ export async function requestWoundReview(i: RequestReviewInput, opts: { transpor
   const photos = i.photos.filter(p => /^data:image\//.test(p.src || '')).slice(0, MAX_REVIEW_PHOTOS);
   if (!photos.length) throw new Error('This photo is not stored on this device, so it cannot be reviewed here.');
   if (!/^data:image\//.test(i.photos[0]?.src || '')) throw new Error('This photo is not stored on this device, so it cannot be reviewed here.');
+  const focus = focusOf(i.context);
   let raw = '';
   try {
-    raw = await (opts.transport ?? defaultTransport)(photos.map(p => p.src), WOUND_REVIEW_SYSTEM_PROMPT, buildReviewUserText(i.context, photos.length), opts.signal);
+    raw = await (opts.transport ?? defaultTransport)(photos.map(p => p.src), reviewSystemPrompt(focus), buildReviewUserText(i.context, photos.length), opts.signal);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     if (/not configured|ANTHROPIC_API_KEY/i.test(msg)) throw new Error('Assisted review is not set up on the server yet.');
@@ -76,7 +77,7 @@ export async function requestWoundReview(i: RequestReviewInput, opts: { transpor
     bodySite: i.bodySite,
     status: 'draft',
     draft: parsed.value,
-    review: draftToText(parsed.value),
+    review: draftToText(parsed.value, focus),
     context: i.context,
     requestedBy: i.by.id,
     requestedByName: i.by.name,

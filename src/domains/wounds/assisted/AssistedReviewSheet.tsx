@@ -12,8 +12,8 @@ import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Sheet, LongTaskProgress } from '../../../components/motion';
 import {
-  REVIEW_SECTIONS, canApproveWoundReview, canRequestWoundReview, currentReviewOf,
-  type WoundReview, type WoundReviewSource, type WoundReviewText, type WoundReviewPhotoRef,
+  REVIEW_FOCUS_LABEL, canApproveWoundReview, canRequestWoundReview, currentReviewOf, focusOf, reviewSections,
+  type ReviewFocus, type WoundReview, type WoundReviewSource, type WoundReviewText, type WoundReviewPhotoRef,
 } from './core';
 import { approveWoundReview, discardWoundReview, requestWoundReview, saveReviewEdits } from './service';
 
@@ -29,7 +29,11 @@ export interface AssistedReviewTarget {
   context: Record<string, unknown>;
   /** e.g. "Sacral pressure injury, 14 Dec 2026". */
   title: string;
+  /** When the photo could show several things (a gallery photo): the clinician picks before asking. */
+  focusChoices?: readonly ReviewFocus[];
 }
+
+const SUBJECT: Record<ReviewFocus, string> = { wound: 'wound', scar: 'scar', burn: 'burn', npwt: 'wound and its response to NPWT' };
 
 const ROLE_LABEL = (r?: string) => (r ? r.replace(/_/g, ' ') : '');
 const when = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
@@ -62,6 +66,20 @@ export function useCurrentReviews(patientId: string): Map<string, WoundReview> {
   }, [rows]);
 }
 
+/** The same, for a list that spans patients (the NPWT sessions list): every review of one source. */
+export function useCurrentReviewsOfSource(source: WoundReviewSource): Map<string, WoundReview> {
+  const rows = useLiveQuery(() => db.woundReviews.filter(r => r.source === source).toArray(), [source]);
+  return useMemo(() => {
+    const m = new Map<string, WoundReview>();
+    const all = rows ?? [];
+    for (const id of new Set(all.map(r => r.sourceId))) {
+      const c = currentReviewOf(all, id);
+      if (c) m.set(id, c);
+    }
+    return m;
+  }, [rows]);
+}
+
 export function AssistedReviewSheet({ target, onClose, zClassName }: { target: AssistedReviewTarget; onClose: () => void; zClassName?: string }) {
   const { user } = useAuth();
   const role = user?.role as string | undefined;
@@ -76,6 +94,9 @@ export function AssistedReviewSheet({ target, onClose, zClassName }: { target: A
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState<null | 'request' | 'save' | 'approve' | 'discard'>(null);
   const [error, setError] = useState<string | null>(null);
+  const [focus, setFocus] = useState<ReviewFocus>(() => focusOf(target.context));
+  const shownFocus = current ? focusOf(current) : focus;
+  const sections = reviewSections(shownFocus);
 
   // Load the current text when the review changes (not while typing).
   useEffect(() => {
@@ -84,7 +105,7 @@ export function AssistedReviewSheet({ target, onClose, zClassName }: { target: A
     setEditing(current.status === 'draft');
   }, [current?.id, current?.status, current?.updatedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const dirty = !!(current && text && REVIEW_SECTIONS.some(s => (text[s.key] ?? '') !== (current.review[s.key] ?? '')));
+  const dirty = !!(current && text && sections.some(s => (text[s.key] ?? '') !== (current.review[s.key] ?? '')));
 
   const run = async (kind: NonNullable<typeof busy>, fn: () => Promise<unknown>) => {
     setBusy(kind); setError(null);
@@ -94,7 +115,10 @@ export function AssistedReviewSheet({ target, onClose, zClassName }: { target: A
   const request = () => run('request', async () => {
     if (!actor) throw new Error('Sign in again to request a review.');
     if (current?.status === 'draft') await discardWoundReview(current, actor);
-    await requestWoundReview({ ...target, by: actor });
+    // A gallery photo is asked about as the kind the clinician picked (a wound adds no key).
+    const context = { ...target.context };
+    if (focus === 'wound') delete context.focus; else context.focus = focus;
+    await requestWoundReview({ ...target, context, by: actor });
   });
   const save = () => run('save', async () => {
     if (!actor || !current || !text) return;
@@ -130,7 +154,7 @@ export function AssistedReviewSheet({ target, onClose, zClassName }: { target: A
             <div className="flex gap-2 overflow-x-auto">
               {target.photos.slice(0, 3).map((p, i) => (
                 <figure key={p.id} className="shrink-0">
-                  <img src={p.src} alt={i === 0 ? 'The photo being reviewed' : 'An earlier photo of the same wound'}
+                  <img src={p.src} alt={i === 0 ? 'The photo being reviewed' : 'An earlier photo of the same site'}
                     className={`rounded-lg object-cover bg-gray-100 ${i === 0 ? 'h-32 w-32 ring-2 ring-indigo-500' : 'h-20 w-20 opacity-80'}`} />
                   <figcaption className="text-[10px] text-gray-500 mt-0.5">{i === 0 ? 'Reviewed' : 'Earlier'}{p.takenAt ? ` · ${new Date(p.takenAt).toLocaleDateString('en-GB')}` : ''}</figcaption>
                 </figure>
@@ -145,7 +169,21 @@ export function AssistedReviewSheet({ target, onClose, zClassName }: { target: A
 
             {!current && busy !== 'request' && (
               <div className="rounded-lg border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-900 space-y-2">
-                <p>An assisted review drafts the wound&apos;s characteristics, a differential diagnosis and a holistic treatment plan from this photo{target.photos.length > 1 ? ' and the earlier ones' : ''} and the recorded details.</p>
+                {target.focusChoices && target.focusChoices.length > 1 && (
+                  <fieldset className="space-y-1" data-testid="assisted-review-focus">
+                    <legend className="text-xs font-semibold uppercase tracking-wide">What does the photo show?</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {target.focusChoices.map(f => (
+                        <label key={f} className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 cursor-pointer ${focus === f ? 'border-indigo-600 bg-white font-medium' : 'border-indigo-200'}`}>
+                          <input type="radio" name="assisted-review-focus" value={f} checked={focus === f} onChange={() => setFocus(f)}
+                            data-testid={`assisted-review-focus-${f}`} className="text-indigo-600" />
+                          {REVIEW_FOCUS_LABEL[f]}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                )}
+                <p>An assisted review drafts the {SUBJECT[focus]}&apos;s characteristics, a differential diagnosis and a holistic treatment plan from this photo{target.photos.length > 1 ? ' and the earlier ones' : ''} and the recorded details.</p>
                 <p>The draft is not part of the record. A doctor edits it and approves it first.</p>
                 {mayRequest ? (
                   <button type="button" onClick={request} disabled={!!busy} data-testid="assisted-review-request"
@@ -161,7 +199,7 @@ export function AssistedReviewSheet({ target, onClose, zClassName }: { target: A
                 {approved ? (
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900 flex items-start gap-2" data-testid="assisted-review-approved">
                     <CheckCircle2 className="w-4 h-4 mt-0.5 shrink-0" />
-                    <div>Approved by <strong>{current.approvedByName}</strong> ({ROLE_LABEL(current.approvedRole)}), {when(current.approvedAt)}. Part of the wound record.</div>
+                    <div>Approved by <strong>{current.approvedByName}</strong> ({ROLE_LABEL(current.approvedRole)}), {when(current.approvedAt)}. Part of the record.</div>
                   </div>
                 ) : (
                   <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" data-testid="assisted-review-draft">
@@ -170,7 +208,7 @@ export function AssistedReviewSheet({ target, onClose, zClassName }: { target: A
                   </div>
                 )}
 
-                {REVIEW_SECTIONS.map(s => (
+                {sections.map(s => (
                   <label key={s.key} className="block">
                     <span className="text-xs font-semibold text-gray-700 uppercase tracking-wide">{s.label}</span>
                     {editing && mayRequest ? (
