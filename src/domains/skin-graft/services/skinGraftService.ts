@@ -31,9 +31,13 @@ import {
   recommendHealingActions,
   type HealingRecommendation,
 } from './healingGuidance';
+import {
+  donorFigures, healingRate, recipientFigures,
+  type DonorDressingStage, type HealingRate,
+} from './graftTracing';
+import type { Point } from '../../../services/planimetry';
 
 const nowIso = () => new Date().toISOString();
-const clampPct = (v: number) => Math.max(0, Math.min(100, v));
 
 // ── Episodes ────────────────────────────────────────────────────────────────
 
@@ -202,7 +206,17 @@ export interface RecordAssessmentInput {
   photo?: GraftPhotoAssessment['photo'];
   imageQuality: GraftPhotoAssessment['imageQuality'];
   assessedBy?: string;
+  /** How the scale was set: the detector's method, or 'two_point'. */
+  calibration?: { method: string; label?: string; line?: { a: Point; b: Point; cm: number } };
+  /** When the photo was taken (defaults to now); the postoperative day follows it. */
+  capturedAt?: string;
+  /** Donor sites: the dressing stage named before tracing. */
+  dressingStage?: DonorDressingStage;
 }
+
+/** Why a donor photo under its bulky dressing carries no figures. */
+export const BULKY_DRESSING_REASON =
+  'Donor site still under its bulky dressing, so it was photographed but not traced.';
 
 /**
  * Record a traced photographic assessment.
@@ -217,7 +231,13 @@ export async function recordAssessment(
 ): Promise<GraftPhotoAssessment> {
   const { episode, site, traces, pixelsPerCm, imageQuality } = input;
   const ts = nowIso();
+  const capturedAt = input.capturedAt && Number.isFinite(new Date(input.capturedAt).getTime())
+    ? new Date(input.capturedAt).toISOString()
+    : ts;
   const planimetry = computePlanimetry(traces, pixelsPerCm);
+  // A donor site still under its bulky dressing is photographed, not traced.
+  const untracedBulky = site.kind === 'donor' && input.dressingStage === 'bulky'
+    && !traces.some(t => t.role === 'total');
 
   const measurement = {
     areaCm2: planimetry.totalAreaCm2,
@@ -225,7 +245,9 @@ export async function recordAssessment(
     lengthCm: null,
     widthCm: null,
     pixelsPerCm,
-    calibrationMethod: 'green_marker',
+    calibrationMethod: input.calibration?.method ?? 'green_marker',
+    ...(input.calibration?.label ? { calibrationLabel: input.calibration.label } : {}),
+    ...(input.calibration?.line ? { scaleLine: input.calibration.line } : {}),
     calibrationConfidence: pixelsPerCm ? ('high' as const) : ('uncertain' as const),
   };
 
@@ -238,45 +260,44 @@ export async function recordAssessment(
 
   // Traced areas are geometry, so they are used directly. The heuristic
   // estimators are the fallback for a frame with no patches traced.
+  // Recipient (15 Dec 2026): good take, suspicious graft and graft gone are
+  // each traced; percentages are over the preserved baseline, or over today's
+  // outline when this assessment is the one that sets the baseline.
   const graft = site.kind === 'recipient'
     ? (() => {
-        const nonviable = (planimetry.surfaces.necrotic.areaCm2 ?? 0)
-          + (planimetry.surfaces.slough.areaCm2 ?? 0);
-        const viable = planimetry.totalAreaCm2 === null
-          ? null
-          : Math.max(0, planimetry.totalAreaCm2 - nonviable);
-        const base = site.baselineAreaCm2;
-        // Everything still open, which includes granulation: granulating bed is
-        // lost graft healing as it should, so it is not viable graft but is not
-        // a failure either. Take counts it against you; healing does not.
-        const open = planimetry.openAreaCm2;
+        const f = recipientFigures(planimetry, site.baselineAreaCm2);
         return {
-          viableAreaCm2: viable,
-          nonviableAreaCm2: planimetry.totalAreaCm2 === null ? null : nonviable,
-          takePercent: viable !== null && base != null && base > 0
-            ? Math.round(Math.min(100, (viable / base) * 100) * 10) / 10
-            : null,
-          openAreaCm2: open,
-          healedPercent: open != null && base != null && base > 0
-            ? Math.round(clampPct(((base - open) / base) * 100) * 10) / 10
-            : null,
+          viableAreaCm2: f.goodTakeAreaCm2,
+          nonviableAreaCm2: f.lostAreaCm2,
+          takePercent: f.takePercent,
+          suspiciousAreaCm2: f.suspiciousAreaCm2,
+          suspiciousPercent: f.suspiciousPercent,
+          lostPercent: f.lostPercent,
+          goodTakeInferred: f.goodTakeInferred,
+          denominatorCm2: f.denominatorCm2,
+          denominatorIsToday: f.denominatorIsToday,
+          openAreaCm2: f.openAreaCm2,
+          healedPercent: f.healedPercent,
           confidence: planimetry.valid ? ('high' as const) : ('low' as const),
         };
       })()
     : undefined;
 
   const donor = site.kind === 'donor'
-    ? {
-        epithelializedAreaCm2: planimetry.epithelialisedAreaCm2 ??
-          (planimetry.totalAreaCm2 === null ? null
-            : Math.max(0, planimetry.totalAreaCm2 - (planimetry.openAreaCm2 ?? 0))),
-        openAreaCm2: planimetry.openAreaCm2,
-        epithelializedPercent: planimetry.totalAreaCm2
-          ? Math.round((((planimetry.totalAreaCm2 - (planimetry.openAreaCm2 ?? 0)) /
-              planimetry.totalAreaCm2) * 100) * 10) / 10
-          : null,
-        confidence: planimetry.valid ? ('high' as const) : ('low' as const),
-      }
+    ? (() => {
+        const f = donorFigures(planimetry);
+        return {
+          epithelializedAreaCm2: f.epithelializedAreaCm2,
+          openAreaCm2: f.rawAreaCm2,
+          epithelializedPercent: f.epithelializedPercent,
+          rawPercent: f.rawPercent,
+          epithelializedInferred: f.epithelializedInferred,
+          ...(input.dressingStage ? { dressingStage: input.dressingStage } : {}),
+          confidence: untracedBulky ? ('uncertain' as const)
+            : planimetry.valid && input.dressingStage !== 'debulked' ? ('high' as const)
+              : ('low' as const),
+        };
+      })()
     : undefined;
 
   const assessment: GraftPhotoAssessment = {
@@ -285,17 +306,20 @@ export async function recordAssessment(
     siteId: site.id,
     patientId: site.patientId,
     kind: site.kind,
-    capturedAt: ts,
-    postOpDay: postOpDay(episode.graftedAt, ts),
+    capturedAt,
+    postOpDay: postOpDay(episode.graftedAt, capturedAt),
     assessedBy: input.assessedBy,
     status: planimetry.valid ? 'analysed' : 'uncertain',
     imageQuality,
     photo: input.photo,
+    ...(traces.length ? { traces } : {}),
     measurement,
     tissue,
     graft,
     donor,
-    uncertaintyReasons: planimetry.problems.length ? planimetry.problems : undefined,
+    uncertaintyReasons: untracedBulky
+      ? [BULKY_DRESSING_REASON]
+      : planimetry.problems.length ? planimetry.problems : undefined,
     provenance: {
       // Traced geometry, so the measurement itself involves no model at all.
       modelVersion: 'planimetry-traced-1.0.0',
@@ -355,6 +379,8 @@ export interface ProgressPoint {
   /** Total traced area of the site in this photograph, in cm². */
   areaCm2: number | null;
   qualityScore: number | null;
+  /** Recipient sites: graft at risk, over the baseline. */
+  suspiciousPercent?: number | null;
 }
 
 export interface SiteSummary {
@@ -373,6 +399,8 @@ export interface SiteSummary {
   /** How many assessments were left off the chart for want of a graft date. */
   undatedAssessments: number;
   recommendations: HealingRecommendation[];
+  /** Rate of healing over the dated, measured series; null with fewer than two points. */
+  rate: HealingRate | null;
 }
 
 /**
@@ -410,6 +438,7 @@ function buildSeries(site: GraftSite, assessments: GraftPhotoAssessment[]): Prog
       date: a.capturedAt,
       healedPercent: healedPercentOf(site, a),
       takePercent: site.kind === 'recipient' ? a.graft?.takePercent ?? null : null,
+      suspiciousPercent: site.kind === 'recipient' ? a.graft?.suspiciousPercent ?? null : null,
       openAreaCm2: site.kind === 'recipient'
         ? a.graft?.openAreaCm2 ?? null
         : a.donor?.openAreaCm2 ?? null,
@@ -449,6 +478,7 @@ export async function summariseSite(
   );
 
   const episode = opts.episode ?? await db.skinGraftEpisodes.get(site.episodeId);
+  const series = buildSeries(site, assessments);
 
   return {
     site,
@@ -458,7 +488,8 @@ export async function summariseSite(
     healingPercent: latest ? healedPercentOf(site, latest) : null,
     trajectory,
     prediction,
-    series: buildSeries(site, assessments),
+    series,
+    rate: healingRate(series),
     undatedAssessments: assessments.filter(a => a.postOpDay === null).length,
     recommendations: episode
       ? recommendHealingActions({

@@ -177,6 +177,8 @@ const STYLE: Record<TraceRole, { stroke: string; fill: string; label: string }> 
   epithelialised: { stroke: '#69F0AE', fill: 'rgba(105,240,174,0.22)', label: 'Epithelialised' },
   granulation: { stroke: '#FF80AB', fill: 'rgba(255,128,171,0.22)', label: 'Granulation' },
   necrotic: { stroke: '#B388FF', fill: 'rgba(179,136,255,0.24)', label: 'Necrotic' },
+  graft_take: { stroke: '#76FF03', fill: 'rgba(118,255,3,0.20)', label: 'Good take' },
+  suspicious: { stroke: '#FF9100', fill: 'rgba(255,145,0,0.26)', label: 'Suspicious' },
 };
 
 const CAL_COLOUR = '#0E9F6E';
@@ -1119,7 +1121,7 @@ export default function WoundTracer({
         <div className="flex flex-wrap items-center gap-2">
           <PaletteButton
             active={role === 'total'} disabled={hasTotal}
-            style={STYLE.total} onClick={() => setRole('total')}
+            style={outlineLabel ? { ...STYLE.total, label: outlineLabel } : STYLE.total} onClick={() => setRole('total')}
             count={hasTotal ? 1 : 0}
           />
           {surfaceKinds.map(k => (
