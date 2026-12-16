@@ -15,9 +15,14 @@
  * network returns): one waiting is shown as "Saved — waiting for the network",
  * with no values, and once read it is offered back here (and on the assistant
  * page) to add to the analysis. The identity check runs on that text too.
+ *
+ * Pages picked but not yet read are kept on this device as they are added
+ * (16 Dec 2026), and the address carries ?scanDraft=<patient>: a phone that
+ * reloads the app while the camera is open reopens this panel with them.
  */
 
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, Camera, CheckCircle2, Clock, FileText, Loader2, Plus, Upload, X } from 'lucide-react';
 import {
   scanReports, identityWarnings, readRecordedReports, addQueuedReports, WAITING_TEXT,
@@ -31,6 +36,11 @@ import type { ScanJob } from '../../scan-queue/records';
 import type { RecordReport } from '../services/patientBridge';
 import type { PatientContext } from '../services/engine/types';
 import type { Extraction } from '../services/engine/context';
+import { readFileAsDataUrl, type CapturedPhoto } from '../../photos/photoService';
+import { SCAN_DRAFT_PARAM, clearPageDraft, loadPageDraft, savePageDraft, type PageDraftMeta } from '../../results/slipTrayDraft';
+import { draftToFiles, nameKey, reportDraftKey, toDraftPage, type DraftFile } from '../services/reportDraft';
+
+const newPageId = () => `rp-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 interface Props {
   patient: PatientContext;
@@ -70,12 +80,74 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
 
-  const [queue, setQueue] = useState<File[]>([]);
+  const [queue, setQueue] = useState<DraftFile[]>([]);
   const [progress, setProgress] = useState<ScannedFile[]>([]);
   const [result, setResult] = useState<ScanResult | null>(null);
   const [scanning, setScanning] = useState(false);
   const [combine, setCombine] = useState(true);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
+
+  // Pages not yet read survive a reload: kept on the device, and the address
+  // marked so the assistant page reopens this panel for this patient.
+  const draftKey = reportDraftKey(patientId);
+  const [, setParams] = useSearchParams();
+  const [restored, setRestored] = useState(0);
+  const draftLoaded = useRef(false);
+  const dataUrls = useRef(new Map<string, string>());
+  // Saves run one after another, so an older save never lands after a newer one.
+  const saveChain = useRef<Promise<unknown>>(Promise.resolve());
+  useEffect(() => {
+    draftLoaded.current = false;
+    let live = true;
+    void loadPageDraft(draftKey).then(({ pages, meta }) => {
+      if (!live || !pages.length) return;
+      for (const p of pages) dataUrls.current.set(p.id, p.dataUrl);
+      const files = draftToFiles(pages, meta);
+      setQueue(q => (q.length ? q : files));
+      setRestored(files.length);
+    }).finally(() => { if (live) draftLoaded.current = true; });
+    return () => { live = false; };
+  }, [draftKey]);
+  useEffect(() => {
+    if (!draftLoaded.current) return;
+    const snapshot = queue;
+    saveChain.current = saveChain.current.then(async () => {
+      const pages: CapturedPhoto[] = [];
+      const meta: PageDraftMeta = {};
+      for (const q of snapshot) {
+        let url = dataUrls.current.get(q.id);
+        if (!url) {
+          url = await readFileAsDataUrl(q.file).catch(() => '');
+          if (url) dataUrls.current.set(q.id, url);
+        }
+        if (!url) continue;
+        pages.push(toDraftPage(q.id, url, q.file.size));
+        meta[nameKey(q.id)] = q.file.name;
+      }
+      await savePageDraft(draftKey, pages, meta);
+    }).catch(() => { /* the draft is a convenience; the pages are still on screen */ });
+    const want = snapshot.length ? patientId : null;
+    setParams(prev => {
+      if ((prev.get(SCAN_DRAFT_PARAM) ?? null) === want) return prev;
+      const next = new URLSearchParams(prev);
+      if (want) next.set(SCAN_DRAFT_PARAM, want); else next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
+  }, [queue, draftKey, patientId, setParams]);
+
+  /** Closing drops the pages not yet read: ask first (a slip of the thumb would lose them). */
+  const close = () => {
+    if (queue.length && !result
+      && !window.confirm(`Discard the ${queue.length} page${queue.length === 1 ? '' : 's'} you added? They have not been read yet.`)) return;
+    saveChain.current = saveChain.current.then(() => clearPageDraft(draftKey)).catch(() => {});
+    setParams(prev => {
+      if (!prev.has(SCAN_DRAFT_PARAM)) return prev;
+      const next = new URLSearchParams(prev);
+      next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
+    onCancel();
+  };
 
   const readFromRecord = () => {
     const chosen = recordReports.filter(r => ticked.has(r.id));
@@ -89,7 +161,7 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
     if (!list?.length) return;
     // Copied now: the input is cleared straight after, which empties a live FileList
     // before a deferred state update would read it.
-    const files = Array.from(list);
+    const files = Array.from(list).map(file => ({ id: newPageId(), file }));
     setQueue(prev => [...prev, ...files]);
     setResult(null);
   };
@@ -103,10 +175,13 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
       const ctx = user && record
         ? { patient: record, user, returnPath: returnPath ?? `${ASSISTANT_PATH}?patient=${encodeURIComponent(patientId)}` }
         : null;
-      const r = await scanReports(queue, patient, setProgress, ctx);
+      const r = await scanReports(queue.map(q => q.file), patient, setProgress, ctx);
       // Reports already read and waiting stay offered below; nothing is lost.
       setResult(r);
       setProgress([]);
+      // Read, or saved to the scan queue to be read: the device draft is done with.
+      setQueue([]);
+      setRestored(0);
     } finally {
       setScanning(false);
     }
@@ -158,7 +233,7 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
             ECG. They are interpreted together, which is what makes the correlations possible.
           </p>
         </div>
-        <button onClick={onCancel} aria-label="Close the scan panel" className="p-1 text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
+        <button onClick={close} aria-label="Close the scan panel" className="p-1 text-gray-400 hover:text-gray-600"><X className="h-5 w-5" /></button>
       </div>
 
       <input ref={cameraRef} type="file" accept="image/*" capture="environment" multiple className="hidden"
@@ -235,10 +310,15 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
       {queue.length > 0 && !result && (
         <div className="bg-white border rounded-lg p-3">
           <p className="text-sm font-medium text-gray-900 mb-2">{queue.length} page(s) queued</p>
+          {restored > 0 && (
+            <p className="mb-2 rounded bg-emerald-50 px-2 py-1 text-xs text-emerald-800" data-testid="scan-draft-restored">
+              {restored} page{restored === 1 ? '' : 's'} you added earlier {restored === 1 ? 'was' : 'were'} kept on this device. Add more, or read them.
+            </p>
+          )}
           <ul className="text-xs text-gray-600 space-y-1 mb-3">
-            {queue.map((f, i) => (
-              <li key={i} className="flex items-center justify-between gap-2">
-                <span className="truncate">{f.name}</span>
+            {queue.map((q, i) => (
+              <li key={q.id} className="flex items-center justify-between gap-2">
+                <span className="truncate">{q.file.name}</span>
                 {!scanning && (
                   <button
                     onClick={() => setQueue(q => q.filter((_, j) => j !== i))}

@@ -29,6 +29,7 @@ import {
 import type { Severity } from '../services/engine/types';
 import BedsideCalculators from '../components/BedsideCalculators';
 import ScanReportsPanel, { ASSISTANT_PATH, readyReportJobs } from '../components/ScanReportsPanel';
+import { SCAN_DRAFT_PARAM } from '../../results/slipTrayDraft';
 import { useFormScanJobs } from '../../scan-queue/hooks';
 import { buildFromPatientRecord, type RecordReport } from '../services/patientBridge';
 import { runForContext } from '../services/clinicianAssistantService';
@@ -158,6 +159,19 @@ export default function ClinicianAssistantPage() {
     openedFromLink.current = wantedPatient;
     void choosePatient(row);
   }, [wantedPatient, patients, choosePatient]);
+
+  // Report pages added but not yet read (?scanDraft=<id>): a reload reopens the
+  // scan panel for that patient, and the panel brings the pages back.
+  const scanDraftParam = searchParams.get(SCAN_DRAFT_PARAM);
+  const reopenedDraft = useRef(false);
+  useEffect(() => {
+    if (!scanDraftParam || reopenedDraft.current || !patients.length) return;
+    const row = patients.find(p => p.id === scanDraftParam);
+    if (!row) return;
+    reopenedDraft.current = true;
+    openedFromLink.current = row.id;
+    void choosePatient(row).then(() => { setMode('scan'); setAnalysisSource('scan'); });
+  }, [scanDraftParam, patients, choosePatient]);
 
   const run = useCallback(async (patient: PatientRow) => {
     setSelected(patient);
