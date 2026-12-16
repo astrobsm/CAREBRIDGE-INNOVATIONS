@@ -74,3 +74,29 @@ export async function saveTrayDraft(patientId: string, slips: CapturedPhoto[]): 
 export async function clearTrayDraft(patientId: string): Promise<void> {
   await run('readwrite', s => s.delete(patientId));
 }
+
+// ── Any scanner's pages (16 Dec 2026) ───────────────────────────────────────
+// The same store keeps the document scanner's and the transfusion chart's
+// pages, under a prefixed key in the `patientId` field (the store's keyPath,
+// kept as it is so the database needs no new version): a lab-slip tray is
+// keyed by the bare patient id, these by "document:<id>" or "transfusion:<user>".
+
+/** Extra facts a scanner keeps with its pages (for example the chosen patient). */
+export type PageDraftMeta = Record<string, string | undefined>;
+
+export async function loadPageDraft(key: string): Promise<{ pages: CapturedPhoto[]; meta: PageDraftMeta }> {
+  const d = await run<TrayDraft & { meta?: PageDraftMeta }>('readonly', s => s.get(key));
+  const pages = usableDraft(d);
+  if (d && !pages.length) await clearTrayDraft(key);
+  return { pages, meta: (pages.length && d?.meta) || {} };
+}
+
+export async function savePageDraft(key: string, pages: CapturedPhoto[], meta: PageDraftMeta = {}): Promise<void> {
+  if (!pages.length) { await clearTrayDraft(key); return; }
+  await run('readwrite', s => s.put({ patientId: key, slips: pages, at: Date.now(), meta }));
+}
+
+export const clearPageDraft = clearTrayDraft;
+
+/** URL marker: a scanner with pages not yet sent puts this in the address, so a reload reopens it. */
+export const SCAN_DRAFT_PARAM = 'scanDraft';

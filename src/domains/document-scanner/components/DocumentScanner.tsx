@@ -38,7 +38,9 @@ import { captureDataUrl } from '../../scan-queue/capture';
 import { EarlierScans, SavedOnDevice } from '../../scan-queue/components/ScanParts';
 import type { ScanJob } from '../../scan-queue/records';
 import type { DocumentFields } from '../../scan-queue/readers';
-import { documentScanContext, documentScanReturnPath, pagesWithRead } from '../utils/documentScan';
+import { documentDraftKey, documentScanContext, documentScanReturnPath, pagesWithRead } from '../utils/documentScan';
+import { useSearchParams } from 'react-router-dom';
+import { SCAN_DRAFT_PARAM, clearPageDraft, loadPageDraft, savePageDraft } from '../../results/slipTrayDraft';
 
 interface Props {
   patientId?: string;
@@ -53,10 +55,12 @@ interface Props {
   onSaved?: (doc: ScannedDocument) => void;
 }
 
-/** An image staged for scanning but not yet processed. */
+/** An image staged for scanning but not yet processed (compressed as it is taken). */
 interface QueuedImage {
   id: string;
   dataUrl: string;
+  /** The compressed page, kept on the device until it is sent. */
+  captured?: CapturedPhoto;
 }
 
 /** Load an image data URL and return its natural dimensions. */
@@ -161,18 +165,73 @@ export default function DocumentScanner({
   const unwatch = useRef<() => void>(() => {});
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
 
-  /** Stage one or more images (data URLs) for later batch scanning. */
-  const enqueue = useCallback((dataUrls: string[]) => {
-    const items = dataUrls
-      .filter(Boolean)
-      .map((dataUrl) => ({ id: uuidv4(), dataUrl }));
-    if (items.length) setQueue((prev) => [...prev, ...items]);
+  // Pages taken but not yet sent are kept on the device as they are taken: a
+  // phone short of memory may reload the app while the camera is open, and the
+  // pages then come back (16 Dec 2026). The address carries ?scanDraft= so the
+  // reloaded page reopens this scanner.
+  const draftKey = documentDraftKey(patientId, here);
+  const [, setParams] = useSearchParams();
+  const [restored, setRestored] = useState(0);
+  const draftLoaded = useRef(false);
+  useEffect(() => {
+    if (initialJobId) { draftLoaded.current = true; return; }
+    let live = true;
+    void loadPageDraft(draftKey).then(({ pages: kept }) => {
+      if (live && kept.length) {
+        setQueue((q) => (q.length ? q : kept.map((c) => ({ id: c.id, dataUrl: c.dataUrl, captured: c }))));
+        setRestored(kept.length);
+      }
+    }).finally(() => { draftLoaded.current = true; });
+    return () => { live = false; };
+  }, [draftKey, initialJobId]);
+  useEffect(() => {
+    if (!draftLoaded.current) return;
+    const kept = queue.map((q) => q.captured).filter((c): c is CapturedPhoto => !!c);
+    void savePageDraft(draftKey, kept);
+    const want = kept.length ? (patientId || '1') : null;
+    setParams((prev) => {
+      if ((prev.get(SCAN_DRAFT_PARAM) ?? null) === want) return prev;
+      const next = new URLSearchParams(prev);
+      if (want) next.set(SCAN_DRAFT_PARAM, want); else next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
+  }, [queue, draftKey, patientId, setParams]);
+
+  /** Closing the scanner on purpose drops the unsent pages (it asks first when there are any). */
+  const closeScanner = useCallback(() => {
+    void clearPageDraft(draftKey);
+    setParams((prev) => {
+      if (!prev.has(SCAN_DRAFT_PARAM)) return prev;
+      const next = new URLSearchParams(prev);
+      next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
+    onClose();
+  }, [draftKey, setParams, onClose]);
+
+  /** Closing drops the pages not yet sent: ask first (a slip of the thumb would lose them). */
+  const askThenClose = (close: () => void) => {
+    if (queue.length && !window.confirm(`Discard the ${queue.length} page${queue.length === 1 ? '' : 's'} you took? They have not been saved or read yet.`)) return;
+    close();
+  };
+
+  /** Stage one or more images (data URLs) for later batch scanning, compressed now (less memory, kept on the device). */
+  const enqueue = useCallback(async (dataUrls: string[]) => {
+    const items: QueuedImage[] = [];
+    for (const dataUrl of dataUrls.filter(Boolean)) {
+      try {
+        const c = await captureDataUrl(dataUrl);
+        items.push({ id: c.id, dataUrl: c.dataUrl, captured: c });
+      } catch { /* not an image: left out */ }
+    }
+    if (items.length && mounted.current) setQueue((prev) => [...prev, ...items]);
+    else if (!items.length && dataUrls.length) toast.error('That is not an image.');
   }, []);
 
   const handleCamera = async () => {
     try {
       const dataUrl = await captureFromCamera();
-      if (dataUrl) enqueue([dataUrl]);
+      if (dataUrl) await enqueue([dataUrl]);
     } catch {
       toast.error('Camera unavailable on this device.');
     }
@@ -181,7 +240,7 @@ export default function DocumentScanner({
   const handleGallery = async () => {
     try {
       const dataUrls = await selectFromGalleryMultiple();
-      enqueue(dataUrls);
+      await enqueue(dataUrls);
     } catch {
       /* user cancelled */
     }
@@ -199,7 +258,7 @@ export default function DocumentScanner({
           })
       )
     );
-    enqueue(dataUrls);
+    await enqueue(dataUrls);
     e.target.value = '';
   };
 
@@ -237,7 +296,7 @@ export default function DocumentScanner({
     try {
       const captured: CapturedPhoto[] = [];
       for (const item of items) {
-        try { captured.push(await captureDataUrl(item.dataUrl)); } catch { /* not an image: left out */ }
+        try { captured.push(item.captured ?? await captureDataUrl(item.dataUrl)); } catch { /* not an image: left out */ }
       }
       if (!captured.length) { toast.error('Those files are not images.'); return; }
       const patient = patientId ? (await db.patients.get(patientId)) ?? null : null;
@@ -352,7 +411,7 @@ export default function DocumentScanner({
       if (user) for (const id of jobIds) await markScanJobApplied(id, user);
       toast.success('Document saved and attached.');
       onSaved?.(doc);
-      onClose();
+      closeScanner();
     } catch (e) {
       console.error('[DocumentScanner] save failed', e);
       toast.error('Failed to save document.');
@@ -369,7 +428,7 @@ export default function DocumentScanner({
 
   // Captured pages are unsaved work: Escape keeps them, and no backdrop close (as before).
   return (
-    <Sheet onClose={onClose} label="Scan document" size="3xl" scroll="content" className="h-[92vh] max-h-[92vh] sm:h-[88vh] sm:max-h-[88vh]" zClassName="z-[70]" closeOnBackdrop={false} hasUnsavedInput={pages.length > 0 ? true : undefined}>
+    <Sheet onClose={closeScanner} label="Scan document" size="3xl" scroll="content" className="h-[92vh] max-h-[92vh] sm:h-[88vh] sm:max-h-[88vh]" zClassName="z-[70]" closeOnBackdrop={false} hasUnsavedInput={pages.length > 0 || queue.length > 0 ? true : undefined}>
       {close => (
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Header */}
@@ -381,7 +440,9 @@ export default function DocumentScanner({
               {patientName ? `For ${patientName} · ` : ''}Add the pages in order, then save and read with Claude — auto-classified
             </p>
           </div>
-          <button onClick={close} className="rounded-lg p-2 hover:bg-gray-100" title="Close">
+          <button
+            onClick={() => askThenClose(close)}
+            className="rounded-lg p-2 hover:bg-gray-100" title="Close">
             <X size={18} />
           </button>
         </div>
@@ -474,6 +535,11 @@ export default function DocumentScanner({
                       Clear all
                     </button>
                   </div>
+                  {restored > 0 && (
+                    <p className="mb-2 rounded-lg bg-emerald-50 px-2 py-1 text-xs text-emerald-800" data-testid="scan-draft-restored">
+                      {restored} page{restored === 1 ? '' : 's'} you took earlier {restored === 1 ? 'was' : 'were'} kept on this device. Add more, or save and read.
+                    </p>
+                  )}
                   <div className="flex gap-2 overflow-x-auto pb-1">
                     {queue.map((q, i) => (
                       <div key={q.id} className="relative flex-shrink-0">
@@ -595,7 +661,7 @@ export default function DocumentScanner({
         {/* Footer */}
         <div className="flex items-center gap-2 border-t border-gray-200 px-4 py-3">
           <button
-            onClick={close}
+            onClick={() => askThenClose(close)}
             className="rounded-lg px-4 py-2 text-sm font-medium text-gray-600 hover:bg-gray-100"
           >
             Cancel

@@ -90,6 +90,7 @@ import {
 import TransfusionMonitoringChartView from '../components/TransfusionMonitoringChartView';
 import TransfusionChartScanSheet, { TRANSFUSION_SCAN_PATH } from '../components/TransfusionChartScanSheet';
 import { useFormScanJobs } from '../../scan-queue/hooks';
+import { SCAN_DRAFT_PARAM } from '../../results/slipTrayDraft';
 import { ScanBanner } from '../../scan-queue/components/ScanParts';
 import type { TransfusionOrder, TransfusionMonitoringChart, TransfusionMonitoringEntry, Patient } from '../../../types';
 import { Sheet } from '../../../components/motion';
@@ -130,11 +131,13 @@ export default function BloodTransfusionPage() {
   // A scanned chart to review (?scanJob=: the toast's Open, the tray, the banner) opens the Charts tab.
   const [searchParams, setSearchParams] = useSearchParams();
   const scanJobParam = searchParams.get('scanJob');
-  const [activeTab, setActiveTab] = useState<TabType>(() => (searchParams.get('tab') === 'charts' || scanJobParam ? 'charts' : 'requests'));
+  // Chart pages taken but not yet sent, and the app reloaded (?scanDraft=): the sheet reopens with them.
+  const scanDraftParam = searchParams.get(SCAN_DRAFT_PARAM);
+  const [activeTab, setActiveTab] = useState<TabType>(() => (searchParams.get('tab') === 'charts' || scanJobParam || scanDraftParam ? 'charts' : 'requests'));
   const [showRequestModal, setShowRequestModal] = useState(false);
   const [showStartModal, setShowStartModal] = useState(false);
   const [showReactionModal, setShowReactionModal] = useState(false);
-  const [showChartUploadModal, setShowChartUploadModal] = useState(!!scanJobParam);
+  const [showChartUploadModal, setShowChartUploadModal] = useState(!!scanJobParam || !!scanDraftParam);
   const chartScanJobs = useFormScanJobs('transfusion_chart', { path: TRANSFUSION_SCAN_PATH });
   useEffect(() => {
     if (!scanJobParam) return;
@@ -2193,7 +2196,7 @@ export default function BloodTransfusionPage() {
       {/* Chart upload: saved on the device first, read by Claude on the scan queue, confirmed here */}
       <TransfusionChartScanSheet
         open={showChartUploadModal}
-        onClose={() => { setShowChartUploadModal(false); if (scanJobParam) { const next = new URLSearchParams(searchParams); next.delete('scanJob'); setSearchParams(next, { replace: true }); } }}
+        onClose={() => { setShowChartUploadModal(false); if (scanJobParam) setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('scanJob'); next.delete(SCAN_DRAFT_PARAM); return next; }, { replace: true }); }}
         hospitalId={defaultHospital?.id}
         initialJobId={scanJobParam}
       />
