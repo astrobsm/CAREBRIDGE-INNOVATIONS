@@ -111,6 +111,7 @@ export interface BedFindings {
   /** Non-viable (slough + necrosis) percentage, when measured. */
   sloughPct?: number | null;
   necroticPct?: number | null;
+  escharPct?: number | null;
   /** none / light / moderate / heavy. */
   exudateAmount?: string | null;
   /** Clinically infected (local, spreading or systemic signs). */
@@ -126,12 +127,12 @@ export function bedStatesFrom(f: BedFindings): WoundBedState[] {
   const out: WoundBedState[] = [];
   const tissue = (f.tissueTypes ?? []).map(t => String(t).toLowerCase());
   const nonviable = tissue.some(t => t === 'slough' || t === 'necrotic' || t === 'eschar')
-    || (f.sloughPct ?? 0) > 0 || (f.necroticPct ?? 0) > 0;
+    || (f.sloughPct ?? 0) > 0 || (f.necroticPct ?? 0) > 0 || (f.escharPct ?? 0) > 0;
   if (f.infected) out.push('infected');
   if (nonviable) out.push('slough');
   const exudate = (f.exudateAmount ?? '').toLowerCase();
   if (exudate === 'moderate' || exudate === 'heavy') out.push('wet');
-  const recorded = tissue.length > 0 || !!exudate || f.infected != null || f.sloughPct != null || f.necroticPct != null;
+  const recorded = tissue.length > 0 || !!exudate || f.infected != null || f.sloughPct != null || f.necroticPct != null || f.escharPct != null;
   if (!out.length && recorded) out.push('dry');
   return out;
 }

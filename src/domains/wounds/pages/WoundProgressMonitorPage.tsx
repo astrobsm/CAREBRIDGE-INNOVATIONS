@@ -63,6 +63,7 @@ import type { CalibratedMeasurement } from '../../../services/woundMeasurementEn
 import { detectCalibrationMarker } from '../../../services/woundMeasurementEngine';
 import type { TracerCalibration } from '../../../components/clinical/WoundTracer';
 import type { Point, Trace, TissueRemainder, SurfaceKind } from '../../../services/planimetry';
+import { WOUND_TISSUE_FIELDS, hasTissueSplit } from '../tissueFields';
 import { chronicityOf, woundClassLabel, type WoundChronicity } from '../../../data/woundClassification';
 import {
   listWounds, getWoundTimeline, getMonitorDashboard, createWound, addAssessment, updateAssessment,
@@ -121,7 +122,10 @@ const BatchMeasureFlow = lazy(() => import('../components/BatchMeasureFlow'));
  * The tissues traced on a wound bed — the four the assessment records as
  * percentages. (Raw / epithelialised-only palettes suit donor sites instead.)
  */
-const WOUND_TRACE_KINDS: SurfaceKind[] = ['granulation', 'slough', 'necrotic', 'epithelialised'];
+// Eschar and the exposed structures added 16 Dec 2026 (owner's choice).
+const WOUND_TRACE_KINDS: SurfaceKind[] = [
+  'granulation', 'slough', 'necrotic', 'eschar', 'epithelialised', 'exposed_bone', 'exposed_tendon', 'exposed_hardware',
+];
 
 /**
  * A frame prepared for tracing: the decoded, downscaled photograph the tracing
@@ -781,8 +785,13 @@ const WoundDetailView: React.FC<{
             />
             <Metric label="Assessments" value={String(analytics.assessmentCount)} />
           </div>
-          {latest && (latest.granulationPct != null || latest.sloughPct != null) && (
+          {latest && hasTissueSplit(latest) && (
             <TissueBar latest={latest} />
+          )}
+          {latest?.foreignBody && (
+            <p className="mt-2 text-xs text-red-700" data-testid="foreign-body-flag">
+              Foreign body in the wound{latest.foreignBodyNote ? `: ${latest.foreignBodyNote}` : ''}
+            </p>
           )}
         </div>
 
@@ -1365,6 +1374,7 @@ function ageFrom(dob?: Date | string): number | undefined {
 function inferTissueTypes(a: WoundAssessment): TissueType[] {
   const present: TissueType[] = [];
   if (Number(a.necroticPct) > 0) present.push('necrotic');
+  if (Number(a.escharPct) > 0) present.push('eschar');
   if (Number(a.sloughPct) > 0) present.push('slough');
   if (Number(a.granulationPct) > 0) present.push('granulation');
   if (Number(a.epithelialPct) > 0) present.push('epithelial');
@@ -1379,12 +1389,9 @@ const Metric: React.FC<{ label: string; value: string; tone?: string }> = ({ lab
 );
 
 const TissueBar: React.FC<{ latest: WoundAssessment }> = ({ latest }) => {
-  const seg = [
-    { pct: Number(latest.granulationPct) || 0, color: 'bg-red-400', label: 'Granulation' },
-    { pct: Number(latest.sloughPct) || 0, color: 'bg-yellow-400', label: 'Slough' },
-    { pct: Number(latest.necroticPct) || 0, color: 'bg-gray-800', label: 'Necrotic' },
-    { pct: Number(latest.epithelialPct) || 0, color: 'bg-pink-300', label: 'Epithelial' },
-  ].filter(s => s.pct > 0);
+  const seg = WOUND_TISSUE_FIELDS
+    .map(t => ({ pct: Number(latest[t.field]) || 0, color: t.bar, label: t.label }))
+    .filter(s => s.pct > 0);
   const total = seg.reduce((s, x) => s + x.pct, 0) || 1;
   return (
     <div>

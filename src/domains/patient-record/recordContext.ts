@@ -250,7 +250,10 @@ function woundLine(w: MonitoredWound, latest: WoundAssessment | undefined, clean
   const parts = [
     fmt(latest.areaCm2) ? `area ${fmt(latest.areaCm2)} cm²` : '',
     size ? `${size} cm` : '',
-    [fmt(latest.granulationPct, '% granulation'), fmt(latest.sloughPct, '% slough'), fmt(latest.necroticPct, '% necrotic'), fmt(latest.epithelialPct, '% epithelial')].filter(Boolean).join(', '),
+    [fmt(latest.granulationPct, '% granulation'), fmt(latest.sloughPct, '% slough'), fmt(latest.necroticPct, '% necrotic'), fmt(latest.epithelialPct, '% epithelial'),
+      fmt(latest.escharPct, '% eschar'), fmt(latest.exposedBonePct, '% exposed bone'), fmt(latest.exposedTendonPct, '% exposed tendon'),
+      fmt(latest.exposedHardwarePct, '% exposed hardware')].filter(Boolean).join(', '),
+    latest.foreignBody ? `foreign body${latest.foreignBodyNote ? `: ${clean(latest.foreignBodyNote)}` : ''}` : '',
     latest.exudateAmount ? `exudate ${latest.exudateAmount}${latest.exudateType ? ` ${latest.exudateType}` : ''}` : '',
     latest.odor ? 'malodorous' : '',
     latest.infectionSigns?.length ? `infection signs: ${latest.infectionSigns.join(', ')}` : '',

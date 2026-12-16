@@ -28,6 +28,7 @@ import { useAuth } from '../../../contexts/AuthContext';
 import type { Patient } from '../../../types';
 import type { TracerCalibration } from '../../../components/clinical/WoundTracer';
 import type { SurfaceKind, TissueRemainder, Trace } from '../../../services/planimetry';
+import { WOUND_TISSUES } from '../../../services/planimetry';
 import { detectCalibrationMarker } from '../../../services/woundMeasurementEngine';
 import { addAssessment, createWound } from '../services/woundMonitorService';
 import type { MonitoredWound, WoundAssessment } from '../monitorTypes';
@@ -54,7 +55,7 @@ import { useWoundPhotoConsent } from './WoundPhotoConsent';
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
 
 /** The tissues traced on a wound bed, as in the single assessment. */
-const WOUND_TRACE_KINDS: SurfaceKind[] = ['granulation', 'slough', 'necrotic', 'epithelialised'];
+const WOUND_TRACE_KINDS: SurfaceKind[] = [...WOUND_TISSUES];
 
 /** JPEG quality of the stored frame (the single assessment keeps its frame at the same). */
 const SOURCE_FRAME_QUALITY = 0.8;

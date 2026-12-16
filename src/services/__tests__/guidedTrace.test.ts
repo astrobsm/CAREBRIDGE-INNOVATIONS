@@ -134,7 +134,7 @@ describe('labelled patches, traced in any order', () => {
 
   it('leaves the remainder unassigned unless told: the entered figures total under 100', () => {
     const c = patchComposition(traces, 100, 'unassigned')!;
-    expect(c.fields).toEqual({ granulationPct: 25, sloughPct: 12.5, necroticPct: 0, epithelialPct: 0 });
+    expect(c.fields).toEqual({ granulationPct: 25, sloughPct: 12.5, necroticPct: 0, epithelialPct: 0, escharPct: 0, exposedBonePct: 0, exposedTendonPct: 0, exposedHardwarePct: 0 });
     expect(c.unassignedPercent).toBe(62.5);
     expect(c.tissues.granulation.remainderPercent).toBe(0);
   });
@@ -238,6 +238,8 @@ describe('labelled patches, traced in any order', () => {
   it('maps each tissue to its assessment field', () => {
     expect(TISSUE_FIELD).toEqual({
       granulation: 'granulationPct', slough: 'sloughPct', necrotic: 'necroticPct', epithelialised: 'epithelialPct',
+      eschar: 'escharPct', exposed_bone: 'exposedBonePct', exposed_tendon: 'exposedTendonPct',
+      exposed_hardware: 'exposedHardwarePct',
     });
     const c = tissueComposition([wound, gran], 100, 'unassigned')!;
     expect(tissueFieldsFromComposition(c).granulationPct).toBe(25);
