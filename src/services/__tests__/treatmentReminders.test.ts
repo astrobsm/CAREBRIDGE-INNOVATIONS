@@ -18,7 +18,7 @@ import {
   type KeyValueStore,
   type ReminderSessionLike,
 } from '../treatmentReminderRules';
-import { applyWaitingVersionNow, reloadOnControllerChange, BOOT_WINDOW_MS } from '../pwaUpdateRules';
+import { mayReloadForUpdate, reloadOnControllerChange, UPDATE_RELOAD_COOLDOWN_MS } from '../pwaUpdateRules';
 
 const MIN = 60_000;
 const H = 60 * MIN;
@@ -146,11 +146,23 @@ describe('nothing replays after a reload', () => {
 });
 
 describe('a new app version never reloads the page by itself', () => {
-  it('applies by itself only in the first seconds after opening, before any touch', () => {
-    expect(applyWaitingVersionNow({ msSinceLoad: 2_000, userInteracted: false })).toBe(true);
-    expect(applyWaitingVersionNow({ msSinceLoad: 2_000, userInteracted: true })).toBe(false);
-    expect(applyWaitingVersionNow({ msSinceLoad: BOOT_WINDOW_MS, userInteracted: false })).toBe(false);
-    expect(applyWaitingVersionNow({ msSinceLoad: 3 * H, userInteracted: false })).toBe(false);
+  it('a waiting version is only offered, never applied at start-up (the 16 Dec reload loop)', () => {
+    const src = readFileSync(path.resolve(__dirname, '../pwaService.ts'), 'utf8');
+    const body = src.slice(src.indexOf('function onVersionWaiting'), src.indexOf('// Register Service Worker'));
+    expect(body).toMatch(/pwa-update-available/);
+    expect(body).not.toMatch(/activateWaiting|SKIP_WAITING|reload/);
+    expect(src).not.toMatch(/applyWaitingVersionNow|BOOT_WINDOW|userInteracted/);
+    // activateWaiting runs only from the tap.
+    expect(src.match(/activateWaiting\(/g)?.length).toBe(2); // its definition + forceReloadForUpdate
+  });
+
+  it('never two update reloads within the cooldown (loop breaker)', () => {
+    const now = 10 * H;
+    expect(mayReloadForUpdate({ lastReloadAt: null, now })).toBe(true);
+    expect(mayReloadForUpdate({ lastReloadAt: now - 5_000, now })).toBe(false);
+    expect(mayReloadForUpdate({ lastReloadAt: now - UPDATE_RELOAD_COOLDOWN_MS, now })).toBe(true);
+    expect(mayReloadForUpdate({ lastReloadAt: NaN, now })).toBe(true);
+    expect(mayReloadForUpdate({ lastReloadAt: now + 60_000, now })).toBe(true); // clock moved back
   });
 
   it('a controller change reloads only the page that asked for it', () => {
@@ -167,7 +179,7 @@ describe('a new app version never reloads the page by itself', () => {
     expect(sw).toMatch(/case 'SKIP_WAITING':\s*self\.skipWaiting\(\)/);
   });
 
-  it('the page never calls location.reload() outside the tap or start-up paths', () => {
+  it('the page never calls location.reload() outside the tap path', () => {
     const src = readFileSync(path.resolve(__dirname, '../pwaService.ts'), 'utf8');
     expect(src.match(/location\.reload\(\)/g)?.length).toBe(1); // only inside reloadOnce()
     expect(src).not.toMatch(/process\.env\.NODE_ENV === 'production'\)\s*{\s*reloadScheduled/);

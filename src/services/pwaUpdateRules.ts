@@ -1,17 +1,27 @@
 /**
  * When may a new app version take over this page?
  *
- * A new version reloads the page, and a reload loses anything typed or
- * captured but not yet saved (a half-scanned result, an open clerking). So a
- * waiting version is applied by itself only in the first seconds after the
- * app opens, before the user has touched anything. Otherwise the app shows
- * the "Update ready" bar and waits for a tap; closing and reopening the app
- * also installs it.
+ * Only when the user taps "Reload now" (or closes and reopens the app). A new
+ * version never applies itself: a reload loses anything typed or captured but
+ * not yet saved.
+ *
+ * Until 16 Dec 2026 a waiting version applied itself in the first 10 s after
+ * opening, with a forced reload if the hand-over had not finished within 4 s.
+ * On a slow network the old version cannot hand over while requests are in
+ * flight, so the page reloaded, found the version still waiting, and reloaded
+ * again: the app refreshed constantly. Never bring that back.
  */
-export const BOOT_WINDOW_MS = 10_000;
 
-export function applyWaitingVersionNow(opts: { msSinceLoad: number; userInteracted: boolean }): boolean {
-  return !opts.userInteracted && opts.msSinceLoad >= 0 && opts.msSinceLoad < BOOT_WINDOW_MS;
+/** sessionStorage key: when this tab last reloaded for an update. */
+export const UPDATE_RELOAD_KEY = 'astrohealth.updateReloadAt';
+/** A second update reload this soon after the last one is refused (a loop breaker). */
+export const UPDATE_RELOAD_COOLDOWN_MS = 2 * 60_000;
+
+/** May this tab reload for an update now? Never twice within the cooldown. */
+export function mayReloadForUpdate(opts: { lastReloadAt: number | null; now: number }): boolean {
+  if (opts.lastReloadAt == null || !Number.isFinite(opts.lastReloadAt)) return true;
+  const since = opts.now - opts.lastReloadAt;
+  return since < 0 || since >= UPDATE_RELOAD_COOLDOWN_MS;
 }
 
 /** A controller change reloads the page only when this page asked for the update. */

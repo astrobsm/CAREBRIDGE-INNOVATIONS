@@ -1,6 +1,8 @@
 // PWA Service - Install prompt, Service Worker registration, and update handling
 import { useState, useEffect, useCallback } from 'react';
-import { applyWaitingVersionNow, reloadOnControllerChange, UPDATE_CHECK_EVERY_MS } from './pwaUpdateRules';
+import {
+  mayReloadForUpdate, reloadOnControllerChange, UPDATE_CHECK_EVERY_MS, UPDATE_RELOAD_KEY,
+} from './pwaUpdateRules';
 
 // Types
 interface BeforeInstallPromptEvent extends Event {
@@ -20,21 +22,31 @@ interface PWAState {
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
 let swRegistration: ServiceWorkerRegistration | null = null;
 let updateAvailable = false;
-// A new version never reloads the page on its own once the user is working:
-// a reload loses anything typed or scanned but not yet saved. See pwaUpdateRules.ts.
-const loadedAt = Date.now();
-let userInteracted = false;
+// A new version never reloads the page by itself: only a tap on "Reload now"
+// does (a reload loses anything typed or scanned but not yet saved). The
+// start-up auto-apply made the app reload in a loop on slow networks; see
+// pwaUpdateRules.ts.
 let reloadRequested = false;
 let reloading = false;
 let lastUpdateCheck = Date.now();
 
+function lastUpdateReloadAt(): number | null {
+  try { const v = sessionStorage.getItem(UPDATE_RELOAD_KEY); return v ? Number(v) : null; } catch { return null; }
+}
+
 function reloadOnce(): void {
   if (reloading) return;
+  // Loop breaker: never two update reloads in a row within the cooldown.
+  if (!mayReloadForUpdate({ lastReloadAt: lastUpdateReloadAt(), now: Date.now() })) {
+    console.warn('[PWA] Update reload refused: this tab reloaded for an update moments ago');
+    return;
+  }
   reloading = true;
+  try { sessionStorage.setItem(UPDATE_RELOAD_KEY, String(Date.now())); } catch { /* private mode */ }
   window.location.reload();
 }
 
-/** Ask the waiting version to take over, then reload this page once it has. */
+/** After a tap: ask the waiting version to take over, then reload this page once it has. */
 function activateWaiting(registration: ServiceWorkerRegistration): void {
   if (!registration.waiting) {
     reloadOnce();
@@ -42,17 +54,12 @@ function activateWaiting(registration: ServiceWorkerRegistration): void {
   }
   reloadRequested = true;
   registration.waiting.postMessage({ type: 'SKIP_WAITING' });
-  // If the controller change never arrives, reload anyway.
+  // The user asked for it: if the hand-over is slow, reload anyway (once).
   setTimeout(reloadOnce, 4000);
 }
 
-/** A new version has finished downloading and is waiting. */
-function onVersionWaiting(registration: ServiceWorkerRegistration): void {
-  if (applyWaitingVersionNow({ msSinceLoad: Date.now() - loadedAt, userInteracted })) {
-    console.log('[PWA] New version waiting at start-up; applying before any work begins');
-    activateWaiting(registration);
-    return;
-  }
+/** A new version has finished downloading and is waiting: offer it, never apply it. */
+function onVersionWaiting(_registration: ServiceWorkerRegistration): void {
   updateAvailable = true;
   window.dispatchEvent(new CustomEvent('pwa-update-available'));
 }
@@ -329,11 +336,6 @@ export async function promptInstall(): Promise<boolean> {
 
 // Initialize PWA
 export function initPWA(): void {
-  // Once the user touches the app, a new version waits for their tap.
-  const markInteracted = () => { userInteracted = true; };
-  window.addEventListener('pointerdown', markInteracted, { once: true, capture: true });
-  window.addEventListener('keydown', markInteracted, { once: true, capture: true });
-
   // Listen for install prompt
   window.addEventListener('beforeinstallprompt', (event) => {
     event.preventDefault();
