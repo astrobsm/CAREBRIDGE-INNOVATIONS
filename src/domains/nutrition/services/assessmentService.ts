@@ -81,7 +81,12 @@ export function buildAssessmentInput(data: AssessmentData, extras: AssessmentExt
     if (m && (!v || m.measuredAt >= at(v.recordedAt))) {
       return { value: m.value, source: 'nutrition_measurement' as const, id: m.id, when: m.measuredAt, how: methodToSource(m.method), note: `method: ${m.method}` };
     }
-    if (v) return { value: v[kind] as number, source: 'vital_signs' as const, id: v.id, when: at(v.recordedAt), how: 'measured' as WeightSource, note: undefined };
+    if (v) {
+      // An estimate made on the vitals page (knee height / MUAC) stays an estimate here.
+      const estimated = kind === 'weight' ? v.weightMethod === 'knee_height_muac' : v.heightMethod === 'knee_height';
+      return { value: v[kind] as number, source: 'vital_signs' as const, id: v.id, when: at(v.recordedAt),
+        how: (estimated ? 'estimated' : 'measured') as WeightSource, note: estimated ? 'estimated on the vitals page from knee height / MUAC' : undefined };
+    }
     return null;
   };
   const w = pick('weight');

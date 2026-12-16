@@ -55,6 +55,12 @@ import {
 } from '../../../services/glucoseEntry';
 import { patientFullName } from '../../../utils/patientName';
 import UnitNumberField from '../../../components/common/UnitNumberField';
+import { ageInYears } from '../../../utils/safeDate';
+import { bmiBandFromMuac } from '../../nutrition/engine';
+import {
+  estimateHeight, estimateWeight, isEstimatedHeight, isEstimatedWeight,
+  HEIGHT_METHOD_LABEL, WEIGHT_METHOD_LABEL, type HeightMethod, type WeightMethod,
+} from '../vitalsEstimate';
 
 /**
  * Registration options for an optional numeric field.
@@ -79,6 +85,9 @@ const vitalsSchema = z
     oxygenSaturation: z.number().min(50).max(100),
     weight: z.number().min(0.5).max(500).optional(),
     height: z.number().min(20).max(300).optional(),
+    // When the patient cannot be weighed or stood: heel to knee, and mid-upper arm circumference.
+    kneeHeightCm: z.number().min(25).max(80).optional(),
+    muacCm: z.number().min(5).max(70).optional(),
     painScore: z.number().min(0).max(10).optional(),
     // Range-checked against the selected unit in the refinement below, because
     // the limits for mmol/L and mg/dL are eighteen-fold apart.
@@ -232,6 +241,42 @@ export default function VitalsPage() {
   const weight = watch('weight');
   const height = watch('height');
 
+  // Weight and height when the patient cannot be weighed or stood (16 Dec
+  // 2026): estimated from knee height and MUAC by the nutrition engine's
+  // equations. A measured value stays the first choice; an estimate is saved
+  // with its method so every other screen can say "est.".
+  const [weightMethod, setWeightMethod] = useState<WeightMethod>('measured');
+  const [heightMethod, setHeightMethod] = useState<HeightMethod>('measured');
+  const [showEstimate, setShowEstimate] = useState(false);
+  const kneeHeightCm = watch('kneeHeightCm');
+  const muacCm = watch('muacCm');
+  const ageYears = patient?.dateOfBirth ? ageInYears(patient.dateOfBirth) : null;
+  const sex = patient?.gender === 'male' || patient?.gender === 'female' ? patient.gender : null;
+  const heightEst = estimateHeight({ kneeHeightCm, muacCm, ageYears, sex });
+  const weightEst = estimateWeight({ kneeHeightCm, muacCm, ageYears, sex });
+  // A used estimate follows the tape measurements; cleared, it is dropped.
+  useEffect(() => {
+    if (weightMethod !== 'knee_height_muac') return;
+    if (weightEst.value === null) { setValue('weight', undefined); setWeightMethod('measured'); }
+    else if (weight !== weightEst.value) setValue('weight', weightEst.value, { shouldValidate: true });
+  }, [weightMethod, weightEst.value, weight, setValue]);
+  useEffect(() => {
+    if (heightMethod !== 'knee_height') return;
+    if (heightEst.value === null) { setValue('height', undefined); setHeightMethod('measured'); }
+    else if (height !== heightEst.value) setValue('height', heightEst.value, { shouldValidate: true });
+  }, [heightMethod, heightEst.value, height, setValue]);
+  const useWeightEstimate = () => {
+    if (weightEst.value === null) return;
+    setValue('weight', weightEst.value, { shouldValidate: true });
+    setWeightMethod('knee_height_muac');
+  };
+  const useHeightEstimate = () => {
+    if (heightEst.value === null) return;
+    setValue('height', heightEst.value, { shouldValidate: true });
+    setHeightMethod('knee_height');
+  };
+  const muacBand = bmiBandFromMuac(muacCm ?? null).value;
+
   const bloodGlucoseUnit = watch('bloodGlucoseUnit') as GlucoseUnit;
   const bloodGlucoseValue = watch('bloodGlucose');
 
@@ -253,6 +298,8 @@ export default function VitalsPage() {
   const glucoseRange = glucoseLimits(bloodGlucoseUnit);
 
   const calculateBMI = (): number | undefined => {
+    // No BMI from an estimated weight (the nutrition engine's rule): MUAC's band is shown instead.
+    if (weightMethod === 'knee_height_muac') return undefined;
     if (weight && height) {
       const heightInMeters = height / 100;
       return parseFloat((weight / (heightInMeters * heightInMeters)).toFixed(1));
@@ -323,6 +370,10 @@ export default function VitalsPage() {
         weight: data.weight,
         height: data.height,
         bmi,
+        ...(data.weight != null ? { weightMethod } : {}),
+        ...(data.height != null ? { heightMethod } : {}),
+        ...(data.kneeHeightCm != null ? { kneeHeightCm: data.kneeHeightCm } : {}),
+        ...(data.muacCm != null ? { muacCm: data.muacCm } : {}),
         painScore: data.painScore,
         // Stored canonically in mmol/L, whichever unit it was entered in.
         // parseGlucoseEntry did the conversion and the range check already; a
@@ -813,6 +864,9 @@ export default function VitalsPage() {
                   <label className="label flex items-center gap-2">
                     <Scale size={16} className="text-purple-500" />
                     Weight
+                    {weightMethod === 'knee_height_muac' && (
+                      <span className="text-xs font-normal text-amber-700" data-testid="weight-estimated">({WEIGHT_METHOD_LABEL})</span>
+                    )}
                   </label>
                   {/* Stored in kg as always; typed in kg or lb. */}
                   <Controller
@@ -824,7 +878,7 @@ export default function VitalsPage() {
                         storedUnit="kg"
                         step="0.1"
                         value={field.value}
-                        onChange={t => field.onChange(optionalNumberField.setValueAs(t))}
+                        onChange={t => { field.onChange(optionalNumberField.setValueAs(t)); setWeightMethod('measured'); }}
                         className="input"
                       />
                     )}
@@ -835,6 +889,9 @@ export default function VitalsPage() {
                   <label className="label flex items-center gap-2">
                     <Ruler size={16} className="text-indigo-500" />
                     Height
+                    {heightMethod === 'knee_height' && (
+                      <span className="text-xs font-normal text-amber-700" data-testid="height-estimated">({HEIGHT_METHOD_LABEL})</span>
+                    )}
                   </label>
                   {/* Stored in cm as always; typed in cm or inches. */}
                   <Controller
@@ -846,12 +903,85 @@ export default function VitalsPage() {
                         storedUnit="cm"
                         step="0.1"
                         value={field.value}
-                        onChange={t => field.onChange(optionalNumberField.setValueAs(t))}
+                        onChange={t => { field.onChange(optionalNumberField.setValueAs(t)); setHeightMethod('measured'); }}
                         className="input"
                       />
                     )}
                   />
                 </div>
+
+                {/* Cannot weigh or stand the patient: estimate from knee height and MUAC. */}
+                <div className="sm:col-span-2" data-testid="body-estimate">
+                  {!showEstimate ? (
+                    <button type="button" onClick={() => setShowEstimate(true)}
+                      className="text-sm font-medium text-indigo-700 hover:underline" data-testid="open-body-estimate">
+                      Can&rsquo;t weigh or stand the patient? Estimate from knee height and MUAC
+                    </button>
+                  ) : (
+                    <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 space-y-3">
+                      <p className="text-sm text-gray-700">
+                        Measure the <strong>knee height</strong> (heel to the top of the knee, with the knee and ankle each bent at 90&deg;)
+                        and the <strong>MUAC</strong> (mid-upper arm circumference, halfway between shoulder tip and elbow).
+                        Weigh and measure instead whenever you can.
+                      </p>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <label className="label" htmlFor="knee-height">Knee height (cm)</label>
+                          <input id="knee-height" type="number" step="0.1" inputMode="decimal" className="input"
+                            {...register('kneeHeightCm', optionalNumberField)} />
+                          {errors.kneeHeightCm && <p className="text-xs text-red-600 mt-1">Knee height is usually 40&ndash;65 cm in an adult.</p>}
+                        </div>
+                        <div>
+                          <label className="label" htmlFor="muac">MUAC (cm)</label>
+                          <input id="muac" type="number" step="0.1" inputMode="decimal" className="input"
+                            {...register('muacCm', optionalNumberField)} />
+                          {errors.muacCm && <p className="text-xs text-red-600 mt-1">Check the MUAC (5&ndash;70 cm).</p>}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        <div className="rounded border bg-white p-2 text-sm" data-testid="estimated-weight">
+                          <div className="text-gray-500">Estimated weight</div>
+                          {weightEst.value !== null ? (
+                            <>
+                              <div className="text-lg font-semibold">{weightEst.value} kg</div>
+                              <div className="text-xs text-gray-500">{weightEst.equation}</div>
+                              <button type="button" onClick={useWeightEstimate} disabled={weightMethod === 'knee_height_muac'}
+                                className="mt-1 text-xs font-medium text-indigo-700 hover:underline disabled:text-gray-400 disabled:no-underline">
+                                {weightMethod === 'knee_height_muac' ? 'In use as the weight' : 'Use as the weight'}
+                              </button>
+                            </>
+                          ) : <div className="text-xs text-gray-600">{weightEst.reason}</div>}
+                        </div>
+                        <div className="rounded border bg-white p-2 text-sm" data-testid="estimated-height">
+                          <div className="text-gray-500">Estimated height</div>
+                          {heightEst.value !== null ? (
+                            <>
+                              <div className="text-lg font-semibold">{heightEst.value} cm</div>
+                              <div className="text-xs text-gray-500">{heightEst.equation}</div>
+                              <button type="button" onClick={useHeightEstimate} disabled={heightMethod === 'knee_height'}
+                                className="mt-1 text-xs font-medium text-indigo-700 hover:underline disabled:text-gray-400 disabled:no-underline">
+                                {heightMethod === 'knee_height' ? 'In use as the height' : 'Use as the height'}
+                              </button>
+                            </>
+                          ) : <div className="text-xs text-gray-600">{heightEst.reason}</div>}
+                        </div>
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        Predicted, not measured: the equations were derived in US adults and carry an error of several kilograms
+                        and centimetres. Weigh the patient as soon as it is possible.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                {weightMethod === 'knee_height_muac' && (
+                  <div className="sm:col-span-2 p-3 bg-amber-50 rounded-lg text-sm text-amber-900" data-testid="bmi-from-muac">
+                    No BMI from an estimated weight.{' '}
+                    {muacBand === 'bmi_likely_below_20' ? 'MUAC under 23.5 cm: BMI is likely under 20.'
+                      : muacBand === 'bmi_likely_above_30' ? 'MUAC over 32 cm: BMI is likely over 30.'
+                        : 'MUAC 23.5–32 cm: the BMI band cannot be told from MUAC.'}
+                  </div>
+                )}
 
                 {bmi && (
                   <div className="sm:col-span-2 p-4 bg-gray-50 rounded-lg">
@@ -1061,6 +1191,15 @@ export default function VitalsPage() {
                           {vital.oxygenSaturation}%
                         </span>
                       </div>
+                      {typeof vital.weight === 'number' && (
+                        <div className="flex justify-between col-span-2" data-testid="previous-weight">
+                          <span className="text-gray-500">Weight / height:</span>
+                          <span className="font-medium text-gray-900">
+                            {vital.weight} kg{isEstimatedWeight(vital) ? ' (est.)' : ''}
+                            {typeof vital.height === 'number' ? ` · ${vital.height} cm${isEstimatedHeight(vital) ? ' (est.)' : ''}` : ''}
+                          </span>
+                        </div>
+                      )}
                       {typeof vital.bloodGlucose === 'number' && (
                         <div className="flex justify-between col-span-2">
                           <span className="text-gray-500">Glucose:</span>

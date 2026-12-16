@@ -9,6 +9,7 @@ import {
   nitrogenBalance, prealbuminCrpRatio, normaliseAlbumin, estimateFluid, micronutrientPriorities,
   NUTRITION_CONFIG_V1, ACTIVE_NUTRITION_CONFIG, auditConfig,
 } from '../engine';
+import { NUTRITION_CONFIG_V2 } from '../engine/config';
 
 describe('config v1', () => {
   it('is pending clinical validation and structurally consistent', () => {
@@ -108,22 +109,52 @@ describe('height and weight from surrogate measures', () => {
     expect(f.assumptions.join(' ')).toMatch(/derived in "general"/);
   });
 
-  it('weight: Chumlea 1988 man 70 y: 0.98×31 + 1.16×52 + 1.73×24 + 0.37×12 − 81.69 = 54.97 → 55.0', () => {
-    const e = weightFromAnthropometry({ ageYears: 70, sex: 'male', kneeHeightCm: 52, muacCm: 24, calfCm: 31, subscapularSkinfoldMm: 12 });
+  it('weight (config v2): Chumlea 1988 man 70 y: 0.98×31 + 1.16×52 + 1.73×24 + 0.37×12 − 81.69 = 54.97 → 55.0', () => {
+    const e = weightFromAnthropometry({ ageYears: 70, sex: 'male', kneeHeightCm: 52, muacCm: 24, calfCm: 31, subscapularSkinfoldMm: 12 }, NUTRITION_CONFIG_V2);
     expect(e.value).toBe(55);
     expect(e.equationId).toBe('wt_chumlea1988_m');
     expect(e.assumptions.join(' ')).toMatch(/not configured; next configured candidate used/);
   });
 
-  it('weight for a 45-year-old: population equation not configured, no fallback outside its age range', () => {
-    const e = weightFromAnthropometry({ ageYears: 45, sex: 'male', kneeHeightCm: 52, muacCm: 22 });
+  it('weight (config v2) for a 45-year-old: population equation not configured, no fallback outside its age range', () => {
+    const e = weightFromAnthropometry({ ageYears: 45, sex: 'male', kneeHeightCm: 52, muacCm: 22 }, NUTRITION_CONFIG_V2);
     expect(e.status).toBe('equation_not_configured');
     expect(e.value).toBeNull();
   });
 
-  it('missing equation input is named', () => {
-    const e = weightFromAnthropometry({ ageYears: 70, sex: 'male', kneeHeightCm: 52, muacCm: 24 });
+  it('missing equation input is named (config v2: only Chumlea 1988 configured at 70)', () => {
+    const e = weightFromAnthropometry({ ageYears: 70, sex: 'male', kneeHeightCm: 52, muacCm: 24 }, NUTRITION_CONFIG_V2);
     expect(e.missing).toEqual(['calfCm', 'subscapularSkinfoldMm']);
+  });
+
+  // Config v2.1 (active): the Ross Laboratories knee height + MUAC equations (owner-approved 16 Dec 2026).
+  it('weight (v2.1) black man 45 y: 1.09×52 + 3.14×22 − 83.72 = 42.04 → 42.0', () => {
+    const e = weightFromAnthropometry({ ageYears: 45, sex: 'male', kneeHeightCm: 52, muacCm: 22 });
+    expect(e.value).toBe(42);
+    expect(e.equationId).toBe('wt_ross_black_m_19_59');
+  });
+
+  it('weight (v2.1) black man 70 y: 0.44×52 + 2.86×24 − 39.21 = 52.31 → 52.3 (no calf or skinfold needed)', () => {
+    const e = weightFromAnthropometry({ ageYears: 70, sex: 'male', kneeHeightCm: 52, muacCm: 24 });
+    expect(e.value).toBe(52.3);
+    expect(e.equationId).toBe('wt_ross_black_m_60_80');
+  });
+
+  it('weight (v2.1) black woman 40 y: 1.24×50 + 2.81×28 − 82.48 = 58.2 (owner chose MUAC × 2.81)', () => {
+    const e = weightFromAnthropometry({ ageYears: 40, sex: 'female', kneeHeightCm: 50, muacCm: 28 });
+    expect(e.value).toBe(58.2);
+    expect(e.equationId).toBe('wt_ross_black_f_19_59');
+  });
+
+  it('weight (v2.1) black woman 70 y: 1.50×48 + 2.58×26 − 84.22 = 54.86 → 54.9', () => {
+    expect(weightFromAnthropometry({ ageYears: 70, sex: 'female', kneeHeightCm: 48, muacCm: 26 }).value).toBe(54.9);
+  });
+
+  it('weight (v2.1): no Ross equation under 19; over 80 only Chumlea 1988 (calf and skinfold needed)', () => {
+    expect(weightFromAnthropometry({ ageYears: 17, sex: 'male', kneeHeightCm: 52, muacCm: 22 }).value).toBeNull();
+    const old = weightFromAnthropometry({ ageYears: 85, sex: 'male', kneeHeightCm: 52, muacCm: 24 });
+    expect(old.value).toBeNull();
+    expect(old.missing).toEqual(['calfCm', 'subscapularSkinfoldMm']);
   });
 
   it('MUAC bands: < 23.5 → BMI likely < 20; > 32 → likely > 30', () => {

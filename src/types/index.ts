@@ -208,6 +208,14 @@ export interface VitalSigns {
   weight?: number; // kg
   height?: number; // cm
   bmi?: number;
+  /** How the weight was obtained (absent = measured). 'knee_height_muac' = estimated (Ross equations). */
+  weightMethod?: 'measured' | 'knee_height_muac';
+  /** How the height was obtained (absent = measured). 'knee_height' = estimated (Chumlea equations). */
+  heightMethod?: 'measured' | 'knee_height';
+  /** Heel-to-knee height, cm, when measured for an estimate. */
+  kneeHeightCm?: number;
+  /** Mid-upper arm circumference, cm, when measured. */
+  muacCm?: number;
   painScore?: number; // 0-10
   bloodGlucose?: number; // mmol/L
   notes?: string;

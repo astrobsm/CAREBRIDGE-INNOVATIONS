@@ -4,6 +4,7 @@ import { differenceInYears } from 'date-fns';
 import { Calculator, AlertCircle } from 'lucide-react';
 import { db } from '../../../database';
 import type { Patient } from '../../../types';
+import { isEstimatedHeight, isEstimatedWeight } from '../../clinical/vitalsEstimate';
 import {
   calculateBMI,
   bmiCategory,
@@ -56,7 +57,10 @@ export default function ClinicalCalcCard({
       ? differenceInYears(new Date(), new Date(patient.dateOfBirth))
       : null;
 
-    const bmi = weightKg && heightCm ? calculateBMI(weightKg, heightCm) : null;
+    // From the vitals page's knee height / MUAC estimate (16 Dec 2026): said so, and no BMI from it.
+    const weightEstimated = weightOverride == null && isEstimatedWeight(latestVitals);
+    const heightEstimated = heightOverride == null && isEstimatedHeight(latestVitals);
+    const bmi = weightKg && heightCm && !weightEstimated ? calculateBMI(weightKg, heightCm) : null;
     const ibw = heightCm ? calculateIdealBodyWeight(heightCm, sex) : null;
     const adjBw =
       weightKg && heightCm ? calculateAdjustedBodyWeight(weightKg, heightCm, sex) : null;
@@ -66,7 +70,7 @@ export default function ClinicalCalcCard({
         ? calculateNutrition({ weightKg, heightCm, ageYears, sex })
         : null;
 
-    return { weightKg, heightCm, ageYears, sex, bmi, ibw, adjBw, nutrition };
+    return { weightKg, heightCm, ageYears, sex, bmi, ibw, adjBw, nutrition, weightEstimated, heightEstimated };
   }, [patient, latestVitals, weightOverride, heightOverride]);
   if (!patient) return null;
 
@@ -131,6 +135,13 @@ export default function ClinicalCalcCard({
             </>
           )}
         </div>
+      )}
+
+      {!missing && (derived?.weightEstimated || derived?.heightEstimated) && (
+        <p className="mt-3 text-xs text-amber-800" data-testid="calc-estimated-body">
+          {derived.weightEstimated ? `Weight ${derived.weightKg} kg is estimated from knee height + MUAC (no BMI from it). ` : ''}
+          {derived.heightEstimated ? `Height ${derived.heightCm} cm is estimated from knee height.` : ''}
+        </p>
       )}
 
       <p className="mt-3 text-[10px] leading-tight text-gray-500">
