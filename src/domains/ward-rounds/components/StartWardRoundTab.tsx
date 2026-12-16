@@ -4,7 +4,9 @@
  * Includes optional inline wound reassessment during ward rounds
  */
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { SCAN_DRAFT_PARAM } from '../../results/slipTrayDraft';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -113,6 +115,22 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
     patients?.forEach(p => map.set(p.id!, p));
     return map;
   }, [patients]);
+
+  // Pages taken but not yet sent, and the app reloaded (?scanDraft=<patient>): reopen that patient's scanner.
+  const [params] = useSearchParams();
+  const scanDraftParam = params.get(SCAN_DRAFT_PARAM);
+  useEffect(() => {
+    if (!scanDraftParam || scannerTarget || !admissions) return;
+    const patient = patientMap.get(scanDraftParam);
+    if (!patient) return;
+    const admission = admissions.find(a => a.patientId === scanDraftParam);
+    setScannerTarget({
+      patientId: patient.id,
+      patientName: patientFullName(patient).trim(),
+      hospitalId: admission?.hospitalId || (selectedHospital !== 'all' ? selectedHospital : undefined) || undefined,
+      admissionId: admission?.id,
+    });
+  }, [scanDraftParam, scannerTarget, admissions, patientMap, selectedHospital]);
 
   // Get admitted patients with their wound data
   const admittedPatients = useMemo(() => {

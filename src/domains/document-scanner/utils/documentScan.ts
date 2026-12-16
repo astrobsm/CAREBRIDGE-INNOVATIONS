@@ -54,3 +54,6 @@ export function pagesWithRead(pages: ScannedDocumentPage[], read: Pick<DocumentF
     return r ? { ...p, ocrText: r.text || '' } : p;
   });
 }
+
+/** The key of the document scanner's unsent pages on the device (one per patient, else per page). */
+export const documentDraftKey = (patientId: string | undefined, path: string) => `document:${patientId || path.split(/[?#]/)[0]}`;

@@ -45,7 +45,8 @@ import { nowLocalInput } from '../../photos/components/PhotoCapture';
 import { LAB_PANELS, PANEL_BY_ID, buildResultRows, flagOfResult, panelRows, unitsFor, type EntryRow, type Flag, type Sex } from '../labPanels';
 import { readPastedResults, saveResults } from '../resultsService';
 import { loadPasteDraft, groupPasted, PASTE_MAX_CHARS, savePasteDraft } from '../pasteLab';
-import { clearTrayDraft, loadTrayDraft, saveTrayDraft } from '../slipTrayDraft';
+import { SCAN_DRAFT_PARAM, clearTrayDraft, loadTrayDraft, saveTrayDraft } from '../slipTrayDraft';
+import { useSearchParams } from 'react-router-dom';
 import { aiFailureReason } from '../../../services/aiProxy';
 import { patientIdentifiers } from '../../clinical/services/clerkingService';
 import { FLAG_LABEL } from './TrendChart';
@@ -168,12 +169,21 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patient.id]);
+  const [, setParams] = useSearchParams();
   useEffect(() => {
     if (!trayLoaded.current) return;
     // Read (a scan job holds the pages now) or emptied: nothing to keep.
     if (jobId || !slips.length) void clearTrayDraft(patient.id);
     else void saveTrayDraft(patient.id, slips);
-  }, [slips, jobId, patient.id]);
+    // ?scanDraft=<patient> while pages wait: a reload reopens this sheet with them (16 Dec 2026).
+    const want = jobId || !slips.length ? null : patient.id;
+    setParams(prev => {
+      if ((prev.get(SCAN_DRAFT_PARAM) ?? null) === want) return prev;
+      const next = new URLSearchParams(prev);
+      if (want) next.set(SCAN_DRAFT_PARAM, want); else next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
+  }, [slips, jobId, patient.id, setParams]);
 
   const offered = problems.filter(p => p.status !== 'withdrawn' && p.status !== 'ruled_out');
   const openItems = planItems.filter(i => i.kind === 'investigation' && (i.status === 'pending' || i.status === 'in_progress') && (!problemId || !i.problemId || i.problemId === problemId));

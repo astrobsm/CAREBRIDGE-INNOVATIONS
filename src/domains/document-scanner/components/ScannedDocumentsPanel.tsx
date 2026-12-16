@@ -30,6 +30,7 @@ import { PatientScanJobsList, usePatientScanList } from '../../scan-queue/compon
 import ScanJobViewer from '../../scan-queue/components/ScanJobViewer';
 import type { ScanJob } from '../../scan-queue/records';
 import { patientFullName } from '../../../utils/patientName';
+import { SCAN_DRAFT_PARAM } from '../../results/slipTrayDraft';
 
 interface Props {
   patientId?: string;
@@ -71,6 +72,11 @@ export default function ScannedDocumentsPanel({
   const { jobs, localOnly } = usePatientScanList(patientId, withScanJobs && !!patientId);
   const [params, setParams] = useSearchParams();
   const scanJobParam = withScanJobs ? params.get('scanJob') : null;
+  // Pages taken but not yet sent, and the app reloaded (?scanDraft=): reopen the scanner, which brings them back.
+  const scanDraftParam = withScanJobs ? params.get(SCAN_DRAFT_PARAM) : null;
+  useEffect(() => {
+    if (scanDraftParam && patientId && scanDraftParam === patientId) setScanner(s => s ?? { jobId: null });
+  }, [scanDraftParam, patientId]);
 
   // A scan read in the background, opened from the toast or the tray (?scanJob=).
   useEffect(() => {
@@ -86,9 +92,13 @@ export default function ScannedDocumentsPanel({
 
   const clearScanParam = () => {
     if (!params.get('scanJob')) return;
-    const next = new URLSearchParams(params);
-    next.delete('scanJob');
-    setParams(next, { replace: true });
+    // Functional: the scanner may have just taken ?scanDraft= off the address too.
+    setParams(prev => {
+      const next = new URLSearchParams(prev);
+      next.delete('scanJob');
+      next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
   };
   const openJob = (j: ScanJob) => {
     if (j.target === 'document' && j.status === 'ready') setScanner({ jobId: j.id });

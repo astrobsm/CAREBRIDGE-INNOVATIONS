@@ -22,6 +22,7 @@ import { interpretWithClaude } from '../resultsService';
 import type { Sex } from '../labPanels';
 import { TrendChart } from './TrendChart';
 import { ResultsEntrySheet } from './ResultsEntrySheet';
+import { SCAN_DRAFT_PARAM } from '../slipTrayDraft';
 import { useFormScanJobs } from '../../scan-queue/hooks';
 import { ScanBanner } from '../../scan-queue/components/ScanParts';
 
@@ -78,6 +79,11 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
   const scanJobs = useFormScanJobs('lab_slip', { patientId: patient.id });
   const [params, setParams] = useSearchParams();
   const scanJobParam = params.get('scanJob');
+  // Slip pages taken but not yet read, and the app reloaded (?scanDraft=): reopen the scan with them.
+  const scanDraftParam = params.get(SCAN_DRAFT_PARAM);
+  useEffect(() => {
+    if (scanDraftParam === patient.id) setEntry(e => e ?? 'scan');
+  }, [scanDraftParam, patient.id]);
   useEffect(() => {
     if (!scanJobParam) return;
     setReviewJobId(scanJobParam);
@@ -181,7 +187,10 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
 
       {entry && (
         <ResultsEntrySheet patient={patient} problems={problems} planItems={planItems} investigations={investigations}
-          admissionId={admissionId} initialMode={entry} initialJobId={reviewJobId} onClose={() => { setEntry(null); setReviewJobId(undefined); }} />
+          admissionId={admissionId} initialMode={entry} initialJobId={reviewJobId} onClose={() => {
+            setEntry(null); setReviewJobId(undefined);
+            setParams(prev => { if (!prev.has(SCAN_DRAFT_PARAM)) return prev; const next = new URLSearchParams(prev); next.delete(SCAN_DRAFT_PARAM); return next; }, { replace: true });
+          }} />
       )}
     </div>
   );

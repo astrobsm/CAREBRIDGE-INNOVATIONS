@@ -32,6 +32,8 @@ import { useFormScanJobs } from '../../scan-queue/hooks';
 import { asCaptured } from '../../scan-queue/capture';
 import { EarlierScans, SavedOnDevice, confirmDiscard } from '../../scan-queue/components/ScanParts';
 import type { ScanJob } from '../../scan-queue/records';
+import { useSearchParams } from 'react-router-dom';
+import { SCAN_DRAFT_PARAM, clearPageDraft, loadPageDraft, savePageDraft } from '../../results/slipTrayDraft';
 import {
   OUTCOMES, PHASE_LABEL, TRANSFUSION_PHASES, chartFieldsFromScan, chartProblems, groupByPhase, readingProblems, transfusionScanText,
   type TransfusionChartScan, type TransfusionPhase, type TransfusionScanReading,
@@ -121,10 +123,53 @@ export default function TransfusionChartScanSheet({ open, onClose, hospitalId, i
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; unwatch.current(); }; }, []);
   const earlier = useFormScanJobs('transfusion_chart', patient ? { patientId: patient.id } : { path: open ? TRANSFUSION_SCAN_PATH : undefined });
 
+  // Pages taken but not yet sent are kept on the device as they are taken (a
+  // reload while the camera is open brings them back), with ?scanDraft= in the
+  // address so the reloaded page reopens this sheet (16 Dec 2026).
+  const draftKey = `transfusion:${user?.id ?? 'signed-out'}`;
+  const [, setParams] = useSearchParams();
+  const [restored, setRestored] = useState(0);
+  const draftLoaded = useRef(false);
+  useEffect(() => {
+    if (!open) { draftLoaded.current = false; return; }
+    if (initialJobId) { draftLoaded.current = true; return; }
+    let live = true;
+    void loadPageDraft(draftKey).then(async ({ pages, meta }) => {
+      if (!live || !pages.length) return;
+      setPhotos(ps => (ps.length ? ps : pages));
+      setRestored(pages.length);
+      if (meta.patientId) { const p = await db.patients.get(meta.patientId); if (live && p) setPatient(cur => cur ?? p); }
+    }).finally(() => { draftLoaded.current = true; });
+    return () => { live = false; };
+  }, [open, initialJobId, draftKey]);
+  useEffect(() => {
+    if (!open || !draftLoaded.current) return;
+    const keep = job ? [] : photos;
+    void savePageDraft(draftKey, keep, { patientId: patient?.id });
+    const want = keep.length ? '1' : null;
+    setParams(prev => {
+      if ((prev.get(SCAN_DRAFT_PARAM) ?? null) === want) return prev;
+      const next = new URLSearchParams(prev);
+      if (want) next.set(SCAN_DRAFT_PARAM, want); else next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
+  }, [open, photos, job, patient?.id, draftKey, setParams]);
+
   const reset = () => {
-    setPatient(null); setPhotos([]); setJob(null); setDeferred(null); setScan(null); setError(null);
+    setPatient(null); setPhotos([]); setJob(null); setDeferred(null); setScan(null); setError(null); setRestored(0);
   };
-  const close = () => { reset(); onClose(); };
+  const close = () => {
+    // Closing drops the pages not yet sent: ask first.
+    if (photos.length && !job && !window.confirm(`Discard the ${photos.length} page${photos.length === 1 ? '' : 's'} you took? They have not been saved or read yet.`)) return;
+    void clearPageDraft(draftKey);
+    setParams(prev => {
+      if (!prev.has(SCAN_DRAFT_PARAM)) return prev;
+      const next = new URLSearchParams(prev);
+      next.delete(SCAN_DRAFT_PARAM);
+      return next;
+    }, { replace: true });
+    reset(); onClose();
+  };
 
   const addFiles = async (list: FileList | null) => {
     if (!list?.length) return;
@@ -278,6 +323,11 @@ export default function TransfusionChartScanSheet({ open, onClose, hospitalId, i
             {!scan && (
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-2">Chart photographs (up to {AI_MAX_IMAGES} pages)</label>
+                {restored > 0 && photos.length > 0 && (
+                  <p className="mb-2 rounded-lg bg-emerald-50 px-2 py-1 text-xs text-emerald-800" data-testid="scan-draft-restored">
+                    {restored} page{restored === 1 ? '' : 's'} you took earlier {restored === 1 ? 'was' : 'were'} kept on this device.
+                  </p>
+                )}
                 <div className="flex flex-wrap gap-2 mb-3">
                   {photos.map((p, i) => (
                     <div key={p.id} className="relative">
