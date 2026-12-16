@@ -48,10 +48,22 @@ const REPLY = JSON.stringify({
 });
 
 describe('the questions', () => {
-  it('the wound question is the stage-1 prompt, unchanged', () => {
-    expect(createHash('sha256').update(WOUND_REVIEW_SYSTEM_PROMPT).digest('hex'))
-      .toBe('4de8d3e75f3a973ebb327e7addb93a86726d1281a81c2a2d6e2db48a5843d2a3');
+  it('the wound question is the owner-confirmed prompt (16 Dec 2026: eschar and foreign body added)', () => {
     expect(reviewSystemPrompt('wound')).toBe(WOUND_REVIEW_SYSTEM_PROMPT);
+    expect(WOUND_REVIEW_SYSTEM_PROMPT).toMatch(/necrosis, eschar, epithelium, exposed bone, tendon or hardware\), any foreign body/);
+    expect(WOUND_REVIEW_SYSTEM_PROMPT).toMatch(/escalate now, including a retained foreign body that needs removing\./);
+  });
+
+  it('every prompt is the text the owner confirmed: a change needs the owner first', () => {
+    const sha = (focus: Parameters<typeof reviewSystemPrompt>[0]) => createHash('sha256').update(reviewSystemPrompt(focus)).digest('hex');
+    expect({ wound: sha('wound'), scar: sha('scar'), burn: sha('burn'), npwt: sha('npwt'), graft: sha('graft'), donor: sha('donor') }).toEqual({
+      wound: 'b4e8cac20e6d65348abd989f203bdcf2b5eb0d3f3a30b9d481f3501b9fad660a',
+      scar: 'c217721e571e41a4b92d0aa804aa5162cca790fee15111d6d8968eeec86e7380',
+      burn: 'ade39bcf34218c9c6a1a614423e79c33069280c890cf4616a6d906e51972dbfb',
+      npwt: 'c54e32661d198207df5f1c507366bdd5f7b0f8d1d60097cc9baa8864284bf50d',
+      graft: 'c4a4c3e8b577d3762b3d142f1371924bea08372d33e760a6bf80fc0987a37973',
+      donor: '658076baa4aaae89217dbe34d27455b28d42a750dbb2b8352519eb91c17fe2e0',
+    });
   });
 
   it('scar, burn and NPWT each have their own question, same reply shape, no provider named', () => {
