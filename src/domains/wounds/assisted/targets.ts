@@ -67,6 +67,9 @@ export function woundMonitorTarget(
     assessment: {
       assessedAt: at, lengthCm: a.lengthCm, widthCm: a.widthCm, depthCm: a.depthCm, areaCm2: a.areaCm2,
       granulationPct: a.granulationPct, sloughPct: a.sloughPct, necroticPct: a.necroticPct, epithelialPct: a.epithelialPct,
+      escharPct: a.escharPct, exposedBonePct: a.exposedBonePct, exposedTendonPct: a.exposedTendonPct,
+      exposedHardwarePct: a.exposedHardwarePct,
+      foreignBody: a.foreignBody ? (a.foreignBodyNote || true) : undefined,
       exudateAmount: a.exudateAmount, exudateType: a.exudateType, odour: a.odor, painLevel: a.painLevel,
       periwound: a.periWoundCondition, infectionSigns: a.infectionSigns, dressing: a.dressingType,
       scaleReliable: a.scaleReliable, notes: a.clinicalDescription,

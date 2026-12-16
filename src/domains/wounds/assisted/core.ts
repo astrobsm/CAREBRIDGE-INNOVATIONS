@@ -331,6 +331,9 @@ export interface WoundReviewContextInput {
   assessment?: {
     assessedAt?: string; lengthCm?: number | null; widthCm?: number | null; depthCm?: number | null; areaCm2?: number | null;
     granulationPct?: number | null; sloughPct?: number | null; necroticPct?: number | null; epithelialPct?: number | null;
+    escharPct?: number | null; exposedBonePct?: number | null; exposedTendonPct?: number | null; exposedHardwarePct?: number | null;
+    /** Ticked foreign body: its note, or true when ticked without one. */
+    foreignBody?: string | boolean;
     exudateAmount?: string; exudateType?: string; odour?: boolean; painLevel?: number | null; periwound?: string;
     infectionSigns?: string[]; dressing?: string; scaleReliable?: boolean; notes?: string;
   };

@@ -67,6 +67,10 @@ export function measurementFromTraces(
       sloughPct: composition.percent.slough,
       necroticPct: composition.percent.necrotic,
       epithelialPct: composition.percent.epithelialised,
+      escharPct: composition.percent.eschar,
+      exposedBonePct: composition.percent.exposed_bone,
+      exposedTendonPct: composition.percent.exposed_tendon,
+      exposedHardwarePct: composition.percent.exposed_hardware,
     } : {}),
   });
   return { total, apply };
@@ -90,6 +94,13 @@ export function assessmentFieldValues(
     sloughPct: numOrNull(m.sloughPct),
     necroticPct: numOrNull(m.necroticPct),
     epithelialPct: numOrNull(m.epithelialPct),
+    escharPct: numOrNull(m.escharPct),
+    exposedBonePct: numOrNull(m.exposedBonePct),
+    exposedTendonPct: numOrNull(m.exposedTendonPct),
+    exposedHardwarePct: numOrNull(m.exposedHardwarePct),
+    // A finding, not a share of the bed: the note goes with the tick.
+    foreignBody: m.foreignBody === true,
+    foreignBodyNote: m.foreignBody === true ? (m.foreignBodyNote?.trim() || undefined) : undefined,
     healingStage: m.healingStage,
     clinicalDescription: m.clinicalDescription,
     calibrationType: opts.calibrationType || undefined,

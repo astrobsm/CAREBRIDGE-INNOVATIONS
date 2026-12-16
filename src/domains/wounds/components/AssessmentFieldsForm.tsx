@@ -15,6 +15,7 @@ import {
   type ExudateAmount, type ExudateType, type TissueType, type WoundAssessment,
 } from '../monitorTypes';
 import { Chip, Field, NumField } from './monitorUi';
+import { WOUND_TISSUE_FIELDS } from '../tissueFields';
 import { DressingQuickPicks } from './DressingQuickPicks';
 
 const TISSUE_TYPES: TissueType[] = ['epithelial', 'granulation', 'slough', 'necrotic', 'eschar'];
@@ -55,10 +56,9 @@ export const AssessmentFieldsForm: React.FC<{
         <NumField label="Width (cm)" value={m.widthCm} onChange={v => setField('widthCm', v)} />
         <NumField label="Area (cm²) *" value={m.areaCm2} onChange={v => setField('areaCm2', v)} />
         <NumField label="Perimeter (cm)" value={m.perimeterCm} onChange={v => setField('perimeterCm', v)} />
-        <NumField label="Granulation %" value={m.granulationPct} onChange={v => setField('granulationPct', v)} />
-        <NumField label="Slough %" value={m.sloughPct} onChange={v => setField('sloughPct', v)} />
-        <NumField label="Necrotic %" value={m.necroticPct} onChange={v => setField('necroticPct', v)} />
-        <NumField label="Epithelial %" value={m.epithelialPct} onChange={v => setField('epithelialPct', v)} />
+        {WOUND_TISSUE_FIELDS.map(t => (
+          <NumField key={t.field} label={`${t.label} %`} value={m[t.field]} onChange={v => setField(t.field, v)} />
+        ))}
       </div>
       {tissueTotalWarning(tissuePercentTotal(m)) && (
         <p className="-mt-2 mb-4 text-xs text-amber-700 flex gap-1.5" role="alert">
@@ -80,6 +80,33 @@ export const AssessmentFieldsForm: React.FC<{
               </Chip>
             ))}
           </div>
+        </div>
+
+        {/* Foreign body: a tick-box finding with what it is (owner's choice, 16 Dec 2026). */}
+        <div className="mb-3">
+          <label className="inline-flex items-center gap-2 text-sm text-gray-800">
+            <input
+              type="checkbox"
+              checked={!!m.foreignBody}
+              onChange={e => onChange(prev => ({
+                ...prev,
+                foreignBody: e.target.checked || undefined,
+                foreignBodyNote: e.target.checked ? prev.foreignBodyNote : undefined,
+              }))}
+              data-testid="foreign-body"
+            />
+            Foreign body in the wound
+          </label>
+          {m.foreignBody && (
+            <input
+              type="text"
+              value={m.foreignBodyNote ?? ''}
+              onChange={e => setValue('foreignBodyNote', e.target.value || undefined)}
+              placeholder="What it is, e.g. retained suture, gravel, dressing fibre"
+              className="mt-1.5 w-full border rounded-lg px-3 py-2 text-sm"
+              data-testid="foreign-body-note"
+            />
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3 mb-3">

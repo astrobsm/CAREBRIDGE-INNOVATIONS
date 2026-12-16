@@ -51,6 +51,7 @@ import {
   simplify,
   tissueComposition,
   traceDimensionsCm,
+  REMAINDER_TISSUES,
   WOUND_TISSUES,
   type Point,
   type SurfaceKind,
@@ -179,6 +180,11 @@ const STYLE: Record<TraceRole, { stroke: string; fill: string; label: string }> 
   necrotic: { stroke: '#B388FF', fill: 'rgba(179,136,255,0.24)', label: 'Necrotic' },
   graft_take: { stroke: '#76FF03', fill: 'rgba(118,255,3,0.20)', label: 'Good take' },
   suspicious: { stroke: '#FF9100', fill: 'rgba(255,145,0,0.26)', label: 'Suspicious' },
+  // Wound bed, 16 Dec 2026: eschar beside necrotic; exposed structures each their own.
+  eschar: { stroke: '#A1887F', fill: 'rgba(109,76,65,0.34)', label: 'Eschar' },
+  exposed_bone: { stroke: '#B0BEC5', fill: 'rgba(176,190,197,0.32)', label: 'Exposed bone' },
+  exposed_tendon: { stroke: '#536DFE', fill: 'rgba(83,109,254,0.26)', label: 'Exposed tendon' },
+  exposed_hardware: { stroke: '#FF6E40', fill: 'rgba(255,110,64,0.26)', label: 'Exposed hardware' },
 };
 
 const CAL_COLOUR = '#0E9F6E';
@@ -282,6 +288,8 @@ export default function WoundTracer({
   const historyScope: HistoryEntry['scope'] = guided ? step : 'free';
   const effectiveRemainder: TissueRemainder = guided ? (remainderChosen ? remainder : 'unassigned') : remainder;
   const tissueKinds = surfaceKinds.filter(isWoundTissue);
+  // What the untraced rest may be called: granulation, slough, eschar or epithelialised (owner, 16 Dec 2026).
+  const remainderKinds = REMAINDER_TISSUES.filter(k => tissueKinds.includes(k));
 
   const setDrawMethod = (m: DrawMethod) => {
     setDrawMethodState(m);
@@ -1149,7 +1157,7 @@ export default function WoundTracer({
             </span>{' '}of the wound.
           </p>
           <div role="radiogroup" aria-label="The untraced remainder is" className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {tissueKinds.map(k => {
+            {remainderKinds.map(k => {
               const on = remainderChosen && remainder === k;
               return (
                 <button key={k} type="button" role="radio" aria-checked={on}
@@ -1169,7 +1177,7 @@ export default function WoundTracer({
           </div>
           {remainderChosen ? (
             <p className="text-xs text-gray-700 tabular-nums">
-              Entered: {tissueKinds.map(k => `${STYLE[k].label} ${summary.tissues[k].percent}%`).join(' · ')}
+              Entered: {tissueKinds.filter(k => summary.tissues[k].percent > 0).map(k => `${STYLE[k].label} ${summary.tissues[k].percent}%`).join(' · ')}
               {summary.unassignedPercent > 0 ? ` · Unassigned ${summary.unassignedPercent}%` : ''}
             </p>
           ) : (
@@ -1481,13 +1489,14 @@ export default function WoundTracer({
                   onChange={e => setRemainder(e.target.value as TissueRemainder)}
                   className="border border-gray-300 rounded px-1.5 py-1 text-xs"
                 >
-                  {WOUND_TISSUES.map(k => <option key={k} value={k}>{STYLE[k].label}</option>)}
+                  {[...REMAINDER_TISSUES, ...(remainder !== 'unassigned' && !REMAINDER_TISSUES.includes(remainder) ? [remainder] : [])]
+                    .map(k => <option key={k} value={k}>{STYLE[k].label}</option>)}
                   <option value="unassigned">Leave unassigned</option>
                 </select>
               </label>
               {composition && (
                 <p className="text-xs text-gray-700 tabular-nums">
-                  {WOUND_TISSUES.map(k => `${STYLE[k].label} ${composition.percent[k]}%`).join(' · ')}
+                  {WOUND_TISSUES.filter(k => composition.percent[k] > 0).map(k => `${STYLE[k].label} ${composition.percent[k]}%`).join(' · ')}
                   {composition.unassignedPercent > 0 ? ` · Unassigned ${composition.unassignedPercent}%` : ''}
                 </p>
               )}

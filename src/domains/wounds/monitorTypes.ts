@@ -191,6 +191,17 @@ export interface WoundAssessment {
   sloughPct?: number | null;
   necroticPct?: number | null;
   epithelialPct?: number | null;
+  /** Dry, black, leathery dead tissue (necrotic stays for other dead tissue). 16 Dec 2026. */
+  escharPct?: number | null;
+  /** Exposed structures, each its own share of the wound (16 Dec 2026). */
+  exposedBonePct?: number | null;
+  exposedTendonPct?: number | null;
+  /** Plate, screw, wire or other implant showing. */
+  exposedHardwarePct?: number | null;
+  /** A foreign body in the wound: a tick-box finding, not a traced share (owner's choice, 16 Dec 2026). */
+  foreignBody?: boolean;
+  /** What it is, e.g. retained suture, gravel, dressing fibre. */
+  foreignBodyNote?: string;
   healingStage?: string;
   clinicalDescription?: string;
   aiConfidence?: number;

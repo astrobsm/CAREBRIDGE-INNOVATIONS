@@ -48,14 +48,24 @@ export type SurfaceKind =
   /** Skin graft: graft that is adherent, pink and blanching. */
   | 'graft_take'
   /** Skin graft: graft at risk (dusky, blistered, over a haematoma or seroma). */
-  | 'suspicious';
+  | 'suspicious'
+  /** Wound bed: dry, black, leathery dead tissue (necrotic stays for other dead tissue). Owner's choice, 16 Dec 2026. */
+  | 'eschar'
+  /** Wound bed: exposed structures, each traced with its own share (owner's choice, 16 Dec 2026). */
+  | 'exposed_bone'
+  | 'exposed_tendon'
+  /** Plate, screw, wire or other implant showing in the wound. */
+  | 'exposed_hardware';
 
 export const SURFACE_KINDS: SurfaceKind[] = [
   'raw', 'slough', 'epithelialised', 'granulation', 'necrotic', 'graft_take', 'suspicious',
+  'eschar', 'exposed_bone', 'exposed_tendon', 'exposed_hardware',
 ];
 
 /** Surfaces that mean the wound is not yet closed at that spot. */
-const NOT_EPITHELIALISED: SurfaceKind[] = ['raw', 'slough', 'granulation', 'necrotic'];
+const NOT_EPITHELIALISED: SurfaceKind[] = [
+  'raw', 'slough', 'granulation', 'necrotic', 'eschar', 'exposed_bone', 'exposed_tendon', 'exposed_hardware',
+];
 
 /**
  * What a traced ring represents.
@@ -147,6 +157,7 @@ function emptySurfaces(): Record<SurfaceKind, SurfaceTally> {
     raw: emptyTally(), slough: emptyTally(), epithelialised: emptyTally(),
     granulation: emptyTally(), necrotic: emptyTally(),
     graft_take: emptyTally(), suspicious: emptyTally(),
+    eschar: emptyTally(), exposed_bone: emptyTally(), exposed_tendon: emptyTally(), exposed_hardware: emptyTally(),
   };
 }
 
@@ -651,9 +662,26 @@ export function roundToTotal(values: number[], total = 100): number[] {
   return floors;
 }
 
-/** The four tissues a wound assessment records as percentages. */
-export const WOUND_TISSUES = ['granulation', 'slough', 'necrotic', 'epithelialised'] as const;
+/**
+ * The tissues a wound assessment records as percentages. Eschar and the
+ * exposed structures were added on 16 Dec 2026 (owner's choice): eschar sits
+ * beside necrotic, and bone, tendon and hardware are each their own share.
+ */
+export const WOUND_TISSUES = [
+  'granulation', 'slough', 'necrotic', 'eschar', 'epithelialised', 'exposed_bone', 'exposed_tendon', 'exposed_hardware',
+] as const;
 export type WoundTissue = typeof WOUND_TISSUES[number];
+
+/**
+ * What the untraced rest of a wound may be called (owner's choice, 16 Dec
+ * 2026): granulation, slough, eschar or epithelialised. A tracing saved
+ * earlier with another remainder (necrotic) is still measured as saved.
+ */
+export const REMAINDER_TISSUES: readonly WoundTissue[] = ['granulation', 'slough', 'eschar', 'epithelialised'];
+
+/** Zero for every recorded tissue. */
+export const zeroByTissue = <T,>(v: T): Record<WoundTissue, T> =>
+  Object.fromEntries(WOUND_TISSUES.map(k => [k, v])) as Record<WoundTissue, T>;
 
 /**
  * What the untraced part of the outline counts as.
@@ -727,7 +755,7 @@ export function tissueComposition(
   const target = options.samples ?? 40000;
   const step = Math.max(Math.sqrt(((maxX - minX) * (maxY - minY)) / target), 0.5);
 
-  const counts: Record<WoundTissue, number> = { granulation: 0, slough: 0, necrotic: 0, epithelialised: 0 };
+  const counts: Record<WoundTissue, number> = zeroByTissue(0);
   let inWound = 0, unlabelled = 0;
   for (let y = minY + step / 2; y < maxY; y += step) {
     for (let x = minX + step / 2; x < maxX; x += step) {
@@ -749,7 +777,7 @@ export function tissueComposition(
   const outlineCm2 = scaleOk ? outlineGeom.areaPx / (pixelsPerCm! * pixelsPerCm!) : null;
 
   if (inWound === 0) {
-    const zero = { granulation: 0, slough: 0, necrotic: 0, epithelialised: 0 };
+    const zero = zeroByTissue(0);
     return {
       percent: zero, unassignedPercent: 100, tracedOutsideMargin,
       areaCm2: Object.fromEntries(WOUND_TISSUES.map(k => [k, scaleOk ? 0 : null])) as Record<WoundTissue, number | null>,

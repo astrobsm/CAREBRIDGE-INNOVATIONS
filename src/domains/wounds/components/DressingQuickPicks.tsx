@@ -15,7 +15,7 @@ const COVERT = new Set(['Delayed healing', 'Friable granulation']);
 export function suggestionForAssessment(m: Partial<WoundAssessment>) {
   const infected = (m.infectionSigns ?? []).some(s => !COVERT.has(s)) || m.exudateType === 'purulent' || m.odor === true;
   const beds = bedStatesFrom({
-    tissueTypes: m.tissueTypes, sloughPct: m.sloughPct, necroticPct: m.necroticPct,
+    tissueTypes: m.tissueTypes, sloughPct: m.sloughPct, necroticPct: m.necroticPct, escharPct: m.escharPct,
     exudateAmount: m.exudateAmount, infected: infected || null,
   });
   return suggestDressings({ beds, painScore: m.painLevel });

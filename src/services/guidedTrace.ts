@@ -108,16 +108,22 @@ export function polygonFromClicks(points: Point[], minSpacingPx = 1): Point[] | 
 }
 
 /** The assessment fields each traced tissue fills. */
-export type TissueFieldKey = 'granulationPct' | 'sloughPct' | 'necroticPct' | 'epithelialPct';
+export type TissueFieldKey =
+  | 'granulationPct' | 'sloughPct' | 'necroticPct' | 'epithelialPct'
+  | 'escharPct' | 'exposedBonePct' | 'exposedTendonPct' | 'exposedHardwarePct';
 
 export const TISSUE_FIELD: Record<WoundTissue, TissueFieldKey> = {
   granulation: 'granulationPct',
   slough: 'sloughPct',
   necrotic: 'necroticPct',
   epithelialised: 'epithelialPct',
+  eschar: 'escharPct',
+  exposed_bone: 'exposedBonePct',
+  exposed_tendon: 'exposedTendonPct',
+  exposed_hardware: 'exposedHardwarePct',
 };
 
-/** The four % fields of the assessment, from a tissue composition. */
+/** The tissue % fields of the assessment, from a tissue composition. */
 export function tissueFieldsFromComposition(c: TissueComposition): Record<TissueFieldKey, number> {
   return Object.fromEntries(
     WOUND_TISSUES.map(k => [TISSUE_FIELD[k], c.percent[k]]),

@@ -83,7 +83,10 @@ describe('tissue composition from a tracing', () => {
 
   it('the whole outline takes the remainder when no tissue is traced', () => {
     const c = tissueComposition([trace('total', wound)], 10, 'granulation')!;
-    expect(c.percent).toEqual({ granulation: 100, slough: 0, necrotic: 0, epithelialised: 0 });
+    expect(c.percent).toEqual({
+      granulation: 100, slough: 0, necrotic: 0, epithelialised: 0,
+      eschar: 0, exposed_bone: 0, exposed_tendon: 0, exposed_hardware: 0,
+    });
     expect(c.unassignedPercent).toBe(0);
     expect(c.areaCm2.granulation).toBeCloseTo(8, 1);
   });
