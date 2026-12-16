@@ -7,6 +7,7 @@ import {
   assessNutrition, estimateEnergy, estimateProtein, assessRefeedingRisk, refeedingSchedule, planWeightGoal,
   screenMust, harrisBenedict, mifflinStJeor, NUTRITION_CONFIG_V1, type EnergyEstimate,
 } from '../engine';
+import { NUTRITION_CONFIG_V2 } from '../engine/config';
 
 const byId = (xs: EnergyEstimate[], id: EnergyEstimate['id']) => xs.find(x => x.id === id)!;
 
@@ -231,11 +232,13 @@ describe('Worked example 4: diabetic outpatient, weight-loss plan', () => {
 // ─────────────────────────────────────────────────────────────────────────
 describe('Worked example 5: no measurable weight (MUAC and knee-height path)', () => {
   // Bed-bound man, 45 y, cannot be weighed or stood. Knee height 52 cm, MUAC 22 cm.
-  const r = assessNutrition({
-    patient: { ageYears: 45, sex: 'male', dialysis: false, parenteralNutrition: false },
+  // Config v2: no weight equation for this age. v2.1 (active) adds the Ross equations.
+  const bedBound = {
+    patient: { ageYears: 45, sex: 'male' as const, dialysis: false, parenteralNutrition: false },
     anthropometry: { kneeHeightCm: 52, muacCm: 22 },
     must: { acuteDiseaseEffect: false },
-  });
+  };
+  const r = assessNutrition(bedBound, NUTRITION_CONFIG_V2);
   if (r.status === 'refer') throw new Error('unexpected referral');
 
   it('height from knee height (Chumlea 1994 black men): 73.42 + 1.79 × 52 = 166.5 cm', () => {
@@ -247,7 +250,16 @@ describe('Worked example 5: no measurable weight (MUAC and knee-height path)', (
     expect(r.ibw.value).toBe(62.8);
   });
 
-  it('weight: the population equation for this age is not configured — reported, not guessed', () => {
+  it('v2.1: weight from knee height + MUAC (Ross, black men 19–59) = 1.09×52 + 3.14×22 − 83.72 = 42.0 kg, and energy flows', () => {
+    const now = assessNutrition(bedBound);
+    if (now.status === 'refer') throw new Error('unexpected referral');
+    expect(now.configVersion).toBe('2.1.0');
+    expect(now.weight.value).toBe(42);
+    expect(now.bmi.value).toBeNull(); // never a BMI from an estimated weight (v2 rule)
+    expect(byId(now.energy, 'mifflin_st_jeor').value).not.toBeNull();
+  });
+
+  it('v2: weight: the population equation for this age is not configured — reported, not guessed', () => {
     expect(r.weight.value).toBeNull();
     expect(r.weight.status).toBe('equation_not_configured');
     expect(r.status).toBe('incomplete');
@@ -283,7 +295,7 @@ describe('Worked example 5: no measurable weight (MUAC and knee-height path)', (
     expect(m.value).toBe(1243);
     expect(m.assumptions.join(' ')).toMatch(/Weight is estimated/);
     // Config v2: the estimated weight still feeds energy, but makes no BMI; MUST reads MUAC (24 cm: middle band).
-    const now = assessNutrition(input);
+    const now = assessNutrition(input, NUTRITION_CONFIG_V2);
     if (now.status === 'refer') throw new Error('unexpected referral');
     expect(now.weight.value).toBe(55);
     expect(now.bmi.value).toBeNull();

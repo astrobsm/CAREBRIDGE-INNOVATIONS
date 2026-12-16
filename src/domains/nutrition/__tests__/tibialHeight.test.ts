@@ -72,11 +72,18 @@ describe('height: order of preference (v2)', () => {
 describe('assessment with config v2', () => {
   const bedBound = { patient: { ageYears: 40, sex: 'female' as const }, anthropometry: { tibialLengthCm: 35, muacCm: 22 }, must: { acuteDiseaseEffect: false } };
 
-  it('new assessments use v2', () => {
-    expect(ACTIVE_NUTRITION_CONFIG.version).toBe('2.0.0');
-    expect(assessNutrition(bedBound).configVersion).toBe('2.0.0');
+  it('new assessments use v2.1 (v2 plus the Ross weight equations); v2 stays for stored assessments', () => {
+    expect(ACTIVE_NUTRITION_CONFIG.version).toBe('2.1.0');
+    expect(assessNutrition(bedBound).configVersion).toBe('2.1.0');
     expect(auditConfig(NUTRITION_CONFIG_V2)).toEqual([]);
-    expect(Object.keys(NUTRITION_CONFIGS)).toEqual(['1.0.0', '2.0.0']);
+    expect(auditConfig(ACTIVE_NUTRITION_CONFIG)).toEqual([]);
+    expect(Object.keys(NUTRITION_CONFIGS)).toEqual(['1.0.0', '2.0.0', '2.1.0']);
+    // v2.1 changes only the weight equations and their citation.
+    const { anthropometry: a21, sources: s21, version: _v, effectiveDate: _d, changelog: _c, ...rest21 } = ACTIVE_NUTRITION_CONFIG;
+    const { anthropometry: a2, sources: s2, version: _v2, effectiveDate: _d2, changelog: _c2, ...rest2 } = NUTRITION_CONFIG_V2;
+    expect(rest21).toEqual(rest2);
+    expect({ ...a21, weightEquations: null }).toEqual({ ...a2, weightEquations: null });
+    expect({ ...s21, rossRaceSpecificWeight: null }).toEqual({ ...s2, rossRaceSpecificWeight: null });
   });
 
   it('estimates height from tibial length with its SEE; no BMI without a weight; MUST BMI step from MUAC', () => {

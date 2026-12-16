@@ -74,7 +74,11 @@ export function latestOf<T extends { measuredAt: string }>(rows: T[]): T | undef
 }
 
 /** A vital-signs row as far as weight and height go. */
-export interface VitalsLike { id?: string; weight?: number | null; height?: number | null; recordedAt: Date | string }
+export interface VitalsLike {
+  id?: string; weight?: number | null; height?: number | null; recordedAt: Date | string;
+  /** Vital signs since 16 Dec 2026 say when the weight or height was estimated from knee height / MUAC. */
+  weightMethod?: string | null; heightMethod?: string | null;
+}
 
 /**
  * Weight history from both sources (nutrition measurements and vital signs),
@@ -84,7 +88,7 @@ export interface VitalsLike { id?: string; weight?: number | null; height?: numb
 export function weightHistory(measurements: NutritionMeasurement[], vitals: VitalsLike[]): WeightPoint[] {
   const pts = new Map<string, number>();
   for (const v of vitals) {
-    if (typeof v.weight === 'number' && v.weight > 0) pts.set(new Date(v.recordedAt).toISOString(), v.weight);
+    if (typeof v.weight === 'number' && v.weight > 0 && v.weightMethod !== 'knee_height_muac') pts.set(new Date(v.recordedAt).toISOString(), v.weight);
   }
   for (const m of measurements) {
     if (m.kind === 'weight' && m.method !== 'estimated') pts.set(new Date(m.measuredAt).toISOString(), m.value);
