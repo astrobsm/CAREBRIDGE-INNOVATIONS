@@ -29,10 +29,10 @@ import type { Patient } from '../../../types';
 import type { TracerCalibration } from '../../../components/clinical/WoundTracer';
 import type { SurfaceKind, TissueRemainder, Trace } from '../../../services/planimetry';
 import { WOUND_TISSUES } from '../../../services/planimetry';
-import { detectCalibrationMarker } from '../../../services/woundMeasurementEngine';
 import { addAssessment, createWound } from '../services/woundMonitorService';
 import type { MonitoredWound, WoundAssessment } from '../monitorTypes';
-import { TRACE_FRAME_MAX_PX, decodeImageToCanvas, prepareTraceFrame } from '../services/capturedFrame';
+import { decodeImageToCanvas } from '../services/capturedFrame';
+import { readWoundPhoto } from '../services/readWoundPhoto';
 import { buildRawFramePhoto, buildTracedPhoto, tracingKey, type LiveTracing } from '../services/assessmentEdit';
 import { assessmentFieldValues, measurementFromTraces } from '../services/assessmentForm';
 import { blankNewWound, newWoundProblem, newWoundRecord, type NewWoundDetails } from '../services/woundRegistration';
@@ -57,57 +57,15 @@ const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'
 /** The tissues traced on a wound bed, as in the single assessment. */
 const WOUND_TRACE_KINDS: SurfaceKind[] = [...WOUND_TISSUES];
 
-/** JPEG quality of the stored frame (the single assessment keeps its frame at the same). */
-const SOURCE_FRAME_QUALITY = 0.8;
-
 /** Wait this long after a change before writing the draft (flushed at once when the page is hidden). */
 const PERSIST_DELAY_MS = 500;
 
 const NEW_WOUND = '__new__';
 
-const round = (v: number) => Math.round(v * 10) / 10;
 const uid = () => crypto.randomUUID();
 const nowIso = () => new Date().toISOString();
 
 const woundName = (w?: Pick<MonitoredWound, 'label' | 'woundType'> | null) => w?.label || w?.woundType || 'Wound';
-
-/**
- * Read a photograph into the batch: downscaled to the traced frame (the same
- * limit as the single assessment) and its marker looked for on the full frame.
- */
-async function readBatchPhoto(file: File): Promise<BatchPhoto> {
-  const bitmap = await createImageBitmap(file);
-  const full = document.createElement('canvas');
-  full.width = bitmap.width;
-  full.height = bitmap.height;
-  const ctx = full.getContext('2d');
-  if (!ctx) throw new Error('Could not read the photograph.');
-  ctx.drawImage(bitmap, 0, 0);
-  bitmap.close?.();
-
-  let detected: BatchPhoto['detected'] = null;
-  const frame = prepareTraceFrame(full, TRACE_FRAME_MAX_PX);
-  try {
-    const c = await detectCalibrationMarker(full);
-    if (c?.pixelsPerCm) {
-      const ratio = frame.width / full.width;
-      detected = { pixelsPerCm: round(c.pixelsPerCm * ratio), method: c.method, label: 'detected green marker' };
-    }
-  } catch (e) {
-    console.warn('[WoundBatch] Marker detection failed:', e);
-  }
-  // Release the full-size frame before the next photo arrives.
-  full.width = 0;
-  full.height = 0;
-  return {
-    id: uid(),
-    dataUrl: frame.canvas.toDataURL('image/jpeg', SOURCE_FRAME_QUALITY),
-    width: frame.width,
-    height: frame.height,
-    takenAt: nowIso(),
-    detected,
-  };
-}
 
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -244,7 +202,7 @@ export default function BatchMeasureFlow({ patient, wounds, resume, onClose, onS
   const addFile = async (file: File) => {
     setReading(true);
     try {
-      const photo = await readBatchPhoto(file);
+      const photo = await readWoundPhoto(file);
       const itemId = uid();
       commit(d => addPhoto(d, photo, itemId, nowIso(), defaultTarget(allWounds.length)), true);
       setExpandedId(itemId);

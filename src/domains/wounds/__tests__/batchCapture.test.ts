@@ -253,6 +253,8 @@ describe('the shared assessment form helpers', () => {
 describe('the batch flow reuses the single assessment', () => {
   const flow = readFileSync(join(process.cwd(), 'src/domains/wounds/components/BatchMeasureFlow.tsx'), 'utf8');
   const store = readFileSync(join(process.cwd(), 'src/domains/wounds/services/batchDraftStore.ts'), 'utf8');
+  const reader = readFileSync(join(process.cwd(), 'src/domains/wounds/services/readWoundPhoto.ts'), 'utf8');
+  const clinicStore = readFileSync(join(process.cwd(), 'src/domains/wounds/services/clinicPhotoStore.ts'), 'utf8');
 
   it('saves the same photo structure, form and wound registration', () => {
     expect(flow).toMatch(/buildTracedPhoto\(\{/);
@@ -260,7 +262,17 @@ describe('the batch flow reuses the single assessment', () => {
     expect(flow).toMatch(/<NewWoundFields/);
     expect(flow).toMatch(/newWoundRecord\(patient, target\.wound/);
     expect(flow).toMatch(/onProgress=\{onTraceProgress\}/);
-    expect(flow).toMatch(/prepareTraceFrame\(full, TRACE_FRAME_MAX_PX\)/);
+    // Photos are read by the shared reader (also used by Clinic photos): the traced frame's size.
+    expect(flow).toMatch(/await readWoundPhoto\(file\)/);
+    expect(reader).toMatch(/maxPx = TRACE_FRAME_MAX_PX/);
+    expect(reader).toMatch(/prepareTraceFrame\(full, maxPx\)/);
+  });
+
+  it('keeps clinic photos in their own device-only database, never the synced one', () => {
+    expect(clinicStore).toMatch(/super\(CLINIC_PHOTO_DB_NAME\)/);
+    expect(clinicStore).toContain("'woundClinicPhotos'");
+    expect(clinicStore).not.toMatch(/from '..\/..\/..\/database'/);
+    expect(clinicStore).not.toMatch(/cloudSync|syncRecord/);
   });
 
   it('keeps the draft in its own device-only database, never the synced one', () => {
