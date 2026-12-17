@@ -89,6 +89,8 @@ import {
 import { assessmentFieldValues, measurementFromTraces } from '../services/assessmentForm';
 import { blankNewWound, newWoundProblem, newWoundRecord, type NewWoundDetails } from '../services/woundRegistration';
 import { listBatchDrafts, loadBatchDraft } from '../services/batchDraftStore';
+import { capturingSetId, listClinicSets } from '../services/clinicPhotoStore';
+import { takenTimeLabel, woundPhotosOf, type ClinicSet } from '../services/clinicPhotos';
 import { savedTimeLabel, summariseDraft, type DraftSummary } from '../services/batchCapture';
 import { Field, Modal } from '../components/monitorUi';
 import { AssessmentFieldsForm } from '../components/AssessmentFieldsForm';
@@ -117,6 +119,9 @@ const CalibratedWoundCapture = lazy(() => import('../components/CalibratedWoundC
 const WoundTracer = lazy(() => import('../../../components/clinical/WoundTracer'));
 // "Measure several wounds": only loaded when the batch is opened.
 const BatchMeasureFlow = lazy(() => import('../components/BatchMeasureFlow'));
+// "Clinic photos": photograph now, identify and measure later. Only loaded when opened.
+const ClinicCaptureSheet = lazy(() => import('../components/ClinicPhotosFlow').then(m => ({ default: m.ClinicCaptureSheet })));
+const ClinicPhotosWaiting = lazy(() => import('../components/ClinicPhotosFlow').then(m => ({ default: m.ClinicPhotosWaiting })));
 
 /**
  * The tissues traced on a wound bed — the four the assessment records as
@@ -184,7 +189,8 @@ const fmtDateTime = (iso?: string) =>
 
 type View =
   | { kind: 'dashboard' }
-  | { kind: 'patient'; patient: Patient }
+  /** openBatch: go straight into the patient's "Measure several wounds" batch. */
+  | { kind: 'patient'; patient: Patient; openBatch?: boolean }
   | { kind: 'wound'; patient: Patient; wound: MonitoredWound; scanJobId?: string };
 
 const fmtArea = (v: number | null | undefined) =>
@@ -261,12 +267,13 @@ const WoundProgressMonitorPage: React.FC = () => {
         {view.kind === 'dashboard' && (
           <DashboardView
             onOpenWound={(patient, wound) => setView({ kind: 'wound', patient, wound })}
-            onPickPatient={patient => setView({ kind: 'patient', patient })}
+            onPickPatient={(patient, openBatch) => setView({ kind: 'patient', patient, openBatch })}
           />
         )}
         {view.kind === 'patient' && (
           <PatientView
             patient={view.patient}
+            openBatch={view.openBatch}
             onBack={() => setView({ kind: 'dashboard' })}
             onOpenWound={wound => setView({ kind: 'wound', patient: view.patient, wound })}
           />
@@ -289,7 +296,7 @@ const WoundProgressMonitorPage: React.FC = () => {
 
 const DashboardView: React.FC<{
   onOpenWound: (patient: Patient, wound: MonitoredWound) => void;
-  onPickPatient: (patient: Patient) => void;
+  onPickPatient: (patient: Patient, openBatch?: boolean) => void;
 }> = ({ onOpenWound, onPickPatient }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -299,18 +306,27 @@ const DashboardView: React.FC<{
   const [imported, setImported] = useState(0);
   // Unfinished "Measure several wounds" batches kept on this phone (e.g. after a reload).
   const [batches, setBatches] = useState<Array<DraftSummary & { patient: Patient }>>([]);
+  // "Clinic photos" taken but not yet assigned to a patient.
+  const [clinicSets, setClinicSets] = useState<ClinicSet[]>([]);
+  // Photographing: reopened on the same patient's set after a reload (the camera app often causes one).
+  const [capture, setCapture] = useState<{ continueSetId: string | null } | null>(() => {
+    const id = capturingSetId();
+    return id ? { continueSetId: id } : null;
+  });
+  const [identifying, setIdentifying] = useState(false);
 
-  useEffect(() => {
-    let cancelled = false;
-    void listBatchDrafts().then(async list => {
-      const withPatients = await Promise.all(list.map(async s => {
-        const patient = await db.patients.get(s.patientId);
-        return patient ? { ...s, patient } : null;
-      }));
-      if (!cancelled) setBatches(withPatients.filter(Boolean) as Array<DraftSummary & { patient: Patient }>);
-    });
-    return () => { cancelled = true; };
+  const loadOnPhone = useCallback(async () => {
+    const list = await listBatchDrafts();
+    const withPatients = await Promise.all(list.map(async s => {
+      const patient = await db.patients.get(s.patientId);
+      return patient ? { ...s, patient } : null;
+    }));
+    setBatches(withPatients.filter(Boolean) as Array<DraftSummary & { patient: Patient }>);
+    setClinicSets(await listClinicSets());
   }, []);
+
+  useEffect(() => { void loadOnPhone(); }, [loadOnPhone]);
+  const clinicPhotoCount = clinicSets.reduce((t, s) => t + woundPhotosOf(s).length, 0);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -350,6 +366,22 @@ const DashboardView: React.FC<{
           module. Each opens with its recorded measurements as the first assessment.
         </div>
       )}
+      {clinicSets.length > 0 && (
+        <div className="bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2.5 text-sm text-indigo-900 flex flex-wrap items-center gap-2" data-testid="clinic-waiting-banner">
+          <span className="flex-1 min-w-[12rem]">
+            Clinic photos to identify: <strong>{clinicSets.length} patient{clinicSets.length === 1 ? '' : 's'}</strong>,
+            {' '}{clinicPhotoCount} wound photo{clinicPhotoCount === 1 ? '' : 's'}
+            {' '}(taken {takenTimeLabel({ ...clinicSets[0], photos: clinicSets.flatMap(s => s.photos) })}), kept on this phone.
+          </span>
+          <button
+            onClick={() => setIdentifying(true)}
+            data-testid="clinic-identify"
+            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-medium"
+          >
+            Identify and measure
+          </button>
+        </div>
+      )}
       {batches.map(b => (
         <div key={b.patientId} className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-amber-900 flex flex-wrap items-center gap-2">
           <span className="flex-1 min-w-[12rem]">
@@ -369,6 +401,14 @@ const DashboardView: React.FC<{
         <div className="flex items-center gap-2">
           <button onClick={load} className="p-2 rounded-lg hover:bg-gray-100 text-gray-500" title="Refresh">
             <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            onClick={() => setCapture({ continueSetId: null })}
+            data-testid="open-clinic-photos"
+            className="flex items-center gap-2 px-3 py-2 border border-teal-600 text-teal-700 hover:bg-teal-50 rounded-lg text-sm font-medium transition-colors"
+            title="Photograph wounds of several patients now; identify and measure them later"
+          >
+            <Camera className="w-4 h-4" /> Clinic photos
           </button>
           <button
             onClick={() => setShowPicker(true)}
@@ -433,6 +473,24 @@ const DashboardView: React.FC<{
           onClose={() => setShowPicker(false)}
           onPick={patient => { setShowPicker(false); onPickPatient(patient); }}
         />
+      )}
+
+      {capture && (
+        <Suspense fallback={null}>
+          <ClinicCaptureSheet
+            continueSetId={capture.continueSetId}
+            onClose={() => { setCapture(null); void loadOnPhone(); }}
+          />
+        </Suspense>
+      )}
+      {identifying && (
+        <Suspense fallback={null}>
+          <ClinicPhotosWaiting
+            onClose={() => { setIdentifying(false); void loadOnPhone(); }}
+            renderPatientPicker={props => <PatientPickerModal {...props} />}
+            onMeasure={patient => { setIdentifying(false); onPickPatient(patient, true); }}
+          />
+        </Suspense>
       )}
     </div>
   );
@@ -506,14 +564,16 @@ const WoundRow: React.FC<{ wound: MonitoredWoundSummary; onClick: () => void }> 
 
 const PatientView: React.FC<{
   patient: Patient;
+  /** Open the unfinished batch at once (clinic photos just assigned to this patient). */
+  openBatch?: boolean;
   onBack: () => void;
   onOpenWound: (wound: MonitoredWound) => void;
-}> = ({ patient, onBack, onOpenWound }) => {
+}> = ({ patient, openBatch, onBack, onOpenWound }) => {
   const [wounds, setWounds] = useState<MonitoredWound[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   // "Measure several wounds": open, and whether to go straight back into an unfinished batch.
-  const [batch, setBatch] = useState<{ resume: boolean } | null>(null);
+  const [batch, setBatch] = useState<{ resume: boolean } | null>(openBatch ? { resume: true } : null);
   // An unfinished batch kept on this phone for this patient.
   const [pendingBatch, setPendingBatch] = useState<DraftSummary | null>(null);
 
