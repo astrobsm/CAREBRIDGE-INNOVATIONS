@@ -81,7 +81,7 @@ export function resolveRestrictions(r: PlanRestrictions = {}, config: PlannerCon
     add('sugary_drink', { category: 'diabetes', text: 'diabetes: sugar-sweetened drink' });
   }
   const ckd = r.ckd ?? null;
-  let potassium = positiveOrNull(ckd?.potassiumMgMax);
+  let potassium = positiveOrNull(ckd?.potassiumMgMax) ?? positiveOrNull(r.potassiumMgMax);
   let phosphorus = positiveOrNull(ckd?.phosphorusMgMax);
   if (ckd && potassium === null) {
     potassium = config.ckdDefaults.value.potassiumMgMax;

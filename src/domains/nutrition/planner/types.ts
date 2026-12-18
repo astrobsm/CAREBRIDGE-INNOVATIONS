@@ -46,6 +46,8 @@ export interface PlanRestrictions {
   diabetes?: boolean;
   /** Sodium, mg/day. */
   sodiumMgMax?: number | null;
+  /** Potassium, mg/day, without CKD (a high blood potassium). CKD limits are in `ckd`. */
+  potassiumMgMax?: number | null;
   /** CKD not on dialysis. Limits in mg/day; missing limits use the config defaults (stated). */
   ckd?: { potassiumMgMax?: number | null; phosphorusMgMax?: number | null } | null;
   /** Finest texture needed. 'regular' = no modification. */

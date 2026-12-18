@@ -27,6 +27,8 @@ import { ACTIVE_NUTRITION_CONFIG } from '../../engine/config';
 import type { PlannerPrefill } from '../../mealPlan/patientPrefill';
 import UnitNumberField from '../../../../components/common/UnitNumberField';
 import { FeedingRouteFields } from './FeedingRouteFields';
+import { SupplementsPanel } from './SupplementsPanel';
+import type { RecordLabs } from '../../../patient-record/labs';
 
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
 const show = (v: number | Range | null | undefined, unit = '') =>
@@ -42,6 +44,8 @@ interface Props {
   onContext: (c: ClinicalContext) => void;
   prefill: PlannerPrefill | null;
   assessments: NutritionAssessmentRecord[];
+  /** The record's results (latest of each, however old). */
+  labs?: RecordLabs;
 }
 
 export function PatientContextFields({ patient, context, onPatient, onContext }: Pick<Props, 'patient' | 'context' | 'onPatient' | 'onContext'>) {
@@ -201,6 +205,10 @@ export default function AssessmentTab(props: Props) {
           <p className="text-xs text-gray-500">All coefficients are pending verification against primary sources: review before clinical use.</p>
         </div>
       )}
+
+      <SupplementsPanel patientId={patientId} sex={props.patient.sex ?? null} ageYears={props.patient.ageYears ?? null}
+        pregnant={!!props.patient.pregnant} lactating={!!props.patient.lactating} context={props.context} onContext={props.onContext}
+        prefill={prefill} labs={props.labs} assessments={assessments} />
 
       <div className="space-y-2">
         <h3 className="font-semibold">Saved assessments</h3>
