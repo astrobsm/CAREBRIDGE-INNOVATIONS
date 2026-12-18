@@ -69,7 +69,11 @@ describe('route rules', () => {
     expect(peg).not.toContain('Caring for the NG tube');
     expect(feedingSections({ route: 'ng', ngBore: 'wide' }).map(s => s.heading)).toContain('Caring for the NG tube');
     expect(feedingSections({ route: 'oral' })).toEqual([]);
-    expect(feedingSections({ route: 'oral', eating: 'swallowing' })[0].heading).toBe('Swallowing difficulty');
+    expect(feedingSections({ route: 'oral', eating: 'swallowing' }).map(s => s.heading)).toEqual(['Preparing pureed food', 'Swallowing difficulty']);
+    expect(feedingSections({ route: 'oral', eating: 'chewing' }).map(s => s.heading)).toEqual(['Preparing soft food']);
+    // The soft and pureed wording awaits sign-off; the confirmed tube wording is not marked draft.
+    expect(feedingSections({ route: 'oral', eating: 'chewing' })[0].draft).toBe(!TF.ORAL_PREP_CONFIRMED);
+    expect(feedingSections({ route: 'peg' }).some(s => s.draft)).toBe(false);
   });
 
   it('a commercial feed needs its label values', () => {
@@ -178,6 +182,7 @@ describe('records and PDF', () => {
     expect(model.days[0].tube?.foods.length).toBeGreaterThan(0);
     expect(model.days[0].water).toBeFalsy();
     expect(model.feedingSections.map(s => s.heading)).toContain('Caring for the PEG tube');
+    expect(model.feedingDraftNote).toBeNull();
 
     const f = generateWeek(form({ route: 'ng', ngBore: 'fine' }, { formula: FEED }), NO_EDITS);
     if (f.status !== 'draft') throw new Error(f.status);

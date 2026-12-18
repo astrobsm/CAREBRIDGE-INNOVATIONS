@@ -7,11 +7,31 @@
 
 import type { FeedingInput } from '../../engine/types';
 import { EATING_LABEL, SWALLOWING_ADVICE, type EatingAbility } from '../../data/tubeFeeding';
-import { canBlend, tubeFeedOf } from '../../planner/feeding';
+import { canBlend, feedingSections, tubeFeedOf } from '../../planner/feeding';
 
 const ROUTES: [FeedingInput['route'], string][] = [['oral', 'By mouth'], ['ng', 'NG tube'], ['peg', 'PEG tube']];
 
-export function FeedingRouteFields({ value, onChange }: { value: FeedingInput | undefined; onChange: (v: FeedingInput) => void }) {
+/** The preparation part of the route's instructions (the first section for a tube; soft or pureed food by mouth). */
+function PreparationBox({ f }: { f: FeedingInput }) {
+  const all = feedingSections(f);
+  const prep = all.filter(s => /^Preparing/.test(s.heading));
+  return (
+    <details className="bg-emerald-50 border border-emerald-200 rounded-lg p-2 text-sm" open data-testid="feeding-preparation">
+      <summary className="cursor-pointer font-medium text-emerald-900">How to prepare the food for this route</summary>
+      {f.route === 'ng' && !f.ngBore ? <p className="text-gray-700 mt-1">Choose the tube size first.</p>
+        : !prep.length ? <p className="text-gray-700 mt-1">Ordinary family food, cooked well. No special preparation.</p>
+        : prep.map(s => (
+          <div key={s.heading} className="mt-1">
+            <p className="font-medium">{s.heading}{s.draft && <span className="ml-2 text-xs font-normal text-amber-700">Draft wording, awaiting clinical sign-off.</span>}</p>
+            <ul className="list-disc pl-5 text-gray-700">{s.lines.map(l => <li key={l}>{l}</li>)}</ul>
+          </div>
+        ))}
+      {all.length > prep.length && <p className="text-xs text-gray-500 mt-1">Giving the feeds{f.route !== 'oral' ? ', tube care' : ''} and warning signs come with the generated plan and its PDF.</p>}
+    </details>
+  );
+}
+
+export function FeedingRouteFields({ value, onChange, preparation = false }: { value: FeedingInput | undefined; onChange: (v: FeedingInput) => void; preparation?: boolean }) {
   const f: FeedingInput = value ?? { route: 'oral', eating: 'normal' };
   const pill = (on: boolean) => `px-3 py-1.5 rounded-full border text-sm ${on ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-white hover:bg-gray-50'}`;
   return (
@@ -77,6 +97,7 @@ export function FeedingRouteFields({ value, onChange }: { value: FeedingInput | 
           </p>
         </div>
       )}
+      {preparation && <PreparationBox f={f} />}
     </fieldset>
   );
 }

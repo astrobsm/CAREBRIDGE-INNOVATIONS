@@ -23,8 +23,8 @@ import { itemFibreG, recipeCards, recipeIngredientsFor, shoppingList } from '../
 import { buildMealPlanPdfModel } from '../../mealPlan/pdfModel';
 import type { NutritionPlan } from '../../types';
 import UnitNumberField from '../../../../components/common/UnitNumberField';
+import { FeedingRouteFields } from './FeedingRouteFields';
 import { feedingSections, feedingSummary, restoreFeeding, textureForFeeding, tubeDayLines, tubeDayOf, tubeFeedOf } from '../../planner/feeding';
-import { OWNER_CONFIRMED } from '../../data/tubeFeeding';
 
 const ALLERGIES: [AllergyTag, string][] = [['fish', 'Fish'], ['shellfish', 'Shellfish / crayfish'], ['egg', 'Egg'], ['milk', 'Milk'], ['groundnut', 'Groundnut'], ['tree_nut', 'Tree nuts / coconut'], ['gluten', 'Gluten / wheat']];
 const RELIGIOUS: [ReligiousRestriction, string][] = [['no_pork', 'No pork'], ['halal', 'Halal'], ['no_beef', 'No beef'], ['vegetarian', 'Vegetarian']];
@@ -44,6 +44,8 @@ interface Props {
   display: { name: string; hospitalNumber: string; phone: string; diagnoses: string[]; allergies: string[] };
   plans: NutritionPlan[];
   onEditContext: () => void;
+  /** Changes the clinical context (the feeding route is chosen here too). */
+  onContext: (c: ClinicalContext) => void;
   /** Targets handed over from another module (the surgical fitness sheet). */
   preset?: { energyKcal: number | null; proteinG: number | null; fluidMl: number | null; indication: string | null; restrictions: string[]; source: string } | null;
 }
@@ -158,10 +160,10 @@ export default function MealPlanTab(props: Props) {
           </p>
           <button type="button" className="text-emerald-700 underline" onClick={props.onEditContext}>Edit patient and context</button>
         </div>
+        <FeedingRouteFields value={feeding} preparation onChange={fd => props.onContext({ ...props.context, feeding: fd })} />
         <p className={`rounded-lg px-3 py-2 ${tubeFeed ? 'bg-indigo-50 border border-indigo-200 text-indigo-900' : 'bg-gray-50 border text-gray-700'}`} data-testid="feeding-summary">
-          <b>Feeding:</b> {feeding ? feedingSummary(feeding) : 'by mouth (not recorded: set it on the Assessment tab)'}.
-          {tubeFeed && ' The plan is 6 tube feeds a day (06:00 to 21:00).'}{' '}
-          <button type="button" className="underline" onClick={props.onEditContext}>Change</button>
+          <b>Feeding:</b> {feeding ? feedingSummary(feeding) : 'by mouth (not recorded yet: choose above)'}.
+          {tubeFeed && ' The plan is 6 tube feeds a day (06:00 to 21:00).'}
         </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <label>Goal
@@ -424,11 +426,10 @@ function FeedingInstructions({ plan }: { plan: WeeklyMealPlan }) {
   if (!sections.length) return null;
   return (
     <details className="bg-white rounded-xl border p-3 text-sm" open data-testid="feeding-instructions">
-      <summary className="cursor-pointer font-semibold">{tubeFeedOf(plan.restrictions.feeding) ? 'How to prepare and give the feeds, and care for the tube' : 'Eating safely'}</summary>
-      {!OWNER_CONFIRMED && <p className="text-xs text-amber-700 mt-1">Draft wording, awaiting clinical sign-off.</p>}
+      <summary className="cursor-pointer font-semibold">{tubeFeedOf(plan.restrictions.feeding) ? 'How to prepare and give the feeds, and care for the tube' : 'Preparing the food and eating safely'}</summary>
       {sections.map(s => (
         <div key={s.heading} className="mt-2">
-          <p className="font-medium">{s.heading}</p>
+          <p className="font-medium">{s.heading}{s.draft && <span className="ml-2 text-xs font-normal text-amber-700">Draft wording, awaiting clinical sign-off.</span>}</p>
           <ul className="list-disc pl-5 text-gray-700">{s.lines.map(l => <li key={l}>{l}</li>)}</ul>
         </div>
       ))}

@@ -19,7 +19,7 @@
 
 import {
   BLENDED_PREPARATION, EATING_LABEL, FORMULA_PREPARATION, GIVING_A_FEED, NG_CARE, NG_STRAINING, PEG_CARE, PEG_CONSISTENCY,
-  PEG_SITE_WARNINGS, SWALLOWING_ADVICE, TEXTURE_FOR_EATING, TUBE_BLENDABLE, TUBE_FEEDING_SETTINGS, TUBE_WARNING_SIGNS, isTubeBlendable,
+  ORAL_PREP_CONFIRMED, PEG_SITE_WARNINGS, PUREED_FOOD_PREPARATION, SOFT_FOOD_PREPARATION, SWALLOWING_ADVICE, TEXTURE_FOR_EATING, TUBE_BLENDABLE, TUBE_FEEDING_SETTINGS, TUBE_WARNING_SIGNS, isTubeBlendable,
   type EatingAbility,
 } from '../data/tubeFeeding';
 import type { FeedingRoute } from '../types';
@@ -335,12 +335,17 @@ export function formulaDayFluid(day: PlanDay, product: FormulaProduct, target: {
 
 // ── What the screen and the PDF print ───────────────────────────────────────
 
-export interface FeedingSection { heading: string; lines: string[] }
+export interface FeedingSection { heading: string; lines: string[]; /** Wording still awaiting clinical sign-off. */ draft?: boolean }
 
 /** The instructions for this route, in order. Empty for eating normally by mouth. */
 export function feedingSections(f: FeedingInput | null | undefined): FeedingSection[] {
   if (!f) return [];
-  if (f.route === 'oral') return f.eating === 'swallowing' ? [{ heading: 'Swallowing difficulty', lines: SWALLOWING_ADVICE }] : [];
+  if (f.route === 'oral') {
+    const draft = !ORAL_PREP_CONFIRMED;
+    if (f.eating === 'chewing') return [{ heading: 'Preparing soft food', lines: SOFT_FOOD_PREPARATION, draft }];
+    if (f.eating === 'swallowing') return [{ heading: 'Preparing pureed food', lines: PUREED_FOOD_PREPARATION, draft }, { heading: 'Swallowing difficulty', lines: SWALLOWING_ADVICE }];
+    return [];
+  }
   const kind = tubeFeedOf(f);
   const out: FeedingSection[] = [];
   out.push(kind === 'formula'

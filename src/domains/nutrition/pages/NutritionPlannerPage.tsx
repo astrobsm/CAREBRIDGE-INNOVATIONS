@@ -127,7 +127,7 @@ export default function NutritionPlannerPage() {
               userName={user ? `${user.firstName} ${user.lastName}`.trim() : ''}
               hospitalId={data?.patient.registeredHospitalId}
               practice={{ name: data?.hospitalName ?? 'AstroHEALTH clinic', phone: data?.hospitalPhone }}
-              patient={patient} context={context}
+              patient={patient} context={context} onContext={setContext}
               initialRestrictions={data?.prefill.restrictions ?? {}}
               display={{
                 name: data?.prefill.display.name ?? '', hospitalNumber: data?.prefill.display.hospitalNumber ?? '', phone: data?.prefill.display.phone ?? '',
