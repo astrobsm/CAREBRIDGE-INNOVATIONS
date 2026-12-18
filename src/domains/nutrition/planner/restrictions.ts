@@ -11,15 +11,17 @@
 
 import type { CostTier, FoodAvailability, NutrientKey } from '../types';
 import { TEXTURE_ORDER, type DietTag } from '../data/plannerCatalogue';
+import { isTubeBlendable } from '../data/tubeFeeding';
+import { tubeFeedOf } from './feeding';
 import type { PlannerConfig } from './config';
 import type { PlanComponent } from './catalogue';
 import type { PlanRestrictions, ReligiousRestriction } from './types';
 
-export type RestrictionCategory = 'allergy' | 'religious' | 'preference' | 'budget' | 'preparer' | 'texture' | 'diabetes' | 'unknown_value';
+export type RestrictionCategory = 'allergy' | 'religious' | 'preference' | 'budget' | 'preparer' | 'texture' | 'tube' | 'diabetes' | 'unknown_value';
 
 export const CATEGORY_LABEL: Record<RestrictionCategory, string> = {
   allergy: 'food allergies', religious: 'religious restrictions', preference: 'food preferences (avoid list)',
-  budget: 'budget tier', preparer: 'meal preparer (availability)', texture: 'texture modification', diabetes: 'diabetic carbohydrate control (no sugar-sweetened items)',
+  budget: 'budget tier', preparer: 'meal preparer (availability)', texture: 'texture modification', tube: 'tube feeding (blends smooth)', diabetes: 'diabetic carbohydrate control (no sugar-sweetened items)',
   unknown_value: 'a limited nutrient that is not known for the food (cannot be shown to stay within the limit)',
 };
 
@@ -32,6 +34,8 @@ export interface ResolvedRestrictions {
   preferIds: Set<string>;
   budgetRank: number;
   preparer: 'hospital_kitchen' | 'family';
+  /** Blended tube feed: only TUBE_BLENDABLE foods. */
+  tubeBlend: boolean;
   textureRank: number;
   diabetes: boolean;
   carbPercentMax: number | null;
@@ -91,7 +95,9 @@ export function resolveRestrictions(r: PlanRestrictions = {}, config: PlannerCon
     raw: r, excludedTags, avoidIds, preferIds: new Set(r.prefer ?? []),
     budgetRank: COST_RANK[r.budget ?? 'high'],
     preparer: r.preparer ?? 'family',
-    textureRank: TEXTURE_ORDER.indexOf(r.texture ?? 'regular'),
+    // A blended tube feed is liquid whatever the dish: the tube rule replaces the texture rule.
+    tubeBlend: tubeFeedOf(r.feeding) === 'blended',
+    textureRank: tubeFeedOf(r.feeding) === 'blended' ? 0 : TEXTURE_ORDER.indexOf(r.texture ?? 'regular'),
     diabetes,
     carbPercentMax: diabetes ? config.diabetic.value.carbPercentMax : null,
     mealCarbShareMax: diabetes ? config.diabetic.value.mealCarbShareMax : null,
@@ -121,6 +127,7 @@ export function exclusionsFor(c: PlanComponent, rr: ResolvedRestrictions): Exclu
   if (!c.availability.some(a => PREPARER_AVAILABILITY[rr.preparer].includes(a))) {
     out.push({ category: 'preparer', text: rr.preparer === 'hospital_kitchen' ? 'not made by the hospital kitchen' : 'not usually available to the family' });
   }
+  if (rr.tubeBlend && !isTubeBlendable(c.id)) out.push({ category: 'tube', text: 'does not blend smooth enough for a feeding tube' });
   if (c.textureRank < rr.textureRank) out.push({ category: 'texture', text: `not suitable for a ${TEXTURE_ORDER[rr.textureRank]} texture` });
   // A limit cannot be guaranteed on a value that is only a lower bound (an unresolved ingredient, a missing table value).
   const limited: [NutrientKey, number | null][] = [['sodium', rr.sodiumMgMax], ['potassium', rr.potassiumMgMax], ['phosphorus', rr.phosphorusMgMax],

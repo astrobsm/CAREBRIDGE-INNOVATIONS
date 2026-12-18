@@ -26,6 +26,7 @@ import { resolveHeight, type HeightEstimate } from '../../engine/anthropometry';
 import { ACTIVE_NUTRITION_CONFIG } from '../../engine/config';
 import type { PlannerPrefill } from '../../mealPlan/patientPrefill';
 import UnitNumberField from '../../../../components/common/UnitNumberField';
+import { FeedingRouteFields } from './FeedingRouteFields';
 
 const num = (v: string) => (v.trim() === '' ? null : Number(v));
 const show = (v: number | Range | null | undefined, unit = '') =>
@@ -97,6 +98,7 @@ export function PatientContextFields({ patient, context, onPatient, onContext }:
         <label className="text-sm">Post-burn day<input type="number" className="input w-full" value={c.burns?.postBurnDay ?? ''} disabled={!c.burns?.tbsaPercent}
           onChange={e => onContext({ ...c, burns: { ...(c.burns ?? {}), postBurnDay: num(e.target.value) } })} /></label>
       </div>
+      <FeedingRouteFields value={c.feeding} onChange={feeding => onContext({ ...c, feeding })} />
     </div>
   );
 }

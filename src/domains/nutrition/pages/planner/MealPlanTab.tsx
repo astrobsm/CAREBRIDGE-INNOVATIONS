@@ -9,7 +9,7 @@
  * engine's referral message and no plan.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { Lock, Unlock, RefreshCw, Repeat, FileDown, Share2, Save } from 'lucide-react';
@@ -23,6 +23,8 @@ import { itemFibreG, recipeCards, recipeIngredientsFor, shoppingList } from '../
 import { buildMealPlanPdfModel } from '../../mealPlan/pdfModel';
 import type { NutritionPlan } from '../../types';
 import UnitNumberField from '../../../../components/common/UnitNumberField';
+import { feedingSections, feedingSummary, restoreFeeding, textureForFeeding, tubeDayLines, tubeDayOf, tubeFeedOf } from '../../planner/feeding';
+import { OWNER_CONFIRMED } from '../../data/tubeFeeding';
 
 const ALLERGIES: [AllergyTag, string][] = [['fish', 'Fish'], ['shellfish', 'Shellfish / crayfish'], ['egg', 'Egg'], ['milk', 'Milk'], ['groundnut', 'Groundnut'], ['tree_nut', 'Tree nuts / coconut'], ['gluten', 'Gluten / wheat']];
 const RELIGIOUS: [ReligiousRestriction, string][] = [['no_pork', 'No pork'], ['halal', 'Halal'], ['no_beef', 'No beef'], ['vegetarian', 'Vegetarian']];
@@ -63,14 +65,28 @@ export default function MealPlanTab(props: Props) {
   const [day, setDay] = useState(0);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<NutritionPlan | null>(null);
+  // Tube feeding with a commercial feed: label values.
+  const [formula, setFormula] = useState({ product: '', kcal: '', protein: '', water: '' });
 
   const plan: WeeklyMealPlan | null = result?.status === 'draft' ? result.plan : null;
+  const feeding = restoreFeeding(props.context.feeding);
+  const tubeFeed = tubeFeedOf(feeding);
+  // By mouth: the texture follows chewing and swallowing (still changeable below).
+  useEffect(() => {
+    const t = textureForFeeding(feeding);
+    if (t) setRestrictions(r => ({ ...r, texture: t }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [feeding?.route, feeding?.eating]);
 
   const form = (): PlannerForm => ({
     patient: props.patient, context: props.context, goal, targetWeightKg: targetWeight,
     clinicianOverride: overrideBy && overrideReason ? { by: overrideBy, reason: overrideReason } : null,
     energyKcal, proteinG, restrictions, snacksPerDay: snacks, startDate: new Date(`${start}T00:00:00`),
-    supplements: ons.use && Number(ons.kcal) > 0
+    formula: tubeFeed === 'formula' ? {
+      product: formula.product.trim(), kcalPerMl: Number(formula.kcal), proteinGPerMl: formula.protein.trim() === '' ? Number.NaN : Number(formula.protein),
+      waterMlPer100Ml: formula.water.trim() === '' ? null : Number(formula.water),
+    } : null,
+    supplements: !tubeFeed && ons.use && Number(ons.kcal) > 0
       ? { mode: 'if_needed', ons: { product: ons.product || 'Oral nutritional supplement', kcalPerUnit: Number(ons.kcal), proteinGPerUnit: Number(ons.protein) || 0, unitLabel: ons.unit, maxUnitsPerDay: Number(ons.max) || 1 } }
       : undefined,
   });
@@ -142,6 +158,11 @@ export default function MealPlanTab(props: Props) {
           </p>
           <button type="button" className="text-emerald-700 underline" onClick={props.onEditContext}>Edit patient and context</button>
         </div>
+        <p className={`rounded-lg px-3 py-2 ${tubeFeed ? 'bg-indigo-50 border border-indigo-200 text-indigo-900' : 'bg-gray-50 border text-gray-700'}`} data-testid="feeding-summary">
+          <b>Feeding:</b> {feeding ? feedingSummary(feeding) : 'by mouth (not recorded: set it on the Assessment tab)'}.
+          {tubeFeed && ' The plan is 6 tube feeds a day (06:00 to 21:00).'}{' '}
+          <button type="button" className="underline" onClick={props.onEditContext}>Change</button>
+        </p>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <label>Goal
             <select className="input w-full" value={goal} onChange={e => setGoal(e.target.value as PlannerForm['goal'])}>
@@ -153,16 +174,20 @@ export default function MealPlanTab(props: Props) {
           <label>Energy kcal/day <span className="text-gray-400">(blank = engine)</span><input type="number" className="input w-full" value={energyKcal ?? ''} onChange={e => setEnergyKcal(num(e.target.value))} /></label>
           <label>Protein g/day <span className="text-gray-400">(blank = engine)</span><input type="number" className="input w-full" value={proteinG ?? ''} onChange={e => setProteinG(num(e.target.value))} /></label>
           <label>Start date<input type="date" className="input w-full" value={start} onChange={e => setStart(e.target.value)} /></label>
-          <label>Snacks per day
-            <select className="input w-full" value={snacks ?? ''} onChange={e => setSnacks((num(e.target.value) as 2 | 3) ?? undefined)}>
-              <option value="">Engine default</option><option value="2">2 (mid-morning, afternoon)</option><option value="3">3 (+ evening)</option>
-            </select>
-          </label>
-          <label>Texture
-            <select className="input w-full" value={restrictions.texture ?? 'regular'} onChange={e => setR({ texture: e.target.value as TextureLevel })}>
-              {['regular', 'soft', 'minced', 'pureed', 'liquid'].map(t => <option key={t} value={t}>{t}</option>)}
-            </select>
-          </label>
+          {!tubeFeed && (
+            <label>Snacks per day
+              <select className="input w-full" value={snacks ?? ''} onChange={e => setSnacks((num(e.target.value) as 2 | 3) ?? undefined)}>
+                <option value="">Engine default</option><option value="2">2 (mid-morning, afternoon)</option><option value="3">3 (+ evening)</option>
+              </select>
+            </label>
+          )}
+          {!tubeFeed && (
+            <label>Texture
+              <select className="input w-full" value={restrictions.texture ?? 'regular'} data-testid="plan-texture" onChange={e => setR({ texture: e.target.value as TextureLevel })}>
+                {['regular', 'soft', 'minced', 'pureed', 'liquid'].map(t => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+          )}
           <label>Budget
             <select className="input w-full" value={restrictions.budget ?? 'high'} onChange={e => setR({ budget: e.target.value as PlanRestrictions['budget'] })}>
               <option value="low">Low cost only</option><option value="medium">Up to medium</option><option value="high">No limit</option>
@@ -195,7 +220,18 @@ export default function MealPlanTab(props: Props) {
           ))}
           <label className="flex items-center gap-1"><input type="checkbox" checked={igbo} onChange={e => setIgbo(e.target.checked)} />Igbo food names</label>
         </div>
-        <details>
+        {tubeFeed === 'formula' && (
+          <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 space-y-2" data-testid="formula-fields">
+            <p className="font-medium text-indigo-900">Commercial feed: values from the label</p>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              <label>Product<input className="input w-full" value={formula.product} onChange={e => setFormula({ ...formula, product: e.target.value })} placeholder="Name on the pack" /></label>
+              <label>Energy kcal per mL<input className="input w-full" type="number" step="0.1" value={formula.kcal} onChange={e => setFormula({ ...formula, kcal: e.target.value })} placeholder="e.g. 1.0" data-testid="formula-kcal" /></label>
+              <label>Protein g per mL<input className="input w-full" type="number" step="0.01" value={formula.protein} onChange={e => setFormula({ ...formula, protein: e.target.value })} placeholder="e.g. 0.04" data-testid="formula-protein" /></label>
+              <label>Water mL per 100 mL <span className="text-gray-400">(if on the label)</span><input className="input w-full" type="number" value={formula.water} onChange={e => setFormula({ ...formula, water: e.target.value })} placeholder="e.g. 84" /></label>
+            </div>
+          </div>
+        )}
+        {!tubeFeed && <details>
           <summary className="cursor-pointer text-gray-600">Oral nutritional supplement (if food alone cannot meet the targets)</summary>
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-2">
             <label className="flex items-center gap-1 col-span-2 sm:col-span-5"><input type="checkbox" checked={ons.use} onChange={e => setOns({ ...ons, use: e.target.checked })} />Allow an ONS, values from the product label:</label>
@@ -205,9 +241,9 @@ export default function MealPlanTab(props: Props) {
             <input className="input" placeholder="unit" value={ons.unit} onChange={e => setOns({ ...ons, unit: e.target.value })} />
             <input className="input" placeholder="max units/day" type="number" value={ons.max} onChange={e => setOns({ ...ons, max: e.target.value })} />
           </div>
-        </details>
+        </details>}
         <div className="flex flex-wrap gap-2 pt-1">
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(NO_EDITS, null)}>{busy ? 'Planning…' : 'Generate 7-day plan'}</button>
+          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => run(NO_EDITS, null)}>{busy ? 'Planning…' : tubeFeed ? 'Generate 7-day feeding plan' : 'Generate 7-day plan'}</button>
           {plan && <button type="button" className="btn btn-secondary flex items-center gap-1" disabled={busy} onClick={() => run({ ...edits, seed: edits.seed + 1 }, plan)}><RefreshCw size={16} />New menu (keep locked days)</button>}
         </div>
         {edits.avoid.length > 0 && (
@@ -282,7 +318,9 @@ function WeekView({ plan, edits, day, setDay, igbo, onSwap, onLock, actions, war
       <div className="bg-emerald-50 border border-emerald-100 rounded-xl p-3 text-sm flex flex-wrap justify-between gap-2">
         <div>
           <p className="font-semibold">Week: {w.averages.kcal} kcal/day (<span className={pctClass(w.vsTargets.energyPercent)}>{w.vsTargets.energyPercent}%</span> of {plan.targets.energyKcal}) · protein {w.averages.proteinG} g (<span className={pctClass(Math.min(100, w.vsTargets.proteinPercent))}>{w.vsTargets.proteinPercent}%</span> of {plan.targets.protein.min} g)</p>
-          <p className="text-gray-600">Carbohydrate {w.vsTargets.carbohydratePercentEnergy}% · fat {w.vsTargets.fatPercentEnergy}% · protein {w.vsTargets.proteinPercentEnergy}% of energy · fibre {w.averages.fibreG} g/day</p>
+          {plan.feedingProduct
+            ? <p className="text-gray-600">Commercial feed: carbohydrate, fat and fibre are as on the feed's label.</p>
+            : <p className="text-gray-600">Carbohydrate {w.vsTargets.carbohydratePercentEnergy}% · fat {w.vsTargets.fatPercentEnergy}% · protein {w.vsTargets.proteinPercentEnergy}% of energy · fibre {w.averages.fibreG} g/day</p>}
           <p className="text-xs text-amber-800 mt-1">{plan.notice}</p>
         </div>
         {actions}
@@ -295,6 +333,7 @@ function WeekView({ plan, edits, day, setDay, igbo, onSwap, onLock, actions, war
           </button>
         ))}
       </div>
+      <TubeDayPanel plan={plan} day={d} />
       <div className="bg-white rounded-xl border overflow-x-auto">
         <div className="flex justify-between items-center p-3 border-b">
           <p className="font-semibold">{d.label}: {d.totals.kcal} kcal (<span className={pctClass(d.checks.energyPercentOfTarget)}>{d.checks.energyPercentOfTarget}%</span>) · protein {d.totals.proteinG} g (<span className={pctClass(Math.min(100, d.checks.proteinPercentOfTarget))}>{d.checks.proteinPercentOfTarget}%</span>)</p>
@@ -314,10 +353,11 @@ function WeekView({ plan, edits, day, setDay, igbo, onSwap, onLock, actions, war
             </tr>
           </tbody>
         </table>
-        {d.drinkingWaterMl > 0 && <p className="p-3 text-sm text-gray-600">Drinking water: about {d.drinkingWaterMl} mL across the day.</p>}
+        {d.drinkingWaterMl > 0 && !tubeFeedOf(plan.restrictions.feeding) && <p className="p-3 text-sm text-gray-600">Drinking water: about {d.drinkingWaterMl} mL across the day.</p>}
         {d.checks.failures.length > 0 && <ul className="p-3 text-sm text-amber-800 list-disc pl-8">{d.checks.failures.map((f, i) => <li key={i}>{f}</li>)}</ul>}
       </div>
-      <details className="bg-white rounded-xl border p-3 text-sm">
+      <FeedingInstructions plan={plan} />
+      {shopping.length > 0 && <details className="bg-white rounded-xl border p-3 text-sm">
         <summary className="cursor-pointer font-semibold">Shopping list for the week ({shopping.length} items)</summary>
         <table className="w-full mt-2">
           <tbody>{shopping.map(s => (
@@ -325,7 +365,7 @@ function WeekView({ plan, edits, day, setDay, igbo, onSwap, onLock, actions, war
           ))}</tbody>
         </table>
         <p className="text-xs text-gray-500 mt-1">Edible weights; buy extra for peel, bones and waste.</p>
-      </details>
+      </details>}
       <details className="bg-white rounded-xl border p-3 text-sm">
         <summary className="cursor-pointer font-semibold">Recipes: raw ingredients for one portion ({recipes.length})</summary>
         {recipes.map(r => (
@@ -341,6 +381,58 @@ function WeekView({ plan, edits, day, setDay, igbo, onSwap, onLock, actions, war
       )}
       <p className="text-xs text-gray-500 italic">{FOOD_COMPOSITION_ACKNOWLEDGEMENT}</p>
     </div>
+  );
+}
+
+/** A tube plan's day: what to blend (or how much feed), the feeds, and the fluid. */
+function TubeDayPanel({ plan, day }: { plan: WeeklyMealPlan; day: WeeklyMealPlan['days'][number] }) {
+  const t = tubeDayOf(plan, day);
+  if (!t) return null;
+  return (
+    <div className="bg-indigo-50 border border-indigo-200 rounded-xl p-3 text-sm space-y-2" data-testid="tube-day">
+      <p className="font-semibold text-indigo-900">{day.label}: tube feeds</p>
+      {t.kind === 'blended' && (
+        <table className="w-full bg-white rounded border text-sm">
+          <thead className="bg-gray-50 text-xs text-gray-600 text-left">
+            <tr><th className="p-2">The day's food (cook and blend)</th><th className="p-2">For the day</th><th className="p-2">One feed's share</th><th className="p-2">First</th></tr>
+          </thead>
+          <tbody>
+            {t.blend.foods.map(f => (
+              <tr key={f.name} className="border-t align-top">
+                <td className="p-2">{f.name}</td>
+                <td className="p-2 whitespace-nowrap">{f.amount}{f.grams !== null && !f.amount.endsWith(' g') ? <span className="text-gray-500"> (≈{f.grams} g)</span> : null}</td>
+                <td className="p-2 whitespace-nowrap">{f.perFeedGrams !== null ? `≈${f.perFeedGrams} g` : '—'}</td>
+                <td className="p-2 text-xs text-gray-600">{f.note ?? ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      <ul className="list-disc pl-5" data-testid="tube-day-lines">{tubeDayLines(t).map(l => <li key={l}>{l}</li>)}</ul>
+      <div className="flex flex-wrap gap-1.5">
+        {(t.kind === 'blended' ? t.blend.feeds : t.feeds).map(f => (
+          <span key={f.feed} className="px-2 py-1 rounded bg-white border text-xs">Feed {f.feed} · {f.time} · {f.volumeMl} mL</span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** How to prepare and give the feeds, care for the tube, and when to call (or the swallowing advice). */
+function FeedingInstructions({ plan }: { plan: WeeklyMealPlan }) {
+  const sections = feedingSections(plan.restrictions.feeding);
+  if (!sections.length) return null;
+  return (
+    <details className="bg-white rounded-xl border p-3 text-sm" open data-testid="feeding-instructions">
+      <summary className="cursor-pointer font-semibold">{tubeFeedOf(plan.restrictions.feeding) ? 'How to prepare and give the feeds, and care for the tube' : 'Eating safely'}</summary>
+      {!OWNER_CONFIRMED && <p className="text-xs text-amber-700 mt-1">Draft wording, awaiting clinical sign-off.</p>}
+      {sections.map(s => (
+        <div key={s.heading} className="mt-2">
+          <p className="font-medium">{s.heading}</p>
+          <ul className="list-disc pl-5 text-gray-700">{s.lines.map(l => <li key={l}>{l}</li>)}</ul>
+        </div>
+      ))}
+    </details>
   );
 }
 

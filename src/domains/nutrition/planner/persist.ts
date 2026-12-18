@@ -9,6 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type { NutritionMeal, NutritionMealPlan, NutritionPlan, StoredPlanOptimisation } from '../types';
 import { DRAFT_NOTICE } from './config';
 import type { MealPlanRequest, MealSlot, WeeklyMealPlan } from './types';
+import { feedingSummary, isTube } from './feeding';
 
 const MEAL_TYPE: Record<MealSlot, NutritionMeal['type'] | null> = {
   breakfast: 'breakfast', mid_morning: 'morning_snack', lunch: 'lunch', afternoon: 'afternoon_snack', dinner: 'dinner', evening: 'evening_snack', supplement: null,
@@ -55,6 +56,7 @@ export function toNutritionPlanRecord(plan: WeeklyMealPlan, request: MealPlanReq
   };
   const end = new Date(ts); end.setDate(end.getDate() + plan.days.length);
   const r = plan.restrictions;
+  const tube = isTube(r.feeding);
   return {
     id: uuidv4(), patientId: meta.patientId, hospitalId: meta.hospitalId, encounterId: meta.encounterId, admissionId: meta.admissionId,
     weight: w, height: h, bmi: w && h ? Math.round((w / (h / 100) ** 2) * 10) / 10 : 0,
@@ -62,15 +64,16 @@ export function toNutritionPlanRecord(plan: WeeklyMealPlan, request: MealPlanReq
     calorieTarget: plan.targets.energyKcal, proteinTarget: plan.targets.protein.min,
     carbsTarget: plan.weekly.averages.carbohydrateG, fatTarget: plan.weekly.averages.fatG, fiberTarget: plan.weekly.averages.fibreG,
     fluidTarget: plan.targets.fluidMl?.low ?? 0,
-    mealFrequency: 3, snacksPerDay: plan.structure.snacksPerDay,
+    mealFrequency: tube ? 6 : 3, snacksPerDay: plan.structure.snacksPerDay,
     dietaryRestrictions: [
+      ...(r.feeding ? [`feeding: ${feedingSummary(r.feeding)}`] : []),
       ...(r.diabetes ? ['diabetic'] : []), ...(r.ckd ? ['renal (CKD, not on dialysis)'] : []), ...(r.sodiumMgMax ? [`sodium ≤ ${r.sodiumMgMax} mg`] : []),
       ...(r.fatGMax ? [`fat ≤ ${r.fatGMax} g`] : []), ...(r.texture && r.texture !== 'regular' ? [`texture: ${r.texture}`] : []), ...(r.religious ?? []),
     ],
     foodAllergies: r.allergies ?? [], foodPreferences: r.prefer ?? [],
     mealPlans: mp,
     weeklyMenu: Object.fromEntries(mp.map((d, i) => [WEEKDAYS[i], d])),
-    enteralFeeding: plan.days.some(d => d.meals.some(m => m.items.some(it => it.role === 'enteral'))),
+    enteralFeeding: tube || plan.days.some(d => d.meals.some(m => m.items.some(it => it.role === 'enteral'))),
     supplements: request.supplements?.ons && plan.supplementsUsed
       ? [{ name: request.supplements.ons.product, dosage: request.supplements.ons.unitLabel, frequency: 'as in the plan', purpose: 'oral intake insufficient' }] : [],
     planType: plan.goal.direction === 'loss' ? 'weight_loss' : plan.goal.direction === 'gain' ? 'weight_gain' : r.ckd ? 'renal' : r.diabetes ? 'diabetic' : 'standard',

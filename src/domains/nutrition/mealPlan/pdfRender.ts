@@ -123,11 +123,38 @@ export function renderMealPlanPdf(model: MealPlanPdfModel): jsPDF {
     });
     y = (doc.lastAutoTable?.finalY ?? y) + 3;
     if (d.water) y = para(doc, y, d.water, 8.5);
+    if (d.tube) {
+      y = heading(doc, y, 'Tube feeds');
+      if (d.tube.foods.length) {
+        autoTable(doc, {
+          startY: y, margin: { left: M, right: M, bottom: 26, top: 14 }, theme: 'grid',
+          head: [["The day's food (cook and blend)", 'For the day', "One feed's share", 'First']],
+          body: d.tube.foods,
+          styles: { fontSize: 7.6, cellPadding: 1.1 }, headStyles: { fillColor: GREEN, textColor: 255 },
+        });
+        y = (doc.lastAutoTable?.finalY ?? y) + 3;
+      }
+      for (const l of d.tube.lines) y = para(doc, y, l, 8.5, true);
+      y = para(doc, y, d.tube.feeds, 8.5);
+    }
     if (!d.checksPassed) for (const f of d.failures) y = para(doc, y, `Check: ${f}`, 8, true);
+  }
+
+  // Feeding instructions (tube, or swallowing)
+  if (model.feedingSections.length) {
+    doc.addPage();
+    y = 16;
+    if (model.feedingDraftNote) { doc.setTextColor(180, 40, 20); y = para(doc, y, model.feedingDraftNote, 8.5); doc.setTextColor(0, 0, 0); }
+    for (const s of model.feedingSections) {
+      y = heading(doc, y, s.heading);
+      for (const l of s.lines) y = para(doc, y, l, 8.5, true);
+    }
   }
 
   // Shopping list
   doc.addPage();
+  y = 16;
+  if (model.shopping.length) {
   y = heading(doc, 16, 'Shopping list for the week');
   y = para(doc, y, 'Edible weights for all 7 days. Buy a little extra for peel, bones, shells and waste. Market measures are approximate.', 8);
   autoTable(doc, {
@@ -138,6 +165,7 @@ export function renderMealPlanPdf(model: MealPlanPdfModel): jsPDF {
     columnStyles: { 0: { cellWidth: 58 }, 1: { cellWidth: 22 }, 2: { cellWidth: 45 } },
   });
   y = (doc.lastAutoTable?.finalY ?? y) + 4;
+  }
 
   // Recipes
   if (model.recipes.length) {
@@ -153,8 +181,10 @@ export function renderMealPlanPdf(model: MealPlanPdfModel): jsPDF {
     y = (doc.lastAutoTable?.finalY ?? y) + 4;
   }
 
-  y = heading(doc, y, 'Preparation notes');
-  for (const n of model.preparationNotes) y = para(doc, y, n, 8.5, true);
+  if (model.preparationNotes.length) {
+    y = heading(doc, y, 'Preparation notes');
+    for (const n of model.preparationNotes) y = para(doc, y, n, 8.5, true);
+  }
   if (model.tips.length) { y = heading(doc, y + 1, 'Tips'); for (const n of model.tips) y = para(doc, y, n, 8.5, true); }
   y = heading(doc, y + 1, 'Contact the clinic if');
   for (const n of model.warningSigns) y = para(doc, y, n, 8.5, true);

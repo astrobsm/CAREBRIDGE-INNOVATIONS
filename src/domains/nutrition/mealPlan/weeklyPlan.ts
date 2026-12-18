@@ -20,6 +20,11 @@ import { planWeeklyMeals } from '../planner/plan';
 import { REFER_MESSAGE } from '../engine/guards';
 import type { ClinicalContext, ClinicianOverride, NutritionPatient } from '../engine/types';
 import type { MealPlanRequest, PlanRestrictions, PlanStructure, SupplementOptions, WeeklyMealPlan, ConflictExplanation } from '../planner/types';
+import {
+  feedingProblems, formulaProblems, formulaWeek, restoreFeeding, tubeFeedOf,
+  type FormulaProduct,
+} from '../planner/feeding';
+import { TUBE_FEEDING_SETTINGS } from '../data/tubeFeeding';
 
 export interface PlannerForm {
   patient: NutritionPatient;
@@ -36,6 +41,8 @@ export interface PlannerForm {
   supplements?: SupplementOptions;
   /** First day of the plan (labels the days with dates). */
   startDate?: Date;
+  /** Tube feeding with a commercial feed: its label values. */
+  formula?: Partial<FormulaProduct> | null;
 }
 
 export interface PlanEdits {
@@ -87,8 +94,10 @@ export function targetsInputOf(form: PlannerForm): TargetsInput {
 export function restrictionsOf(form: PlannerForm, edits: PlanEdits): PlanRestrictions {
   const r = form.restrictions;
   const avoid = [...new Set([...(r.avoid ?? []), ...edits.avoid])];
+  const feeding = restoreFeeding(form.context.feeding);
   return {
     ...r,
+    ...(feeding ? { feeding } : {}),
     ...(form.context.diabetes ? { diabetes: true } : {}),
     ...(form.context.ckdNonDialysis && !r.ckd ? { ckd: {} } : {}),
     ...(avoid.length ? { avoid } : {}),
@@ -100,6 +109,10 @@ export function restrictionsOf(form: PlannerForm, edits: PlanEdits): PlanRestric
  * locked days are kept.
  */
 function runWeek(form: PlannerForm, edits: PlanEdits, previous?: WeeklyMealPlan | null): WeekResult {
+  const feeding = restoreFeeding(form.context.feeding);
+  const feedingIssues = feedingProblems(feeding);
+  if (feedingIssues.length) return { status: 'blocked', reason: feedingIssues.join(' ') };
+  const tubeFeed = tubeFeedOf(feeding);
   const t = buildPlanTargets(targetsInputOf(form));
   if (t.status === 'refer') return { status: 'refer', reason: t.reason, message: REFER_MESSAGE };
   if (t.status === 'blocked') return { status: 'blocked', reason: t.reason };
@@ -115,9 +128,10 @@ function runWeek(form: PlannerForm, edits: PlanEdits, previous?: WeeklyMealPlan 
     },
     derivation: t.targets.derivation,
   };
+  // Tube feeds: the day's food is blended and shared between the feeds; 3 snacks give more variety to blend.
   const structure: PlanStructure = {
     days: 7,
-    ...(form.snacksPerDay ? { snacksPerDay: form.snacksPerDay } : {}),
+    ...(tubeFeed ? { snacksPerDay: 3 } : form.snacksPerDay ? { snacksPerDay: form.snacksPerDay } : {}),
     dayLabels: dayLabels(form.startDate ?? new Date()),
   };
   const keepDays = previous && edits.lockedDays.length
@@ -129,6 +143,18 @@ function runWeek(form: PlannerForm, edits: PlanEdits, previous?: WeeklyMealPlan 
     ...(form.supplements && form.supplements.mode !== 'never' && (form.supplements.ons || form.supplements.enteral) ? { supplements: form.supplements } : {}),
     ...(keepDays ? { keepDays } : {}),
   };
+  if (tubeFeed === 'formula') {
+    const issues = formulaProblems(form.formula);
+    if (issues.length) return { status: 'blocked', reason: `Commercial feed: ${issues.join(' ')}` };
+    const product = form.formula as FormulaProduct;
+    const { keepDays: _k, ...base } = request;
+    void _k;
+    const stored: MealPlanRequest = {
+      ...base,
+      supplements: { mode: 'always', enteral: { product: product.product, kcalPerMl: product.kcalPerMl, proteinGPerMl: product.proteinGPerMl, maxMlPerDay: TUBE_FEEDING_SETTINGS.maxFeedMl * TUBE_FEEDING_SETTINGS.feedTimes.length } },
+    };
+    return { status: 'draft', plan: formulaWeek(stored, product), request: stored, warnings: t.warnings, engineTargets };
+  }
   const r = planWeeklyMeals(request);
   if (r.status === 'draft') {
     // The kept days are in the plan itself (and named in trace.relaxations); the stored request leaves the copies out.
