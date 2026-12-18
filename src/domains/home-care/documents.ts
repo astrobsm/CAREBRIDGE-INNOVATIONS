@@ -22,7 +22,7 @@
  * whether the plan changed after it was signed.
  */
 
-import { careTaskPlanLines } from './careTasks';
+import { careTaskPlanLines, exercisePlanLines, medicinePlanLines } from './careTasks';
 import { labPlanLines } from './labs/labSchedule';
 import { hashOf } from '../surgery/preop/sha256';
 import { AGREEMENT_VERSION, AGREEMENT_VERSION_V1, agreementVersionOr, hasSigningRules, renderAgreement } from './agreement';
@@ -206,9 +206,10 @@ export function planSections(e: HomeCareEnrolment, group: string = 'adult'): { t
   add('Allergies', clean(pl.allergies));
   add('Goals of care', clean(pl.goals));
   add('What each team member will do', (pl.interventions ?? []).filter(i => i.text?.trim()).map(i => `${TEAM_ROLE_LABEL[i.role] ?? 'Team'}: ${i.text.trim()}`));
-  add('Medicines at home', (pl.medications ?? []).filter(m => m.name?.trim()).map(m => clean([m.name, m.dose, m.frequency, m.route, m.givenBy && `given by ${m.givenBy}`, m.notes]).join(' — ')));
+  add('Medicines at home', [...medicinePlanLines(e), ...(pl.medications ?? []).filter(m => m.name?.trim()).map(m => clean([m.name, m.dose, m.frequency, m.route, m.givenBy && `given by ${m.givenBy}`, m.notes]).join(' — '))]);
   add('Wound care', clean([pl.woundCare]));
   add('Care tasks: who does what, how often', careTaskPlanLines(e));
+  add('Exercises (physiotherapy)', exercisePlanLines(e));
   add('Lab tests and swabs', labPlanLines(e));
   for (const b of ageLines(e, group)) add(b.title, b.points);
   for (const b of patientConditionSections(pl.conditions)) add(b.title, b.lines);

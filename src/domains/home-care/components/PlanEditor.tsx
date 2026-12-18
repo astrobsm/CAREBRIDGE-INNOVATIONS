@@ -17,6 +17,8 @@ import {
 } from '../types';
 import { Area, Lines, Num, Section, Select, Text, Toggle, btn } from './ui';
 import CareTasksEditor from './CareTasksEditor';
+import MedicinesEditor from './MedicinesEditor';
+import ExercisesEditor from './ExercisesEditor';
 import LabScheduleEditor from '../labs/LabScheduleEditor';
 
 const URGENCY = (Object.keys(ESCALATION_URGENCY_LABEL) as EscalationRule['urgency'][]).map(id => ({ id, label: ESCALATION_URGENCY_LABEL[id] }));
@@ -66,8 +68,11 @@ export default function PlanEditor({ e, onChange, disabled, profile, onPrefill }
         </div>
       )}
 
-      <div className="space-y-2">
-        <p className="text-sm font-semibold">Medicines at home</p>
+      <MedicinesEditor e={e} tasks={p.careTasks ?? []} onChange={careTasks => set({ careTasks, careTasksChangedAt: new Date().toISOString() })} />
+      {meds.length > 0 && (
+      <div className="space-y-2" data-testid="hc-legacy-medicines">
+        <p className="text-sm font-semibold">Medicines typed into the plan (older list)</p>
+        <p className="text-xs text-gray-500">Kept as written. New medicines come from the prescriptions above.</p>
         {meds.map((m, i) => (
           <div key={i} className="grid grid-cols-2 sm:grid-cols-6 gap-2 items-end">
             <div className="col-span-2"><Text label="Medicine" value={m.name} onChange={v => setMed(i, { name: v })} /></div>
@@ -77,11 +82,12 @@ export default function PlanEditor({ e, onChange, disabled, profile, onPrefill }
             <button type="button" className={btn} aria-label="Remove medicine" onClick={() => set({ medications: meds.filter((_, j) => j !== i) })}><Trash2 size={16} /></button>
           </div>
         ))}
-        <button type="button" className={btn} onClick={() => set({ medications: [...meds, { name: '' }] })}><Plus size={16} className="inline" /> Medicine</button>
       </div>
+      )}
 
       <Area label="Wound care" value={p.woundCare} onChange={v => set({ woundCare: v })} placeholder="Site, cleaning, dressing, frequency, what to watch for" />
       <CareTasksEditor e={e} tasks={p.careTasks ?? []} onChange={careTasks => set({ careTasks, careTasksChangedAt: new Date().toISOString() })} />
+      <ExercisesEditor e={e} tasks={p.careTasks ?? []} onChange={careTasks => set({ careTasks, careTasksChangedAt: new Date().toISOString() })} />
       <LabScheduleEditor e={e} items={p.labSchedule ?? []} onChange={labSchedule => set({ labSchedule })} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <Lines label="Equipment" value={p.equipment} onChange={v => set({ equipment: v })} rows={2} />

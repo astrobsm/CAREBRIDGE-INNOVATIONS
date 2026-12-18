@@ -10,7 +10,7 @@ import { Copy, MessageCircle } from 'lucide-react';
 import { AsyncButton } from '../../../components/motion';
 import { copyText } from '../../review-share/components/ShareForReviewSheet';
 import { whatsappNumber } from '../../patients/patientTimeline';
-import { familyTasks, taskLine } from '../careTasks';
+import { familyLinkTasks, hivHomeMedicines, taskLine } from '../careTasks';
 import { patientName, type PatientBasics } from '../documents';
 import { explainError } from '../homeCareService';
 import type { HomeCareEnrolment, HomeCareSettings } from '../types';
@@ -30,7 +30,8 @@ export default function FamilyLinkSection({ e, patient, settings, actor, online 
   const [links, setLinks] = useState<FamilyLinkRow[]>([]);
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<(CreatedFamilyLink & { text: string; phone: string | null }) | null>(null);
-  const tasks = familyTasks(e);
+  const tasks = familyLinkTasks(e);
+  const hivLeftOff = hivHomeMedicines(e).length;
   const idRef = useRef(e.id);
   idRef.current = e.id;
   const refresh = useCallback(async () => {
@@ -54,11 +55,12 @@ export default function FamilyLinkSection({ e, patient, settings, actor, online 
     <div className="space-y-2" data-testid="hc-family-link">
       <h3 className="font-semibold">Family link</h3>
       {tasks.length === 0
-        ? <p className="text-sm text-gray-600">No care task is given to the family in the plan (Management plan → Care tasks → Done by: Family).</p>
+        ? <p className="text-sm text-gray-600">Nothing is given to the family in the plan yet (Management plan: a care task, medicine or exercise done by the family).</p>
         : (
           <>
             <p className="text-sm text-gray-600">The family ticks off their tasks on this link, with the time. Their tasks:</p>
             <ul className="text-sm list-disc pl-5">{tasks.map(t => <li key={t.id}>{taskLine(t)}</li>)}</ul>
+            {hivLeftOff > 0 && <p className="text-xs text-amber-800" data-testid="hc-family-hiv-off">{hivLeftOff} HIV medicine{hivLeftOff === 1 ? ' is' : 's are'} left off the family link (HIV privacy).</p>}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Text label="Family member's name" value={name} onChange={setName} />
               <Text label="Their WhatsApp number" value={phone} onChange={setPhone} inputMode="tel" />

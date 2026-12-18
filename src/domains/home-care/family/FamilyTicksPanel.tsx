@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { useOnline } from '../../review-share/components/ShareForReviewSheet';
-import { familyTasks, frequencyLabel, taskTitle } from '../careTasks';
+import { familyLinkTasks, frequencyLabel, taskTitle } from '../careTasks';
 import { explainError } from '../homeCareService';
 import type { HomeCareEnrolment } from '../types';
 import { btn } from '../components/ui';
@@ -23,7 +23,7 @@ export default function FamilyTicksPanel({ e }: { e: HomeCareEnrolment }) {
   const [ticks, setTicks] = useState<FamilyTick[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const tasks = useMemo(() => familyTasks(e).map(t => ({ t, doc: { id: t.id, everyHours: EVERY_HOURS[t.frequency] ?? null } })), [e]);
+  const tasks = useMemo(() => familyLinkTasks(e).map(t => ({ t, doc: { id: t.id, everyHours: EVERY_HOURS[t.frequency] ?? null } })), [e]);
   const load = useCallback(async () => {
     setBusy(true);
     try { setTicks(await fetchFamilyTicks(e.id, new Date(Date.now() - 3 * 86_400_000).toISOString())); setError(null); } catch (err) { setError(explainError(err).message); } finally { setBusy(false); }

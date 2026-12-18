@@ -7,14 +7,15 @@
 
 import { hashOf } from '../../surgery/preop/sha256';
 import { ageProfile } from '../ageProfile';
-import { familyTasks, frequencyLabel, taskSteps, taskTitle } from '../careTasks';
+import { familyLinkTasks, frequencyLabel, taskSteps, taskTitle } from '../careTasks';
 import { mentionsHiv } from '../conditions';
 import { coordinatorOf, type PatientBasics } from '../documents';
 import type { HomeCareEnrolment, HomeCareSettings } from '../types';
 import { EVERY_HOURS, type FamilyLinkDocument, type FamilyLinkSnapshot } from './familyTypes';
 
 export function familyDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeCareSettings, now: Date): FamilyLinkDocument {
-  const tasks = familyTasks(e).map(t => ({
+  // HIV medicines are never on the family link (minimum necessary).
+  const tasks = familyLinkTasks(e).map(t => ({
     id: t.id,
     kind: t.kind,
     title: taskTitle(t),

@@ -15,15 +15,19 @@
 
 export const OWNER_CONFIRMED = false;
 
-export const CARE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals'] as const;
+export const CARE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'medicine', 'exercise'] as const;
 export type CareTaskKind = typeof CARE_TASK_KINDS[number];
 
+/** The kinds added from the care-task drop-down; a medicine comes from a prescription (MedicinesEditor), an exercise from the library (ExercisesEditor). */
+export const ADDABLE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals'] as const satisfies readonly CareTaskKind[];
 export const CARE_TASK_LABEL: Record<CareTaskKind, string> = {
   wound: 'Wound care',
   reposition: 'Turning (repositioning)',
   oral: 'Mouth care',
   continence: 'Continence and diaper care',
   vitals: 'Vital signs',
+  medicine: 'Medicine',
+  exercise: 'Exercise',
 };
 
 export const CARE_FREQUENCIES = [
@@ -39,6 +43,10 @@ export const CARE_FREQUENCIES = [
   { id: 'alternate_days', label: 'every 2 days' },
   { id: 'twice_weekly', label: 'twice a week' },
   { id: 'weekly', label: 'once a week' },
+  { id: 'every_8h', label: 'every 8 hours' },
+  { id: 'when_needed', label: 'only when needed' },
+  { id: 'once', label: 'once only' },
+  { id: 'as_prescribed', label: 'as prescribed' },
 ] as const;
 export type CareFrequency = typeof CARE_FREQUENCIES[number]['id'];
 
@@ -49,6 +57,9 @@ export const FREQUENCIES_FOR: Record<CareTaskKind, CareFrequency[]> = {
   oral: ['twice_daily', 'three_daily', 'every_4h', 'daily'],
   continence: ['when_soiled', 'every_2h', 'every_4h'],
   vitals: ['every_visit', 'twice_daily', 'daily', 'every_4h', 'every_6h'],
+  // Set from the prescription's frequency (careTasks.medicineFrequency), not chosen.
+  exercise: ['twice_daily', 'three_daily', 'daily', 'alternate_days', 'twice_weekly', 'every_visit'],
+  medicine: ['as_prescribed', 'daily', 'twice_daily', 'three_daily', 'every_8h', 'every_6h', 'every_4h', 'every_2h', 'weekly', 'when_needed', 'once'],
 };
 
 export interface CareMaterial { id: string; label: string }
@@ -140,3 +151,17 @@ export const VITALS_STEPS = [
   'Record each reading on the visit link (or the family record) straight away.',
   'Any reading in the warning signs of this plan: follow what the plan says to do.',
 ];
+
+/** Giving a medicine at home (draft until the owner confirms). The prescription's own instructions come first. */
+export const MEDICINE_STEPS = [
+  'Wash your hands.',
+  'Check the name and strength on the pack against this card before every dose.',
+  'Give the dose shown, at the times shown, the way shown (by mouth, on the skin, by injection). Do not crush tablets or open capsules unless the nurse or pharmacist says it is safe.',
+  'Tap Done when it is given, so the team can see it.',
+  'A missed dose: give it when you remember, unless the next dose is nearly due. Never give two doses together. Ask the nurse if unsure.',
+  'Call the coordinator at once if a rash, itching, or swelling of the face or lips starts. Difficulty breathing: go to the hospital now.',
+  'Keep medicines in their packs, away from children, heat and sunlight.',
+];
+
+/** Added for antibiotics. */
+export const ANTIBIOTIC_STEP = 'Give the whole course, even when the patient seems better, unless the doctor stops it.';
