@@ -120,7 +120,7 @@ export default function NutritionPlannerPage() {
           {activeTab === 'assessment' && (patientId && !ready ? <Loading /> : (
             <AssessmentTab patientId={patientId} userId={user?.id ?? ''} hospitalId={data?.patient.registeredHospitalId}
               patient={patient} context={context} onPatient={setPatient} onContext={setContext}
-              prefill={data?.prefill ?? null} assessments={data?.assessments ?? []} />
+              prefill={data?.prefill ?? null} assessments={data?.assessments ?? []} labs={data?.labs} />
           ))}
           {activeTab === 'meal-plans' && (patientId && !ready ? <Loading /> : (
             <MealPlanTab key={patientId} patientId={patientId} userId={user?.id ?? ''}

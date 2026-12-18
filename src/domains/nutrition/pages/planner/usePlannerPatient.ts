@@ -47,8 +47,9 @@ export function usePlannerPatient(patientId: string): PlannerPatientData | null 
     if (data === undefined) return undefined;
     if (data === null) return null;
     const assessments = data.assessments as unknown as NutritionAssessmentRecord[];
+    const labs = resolvePatientLabs(data.investigations, data.labRequests, { sex: data.patient.gender ?? null, anyAge: true });
     const prefill = buildPlannerPrefill({
-      patient: data.patient,
+      patient: data.patient, labs,
       vitals: data.vitals as unknown as VitalsLike[],
       measurements: data.measurements,
       problems: data.problems,
@@ -64,7 +65,7 @@ export function usePlannerPatient(patientId: string): PlannerPatientData | null 
       prefill,
       assessments: byNewest(assessments, a => a.assessedAt),
       plans: byNewest(data.plans as NutritionPlan[], p => (p.createdAt instanceof Date ? p.createdAt.toISOString() : p.createdAt)),
-      labs: resolvePatientLabs(data.investigations, data.labRequests, { sex: data.patient.gender ?? null, anyAge: true }),
+      labs,
     };
   }, [data]);
 }
