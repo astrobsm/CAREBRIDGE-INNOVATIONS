@@ -9,6 +9,7 @@ import toast from 'react-hot-toast';
 import { HeartHandshake, Plus, Share2 } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
+import { useDueLabRequests } from '../labs/useDueLabRequests';
 import { AsyncButton } from '../../../components/motion';
 import { PatientSelector } from '../../../components/patient';
 import { ageProfile } from '../ageProfile';
@@ -49,6 +50,8 @@ export default function HomeCareListPage() {
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState<'open' | 'all'>('open');
   const enrolments = useLiveQuery(() => db.homeCareEnrolments.orderBy('updatedAt').reverse().toArray(), []) ?? [];
+  // Lab tests in the plans: make the requests that are due (the day before).
+  useDueLabRequests(enrolments, user ? { id: user.id, hospitalId: user.hospitalId } : null);
   const patients = useLiveQuery(async () => {
     const ids = [...new Set(enrolments.map(e => e.patientId))];
     const rows = await db.patients.bulkGet(ids);

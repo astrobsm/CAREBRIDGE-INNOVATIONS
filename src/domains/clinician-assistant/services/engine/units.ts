@@ -30,6 +30,8 @@ export function normaliseUnitToken(raw: string): string {
     .toLowerCase()
     .replace(/\s+/g, '')
     .replace(/µ|μ/g, 'u')
+    // "x10⁹/L" (a raised 9, as the Laboratory page writes it) is x10^9/L.
+    .replace(/10([⁰¹²³⁴⁵⁶⁷⁸⁹]+)/g, (_m, s: string) => '10^' + [...s].map(c => '⁰¹²³⁴⁵⁶⁷⁸⁹'.indexOf(c)).join(''))
     .replace(/[×x]\s*10\s*[\^*e]?\s*/g, '10^')
     .replace(/10\s*[\^*e]\s*/g, '10^')
     .replace(/\bcells?\b/g, '')
