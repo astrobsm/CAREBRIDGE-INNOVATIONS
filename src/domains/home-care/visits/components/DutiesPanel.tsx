@@ -26,6 +26,7 @@ import {
 import { logDutyEvent } from '../visitService';
 import { ANOMALY_FLAGS, VISIT_FLAG_LABEL, type HomeCareVisit } from '../visitTypes';
 import { useDuties } from './useDuties';
+import { doneByName, taskTitle, taskCompliance } from '../../careTasks';
 import VisitDetailSheet from './VisitDetailSheet';
 
 const TONE: Record<DutyRow['status'], string> = {
@@ -41,7 +42,9 @@ export default function DutiesPanel({ enrolments, canManage, actor, settings, sh
   const [offset, setOffset] = useState(0);
   const [open, setOpen] = useState<HomeCareVisit | null>(null);
   const [bulk, setBulk] = useState(false);
-  const { board, week, refresh, refreshing, refreshedAt, refreshError } = useDuties(enrolments, offset);
+  const { board, visits, week, refresh, refreshing, refreshedAt, refreshError } = useDuties(enrolments, offset);
+  // Care tasks: how often each staff task was ticked at this week's visits.
+  const taskRows = useMemo(() => enrolments.flatMap(e => taskCompliance(e, visits.filter(v => v.enrolmentId === e.id)).map(c => ({ e, ...c }))), [enrolments, visits]);
   const patientKey = [...new Set(enrolments.map(e => e.patientId))].join(',');
   const patients = useLiveQuery(async () => {
     const rows = await db.patients.bulkGet(patientKey ? patientKey.split(',') : []);
@@ -177,6 +180,23 @@ export default function DutiesPanel({ enrolments, canManage, actor, settings, sh
               {showPatient ? `${nameOf(v.patientId)} · ` : ''}{v.memberName} · {dayLabel(visitDay(v))}{v.status === 'in_progress' ? ' · not completed' : ''}
             </button>
           ))}
+        </div>
+      )}
+
+      {taskRows.length > 0 && (
+        <div className="rounded-xl border border-gray-200 p-2" data-testid="hc-task-tracking">
+          <p className="font-semibold text-sm">Care tasks this week</p>
+          <ul className="text-sm divide-y">
+            {taskRows.map(r => (
+              <li key={`${r.e.id}:${r.task.id}`} className="py-1 flex flex-wrap justify-between gap-2">
+                <span>{showPatient ? `${nameOf(r.e.patientId)} · ` : ''}{taskTitle(r.task)} <span className="text-gray-500">· {doneByName(r.e, r.task.doneBy)}</span></span>
+                <span className={r.visits === 0 ? 'text-gray-500' : r.done < r.visits ? 'text-amber-800 font-medium' : 'text-teal-800 font-medium'}>
+                  {r.visits === 0 ? 'no visit with this task yet' : `done at ${r.done} of ${r.visits} visit${r.visits === 1 ? '' : 's'}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="text-xs text-gray-500 mt-1">Counts visits whose link carries the task; a link sent before the task was added needs a new link.</p>
         </div>
       )}
 
