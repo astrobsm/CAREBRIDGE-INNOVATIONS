@@ -16,6 +16,7 @@ import {
   type ManagementPlan, type OlderAdultPlan, type PaediatricPlan, type TeamRole,
 } from '../types';
 import { Area, Lines, Num, Section, Select, Text, Toggle, btn } from './ui';
+import CareTasksEditor from './CareTasksEditor';
 
 const URGENCY = (Object.keys(ESCALATION_URGENCY_LABEL) as EscalationRule['urgency'][]).map(id => ({ id, label: ESCALATION_URGENCY_LABEL[id] }));
 
@@ -79,6 +80,7 @@ export default function PlanEditor({ e, onChange, disabled, profile, onPrefill }
       </div>
 
       <Area label="Wound care" value={p.woundCare} onChange={v => set({ woundCare: v })} placeholder="Site, cleaning, dressing, frequency, what to watch for" />
+      <CareTasksEditor e={e} tasks={p.careTasks ?? []} onChange={careTasks => set({ careTasks, careTasksChangedAt: new Date().toISOString() })} />
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
         <Lines label="Equipment" value={p.equipment} onChange={v => set({ equipment: v })} rows={2} />
         <Lines label="Consumables" value={p.consumables} onChange={v => set({ consumables: v })} rows={2} />

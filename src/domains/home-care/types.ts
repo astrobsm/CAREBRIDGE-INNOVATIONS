@@ -12,6 +12,7 @@
  * Type-only imports: shared by the EMR side, the public link page and the tests.
  */
 
+import type { CareTask } from './careTasks';
 import type { ConditionPlans } from './conditions';
 export type { ConditionPlans };
 
@@ -312,6 +313,10 @@ export interface ManagementPlan {
    * so it does not change what was signed.
    */
   capacityNote?: CapacityNote;
+  /** Structured care tasks: who does what, how often (careTasks.ts). */
+  careTasks?: CareTask[];
+  /** When the care tasks were last changed (ISO): visit links made before it lack the change. */
+  careTasksChangedAt?: string;
 }
 
 export interface CapacityNote {

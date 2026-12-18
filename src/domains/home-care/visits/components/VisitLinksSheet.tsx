@@ -20,6 +20,7 @@ import { visitLinkText } from '../dutyMessages';
 import { readPattern } from '../schedule';
 import { createVisitLink, listVisitLinks, revokeVisitLink, visitLinkState, type CreatedVisitLink, type VisitLinkRow } from '../visitService';
 import { explainError } from '../../homeCareService';
+import { memberTasks } from '../../careTasks';
 
 const STATE: Record<ReturnType<typeof visitLinkState>, string> = {
   active: 'Open', locked: 'Locked (wrong PINs)', expired: 'Expired', revoked: 'Withdrawn', replaced: 'Replaced',
@@ -86,6 +87,9 @@ export default function VisitLinksSheet({ open, onClose, e, patient, settings, a
               <li key={m.id} className="rounded-lg border border-gray-200 p-3 space-y-1">
                 <p className="font-medium">{m.name || 'Unnamed'} — {TEAM_ROLE_LABEL[m.role]}</p>
                 <p className="text-xs text-gray-600">Read as: {readPattern(m.visitPattern, m.visitsPerWeek).readAs}</p>
+                {live && e.plan?.careTasksChangedAt && memberTasks(e, m).length > 0 && Date.parse(live.created_at) < Date.parse(e.plan.careTasksChangedAt) && (
+                  <p className="text-xs text-amber-800" data-testid="hc-visit-link-stale">The care tasks changed after this link was made: send a new link so the checklist and steps show them.</p>
+                )}
                 {live && <p className="text-xs text-teal-800">Link open · opened {live.access_count}× · {live.visit_count} visit(s) · until {new Date(live.expires_at).toLocaleDateString('en-GB')}</p>}
                 <AsyncButton type="button" className={live ? btn : btnPrimary} busy={busy === m.id} disabled={!online || !!busy || e.status !== 'active'} onClick={() => void make(m.id)} workingLabel="Making…">
                   {live ? 'Send a new link (replaces the old one)' : 'Make visit link and PIN'}

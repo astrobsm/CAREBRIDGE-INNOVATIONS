@@ -10,6 +10,7 @@ import { hashOf } from '../../surgery/preop/sha256';
 import { ageProfile } from '../ageProfile';
 import { hivSharedWith, redactHiv, mentionsHiv, SICKLE_RED_FLAGS, HIV_RED_FLAGS, sickleOn, hivOn } from '../conditions';
 import { memberDocument, type PatientBasics } from '../documents';
+import { memberTasks, stepBlocks, taskLine } from '../careTasks';
 import type { HomeCareEnrolment, HomeCareSettings, TeamMember } from '../types';
 import { readPattern } from './schedule';
 import { AWAY_THRESHOLD_M, MAX_VISITS_PER_DAY, type PainTool, type VisitLinkDocument, type VisitLinkSnapshot } from './visitTypes';
@@ -31,7 +32,10 @@ export function painToolFor(e: HomeCareEnrolment, p: PatientBasics, now: Date): 
 /** The visit checklist: the member's duties (one per line) and the plan's interventions for their role. */
 export function memberServices(e: HomeCareEnrolment, m: TeamMember): string[] {
   const hiv = hivSharedWith(m);
+  // The member's care tasks come first, word for word (the tracking matches them by text).
+  const tasks = memberTasks(e, m).map(taskLine);
   const lines = [
+    ...tasks,
     ...(m.duties ?? '').split(/\n+|;\s*/),
     ...(e.plan?.interventions ?? []).filter(i => i.role === m.role).map(i => i.text),
   ].map(s => s.replace(/^[-•*\d.)\s]+/, '').trim()).filter(s => s.length >= 2);
@@ -57,6 +61,7 @@ export function visitDocument(e: HomeCareEnrolment, m: TeamMember, p: PatientBas
     .filter(x => hiv || !mentionsHiv(`${x.name} ${x.notes ?? ''}`))
     .slice(0, 30)
     .map((x, i) => ({ id: `m${i + 1}`, name: x.name.trim(), detail: clean([x.dose, x.frequency, x.route, x.givenBy && `given by ${x.givenBy}`]).join(' · ') || undefined }));
+  const woundTask = memberTasks(e, m).some(t => t.kind === 'wound');
   const woundText = e.plan?.woundCare?.trim();
   const reading = readPattern(m.visitPattern, m.visitsPerWeek);
   return {
@@ -76,9 +81,9 @@ export function visitDocument(e: HomeCareEnrolment, m: TeamMember, p: PatientBas
     services: memberServices(e, m).map((text, i) => ({ id: `s${i + 1}`, text })),
     medicines: meds,
     redFlags,
-    precautions: [...md.agePrecautions, ...md.conditions],
+    precautions: [...stepBlocks(memberTasks(e, m)), ...md.agePrecautions, ...md.conditions],
     painTool: painToolFor(e, p, now),
-    woundCare: !!woundText || m.role === 'wound_care_nurse',
+    woundCare: !!woundText || woundTask || m.role === 'wound_care_nurse',
     woundCareText: woundText || undefined,
     coordinator: md.coordinator,
     nearestFacility: md.nearestFacility,
