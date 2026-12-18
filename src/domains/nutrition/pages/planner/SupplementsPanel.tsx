@@ -45,6 +45,8 @@ const lineText = (l: SupplementLine) => `${l.drug} ${l.dosage} ${l.route === 'or
 export function SupplementsPanel(props: Props) {
   const { context: ctx } = props;
   const [prescribing, setPrescribing] = useState(false);
+  // Sickle cell disease and cancer: found in the record, or ticked here (this screen only).
+  const [ticked, setTicked] = useState<{ sickleCell?: boolean; malignancy?: boolean }>({});
   const patient = useLiveQuery(() => db.patients.get(props.patientId), [props.patientId]);
   const prescriptions = useLiveQuery(() => db.prescriptions.where('patientId').equals(props.patientId).toArray(), [props.patientId]);
   const lines = useMemo(() => patientLines(prescriptions ?? [], new Date()), [prescriptions]);
@@ -60,10 +62,13 @@ export function SupplementsPanel(props: Props) {
       burnsTbsaPercent: ctx.burns?.tbsaPercent ?? pc.burnsTbsaPercent ?? null,
       sepsis: !!ctx.sepsis || pc.sepsis,
       ckd: pc.ckd || !!ctx.ckdNonDialysis,
+      sickleCell: ticked.sickleCell ?? !!pc.sickleCell,
+      malignancy: ticked.malignancy ?? !!pc.malignancy,
     },
     labs: labReadings(props.labs),
     activeDrugs: lines.active.flatMap(l => [l.med.name, l.med.genericName ?? '']),
-  }), [props.ageYears, props.sex, props.pregnant, props.lactating, refeedingLevel, pc, ctx, props.labs, lines]);
+  }), [props.ageYears, props.sex, props.pregnant, props.lactating, refeedingLevel, pc, ctx, props.labs, lines, ticked]);
+  const has = (k: 'sickleCell' | 'malignancy') => ticked[k] ?? !!pc[k];
 
   const drafts: DraftLine[] = plan.lines.map((l, i) => ({
     id: `nutrition-supp-${i}-${l.key}`, category: l.category, name: l.drug, genericName: l.genericName,
@@ -101,6 +106,16 @@ export function SupplementsPanel(props: Props) {
         )}
       </div>
 
+      <div className="flex flex-wrap gap-x-4 gap-y-1" data-testid="supplement-conditions">
+        {([['sickleCell', 'Sickle cell disease'], ['malignancy', 'Cancer']] as const).map(([k, label]) => (
+          <label key={k} className="inline-flex items-center gap-1">
+            <input type="checkbox" checked={has(k)} onChange={e => setTicked(t => ({ ...t, [k]: e.target.checked }))} />
+            {label}{pc[k] ? <span className="text-xs text-gray-500"> (in the record)</span> : null}
+          </label>
+        ))}
+        <span className="text-xs text-gray-500 w-full">A tick here applies to this screen only; add the diagnosis to the problem list to keep it.</span>
+      </div>
+
       <div>
         <p className="font-medium">Supplements</p>
         {!plan.eligible ? <p className="text-gray-600">{plan.notEligibleReason}</p>
@@ -125,6 +140,14 @@ export function SupplementsPanel(props: Props) {
         )}
         {plan.lines.length > 0 && <p className="text-xs text-gray-500 mt-1">Opens the prescription with these lines filled in: change or remove any line; the safety checks run before it is saved.</p>}
       </div>
+
+      {plan.advice.map(a => (
+        <div key={a.key} className="rounded border border-sky-200 bg-sky-50 p-2" data-testid={`supplement-advice-${a.key}`}>
+          <p className="font-medium">{a.title}</p>
+          <ul className="list-disc pl-5">{a.lines.map(l => <li key={l}>{l}</li>)}</ul>
+          <p className="text-xs text-gray-500 mt-1">Source: {a.source}</p>
+        </div>
+      ))}
 
       <div data-testid="supplement-salt">
         <p className="font-medium">Salt</p>

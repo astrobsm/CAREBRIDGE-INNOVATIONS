@@ -146,3 +146,53 @@ describe('planner prefill', () => {
     expect(pre.restrictions.sodiumMgMax).toBeUndefined();
   });
 });
+
+describe('sickle cell disease', () => {
+  const lowHb = { hb: { value: 7.8, at } };
+  it('folic acid long term; a low Hb adds no iron, no second folic acid, no iron-rich foods', () => {
+    const p = supplementPlan(base({ ageYears: 24, conditions: { sickleCell: true }, labs: lowHb }));
+    expect(names(p)).toEqual(['Folic Acid']);
+    expect(p.lines[0]).toMatchObject({ dosage: '5 mg', frequency: 'Once daily', duration: '3 months' });
+    expect(p.preferFoods).toEqual([]);
+    expect(p.advice.map(a => a.key)).toEqual(['sickleCell']);
+    expect(p.advice[0].lines.join(' ')).toMatch(/steady-state/);
+  });
+  it('folic acid already prescribed is not suggested again', () => {
+    const p = supplementPlan(base({ ageYears: 24, conditions: { sickleCell: true }, activeDrugs: ['Folic Acid'] }));
+    expect(p.lines).toEqual([]);
+    expect(p.already).toEqual(['Folic Acid']);
+  });
+  it('without sickle cell disease the same Hb adds iron and folic acid', () => {
+    expect(names(supplementPlan(base({ ageYears: 24, labs: lowHb })))).toEqual(['Ferrous Sulphate', 'Folic Acid']);
+  });
+});
+
+describe('cancer', () => {
+  it('a wound in cancer: high-dose vitamin C and zinc held, the multivitamin stays, and the advice shows', () => {
+    const p = supplementPlan(base({ conditions: { wound: true, malignancy: true } }));
+    expect(names(p)).toEqual(['Multivitamin']);
+    expect(p.held.map(h => h.name)).toEqual(['Vitamin C', 'Zinc Sulphate']);
+    expect(p.advice[0]).toMatchObject({ key: 'malignancy', title: 'Cancer' });
+    expect(p.advice[0].lines.join(' ')).toMatch(/1\.2 g per kg/);
+  });
+  it('large burns in cancer: selenium held too; thiamine for refeeding still given', () => {
+    const p = supplementPlan(base({ conditions: { burns: true, burnsTbsaPercent: 30, malignancy: true }, refeedingLevel: 'high' }));
+    expect(names(p)).toEqual(['Multivitamin', 'Vitamin B1 (Thiamine)']);
+    expect(p.held.map(h => h.name)).toContain('Selenium');
+  });
+  it('a low Hb in cancer: iron is suggested with the ferritin check', () => {
+    const p = supplementPlan(base({ conditions: { malignancy: true }, labs: { hb: { value: 10, at } } }));
+    expect(names(p)).toContain('Ferrous Sulphate');
+    expect(p.warnings.join(' ')).toMatch(/ferritin and transferrin/);
+  });
+});
+
+describe('prefill finds sickle cell disease and cancer', () => {
+  const pre = (chronicConditions: string[]) => buildPlannerPrefill({ now: NOW, patient: { id: 'p3', dateOfBirth: '1995-01-01', gender: 'female', chronicConditions } }).conditions;
+  it.each([['Sickle cell anaemia', true], ['HbSS', true], ['SCD in steady state', true], ['Sickle cell trait', false], ['HbAS', false]])('%s → sickle cell %s', (t, want) => {
+    expect(pre([t as string]).sickleCell).toBe(want);
+  });
+  it.each([['Ca breast', true], ['Carcinoma of the cervix', true], ["Marjolin's ulcer", true], ['Non-Hodgkin lymphoma', true], ['Non-malignant ulcer', false], ['Benign prostatic hyperplasia', false]])('%s → cancer %s', (t, want) => {
+    expect(pre([t as string]).malignancy).toBe(want);
+  });
+});

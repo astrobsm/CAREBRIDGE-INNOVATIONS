@@ -11,7 +11,7 @@ import { isStale, type RecordLabs } from '../../patient-record/labs';
 import { drugKey, drugRecord } from '../../../data/dosing';
 import { ACTIVE_PLANNER_CONFIG } from '../planner/config';
 import {
-  BLOOD_RULES, CONDITION_SUPPLEMENTS, IRON_RICH_FOODS, SALT_RULES, SUPPLEMENT_DOSES, SUPPLEMENT_NOTES,
+  BLOOD_RULES, CONDITION_SUPPLEMENTS, IRON_RICH_FOODS, MALIGNANCY_RULES, SALT_RULES, SICKLE_CELL_RULES, SUPPLEMENT_DOSES, SUPPLEMENT_NOTES,
   type SupplementDose, type SupplementKey,
 } from '../data/supplementProtocol';
 
@@ -30,6 +30,10 @@ export interface SupplementConditions {
   hypertension?: boolean;
   cirrhosis?: boolean;
   oedema?: boolean;
+  /** Sickle cell disease (not the trait). */
+  sickleCell?: boolean;
+  /** Cancer, on treatment or not. */
+  malignancy?: boolean;
 }
 
 export interface SupplementInput {
@@ -78,6 +82,8 @@ export interface SupplementPlan {
   preferFoods: string[];
   /** Shown when the eGFR is low and the record has no CKD. */
   ckdPrompt: string | null;
+  /** Condition advice (sickle cell disease, cancer), with its source. */
+  advice: { key: 'sickleCell' | 'malignancy'; title: string; lines: string[]; source: string }[];
 }
 
 /** The record's results → the readings the rules use: only values inside each analyte's recency window. */
@@ -123,14 +129,17 @@ export function supplementPlan(i: SupplementInput): SupplementPlan {
     if ((c.burnsTbsaPercent ?? 0) >= 20) add('major_burns', `burns ${c.burnsTbsaPercent}%`);
   }
   if (i.refeedingLevel === 'high' || i.refeedingLevel === 'extreme') add('refeeding', `${i.refeedingLevel} refeeding risk`);
+  if (c.sickleCell) for (const s of SICKLE_CELL_RULES.supplements) want(s, SICKLE_CELL_RULES.folicAcidReason);
 
   // Blood results.
   const hb = i.labs.hb?.value;
   const hbLow = hb != null && i.sex ? hb < R.hbLow[i.sex] : false;
-  if (hbLow) {
+  // Sickle cell disease: a low Hb is usual; no iron or extra folic acid for it (folic acid is already given).
+  if (hbLow && !(c.sickleCell && SICKLE_CELL_RULES.noIronForLowHb)) {
     want('iron', `Hb ${hb} g/dL`);
     want('folicAcid', `Hb ${hb} g/dL`);
     if (c.sepsis) warnings.push(SUPPLEMENT_NOTES.ironInfection);
+    if (c.malignancy) warnings.push(MALIGNANCY_RULES.ironCheck);
   }
   if (hb != null && hb < R.hbSevere) warnings.push(SUPPLEMENT_NOTES.hbSevere);
   const mg = i.labs.magnesium?.value;
@@ -147,6 +156,7 @@ export function supplementPlan(i: SupplementInput): SupplementPlan {
   for (const [key, because] of reasons) {
     const d = SUPPLEMENT_DOSES[key];
     if (egfr && egfr.value < R.egfrHoldBelow && RENAL_HOLD.includes(key)) { held.push({ name: d.drug, reason: `${SUPPLEMENT_NOTES.egfrHeld} (eGFR ${egfr.value})` }); continue; }
+    if (c.malignancy && MALIGNANCY_RULES.holdHighDose.includes(key)) { held.push({ name: d.drug, reason: MALIGNANCY_RULES.heldReason }); continue; }
     const rec = drugRecord(d.drug);
     if (rec && [rec.name, rec.genericName, ...(rec.aliases ?? [])].some(n => active.has(drugKey(n)))) { already.push(d.drug); continue; }
     const route = rec?.routes.find(r => r.route === d.route);
@@ -175,7 +185,11 @@ export function supplementPlan(i: SupplementInput): SupplementPlan {
   return {
     eligible, notEligibleReason, egfr, lines, held, already, warnings, salt,
     potassiumLimitMg: k != null && k > R.kHigh ? ACTIVE_PLANNER_CONFIG.ckdDefaults.value.potassiumMgMax : null,
-    preferFoods: hbLow ? IRON_RICH_FOODS : [],
+    preferFoods: hbLow && !c.sickleCell ? IRON_RICH_FOODS : [],
     ckdPrompt: egfr && egfr.value < R.egfrCkdPromptBelow && !c.ckd && !c.dialysis ? `eGFR ${egfr.value}. ${SUPPLEMENT_NOTES.ckdPrompt}` : null,
+    advice: [
+      ...(c.sickleCell ? [{ key: 'sickleCell' as const, title: 'Sickle cell disease', lines: SICKLE_CELL_RULES.advice, source: SICKLE_CELL_RULES.source }] : []),
+      ...(c.malignancy ? [{ key: 'malignancy' as const, title: 'Cancer', lines: MALIGNANCY_RULES.advice, source: MALIGNANCY_RULES.source }] : []),
+    ],
   };
 }

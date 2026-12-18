@@ -88,10 +88,14 @@ const CONDITION_RULES: { key: keyof Flags; re: RegExp; label: string }[] = [
   { key: 'pregnant', re: /pregnan|gravid/i, label: 'Pregnancy' },
   { key: 'lactating', re: /lactat|breast ?feeding/i, label: 'Breastfeeding' },
   { key: 'heartFailure', re: /heart failure|\bCCF\b|\bCHF\b|cardiac failure/i, label: 'Heart failure' },
+  // The disease, not the trait (HbAS).
+  { key: 'sickleCell', re: /sickle(?! ?cell trait)|\bSCD\b|\bSCA\b|\bHb ?S[SC]\b|\bHb ?S ?beta/i, label: 'Sickle cell disease' },
+  { key: 'malignancy', re: /cancer|carcinoma|malignan|lymphoma|leuk(a)?emia|sarcoma|myeloma|melanoma|metasta|marjolin|\bCA (breast|prostate|cervix|colon|rectum|oesophagus|stomach|pancreas)/i, label: 'Cancer' },
 ];
 
 interface Flags { dialysis: boolean; ckd: boolean; diabetes: boolean; burns: boolean; wound: boolean; sepsis: boolean; pregnant: boolean; lactating: boolean; heartFailure: boolean;
-  pressureInjury: boolean; diabeticFoot: boolean; hypertension: boolean; cirrhosis: boolean; oedema: boolean }
+  pressureInjury: boolean; diabeticFoot: boolean; hypertension: boolean; cirrhosis: boolean; oedema: boolean;
+  sickleCell: boolean; malignancy: boolean }
 
 /** Food allergy words → the optimiser's allergy tags. Order matters: shellfish before fish. */
 const ALLERGY_RULES: { tag: AllergyTag; re: RegExp }[] = [
@@ -153,7 +157,8 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
 
   // Conditions: chronic conditions, active problems, burn assessments, active wounds.
   const flags: Flags = { dialysis: false, ckd: false, diabetes: false, burns: false, wound: false, sepsis: false, pregnant: false, lactating: false, heartFailure: false,
-    pressureInjury: false, diabeticFoot: false, hypertension: false, cirrhosis: false, oedema: false };
+    pressureInjury: false, diabeticFoot: false, hypertension: false, cirrhosis: false, oedema: false,
+    sickleCell: false, malignancy: false };
   const diagnoses: PrefillNote[] = [];
   const scan = (text: string, source: string) => {
     for (const r of CONDITION_RULES) {
@@ -217,6 +222,7 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
     burns: !!burns, burnsTbsaPercent: burns?.tbsaPercent ?? null, sepsis: !!context.sepsis,
     heartFailure: flags.heartFailure, ckd: flags.ckd || !!context.ckdNonDialysis, dialysis: flags.dialysis,
     hypertension: flags.hypertension, cirrhosis: flags.cirrhosis, oedema: flags.oedema,
+    sickleCell: flags.sickleCell, malignancy: flags.malignancy,
   };
   const sp = supplementPlan({ ageYears, sex, pregnant: flags.pregnant, lactating: flags.lactating, conditions, labs: labReadings(src.labs, now) });
   const safety = { salt: sp.salt, potassiumLimitMg: sp.potassiumLimitMg, preferFoods: sp.preferFoods, egfr: sp.egfr, ckdPrompt: sp.ckdPrompt };

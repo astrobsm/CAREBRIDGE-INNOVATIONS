@@ -37,6 +37,8 @@ export const SUPPLEMENT_DOSES = {
   iron: { drug: 'Ferrous Sulphate', route: 'oral', dosage: '200 mg', frequency: 'Once daily', duration: '3 months' },
   folicAcid: { drug: 'Folic Acid', route: 'oral', dosage: '5 mg', frequency: 'Once daily', duration: '1 month' },
   magnesium: { drug: 'Magnesium Sulphate', route: 'intravenous', dosage: '2 g', frequency: 'Once only', duration: '1 day' },
+  /** Sickle cell disease: folic acid long term (local practice, see SICKLE_CELL_RULES). */
+  folicAcidSickle: { drug: 'Folic Acid', route: 'oral', dosage: '5 mg', frequency: 'Once daily', duration: '3 months' },
 } satisfies Record<string, SupplementDose>;
 
 export type SupplementKey = keyof typeof SUPPLEMENT_DOSES;
@@ -98,4 +100,75 @@ export const SALT_RULES = {
   ] as const,
   naLowWarning: 'Blood sodium is low: check the fluid status (too much water, or salt loss) before restricting salt.',
   naHighWarning: 'Blood sodium is high: check water intake and fluids (often too little water).',
+};
+
+/**
+ * Sickle cell disease (HbSS, HbSC, HbS-beta-thalassaemia; not the trait).
+ *
+ * Sources read 18 Dec 2026:
+ * - NHLBI, Evidence-Based Management of Sickle Cell Disease: Expert Panel
+ *   Report, 2014 (full report and quick guide). It gives no routine
+ *   folic acid recommendation (folic acid appears only for pregnancy);
+ *   it advises serum ferritin checks in patients with iron overload and
+ *   chelation when indicated; it rates the evidence for oral zinc
+ *   sulphate in leg ulcers as low quality; and in a pain crisis, a
+ *   euvolaemic patient who cannot drink gets IV fluid at no more than the
+ *   maintenance rate (to avoid over-hydration).
+ * - NHS (nhs.uk, sickle cell disease: living with): drink plenty of fluids
+ *   to avoid dehydration; avoid sudden temperature changes, alcohol and
+ *   smoking.
+ * Not read (could not be fetched): the Nigerian Federal Ministry of Health
+ * national SCD guideline. Folic acid 5 mg daily is the usual Nigerian
+ * clinic practice; the owner confirms it.
+ */
+export const SICKLE_CELL_RULES = {
+  supplements: ['folicAcidSickle'] as SupplementKey[],
+  folicAcidReason: 'sickle cell disease (usual local practice; continue at clinic)',
+  /** In sickle cell disease a low Hb does not add iron: a low baseline Hb is usual and transfusions load iron. */
+  noIronForLowHb: true,
+  advice: [
+    'Fluids: drink plenty every day, more in hot weather or fever, unless the heart or kidneys limit fluid; dehydration triggers crises.',
+    'Hb: a low Hb is usual in sickle cell disease. Compare with the patient\'s usual (steady-state) Hb; a fall from it, a high fever or chest pain needs review today.',
+    'Iron: not given for a low Hb unless ferritin shows iron deficiency; patients who have had many transfusions can be overloaded with iron (check ferritin).',
+    'In a pain crisis: if the patient cannot drink, IV fluid at no more than the maintenance rate.',
+    'Avoid alcohol, smoking, and getting very cold or very hot.',
+    'Leg ulcer: zinc is sometimes given; the evidence is low quality.',
+  ],
+  source: 'NHLBI Expert Panel Report 2014; NHS. Folic acid: local practice.',
+};
+
+/**
+ * Cancer (solid tumours, lymphoma, leukaemia, myeloma; Marjolin's ulcer).
+ *
+ * Sources read 18 Dec 2026:
+ * - ESMO Clinical Practice Guidelines: Cancer cachexia in adult patients
+ *   (Arends et al., ESMO Open 2021; open access). Energy at least
+ *   25-30 kcal/kg/day [V, B]; protein at least 1.2 g/kg/day [V, B], and
+ *   possibly up to 2 g/kg/day; in cachexia, fat about half of the
+ *   non-protein calories [II, B]; dietary counselling first, then oral
+ *   supplements; during chemotherapy or radiotherapy, protein drinks with
+ *   omega-3 fatty acids may be offered [II, C]; screen every 3 months or
+ *   at staging; near the end of life (weeks), comfort-directed care.
+ * Not read in full (publisher site refused): ESPEN guidelines on nutrition
+ * in cancer patients (2017) and the ESPEN practical guideline (2021).
+ * Their summaries advise vitamins and minerals at about the daily
+ * allowance and no high-dose micronutrients without a proven deficiency;
+ * the owner confirms the hold below.
+ */
+export const MALIGNANCY_RULES = {
+  /** High-dose supplements held back in cancer (the multivitamin, at the daily allowance, stays). */
+  holdHighDose: ['vitaminC', 'zinc', 'selenium'] as SupplementKey[],
+  heldReason: 'held back in cancer: high-dose vitamins and minerals are avoided unless a deficiency is shown (ESPEN); the multivitamin gives the daily allowance.',
+  ironCheck: 'Cancer: a low Hb is often from the disease or its treatment. Check ferritin and transferrin saturation before iron by mouth; ask the oncology team during chemotherapy.',
+  energyKcalPerKg: [25, 30] as const,
+  proteinGPerKg: 1.2,
+  advice: [
+    'Energy: at least 25 to 30 kcal per kg a day; protein: at least 1.2 g per kg a day (up to 2 g per kg may be needed). Check the targets above against these.',
+    'Eat little and often: high-energy, high-protein foods, with oil or protein powder added; oral nutrition drinks if the food is not enough.',
+    'During chemotherapy or radiotherapy, a protein drink with omega-3 (fish oil) may be offered.',
+    'If eating stays too little, tube feeding (gut working) before drip feeding.',
+    'Weigh every visit; repeat the nutrition screen at least every 3 months.',
+    'In the last weeks of life: comfort first (thirst, mouth care, eating what the patient enjoys), not targets.',
+  ],
+  source: 'ESMO cancer cachexia guideline 2021; ESPEN (summary).',
 };
