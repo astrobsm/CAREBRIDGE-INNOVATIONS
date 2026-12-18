@@ -19,6 +19,7 @@ import { buildAssessmentInput } from '../services/assessmentService';
 import { bmiEstimate } from '../engine/anthropometry';
 import type { VitalsLike } from '../services/measurementService';
 import { patientFullName } from '../../../utils/patientName';
+import { restoreFeeding } from '../planner/feeding';
 
 export interface PrefillPatient {
   id: string;
@@ -178,6 +179,7 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
     ...(flags.wound || flags.burns || prevCtx.majorWound ? { majorWound: true } : {}),
     ...(prevCtx.largeOrHeavilyExudingWound ? { largeOrHeavilyExudingWound: true } : {}),
     ...(flags.sepsis || prevCtx.sepsis ? { sepsis: true } : {}),
+    ...(restoreFeeding(prevCtx.feeding) ? { feeding: restoreFeeding(prevCtx.feeding) } : {}),
   };
   if (latest?.engine?.input?.context) sources.push({ field: 'Clinical context', value: 'from the last assessment', source: `nutrition assessment ${toIso(latest.assessedAt)?.slice(0, 10) ?? ''}`.trim() });
 

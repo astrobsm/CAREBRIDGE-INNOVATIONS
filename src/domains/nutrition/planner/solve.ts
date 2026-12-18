@@ -37,6 +37,7 @@ import type { PlanComponent } from './catalogue';
 import type { DayMenu, MenuItem } from './menu';
 import type { ResolvedRestrictions } from './restrictions';
 import type { Bounds, ConstraintRecord, EnteralProduct, MealSlot, OnsProduct } from './types';
+import { TUBE_FEEDING_SETTINGS } from '../data/tubeFeeding';
 
 export interface DayProblem {
   day: number;
@@ -122,13 +123,19 @@ export const HARD_GROUP_LABEL: Record<string, string> = {
   portion_min: 'minimum portion sizes',
   portion_max: 'maximum portion sizes',
   snack_treat_cap: 'fried or sugar-sweetened snacks at most once a day',
+  feed_size: 'the day\'s food fits into the tube feeds (weight)',
 };
 
 /** Order the infeasibility search tests groups in: portion limits first, so a clinical limit is named when one is involved. */
-export const GROUP_SEARCH_ORDER = ['snack_treat_cap', 'portion_max', 'portion_min', 'diabetic_meal_carb', 'carb_pct_max', 'fat_pct_max', 'oral_fraction',
+export const GROUP_SEARCH_ORDER = ['feed_size', 'snack_treat_cap', 'portion_max', 'portion_min', 'diabetic_meal_carb', 'carb_pct_max', 'fat_pct_max', 'oral_fraction',
   'fluid_max', 'fat_g_max', 'sodium_max', 'phosphorus_max', 'potassium_max', 'diabetic_carb_pct', 'protein_max', 'protein_min', 'energy_band'];
 
 const N = (c: PlanComponent, k: NutrientKey) => c.perVar[k];
+
+/** Weight of one variable unit, g: the cooked (or a food's raw) weight, else water plus the macronutrients. */
+export const massPerVar = (c: PlanComponent): number =>
+  c.cookedGramsPerVar ?? (c.source.kind === 'food' ? c.rawGramsPerVar : null)
+  ?? (N(c, 'water') + N(c, 'protein') + N(c, 'carbohydrate') + N(c, 'fat') + N(c, 'fibre'));
 
 /**
  * Coefficients are rounded to 6 decimals and near-zeros dropped before they
@@ -253,6 +260,24 @@ export function buildDayModel(p: DayProblem, o: BuildOptions): BuiltModel {
   if (p.oralFraction < 1) {
     add('oral_fraction', 'oral_fraction', { max: p.oralFraction * T }, sum('energyKcal', vi => vi.kind === 'item'));
     rec('oral_fraction', 'hard', `food ≤ ${Math.round(p.oralFraction * 100)}% of the energy target`);
+  }
+
+  // Blended tube feeds: the day's food is blended and shared equally between
+  // the feeds, so its weight must fit into the feeds (each at most maxFeedMl).
+  if (rr.tubeBlend) {
+    const s = TUBE_FEEDING_SETTINGS;
+    const max = s.maxFeedMl * s.feedTimes.length;
+    add('feed_size', 'feed_mass', { max }, vars.filter(vi => vi.kind === 'item').map(vi => [vi.name, massPerVar(vi.item!.component) * vi.scale]));
+    rec('feed_size', 'hard', `the day's food ≤ ${max} g (${s.feedTimes.length} feeds of at most ${s.maxFeedMl} mL)`);
+    // Blended to the set density, the day's energy is its volume too. When the
+    // energy band reaches below that volume, keep the day inside it; when it
+    // does not (a high target), the weight cap alone applies, and the day says
+    // when its feeds are above the limit.
+    const maxKcal = max * s.blendedKcalPerMl;
+    if (T * (1 - tol) <= maxKcal) {
+      add('feed_size', 'feed_energy', { max: maxKcal }, sum('energyKcal'));
+      rec('feed_size', 'hard', `the day's energy ≤ ${maxKcal} kcal (blended to ${s.blendedKcalPerMl} kcal/mL)`);
+    }
   }
 
   // Meal split (soft)

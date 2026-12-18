@@ -23,6 +23,7 @@ import { ACTIVE_NUTRITION_CONFIG, type NutritionConfig } from '../engine/config'
 import type { ClinicalContext, NutritionPatient, WeightSource } from '../engine/types';
 import type { AssessmentInputSource, MUSTScore, NutritionAssessmentRecord, NutritionMeasurement, MeasurementKind } from '../types';
 import { latestOf, weightHistory, type VitalsLike } from './measurementService';
+import { feedingRouteValue } from '../planner/feeding';
 
 export interface PatientLike { id: string; dateOfBirth?: Date | string | null; gender?: string | null; hospitalId?: string; registeredHospitalId?: string }
 /** A lab value already unit-converted to the engine's canonical unit. */
@@ -212,6 +213,9 @@ function shapeRecord(input: NutritionAssessmentInput, sources: AssessmentInputSo
     configVersion: result.configVersion,
     validationStatus: result.status === 'refer' ? config.validationStatus : result.validationStatus,
   };
+  // How the patient takes food (by mouth, NG, PEG): its own column too, for other screens.
+  const route = feedingRouteValue(input.context?.feeding);
+  if (route) record.currentFeedingRoute = route;
   if (result.status === 'refer') {
     record.notes = result.population.reason;
     return record;

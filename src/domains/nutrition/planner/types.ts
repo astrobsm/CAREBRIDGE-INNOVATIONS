@@ -10,6 +10,8 @@ import type { WeightGoalPlan } from '../engine/weightGoals';
 import type { RefeedingDay } from '../engine/refeeding';
 import type { DietTag, PlanRole, ProteinSource, TextureLevel } from '../data/plannerCatalogue';
 import type { EnergySplit } from './config';
+import type { FeedingInput } from '../engine/types';
+import type { FormulaProduct } from './feeding';
 
 export type { DietTag, PlanRole, ProteinSource, TextureLevel, EnergySplit };
 
@@ -63,6 +65,8 @@ export interface PlanRestrictions {
   fluidMlMax?: number | null;
   /** Heart failure: sodium is reported per item (set sodiumMgMax for the limit). */
   heartFailure?: boolean;
+  /** How the food is taken (by mouth, NG, PEG). A blended tube plan uses only foods that blend smooth. */
+  feeding?: FeedingInput;
 }
 
 export interface PlanStructure {
@@ -289,6 +293,8 @@ export interface WeeklyMealPlan {
   days: PlanDay[];
   weekly: WeeklySummary;
   supplementsUsed: boolean;
+  /** Tube feeding with a commercial feed: its label values. */
+  feedingProduct?: FormulaProduct;
   warnings: string[];
   assumptions: string[];
   trace: PlanTrace;

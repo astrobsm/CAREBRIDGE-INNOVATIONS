@@ -21,6 +21,7 @@ import { buildDayModel, GROUP_SEARCH_ORDER, HARD_GROUP_LABEL, runSolver, type Da
 import type { EmptyRole } from './menu';
 import type { ConflictExplanation, SupplementOptions } from './types';
 import type { PlanRole, PlanSlotKind } from '../data/plannerCatalogue';
+import { TUBE_FEEDING_SETTINGS } from '../data/tubeFeeding';
 
 const SLOT_KIND: Record<string, PlanSlotKind> = { breakfast: 'breakfast', lunch: 'lunch', dinner: 'dinner', mid_morning: 'snack', afternoon: 'snack', evening: 'snack' };
 const MEAL_ROLES: Record<PlanSlotKind, PlanRole[]> = {
@@ -78,6 +79,7 @@ const SUGGEST: Record<string, (amount: number | null) => string> = {
   oral_fraction: () => 'Food alone may provide only part of the target: prescribe ONS or an enteral feed for the rest (give the product).',
   portion_min: () => 'The smallest practical portions already exceed what the limits allow: fewer snacks/components per meal, or ONS/enteral feed for the early days.',
   portion_max: () => 'Even the largest practical portions do not reach the target: add snacks, an ONS or an enteral feed.',
+  feed_size: () => `The day's food is too much to fit into ${TUBE_FEEDING_SETTINGS.feedTimes.length} feeds of at most ${TUBE_FEEDING_SETTINGS.maxFeedMl} mL: use a commercial feed, or the clinician may add a feed.`,
   snack_treat_cap: () => 'The energy target needs more than one fried or sugar-sweetened snack a day: larger meals, an ONS or an enteral feed would close it instead.',
 };
 

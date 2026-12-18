@@ -34,7 +34,24 @@ export interface WeightPoint {
 }
 
 /** Clinical context that changes which estimates apply. */
+/**
+ * How the patient takes food. Used by the meal planner only (planner/feeding.ts);
+ * the engine's estimates do not depend on it. Kept on the context so it is
+ * saved with the assessment and filled in again next time.
+ */
+export interface FeedingInput {
+  route: 'oral' | 'ng' | 'peg';
+  /** By mouth: chewing and swallowing. */
+  eating?: 'normal' | 'chewing' | 'swallowing';
+  /** NG: wide = Ryle's 14 Fr or larger; fine = 12 Fr or smaller. */
+  ngBore?: 'wide' | 'fine';
+  /** NG (wide) and PEG: blended home food (default) or a commercial feed. */
+  tubeFeed?: 'blended' | 'formula';
+}
+
 export interface ClinicalContext {
+  /** By mouth, NG or PEG (meal planner only). */
+  feeding?: FeedingInput;
   setting?: 'ward' | 'icu' | 'outpatient';
   ventilated?: boolean;
   /** Days since ICU admission (day 1 = admission day). */
