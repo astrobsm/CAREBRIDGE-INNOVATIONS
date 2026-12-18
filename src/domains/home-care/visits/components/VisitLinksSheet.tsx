@@ -21,6 +21,7 @@ import { readPattern } from '../schedule';
 import { createVisitLink, listVisitLinks, revokeVisitLink, visitLinkState, type CreatedVisitLink, type VisitLinkRow } from '../visitService';
 import { explainError } from '../../homeCareService';
 import { memberTasks } from '../../careTasks';
+import FamilyLinkSection from '../../family/FamilyLinkSection';
 
 const STATE: Record<ReturnType<typeof visitLinkState>, string> = {
   active: 'Open', locked: 'Locked (wrong PINs)', expired: 'Expired', revoked: 'Withdrawn', replaced: 'Replaced',
@@ -99,6 +100,10 @@ export default function VisitLinksSheet({ open, onClose, e, patient, settings, a
           })}
           {members.length === 0 && <li className="text-sm text-gray-600">No team members yet.</li>}
         </ul>
+
+        <div className="border-t pt-3">
+          <FamilyLinkSection e={e} patient={patient} settings={settings} actor={{ id: actor.id, name: actor.name }} online={online} />
+        </div>
 
         <div className="space-y-1">
           <div className="flex items-center justify-between"><p className="font-semibold">Links sent</p>

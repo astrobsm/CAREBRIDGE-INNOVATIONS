@@ -1,0 +1,88 @@
+/**
+ * On the enrolment page: what the family has ticked off. For each family
+ * task, the last time it was done, whether it is overdue, how many in the
+ * last 24 hours against how many the plan asks for; the turning chart; red
+ * skin reported. Read from the server when online (the ticks are not kept on
+ * the device).
+ */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { useOnline } from '../../review-share/components/ShareForReviewSheet';
+import { familyTasks, frequencyLabel, taskTitle } from '../careTasks';
+import { explainError } from '../homeCareService';
+import type { HomeCareEnrolment } from '../types';
+import { btn } from '../components/ui';
+import { dueState, expectedIn, redSkin, turningChart } from './familyLogic';
+import { fetchFamilyTicks } from './familyService';
+import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, TURN_SIDE_LABEL, type FamilyTick } from './familyTypes';
+
+const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' });
+
+export default function FamilyTicksPanel({ e }: { e: HomeCareEnrolment }) {
+  const online = useOnline();
+  const [ticks, setTicks] = useState<FamilyTick[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const tasks = useMemo(() => familyTasks(e).map(t => ({ t, doc: { id: t.id, everyHours: EVERY_HOURS[t.frequency] ?? null } })), [e]);
+  const load = useCallback(async () => {
+    setBusy(true);
+    try { setTicks(await fetchFamilyTicks(e.id, new Date(Date.now() - 3 * 86_400_000).toISOString())); setError(null); } catch (err) { setError(explainError(err).message); } finally { setBusy(false); }
+  }, [e.id]);
+  useEffect(() => { if (online && tasks.length) void load(); }, [online, tasks.length, load]);
+  if (!tasks.length) return null;
+  const now = new Date();
+  const list = ticks ?? [];
+  const red = redSkin(list, now);
+  const turn = tasks.find(x => x.t.kind === 'reposition');
+  const chart = turn ? turningChart(turn.doc, list, now) : [];
+  return (
+    <div className="rounded-xl border border-gray-200 p-2 space-y-2" data-testid="hc-family-ticks">
+      <div className="flex items-center justify-between">
+        <p className="font-semibold text-sm">Family tasks (from the family link)</p>
+        <button type="button" className={btn} onClick={() => void load()} aria-label="Refresh family entries" disabled={busy || !online}><RefreshCw size={16} className={busy ? 'animate-spin' : ''} /></button>
+      </div>
+      {error && <p className="text-xs text-amber-800">{error}</p>}
+      {!online && ticks === null && <p className="text-xs text-gray-500">Needs an internet connection.</p>}
+      {red.length > 0 && <p className="text-sm text-red-800 font-medium" data-testid="hc-family-red">Red or broken skin reported by the family in the last 24 hours ({red.length}×): check it at the next visit.</p>}
+      <ul className="text-sm divide-y">
+        {tasks.map(({ t, doc }) => {
+          const st = dueState(doc, list, now);
+          const day = list.filter(x => x.task_id === t.id && Date.parse(x.done_at) >= now.getTime() - 86_400_000).length;
+          const want = expectedIn(doc, 24);
+          return (
+            <li key={t.id} className="py-1 flex flex-wrap justify-between gap-2">
+              <span>{taskTitle(t)} <span className="text-gray-500">· {frequencyLabel(t.frequency)}</span></span>
+              <span className={st.overdue || (want && day < want) ? 'text-amber-800 font-medium' : 'text-teal-800 font-medium'}>
+                {st.lastAt ? `last ${time(st.lastAt)}` : 'not done yet'}{st.overdue ? ' · overdue' : ''}{want ? ` · ${day} of ${want} in 24 h` : day ? ` · ${day} in 24 h` : ''}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      {turn && (
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">Turning chart: last 24 hours ({chart.length} turn{chart.length === 1 ? '' : 's'})</summary>
+          <table className="w-full text-sm mt-1" data-testid="hc-family-chart">
+            <thead><tr className="text-left text-gray-600"><th>Time</th><th>Side</th><th>Skin</th><th>By</th></tr></thead>
+            <tbody>{chart.map(r => (
+              <tr key={r.at + r.by} className={r.longGap ? 'bg-red-50' : ''}>
+                <td>{time(r.at)}{r.longGap ? <span className="block text-xs text-red-800">{r.gapHours} h gap</span> : null}</td>
+                <td>{r.position ? TURN_SIDE_LABEL[r.position] : '—'}</td>
+                <td className={r.skin === 'red' ? 'text-red-800 font-medium' : ''}>{r.skin === 'red' ? 'Red' : r.skin === 'ok' ? 'Normal' : '—'}</td>
+                <td>{r.by}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </details>
+      )}
+      {list.some(x => x.task_kind === 'continence') && (
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">Diaper changes: last 24 hours</summary>
+          <ul className="text-sm">{list.filter(x => x.task_kind === 'continence' && Date.parse(x.done_at) >= now.getTime() - 86_400_000).map(x => (
+            <li key={x.id}>{time(x.done_at)} · {x.details?.output ? DIAPER_OUTPUT_LABEL[x.details.output] : '—'}{x.details?.skin === 'red' ? ' · red skin' : ''} · {x.done_by_name}{x.note ? ` · ${x.note}` : ''}</li>
+          ))}</ul>
+        </details>
+      )}
+    </div>
+  );
+}
