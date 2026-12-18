@@ -20,6 +20,8 @@ import { bmiEstimate } from '../engine/anthropometry';
 import type { VitalsLike } from '../services/measurementService';
 import { patientFullName } from '../../../utils/patientName';
 import { restoreFeeding } from '../planner/feeding';
+import { labReadings, supplementPlan, type SupplementConditions, type SupplementPlan } from '../supplements/plan';
+import type { RecordLabs } from '../../patient-record/labs';
 
 export interface PrefillPatient {
   id: string;
@@ -44,6 +46,8 @@ export interface PrefillSource {
   /** Monitored wounds; any active one marks a wound. */
   wounds?: { status?: string; label?: string; etiology?: string }[];
   /** Saved nutrition assessments (newest is used). */
+  /** The record's results (patient-record resolver): blood results set the salt and potassium limits. */
+  labs?: RecordLabs;
   assessments?: { id: string; assessedAt?: string | Date; mustScore?: unknown; bmi?: number; engine?: { input?: { context?: ClinicalContext } } }[];
   now?: Date;
 }
@@ -61,6 +65,10 @@ export interface PlannerPrefill {
   /** Every value filled in, and from where. */
   sources: PrefillNote[];
   latestAssessment: { id: string; at: string | null; mustScore: number | null; bmi: number | null } | null;
+  /** Conditions the supplements and the salt limit follow. */
+  conditions: SupplementConditions;
+  /** From the diagnoses and blood results: the salt limit, a potassium limit, iron-rich foods, eGFR. */
+  safety: Pick<SupplementPlan, 'salt' | 'potassiumLimitMg' | 'preferFoods' | 'egfr' | 'ckdPrompt'>;
 }
 
 const ACTIVE_PROBLEM = new Set(['active', 'improving', 'worsening']);
@@ -70,14 +78,20 @@ const CONDITION_RULES: { key: keyof Flags; re: RegExp; label: string }[] = [
   { key: 'ckd', re: /\bCKD\b|chronic kidney|chronic renal|renal (failure|insufficiency|impairment)|nephropathy/i, label: 'Chronic kidney disease' },
   { key: 'diabetes', re: /diabet|\bT[12]DM\b|\bDM\b|hyperglyc/i, label: 'Diabetes' },
   { key: 'burns', re: /burn/i, label: 'Burns' },
-  { key: 'wound', re: /ulcer|wound|pressure (sore|injury)|bedsore|diabetic foot|fasciitis|gangrene|abscess|graft|flap|dehiscence|laceration|degloving|fistula/i, label: 'Wound' },
+  { key: 'pressureInjury', re: /pressure (sore|injury|ulcer)|bed ?sores?|decubitus/i, label: 'Pressure sore' },
+  { key: 'diabeticFoot', re: /diabetic foot|\bDFU\b/i, label: 'Diabetic foot ulcer' },
+  { key: 'hypertension', re: /hypertens|\bHTN\b|high blood pressure/i, label: 'High blood pressure' },
+  { key: 'cirrhosis', re: /cirrho|ascites/i, label: 'Liver cirrhosis / ascites' },
+  { key: 'oedema', re: /(?<!lymph|lympho)o?edema|anasarca/i, label: 'Oedema' },
+  { key: 'wound', re: /ulcer|wound|pressure (sore|injury)|bed ?sores?|\bDFU\b|diabetic foot|fasciitis|gangrene|abscess|graft|flap|dehiscence|laceration|degloving|fistula/i, label: 'Wound' },
   { key: 'sepsis', re: /sepsis|septic/i, label: 'Sepsis' },
   { key: 'pregnant', re: /pregnan|gravid/i, label: 'Pregnancy' },
   { key: 'lactating', re: /lactat|breast ?feeding/i, label: 'Breastfeeding' },
   { key: 'heartFailure', re: /heart failure|\bCCF\b|\bCHF\b|cardiac failure/i, label: 'Heart failure' },
 ];
 
-interface Flags { dialysis: boolean; ckd: boolean; diabetes: boolean; burns: boolean; wound: boolean; sepsis: boolean; pregnant: boolean; lactating: boolean; heartFailure: boolean }
+interface Flags { dialysis: boolean; ckd: boolean; diabetes: boolean; burns: boolean; wound: boolean; sepsis: boolean; pregnant: boolean; lactating: boolean; heartFailure: boolean;
+  pressureInjury: boolean; diabeticFoot: boolean; hypertension: boolean; cirrhosis: boolean; oedema: boolean }
 
 /** Food allergy words → the optimiser's allergy tags. Order matters: shellfish before fish. */
 const ALLERGY_RULES: { tag: AllergyTag; re: RegExp }[] = [
@@ -138,7 +152,8 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
   if (typeof bmi.value === 'number') sources.push({ field: 'BMI', value: `${Math.round(bmi.value * 10) / 10} kg/m²`, source: 'calculated from the weight and height above' });
 
   // Conditions: chronic conditions, active problems, burn assessments, active wounds.
-  const flags: Flags = { dialysis: false, ckd: false, diabetes: false, burns: false, wound: false, sepsis: false, pregnant: false, lactating: false, heartFailure: false };
+  const flags: Flags = { dialysis: false, ckd: false, diabetes: false, burns: false, wound: false, sepsis: false, pregnant: false, lactating: false, heartFailure: false,
+    pressureInjury: false, diabeticFoot: false, hypertension: false, cirrhosis: false, oedema: false };
   const diagnoses: PrefillNote[] = [];
   const scan = (text: string, source: string) => {
     for (const r of CONDITION_RULES) {
@@ -156,6 +171,10 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
     if (w.status && w.status !== 'active') continue;
     flags.wound = true;
     diagnoses.push({ field: 'Wound', value: w.label || w.etiology || 'active monitored wound', source: 'wound monitor' });
+    // A pressure sore or diabetic foot ulcer named on the wound.
+    const named = `${w.label ?? ''} ${w.etiology ?? ''}`;
+    if (!flags.pressureInjury && /pressure|bed ?sore|decubitus/i.test(named)) { flags.pressureInjury = true; diagnoses.push({ field: 'Pressure sore', value: named.trim(), source: 'wound monitor' }); }
+    if (!flags.diabeticFoot && /diabetic foot|\bDFU\b/i.test(named)) { flags.diabeticFoot = true; diagnoses.push({ field: 'Diabetic foot ulcer', value: named.trim(), source: 'wound monitor' }); }
   }
   const burn = [...(src.burns ?? [])].filter(b => (b.tbsaPercentage ?? 0) > 0)
     .sort((a, b) => (toIso(b.createdAt) ?? '').localeCompare(toIso(a.createdAt) ?? ''))[0];
@@ -192,10 +211,26 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
   };
 
   const allergies = mapAllergies(p.allergies);
+  // Salt and potassium limits, iron-rich foods: from the diagnoses and the blood results.
+  const conditions: SupplementConditions = {
+    wound: flags.wound, pressureInjury: flags.pressureInjury, diabeticFoot: flags.diabeticFoot,
+    burns: !!burns, burnsTbsaPercent: burns?.tbsaPercent ?? null, sepsis: !!context.sepsis,
+    heartFailure: flags.heartFailure, ckd: flags.ckd || !!context.ckdNonDialysis, dialysis: flags.dialysis,
+    hypertension: flags.hypertension, cirrhosis: flags.cirrhosis, oedema: flags.oedema,
+  };
+  const sp = supplementPlan({ ageYears, sex, pregnant: flags.pregnant, lactating: flags.lactating, conditions, labs: labReadings(src.labs, now) });
+  const safety = { salt: sp.salt, potassiumLimitMg: sp.potassiumLimitMg, preferFoods: sp.preferFoods, egfr: sp.egfr, ckdPrompt: sp.ckdPrompt };
+  if (sp.salt.sodiumMgMax) sources.push({ field: 'Salt limit', value: `sodium ${sp.salt.sodiumMgMax} mg/day (${sp.salt.saltG} g salt)`, source: sp.salt.because.join(', ') });
+  if (sp.potassiumLimitMg) sources.push({ field: 'Potassium limit', value: `${sp.potassiumLimitMg} mg/day`, source: 'high blood potassium' });
+  if (sp.preferFoods.length) sources.push({ field: 'Iron-rich foods favoured', value: 'liver, beef, goat meat, beans, green leaves', source: 'low Hb' });
+
   const restrictions: PlanRestrictions = {
     ...(context.diabetes ? { diabetes: true } : {}),
     ...(context.ckdNonDialysis ? { ckd: {} } : {}),
     ...(flags.heartFailure ? { heartFailure: true } : {}),
+    ...(sp.salt.sodiumMgMax ? { sodiumMgMax: sp.salt.sodiumMgMax } : {}),
+    ...(sp.potassiumLimitMg && !context.ckdNonDialysis ? { potassiumMgMax: sp.potassiumLimitMg } : {}),
+    ...(sp.preferFoods.length ? { prefer: sp.preferFoods } : {}),
     ...(allergies.matched.length ? { allergies: [...new Set(allergies.matched.map(a => a.tag))] } : {}),
   };
 
@@ -206,6 +241,7 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
       hospitalNumber: p.hospitalNumber ?? '', ageYears, sex, phone: p.phone ?? '',
     },
     patient, context, restrictions, diagnoses, allergies, sources,
+    conditions, safety,
     latestAssessment: latest ? { id: latest.id, at: toIso(latest.assessedAt), mustScore, bmi: typeof latest.bmi === 'number' ? latest.bmi : null } : null,
   };
 }
