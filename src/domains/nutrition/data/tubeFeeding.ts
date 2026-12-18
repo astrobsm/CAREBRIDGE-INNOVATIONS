@@ -111,6 +111,27 @@ export const TEXTURE_FOR_EATING: Record<EatingAbility, TextureLevel> = {
   swallowing: 'pureed',
 };
 
+/**
+ * Preparing food by mouth for chewing or swallowing difficulty. Added 18 Dec
+ * 2026 after the tube wording was confirmed: still the owner's to confirm
+ * (ORAL_PREP_CONFIRMED), and not yet in the pinned hash.
+ */
+export const ORAL_PREP_CONFIRMED = false;
+
+export const SOFT_FOOD_PREPARATION: string[] = [
+  'Cook food until it is soft enough to mash with a fork. Boil or stew rather than fry or roast.',
+  'Cut meat, chicken and fish into small pieces (about 1.5 cm), and remove every bone and the skin.',
+  'Keep food moist with stew, sauce, soup or milk. Avoid hard, dry, crunchy or chewy foods (nuts, chin chin, toasted bread, tough meat, corn on the cob).',
+  'Swallows such as eba, fufu and pounded yam: make them softer than usual and serve in small balls with plenty of soup.',
+];
+
+export const PUREED_FOOD_PREPARATION: string[] = [
+  'Cook the food soft, then blend it until completely smooth, with no lumps, like thick pap. It should hold its shape on a spoon and not run off.',
+  'Blend each dish on its own with a little stew, soup, milk or water, so the meal keeps its taste and colour. Strain out any seeds, skins, bones or bits.',
+  'No mixed textures: no soup with pieces in it, no cereal in thin milk, no rice grains, no swallows (eba, fufu, pounded yam), no nuts or groundnut pieces.',
+  'Make it fresh, or keep it covered in a fridge for up to 24 hours and reheat until steaming hot, then cool before serving.',
+];
+
 export const SWALLOWING_ADVICE: string[] = [
   'Arrange a swallow assessment (speech and language therapist, or the clinician) before giving food or drink by mouth.',
   'Until then: sit fully upright to eat, give pureed food in small spoonfuls, slowly, and stay with the patient.',

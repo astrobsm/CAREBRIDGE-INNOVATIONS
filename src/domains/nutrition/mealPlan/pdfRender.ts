@@ -146,7 +146,7 @@ export function renderMealPlanPdf(model: MealPlanPdfModel): jsPDF {
     y = 16;
     if (model.feedingDraftNote) { doc.setTextColor(180, 40, 20); y = para(doc, y, model.feedingDraftNote, 8.5); doc.setTextColor(0, 0, 0); }
     for (const s of model.feedingSections) {
-      y = heading(doc, y, s.heading);
+      y = heading(doc, y, s.draft ? `${s.heading} (draft)` : s.heading);
       for (const l of s.lines) y = para(doc, y, l, 8.5, true);
     }
   }
