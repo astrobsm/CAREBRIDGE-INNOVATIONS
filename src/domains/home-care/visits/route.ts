@@ -21,3 +21,18 @@ export function homeCareVisitTokenFromPath(pathname: string): string | null {
 export function homeCareVisitLink(origin: string, token: string): string {
   return `${origin.replace(/\/+$/, '')}${HOME_CARE_VISIT_PATH}/${token}`;
 }
+
+/**
+ * The family's task link lives under the same path (same hosting rules, same
+ * no-EMR start-up): /home-care-visit/family/<token>.
+ */
+export function homeCareFamilyTokenFromPath(pathname: string): string | null {
+  const m = /^\/home-care-visit\/family\/([A-Za-z0-9_-]{32,128})\/?$/i.exec(pathname || '');
+  return m ? m[1] : null;
+}
+
+export const isHomeCareFamilyPath = (pathname: string) => /^\/home-care-visit\/family(\/|$)/i.test(pathname || '');
+
+export function homeCareFamilyLink(origin: string, token: string): string {
+  return `${origin.replace(/\/+$/, '')}${HOME_CARE_VISIT_PATH}/family/${token}`;
+}
