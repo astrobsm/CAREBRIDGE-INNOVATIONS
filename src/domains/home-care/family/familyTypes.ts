@@ -8,7 +8,7 @@
  * (supabase/migrations/20261229100000_home_care_family_link.sql).
  */
 
-export type FamilyTaskKind = 'wound' | 'reposition' | 'oral' | 'continence' | 'vitals';
+export type FamilyTaskKind = 'wound' | 'reposition' | 'oral' | 'continence' | 'vitals' | 'medicine' | 'exercise';
 
 export interface FamilyTaskDoc {
   id: string;
@@ -84,4 +84,5 @@ export const FAMILY_LIMITS = { nameMax: 120, noteMax: 500, payloadMax: 4000, per
 export const EVERY_HOURS: Record<string, number | null> = {
   every_visit: null, every_2h: 2, every_3h: 3, every_4h: 4, every_6h: 6, when_soiled: 4,
   three_daily: 8, twice_daily: 12, daily: 24, alternate_days: 48, twice_weekly: 84, weekly: 168,
+  every_8h: 8, when_needed: null, once: null, as_prescribed: null,
 };

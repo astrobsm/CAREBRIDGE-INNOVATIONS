@@ -10,7 +10,7 @@ import { hashOf } from '../../surgery/preop/sha256';
 import { ageProfile } from '../ageProfile';
 import { hivSharedWith, redactHiv, mentionsHiv, SICKLE_RED_FLAGS, HIV_RED_FLAGS, sickleOn, hivOn } from '../conditions';
 import { memberDocument, type PatientBasics } from '../documents';
-import { memberTasks, stepBlocks, taskLine } from '../careTasks';
+import { doneByName, isHivMedicine, memberTasks, stepBlocks, taskLine } from '../careTasks';
 import type { HomeCareEnrolment, HomeCareSettings, TeamMember } from '../types';
 import { readPattern } from './schedule';
 import { AWAY_THRESHOLD_M, MAX_VISITS_PER_DAY, type PainTool, type VisitLinkDocument, type VisitLinkSnapshot } from './visitTypes';
@@ -33,7 +33,7 @@ export function painToolFor(e: HomeCareEnrolment, p: PatientBasics, now: Date): 
 export function memberServices(e: HomeCareEnrolment, m: TeamMember): string[] {
   const hiv = hivSharedWith(m);
   // The member's care tasks come first, word for word (the tracking matches them by text).
-  const tasks = memberTasks(e, m).map(taskLine);
+  const tasks = memberTasks(e, m).filter(t => hiv || !isHivMedicine(t)).map(taskLine);
   const lines = [
     ...tasks,
     ...(m.duties ?? '').split(/\n+|;\s*/),
@@ -61,6 +61,11 @@ export function visitDocument(e: HomeCareEnrolment, m: TeamMember, p: PatientBas
     .filter(x => hiv || !mentionsHiv(`${x.name} ${x.notes ?? ''}`))
     .slice(0, 30)
     .map((x, i) => ({ id: `m${i + 1}`, name: x.name.trim(), detail: clean([x.dose, x.frequency, x.route, x.givenBy && `given by ${x.givenBy}`]).join(' · ') || undefined }));
+  // Prescribed medicines in the plan (every giver), first; HIV medicines only where HIV is shared.
+  const rxMeds = (e.plan?.careTasks ?? []).filter(t => t?.kind === 'medicine' && t.rx && (hiv || !isHivMedicine(t)))
+    .map((t, i) => ({ id: `rx${i + 1}`, name: `${t.rx!.name} ${t.rx!.dosage}`.trim(), detail: clean([t.rx!.route, t.rx!.frequency, t.rx!.duration && `for ${t.rx!.duration}`, `given by ${doneByName(e, t.doneBy)}`]).join(' · ') }));
+  meds.unshift(...rxMeds);
+  meds.splice(30);
   const woundTask = memberTasks(e, m).some(t => t.kind === 'wound');
   const woundText = e.plan?.woundCare?.trim();
   const reading = readPattern(m.visitPattern, m.visitsPerWeek);
@@ -81,7 +86,8 @@ export function visitDocument(e: HomeCareEnrolment, m: TeamMember, p: PatientBas
     services: memberServices(e, m).map((text, i) => ({ id: `s${i + 1}`, text })),
     medicines: meds,
     redFlags,
-    precautions: [...stepBlocks(memberTasks(e, m)), ...md.agePrecautions, ...md.conditions],
+    // Staff give medicines from the prescription line on their checklist; the home steps are for the family.
+    precautions: [...stepBlocks(memberTasks(e, m).filter(t => t.kind !== 'medicine')), ...md.agePrecautions, ...md.conditions],
     painTool: painToolFor(e, p, now),
     woundCare: !!woundText || woundTask || m.role === 'wound_care_nurse',
     woundCareText: woundText || undefined,

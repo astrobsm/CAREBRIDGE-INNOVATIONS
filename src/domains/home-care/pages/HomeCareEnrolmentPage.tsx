@@ -48,6 +48,7 @@ import DutiesPanel from '../visits/components/DutiesPanel';
 import VisitLinksSheet from '../visits/components/VisitLinksSheet';
 import FamilyTicksPanel from '../family/FamilyTicksPanel';
 import HomeLabsPanel from '../labs/HomeLabsPanel';
+import HomeMedicinesPanel from '../components/HomeMedicinesPanel';
 import WeeklyReportSheet from '../reports/WeeklyReportSheet';
 import { Area, Num, Section, Select, Text, Toggle, btn, btnPrimary, cleanLines } from '../components/ui';
 
@@ -286,6 +287,7 @@ export default function HomeCareEnrolmentPage() {
           )}
           <DutiesPanel enrolments={[saved]} canManage={canManage} actor={actor} settings={settings} />
           <FamilyTicksPanel e={saved} />
+          <HomeMedicinesPanel e={saved} />
           <HomeLabsPanel e={saved} />
         </Section>
       )}

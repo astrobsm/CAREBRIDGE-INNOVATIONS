@@ -7,7 +7,7 @@
 import { useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import { WOUND_FORMULARY } from '../../../data/woundFormulary';
-import { CARE_TASK_KINDS, CARE_TASK_LABEL, FREQUENCIES_FOR, OWNER_CONFIRMED, type CareTaskKind } from '../careTaskProtocol';
+import { ADDABLE_TASK_KINDS, CARE_TASK_LABEL, FREQUENCIES_FOR, OWNER_CONFIRMED, type CareTaskKind } from '../careTaskProtocol';
 import { FAMILY, frequencyLabel, itemsFor, newCareTask, taskLine, taskSteps, unassignedTasks, type CareTask } from '../careTasks';
 import { activeMembers } from '../fees';
 import { TEAM_ROLE_LABEL, type HomeCareEnrolment } from '../types';
@@ -31,7 +31,8 @@ export default function CareTasksEditor({ e, tasks, onChange }: { e: HomeCareEnr
         {!OWNER_CONFIRMED && <span className="text-xs text-amber-700">Standard steps are a draft, awaiting clinical sign-off.</span>}
       </div>
       <p className="text-xs text-gray-500">A team member&apos;s tasks go on their visit checklist and are tracked visit by visit. Family tasks are listed in the plan the family receives.</p>
-      {tasks.map(t => (
+      {/* Medicines and exercises have their own editors but are kept in the same list. */}
+      {tasks.filter(t => t.kind !== 'medicine' && t.kind !== 'exercise').map(t => (
         <div key={t.id} className={`rounded-lg border p-2 space-y-2 ${orphans.has(t.id) ? 'border-red-300' : 'border-gray-200'}`} data-testid={`hc-care-task-${t.kind}`}>
           <div className="flex items-start justify-between gap-2">
             <p className="text-sm font-medium">{taskLine(t)}</p>
@@ -65,7 +66,7 @@ export default function CareTasksEditor({ e, tasks, onChange }: { e: HomeCareEnr
         </div>
       ))}
       <div className="flex flex-wrap items-end gap-2">
-        <div className="min-w-[14rem]"><Select label="Add a care task" value={adding} options={CARE_TASK_KINDS.map(id => ({ id, label: CARE_TASK_LABEL[id] }))} onChange={v => setAdding(v)} /></div>
+        <div className="min-w-[14rem]"><Select label="Add a care task" value={adding} options={ADDABLE_TASK_KINDS.map(id => ({ id, label: CARE_TASK_LABEL[id] }))} onChange={v => setAdding(v)} /></div>
         <button type="button" className={btn} disabled={!adding} data-testid="hc-care-task-add"
           onClick={() => { if (!adding) return; const t = newCareTask(adding, adding === 'reposition' || adding === 'continence' ? FAMILY : who[0].id); onChange([...tasks, t]); setOpen(t.id); setAdding(''); }}>
           <Plus size={16} className="inline" /> Add
