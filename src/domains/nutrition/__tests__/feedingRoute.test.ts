@@ -15,6 +15,8 @@ import {
 import { exclusionsFor, resolveRestrictions } from '../planner/restrictions';
 import { ACTIVE_PLANNER_CONFIG } from '../planner/config';
 import { plannerCatalogue } from '../planner/catalogue';
+import { createHash } from 'crypto';
+import * as TF from '../data/tubeFeeding';
 import { isTubeBlendable, TUBE_BLENDABLE, TUBE_FEEDING_SETTINGS } from '../data/tubeFeeding';
 import type { FeedingInput } from '../engine/types';
 
@@ -188,5 +190,17 @@ describe('records and PDF', () => {
       const out = await renderMealPlanPdf(m);
       expect(out).toBeTruthy();
     }
+  });
+});
+
+describe('owner-confirmed clinical content (18 Dec 2026)', () => {
+  // Any change to the wording, the food list or the settings changes this hash.
+  // Change them only with the owner's confirmation, then pin the new hash.
+  const content = JSON.stringify([TF.TUBE_FEEDING_SETTINGS, TF.TUBE_BLENDABLE, TF.EATING_LABEL, TF.TEXTURE_FOR_EATING, TF.SWALLOWING_ADVICE,
+    TF.BLENDED_PREPARATION, TF.NG_STRAINING, TF.PEG_CONSISTENCY, TF.FORMULA_PREPARATION, TF.GIVING_A_FEED, TF.NG_CARE, TF.PEG_CARE,
+    TF.PEG_SITE_WARNINGS, TF.TUBE_WARNING_SIGNS]);
+  it('is confirmed and unchanged', () => {
+    expect(TF.OWNER_CONFIRMED).toBe(true);
+    expect(createHash('sha256').update(content).digest('hex')).toBe('0c62194b99f2be185c3302e6f9403946a0151012a5fee4cd12c5577b4910b023');
   });
 });

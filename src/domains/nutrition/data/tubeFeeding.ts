@@ -12,14 +12,15 @@
  *     minutes after each feed;
  *   - eating by mouth: the texture follows chewing and swallowing.
  *
- * The wording below, the blendable food list and the finished-feed energy
- * density are the owner's to confirm: OWNER_CONFIRMED stays false until
- * they have, and tubeFeeding.test.ts pins the text once they do.
+ * The wording below, the blendable food list, the settings and the
+ * finished-feed energy density were confirmed by the owner on 18 Dec 2026.
+ * feedingRoute.test.ts pins them: a change needs the owner's confirmation
+ * again, then a new pinned hash.
  */
 
 import type { TextureLevel } from './plannerCatalogue';
 
-export const OWNER_CONFIRMED = false;
+export const OWNER_CONFIRMED = true;
 
 // ── Settings ────────────────────────────────────────────────────────────────
 
