@@ -13,6 +13,7 @@
  */
 
 import type { CareTask } from './careTasks';
+import type { LabScheduleItem } from './labs/labProtocol';
 import type { ConditionPlans } from './conditions';
 export type { ConditionPlans };
 
@@ -317,6 +318,8 @@ export interface ManagementPlan {
   careTasks?: CareTask[];
   /** When the care tasks were last changed (ISO): visit links made before it lack the change. */
   careTasksChangedAt?: string;
+  /** Lab tests and swabs on a schedule; each makes a lab request the day before it is due (labs/labSchedule.ts). */
+  labSchedule?: LabScheduleItem[];
 }
 
 export interface CapacityNote {

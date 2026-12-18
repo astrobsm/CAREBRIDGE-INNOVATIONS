@@ -48,6 +48,8 @@ import { patientFullName } from '../../../utils/patientName';
 import LabRequestFormSheet from '../components/LabRequestFormSheet';
 import { buildLabRequestDraft, draftFromLabRequest, draftFromLabRequests, type LabRequestFormDraft } from '../labRequestFormSource';
 import { groupByPatient, groupSummary, itemMatchesSearch, labRequestToItem } from '../labRequestGroups';
+import { useDueLabRequests } from '../../home-care/labs/useDueLabRequests';
+import { HOME_CARE_LAB_SOURCE } from '../../home-care/labs/labProtocol';
 
 const labRequestSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -213,6 +215,9 @@ export default function LaboratoryPage() {
   const [formDraft, setFormDraft] = useState<LabRequestFormDraft | null>(null);
 
   const labRequests = useLiveQuery(() => db.labRequests.orderBy('requestedAt').reverse().toArray(), []);
+  // Home-care plans' scheduled tests: make the requests that are due (the day before).
+  const homeCare = useLiveQuery(() => db.homeCareEnrolments.where('status').equals('active').toArray(), []);
+  useDueLabRequests(homeCare, user ? { id: user.id, hospitalId: user.hospitalId } : null);
   const patients = useLiveQuery(() => db.patients.toArray(), []);
 
   const patientMap = useMemo(() => {
@@ -851,6 +856,9 @@ export default function LaboratoryPage() {
                                   ))}
                                   {request.source === 'preoperative-planning' && (
                                     <span className="inline-block px-1.5 py-0.5 bg-purple-100 text-purple-700 text-[10px] rounded font-medium">Pre-Op</span>
+                                  )}
+                                  {request.source === HOME_CARE_LAB_SOURCE && (
+                                    <span className="inline-block px-1.5 py-0.5 bg-teal-100 text-teal-800 text-[10px] rounded font-medium" data-testid="lab-home-care-badge">Home care</span>
                                   )}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 mt-1 text-sm">

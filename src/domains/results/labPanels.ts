@@ -114,6 +114,13 @@ export function resolveAnalyte(name: string): AnalyteDef | null {
   const ok = (d: AnalyteDef) => !urine || d.module === 'urinalysis';
   for (const d of Object.values(ANALYTE_BY_KEY)) if (norm(d.label) === n && ok(d)) return d;
   for (const { phrase, def } of SYNONYM_INDEX) if (norm(phrase) === n && ok(def)) return def;
+  // "ALT/SGPT", "PCV/Haematocrit": two names for one test, each an exact name.
+  if (n.includes('/')) {
+    const exact = (s: string) => Object.values(ANALYTE_BY_KEY).find(d => norm(d.label) === s && ok(d))
+      ?? SYNONYM_INDEX.find(x => norm(x.phrase) === s && ok(x.def))?.def ?? null;
+    const defs = n.split('/').map(s => s.trim()).filter(Boolean).map(exact);
+    if (defs.length > 1 && defs[0] && defs.every(d => d === defs[0])) return defs[0];
+  }
   // "Serum albumin / total protein": one value under it is not the albumin.
   if (isCompositeProteinName(n)) return null;
   const hay = ` ${n} `;

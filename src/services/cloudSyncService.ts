@@ -2681,6 +2681,40 @@ export async function syncRecord(localTableName: string, record: Record<string, 
   }
 }
 
+/**
+ * Insert a record only if no cloud row has its id (INSERT … ON CONFLICT DO
+ * NOTHING), for records with a fixed id that several devices may make at the
+ * same moment (a home-care plan's lab request). Never overwrites: a row the
+ * lab already collected or cancelled stays as it is. 'offline' when it could
+ * not be tried; the caller keeps nothing locally then.
+ */
+export async function insertRecordIfAbsent(localTableName: string, record: Record<string, any>): Promise<'inserted' | 'exists' | 'offline' | 'error'> {
+  if (!isSupabaseConfigured() || !supabase || !navigator.onLine || isSupabasePaymentPaused() || !hasCloudSession()) return 'offline';
+  const cloudTableName = getCloudTableName(localTableName);
+  if (!cloudTableName) return 'error';
+  try {
+    let prepared = stripExcludedColumns(cloudTableName, stripSecretColumns(cloudTableName, convertToSupabase(record)));
+    if (record?.id) markRecentlySynced(record.id as string);
+    const insert = () => supabase!.from(cloudTableName).upsert(prepared, { onConflict: 'id', ignoreDuplicates: true }).select('id');
+    let { data, error, status } = await insert();
+    if (isSupabasePaymentError(error, status)) { pauseSupabaseForPayment(error, cloudTableName); return 'offline'; }
+    let retries = 0;
+    while (error && error.code === 'PGRST204' && retries < MAX_MISSING_COLUMN_RETRIES) {
+      const col = extractMissingColumn(error.message);
+      if (!col) break;
+      markColumnExcluded(cloudTableName, col);
+      prepared = stripExcludedColumns(cloudTableName, prepared);
+      ({ data, error, status } = await insert());
+      retries++;
+    }
+    if (error) { console.error(`[CloudSync] Insert-if-absent failed on ${cloudTableName}:`, error.message); return 'error'; }
+    return Array.isArray(data) && data.length > 0 ? 'inserted' : 'exists';
+  } catch (error) {
+    console.error('[CloudSync] Insert-if-absent failed:', error);
+    return 'error';
+  }
+}
+
 // Delete a record from cloud
 export async function deleteRecordFromCloud(localTableName: string, recordId: string): Promise<void> {
   if (!isSupabaseConfigured() || !supabase || !navigator.onLine || !hasCloudSession()) {

@@ -27,6 +27,8 @@ import { logDutyEvent } from '../visitService';
 import { ANOMALY_FLAGS, VISIT_FLAG_LABEL, type HomeCareVisit } from '../visitTypes';
 import { useDuties } from './useDuties';
 import { doneByName, taskTitle, taskCompliance } from '../../careTasks';
+import { collectorName, labsDueBetween } from '../../labs/labSchedule';
+import { labTestOf } from '../../labs/labProtocol';
 import VisitDetailSheet from './VisitDetailSheet';
 
 const TONE: Record<DutyRow['status'], string> = {
@@ -45,6 +47,13 @@ export default function DutiesPanel({ enrolments, canManage, actor, settings, sh
   const { board, visits, week, refresh, refreshing, refreshedAt, refreshError } = useDuties(enrolments, offset);
   // Care tasks: how often each staff task was ticked at this week's visits.
   const taskRows = useMemo(() => enrolments.flatMap(e => taskCompliance(e, visits.filter(v => v.enrolmentId === e.id)).map(c => ({ e, ...c }))), [enrolments, visits]);
+  // Lab samples due this week (the plan's lab schedule), with the request's status on the Laboratory page.
+  const labRows = useMemo(() => enrolments.flatMap(e => labsDueBetween(e, week.from, week.to).map(d => ({ e, ...d }))), [enrolments, week.from, week.to]);
+  const labKey = labRows.map(r => r.id).join(',');
+  const labStatus = useLiveQuery(async () => {
+    const rows = labKey ? await db.labRequests.bulkGet(labKey.split(',')) : [];
+    return new Map(rows.filter(Boolean).map(r => [r!.id, r!.status]));
+  }, [labKey]) ?? new Map<string, string>();
   const patientKey = [...new Set(enrolments.map(e => e.patientId))].join(',');
   const patients = useLiveQuery(async () => {
     const rows = await db.patients.bulkGet(patientKey ? patientKey.split(',') : []);
@@ -197,6 +206,25 @@ export default function DutiesPanel({ enrolments, canManage, actor, settings, sh
             ))}
           </ul>
           <p className="text-xs text-gray-500 mt-1">Counts visits whose link carries the task; a link sent before the task was added needs a new link.</p>
+        </div>
+      )}
+
+      {labRows.length > 0 && (
+        <div className="rounded-xl border border-gray-200 p-2" data-testid="hc-lab-duties">
+          <p className="font-semibold text-sm">Lab samples due this week</p>
+          <ul className="text-sm divide-y">
+            {labRows.map(r => {
+              const st = labStatus.get(r.id);
+              return (
+                <li key={r.id} className="py-1 flex flex-wrap justify-between gap-2">
+                  <span>{showPatient ? `${nameOf(r.e.patientId)} · ` : ''}{labTestOf(r.item.test)?.label ?? r.item.test}{r.item.site ? ` (${r.item.site})` : ''} <span className="text-gray-500">· {dayLabel(r.due)} · sample taken by {collectorName(r.e, r.item)}</span></span>
+                  <span className={st === 'completed' ? 'text-teal-800 font-medium' : st === 'cancelled' ? 'text-gray-500' : st ? 'text-sky-800 font-medium' : 'text-gray-600'}>
+                    {st === 'completed' ? 'results in' : st === 'cancelled' ? 'cancelled' : st === 'pending' ? 'requested' : st === 'processing' ? 'at the lab' : st ? 'sample taken' : 'not yet requested'}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </div>
       )}
 
