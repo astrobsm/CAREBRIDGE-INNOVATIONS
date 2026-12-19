@@ -261,10 +261,16 @@ describe('the settings / photos / reports migration', () => {
     expect(fn('app_home_care_settings_guard')).toMatch(/NEW\.updated_at < OLD\.updated_at THEN\s+RETURN OLD;/);
   });
 
-  it('writes photos only through the function: at most 4 a visit, the member\'s own visit, idempotent', () => {
+  it('writes photos only through the function: at most 8 a visit (4 until 19 Dec 2026), the member\'s own visit, idempotent', () => {
     for (const cmd of ['INSERT', 'UPDATE', 'DELETE']) expect(sql).toMatch(new RegExp(`ON public\\.home_care_visit_photos AS RESTRICTIVE FOR ${cmd}`));
     const add = fn('app_home_care_visit_photo_add');
-    expect(add).toMatch(new RegExp(`c_max_per_visit CONSTANT INTEGER := ${MAX_PHOTOS_PER_VISIT};`));
+    // The first version allowed 4; the role-links migration redefines the function with the app's limit.
+    expect(add).toMatch(/c_max_per_visit CONSTANT INTEGER := 4;/);
+    const later = readFileSync(join(ROOT, 'supabase/migrations/20261230100000_home_care_role_links.sql'), 'utf8');
+    const add2 = later.slice(later.indexOf('FUNCTION public.app_home_care_visit_photo_add('), later.indexOf('$$;', later.indexOf('FUNCTION public.app_home_care_visit_photo_add(')));
+    expect(MAX_PHOTOS_PER_VISIT).toBe(8);
+    expect(add2).toMatch(new RegExp(`c_max_per_visit CONSTANT INTEGER := ${MAX_PHOTOS_PER_VISIT};`));
+    expect(add2.replace(/c_max_per_visit CONSTANT INTEGER := \d+/, '')).toBe(add.replace(/c_max_per_visit CONSTANT INTEGER := \d+/, ''));
     expect(add).toMatch(/app_home_care_visit_gate\(l, p_pin/);
     expect(add).toMatch(/member_key = l\.member_key AND client_visit_id = p_photo ->> 'clientVisitId'/);
     expect(add).toMatch(/'already', true/);

@@ -68,7 +68,7 @@ export default function CareTasksEditor({ e, tasks, onChange }: { e: HomeCareEnr
       <div className="flex flex-wrap items-end gap-2">
         <div className="min-w-[14rem]"><Select label="Add a care task" value={adding} options={ADDABLE_TASK_KINDS.map(id => ({ id, label: CARE_TASK_LABEL[id] }))} onChange={v => setAdding(v)} /></div>
         <button type="button" className={btn} disabled={!adding} data-testid="hc-care-task-add"
-          onClick={() => { if (!adding) return; const t = newCareTask(adding, adding === 'reposition' || adding === 'continence' ? FAMILY : who[0].id); onChange([...tasks, t]); setOpen(t.id); setAdding(''); }}>
+          onClick={() => { if (!adding) return; const t = newCareTask(adding, adding === 'reposition' || adding === 'continence' || adding === 'feeding' ? FAMILY : who[0].id); onChange([...tasks, t]); setOpen(t.id); setAdding(''); }}>
           <Plus size={16} className="inline" /> Add
         </button>
       </div>

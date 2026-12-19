@@ -7,13 +7,20 @@
  */
 
 import { hashOf } from '../../surgery/preop/sha256';
+import { WOUND_FORMULARY } from '../../../data/woundFormulary';
 import { ageProfile } from '../ageProfile';
 import { hivSharedWith, redactHiv, mentionsHiv, SICKLE_RED_FLAGS, HIV_RED_FLAGS, sickleOn, hivOn } from '../conditions';
 import { memberDocument, type PatientBasics } from '../documents';
 import { doneByName, isHivMedicine, memberTasks, stepBlocks, taskLine } from '../careTasks';
 import type { HomeCareEnrolment, HomeCareSettings, TeamMember } from '../types';
 import { readPattern } from './schedule';
-import { AWAY_THRESHOLD_M, MAX_VISITS_PER_DAY, type PainTool, type VisitLinkDocument, type VisitLinkSnapshot } from './visitTypes';
+import { AWAY_THRESHOLD_M, MAX_VISITS_PER_DAY, type PainTool, type VisitLinkDocument, type VisitLinkSnapshot, type VisitWoundProduct } from './visitTypes';
+
+/** The formulary for the wound section, the products on this member's wound tasks marked planned. */
+export function woundProductsFor(planned: string[]): VisitWoundProduct[] {
+  const on = new Set(planned);
+  return WOUND_FORMULARY.map(p => ({ id: p.id, name: p.name, role: p.role, ...(on.has(p.id) ? { planned: true } : {}) }));
+}
 
 const clean = (xs: (string | undefined | null)[]) => xs.map(x => (x ?? '').trim()).filter(Boolean);
 
@@ -66,7 +73,8 @@ export function visitDocument(e: HomeCareEnrolment, m: TeamMember, p: PatientBas
     .map((t, i) => ({ id: `rx${i + 1}`, name: `${t.rx!.name} ${t.rx!.dosage}`.trim(), detail: clean([t.rx!.route, t.rx!.frequency, t.rx!.duration && `for ${t.rx!.duration}`, `given by ${doneByName(e, t.doneBy)}`]).join(' · ') }));
   meds.unshift(...rxMeds);
   meds.splice(30);
-  const woundTask = memberTasks(e, m).some(t => t.kind === 'wound');
+  const woundTasks = memberTasks(e, m).filter(t => t.kind === 'wound');
+  const woundTask = woundTasks.length > 0;
   const woundText = e.plan?.woundCare?.trim();
   const reading = readPattern(m.visitPattern, m.visitsPerWeek);
   return {
@@ -91,6 +99,7 @@ export function visitDocument(e: HomeCareEnrolment, m: TeamMember, p: PatientBas
     painTool: painToolFor(e, p, now),
     woundCare: !!woundText || woundTask || m.role === 'wound_care_nurse',
     woundCareText: woundText || undefined,
+    woundProducts: woundProductsFor(woundTasks.flatMap(t => t.products ?? [])),
     coordinator: md.coordinator,
     nearestFacility: md.nearestFacility,
     emergencyNumber: s.emergencyNumber || '112',

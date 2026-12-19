@@ -99,6 +99,8 @@ describe('the public visit-log page does not reach the EMR', () => {
       if (f.endsWith('visits/public/draft.ts')) expect(sets).toHaveLength(1);
       // The family page (same start-up): its unsent entries and the name of whoever ticks.
       else if (f.endsWith('family/public/api.ts')) expect(sets).toHaveLength(2);
+      // The lab page (same start-up, 19 Dec 2026): the same two.
+      else if (f.endsWith('labs/public/api.ts')) expect(sets).toHaveLength(2);
       else expect(sets, f).toEqual([]);
       for (const m of sets) expect(m[1]).not.toMatch(/pin|sig/i);
     }

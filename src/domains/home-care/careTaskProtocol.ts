@@ -15,11 +15,11 @@
 
 export const OWNER_CONFIRMED = false;
 
-export const CARE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'medicine', 'exercise'] as const;
+export const CARE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'medicine', 'exercise', 'feeding'] as const;
 export type CareTaskKind = typeof CARE_TASK_KINDS[number];
 
 /** The kinds added from the care-task drop-down; a medicine comes from a prescription (MedicinesEditor), an exercise from the library (ExercisesEditor). */
-export const ADDABLE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals'] as const satisfies readonly CareTaskKind[];
+export const ADDABLE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'feeding'] as const satisfies readonly CareTaskKind[];
 export const CARE_TASK_LABEL: Record<CareTaskKind, string> = {
   wound: 'Wound care',
   reposition: 'Turning (repositioning)',
@@ -28,6 +28,7 @@ export const CARE_TASK_LABEL: Record<CareTaskKind, string> = {
   vitals: 'Vital signs',
   medicine: 'Medicine',
   exercise: 'Exercise',
+  feeding: 'Feeding chart (meals, tube feeds, drinks)',
 };
 
 export const CARE_FREQUENCIES = [
@@ -59,6 +60,8 @@ export const FREQUENCIES_FOR: Record<CareTaskKind, CareFrequency[]> = {
   vitals: ['every_visit', 'twice_daily', 'daily', 'every_4h', 'every_6h'],
   // Set from the prescription's frequency (careTasks.medicineFrequency), not chosen.
   exercise: ['twice_daily', 'three_daily', 'daily', 'alternate_days', 'twice_weekly', 'every_visit'],
+  // How often a feed or meal is due; every one given is written on the chart.
+  feeding: ['three_daily', 'every_4h', 'every_3h', 'every_6h', 'twice_daily'],
   medicine: ['as_prescribed', 'daily', 'twice_daily', 'three_daily', 'every_8h', 'every_6h', 'every_4h', 'every_2h', 'weekly', 'when_needed', 'once'],
 };
 
@@ -150,6 +153,16 @@ export const VITALS_STEPS = [
   'The patient rests for 5 minutes, sitting or lying, before the readings.',
   'Record each reading on the visit link (or the family record) straight away.',
   'Any reading in the warning signs of this plan: follow what the plan says to do.',
+];
+
+/** The feeding chart (draft until the owner confirms; owner chose meals, tube feeds and drinks, 19 Dec 2026). */
+export const FEEDING_STEPS = [
+  'Write every meal, tube feed and drink on the feeding chart as soon as it is given, with the time.',
+  'Meals by mouth: write what was offered and how much was eaten: all, three-quarters, half, a quarter, or none.',
+  'Sit the patient upright for meals and tube feeds, and keep them sitting up (at least 30 degrees) for 30 to 60 minutes after.',
+  'Tube feeds (NG or PEG): write the ml of feed given and the ml of water used to flush the tube.',
+  'Drinks: write what was given and how many ml (a standard cup holds about 200 ml).',
+  'Tell the nurse or coordinator the same day if the patient eats half or less at two meals in a row, vomits, coughs or chokes on feeds, or the tube is blocked, leaking or has moved.',
 ];
 
 /** Giving a medicine at home (draft until the owner confirms). The prescription's own instructions come first. */

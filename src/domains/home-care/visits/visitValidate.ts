@@ -7,11 +7,13 @@
 
 import { validLatLng } from './geo';
 import {
-  EXUDATE_LEVELS, MAX_SIGNATURE_CHARS, MAX_VISIT_PAYLOAD_BYTES, VISIT_LIMITS,
+  DOSE_STATUSES, EXUDATE_LEVELS, MAX_SIGNATURE_CHARS, MAX_VISIT_PAYLOAD_BYTES, VISIT_LIMITS, WOUND_TISSUES,
   type VisitLinkDocument, type VisitLocation, type VisitPayload, type VisitStamp,
 } from './visitTypes';
 
 const LOCATION_ERRORS = ['denied', 'unavailable', 'timeout', 'unsupported'];
+const WOUND_KEYS = new Set(['lengthCm', 'widthCm', 'depthCm', 'exudate', 'infectionSigns', 'dressing', 'note', 'products', 'tissue']);
+const MED_KEYS = new Set(['id', 'name', 'time', 'given', 'note', 'status', 'reason']);
 const isIso = (s: unknown) => typeof s === 'string' && s.length <= 40 && Number.isFinite(Date.parse(s));
 const optStr = (s: unknown, max: number) => s === undefined || (typeof s === 'string' && s.length <= max);
 const num = (v: unknown, lo: number, hi: number) => v === undefined || (typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi);
@@ -29,7 +31,7 @@ function stampProblem(s: VisitStamp | undefined, which: string): string | null {
   return locationProblem(s.location) ? `${which} location` : null;
 }
 
-export function visitPayloadProblem(p: VisitPayload, doc: Pick<VisitLinkDocument, 'services' | 'redFlags' | 'medicines'>): string | null {
+export function visitPayloadProblem(p: VisitPayload, doc: Pick<VisitLinkDocument, 'services' | 'redFlags' | 'medicines' | 'woundProducts'>): string | null {
   if (!p || p.kind !== 'visit' || p.v !== 1) return 'kind';
   if (typeof p.clientVisitId !== 'string' || !/^[A-Za-z0-9-]{8,64}$/.test(p.clientVisitId)) return 'visit id';
   if (!isIso(p.deviceSubmittedAt)) return 'time';
@@ -56,6 +58,21 @@ export function visitPayloadProblem(p: VisitPayload, doc: Pick<VisitLinkDocument
     if (w.exudate !== undefined && !EXUDATE_LEVELS.includes(w.exudate)) return 'wound';
     if (w.infectionSigns && (!Array.isArray(w.infectionSigns) || w.infectionSigns.length > VISIT_LIMITS.infectionSigns)) return 'wound';
     if (!optStr(w.dressing, VISIT_LIMITS.dressingMax) || !optStr(w.note, VISIT_LIMITS.otherMax)) return 'wound';
+    if (Object.keys(w).some(k => !WOUND_KEYS.has(k))) return 'wound';
+    if (w.products !== undefined) {
+      const known = new Set((doc.woundProducts ?? []).map(x => x.id));
+      if (!Array.isArray(w.products) || w.products.length > VISIT_LIMITS.woundProducts || new Set(w.products).size !== w.products.length
+        || w.products.some(id => typeof id !== 'string' || !known.has(id))) return 'wound products';
+    }
+    if (w.tissue !== undefined) {
+      if (!w.tissue || typeof w.tissue !== 'object' || Array.isArray(w.tissue)) return 'wound tissue';
+      let sum = 0;
+      for (const [k, v] of Object.entries(w.tissue)) {
+        if (!(WOUND_TISSUES as readonly string[]).includes(k) || typeof v !== 'number' || !num(v, 0, 100)) return 'wound tissue';
+        sum += v;
+      }
+      if (sum > 100) return 'wound tissue';
+    }
   }
   if (p.medicines) {
     if (!Array.isArray(p.medicines) || p.medicines.length > VISIT_LIMITS.medicines) return 'medicines';
@@ -63,6 +80,11 @@ export function visitPayloadProblem(p: VisitPayload, doc: Pick<VisitLinkDocument
       if (typeof m.name !== 'string' || !m.name.trim() || m.name.length > 120) return 'medicines';
       if (typeof m.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(m.time)) return 'medicine time';
       if (typeof m.given !== 'boolean' || !optStr(m.note, VISIT_LIMITS.medNoteMax)) return 'medicines';
+      if (Object.keys(m).some(k => !MED_KEYS.has(k)) || !optStr(m.reason, VISIT_LIMITS.medReasonMax)) return 'medicines';
+      if (m.status !== undefined) {
+        if (!DOSE_STATUSES.includes(m.status) || m.given !== (m.status === 'given')) return 'medicines';
+        if (m.status !== 'given' && (m.reason ?? '').trim().length < 2) return 'medicine reason';
+      }
     }
   }
   if (!Array.isArray(p.redFlags)) return 'red flags';
@@ -88,6 +110,9 @@ const WORDS: Record<string, string> = {
   services: 'Check the services ticked.',
   vitals: 'A vital sign is outside what is possible — check the numbers.',
   wound: 'Check the wound measurements.',
+  'wound products': 'Check the dressing products ticked.',
+  'wound tissue': 'The tissue percentages add up to more than 100 — check them.',
+  'medicine reason': 'Write why each refused or held dose was not given.',
   'medicine time': 'Enter each medicine time as HH:MM (e.g. 08:30).',
   medicines: 'Check the medicines given.',
   'red flags': 'Answer every red-flag question (Yes or No).',
