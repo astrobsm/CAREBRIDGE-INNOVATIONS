@@ -9,6 +9,7 @@
  * "Unknown" so nothing is forced.
  */
 import type { QuestionModule } from './types';
+import { DEPTH_STAGES } from './woundSites';
 import { CONDITION_MODULES } from '../clerkingPlan/conditions';
 import { ORTHO_MODULES } from './modulesOrtho';
 import { GENSURG_MODULES } from './modulesGenSurg';
@@ -68,8 +69,11 @@ const BASE_MODULES: Record<string, QuestionModule> = {
     id: 'wound_ulcer',
     title: 'Wound / ulcer',
     questions: [
-      { id: 'wound_site', label: 'Site', type: 'select', options: SITES_BODY },
-      { id: 'wound_side', label: 'Side', type: 'select', options: SIDE },
+      // Several wounds (owner request 19 Dec 2026): every site, then each wound's side, stage and clinical phase.
+      { id: 'wound_site', label: 'Site(s)', type: 'multiselect', options: SITES_BODY, hint: 'Choose every site with a wound.' },
+      { id: 'wound_sites_detail', label: 'Each wound: side, stage and clinical phase', type: 'wound_rows', options: DEPTH_STAGES, showIf: { q: 'wound_site' } },
+      // The side now goes with each wound above; asked here only on clerkings that already answered it.
+      { id: 'wound_side', label: 'Side', type: 'select', options: SIDE, showIf: { q: 'wound_side' } },
       { id: 'wound_start', label: 'How it started', type: 'select', options: ['After trauma / injury', 'After a burn', 'Spontaneously as a blister', 'Spontaneously as a lump that broke down', 'As a pimple / boil', 'After an insect / snake bite', 'After an injection', 'Over a pressure area (bed sore)', 'After surgery (wound breakdown)', 'On a scar / old burn scar', 'Unknown', 'Other'] },
       { id: 'wound_size_change', label: 'Change in size', type: 'select', options: ['Increasing', 'Rapidly increasing', 'Static', 'Decreasing / healing', 'Healed and broke down again', 'Unknown'] },
       { id: 'wound_discharge', label: 'Discharge', type: 'select', options: ['None', 'Serous (clear)', 'Seropurulent', 'Purulent (pus)', 'Bloody', 'Foul-smelling', 'Greenish (Pseudomonas-like)', 'Unknown'] },

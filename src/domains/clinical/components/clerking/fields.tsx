@@ -9,6 +9,7 @@ import { COMPLAINT_BY_ID, searchComplaints } from '../../clerking/complaints';
 import { isVisible, visibleOptions } from '../../clerking/engine';
 import { analyteForQuestion } from '../../clerking/questionUnits';
 import { ClerkingUnitInput } from './ClerkingUnitInput';
+import { WoundRowsField } from './WoundRowsField';
 
 type Answers = Record<string, any>;
 
@@ -87,9 +88,19 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
 
 export const QuestionGrid: React.FC<{ questions: Question[]; answers: Answers; onChange: (id: string, v: any) => void }> = ({ questions, answers, onChange }) => (
   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-    {questions.filter(q => isVisible(q, answers)).map(q => (
-      <QuestionField key={q.id} q={q} value={answers[q.id]} onChange={v => onChange(q.id, v)} options={visibleOptions(q, answers)} />
-    ))}
+    {questions.filter(q => isVisible(q, answers)).map(q => {
+      if (q.type === 'wound_rows') {
+        // One row per wound at the sites chosen in "Site(s)" (the question beside it).
+        const siteQ = questions.find(x => x.id === 'wound_site');
+        const chosen = answers.wound_site;
+        return (
+          <WoundRowsField key={q.id} q={q} value={answers[q.id]} onChange={v => onChange(q.id, v)}
+            chosenSites={Array.isArray(chosen) ? chosen.map(String) : chosen ? [String(chosen)] : []}
+            offeredSites={siteQ ? visibleOptions(siteQ, answers) : []} />
+        );
+      }
+      return <QuestionField key={q.id} q={q} value={answers[q.id]} onChange={v => onChange(q.id, v)} options={visibleOptions(q, answers)} />;
+    })}
   </div>
 );
 

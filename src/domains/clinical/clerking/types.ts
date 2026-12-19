@@ -20,7 +20,11 @@
  * chose.
  */
 
-export type FieldType = 'select' | 'multiselect' | 'text' | 'number' | 'textarea';
+/**
+ * 'wound_rows': one row per wound at the sites chosen in `wound_site` (side,
+ * stage from `options`, clinical phase), kept as readable strings (woundSites.ts).
+ */
+export type FieldType = 'select' | 'multiselect' | 'text' | 'number' | 'textarea' | 'wound_rows';
 
 export interface Question {
   id: string;

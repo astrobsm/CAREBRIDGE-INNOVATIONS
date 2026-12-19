@@ -23,6 +23,8 @@ import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from './examination';
 import type { ProseSummary, StructuredClerking } from './records';
 import { riskSummary } from '../../riskScores/clerkingRisk';
 import { priorTreatmentLines } from '../stagedCare/priorTreatment';
+import { woundRowsForPrint } from './woundSites';
+import { examCopyTitle, examSectionOf } from './examCopies';
 
 /** A line of the clerking treatment plan (clerkingPlan PlanLine, reduced). */
 export interface SummaryPlanLine { section: string; text: string }
@@ -44,9 +46,13 @@ export function listJoin(items: string[]): string {
 
 function answerLines(qs: Question[], answers: Record<string, any> | undefined): string[] {
   if (!answers) return [];
-  return qs.filter(q => isVisible(q, answers) && answered(answers[q.id])).map(q => {
+  return qs.filter(q => isVisible(q, answers) && answered(answers[q.id])).flatMap(q => {
     const v = answers[q.id];
-    return `${lcFirst(q.label)}: ${Array.isArray(v) ? v.join(', ') : v}${q.unit ? ` ${q.unit}` : ''}`;
+    if (q.type === 'wound_rows') {
+      const w = woundRowsForPrint(v, answers);
+      return w ? [`${lcFirst(q.label)}: ${w}`] : [];
+    }
+    return [`${lcFirst(q.label)}: ${Array.isArray(v) ? v.join(', ') : v}${q.unit ? ` ${q.unit}` : ''}`];
   });
 }
 
@@ -161,11 +167,11 @@ function vitalsFacts(vitals: Record<string, number | string> = {}): string[] {
 
 function examFacts(exam: ClerkingData['exam'] = {}): Array<{ section: string; findings: string[] }> {
   return Object.entries(exam)
-    .filter(([sid]) => EXAM_SECTIONS[sid])
-    .map(([sid, ans]) => {
-      const findings = answerLines(EXAM_SECTIONS[sid].questions, ans);
+    .filter(([key]) => examSectionOf(key))
+    .map(([key, ans]) => {
+      const findings = answerLines(examSectionOf(key)!.questions, ans);
       if (answered(ans?.other_findings as Answer)) findings.push(clean(ans.other_findings));
-      return { section: EXAM_SECTIONS[sid].title, findings };
+      return { section: examCopyTitle(key, undefined, ans), findings };
     })
     .filter(s => s.findings.length);
 }

@@ -8,12 +8,32 @@
 import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
 import { comp, counselAll, CX, exMulti, exSel, followUp, FU, fuCheck, fuMeasure, inv, list, monitor, multi, numQ, P, problem, proc, refer, sel, YNU } from './kit';
 import { weightDose, doseText } from '../dosing';
+import { ULCER_PHASE_OPTIONS } from '../../clerking/woundSites';
 import { FORMULARY_SUMMARY, bedStatesFrom, dressingPlainText, dressingPlanText, suggestDressings } from '../../../../data/woundFormulary';
 
 const area = (c: ConditionContext, p: string) => {
   const l = c.num(`${p}length`), w = c.num(`${p}width`);
   return l && w ? Math.round(l * w * 10) / 10 : null;
 };
+/** Each pressure injury examined: the section, then its copies (clerking/examCopies.ts). */
+interface PiWound { site: string; side: string; stage: string; phase: string; area: number | null; infection: string[] }
+const piWounds = (c: ConditionContext): PiWound[] => {
+  const one = (get: (id: string) => unknown): PiWound => {
+    const n = (id: string) => { const v = parseFloat(String(get(id) ?? '')); return Number.isFinite(v) ? v : null; };
+    const l = n('pi_ex_length'), w = n('pi_ex_width');
+    return { site: String(get('pi_ex_site') ?? ''), side: String(get('pi_ex_side') ?? ''), stage: String(get('pi_ex_stage') ?? ''), phase: String(get('pi_ex_phase') ?? ''), area: l && w ? Math.round(l * w * 10) / 10 : null, infection: list(get('pi_ex_infection') as never) };
+  };
+  const copies = (c.copies?.('cond_pressure_injury_exam') ?? []).map(a => one(id => a[id])).filter(w => w.site || w.stage || w.area);
+  return [one(id => c.a(id)), ...copies];
+};
+const STAGE_RANK = [/^Stage 4/, /^Unstageable/, /^Deep/, /^Stage 3/, /^Stage 2/, /^Stage 1/];
+/** The worst stage of all the pressure injuries ('' when none is staged). */
+const worstStage = (ws: PiWound[]): string => {
+  for (const re of STAGE_RANK) { const hit = ws.find(w => re.test(w.stage)); if (hit) return hit.stage; }
+  return '';
+};
+const piText = (w: PiWound) => [w.site ? `${w.site}${w.side ? ` (${w.side.toLowerCase()})` : ''}` : 'site not documented', w.stage ? w.stage.split(' —')[0] : 'stage not documented', w.phase ? `${w.phase.split(' (')[0].toLowerCase()} phase` : null, w.area ? `${w.area} cm²` : null].filter(Boolean).join(' · ');
+
 const sizeQs = (p: string) => [
   numQ(`${p}length`, 'Length', 'cm'), numQ(`${p}width`, 'Width', 'cm'), numQ(`${p}depth`, 'Depth', 'cm'),
 ];
@@ -42,6 +62,7 @@ export const CHRONIC_WOUND: ConditionTemplate = {
     questions: [
       ...sizeQs('cw_ex_'),
       exSel('cw_ex_tissue', 'Wound bed tissue', ['Granulation (red)', 'Slough (yellow)', 'Necrotic (black)', 'Epithelialising (pink)', 'Mixed']),
+      exSel('cw_ex_phase', 'Clinical phase', ULCER_PHASE_OPTIONS),
       exSel('cw_ex_exudate', 'Exudate', ['None / low', 'Moderate', 'Heavy']),
       exSel('cw_ex_edge', 'Edge', ['Flat / sloping', 'Rolled / heaped / everted', 'Undermined', 'Punched out']),
       exMulti('cw_ex_infection', 'Signs of infection', ['None', 'Spreading redness over 2 cm', 'Warmth / swelling', 'Pus', 'Offensive smell', 'Increasing pain', 'Friable granulation'], { redFlags: ['Spreading redness over 2 cm', 'Pus'] }),
@@ -144,6 +165,8 @@ export const DIABETIC_FOOT: ConditionTemplate = {
     questions: [
       ...sizeQs('df_ex_'),
       exSel('df_ex_site', 'Site', ['Forefoot / toes', 'Midfoot', 'Hindfoot / heel']),
+      exSel('df_ex_side', 'Side', ['Left', 'Right']),
+      exSel('df_ex_phase', 'Clinical phase', ULCER_PHASE_OPTIONS),
       exSel('df_ex_iwgdf', 'Infection (IWGDF/IDSA 2023)', ['1 — uninfected', '2 — mild (skin / subcutaneous, erythema 0.5–2 cm)', '3 — moderate (erythema over 2 cm or deeper tissue)', '3(O) — with osteomyelitis', '4 — severe (systemic features / SIRS)'],
         { redFlags: ['4 — severe (systemic features / SIRS)'] }),
       exSel('df_ex_probe', 'Probe-to-bone', ['Negative', 'Positive'], { redFlags: ['Positive'] }),
@@ -260,7 +283,9 @@ export const PRESSURE_INJURY: ConditionTemplate = {
     id: 'cond_pressure_injury_exam', title: 'Pressure injury examination',
     questions: [
       exSel('pi_ex_site', 'Site', ['Sacrum', 'Ischium', 'Trochanter', 'Heel', 'Occiput', 'Other']),
+      exSel('pi_ex_side', 'Side', ['Left', 'Right', 'Midline']),
       exSel('pi_ex_stage', 'NPIAP stage', ['Stage 1 — non-blanchable erythema, intact skin', 'Stage 2 — partial thickness, exposed dermis', 'Stage 3 — full thickness skin loss', 'Stage 4 — exposed bone, tendon or muscle', 'Unstageable — obscured by slough / eschar', 'Deep tissue pressure injury']),
+      exSel('pi_ex_phase', 'Clinical phase', ULCER_PHASE_OPTIONS),
       ...sizeQs('pi_ex_'),
       exSel('pi_ex_undermining', 'Undermining / tunnelling', ['None', 'Present']),
       exMulti('pi_ex_infection', 'Signs of infection', ['None', 'Spreading redness', 'Pus', 'Offensive smell', 'Increasing pain'], { redFlags: ['Spreading redness', 'Pus'] }),
@@ -270,10 +295,11 @@ export const PRESSURE_INJURY: ConditionTemplate = {
   classification: { name: 'NPIAP pressure injury staging (2016)', source: 'Edsberg LE, Black JM, Goldberg M, et al. Revised National Pressure Ulcer Advisory Panel pressure injury staging system. J Wound Ostomy Continence Nurs. 2016;43(6):585-597.' },
   sources: ['Edsberg LE et al. J Wound Ostomy Continence Nurs. 2016;43(6):585-597.', 'EPUAP/NPIAP/PPPIA. Prevention and Treatment of Pressure Ulcers/Injuries: Clinical Practice Guideline (2019).', 'AstroHEALTH Wound Clinic Protocol (26 Nov 2026).'],
   woundSignals: c => {
-    const stage = String(c.a('pi_ex_stage') ?? '');
+    const ws = piWounds(c);
+    const stage = worstStage(ws);
     const deep = /^Stage [34]|^Unstageable|^Deep/.test(stage);
     return {
-      infected: c.is('pi_ex_infection', 'Spreading redness', 'Pus', 'Offensive smell', 'Increasing pain'),
+      infected: ws.some(w => w.infection.some(x => ['Spreading redness', 'Pus', 'Offensive smell', 'Increasing pain'].includes(x))),
       boneInvolved: stage.startsWith('Stage 4'),
       pressureInjuryStage2Plus: /^Stage [234]|^Unstageable|^Deep/.test(stage),
       largeOrDeep: deep,
@@ -296,11 +322,12 @@ export const PRESSURE_INJURY: ConditionTemplate = {
   },
   plan: c => {
     const L = P.conditions.pressure_injury;
-    const stage = String(c.a('pi_ex_stage') ?? '');
+    // Several pressure injuries: each in the problem line, and the worst stage drives the plan.
+    const ws = piWounds(c);
+    const stage = worstStage(ws);
     const deep = /^Stage [34]|^Unstageable/.test(stage);
-    const a = area(c, 'pi_ex_');
     const out: TemplateLine[] = [
-      problem('pi', `Pressure injury: ${[c.a('pi_ex_site'), stage ? stage.split(' —')[0] : 'stage not documented', a ? `${a} cm²` : null].filter(Boolean).join(' · ')}`, { patient: L.name }),
+      problem('pi', ws.length > 1 ? `Pressure injuries (${ws.length}): ${ws.map(piText).join('; ')}` : `Pressure injury: ${[c.a('pi_ex_site'), stage ? stage.split(' —')[0] : 'stage not documented', area(c, 'pi_ex_') ? `${area(c, 'pi_ex_')} cm²` : null].filter(Boolean).join(' · ')}`, { patient: L.name }),
       proc('pi_offload', 'Pressure redistribution: reposition at least every 2 hours, pressure-redistributing mattress / cushion, heel off-loading', 'Pressure relief is the basis of healing (EPUAP/NPIAP 2019)'),
       proc('pi_debride', deep ? 'Sharp debridement of slough / necrosis (except stable dry heel eschar)' : `Moist wound healing dressings. ${FORMULARY_SUMMARY}`, 'NPIAP stage', { procedureReviewModuleId: 'wound_care_review', patient: L.options.debridement }),
       ...counselAll('pi', L.counselling),
@@ -309,7 +336,7 @@ export const PRESSURE_INJURY: ConditionTemplate = {
     if (c.is('pi_continence', 'Urinary incontinence', 'Faecal incontinence', 'Both')) out.push(proc('pi_continence', 'Continence management and barrier creams; consider catheter / faecal management for a sacral wound', 'Moisture-associated damage'));
     // Specialty audit (batch 3): EPUAP / NPIAP / PPPIA 2019 and NICE CG179 — nutrition targets, heels, devices, and moisture damage told apart.
     if (/^Stage [234]|^Unstageable|^Deep/.test(stage)) out.push(monitor('pi_nutrition', 'Nutrition: 30–35 kcal/kg and 1.25–1.5 g/kg protein a day; dietitian; weekly weight (NPIAP 2019)'));
-    if (c.is('pa_heels', 'Blister / deep tissue injury', 'Stable dry eschar') || c.is('pi_ex_site', 'Heel')) out.push(proc('pi_heels', 'Heels free of the bed (pillow under the calves or heel boots); leave a stable dry heel eschar intact unless infected; check foot pulses / ABPI before debriding a heel', 'Heel pressure injury (NPIAP 2019)'));
+    if (c.is('pa_heels', 'Blister / deep tissue injury', 'Stable dry eschar') || ws.some(w => w.site === 'Heel')) out.push(proc('pi_heels', 'Heels free of the bed (pillow under the calves or heel boots); leave a stable dry heel eschar intact unless infected; check foot pulses / ABPI before debriding a heel', 'Heel pressure injury (NPIAP 2019)'));
     if (c.is('pa_device', 'Cast / splint', 'Catheter / tubing', 'Oxygen mask / nasogastric tube', 'Other device')) out.push(proc('pi_device', 'Device-related injury: reposition / pad or replace the device; check under devices at least twice a day', 'Medical device-related pressure injury'));
     if (c.is('pa_moisture', 'Yes')) out.push(proc('pi_masd', 'Moisture-associated skin damage (not a pressure injury): continence care, pH-balanced cleanser, barrier film; treat candida', 'Do not stage moisture damage as a pressure injury'));
     if (deep) out.push(proc('pi_flap', 'Stage 3–4 not healing with good care: flap reconstruction once nutrition, spasticity, continence and pressure relief are controlled', 'Deep pressure injury', { procedureReviewModuleId: 'pressure_sore_flap', patient: L.options.flap }));

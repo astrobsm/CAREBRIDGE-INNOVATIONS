@@ -19,6 +19,7 @@
  * draft must quote and that are always shown.
  */
 import type { ClerkingData } from '../clerking/types';
+import { examBaseId, examCopyKeys } from '../clerking/examCopies';
 import type { PatientContext } from '../clerking/engine';
 import { woundNutritionTargets } from '../../nutrition/engine';
 import { patientText } from '../../patient-pack/locale/en';
@@ -75,7 +76,8 @@ const asList = (v: Ans): string[] => (v === undefined || v === null || v === '' 
 export function mergedAnswers(data: ClerkingData): Record<string, Ans> {
   const out: Record<string, Ans> = {};
   for (const c of data.complaints) for (const [k, v] of Object.entries(c.answers || {})) if (out[k] === undefined) out[k] = v as Ans;
-  for (const sec of Object.values(data.exam || {})) for (const [k, v] of Object.entries(sec || {})) if (out[k] === undefined) out[k] = v as Ans;
+  // Copies of a wound section (a second pressure injury…) are not merged: c.copies() reads them.
+  for (const [key, sec] of Object.entries(data.exam || {})) if (examBaseId(key) === key) for (const [k, v] of Object.entries(sec || {})) if (out[k] === undefined) out[k] = v as Ans;
   for (const [k, v] of Object.entries(data.history?.paediatric || {})) if (out[k] === undefined) out[k] = v as Ans;
   return out;
 }
@@ -87,6 +89,7 @@ export function conditionContext(data: ClerkingData, facts: PatientFacts): Condi
     is: (id, ...values) => asList(all[id]).some(v => values.includes(v)),
     num: id => { const n = typeof all[id] === 'number' ? all[id] as number : parseFloat(String(all[id] ?? '')); return Number.isFinite(n) ? n : null; },
     has: id => asList(all[id]).length > 0,
+    copies: sid => examCopyKeys(data.exam, sid).map(k => (data.exam?.[k] || {}) as Record<string, Ans>),
     facts,
   };
 }

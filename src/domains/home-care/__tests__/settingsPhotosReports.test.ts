@@ -266,7 +266,8 @@ describe('the settings / photos / reports migration', () => {
     const add = fn('app_home_care_visit_photo_add');
     // The first version allowed 4; the role-links migration redefines the function with the app's limit.
     expect(add).toMatch(/c_max_per_visit CONSTANT INTEGER := 4;/);
-    const later = readFileSync(join(ROOT, 'supabase/migrations/20261230100000_home_care_role_links.sql'), 'utf8');
+    // A fresh Windows checkout gives this file CRLF line endings (core.autocrlf): compare as LF.
+    const later = readFileSync(join(ROOT, 'supabase/migrations/20261230100000_home_care_role_links.sql'), 'utf8').replace(/\r\n/g, '\n');
     const add2 = later.slice(later.indexOf('FUNCTION public.app_home_care_visit_photo_add('), later.indexOf('$$;', later.indexOf('FUNCTION public.app_home_care_visit_photo_add(')));
     expect(MAX_PHOTOS_PER_VISIT).toBe(8);
     expect(add2).toMatch(new RegExp(`c_max_per_visit CONSTANT INTEGER := ${MAX_PHOTOS_PER_VISIT};`));

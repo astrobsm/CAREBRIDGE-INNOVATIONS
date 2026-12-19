@@ -13,6 +13,7 @@ import { GENSURG_EXAM_SECTIONS } from './examinationGenSurg';
 import { MEDICINE_EXAM_SECTIONS } from './examinationMedicine';
 import { SPECIALTY_EXAM_SECTIONS } from './examinationSpecialties';
 import { WOUND_CHRONICITIES } from '../../../data/woundClassification';
+import { ULCER_PHASE_OPTIONS } from './woundSites';
 
 const NE = 'Not examined';
 const sel = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
@@ -226,6 +227,7 @@ const BASE_EXAM_SECTIONS: Record<string, ExamSection> = {
     sel('wound_edge', 'Edge', ['Sloping (healing)', 'Punched-out', 'Undermined', 'Rolled / raised (pearly)', 'Everted', 'Macerated', 'Epithelialising']),
     sel('wound_floor', 'Floor / bed', ['Healthy granulation', 'Pale / unhealthy granulation', 'Slough', 'Necrotic / eschar', 'Exposed tendon', 'Exposed bone', 'Exposed implant', 'Fungating / cauliflower', 'Epithelialised']),
     sel('wound_bed_pct', 'Bed composition', ['> 75 % granulation', '50–75 % granulation', '< 50 % granulation', 'Mostly slough', 'Mostly necrotic']),
+    sel('wound_phase', 'Clinical phase', ULCER_PHASE_OPTIONS),
     sel('wound_base', 'Base (palpation)', ['Soft', 'Indurated', 'Fixed to deep structures', 'Bone palpable (probe-to-bone)']),
     sel('wound_exudate', 'Exudate amount', ['None', 'Low', 'Moderate', 'Heavy']),
     sel('wound_exudate_type', 'Exudate type', ['Serous', 'Haemoserous', 'Purulent', 'Green', 'Foul-smelling']),

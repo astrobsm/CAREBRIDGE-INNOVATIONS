@@ -23,6 +23,8 @@ import { pathwayNarrativeLines } from '../stagedCare/pathwayNarrative';
 import type { PathwayReview } from '../stagedCare/pathwayEngine';
 import { labText, labValues, steadyHbLower, whoAnaemiaHb, type PatientLabs } from './labs';
 import { expandedValues } from './profiles';
+import { woundRowsForPrint } from './woundSites';
+import { examCopyTitle, examInstances, examSectionOf } from './examCopies';
 import {
   combinationsFor, comboModule, complaintModules, isVisible, ownAnswers, sharedAnswers, sharedQuestionsFor, visibleOptions,
 } from './smart';
@@ -439,7 +441,7 @@ export function redFlags(data: ClerkingData, ctx: PatientContext): Flag[] {
   };
   for (const c of data.complaints) for (const m of questionsForComplaint(c)) check(m.questions, c.answers, c.label);
   for (const s of sharedSections(data.complaints, data.vitals)) if (!s.dismissed) check(s.questions.filter(q => isVisible(q, s.answers)), s.answers, s.id === 'patient' ? 'Patient' : s.title);
-  for (const [sid, answers] of Object.entries(data.exam || {})) if (EXAM_SECTIONS[sid]) check(EXAM_SECTIONS[sid].questions, answers, EXAM_SECTIONS[sid].title);
+  for (const [key, answers] of Object.entries(data.exam || {})) { const s = examSectionOf(key); if (s) check(s.questions, answers, examCopyTitle(key, undefined, answers)); }
   check(VITALS_CONTEXT, data.vitals as any, 'Vitals');
   if (showGynaecology(ctx)) check(GYN_QUESTIONS, data.history?.gyn, 'Gynaecological history');
   check(childHistoryQuestions(ctx), data.history?.paediatric, 'Child history');
@@ -531,9 +533,13 @@ const ND = 'not documented';
 
 function answeredLines(qs: Question[], answers: Record<string, any> | undefined): string[] {
   if (!answers) return [];
-  return qs.filter(q => isVisible(q, answers) && isAnswered(answers[q.id])).map(q => {
+  return qs.filter(q => isVisible(q, answers) && isAnswered(answers[q.id])).flatMap(q => {
     const v = answers[q.id];
-    return `${q.label}: ${Array.isArray(v) ? v.join(', ') : v}${q.unit ? ` ${q.unit}` : ''}`;
+    if (q.type === 'wound_rows') {
+      const w = woundRowsForPrint(v, answers);
+      return w ? [`${q.label}: ${w}`] : [];
+    }
+    return [`${q.label}: ${Array.isArray(v) ? v.join(', ') : v}${q.unit ? ` ${q.unit}` : ''}`];
   });
 }
 
@@ -669,9 +675,13 @@ export function generateNarrative({ patientLabel, ctx, data, suggestions = [], a
   const bmi = bmiOf(data);
   if (bmi) L.push(`BMI: ${bmi.toFixed(1)} kg/m²`);
   for (const sid of examSectionsFor(data, ctx)) {
-    const lines = answeredLines(EXAM_SECTIONS[sid].questions, data.exam?.[sid]);
-    if (data.exam?.[sid]?.other_findings) lines.push(`Other: ${data.exam[sid].other_findings}`);
-    L.push(`${EXAM_SECTIONS[sid].title}: ${lines.length ? lines.join('; ') : ND}`);
+    // A wound section examined once per wound (examCopies.ts): the section, then each copy that holds findings.
+    examInstances(data.exam, sid).forEach((key, i) => {
+      const lines = answeredLines(EXAM_SECTIONS[sid].questions, data.exam?.[key]);
+      if (data.exam?.[key]?.other_findings) lines.push(`Other: ${data.exam[key].other_findings}`);
+      if (i > 0 && !lines.length) return;
+      L.push(`${examCopyTitle(key, i + 1, data.exam?.[key])}: ${lines.length ? lines.join('; ') : ND}`);
+    });
   }
 
   const flags = redFlags(data, ctx);

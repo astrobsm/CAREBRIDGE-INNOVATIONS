@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import type { ComplaintEntry } from '../../clerking/types';
 import { COMPLAINT_BY_ID } from '../../clerking/complaints';
 import { EXAM_SECTIONS, VITALS, VITALS_CONTEXT } from '../../clerking/examination';
+import { COPY_SITE_KEY, examCopyTitle, examInstances, MAX_EXAM_COPIES, nextExamCopyKey, REPEATABLE_EXAMS } from '../../clerking/examCopies';
 import { isVisible, questionsForComplaint, sharedSections } from '../../clerking/engine';
 import { setComboDismissed, setSharedAnswer, syncShared } from '../../clerking/smart';
 import { ComplaintPicker, DurationInput, QuestionField, QuestionGrid, Section } from './fields';
@@ -194,25 +195,61 @@ export const ExamEditor: React.FC<{
   focusedIds?: string[];
 }> = ({ sectionIds, exam, onChange, focusedIds = [] }) => (
   <div className="space-y-3">
-    {sectionIds.map(sid => {
+    {sectionIds.flatMap(sid => {
       const s = EXAM_SECTIONS[sid];
-      if (!s) return null;
-      const answers = exam[sid] || {};
-      const answered = Object.values(answers).filter(v => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length;
+      if (!s) return [];
       const focused = focusedIds.includes(sid);
-      return (
-        <Section key={sid} title={s.title} subtitle={focused ? 'Focused examination for the presenting complaint' : undefined}
-          defaultOpen={sid === 'general' || focused}
-          badge={<span className={`text-[11px] px-2 py-0.5 rounded-full ${answered ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{answered ? `${answered}/${s.questions.length}` : 'Not examined'}</span>}>
-          <QuestionGrid questions={s.questions} answers={answers}
-            onChange={(id, v) => onChange({ ...exam, [sid]: { ...answers, [id]: v } })} />
-          <label className="block">
-            <span className="block text-xs font-medium text-gray-600 mb-1">Other findings</span>
-            <textarea rows={2} className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" value={answers.other_findings || ''}
-              onChange={e => onChange({ ...exam, [sid]: { ...answers, other_findings: e.target.value || undefined } })} />
-          </label>
-        </Section>
-      );
+      // A wound section is examined once per wound (examCopies.ts): the section, then each copy.
+      const keys = examInstances(exam, sid);
+      const rep = REPEATABLE_EXAMS[sid];
+      const removeCopy = (key: string) => {
+        const next = { ...exam };
+        delete next[key];
+        onChange(next);
+      };
+      const out = keys.map((key, i) => {
+        const answers = exam[key] || {};
+        const answered = Object.values(answers).filter(v => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length;
+        return (
+          <div key={key} data-testid={rep ? `exam-copy-${sid}` : undefined}>
+            <Section title={examCopyTitle(key, i + 1, answers)} subtitle={focused ? 'Focused examination for the presenting complaint' : undefined}
+              defaultOpen={sid === 'general' || focused || i > 0}
+              badge={<span className={`text-[11px] px-2 py-0.5 rounded-full ${answered ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500'}`}>{answered ? `${answered}/${s.questions.length}` : 'Not examined'}</span>}>
+              {rep?.askSite && (
+                <label className="block">
+                  <span className="block text-xs font-medium text-gray-600 mb-1">Which {rep.noun} (site and side)</span>
+                  <input className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" placeholder="e.g. left heel" data-testid="exam-copy-site"
+                    value={String(answers[COPY_SITE_KEY] ?? '')}
+                    onChange={e => onChange({ ...exam, [key]: { ...answers, [COPY_SITE_KEY]: e.target.value || undefined } })} />
+                </label>
+              )}
+              <QuestionGrid questions={s.questions} answers={answers}
+                onChange={(id, v) => onChange({ ...exam, [key]: { ...answers, [id]: v } })} />
+              <label className="block">
+                <span className="block text-xs font-medium text-gray-600 mb-1">Other findings</span>
+                <textarea rows={2} className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" value={answers.other_findings || ''}
+                  onChange={e => onChange({ ...exam, [key]: { ...answers, other_findings: e.target.value || undefined } })} />
+              </label>
+              {i > 0 && (
+                <button type="button" className="text-xs text-red-700 underline" data-testid="exam-copy-remove"
+                  onClick={() => { if (!answered || window.confirm(`Remove ${rep?.noun ?? 'this copy'} ${i + 1} and its findings?`)) removeCopy(key); }}>
+                  Remove {rep?.noun ?? 'this copy'} {i + 1}
+                </button>
+              )}
+            </Section>
+          </div>
+        );
+      });
+      if (rep && keys.length < MAX_EXAM_COPIES) {
+        out.push(
+          <button key={`${sid}-add`} type="button" data-testid={`exam-copy-add-${sid}`}
+            className="w-full rounded-xl border border-dashed border-green-400 bg-green-50 px-4 py-2 text-sm font-medium text-green-800 hover:bg-green-100"
+            onClick={() => onChange({ ...exam, [nextExamCopyKey(exam, sid)]: {} })}>
+            + Add another {rep.noun} (examined one by one)
+          </button>,
+        );
+      }
+      return out;
     })}
   </div>
 );

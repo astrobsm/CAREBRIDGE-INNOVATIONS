@@ -29,6 +29,7 @@
  * same fact (tetanus status in the injury, burn and wound modules): asked once.
  */
 import type { Complaint, ComplaintProfile, QuestionTailor } from './types';
+import { PRESSURE_STAGES, WAGNER_GRADES } from './woundSites';
 
 // ── Option lists ───────────────────────────────────────────────────────────
 
@@ -301,7 +302,7 @@ export const PROFILES: Record<string, ComplaintProfile> = {
       }),
       pain_site: hide, pain_radiation: hide,
     }),
-    first: ['wound_site', 'wound_start', 'wound_size_change', 'wound_on_scar', 'wound_heaped_edge', 'wound_discharge', 'wound_odour'],
+    first: ['wound_site', 'wound_sites_detail', 'wound_start', 'wound_size_change', 'wound_on_scar', 'wound_heaped_edge', 'wound_discharge', 'wound_odour'],
   },
   chronic_ulcer: {
     tailor: t({
@@ -324,13 +325,14 @@ export const PROFILES: Record<string, ComplaintProfile> = {
         labels: { onset: 'How quickly it appeared', precipitant: 'What led to the sore', aggravating: 'What makes it worse', function: 'Mobility', previous_episodes: 'Pressure sores before' },
         hints: { aggravating: 'Ask about turning, sliding down the bed, wet sheets and spasms.' },
       }),
-      wound_site: { options: PRESSURE_SITES, label: 'Site (pressure point)' },
+      wound_site: { options: PRESSURE_SITES, label: 'Site(s) (pressure points)' },
+      wound_sites_detail: { options: PRESSURE_STAGES, label: 'Each pressure sore: side, stage and clinical phase' },
       wound_start: { options: ['Over a pressure area (bed sore)', 'As a red or dark patch that blistered', 'Under a cast, splint or device', 'After lying on the floor for long',
         'After surgery (wound breakdown)', 'On a scar / old burn scar', 'Unknown', 'Other'] },
       wound_numbness: { label: 'Reduced feeling over the area', hint: 'Reduced sensation (spinal cord injury, stroke, neuropathy): sores recur unless pressure is managed.' },
       pain_night: hide,
     }),
-    first: ['wound_site', 'wound_start', 'wound_size_change', 'wound_discharge', 'wound_odour', 'wound_on_scar'],
+    first: ['wound_site', 'wound_sites_detail', 'wound_start', 'wound_size_change', 'wound_discharge', 'wound_odour', 'wound_on_scar'],
   },
   leg_ulcer: {
     tailor: t({
@@ -344,7 +346,7 @@ export const PROFILES: Record<string, ComplaintProfile> = {
       wound_site: { options: LEG_SITES },
       pain_claudication: show,
     }),
-    first: ['wound_site', 'wound_start', 'wound_on_scar', 'wound_heaped_edge', 'wound_size_change'],
+    first: ['wound_site', 'wound_sites_detail', 'wound_start', 'wound_on_scar', 'wound_heaped_edge', 'wound_size_change'],
   },
   diabetic_foot: {
     tailor: t({
@@ -355,14 +357,18 @@ export const PROFILES: Record<string, ComplaintProfile> = {
         hints: { aggravating: 'Pain on elevation, eased by hanging the leg down: ischaemia.' },
       }),
       wound_site: { options: FOOT_SITES },
+      wound_sites_detail: { options: WAGNER_GRADES, label: 'Each ulcer: side, Wagner grade and clinical phase' },
       wound_start: { options: ['After trauma / injury', 'Spontaneously as a blister', 'From footwear / a tight shoe', 'After a burn (hot water, fire, hot sand)', 'After cutting a corn / nail at home',
         'As a pimple / boil', 'After an insect / snake bite', 'Over a pressure area (bed sore)', 'Unknown', 'Other'] },
       wound_numbness: { label: 'Numbness of the feet (neuropathy)' },
       pain_claudication: show,
     }),
-    first: ['wound_site', 'wound_pain', 'wound_discharge', 'wound_odour', 'wound_size_change', 'pain_night', 'pain_claudication', 'pain_out_of_proportion'],
+    first: ['wound_site', 'wound_sites_detail', 'wound_pain', 'wound_discharge', 'wound_odour', 'wound_size_change', 'pain_night', 'pain_claudication', 'pain_out_of_proportion'],
   },
-  gangrene: { tailor: t({ wound_site: { options: [...FOOT_SITES.slice(0, -2), 'Finger(s) / thumb', 'Hand (dorsum)', 'Multiple sites', 'Other'] } }) },
+  gangrene: { tailor: t({
+    wound_site: { options: [...FOOT_SITES.slice(0, -2), 'Finger(s) / thumb', 'Hand (dorsum)', 'Multiple sites', 'Other'] },
+    wound_sites_detail: { options: WAGNER_GRADES, label: 'Each area: side, Wagner grade and clinical phase' },
+  }) },
   acute_wound: {
     tailor: t({
       ...general({
