@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
@@ -22,6 +23,8 @@ import {
   AlertCircle,
   Activity,
   Calculator,
+  FileDown,
+  Share2,
 } from 'lucide-react';
 import { db } from '../../../database';
 import { PatientOps } from '../../../database/operations';
@@ -37,10 +40,13 @@ import type {
   InvestigationRequestItem,
 } from '../../../types';
 import ThermalReceipt80mm from './ThermalReceipt80mm';
-import A4InvestigationRequestPrint from './A4InvestigationRequestPrint';
+import { buildInvestigationRequestPdf, investigationRequestFileName } from '../requestPdf';
+import { preloadPDFLogo } from '../../../utils/pdfUtils';
 import { patientFullName } from '../../../utils/patientName';
 
-type PrintMode = 'none' | 'thermal' | 'a4';
+/** 80 mm slips still use the browser print; A4 is a generated PDF. */
+type PrintMode = 'none' | 'thermal';
+type Then = 'none' | 'thermal' | 'pdf';
 
 const InvestigationRequestForm = () => {
   const { patientId, bundleId } = useParams<{ patientId?: string; bundleId?: string }>();
@@ -74,6 +80,16 @@ const InvestigationRequestForm = () => {
   const [printMode, setPrintMode] = useState<PrintMode>('none');
   const [saving, setSaving] = useState(false);
   const [submitted, setSubmitted] = useState(false);
+
+  // The logo is drawn into the PDF from a cache, so load it before the first export.
+  useEffect(() => { void preloadPDFLogo(); }, []);
+
+  // Leave print mode once the print dialog closes, so the slip never lingers in the page.
+  useEffect(() => {
+    const done = () => setPrintMode('none');
+    window.addEventListener('afterprint', done);
+    return () => window.removeEventListener('afterprint', done);
+  }, []);
 
   // Hydrate state from existing bundle
   useEffect(() => {
@@ -208,7 +224,7 @@ const InvestigationRequestForm = () => {
     }
   };
 
-  const handleSubmit = async (then: PrintMode = 'none') => {
+  const handleSubmit = async (then: Then = 'none') => {
     if (!effectivePatientId) return;
     const tickedCount = Object.values(items).filter((it) => it.ticked).length;
     if (tickedCount === 0) {
@@ -221,8 +237,10 @@ const InvestigationRequestForm = () => {
       await InvestigationRequestOps.submitBundle(bundle as InvestigationRequestBundle);
       setSubmitted(true);
       toast.success(`Submitted ${tickedCount} investigation${tickedCount === 1 ? '' : 's'}`);
-      if (then !== 'none') {
-        setPrintMode(then);
+      if (then === 'pdf') {
+        exportPdf('download', { ...(bundle as InvestigationRequestBundle), createdAt: new Date(), updatedAt: new Date() });
+      } else if (then === 'thermal') {
+        setPrintMode('thermal');
         setTimeout(() => window.print(), 200);
       }
       if (!existingBundle) navigate(`/investigation-requests/${bundle.id}`, { replace: true });
@@ -237,6 +255,34 @@ const InvestigationRequestForm = () => {
   const handlePrint = (mode: PrintMode) => {
     setPrintMode(mode);
     setTimeout(() => window.print(), 200);
+  };
+
+  /** Download, open (to print from the PDF viewer) or share the A4 request. */
+  const exportPdf = (how: 'download' | 'open' | 'share', b: InvestigationRequestBundle = bundleForPrint()) => {
+    if (!patient) return;
+    try {
+      const doc = buildInvestigationRequestPdf(b, patient);
+      const name = investigationRequestFileName(patient, b);
+      if (how === 'download') { doc.save(name); return; }
+      const blob = doc.output('blob');
+      if (how === 'share') {
+        const file = new File([blob], name, { type: 'application/pdf' });
+        if (navigator.canShare?.({ files: [file] })) {
+          navigator.share({ files: [file], title: 'Investigation request' }).catch(() => {});
+          return;
+        }
+        doc.save(name);
+        toast('Sharing is not available on this device, so the PDF was downloaded.');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const w = window.open(url, '_blank');
+      if (!w) { doc.save(name); toast('Pop-ups are blocked, so the PDF was downloaded instead.'); }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      console.error(err);
+      toast.error('Could not make the PDF');
+    }
   };
 
   if (!effectivePatientId) {
@@ -256,21 +302,32 @@ const InvestigationRequestForm = () => {
   const tickedCount = tickedItemsArr.length;
 
   // For print components
-  const bundleForPrint: InvestigationRequestBundle = {
-    ...(buildBundle(submitted ? 'requested' : 'draft') as InvestigationRequestBundle),
-    createdAt: existingBundle?.createdAt || new Date(),
-    updatedAt: new Date(),
-  };
+  function bundleForPrint(): InvestigationRequestBundle {
+    return {
+      ...(buildBundle(submitted ? 'requested' : 'draft') as InvestigationRequestBundle),
+      createdAt: existingBundle?.createdAt || new Date(),
+      updatedAt: new Date(),
+    };
+  }
 
   return (
     <div className="max-w-6xl mx-auto p-4">
-      {/* ------- PRINTABLE AREA ------- */}
-      <div className="print-area-thermal" style={{ display: printMode === 'thermal' ? 'block' : 'none' }}>
-        <ThermalReceipt80mm bundle={bundleForPrint} patient={patient} />
-      </div>
-      <div className="print-area-a4" style={{ display: printMode === 'a4' ? 'block' : 'none' }}>
-        <A4InvestigationRequestPrint bundle={bundleForPrint} patient={patient} />
-      </div>
+      {/* ------- 80 mm SLIP (printed alone: everything else in the page is hidden while printing) ------- */}
+      {printMode === 'thermal' && createPortal(
+        <div className="ir-print-root" data-testid="ir-print-slip">
+          <ThermalReceipt80mm bundle={bundleForPrint()} patient={patient} />
+          <style>{`
+            .ir-print-root { display: none; }
+            @media print {
+              body > *:not(.ir-print-root) { display: none !important; }
+              .ir-print-root { display: block !important; }
+              html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; height: auto !important; min-height: 0 !important; overflow: visible !important; }
+            }
+            @page { size: 80mm auto; margin: 3mm; }
+          `}</style>
+        </div>,
+        document.body,
+      )}
 
       {/* ------- SCREEN UI ------- */}
       <div className="screen-only">
@@ -467,11 +524,12 @@ const InvestigationRequestForm = () => {
                 <Save className="w-4 h-4" /> Save Draft
               </button>
               <button
-                onClick={() => handleSubmit('a4')}
+                onClick={() => handleSubmit('pdf')}
                 disabled={saving || tickedCount === 0}
                 className="flex items-center gap-1 px-3 py-2 bg-primary-600 hover:bg-primary-700 disabled:opacity-50 text-white rounded text-sm"
+                data-testid="ir-submit-pdf"
               >
-                <Send className="w-4 h-4" /> Submit & Print A4
+                <Send className="w-4 h-4" /> Submit & A4 PDF
               </button>
               <button
                 onClick={() => handleSubmit('thermal')}
@@ -485,10 +543,25 @@ const InvestigationRequestForm = () => {
           {submitted && (
             <>
               <button
-                onClick={() => handlePrint('a4')}
+                onClick={() => exportPdf('download')}
                 className="flex items-center gap-1 px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-sm"
+                data-testid="ir-pdf-download"
+              >
+                <FileDown className="w-4 h-4" /> A4 PDF
+              </button>
+              <button
+                onClick={() => exportPdf('open')}
+                className="flex items-center gap-1 px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-sm"
+                data-testid="ir-pdf-open"
               >
                 <Printer className="w-4 h-4" /> Print A4
+              </button>
+              <button
+                onClick={() => exportPdf('share')}
+                className="flex items-center gap-1 px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded text-sm"
+                data-testid="ir-pdf-share"
+              >
+                <Share2 className="w-4 h-4" /> Share
               </button>
               <button
                 onClick={() => handlePrint('thermal')}
@@ -501,19 +574,6 @@ const InvestigationRequestForm = () => {
         </div>
       </div>
 
-      {/* Print stylesheet */}
-      <style>{`
-        @media print {
-          .screen-only { display: none !important; }
-          .print-area-thermal, .print-area-a4 { display: block !important; }
-        }
-        @media print {
-          .print-area-thermal {
-            page: thermal80;
-          }
-        }
-        @page thermal80 { size: 80mm auto; margin: 3mm; }
-      `}</style>
     </div>
   );
 };
