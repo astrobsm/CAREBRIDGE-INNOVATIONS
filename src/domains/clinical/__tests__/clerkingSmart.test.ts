@@ -126,7 +126,8 @@ describe('engine: ordering', () => {
     const ids = questionsForComplaint(entry('gangrene')).find(m => m.id === 'wound_ulcer')!.questions.map(x => x.id);
     expect(ids.indexOf('wound_discharge_amount')).toBe(ids.indexOf('wound_discharge') + 1);
     const foot = questionsForComplaint(entry('foot_ulcer')).find(m => m.id === 'wound_ulcer')!.questions.map(x => x.id);
-    expect(foot.slice(0, 3)).toEqual(['wound_site', 'wound_pain', 'wound_discharge']);
+    // Each wound's side, stage and phase straight after the sites (owner request 19 Dec 2026).
+    expect(foot.slice(0, 4)).toEqual(['wound_site', 'wound_sites_detail', 'wound_pain', 'wound_discharge']);
     const burn = questionsForComplaint(entry('burn')).find(m => m.id === 'burn')!.questions.map(x => x.id);
     expect(burn.slice(0, 3)).toEqual(['burn_mechanism', 'burn_time', 'burn_enclosed']);
   });

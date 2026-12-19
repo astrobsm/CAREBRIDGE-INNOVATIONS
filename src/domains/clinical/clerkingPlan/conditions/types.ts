@@ -24,6 +24,8 @@ export interface ConditionContext {
   num: (id: string) => number | null;
   /** Answered at all. */
   has: (id: string) => boolean;
+  /** The further copies of a wound examination section (wound 2, 3…; clerking/examCopies.ts). */
+  copies?: (sectionId: string) => Record<string, string | string[] | number | undefined>[];
   facts: PatientFacts;
 }
 

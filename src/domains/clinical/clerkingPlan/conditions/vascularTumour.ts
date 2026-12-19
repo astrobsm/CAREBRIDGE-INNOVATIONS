@@ -4,6 +4,7 @@
  * leg ulcer (split from the generic chronic wound template, which remains
  * the template for a chronic wound of unknown or mixed cause).
  */
+import { ULCER_PHASE_OPTIONS } from '../../clerking/woundSites';
 import type { ConditionContext, ConditionTemplate, TemplateLine } from './types';
 import { CX, FU, P, YNU, comp, counselAll, exMulti, exSel, fuAsk, fuCheck, fuMeasure, followUp, inv, monitor, multi, numQ, problem, proc, refer, sel } from './kit';
 
@@ -273,6 +274,8 @@ export const VENOUS_LEG_ULCER: ConditionTemplate = {
     questions: [
       numQ('vlu_ex_length', 'Length', 'cm'), numQ('vlu_ex_width', 'Width', 'cm'), numQ('vlu_ex_depth', 'Depth', 'cm'),
       exSel('vlu_ex_site', 'Site', ['Gaiter area, medial', 'Gaiter area, lateral', 'Circumferential', 'Foot or above the gaiter (atypical for venous)']),
+      exSel('vlu_ex_side', 'Side', ['Left', 'Right']),
+      exSel('vlu_ex_phase', 'Clinical phase', ULCER_PHASE_OPTIONS),
       exSel('vlu_ex_ceap', 'CEAP clinical class', CEAP_C),
       exSel('vlu_ex_tissue', 'Wound bed', ['Granulation (red)', 'Slough (yellow)', 'Necrotic (black)', 'Epithelialising (pink)', 'Mixed']),
       exSel('vlu_ex_exudate', 'Exudate', ['None / low', 'Moderate', 'Heavy']),
