@@ -17,8 +17,9 @@ import { homeCareFamilyTokenFromPath } from '../../visits/route';
 import { dueState, familyTickProblem, FAMILY_PROBLEM_TEXT, nextSide, redSkin, turningChart } from '../familyLogic';
 import {
   DIAPER_OUTPUT_LABEL, DIAPER_OUTPUTS, FAMILY_LIMITS, TURN_SIDE_LABEL, TURN_SIDES,
-  type DiaperOutput, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickPayload, type SkinCheck, type TurnSide,
+  type DiaperOutput, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickDetails, type FamilyTickPayload, type SkinCheck, type TurnSide,
 } from '../familyTypes';
+import { FeedingChart, FeedingFields, feedingDetails, newFeedingForm, type FeedingForm } from './FeedingParts';
 import { createFamilyApi, familyEnvConfig, loadName, loadQueue, saveName, saveQueue, type FamilyApi, type QueueStore } from './api';
 
 export const FAMILY_PAGE_TITLE = 'AstroHEALTH — care at home';
@@ -51,10 +52,13 @@ function PinScreen({ message, busy, onSubmit }: { message?: string; busy: boolea
   );
 }
 
+type TickFormValue = { minutesAgo: number; name: string; position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput; feeding?: FamilyTickDetails; note: string };
+
 function TickForm({ task, ticks, onSave, onCancel, defaultName }: {
   task: FamilyTaskDoc; ticks: FamilyTick[]; defaultName: string; onCancel: () => void;
-  onSave: (p: { minutesAgo: number; name: string; position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput; note: string }) => void;
+  onSave: (p: TickFormValue) => void;
 }) {
+  const [feed, setFeed] = useState<FeedingForm>(newFeedingForm);
   const [minutesAgo, setMinutesAgo] = useState(0);
   const [name, setName] = useState(defaultName);
   const [position, setPosition] = useState<TurnSide>(nextSide(ticks, task.id));
@@ -63,8 +67,11 @@ function TickForm({ task, ticks, onSave, onCancel, defaultName }: {
   const [note, setNote] = useState('');
   const turning = task.kind === 'reposition';
   const diaper = task.kind === 'continence';
+  const feeding = task.kind === 'feeding';
+  const feedOk = !feeding || !!feedingDetails(feed);
   return (
     <div className="space-y-3 rounded-xl border-2 border-teal-200 bg-teal-50/40 p-3" data-testid="hcf-form">
+      {feeding && <FeedingFields value={feed} onChange={setFeed} />}
       {turning && (
         <fieldset><legend className="font-medium">Turned to</legend>
           <div className="grid grid-cols-3 gap-2 mt-1">{TURN_SIDES.map(s => <button key={s} type="button" className={chip(position === s)} aria-pressed={position === s} onClick={() => setPosition(s)}>{TURN_SIDE_LABEL[s]}</button>)}</div>
@@ -97,8 +104,8 @@ function TickForm({ task, ticks, onSave, onCancel, defaultName }: {
       </label>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="min-h-[52px] rounded-xl border-2 border-gray-300 bg-white text-base" onClick={onCancel}>Cancel</button>
-        <button type="button" className={`${big} bg-teal-800`} disabled={!name.trim()} data-testid="hcf-save"
-          onClick={() => onSave({ minutesAgo, name: name.trim(), position: turning ? position : undefined, skin: turning || diaper ? skin : undefined, output: diaper ? output : undefined, note: note.trim() })}>Save</button>
+        <button type="button" className={`${big} bg-teal-800`} disabled={!name.trim() || !feedOk} data-testid="hcf-save"
+          onClick={() => onSave({ minutesAgo, name: name.trim(), position: turning ? position : undefined, skin: turning || diaper ? skin : undefined, output: diaper ? output : undefined, feeding: feeding ? feedingDetails(feed) ?? undefined : undefined, note: note.trim() })}>Save</button>
       </div>
     </div>
   );
@@ -182,10 +189,10 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
     } catch (e) { setScreen({ name: 'pin', message: e instanceof Error ? e.message : 'Could not open.' }); } finally { setBusy(false); }
   };
 
-  const save = (task: FamilyTaskDoc, f: { minutesAgo: number; name: string; position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput; note: string }) => {
+  const save = (task: FamilyTaskDoc, f: TickFormValue) => {
     if (!token || !doc) return;
     const t = now();
-    const details = { ...(f.position ? { position: f.position } : {}), ...(f.skin ? { skin: f.skin } : {}), ...(f.output ? { output: f.output } : {}) };
+    const details: FamilyTickDetails = { ...(f.position ? { position: f.position } : {}), ...(f.skin ? { skin: f.skin } : {}), ...(f.output ? { output: f.output } : {}), ...(f.feeding ?? {}) };
     const p: FamilyTickPayload = {
       v: 1, kind: 'family_tick', clientTickId: newId(), taskId: task.id,
       doneAt: new Date(t.getTime() - f.minutesAgo * 60_000).toISOString(), deviceSubmittedAt: t.toISOString(), doneBy: f.name,
@@ -213,6 +220,7 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
   const red = redSkin(ticks, n);
   const turnTask = doc.tasks.find(t => t.kind === 'reposition');
   const chart = turnTask ? turningChart(turnTask, ticks, n) : [];
+  const feedTask = doc.tasks.find(t => t.kind === 'feeding');
   return (
     <main className="p-4 max-w-lg mx-auto space-y-4 pb-16" data-testid="hcf-tasks">
       <header>
@@ -271,6 +279,8 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
           )}
         </section>
       )}
+
+      {feedTask && <FeedingChart task={feedTask} ticks={ticks} now={n} />}
 
       {doc.warningSigns.length > 0 && (
         <section className="rounded-2xl border-2 border-red-200 p-3 space-y-1">

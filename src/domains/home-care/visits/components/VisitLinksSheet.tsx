@@ -22,6 +22,7 @@ import { createVisitLink, listVisitLinks, revokeVisitLink, visitLinkState, type 
 import { explainError } from '../../homeCareService';
 import { memberTasks } from '../../careTasks';
 import FamilyLinkSection from '../../family/FamilyLinkSection';
+import LabLinksSection from '../../labs/LabLinksSection';
 
 const STATE: Record<ReturnType<typeof visitLinkState>, string> = {
   active: 'Open', locked: 'Locked (wrong PINs)', expired: 'Expired', revoked: 'Withdrawn', replaced: 'Replaced',
@@ -103,6 +104,10 @@ export default function VisitLinksSheet({ open, onClose, e, patient, settings, a
 
         <div className="border-t pt-3">
           <FamilyLinkSection e={e} patient={patient} settings={settings} actor={{ id: actor.id, name: actor.name }} online={online} />
+        </div>
+
+        <div className="border-t pt-3">
+          <LabLinksSection e={e} patient={patient} settings={settings} actor={{ id: actor.id, name: actor.name }} online={online} />
         </div>
 
         <div className="space-y-1">

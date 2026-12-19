@@ -18,10 +18,14 @@ import { MAX_VISIT_LINK_DAYS, VISIT_LINK_GRACE_DAYS } from '../visits/visitTypes
 import { homeCareFamilyLink } from '../visits/route';
 import { familyDocument, familySnapshotOf } from './familyDocument';
 import type { FamilyLinkSnapshot, FamilyTick } from './familyTypes';
+export { samePerson } from './familyLogic';
 
 export const FAMILY_LINKS_TABLE = 'home_care_family_links';
 export const FAMILY_TICKS_TABLE = 'home_care_family_ticks';
 export const FAMILY_MIGRATION = 'supabase/migrations/20261229100000_home_care_family_link.sql';
+/** Each caregiver has their own link (20261230100000_home_care_role_links.sql): a new one replaces only the same person's. */
+export const MAX_OPEN_FAMILY_LINKS = 10;
+
 export const FAMILY_LINK_COLUMNS = 'id, enrolment_id, patient_id, family_name, family_phone, created_by_name, created_at, expires_at, revoked_at, revoked_reason, access_count, last_accessed_at, locked_until, tick_count, last_tick_at';
 const TICK_COLUMNS = 'id, client_tick_id, task_id, task_kind, task_title, done_at, done_by_name, details, note, flags';
 
@@ -46,6 +50,8 @@ function ready(d: FamilyDeps): Sb {
   return d.supabase;
 }
 function explain(e: unknown): HomeCareError {
+  const raw = e && typeof e === 'object' && 'message' in e ? String((e as { message: unknown }).message) : String(e ?? '');
+  if (/family_link_limit/.test(raw)) return new HomeCareError(`This patient already has ${MAX_OPEN_FAMILY_LINKS} open caregiver links. Withdraw one first.`, 'server');
   const x = explainError(e);
   return x.kind === 'not_installed' ? new HomeCareError(`The family link is not set up on the server yet. An administrator must run ${FAMILY_MIGRATION} in Supabase.`, 'not_installed') : x;
 }
@@ -67,6 +73,7 @@ export async function createFamilyLink(i: {
   const now = d.now();
   const snapshot = familySnapshotOf(familyDocument(i.enrolment, i.patient, i.settings, now), now);
   if (!snapshot.document.tasks.length) throw new HomeCareError('No care task is given to the family in the plan.', 'server');
+  if (!i.family.name?.trim()) throw new HomeCareError('Write the name of the person this link is for (each caregiver has their own link).', 'server');
   const token = generateToken();
   const pin = generatePin();
   const salt = generateSalt();

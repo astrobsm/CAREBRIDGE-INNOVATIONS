@@ -36,3 +36,15 @@ export const isHomeCareFamilyPath = (pathname: string) => /^\/home-care-visit\/f
 export function homeCareFamilyLink(origin: string, token: string): string {
   return `${origin.replace(/\/+$/, '')}${HOME_CARE_VISIT_PATH}/family/${token}`;
 }
+
+/** A lab team member's link (samples and results): /home-care-visit/lab/<token>. */
+export function homeCareLabTokenFromPath(pathname: string): string | null {
+  const m = /^\/home-care-visit\/lab\/([A-Za-z0-9_-]{32,128})\/?$/i.exec(pathname || '');
+  return m ? m[1] : null;
+}
+
+export const isHomeCareLabPath = (pathname: string) => /^\/home-care-visit\/lab(\/|$)/i.test(pathname || '');
+
+export function homeCareLabLink(origin: string, token: string): string {
+  return `${origin.replace(/\/+$/, '')}${HOME_CARE_VISIT_PATH}/lab/${token}`;
+}

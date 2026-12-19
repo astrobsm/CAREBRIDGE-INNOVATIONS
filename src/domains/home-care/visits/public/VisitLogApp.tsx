@@ -39,6 +39,7 @@ import { compressPhoto, type CompressedPhoto } from './compress';
 import { newClientPhotoId, photoKey, photoOutcome, photoPayloadOf, photoScope, photosToSend, type PendingPhoto, type PhotoAddResult, type PhotoStore } from './photoQueue';
 import { createIdbPhotoStore } from './photoStore';
 import VisitPhotos from './VisitPhotos';
+import { DoseList, WoundProducts } from './VisitDoses';
 import LinkHeadshotPrompt, { type HeadshotLinkApi } from '../../../headshots/LinkHeadshotPrompt';
 import { LocalUnitNumberField } from '../../../../components/common/UnitNumberInput';
 import type { AnalyteId } from '../../../../utils/units';
@@ -243,30 +244,15 @@ function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, o
                 className={`min-h-[40px] px-3 rounded-full border text-sm ${on ? 'bg-red-700 text-white border-red-700' : 'bg-white border-gray-300'}`}>{x}</button>;
             })}
           </div>
-          <input className={field} value={draft.wound.dressing} maxLength={200} placeholder="Dressing applied" onChange={e => set({ wound: { ...draft.wound, dressing: e.target.value } })} aria-label="Dressing" />
+          {doc.woundProducts?.length ? <WoundProducts products={doc.woundProducts} wound={draft.wound} onChange={wound => set({ wound })} /> : null}
+          <input className={field} value={draft.wound.dressing} maxLength={200} placeholder={doc.woundProducts?.length ? 'Anything else used (optional)' : 'Dressing applied'} onChange={e => set({ wound: { ...draft.wound, dressing: e.target.value } })} aria-label="Dressing" />
           <input className={field} value={draft.wound.note} maxLength={500} placeholder="Wound note" onChange={e => set({ wound: { ...draft.wound, note: e.target.value } })} aria-label="Wound note" />
         </fieldset>
       )}
       <fieldset className="space-y-2">
-        <legend className={h2}>Medicines given</legend>
-        {doc.medicines.map(m => {
-          const i = draft.meds.findIndex(x => x.id === m.id);
-          const row = i >= 0 ? draft.meds[i] : null;
-          return (
-            <div key={m.id} className="rounded-lg border border-gray-200 p-2 space-y-1">
-              <label className="flex items-start gap-3">
-                <input type="checkbox" className="mt-0.5 h-5 w-5" checked={!!row?.given}
-                  onChange={e => set({ meds: e.target.checked
-                    ? [...draft.meds.filter(x => x.id !== m.id), { id: m.id, name: m.name, time: hhmm(new Date()), given: true, note: '' }]
-                    : draft.meds.filter(x => x.id !== m.id) })} />
-                <span className="text-sm"><strong>{m.name}</strong>{m.detail ? ` — ${m.detail}` : ''}</span>
-              </label>
-              {row && <input className={field} type="time" value={row.time} aria-label={`Time ${m.name} given`}
-                onChange={e => set({ meds: draft.meds.map(x => (x.id === m.id ? { ...x, time: e.target.value } : x)) })} />}
-            </div>
-          );
-        })}
-        {doc.medicines.length === 0 && <p className="text-xs text-gray-600">No home medicines in the plan.</p>}
+        <legend className={h2}>Medicines: each dose</legend>
+        <p className="text-xs text-gray-600">Tap Given, Refused or Held for each dose due at this visit. Refused or held: write why.</p>
+        <DoseList medicines={doc.medicines} meds={draft.meds} onChange={meds => set({ meds })} now={() => hhmm(new Date())} />
       </fieldset>
       <fieldset className="space-y-2" data-testid="hcv-redflags">
         <legend className={h2}>Red flags — answer each</legend>

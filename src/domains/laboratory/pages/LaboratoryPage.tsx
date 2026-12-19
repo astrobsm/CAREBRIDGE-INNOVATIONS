@@ -50,6 +50,7 @@ import { buildLabRequestDraft, draftFromLabRequest, draftFromLabRequests, type L
 import { groupByPatient, groupSummary, itemMatchesSearch, labRequestToItem } from '../labRequestGroups';
 import { useDueLabRequests } from '../../home-care/labs/useDueLabRequests';
 import { HOME_CARE_LAB_SOURCE } from '../../home-care/labs/labProtocol';
+import { labLinkEnteredBy } from '../../home-care/labs/labLinkLogic';
 
 const labRequestSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -859,6 +860,9 @@ export default function LaboratoryPage() {
                                   )}
                                   {request.source === HOME_CARE_LAB_SOURCE && (
                                     <span className="inline-block px-1.5 py-0.5 bg-teal-100 text-teal-800 text-[10px] rounded font-medium" data-testid="lab-home-care-badge">Home care</span>
+                                  )}
+                                  {labLinkEnteredBy(request.tests) && (
+                                    <span className="inline-block px-1.5 py-0.5 bg-sky-100 text-sky-800 text-[10px] rounded font-medium" data-testid="lab-link-entered">{labLinkEnteredBy(request.tests)}</span>
                                   )}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2 mt-1 text-sm">

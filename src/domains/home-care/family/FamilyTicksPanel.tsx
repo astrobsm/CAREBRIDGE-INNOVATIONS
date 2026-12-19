@@ -14,7 +14,9 @@ import type { HomeCareEnrolment } from '../types';
 import { btn } from '../components/ui';
 import { dueState, expectedIn, redSkin, turningChart } from './familyLogic';
 import { fetchFamilyTicks } from './familyService';
-import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, TURN_SIDE_LABEL, type FamilyTick } from './familyTypes';
+import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, FEED_KIND_LABEL, TURN_SIDE_LABEL, type FamilyTick } from './familyTypes';
+import { feedingChart } from './familyLogic';
+import { feedRowText } from './public/FeedingParts';
 
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' });
 
@@ -35,10 +37,12 @@ export default function FamilyTicksPanel({ e }: { e: HomeCareEnrolment }) {
   const red = redSkin(list, now);
   const turn = tasks.find(x => x.t.kind === 'reposition');
   const chart = turn ? turningChart(turn.doc, list, now) : [];
+  const feedTask = tasks.find(x => x.t.kind === 'feeding');
+  const feed = feedTask ? feedingChart(feedTask.doc, list, now) : null;
   return (
     <div className="rounded-xl border border-gray-200 p-2 space-y-2" data-testid="hc-family-ticks">
       <div className="flex items-center justify-between">
-        <p className="font-semibold text-sm">Family tasks (from the family link)</p>
+        <p className="font-semibold text-sm">Family tasks (from the caregiver links)</p>
         <button type="button" className={btn} onClick={() => void load()} aria-label="Refresh family entries" disabled={busy || !online}><RefreshCw size={16} className={busy ? 'animate-spin' : ''} /></button>
       </div>
       {error && <p className="text-xs text-amber-800">{error}</p>}
@@ -73,6 +77,19 @@ export default function FamilyTicksPanel({ e }: { e: HomeCareEnrolment }) {
               </tr>
             ))}</tbody>
           </table>
+        </details>
+      )}
+      {feed && (
+        <details data-testid="hc-family-feeding">
+          <summary className="cursor-pointer text-sm font-medium">
+            Feeding chart: last 24 hours ({feed.meals} meal{feed.meals === 1 ? '' : 's'}{feed.fluidMl ? `, ${feed.fluidMl} ml fluids` : ''}){feed.poorRun ? <span className="text-amber-800"> · half or less eaten at the last two meals</span> : null}
+          </summary>
+          {feed.rows.length === 0 ? <p className="text-sm text-gray-500">Nothing recorded in the last 24 hours.</p> : (
+            <ul className="text-sm">{feed.rows.map(r => (
+              <li key={r.at + r.by + r.feed}>{time(r.at)} · {FEED_KIND_LABEL[r.feed]}: {feedRowText(r)} · {r.by}{r.note ? ` · ${r.note}` : ''}</li>
+            ))}</ul>
+          )}
+          {feed.rows.length > 0 && <p className="text-xs text-gray-600">Meals: {feed.meals}, half or less eaten at {feed.poorMeals}. Tube {feed.tubeMl} ml + flush {feed.flushMl} ml; drinks {feed.drinkMl} ml.</p>}
         </details>
       )}
       {list.some(x => x.task_kind === 'continence') && (

@@ -12,7 +12,7 @@
 import { formularyProduct, STOPAIN_PAIN_THRESHOLD, COBAN_CAUTION } from '../../data/woundFormulary';
 import {
   ANTIBIOTIC_STEP, CARE_FREQUENCIES, CARE_TASK_LABEL, CONTINENCE_DEFAULT, MEDICINE_STEPS, CONTINENCE_MATERIALS, CONTINENCE_STEPS, FREQUENCIES_FOR,
-  ORAL_DEFAULT, ORAL_MATERIALS, ORAL_STEPS, REPOSITION_STEPS, TURN_POSITIONS, VITAL_ITEMS, VITALS_DEFAULT, VITALS_STEPS, WOUND_STEPS,
+  FEEDING_STEPS, ORAL_DEFAULT, ORAL_MATERIALS, ORAL_STEPS, REPOSITION_STEPS, TURN_POSITIONS, VITAL_ITEMS, VITALS_DEFAULT, VITALS_STEPS, WOUND_STEPS,
   type CareFrequency, type CareTaskKind,
 } from './careTaskProtocol';
 import { activeMembers } from './fees';
@@ -158,6 +158,7 @@ export function taskLine(t: CareTask): string {
   const what = t.kind === 'wound' ? productNames(t).join(', ')
     : t.kind === 'vitals' ? itemLabels(t).join(', ')
     : t.kind === 'reposition' ? 'left side, back, right side; check the skin at each turn'
+    : t.kind === 'feeding' ? 'each meal (how much eaten), tube feed and drink (ml) on the chart'
     : '';
   return `${taskTitle(t)}${what ? `: ${what}` : ''} (${frequencyLabel(t.frequency)})`;
 }
@@ -187,6 +188,7 @@ export function taskSteps(t: CareTask): string[] {
     case 'oral': return [...using, ...ORAL_STEPS, ...note];
     case 'continence': return [...using, ...CONTINENCE_STEPS, ...note];
     case 'vitals': return [`Record: ${itemLabels(t).join(', ') || 'as the plan says'}.`, ...VITALS_STEPS, ...note];
+    case 'feeding': return [`Feeds or meals ${frequencyLabel(t.frequency)}.`, ...FEEDING_STEPS, ...note];
     case 'exercise': {
       const x = t.exercise ? exerciseOf(t.exercise.id) : undefined;
       return [

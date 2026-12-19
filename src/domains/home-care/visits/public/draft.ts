@@ -8,14 +8,28 @@
  * is never stored, nor the confirming signature (re-signed after a reload).
  */
 
-import type {
-  ExudateLevel, PainTool, VisitCompletePayload, VisitArrivePayload, VisitLinkDocument, VisitStamp, VisitVitals,
+import {
+  WOUND_TISSUES,
+  type DoseStatus, type ExudateLevel, type PainTool, type VisitCompletePayload, type VisitArrivePayload, type VisitLinkDocument, type VisitStamp,
+  type VisitVitals, type WoundTissue,
 } from '../visitTypes';
 
 export const VITAL_FIELDS = ['sbp', 'dbp', 'hr', 'temp', 'spo2', 'rr', 'glucose', 'pain'] as const;
 export type VitalField = typeof VITAL_FIELDS[number];
 
-export interface DraftMed { id?: string; name: string; time: string; given: boolean; note: string }
+/** One dose. `key` tells two doses of one medicine apart; a dose saved before 19 Dec has no status (given says it). */
+export interface DraftMed { key?: string; id?: string; name: string; time: string; given: boolean; status?: DoseStatus; reason?: string; note: string }
+
+export const emptyTissue = () => Object.fromEntries(WOUND_TISSUES.map(k => [k, ''])) as Record<WoundTissue, string>;
+
+/** The tissue percentages typed so far, and their total. */
+export function tissueOf(t: Record<WoundTissue, string> | undefined): { values: Partial<Record<WoundTissue, number>>; total: number } {
+  const values: Partial<Record<WoundTissue, number>> = {};
+  for (const k of WOUND_TISSUES) { const n = parseNum(t?.[k] ?? ''); if (n !== undefined) values[k] = n; }
+  return { values, total: Object.values(values).reduce((a, b) => a + (b ?? 0), 0) };
+}
+
+export const doseStatusOf = (m: Pick<DraftMed, 'status' | 'given'>): DoseStatus => m.status ?? (m.given ? 'given' : 'held');
 
 export interface VisitDraft {
   clientVisitId: string;
@@ -26,7 +40,12 @@ export interface VisitDraft {
   done: string[];
   other: string;
   vitals: Record<VitalField, string>;
-  wound: { lengthCm: string; widthCm: string; depthCm: string; exudate: ExudateLevel | ''; infectionSigns: string[]; dressing: string; note: string };
+  wound: {
+    lengthCm: string; widthCm: string; depthCm: string; exudate: ExudateLevel | ''; infectionSigns: string[]; dressing: string; note: string;
+    /** Formulary products ticked (ids on the link). */
+    products: string[];
+    tissue: Record<WoundTissue, string>;
+  };
   meds: DraftMed[];
   redFlags: Record<string, boolean>;
   notes: string;
@@ -45,7 +64,7 @@ export function emptyVisitDraft(id: string = newClientVisitId()): VisitDraft {
     done: [],
     other: '',
     vitals: Object.fromEntries(VITAL_FIELDS.map(k => [k, ''])) as Record<VitalField, string>,
-    wound: { lengthCm: '', widthCm: '', depthCm: '', exudate: '', infectionSigns: [], dressing: '', note: '' },
+    wound: { lengthCm: '', widthCm: '', depthCm: '', exudate: '', infectionSigns: [], dressing: '', note: '', products: [], tissue: emptyTissue() },
     meds: [],
     redFlags: {},
     notes: '',
@@ -71,7 +90,7 @@ export function arrivePayload(d: VisitDraft, now: Date, device?: string): VisitA
   return { v: 1, kind: 'visit', phase: 'arrive', clientVisitId: d.clientVisitId, arrive: d.arrive, deviceSubmittedAt: now.toISOString(), ...(device ? { device } : {}) };
 }
 
-export function completePayload(d: VisitDraft, doc: Pick<VisitLinkDocument, 'redFlags' | 'painTool' | 'woundCare'>, now: Date, signature?: string | null, device?: string): VisitCompletePayload {
+export function completePayload(d: VisitDraft, doc: Pick<VisitLinkDocument, 'redFlags' | 'painTool' | 'woundCare' | 'woundProducts'>, now: Date, signature?: string | null, device?: string): VisitCompletePayload {
   if (!d.arrive || !d.leave) throw new Error('Record arrival and leaving first.');
   const vitals: VisitVitals = {};
   for (const k of VITAL_FIELDS) { const n = parseNum(d.vitals[k]); if (n !== undefined) (vitals as Record<string, number>)[k] = n; }
@@ -81,8 +100,17 @@ export function completePayload(d: VisitDraft, doc: Pick<VisitLinkDocument, 'red
     lengthCm: parseNum(w.lengthCm), widthCm: parseNum(w.widthCm), depthCm: parseNum(w.depthCm),
     exudate: w.exudate || undefined, infectionSigns: w.infectionSigns.length ? [...w.infectionSigns] : undefined,
     dressing: trimOpt(w.dressing), note: trimOpt(w.note),
+    products: doc.woundProducts?.length && w.products?.length ? w.products.filter(id => doc.woundProducts!.some(p => p.id === id)) : undefined,
+    tissue: (() => { const t = tissueOf(w.tissue).values; return Object.keys(t).length ? t : undefined; })(),
   }) : undefined;
-  const meds = d.meds.filter(m => m.name.trim()).map(m => ({ ...(m.id ? { id: m.id } : {}), name: m.name.trim(), time: m.time, given: m.given, ...(m.note.trim() ? { note: m.note.trim() } : {}) }));
+  const meds = d.meds.filter(m => m.name.trim()).map(m => {
+    const status = doseStatusOf(m);
+    const reason = (m.reason ?? '').trim();
+    return {
+      ...(m.id ? { id: m.id } : {}), name: m.name.trim(), time: m.time, given: status === 'given', status,
+      ...(status !== 'given' && reason ? { reason } : {}), ...(m.note.trim() ? { note: m.note.trim() } : {}),
+    };
+  });
   const ho = nonEmpty({ s: trimOpt(d.handover.s), b: trimOpt(d.handover.b), a: trimOpt(d.handover.a), r: trimOpt(d.handover.r) });
   return JSON.parse(JSON.stringify({
     v: 1, kind: 'visit', phase: 'complete', clientVisitId: d.clientVisitId,
@@ -128,7 +156,7 @@ export function loadVisitDraft(store: Store | null | undefined, key: string): Vi
     return {
       ...base, ...d,
       vitals: { ...base.vitals, ...(d.vitals ?? {}) },
-      wound: { ...base.wound, ...(d.wound ?? {}) },
+      wound: { ...base.wound, ...(d.wound ?? {}), products: Array.isArray(d.wound?.products) ? d.wound!.products : [], tissue: { ...base.wound.tissue, ...(d.wound?.tissue ?? {}) } },
       handover: { ...base.handover, ...(d.handover ?? {}) },
       done: Array.isArray(d.done) ? d.done : [],
       meds: Array.isArray(d.meds) ? d.meds : [],

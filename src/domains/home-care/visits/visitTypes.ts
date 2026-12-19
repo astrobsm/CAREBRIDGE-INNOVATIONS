@@ -44,6 +44,8 @@ export const VISIT_LIMITS = {
   redFlags: 60,
   infectionSigns: 10,
   deviceMax: 300,
+  woundProducts: 8,
+  medReasonMax: 200,
 } as const;
 
 // ── Location ───────────────────────────────────────────────────────────────
@@ -68,6 +70,8 @@ export interface VisitStamp {
 
 export interface VisitService { id: string; text: string }
 export interface VisitMedicine { id: string; name: string; detail?: string }
+/** A formulary product the nurse can tick as used (planned = on this patient's wound plan). */
+export interface VisitWoundProduct { id: string; name: string; role: 'cleansing' | 'primary' | 'secondary' | 'analgesia'; planned?: boolean }
 export interface VisitRedFlag { id: string; sign: string; action: string; urgency: string }
 
 export type PainTool = 'Numeric 0–10' | 'Wong-Baker FACES' | 'FLACC' | 'PAINAD';
@@ -113,6 +117,8 @@ export interface VisitLinkDocument {
   /** Show the wound section (wound care in the plan or a wound-care role). */
   woundCare: boolean;
   woundCareText?: string;
+  /** The unit's wound formulary (links made from 19 Dec 2026); older links have none and take free text only. */
+  woundProducts?: VisitWoundProduct[];
   coordinator: { name?: string; phone?: string };
   nearestFacility?: string;
   emergencyNumber: string;
@@ -148,15 +154,35 @@ export type ExudateLevel = typeof EXUDATE_LEVELS[number];
 
 export const WOUND_INFECTION_SIGNS = ['redness spreading', 'warmth', 'swelling', 'pus', 'bad smell', 'increasing pain', 'fever'] as const;
 
+/** Tissue in the wound bed, as on the wound assessment (percent of the bed; together at most 100). */
+export const WOUND_TISSUES = ['granulation', 'slough', 'necrotic', 'eschar', 'epithelial'] as const;
+export type WoundTissue = typeof WOUND_TISSUES[number];
+export const WOUND_TISSUE_LABEL: Record<WoundTissue, string> = {
+  granulation: 'Granulation (red)', slough: 'Slough (yellow)', necrotic: 'Necrotic (dead)', eschar: 'Eschar (black, dry)', epithelial: 'Epithelial (pink, new skin)',
+};
+
+export const WOUND_PRODUCT_ROLE_LABEL: Record<VisitWoundProduct['role'], string> = {
+  cleansing: 'Cleansing', analgesia: 'Before the change (pain)', primary: 'On the wound bed', secondary: 'Cover / retention',
+};
+
 export interface VisitWound {
   lengthCm?: number;
   widthCm?: number;
   depthCm?: number;
   exudate?: ExudateLevel;
   infectionSigns?: string[];
+  /** Free text: anything not in the formulary list. */
   dressing?: string;
   note?: string;
+  /** Formulary products used (ids from the link's woundProducts). */
+  products?: string[];
+  tissue?: Partial<Record<WoundTissue, number>>;
 }
+
+/** Each dose: given, refused by the patient, or held (not given on purpose). */
+export const DOSE_STATUSES = ['given', 'refused', 'held'] as const;
+export type DoseStatus = typeof DOSE_STATUSES[number];
+export const DOSE_STATUS_LABEL: Record<DoseStatus, string> = { given: 'Given', refused: 'Refused', held: 'Held' };
 
 export interface VisitMedicineGiven {
   /** The plan medicine's id on the link, or absent for one typed in. */
@@ -164,7 +190,12 @@ export interface VisitMedicineGiven {
   name: string;
   /** HH:MM, Lagos time on the phone. */
   time: string;
+  /** True only when status is 'given' (kept for older readers). */
   given: boolean;
+  /** Absent on visits recorded before 19 Dec 2026 (then given says it all). */
+  status?: DoseStatus;
+  /** Why it was refused or held (needed then). */
+  reason?: string;
   note?: string;
 }
 

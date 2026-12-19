@@ -18,7 +18,7 @@ export const PHOTO_KIND_LABEL: Record<PhotoKind, string> = {
 export const PHOTO_MIMES = ['image/jpeg', 'image/png', 'image/webp'] as const;
 export type PhotoMime = typeof PHOTO_MIMES[number];
 
-export const MAX_PHOTOS_PER_VISIT = 4;
+export const MAX_PHOTOS_PER_VISIT = 8;
 export const MAX_PHOTOS_PER_DAY = 40;
 export const PHOTO_MAX_SIDE = 1280;
 export const PHOTO_TARGET_BYTES = 250_000;

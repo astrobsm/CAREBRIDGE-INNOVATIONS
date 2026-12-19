@@ -8,7 +8,7 @@
  * (supabase/migrations/20261229100000_home_care_family_link.sql).
  */
 
-export type FamilyTaskKind = 'wound' | 'reposition' | 'oral' | 'continence' | 'vitals' | 'medicine' | 'exercise';
+export type FamilyTaskKind = 'wound' | 'reposition' | 'oral' | 'continence' | 'vitals' | 'medicine' | 'exercise' | 'feeding';
 
 export interface FamilyTaskDoc {
   id: string;
@@ -49,7 +49,28 @@ export const DIAPER_OUTPUT_LABEL: Record<DiaperOutput, string> = { dry: 'Dry', u
 
 export type SkinCheck = 'ok' | 'red';
 
-export interface FamilyTickDetails { position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput }
+/** The feeding chart: a meal by mouth, a tube feed (NG/PEG) or a drink. */
+export const FEED_KINDS = ['meal', 'tube', 'drink'] as const;
+export type FeedKind = typeof FEED_KINDS[number];
+export const FEED_KIND_LABEL: Record<FeedKind, string> = { meal: 'Meal by mouth', tube: 'Tube feed', drink: 'Drink' };
+
+export const EATEN_LEVELS = ['all', 'three_quarters', 'half', 'quarter', 'none'] as const;
+export type EatenLevel = typeof EATEN_LEVELS[number];
+export const EATEN_LABEL: Record<EatenLevel, string> = { all: 'All', three_quarters: 'Three-quarters', half: 'Half', quarter: 'A quarter', none: 'None' };
+/** Share of the meal eaten, for the chart. */
+export const EATEN_SHARE: Record<EatenLevel, number> = { all: 1, three_quarters: 0.75, half: 0.5, quarter: 0.25, none: 0 };
+
+export interface FamilyTickDetails {
+  position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput;
+  feed?: FeedKind;
+  /** What was offered (a meal or a drink). */
+  offered?: string;
+  eaten?: EatenLevel;
+  /** Tube feed or drink, whole ml. */
+  ml?: number;
+  /** Water flushed through the tube, whole ml. */
+  flushMl?: number;
+}
 
 export interface FamilyTickPayload {
   v: 1;
@@ -78,7 +99,7 @@ export interface FamilyTick {
   flags?: string[];
 }
 
-export const FAMILY_LIMITS = { nameMax: 120, noteMax: 500, payloadMax: 4000, perDay: 80, maxAgeHours: 48, lateHours: 6 } as const;
+export const FAMILY_LIMITS = { nameMax: 120, noteMax: 500, payloadMax: 4000, perDay: 80, maxAgeHours: 48, lateHours: 6, offeredMax: 120, mlMax: 3000, flushMax: 1000 } as const;
 
 /** Hours between ticks for each plan frequency (careTaskProtocol.ts CARE_FREQUENCIES); null = not on the clock. */
 export const EVERY_HOURS: Record<string, number | null> = {
