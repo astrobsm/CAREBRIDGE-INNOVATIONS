@@ -28,6 +28,8 @@ import { AsyncButton, useActionStatus } from '../../../../components/motion';
 import InitialEncounterForm from './InitialEncounterForm';
 import FollowUpEncounterForm from './FollowUpEncounterForm';
 import { ProseSummaryBlock } from './ProseSummaryBlock';
+import { ReadableClerking } from './ReadableClerking';
+import { READABLE_PRINT_CSS, readableClerking, readableHtml } from '../../clerking/readable';
 import { ProblemTracker } from './ProblemTracker';
 
 const STATUS_STYLE: Record<string, string> = {
@@ -198,11 +200,11 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
 
-/** Print a plain-text note in its own window. */
+/** Print a note in its own window, laid out like the screen (captions, bold values). */
 function printNote(title: string, text: string) {
   const w = window.open('', '_blank');
   if (!w) { toast.error('Allow pop-ups to print'); return; }
-  w.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(title)}</title><style>body{font:12px/1.5 system-ui,sans-serif;margin:24px}pre{white-space:pre-wrap;font:inherit}</style></head><body><pre>${escapeHtml(text)}</pre></body></html>`);
+  w.document.write(`<!DOCTYPE html><html><head><title>${escapeHtml(title)}</title><style>${READABLE_PRINT_CSS}</style></head><body><h2>${escapeHtml(title)}</h2>${readableHtml(readableClerking(text))}</body></html>`);
   w.document.close();
   w.focus();
   w.print();
@@ -241,9 +243,12 @@ const EncounterNoteView: React.FC<{ encounter: ClerkedEncounter; ctx: PatientCon
         )} />
       <div className="flex justify-end gap-3">
         <button type="button" className="text-xs underline" onClick={() => { navigator.clipboard?.writeText(note); toast.success('Copied'); }}>Copy</button>
-        <button type="button" className="text-xs underline" onClick={() => printNote(`${e.clerking.kind === 'initial' ? 'Clerking' : 'Follow-up'} — ${patientLabel}`, `${patientLabel}\n\n${note}`)}>Print</button>
+        <button type="button" className="text-xs underline" onClick={() => printNote(`${e.clerking.kind === 'initial' ? 'Clerking' : 'Follow-up'} — ${patientLabel}`, note)}>Print</button>
       </div>
-      <pre className="whitespace-pre-wrap text-xs bg-gray-50 border rounded p-3 max-h-96 overflow-auto font-sans">{e.clerking.narrative || 'No note generated.'}{e.clerking.errorReason ? `\n\nENTERED IN ERROR: ${e.clerking.errorReason}` : ''}</pre>
+      <div className="bg-gray-50 border rounded-lg px-3.5 py-3 max-h-[32rem] overflow-auto">
+        <ReadableClerking text={e.clerking.narrative} empty={<p className="text-sm text-gray-500">No note generated.</p>} />
+        {e.clerking.errorReason && <p className="mt-3 text-[13.2px] font-bold text-red-700">ENTERED IN ERROR: {e.clerking.errorReason}</p>}
+      </div>
     </div>
   );
 };
