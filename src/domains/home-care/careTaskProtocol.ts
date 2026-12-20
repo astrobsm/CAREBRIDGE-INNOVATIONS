@@ -15,11 +15,11 @@
 
 export const OWNER_CONFIRMED = false;
 
-export const CARE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'medicine', 'exercise', 'feeding'] as const;
+export const CARE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'medicine', 'exercise', 'feeding', 'fluids'] as const;
 export type CareTaskKind = typeof CARE_TASK_KINDS[number];
 
 /** The kinds added from the care-task drop-down; a medicine comes from a prescription (MedicinesEditor), an exercise from the library (ExercisesEditor). */
-export const ADDABLE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'feeding'] as const satisfies readonly CareTaskKind[];
+export const ADDABLE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'feeding', 'fluids'] as const satisfies readonly CareTaskKind[];
 export const CARE_TASK_LABEL: Record<CareTaskKind, string> = {
   wound: 'Wound care',
   reposition: 'Turning (repositioning)',
@@ -29,6 +29,7 @@ export const CARE_TASK_LABEL: Record<CareTaskKind, string> = {
   medicine: 'Medicine',
   exercise: 'Exercise',
   feeding: 'Feeding chart (meals, tube feeds, drinks)',
+  fluids: 'Intake and output chart (fluids in and out)',
 };
 
 export const CARE_FREQUENCIES = [
@@ -62,6 +63,8 @@ export const FREQUENCIES_FOR: Record<CareTaskKind, CareFrequency[]> = {
   exercise: ['twice_daily', 'three_daily', 'daily', 'alternate_days', 'twice_weekly', 'every_visit'],
   // How often a feed or meal is due; every one given is written on the chart.
   feeding: ['three_daily', 'every_4h', 'every_3h', 'every_6h', 'twice_daily'],
+  // How often the chart is checked (urine bag emptied, totals looked at); every drink and every output is written down.
+  fluids: ['every_4h', 'every_6h', 'three_daily', 'twice_daily', 'every_2h'],
   medicine: ['as_prescribed', 'daily', 'twice_daily', 'three_daily', 'every_8h', 'every_6h', 'every_4h', 'every_2h', 'weekly', 'when_needed', 'once'],
 };
 
@@ -163,6 +166,15 @@ export const FEEDING_STEPS = [
   'Tube feeds (NG or PEG): write the ml of feed given and the ml of water used to flush the tube.',
   'Drinks: write what was given and how many ml (a standard cup holds about 200 ml).',
   'Tell the nurse or coordinator the same day if the patient eats half or less at two meals in a row, vomits, coughs or chokes on feeds, or the tube is blocked, leaking or has moved.',
+];
+
+/** The intake and output chart (draft until the owner confirms; owner asked for it 20 Dec 2026). */
+export const FLUID_STEPS = [
+  'Write down everything that goes in and everything that comes out, with the time, as soon as it happens.',
+  'In: every drink and every tube feed, in ml (a standard cup holds about 200 ml; a sachet of pure water 500 ml).',
+  'Out: measure urine in a jug or the urinal (or read the catheter bag before you empty it) and write the ml. Vomit, loose stool or a drain: write the ml, or your best guess and tick "estimated".',
+  'Name each drain the same way every time (for example "right side drain") so the team can follow each one.',
+  'Look at the totals for the last 24 hours on the chart. Tell the nurse or coordinator the same day if very little urine is passed, the urine is very dark, or there is repeated vomiting or diarrhoea.',
 ];
 
 /** Giving a medicine at home (draft until the owner confirms). The prescription's own instructions come first. */
