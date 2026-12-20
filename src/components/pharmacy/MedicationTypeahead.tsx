@@ -5,6 +5,7 @@ import {
   bnfMedicationDatabase, 
   type BNFMedication 
 } from '../../data/bnfMedicationDatabase';
+import { brandMatches, brandsOf } from '../../data/drugBrands';
 import { drugClassOf, inDrugClass } from '../../data/drugClasses';
 import { categoryFilterGroups } from '../../domains/pharmacy/categoryQuickPick';
 
@@ -99,7 +100,8 @@ export default function MedicationTypeahead({
       results = results.filter(med => 
         med.name.toLowerCase().includes(query) ||
         med.genericName.toLowerCase().includes(query) ||
-        med.subcategoryName.toLowerCase().includes(query)
+        med.subcategoryName.toLowerCase().includes(query) ||
+        brandMatches(med.name, query)
       );
     }
     
@@ -306,6 +308,11 @@ export default function MedicationTypeahead({
                     <div className="text-xs text-gray-500 truncate">
                       {med.genericName} • {med.subcategoryName}
                     </div>
+                    {brandsOf(med.name).length > 0 && (
+                      <div className="text-xs text-indigo-700 truncate" data-testid="drug-brands">
+                        Brands: {brandsOf(med.name).join(', ')}
+                      </div>
+                    )}
                     <div className="text-xs text-gray-400 mt-0.5">
                       {med.doses.slice(0, 3).join(', ')}{med.doses.length > 3 ? '...' : ''}
                     </div>

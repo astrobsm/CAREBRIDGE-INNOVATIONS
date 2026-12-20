@@ -22,6 +22,7 @@
  */
 import { bnfMedicationDatabase, type BNFMedication } from '../../data/bnfMedicationDatabase';
 import { CLASS_PREFIX, DRUG_CLASSES, drugClassOf, inDrugClass } from '../../data/drugClasses';
+import { brandMatches } from '../../data/drugBrands';
 import { ADULT_FROM_YEARS, NEONATE_DAYS, drugRecord, suggestDose, unlinkedNote, type DoseSuggestion, type PatientFacts } from '../../data/dosing';
 import { calculateQuantity } from '../../data/prescribingCatalogue';
 import type { MedicationRoute } from '../../types';
@@ -90,7 +91,7 @@ export function drugsInBnfCategory(categoryId: string, query = ''): QuickPickDru
   }
   const q = norm(query);
   if (!q) return out;
-  return out.filter(m => norm(m.name).includes(q) || norm(m.genericName).includes(q) || norm(m.subcategoryName).includes(q));
+  return out.filter(m => norm(m.name).includes(q) || norm(m.genericName).includes(q) || norm(m.subcategoryName).includes(q) || brandMatches(m.name, q));
 }
 
 /** The drugs grouped under their subcategory, in order. */
