@@ -25,6 +25,10 @@ import type { NutritionPlan } from '../../types';
 import UnitNumberField from '../../../../components/common/UnitNumberField';
 import { FeedingRouteFields } from './FeedingRouteFields';
 import { feedingSections, feedingSummary, restoreFeeding, textureForFeeding, tubeDayLines, tubeDayOf, tubeFeedOf } from '../../planner/feeding';
+import { applyConditions, conditionSources, conditionsFromPrefill, CONDITION_LIST, type PlanConditions } from '../../mealPlan/conditions';
+import type { PrefillNote } from '../../mealPlan/patientPrefill';
+import type { SupplementConditions } from '../../supplements/plan';
+import { ConditionsPanel } from './ConditionsPanel';
 
 const ALLERGIES: [AllergyTag, string][] = [['fish', 'Fish'], ['shellfish', 'Shellfish / crayfish'], ['egg', 'Egg'], ['milk', 'Milk'], ['groundnut', 'Groundnut'], ['tree_nut', 'Tree nuts / coconut'], ['gluten', 'Gluten / wheat']];
 const RELIGIOUS: [ReligiousRestriction, string][] = [['no_pork', 'No pork'], ['halal', 'Halal'], ['no_beef', 'No beef'], ['vegetarian', 'Vegetarian']];
@@ -46,6 +50,9 @@ interface Props {
   onEditContext: () => void;
   /** Changes the clinical context (the feeding route is chosen here too). */
   onContext: (c: ClinicalContext) => void;
+  /** Conditions found in the record, and where (they prefill the conditions panel). */
+  prefillConditions?: SupplementConditions | null;
+  diagnoses?: PrefillNote[];
   /** Targets handed over from another module (the surgical fitness sheet). */
   preset?: { energyKcal: number | null; proteinG: number | null; fluidMl: number | null; indication: string | null; restrictions: string[]; source: string } | null;
 }
@@ -70,6 +77,10 @@ export default function MealPlanTab(props: Props) {
   // Tube feeding with a commercial feed: label values.
   const [formula, setFormula] = useState({ product: '', kcal: '', protein: '', water: '' });
 
+  const [conds, setConds] = useState<PlanConditions>(() => conditionsFromPrefill(props.prefillConditions, props.context, props.diagnoses));
+  const condSources = useMemo(() => conditionSources(props.diagnoses), [props.diagnoses]);
+  const applied = useMemo(() => applyConditions(conds, { context: props.context, restrictions }), [conds, props.context, restrictions]);
+
   const plan: WeeklyMealPlan | null = result?.status === 'draft' ? result.plan : null;
   const feeding = restoreFeeding(props.context.feeding);
   const tubeFeed = tubeFeedOf(feeding);
@@ -81,9 +92,10 @@ export default function MealPlanTab(props: Props) {
   }, [feeding?.route, feeding?.eating]);
 
   const form = (): PlannerForm => ({
-    patient: props.patient, context: props.context, goal, targetWeightKg: targetWeight,
+    patient: props.patient, context: applied.context, goal, targetWeightKg: targetWeight,
     clinicianOverride: overrideBy && overrideReason ? { by: overrideBy, reason: overrideReason } : null,
-    energyKcal, proteinG, restrictions, snacksPerDay: snacks, startDate: new Date(`${start}T00:00:00`),
+    energyKcal, proteinG, restrictions: applied.restrictions, snacksPerDay: snacks ?? applied.snacksPerDay, startDate: new Date(`${start}T00:00:00`),
+    energyFactors: applied.energyFactors,
     formula: tubeFeed === 'formula' ? {
       product: formula.product.trim(), kcalPerMl: Number(formula.kcal), proteinGPerMl: formula.protein.trim() === '' ? Number.NaN : Number(formula.protein),
       waterMlPer100Ml: formula.water.trim() === '' ? null : Number(formula.water),
@@ -132,7 +144,7 @@ export default function MealPlanTab(props: Props) {
   const toggleIn = <T,>(list: T[] | undefined, v: T, on: boolean) => (on ? [...new Set([...(list ?? []), v])] : (list ?? []).filter(x => x !== v));
 
   if (!props.patientId) return <p className="text-gray-500 text-sm p-6 text-center">Choose a patient to plan for.</p>;
-  const p = props.patient; const c = props.context;
+  const p = props.patient; const c = applied.context;
   // Scope guard first: children, pregnancy, lactation, dialysis and PN are referred, never planned.
   const population = checkPopulation(p);
   if (population.status === 'refer') {
@@ -155,16 +167,24 @@ export default function MealPlanTab(props: Props) {
       <div className="bg-white rounded-xl border p-4 space-y-3 text-sm">
         <div className="flex flex-wrap justify-between gap-2">
           <p>
-            <b>{props.display.name}</b> · {p.ageYears ?? '?'} y · {p.sex ?? '?'} · {p.weightKg ?? '?'} kg · {p.heightCm ?? '?'} cm
-            {c.diabetes ? ' · diabetes' : ''}{c.ckdNonDialysis ? ' · CKD' : ''}{c.majorWound ? ' · major wound' : ''}{c.burns?.tbsaPercent ? ` · burns ${c.burns.tbsaPercent}%` : ''}{c.sepsis ? ' · sepsis' : ''}
+            <b>{props.display.name}</b> · {p.ageYears ?? '?'} y · {p.sex ?? '?'} · {p.weightKg ?? '?'} kg{p.weightKg != null && p.weightSource === 'estimated' ? ' (est.)' : ''} · {p.heightCm ?? '?'} cm{p.heightCm != null && p.heightSource === 'estimated' ? ' (est.)' : ''}
+            {CONDITION_LIST.filter(x => conds.on[x.key]).map(x => ` · ${x.label.toLowerCase()}`).join('')}{c.burns?.tbsaPercent ? ` ${c.burns.tbsaPercent}%` : ''}
           </p>
           <button type="button" className="text-emerald-700 underline" onClick={props.onEditContext}>Edit patient and context</button>
         </div>
+        {(p.weightKg == null || p.heightCm == null) && (
+          <p className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-amber-900" data-testid="body-missing">
+            {p.weightKg == null && p.heightCm == null ? 'No weight or height' : p.weightKg == null ? 'No weight' : 'No height'} on record.
+            If the patient cannot be weighed or stood, enter the MUAC and knee height (or tibial length) on the{' '}
+            <button type="button" className="underline font-medium" onClick={props.onEditContext}>Assessment tab</button>: the estimates are used here.
+          </p>
+        )}
         <FeedingRouteFields value={feeding} preparation onChange={fd => props.onContext({ ...props.context, feeding: fd })} />
         <p className={`rounded-lg px-3 py-2 ${tubeFeed ? 'bg-indigo-50 border border-indigo-200 text-indigo-900' : 'bg-gray-50 border text-gray-700'}`} data-testid="feeding-summary">
           <b>Feeding:</b> {feeding ? feedingSummary(feeding) : 'by mouth (not recorded yet: choose above)'}.
           {tubeFeed && ' The plan is 6 tube feeds a day (06:00 to 21:00).'}
         </p>
+        <ConditionsPanel value={conds} onChange={setConds} applied={applied} sources={condSources} />
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           <label>Goal
             <select className="input w-full" value={goal} onChange={e => setGoal(e.target.value as PlannerForm['goal'])}>
@@ -200,9 +220,9 @@ export default function MealPlanTab(props: Props) {
               <option value="family">Family (home / market)</option><option value="hospital_kitchen">Hospital kitchen</option>
             </select>
           </label>
-          <label>Sodium limit mg/day<input type="number" className="input w-full" value={restrictions.sodiumMgMax ?? ''} onChange={e => setR({ sodiumMgMax: num(e.target.value) })} /></label>
+          <label>Sodium limit mg/day<input type="number" className="input w-full" value={applied.restrictions.sodiumMgMax ?? ''} onChange={e => setR({ sodiumMgMax: num(e.target.value) })} /></label>
         </div>
-        {goal === 'loss' && (c.majorWound || c.sepsis || c.burns?.tbsaPercent) && (
+        {goal === 'loss' && (c.majorWound || c.sepsis || c.burns?.tbsaPercent || c.malignancy) && (
           <div className="grid grid-cols-2 gap-3 bg-amber-50 p-2 rounded">
             <p className="col-span-2 text-amber-800">Weight loss in a catabolic state needs a recorded clinician override.</p>
             <label>Override by<input className="input w-full" value={overrideBy} onChange={e => setOverrideBy(e.target.value)} /></label>

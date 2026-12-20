@@ -76,6 +76,10 @@ export interface ClinicalContext {
   /** Abnormal losses (fistula, drains, diarrhoea, vomiting). */
   abnormalFluidLosses?: boolean;
   alcoholExcess?: boolean;
+  /** Chronic liver disease / cirrhosis (protein 1.2-1.5 g/kg, config 2.2.0 on). */
+  liverDisease?: boolean;
+  /** Cancer: counted as catabolic (protein at the high end, no weight-loss plan without an override). */
+  malignancy?: boolean;
 }
 
 /** Recorded override of a safety rule. Both fields are required. */
@@ -95,5 +99,6 @@ export function catabolicStates(ctx: ClinicalContext | undefined): string[] {
   if (ctx.burns && (ctx.burns.tbsaPercent ?? 0) > 0) out.push('burns');
   if (ctx.sepsis) out.push('sepsis');
   if (ctx.majorWound || ctx.largeOrHeavilyExudingWound) out.push('major wound');
+  if (ctx.malignancy) out.push('cancer');
   return out;
 }

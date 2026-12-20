@@ -40,7 +40,13 @@ export const TEXTURE_ORDER: readonly TextureLevel[] = ['regular', 'soft', 'mince
 export type DietTag =
   | 'pork' | 'alcohol' | 'beef' | 'goat' | 'poultry' | 'fish' | 'shellfish' | 'offal'
   | 'egg' | 'milk' | 'groundnut' | 'tree_nut' | 'gluten'
-  | 'fried' | 'added_sugar' | 'sugary_drink' | 'raw_vegetable';
+  | 'fried' | 'added_sugar' | 'sugary_drink' | 'raw_vegetable'
+  /** Cured or preserved meat (sausage). */
+  | 'processed_meat'
+  /** Usually bought from a roadside seller (suya). */
+  | 'street_food'
+  /** Eaten without cooking, apart from fruit you peel (fresh tiger nuts, abacha's garnish, raw drinks). */
+  | 'uncooked';
 
 export type ProteinSource = 'beef' | 'goat' | 'poultry' | 'fish' | 'egg' | 'legume' | 'dairy' | 'offal' | 'pork';
 
@@ -193,7 +199,7 @@ export const PLANNER_COMPONENTS: PlanComponentSpec[] = [
   dish('ofada-ayamase', { role: 'one_pot', slots: MAIN, unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef' }),
   dish('beans-porridge', { role: 'one_pot', slots: ['breakfast', 'lunch', 'dinner'], unit: half, min: 0.5, max: 2, measureId: 'cup-beans-porridge', texture: 'soft', proteinSource: 'legume', lean: true }),
   dish('yam-pottage', { role: 'one_pot', slots: MAIN, unit: half, min: 0.5, max: 2, texture: 'soft' }),
-  dish('abacha', { role: 'one_pot', slots: ['lunch', 'dinner', 'snack'], unit: half, min: 0.5, max: 1.5, texture: 'regular', proteinSource: 'fish' }),
+  dish('abacha', { role: 'one_pot', slots: ['lunch', 'dinner', 'snack'], unit: half, min: 0.5, max: 1.5, texture: 'regular', proteinSource: 'fish', tags: ['uncooked'] }),
   dish('catfish-pepper-soup', { role: 'one_pot', slots: MAIN, unit: whole, min: 1, max: 1, texture: 'soft', proteinSource: 'fish', lean: true, needsStaple: true }),
 
   // ── Protein sides (whole pieces) ───────────────────────────────────────
@@ -217,7 +223,7 @@ export const PLANNER_COMPONENTS: PlanComponentSpec[] = [
     measureId: 'piece-meat', texture: 'regular', proteinSource: 'pork', costTier: 'medium', availability: HOME }),
   dish('fried-fish', { role: 'protein', slots: MAIN, unit: whole, min: 1, max: 2, texture: 'regular', tags: ['fried'], proteinSource: 'fish' }),
   dish('fried-chicken', { role: 'protein', slots: MAIN, unit: whole, min: 1, max: 1, texture: 'regular', tags: ['fried'], proteinSource: 'poultry' }),
-  dish('suya', { role: 'protein', slots: ['dinner', 'snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef' }),
+  dish('suya', { role: 'protein', slots: ['dinner', 'snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef', tags: ['street_food'] }),
 
   // ── Legumes, dairy ─────────────────────────────────────────────────────
   food('beans-boiled', '03_096', { name: 'Boiled beans (cowpea)', igboName: 'Agwa', role: 'legume', slots: ['lunch', 'dinner'], unit: g(), min: 100, max: 300,
@@ -256,17 +262,17 @@ export const PLANNER_COMPONENTS: PlanComponentSpec[] = [
   food('cashew', '06_001', { name: 'Cashew nuts', role: 'snack', slots: ['snack'], unit: g(), min: 15, max: 50,
     texture: 'regular', energyDense: true, costTier: 'high', availability: HOME, snackTier: 'preferred' }),
   food('tiger-nut', '02_024', { name: 'Tiger nuts (fresh)', role: 'snack', slots: ['snack'], unit: g(), min: 20, max: 60,
-    texture: 'regular', energyDense: true, costTier: 'low', availability: HOME, snackTier: 'preferred' }),
+    texture: 'regular', energyDense: true, costTier: 'low', availability: HOME, snackTier: 'preferred', tags: ['uncooked'] }),
   food('coconut', '06_002', { name: 'Fresh coconut', role: 'snack', slots: ['snack'], unit: g(), min: 20, max: 60,
     texture: 'regular', energyDense: true, costTier: 'low', availability: HOME, snackTier: 'preferred' }),
   dish('puff-puff', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', tags: ['fried'] }),
   dish('chin-chin', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', tags: ['fried'] }),
   dish('buns', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', tags: ['fried'] }),
   dish('meat-pie', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef', snackTier: 'treat' }),
-  dish('sausage-roll', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef', snackTier: 'treat' }),
+  dish('sausage-roll', { role: 'snack', slots: ['snack'], unit: whole, min: 1, max: 1, texture: 'regular', proteinSource: 'beef', snackTier: 'treat', tags: ['processed_meat'] }),
   dish('zobo', { role: 'drink', slots: ['snack'], unit: whole, min: 1, max: 1, measureId: 'cup-zobo', texture: 'liquid', tags: ['sugary_drink'] }),
   dish('kunu', { role: 'drink', slots: ['snack'], unit: whole, min: 1, max: 2, measureId: 'cup-kunu', texture: 'liquid', tags: ['sugary_drink'] }),
-  dish('tiger-nut-milk', { role: 'drink', slots: ['snack'], unit: whole, min: 1, max: 2, measureId: 'cup-tiger-nut-milk', texture: 'liquid', tags: ['sugary_drink'], energyDense: true }),
+  dish('tiger-nut-milk', { role: 'drink', slots: ['snack'], unit: whole, min: 1, max: 2, measureId: 'cup-tiger-nut-milk', texture: 'liquid', tags: ['sugary_drink', 'uncooked'], energyDense: true }),
 
   // ── Energy-dense additions (weight gain) ───────────────────────────────
   food('palm-oil', '11_004', { name: 'Red palm oil (added)', igboName: 'Mmanu nkwu', role: 'fat', slots: ['lunch', 'dinner'], unit: g(), min: 5, max: 20,

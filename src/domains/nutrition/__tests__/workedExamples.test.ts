@@ -253,7 +253,7 @@ describe('Worked example 5: no measurable weight (MUAC and knee-height path)', (
   it('v2.1: weight from knee height + MUAC (Ross, black men 19–59) = 1.09×52 + 3.14×22 − 83.72 = 42.0 kg, and energy flows', () => {
     const now = assessNutrition(bedBound);
     if (now.status === 'refer') throw new Error('unexpected referral');
-    expect(now.configVersion).toBe('2.1.0');
+    expect(now.configVersion).toBe('2.2.0'); // 2.2 carries the v2.1 weight equations unchanged
     expect(now.weight.value).toBe(42);
     expect(now.bmi.value).toBeNull(); // never a BMI from an estimated weight (v2 rule)
     expect(byId(now.energy, 'mifflin_st_jeor').value).not.toBeNull();
