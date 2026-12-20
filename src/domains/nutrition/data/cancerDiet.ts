@@ -20,13 +20,14 @@
  *   - US FDA / USDA. Food safety for people with cancer (food-safety advice
  *     for people with a weakened immune system).
  *
- * OWNER_CONFIRMED stays false until the owner confirms the wording; the
- * planner says "draft" while it is.
+ * The owner approved these rules and this wording as listed on 20 Dec 2026
+ * (mealPlanSignoff.test.ts pins the content: any change needs a new sign-off).
  */
 
 import type { DietTag } from './plannerCatalogue';
 
-export const OWNER_CONFIRMED = false;
+// Owner signed off 20 Dec 2026 (mealPlanSignoff.test.ts pins the content).
+export const OWNER_CONFIRMED = true;
 
 export interface CancerFoodRule { tag: DietTag; why: string }
 
