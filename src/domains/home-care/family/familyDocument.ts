@@ -8,6 +8,7 @@
 import { hashOf } from '../../surgery/preop/sha256';
 import { ageProfile } from '../ageProfile';
 import { familyLinkTasks, frequencyLabel, taskSteps, taskTitle } from '../careTasks';
+import { VITALS_DEFAULT } from '../careTaskProtocol';
 import { mentionsHiv } from '../conditions';
 import { coordinatorOf, type PatientBasics } from '../documents';
 import type { HomeCareEnrolment, HomeCareSettings } from '../types';
@@ -22,6 +23,8 @@ export function familyDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeCa
     frequencyLabel: frequencyLabel(t.frequency),
     everyHours: EVERY_HOURS[t.frequency] ?? null,
     steps: taskSteps(t).filter(x => !mentionsHiv(x)),
+    // Vital signs: the readings the plan asks for (the family page shows a box for each).
+    ...(t.kind === 'vitals' ? { items: [...(t.items?.length ? t.items : VITALS_DEFAULT)] } : {}),
   }));
   const warningSigns = (e.plan?.escalation ?? [])
     .filter(r => r.sign?.trim() && !mentionsHiv(`${r.sign} ${r.action ?? ''}`))

@@ -5,10 +5,11 @@
  * must import nothing of the EMR).
  *
  * The server enforces the same rules
- * (supabase/migrations/20261229100000_home_care_family_link.sql).
+ * (supabase/migrations/20261229100000_home_care_family_link.sql, with the
+ * vital signs and the intake and output chart in 20261231110000_home_care_family_vitals_io.sql).
  */
 
-export type FamilyTaskKind = 'wound' | 'reposition' | 'oral' | 'continence' | 'vitals' | 'medicine' | 'exercise' | 'feeding';
+export type FamilyTaskKind = 'wound' | 'reposition' | 'oral' | 'continence' | 'vitals' | 'medicine' | 'exercise' | 'feeding' | 'fluids';
 
 export interface FamilyTaskDoc {
   id: string;
@@ -18,6 +19,8 @@ export interface FamilyTaskDoc {
   /** Hours between one and the next, for "next due"; null when it is not on the clock. */
   everyHours: number | null;
   steps: string[];
+  /** Vital signs: the readings the plan asks for (careTaskProtocol VITAL_ITEMS ids). Links made before 20 Dec 2026 have none: the default four. */
+  items?: string[];
 }
 
 export interface FamilyLinkDocument {
@@ -60,6 +63,42 @@ export const EATEN_LABEL: Record<EatenLevel, string> = { all: 'All', three_quart
 /** Share of the meal eaten, for the chart. */
 export const EATEN_SHARE: Record<EatenLevel, number> = { all: 1, three_quarters: 0.75, half: 0.5, quarter: 0.25, none: 0 };
 
+/** The readings a caregiver can enter, by plan item (careTaskProtocol VITAL_ITEMS ids). */
+export const FAMILY_VITAL_ITEMS = ['bp', 'pulse', 'temp', 'spo2', 'rr', 'glucose', 'pain', 'weight'] as const;
+export type FamilyVitalItem = typeof FAMILY_VITAL_ITEMS[number];
+export const FAMILY_VITALS_DEFAULT: FamilyVitalItem[] = ['bp', 'pulse', 'temp', 'spo2'];
+
+/** One stored reading: its key in the tick's details, the plan item it belongs to, its label and unit, the range accepted, and whether it may have a decimal. */
+export interface VitalField { key: VitalKey; item: FamilyVitalItem; label: string; unit: string; min: number; max: number; decimals: 0 | 1 }
+export type VitalKey = 'sbp' | 'dbp' | 'pulse' | 'temp' | 'spo2' | 'rr' | 'glucose' | 'pain' | 'weightKg';
+/** The same ranges as the nurse's visit link (visitValidate.ts), so an impossible number is refused but a dangerous one is kept. */
+export const VITAL_FIELDS: VitalField[] = [
+  { key: 'sbp', item: 'bp', label: 'Blood pressure: top number', unit: 'mmHg', min: 40, max: 300, decimals: 0 },
+  { key: 'dbp', item: 'bp', label: 'Blood pressure: bottom number', unit: 'mmHg', min: 15, max: 200, decimals: 0 },
+  { key: 'pulse', item: 'pulse', label: 'Pulse', unit: 'beats a minute', min: 20, max: 260, decimals: 0 },
+  { key: 'temp', item: 'temp', label: 'Temperature', unit: '\u00b0C', min: 25, max: 45, decimals: 1 },
+  { key: 'spo2', item: 'spo2', label: 'Oxygen (SpO2)', unit: '%', min: 50, max: 100, decimals: 0 },
+  { key: 'rr', item: 'rr', label: 'Breathing rate', unit: 'breaths a minute', min: 3, max: 90, decimals: 0 },
+  { key: 'glucose', item: 'glucose', label: 'Blood sugar', unit: 'mmol/L', min: 0.5, max: 60, decimals: 1 },
+  { key: 'pain', item: 'pain', label: 'Pain score', unit: 'out of 10', min: 0, max: 10, decimals: 0 },
+  { key: 'weightKg', item: 'weight', label: 'Weight', unit: 'kg', min: 0.5, max: 400, decimals: 1 },
+];
+export const VITAL_KEYS: VitalKey[] = VITAL_FIELDS.map(f => f.key);
+
+/** The intake and output chart: what went in, what came out. Stored in the patient's fluid chart too (fluid_balance_entries). */
+export const IO_IN = ['drink', 'tube', 'other_in'] as const;
+export const IO_OUT = ['urine', 'vomit', 'stool', 'drain', 'other_out'] as const;
+export type IoIn = typeof IO_IN[number];
+export type IoOut = typeof IO_OUT[number];
+export type IoWhat = IoIn | IoOut;
+export const IO_LABEL: Record<IoWhat, string> = {
+  drink: 'Drink', tube: 'Tube feed', other_in: 'Other (in)',
+  urine: 'Urine', vomit: 'Vomit', stool: 'Loose stool', drain: 'Drain', other_out: 'Other (out)',
+};
+export const URINE_ROUTES = ['voided', 'catheter'] as const;
+export type UrineRoute = typeof URINE_ROUTES[number];
+export const URINE_ROUTE_LABEL: Record<UrineRoute, string> = { voided: 'Passed (jug or urinal)', catheter: 'Catheter bag' };
+
 export interface FamilyTickDetails {
   position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput;
   feed?: FeedKind;
@@ -70,6 +109,16 @@ export interface FamilyTickDetails {
   ml?: number;
   /** Water flushed through the tube, whole ml. */
   flushMl?: number;
+  /** Vital signs (each optional; at least one). */
+  sbp?: number; dbp?: number; pulse?: number; temp?: number; spo2?: number; rr?: number; glucose?: number; pain?: number; weightKg?: number;
+  /** Intake and output: in or out, what, and (in `ml`) how much. */
+  io?: 'in' | 'out';
+  what?: IoWhat;
+  /** The volume is a guess (vomit, stool, a soaked pad). */
+  estimated?: boolean;
+  urineRoute?: UrineRoute;
+  /** The drain's name, the same each time ("right side drain"). */
+  site?: string;
 }
 
 export interface FamilyTickPayload {
@@ -99,7 +148,7 @@ export interface FamilyTick {
   flags?: string[];
 }
 
-export const FAMILY_LIMITS = { nameMax: 120, noteMax: 500, payloadMax: 4000, perDay: 80, maxAgeHours: 48, lateHours: 6, offeredMax: 120, mlMax: 3000, flushMax: 1000 } as const;
+export const FAMILY_LIMITS = { nameMax: 120, noteMax: 500, payloadMax: 4000, perDay: 150, maxAgeHours: 48, lateHours: 6, offeredMax: 120, mlMax: 3000, flushMax: 1000, siteMax: 60 } as const;
 
 /** Hours between ticks for each plan frequency (careTaskProtocol.ts CARE_FREQUENCIES); null = not on the clock. */
 export const EVERY_HOURS: Record<string, number | null> = {
