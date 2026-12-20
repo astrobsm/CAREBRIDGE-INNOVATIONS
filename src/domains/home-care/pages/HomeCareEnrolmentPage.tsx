@@ -286,7 +286,7 @@ export default function HomeCareEnrolmentPage() {
             </div>
           )}
           <DutiesPanel enrolments={[saved]} canManage={canManage} actor={actor} settings={settings} />
-          <FamilyTicksPanel e={saved} />
+          <FamilyTicksPanel e={saved} ageGroup={profile.group} />
           <HomeMedicinesPanel e={saved} />
           <HomeLabsPanel e={saved} />
         </Section>

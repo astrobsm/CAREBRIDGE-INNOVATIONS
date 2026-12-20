@@ -2,7 +2,8 @@
  * On the enrolment page: what the family has ticked off. For each family
  * task, the last time it was done, whether it is overdue, how many in the
  * last 24 hours against how many the plan asks for; the turning chart; red
- * skin reported. Read from the server when online (the ticks are not kept on
+ * skin reported; the readings (vital signs) with any that are worrying; the
+ * intake and output of the last 24 hours (also on the patient's Fluids tab). Read from the server when online (the ticks are not kept on
  * the device).
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -12,15 +13,15 @@ import { familyLinkTasks, frequencyLabel, taskTitle } from '../careTasks';
 import { explainError } from '../homeCareService';
 import type { HomeCareEnrolment } from '../types';
 import { btn } from '../components/ui';
-import { dueState, expectedIn, redSkin, turningChart } from './familyLogic';
+import { dueState, expectedIn, ioChart, redSkin, signedMl, turningChart, vitalRows, vitalsText } from './familyLogic';
 import { fetchFamilyTicks } from './familyService';
-import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, FEED_KIND_LABEL, TURN_SIDE_LABEL, type FamilyTick } from './familyTypes';
+import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, FEED_KIND_LABEL, IO_LABEL, TURN_SIDE_LABEL, type FamilyLinkDocument, type FamilyTick } from './familyTypes';
 import { feedingChart } from './familyLogic';
 import { feedRowText } from './public/FeedingParts';
 
 const time = (iso: string) => new Date(iso).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Lagos' });
 
-export default function FamilyTicksPanel({ e }: { e: HomeCareEnrolment }) {
+export default function FamilyTicksPanel({ e, ageGroup = 'unknown' }: { e: HomeCareEnrolment; ageGroup?: FamilyLinkDocument['patient']['ageGroup'] }) {
   const online = useOnline();
   const [ticks, setTicks] = useState<FamilyTick[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,6 +40,9 @@ export default function FamilyTicksPanel({ e }: { e: HomeCareEnrolment }) {
   const chart = turn ? turningChart(turn.doc, list, now) : [];
   const feedTask = tasks.find(x => x.t.kind === 'feeding');
   const feed = feedTask ? feedingChart(feedTask.doc, list, now) : null;
+  const vitals = tasks.some(x => x.t.kind === 'vitals') ? vitalRows(list, now, ageGroup) : null;
+  const worrying = (vitals ?? []).filter(r => r.concerns.length && Date.parse(r.at) >= now.getTime() - 86_400_000);
+  const io = tasks.some(x => x.t.kind === 'fluids') ? ioChart(list, now) : null;
   return (
     <div className="rounded-xl border border-gray-200 p-2 space-y-2" data-testid="hc-family-ticks">
       <div className="flex items-center justify-between">
@@ -90,6 +94,28 @@ export default function FamilyTicksPanel({ e }: { e: HomeCareEnrolment }) {
             ))}</ul>
           )}
           {feed.rows.length > 0 && <p className="text-xs text-gray-600">Meals: {feed.meals}, half or less eaten at {feed.poorMeals}. Tube {feed.tubeMl} ml + flush {feed.flushMl} ml; drinks {feed.drinkMl} ml.</p>}
+        </details>
+      )}
+      {worrying.length > 0 && <p className="text-sm text-red-800 font-medium" data-testid="hc-family-vital-concern">Worrying readings from the family in the last 24 hours ({worrying.length}): {worrying[0].concerns.join(' ')} Call the family back.</p>}
+      {vitals && (
+        <details data-testid="hc-family-vitals">
+          <summary className="cursor-pointer text-sm font-medium">Vital signs from the family: last 3 days ({vitals.length})</summary>
+          {vitals.length === 0 ? <p className="text-sm text-gray-500">No readings yet.</p> : (
+            <ul className="text-sm">{vitals.map(r => (
+              <li key={r.at + r.by} className={r.concerns.length ? 'text-red-800' : ''}>{time(r.at)} · {vitalsText(r.values)} · {r.by}{r.note ? ` · ${r.note}` : ''}</li>
+            ))}</ul>
+          )}
+        </details>
+      )}
+      {io && (
+        <details data-testid="hc-family-io">
+          <summary className="cursor-pointer text-sm font-medium">Intake and output: last 24 hours (in {io.inMl} ml, out {io.outMl} ml, balance {signedMl(io.balanceMl)})</summary>
+          {io.rows.length === 0 ? <p className="text-sm text-gray-500">Nothing recorded in the last 24 hours.</p> : (
+            <ul className="text-sm">{io.rows.map((r, i) => (
+              <li key={r.at + r.by + i}>{time(r.at)} · {r.io === 'in' ? 'In' : 'Out'}: {IO_LABEL[r.what]}{r.site ? ` (${r.site})` : ''}{r.urineRoute === 'catheter' ? ' (catheter)' : ''} {r.ml} ml{r.estimated ? ' (estimated)' : ''} · {r.by}</li>
+            ))}</ul>
+          )}
+          <p className="text-xs text-gray-600">Urine {io.urineMl} ml. Every entry is also on the patient&apos;s Fluids tab, with the staff entries.</p>
         </details>
       )}
       {list.some(x => x.task_kind === 'continence') && (

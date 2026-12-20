@@ -7,6 +7,7 @@
 import React, { useEffect, useState } from 'react';
 import type { ProseSummary } from '../../clerking/records';
 import { messageOf } from '../../clerking/lifecycle';
+import { ReadableClerking } from './ReadableClerking';
 
 interface Props {
   value?: ProseSummary | null;
@@ -35,6 +36,7 @@ export const ProseSummaryBlock: React.FC<Props> = ({ value, onChange, writeWithA
   const online = useOnline();
   const [busy, setBusy] = useState<'app' | 'claude' | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState(false);
 
   const replaceOk = () => !value?.text?.trim() || !value.edited || window.confirm('Replace the edited summary with a new one?');
 
@@ -45,6 +47,7 @@ export const ProseSummaryBlock: React.FC<Props> = ({ value, onChange, writeWithA
     try {
       const text = source === 'app' ? await writeWithApp() : await writeWithClaude();
       onChange({ text, source, edited: false, at: new Date().toISOString(), by: userName });
+      setEditing(false);
     } catch (e) {
       setError(messageOf(e, source === 'claude' ? 'Claude could not write the summary' : 'Could not write the summary'));
     } finally {
@@ -78,12 +81,23 @@ export const ProseSummaryBlock: React.FC<Props> = ({ value, onChange, writeWithA
         </div>
       )}
       {error && <p className="text-xs text-amber-800">{error}</p>}
-      {value ? (
-        <textarea rows={8} readOnly={readOnly} aria-label="Summary"
-          className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm bg-white"
-          value={value.text}
-          onChange={e => onChange({ ...value, text: e.target.value, edited: true })} />
+      {value && (editing && !readOnly ? (
+        <div className="space-y-1">
+          <textarea rows={10} aria-label="Summary"
+            className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-[15px] leading-relaxed bg-white"
+            value={value.text}
+            onChange={e => onChange({ ...value, text: e.target.value, edited: true })} />
+          <button type="button" onClick={() => setEditing(false)} className="text-xs font-semibold text-sky-800 underline">Done editing</button>
+        </div>
       ) : (
+        <div className="rounded-lg border border-gray-200 bg-white px-3.5 py-3">
+          <ReadableClerking text={value.text} empty={<p className="text-xs text-gray-500">The summary is empty.</p>} />
+          {!readOnly && (
+            <button type="button" onClick={() => setEditing(true)} className="mt-2 text-xs font-semibold text-sky-800 underline">Edit the text</button>
+          )}
+        </div>
+      ))}
+      {!value && (
         <p className="text-xs text-gray-500">No summary yet.{readOnly ? '' : ' Choose how to write it; signing writes the app one if there is none.'}</p>
       )}
     </div>

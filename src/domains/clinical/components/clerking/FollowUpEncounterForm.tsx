@@ -21,6 +21,7 @@ import type { ProseSummary } from '../../clerking/records';
 import { followUpFacts, noteWithSummary, summariseFollowUp } from '../../clerking/summary';
 import { requestClaudeSummary } from '../../clerking/summaryAi';
 import { ProseSummaryBlock } from './ProseSummaryBlock';
+import { ReadableClerking } from './ReadableClerking';
 import { db } from '../../../../database';
 import { ComplaintsEditor, ExamEditor, VitalsEditor } from './sections';
 import { SuggestionReview } from './SuggestionReview';
@@ -473,7 +474,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             <div className="flex justify-end">
               <button type="button" className="text-xs underline" onClick={() => { navigator.clipboard?.writeText(noteWithSummary(narrative, proseSummary)); toast.success('Copied'); }}>Copy</button>
             </div>
-            <pre className="whitespace-pre-wrap text-xs text-gray-800 bg-white border rounded-lg p-3 max-h-80 overflow-auto font-sans">{narrative}</pre>
+            <div className="bg-white border rounded-lg px-3.5 py-3 max-h-[28rem] overflow-auto"><ReadableClerking text={narrative} /></div>
           </Section>
         </fieldset>
 

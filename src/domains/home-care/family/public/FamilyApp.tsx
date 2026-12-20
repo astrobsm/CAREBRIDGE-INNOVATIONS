@@ -2,8 +2,9 @@
  * /home-care-visit/family/<token>: the family's care tasks. After the PIN:
  * each task the plan gives the family, when it was last done and when it is
  * next due, a big "Done" button (with the side turned to, the skin, the
- * diaper), the steps, the turning chart of the last 24 hours, the warning
- * signs and who to call.
+ * diaper), the steps, the turning chart of the last 24 hours, the readings
+ * (vital signs) and the intake and output chart with the 24-hour balance,
+ * the warning signs and who to call.
  *
  * Entries are kept on the phone (localStorage, never the PIN) until the
  * server has them, and sent again when there is signal; re-sending is
@@ -20,6 +21,7 @@ import {
   type DiaperOutput, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickDetails, type FamilyTickPayload, type SkinCheck, type TurnSide,
 } from '../familyTypes';
 import { FeedingChart, FeedingFields, feedingDetails, newFeedingForm, type FeedingForm } from './FeedingParts';
+import { drainNames, FluidFields, fluidDetails, IoChart, newFluidForm, VitalsChart, VitalsFields, vitalsDetails, type FluidForm, type VitalsForm } from './ChartParts';
 import { createFamilyApi, familyEnvConfig, loadName, loadQueue, saveName, saveQueue, type FamilyApi, type QueueStore } from './api';
 
 export const FAMILY_PAGE_TITLE = 'AstroHEALTH — care at home';
@@ -53,12 +55,15 @@ function PinScreen({ message, busy, onSubmit }: { message?: string; busy: boolea
 }
 
 type TickFormValue = { minutesAgo: number; name: string; position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput; feeding?: FamilyTickDetails; note: string };
+type AgeGroup = FamilyLinkDocument['patient']['ageGroup'];
 
-function TickForm({ task, ticks, onSave, onCancel, defaultName }: {
-  task: FamilyTaskDoc; ticks: FamilyTick[]; defaultName: string; onCancel: () => void;
+function TickForm({ task, ticks, onSave, onCancel, defaultName, ageGroup }: {
+  task: FamilyTaskDoc; ticks: FamilyTick[]; defaultName: string; onCancel: () => void; ageGroup: AgeGroup;
   onSave: (p: TickFormValue) => void;
 }) {
   const [feed, setFeed] = useState<FeedingForm>(newFeedingForm);
+  const [vit, setVit] = useState<VitalsForm>({});
+  const [fl, setFl] = useState<FluidForm>(newFluidForm);
   const [minutesAgo, setMinutesAgo] = useState(0);
   const [name, setName] = useState(defaultName);
   const [position, setPosition] = useState<TurnSide>(nextSide(ticks, task.id));
@@ -68,10 +73,15 @@ function TickForm({ task, ticks, onSave, onCancel, defaultName }: {
   const turning = task.kind === 'reposition';
   const diaper = task.kind === 'continence';
   const feeding = task.kind === 'feeding';
-  const feedOk = !feeding || !!feedingDetails(feed);
+  const vitals = task.kind === 'vitals';
+  const fluids = task.kind === 'fluids';
+  const extra = feeding ? feedingDetails(feed) : vitals ? vitalsDetails(task, vit) : fluids ? fluidDetails(fl) : undefined;
+  const feedOk = !(feeding || vitals || fluids) || !!extra;
   return (
     <div className="space-y-3 rounded-xl border-2 border-teal-200 bg-teal-50/40 p-3" data-testid="hcf-form">
       {feeding && <FeedingFields value={feed} onChange={setFeed} />}
+      {vitals && <VitalsFields task={task} value={vit} onChange={setVit} ageGroup={ageGroup} />}
+      {fluids && <FluidFields value={fl} onChange={setFl} drains={drainNames(ticks)} />}
       {turning && (
         <fieldset><legend className="font-medium">Turned to</legend>
           <div className="grid grid-cols-3 gap-2 mt-1">{TURN_SIDES.map(s => <button key={s} type="button" className={chip(position === s)} aria-pressed={position === s} onClick={() => setPosition(s)}>{TURN_SIDE_LABEL[s]}</button>)}</div>
@@ -105,7 +115,7 @@ function TickForm({ task, ticks, onSave, onCancel, defaultName }: {
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="min-h-[52px] rounded-xl border-2 border-gray-300 bg-white text-base" onClick={onCancel}>Cancel</button>
         <button type="button" className={`${big} bg-teal-800`} disabled={!name.trim() || !feedOk} data-testid="hcf-save"
-          onClick={() => onSave({ minutesAgo, name: name.trim(), position: turning ? position : undefined, skin: turning || diaper ? skin : undefined, output: diaper ? output : undefined, feeding: feeding ? feedingDetails(feed) ?? undefined : undefined, note: note.trim() })}>Save</button>
+          onClick={() => onSave({ minutesAgo, name: name.trim(), position: turning ? position : undefined, skin: turning || diaper ? skin : undefined, output: diaper ? output : undefined, feeding: extra ?? undefined, note: note.trim() })}>Save</button>
       </div>
     </div>
   );
@@ -253,8 +263,8 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
               {task.kind === 'reposition' && <> Next side: <b>{TURN_SIDE_LABEL[nextSide(ticks, task.id)]}</b>.</>}
             </p>
             {form === task.id
-              ? <TickForm task={task} ticks={ticks} defaultName={defaultName} onCancel={() => setForm(null)} onSave={f => save(task, f)} />
-              : <button type="button" className={`${big} bg-teal-800`} data-testid="hcf-done" onClick={() => setForm(task.id)}>Done</button>}
+              ? <TickForm task={task} ticks={ticks} defaultName={defaultName} ageGroup={doc.patient.ageGroup} onCancel={() => setForm(null)} onSave={f => save(task, f)} />
+              : <button type="button" className={`${big} bg-teal-800`} data-testid="hcf-done" onClick={() => setForm(task.id)}>{task.kind === 'vitals' ? 'Enter readings' : task.kind === 'fluids' ? 'Add to the chart' : 'Done'}</button>}
             <button type="button" className="underline text-sm" onClick={() => setSteps(steps === task.id ? null : task.id)}>{steps === task.id ? 'Hide how to do it' : 'How to do it'}</button>
             {steps === task.id && <ol className="list-decimal pl-5 space-y-1">{task.steps.map(s => <li key={s}>{s}</li>)}</ol>}
           </section>
@@ -281,6 +291,8 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
       )}
 
       {feedTask && <FeedingChart task={feedTask} ticks={ticks} now={n} />}
+      {doc.tasks.some(t => t.kind === 'vitals') && <VitalsChart ticks={ticks} now={n} ageGroup={doc.patient.ageGroup} />}
+      {doc.tasks.some(t => t.kind === 'fluids') && <IoChart ticks={ticks} now={n} />}
 
       {doc.warningSigns.length > 0 && (
         <section className="rounded-2xl border-2 border-red-200 p-3 space-y-1">

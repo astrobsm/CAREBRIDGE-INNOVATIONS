@@ -6,8 +6,9 @@
  */
 
 import {
-  DIAPER_OUTPUTS, EATEN_LEVELS, EATEN_SHARE, FAMILY_LIMITS, FEED_KINDS, TURN_SIDES,
-  type EatenLevel, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickPayload, type FeedKind, type TurnSide,
+  DIAPER_OUTPUTS, EATEN_LEVELS, EATEN_SHARE, FAMILY_LIMITS, FEED_KINDS, IO_IN, IO_OUT, TURN_SIDES, URINE_ROUTES, VITAL_FIELDS, VITAL_KEYS,
+  type EatenLevel, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickDetails, type FamilyTickPayload, type FeedKind, type IoWhat, type TurnSide,
+  type UrineRoute, type VitalKey,
 } from './familyTypes';
 
 const HOUR = 3_600_000;
@@ -152,6 +153,16 @@ export function familyTickProblem(p: FamilyTickPayload, doc: Pick<FamilyLinkDocu
         if (k === 'ml' && (feed === 'tube' || feed === 'drink') && wholeMl(v, FAMILY_LIMITS.mlMax)) continue;
         if (k === 'flushMl' && feed === 'tube' && wholeMl(v, FAMILY_LIMITS.flushMax)) continue;
       }
+      if (task.kind === 'vitals' && (VITAL_KEYS as string[]).includes(k) && vitalOk(k as VitalKey, v)) continue;
+      if (task.kind === 'fluids') {
+        if (k === 'io' && (v === 'in' || v === 'out')) continue;
+        if (k === 'what' && ((d.io === 'in' && (IO_IN as readonly unknown[]).includes(v)) || (d.io === 'out' && (IO_OUT as readonly unknown[]).includes(v)))) continue;
+        if (k === 'ml' && wholeMl(v, FAMILY_LIMITS.mlMax)) continue;
+        if (k === 'estimated' && v === true) continue;
+        if (k === 'urineRoute' && d.what === 'urine' && (URINE_ROUTES as readonly unknown[]).includes(v)) continue;
+        if (k === 'site' && d.what === 'drain' && typeof v === 'string' && v.trim().length > 0 && v.length <= FAMILY_LIMITS.siteMax) continue;
+        if (k === 'offered' && d.what === 'drink' && typeof v === 'string' && v.length <= FAMILY_LIMITS.offeredMax) continue;
+      }
       return 'details';
     }
   }
@@ -160,6 +171,14 @@ export function familyTickProblem(p: FamilyTickPayload, doc: Pick<FamilyLinkDocu
     if (d.feed === 'meal' && !d.eaten) return 'details';
     if ((d.feed === 'tube' || d.feed === 'drink') && d.ml === undefined) return 'details';
   }
+  // Vital signs: at least one reading; the blood pressure is both numbers, the top one higher.
+  if (task.kind === 'vitals') {
+    if (!d || !VITAL_KEYS.some(k => d[k] !== undefined)) return 'vitals';
+    if ((d.sbp === undefined) !== (d.dbp === undefined)) return 'vitals';
+    if (d.sbp !== undefined && d.dbp !== undefined && d.sbp <= d.dbp) return 'vitals';
+  }
+  // Intake and output: in or out, what, and how many ml.
+  if (task.kind === 'fluids' && (!d?.io || !d.what || d.ml === undefined)) return 'fluids';
   if (new TextEncoder().encode(JSON.stringify(p)).length > FAMILY_LIMITS.payloadMax) return 'too large';
   return null;
 }
@@ -172,6 +191,118 @@ export const FAMILY_PROBLEM_TEXT: Record<string, string> = {
   doneBy: 'Write your name.',
   note: `The note is too long (${FAMILY_LIMITS.noteMax} characters at most).`,
   details: 'Check the choices for this task (a meal: how much was eaten; a tube feed or drink: the ml).',
+  vitals: 'Enter at least one reading. Blood pressure needs both numbers, the top one higher than the bottom one.',
+  fluids: 'Choose in or out, what it was, and the amount in ml.',
   'too large': 'This entry is too long. Shorten the note.',
   'too old': 'This was done more than 2 days ago and cannot be added now. Tell the nurse.',
 };
+
+// ── Vital signs ─────────────────────────────────────────────────────────────
+
+/** A reading in its range, with no more decimals than it may have (the same test as the server). */
+export function vitalOk(k: VitalKey, v: unknown): boolean {
+  const f = VITAL_FIELDS.find(x => x.key === k);
+  if (!f || typeof v !== 'number' || !Number.isFinite(v) || v < f.min || v > f.max) return false;
+  const scaled = v * (f.decimals ? 10 : 1);
+  return Math.abs(scaled - Math.round(scaled)) < 1e-9;
+}
+
+export interface VitalRow { at: string; by: string; values: Partial<Record<VitalKey, number>>; note?: string | null; concerns: string[] }
+
+/** The vital signs entered on the caregiver links in the last `hours`, newest first, each with its concerns. */
+export function vitalRows(ticks: FamilyTick[], now: Date, ageGroup: FamilyLinkDocument['patient']['ageGroup'], hours = 72): VitalRow[] {
+  const since = now.getTime() - hours * HOUR;
+  return ticks
+    .filter(t => t.task_kind === 'vitals' && Date.parse(t.done_at) >= since && t.details && VITAL_KEYS.some(k => t.details![k] !== undefined))
+    .sort((a, b) => Date.parse(b.done_at) - Date.parse(a.done_at))
+    .map(t => {
+      const values: Partial<Record<VitalKey, number>> = {};
+      for (const k of VITAL_KEYS) if (typeof t.details![k] === 'number') values[k] = t.details![k] as number;
+      return { at: t.done_at, by: t.done_by_name, values, note: t.note, concerns: vitalConcerns(values, ageGroup) };
+    });
+}
+
+/**
+ * When a caregiver should call the nurse or coordinator about a reading. DRAFT
+ * until the owner confirms (FAMILY_VITAL_ALERTS_CONFIRMED). Adults only: a
+ * child's normal ranges depend on the age, so for a child the page says to
+ * follow the plan's warning signs instead.
+ */
+export const FAMILY_VITAL_ALERTS_CONFIRMED = false;
+export function vitalConcerns(v: Partial<Record<VitalKey, number>>, ageGroup: FamilyLinkDocument['patient']['ageGroup']): string[] {
+  if (ageGroup === 'child') return [];
+  const out: string[] = [];
+  if (v.sbp !== undefined && v.sbp < 90) out.push('Blood pressure is low (top number under 90).');
+  if ((v.sbp !== undefined && v.sbp >= 180) || (v.dbp !== undefined && v.dbp >= 110)) out.push('Blood pressure is very high (180 or more on top, or 110 or more below).');
+  if (v.pulse !== undefined && v.pulse < 50) out.push('The pulse is slow (under 50).');
+  if (v.pulse !== undefined && v.pulse > 120) out.push('The pulse is fast (over 120).');
+  if (v.temp !== undefined && v.temp >= 38) out.push('Fever (38°C or more).');
+  if (v.temp !== undefined && v.temp < 35.5) out.push('The temperature is low (under 35.5°C).');
+  if (v.spo2 !== undefined && v.spo2 < 92) out.push('The oxygen level is low (under 92%).');
+  if (v.rr !== undefined && (v.rr < 10 || v.rr > 24)) out.push(v.rr < 10 ? 'Breathing is slow (under 10 a minute).' : 'Breathing is fast (over 24 a minute).');
+  if (v.glucose !== undefined && v.glucose < 4) out.push('Blood sugar is low (under 4): give a sugary drink if the patient can swallow safely.');
+  if (v.glucose !== undefined && v.glucose > 15) out.push('Blood sugar is high (over 15).');
+  if (v.pain !== undefined && v.pain >= 7) out.push('Severe pain (7 or more out of 10).');
+  return out;
+}
+
+/** "BP 120/80 · pulse 72 · 36.8 °C". */
+export function vitalsText(v: Partial<Record<VitalKey, number>>): string {
+  const parts: string[] = [];
+  if (v.sbp !== undefined && v.dbp !== undefined) parts.push(`BP ${v.sbp}/${v.dbp}`);
+  if (v.pulse !== undefined) parts.push(`pulse ${v.pulse}`);
+  if (v.temp !== undefined) parts.push(`${v.temp} °C`);
+  if (v.spo2 !== undefined) parts.push(`SpO2 ${v.spo2}%`);
+  if (v.rr !== undefined) parts.push(`breathing ${v.rr}/min`);
+  if (v.glucose !== undefined) parts.push(`sugar ${v.glucose} mmol/L`);
+  if (v.pain !== undefined) parts.push(`pain ${v.pain}/10`);
+  if (v.weightKg !== undefined) parts.push(`${v.weightKg} kg`);
+  return parts.join(' · ');
+}
+
+// ── Intake and output ───────────────────────────────────────────────────────
+
+export interface IoRow { at: string; io: 'in' | 'out'; what: IoWhat; ml: number; estimated?: boolean; urineRoute?: UrineRoute; site?: string; offered?: string; by: string; note?: string | null }
+export interface IoDay {
+  rows: IoRow[];
+  inMl: number;
+  outMl: number;
+  /** In minus out. */
+  balanceMl: number;
+  urineMl: number;
+  /** Some output was a guess. */
+  anyEstimated: boolean;
+  /** ml by what, for the totals line. */
+  byWhat: Partial<Record<IoWhat, number>>;
+}
+
+/** One tick as intake / output rows: the I/O chart's own, and the feeding chart's drinks and tube feeds (with the flush). */
+export function ioRowsOf(t: FamilyTick): IoRow[] {
+  const d: FamilyTickDetails | null | undefined = t.details;
+  if (!d) return [];
+  const base = { at: t.done_at, by: t.done_by_name, note: t.note };
+  if (t.task_kind === 'fluids' && d.io && d.what && typeof d.ml === 'number') {
+    return [{ ...base, io: d.io, what: d.what, ml: d.ml, ...(d.estimated ? { estimated: true } : {}), ...(d.urineRoute ? { urineRoute: d.urineRoute } : {}), ...(d.site ? { site: d.site } : {}), ...(d.offered ? { offered: d.offered } : {}) }];
+  }
+  if (t.task_kind === 'feeding' && typeof d.ml === 'number' && (d.feed === 'drink' || d.feed === 'tube')) {
+    const ml = d.ml + (d.feed === 'tube' ? (d.flushMl ?? 0) : 0);
+    return [{ ...base, io: 'in', what: d.feed === 'drink' ? 'drink' : 'tube', ml, ...(d.offered ? { offered: d.offered } : {}) }];
+  }
+  return [];
+}
+
+/** The intake and output of the last `hours`, oldest first, with the totals and the balance. */
+export function ioChart(ticks: FamilyTick[], now: Date, hours = 24): IoDay {
+  const since = now.getTime() - hours * HOUR;
+  const rows = ticks.filter(t => Date.parse(t.done_at) >= since && Date.parse(t.done_at) <= now.getTime() + 5 * 60_000)
+    .sort((a, b) => Date.parse(a.done_at) - Date.parse(b.done_at))
+    .flatMap(ioRowsOf);
+  const byWhat: Partial<Record<IoWhat, number>> = {};
+  for (const r of rows) byWhat[r.what] = (byWhat[r.what] ?? 0) + r.ml;
+  const inMl = rows.filter(r => r.io === 'in').reduce((a, r) => a + r.ml, 0);
+  const outMl = rows.filter(r => r.io === 'out').reduce((a, r) => a + r.ml, 0);
+  return { rows, inMl, outMl, balanceMl: inMl - outMl, urineMl: byWhat.urine ?? 0, anyEstimated: rows.some(r => r.io === 'out' && r.estimated), byWhat };
+}
+
+/** "+350 ml" / "-200 ml". */
+export const signedMl = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)} ml`;

@@ -18,6 +18,7 @@ import {
 } from '../../../services/treatmentSchedulerService';
 import TreatmentTimeline from '../components/TreatmentTimeline';
 import VoiceRecorder from '../components/VoiceRecorder';
+import CarePlanView from '../carePlan/components/CarePlanView';
 import { patientFullName } from '../../../utils/patientName';
 import AdmissionPlanReview from '../../admissions/plan/components/AdmissionPlanReview';
 import { isAdmissionPlanRecord } from '../../admissions/plan/admissionPlan';
@@ -159,6 +160,8 @@ const TreatmentPlanDetailPage: React.FC = () => {
           </div>
         </div>
       </header>
+
+      <CarePlanView plan={plan} patient={patient} />
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <section className="lg:col-span-2 rounded-xl border border-gray-200 bg-white p-4">
