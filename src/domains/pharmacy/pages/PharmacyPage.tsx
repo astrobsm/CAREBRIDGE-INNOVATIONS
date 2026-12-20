@@ -68,7 +68,7 @@ import { toDispenseCount } from '../../consumables/requests';
 import { isBuyingOutside } from '../../medications/sourcing';
 import { patientFullName } from '../../../utils/patientName';
 // Category quick-pick: the drugs of the chosen category, filled for this patient's age and weight (shared dosing engine).
-import { bnfCategoryOptions, chipDoseText, drugsInBnfCategory, groupBySubcategory, lineDoseBasis, NO_CHILD_DOSE, patientDosingLine, pdfWeightText, quickPickFill, startRoute, type QuickPickFill } from '../categoryQuickPick';
+import { categoryFilterLabel, chipDoseText, drugsInBnfCategory, groupBySubcategory, lineDoseBasis, NO_CHILD_DOSE, patientDosingLine, pdfWeightText, quickPickFill, startRoute, type QuickPickFill } from '../categoryQuickPick';
 import { harmonisationBasis } from '../../mdt/currentMeds';
 import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
 
@@ -313,7 +313,7 @@ export default function PharmacyPage() {
     setRxSuggestion(f.suggestion);
     setCurrentMed({ ...currentMed, name: f.name, genericName: f.genericName, category, dosage: f.dosage, frequency: f.frequency, duration: f.duration, instructions: f.instructions, route: f.route, quantity: f.quantity });
   };
-  const quickCategoryLabel = useMemo(() => bnfCategoryOptions().find(c => c.value === quickCategory)?.label ?? '', [quickCategory]);
+  const quickCategoryLabel = useMemo(() => categoryFilterLabel(quickCategory), [quickCategory]);
   const quickDrugs = useMemo(() => (quickCategory ? drugsInBnfCategory(quickCategory, quickFilter) : []), [quickCategory, quickFilter]);
   const quickGroups = useMemo(() => groupBySubcategory(quickDrugs), [quickDrugs]);
   // Each chip's dose for this patient (shown on the chip).

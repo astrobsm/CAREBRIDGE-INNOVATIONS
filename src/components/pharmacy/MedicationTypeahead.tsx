@@ -5,6 +5,8 @@ import {
   bnfMedicationDatabase, 
   type BNFMedication 
 } from '../../data/bnfMedicationDatabase';
+import { drugClassOf, inDrugClass } from '../../data/drugClasses';
+import { categoryFilterGroups } from '../../domains/pharmacy/categoryQuickPick';
 
 interface MedicationTypeaheadProps {
   value: string;
@@ -43,20 +45,8 @@ const getAllMedications = (): (BNFMedication & { categoryId: string; categoryNam
   return allMeds;
 };
 
-// Get unique parent categories for filter dropdown
-const getParentCategories = () => {
-  const parentSet = new Set<string>();
-  const parents: { value: string; label: string }[] = [];
-  
-  for (const [key, category] of Object.entries(bnfMedicationDatabase)) {
-    if (!parentSet.has(key)) {
-      parentSet.add(key);
-      parents.push({ value: key, label: category.name });
-    }
-  }
-  
-  return parents;
-};
+// The filter's groups: drug classes, then body systems (domains/pharmacy/categoryQuickPick).
+const getParentCategories = () => categoryFilterGroups();;
 
 export default function MedicationTypeahead({
   value,
@@ -87,7 +77,20 @@ export default function MedicationTypeahead({
     
     // Filter by category if selected
     if (categoryFilter) {
-      results = results.filter(med => med.categoryId === categoryFilter);
+      const cls = drugClassOf(categoryFilter);
+      if (cls) {
+        // A drug class spans chapters: once each by name (warfarin is in two lists).
+        const seen = new Set<string>();
+        results = results.filter(med => {
+          if (!inDrugClass(cls, med.categoryId, med.subcategoryId, med.name)) return false;
+          const k = med.name.toLowerCase();
+          if (seen.has(k)) return false;
+          seen.add(k);
+          return true;
+        });
+      } else {
+        results = results.filter(med => med.categoryId === categoryFilter);
+      }
     }
     
     // Filter by search query
@@ -221,8 +224,12 @@ export default function MedicationTypeahead({
             title="Filter by medication category"
           >
             <option value="">All Categories</option>
-            {parentCategories.map(cat => (
-              <option key={cat.value} value={cat.value}>{cat.label}</option>
+            {parentCategories.map(group => (
+              <optgroup key={group.label} label={group.label}>
+                {group.options.map(cat => (
+                  <option key={cat.value} value={cat.value}>{cat.label}</option>
+                ))}
+              </optgroup>
             ))}
           </select>
         </div>
