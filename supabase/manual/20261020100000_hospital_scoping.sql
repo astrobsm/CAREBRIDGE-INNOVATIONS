@@ -302,6 +302,9 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('ward_nurse_link_patients',          'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('ward_nurse_link_log',               'hospital',      NULL,         'hospital_id', NULL,                NULL),
   ('ward_nurse_entries',                'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- the team briefing slideshow as staff devices publish it (20270101100000):
+  -- anon reads it only through the three *_briefing link functions
+  ('patient_briefings',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   -- the public website (20261220100000): practice-wide, members read and
   -- the members who manage home care write via the RESTRICTIVE app_site_*
   -- policies. Visitors only reach it through app_site_public and

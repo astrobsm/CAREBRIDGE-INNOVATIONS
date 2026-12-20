@@ -6,6 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useBriefingPublisher } from '../../briefing/useBriefingPublisher';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
 import { ArrowLeft, CheckCircle2, Circle, FileText, Link2, MapPin, MessageCircle, Presentation, Settings, Wallet } from 'lucide-react';
@@ -75,6 +76,8 @@ export default function HomeCareEnrolmentPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const saved = useLiveQuery(() => db.homeCareEnrolments.get(id), [id]);
+  // Keeps the team links' copy of the briefing current while staff work on the enrolment.
+  useBriefingPublisher(saved?.status === 'active' ? { setting: 'home_care', enrolmentId: id } : null);
   const patient = useLiveQuery(() => (saved?.patientId ? db.patients.get(saved.patientId) : undefined), [saved?.patientId]);
   const nutritionPlans = useLiveQuery(() => (saved?.patientId ? db.nutritionPlans.where('patientId').equals(saved.patientId).toArray() : []), [saved?.patientId]) ?? [];
   const [draft, setDraft] = useState<HomeCareEnrolment | null>(null);

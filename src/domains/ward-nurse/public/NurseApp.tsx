@@ -18,6 +18,7 @@ import type { NurseDose, NurseEntryPayload, NurseLinkMeta, NursePatient, NursePh
 import { createNurseApi, loadQueue, nurseEnvConfig, saveQueue, type NurseApi, type QueueStore } from './api';
 import { big, chip, dayTime, FluidPanel, MedicinesPanel, time, VitalsPanel, WoundPanel, type Draft, type WoundSave } from './NursePanels';
 import { preparePhoto, type PreparedPhoto } from './photos';
+import { LinkBriefingButton } from '../../briefing/link/LinkBriefingButton';
 
 export const NURSE_PAGE_TITLE = 'AstroHEALTH — nurse charting';
 
@@ -273,6 +274,7 @@ export default function NurseApp({ api: apiIn, storage, pathname, clock, prepare
           : <p className="text-sm text-gray-600">No allergy recorded.</p>}
       </header>
       {banner}
+      <LinkBriefingButton kind="ward_nurse" token={token ?? ''} pin={() => pinRef.current ?? ''} patientId={patient.patientId} />
       <nav className="grid grid-cols-4 gap-1" aria-label="Charts">
         {(Object.keys(TAB_LABEL) as Tab[]).map(t => <button key={t} type="button" className={`${chip(tab === t)} text-sm px-1`} aria-pressed={tab === t} data-testid={`wnl-tab-${t}`} onClick={() => { setTab(t); setSaved(null); }}>{TAB_LABEL[t]}</button>)}
       </nav>

@@ -39,6 +39,7 @@
     "lodash": "^4.17.21",
     "lucide-react": "^0.316.0",
     "pdfjs-dist": "^4.10.38",
+    "pptxgenjs": "4.0.1",
     "qrcode": "^1.5.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",

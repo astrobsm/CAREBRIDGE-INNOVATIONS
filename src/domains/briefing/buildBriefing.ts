@@ -9,7 +9,8 @@
 import type { Admission, LabRequest, Patient, Prescription, Surgery, TreatmentPlan, VitalSigns } from '../../types';
 import type { HomeCareEnrolment } from '../home-care/types';
 import { ESCALATION_URGENCY_LABEL, TEAM_ROLE_LABEL } from '../home-care/types';
-import { careTaskPlanLines, doneByName, exercisePlanLines, medicinePlanLines, taskSteps, taskTitle } from '../home-care/careTasks';
+import { careTaskPlanLines, doneByName, exercisePlanLines, isHivMedicine, medicinePlanLines, taskSteps, taskTitle } from '../home-care/careTasks';
+import { mentionsHiv } from '../home-care/conditions';
 import { MEDICINE_STEPS } from '../home-care/careTaskProtocol';
 import { labPlanLines } from '../home-care/labs/labSchedule';
 import type { ClinicalProblem } from '../clinical/clerking/records';
@@ -39,6 +40,12 @@ export interface BriefingData {
   wounds?: MonitoredWound[];
   nutritionPlans?: NutritionPlan[];
   hospitalName?: string;
+  /**
+   * false: leave out everything that mentions HIV (HIV medicines, diagnoses,
+   * tests), for team members HIV is not shared with and for caregivers, the
+   * same rule as their links (conditions.ts hivSharedWith). Default true.
+   */
+  hiv?: boolean;
 }
 
 /** Bullets on one slide before the rest move to a continuation slide. */
@@ -157,15 +164,38 @@ const PROBLEM_LABEL: Record<string, string> = {
   active: 'Active', improving: 'Improving', worsening: 'Worsening', resolved: 'Resolved', ruled_out: 'Ruled out', withdrawn: 'Withdrawn',
 };
 
+/** Every slide with each line, row and callout that mentions HIV taken out; slides left empty are dropped. */
+export function withoutHiv(slides: Slide[]): Slide[] {
+  const keep = (s: string) => !mentionsHiv(s);
+  const out: Slide[] = [];
+  for (const s of slides) {
+    const blocks = s.blocks.map((b): SlideBlock | null => {
+      switch (b.kind) {
+        case 'bullets': case 'steps': { const items = b.items.filter(keep); return items.length ? { ...b, items } : null; }
+        case 'kv': { const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
+        case 'table': { const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
+        case 'callout': return keep(b.text) ? b : null;
+      }
+    }).filter((b): b is SlideBlock => !!b);
+    if (blocks.length || s.section === 'title') out.push({ ...s, title: keep(s.title) ? s.title : 'Care plan', blocks });
+  }
+  return out;
+}
+
 export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing {
   const p = d.patient;
-  const e = d.setting === 'home_care' ? d.enrolment ?? null : null;
+  const hiv = d.hiv !== false;
+  const e0 = d.setting === 'home_care' ? d.enrolment ?? null : null;
+  const e = e0 && !hiv
+    ? { ...e0, plan: { ...e0.plan, careTasks: (e0.plan?.careTasks ?? []).filter(t => !isHivMedicine(t)), medications: (e0.plan?.medications ?? []).filter(m => !mentionsHiv(`${m.name} ${m.notes ?? ''}`)) } }
+    : e0;
   const a = d.setting === 'ward' ? d.admission ?? null : null;
   const name = uniq([p.firstName, p.middleName, p.lastName]).join(' ');
   const where = a ? uniq([a.wardName, a.bedNumber ? `bed ${a.bedNumber}` : '']).join(', ') || 'Ward' : 'Home care';
   const { plan: tPlan, care } = currentCarePlan(d.treatmentPlans ?? []);
   const lines = patientLines(d.prescriptions ?? [], now);
-  const active: RxLine[] = lines.active;
+  const isHivLine = (l: RxLine) => l.med.category === 'antiretrovirals' || mentionsHiv(`${l.med.name} ${l.med.genericName ?? ''} ${l.med.instructions ?? ''}`);
+  const active: RxLine[] = hiv ? lines.active : lines.active.filter(l => !isHivLine(l));
   const problems = sortProblems((d.problems ?? []).filter(x => x.status !== 'withdrawn' && x.status !== 'ruled_out'));
   const openProblems = problems.filter(x => x.status !== 'resolved');
   const { plan: nPlan, feeding } = feedingOf(d.nutritionPlans ?? []);
@@ -477,5 +507,5 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   ]);
   add({ id: 'summary', section: 'summary', title: 'Summary', blocks: [{ kind: 'bullets', items: summary }], notes: ['Ask for questions. Note anything that must be entered in the record.'] });
 
-  return { setting: d.setting, patientName: name, where, builtAt: now, slides };
+  return { setting: d.setting, patientName: name, where, builtAt: now, slides: hiv ? slides : withoutHiv(slides) };
 }

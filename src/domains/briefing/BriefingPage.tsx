@@ -6,6 +6,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useMemo } from 'react';
 import { BriefingDeck } from './components/BriefingDeck';
 import { useBriefing, type BriefingTarget } from './useBriefing';
+import { useBriefingPublisher } from './useBriefingPublisher';
 
 export default function BriefingPage({ setting }: { setting: 'home_care' | 'ward' }) {
   const params = useParams();
@@ -13,6 +14,7 @@ export default function BriefingPage({ setting }: { setting: 'home_care' | 'ward
   const id = setting === 'home_care' ? params.id ?? '' : params.patientId ?? '';
   const target = useMemo<BriefingTarget>(() => (setting === 'home_care' ? { setting, enrolmentId: id } : { setting, patientId: id }), [setting, id]);
   const briefing = useBriefing(target);
+  useBriefingPublisher(id ? target : null);
   const close = () => (window.history.length > 1 ? navigate(-1) : navigate(setting === 'home_care' ? `/home-care/${id}` : `/patients/${id}`));
 
   if (briefing === undefined) return <p className="p-6 text-sm text-gray-500" data-testid="briefing-loading">Building the briefing…</p>;
@@ -27,5 +29,5 @@ export default function BriefingPage({ setting }: { setting: 'home_care' | 'ward
       </div>
     );
   }
-  return <BriefingDeck briefing={briefing} onClose={close} />;
+  return <BriefingDeck briefing={briefing} onClose={close} onDownload={() => import('./pptx').then(m => m.downloadPptx(briefing))} />;
 }

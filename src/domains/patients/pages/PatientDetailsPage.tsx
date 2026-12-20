@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useParams, useNavigate, Link, useSearchParams } from 'react-router-dom';
+import { useBriefingPublisher } from '../../briefing/useBriefingPublisher';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -730,6 +731,8 @@ export default function PatientDetailsPage() {
   }, [timeline]);
 
   const activeAdmission = records?.admissions.find(a => a.status === 'active');
+  // Keeps the nurse links' copy of the team briefing current while staff work on the patient.
+  useBriefingPublisher(activeAdmission && patientId ? { setting: 'ward', patientId } : null);
   // Discharge quick access: while admitted, and afterwards to see what was given.
   const canDischarge = !!activeAdmission || (records?.dischargeSummaries?.length ?? 0) > 0;
   // The Ward round tab: while admitted, or once a ward round has been recorded.

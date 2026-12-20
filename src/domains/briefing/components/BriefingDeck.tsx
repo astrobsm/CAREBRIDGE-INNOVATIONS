@@ -5,20 +5,25 @@
  * slide (by id) and shows when it last updated.
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, LayoutGrid, Maximize2, Minimize2, MessageSquareText, X, ZoomIn, ZoomOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Download, LayoutGrid, Loader2, Maximize2, Minimize2, MessageSquareText, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Briefing } from '../types';
 import { SECTION_LABEL } from '../types';
 import { SlideView, STAGE_H, STAGE_W } from './SlideView';
 
 export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
 
-export function BriefingDeck({ briefing, onClose }: { briefing: Briefing; onClose: () => void }) {
+/**
+ * onDownload: offered to signed-in staff only (the PowerPoint file); the team
+ * links leave it out. note: a line under the title ("Published 10:42").
+ */
+export function BriefingDeck({ briefing, onClose, onDownload, note }: { briefing: Briefing; onClose: () => void; onDownload?: () => Promise<void>; note?: string }) {
   const slides = briefing.slides;
   const [index, setIndex] = useState(0);
   const [zoomAt, setZoomAt] = useState(ZOOM_STEPS.indexOf(1));
   const [overview, setOverview] = useState(false);
   const [notes, setNotes] = useState(false);
   const [full, setFull] = useState(false);
+  const [saving, setSaving] = useState<'idle' | 'busy' | 'failed'>('idle');
   const [box, setBox] = useState({ w: 0, h: 0 });
   const rootRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<HTMLDivElement>(null);
@@ -99,13 +104,20 @@ export function BriefingDeck({ briefing, onClose }: { briefing: Briefing; onClos
       <div className="flex items-center gap-1 px-2 py-1.5 bg-slate-950/80 flex-wrap">
         <div className="min-w-0 flex-1 px-2">
           <div className="truncate text-sm font-semibold">{briefing.patientName}: briefing</div>
-          <div className="truncate text-xs text-white/60" data-testid="briefing-updated">{slide ? SECTION_LABEL[slide.section] : ''} · live, updated {updated}</div>
+          <div className="truncate text-xs text-white/60" data-testid="briefing-updated">{slide ? SECTION_LABEL[slide.section] : ''} · {note ?? `live, updated ${updated}`}</div>
         </div>
         <button type="button" className={btn} onClick={() => zoomBy(-1)} disabled={zoomAt === 0} aria-label="Zoom out" data-testid="zoom-out"><ZoomOut className="w-5 h-5" /></button>
         <button type="button" className={`${btn} w-14 tabular-nums`} onClick={() => setZoomAt(ZOOM_STEPS.indexOf(1))} aria-label="Reset zoom" data-testid="zoom-level">{Math.round(zoom * 100)}%</button>
         <button type="button" className={btn} onClick={() => zoomBy(1)} disabled={zoomAt === ZOOM_STEPS.length - 1} aria-label="Zoom in" data-testid="zoom-in"><ZoomIn className="w-5 h-5" /></button>
         <button type="button" className={btn} onClick={() => setOverview(o => !o)} aria-pressed={overview} aria-label="All slides" data-testid="overview-toggle"><LayoutGrid className="w-5 h-5" /></button>
         <button type="button" className={btn} onClick={() => setNotes(o => !o)} aria-pressed={notes} aria-label="Presenter notes" data-testid="notes-toggle"><MessageSquareText className="w-5 h-5" /></button>
+        {onDownload && (
+          <button type="button" className={btn} disabled={saving === 'busy'} data-testid="deck-download" aria-label="Download PowerPoint"
+            onClick={() => { setSaving('busy'); onDownload().then(() => setSaving('idle'), () => setSaving('failed')); }}>
+            {saving === 'busy' ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
+            <span className="hidden md:inline">{saving === 'failed' ? 'Try again' : 'PowerPoint'}</span>
+          </button>
+        )}
         <button type="button" className={btn} onClick={toggleFull} aria-label={full ? 'Leave full screen' : 'Full screen'} data-testid="fullscreen-toggle">{full ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}</button>
         <button type="button" className={btn} onClick={onClose} aria-label="Close briefing" data-testid="briefing-close"><X className="w-5 h-5" /></button>
       </div>

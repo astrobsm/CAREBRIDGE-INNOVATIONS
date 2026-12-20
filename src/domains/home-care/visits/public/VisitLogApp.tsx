@@ -38,6 +38,7 @@ import { photoProblemInWords } from '../photoRules';
 import { compressPhoto, type CompressedPhoto } from './compress';
 import { newClientPhotoId, photoKey, photoOutcome, photoPayloadOf, photoScope, photosToSend, type PendingPhoto, type PhotoAddResult, type PhotoStore } from './photoQueue';
 import { createIdbPhotoStore } from './photoStore';
+import { LinkBriefingButton } from '../../../briefing/link/LinkBriefingButton';
 import VisitPhotos from './VisitPhotos';
 import { DoseList, WoundProducts } from './VisitDoses';
 import LinkHeadshotPrompt, { type HeadshotLinkApi } from '../../../headshots/LinkHeadshotPrompt';
@@ -510,6 +511,7 @@ export default function VisitLogApp({ api: apiProp, pathname, storage, geolocati
         {!screen.hashOk && <p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">This page does not match what the practice sent. Ask the coordinator for a new link.</p>}
         {headshotApi && <LinkHeadshotPrompt api={headshotApi} />}
         <Brief doc={doc} />
+        <LinkBriefingButton kind="home_visit" token={token ?? ''} pin={() => pinRef.current ?? ''} />
         {done && (
           <div className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="hcv-sent">
             <p className="font-semibold flex items-center gap-2"><CheckCircle2 size={18} />Visit sent at {fmt(done.at)} — thank you.</p>
