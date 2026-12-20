@@ -9,7 +9,7 @@
  * Plain words: the family reads these on the family link.
  */
 
-export const OWNER_CONFIRMED = false;
+export const OWNER_CONFIRMED = true; // Owner signed off 20 Dec 2026 (ownerSignoff.test.ts pins the content).
 
 export const EXERCISE_GROUPS = [
   { id: 'breathing', label: 'Breathing and chest' },

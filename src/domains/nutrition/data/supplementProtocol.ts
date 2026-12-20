@@ -16,7 +16,7 @@
  * screen says "draft" until then.
  */
 
-export const OWNER_CONFIRMED = false;
+export const OWNER_CONFIRMED = true; // Owner signed off 20 Dec 2026 (ownerSignoff.test.ts pins the content).
 
 /** One supplement line: the dosing-library drug and the dose to prescribe. */
 export interface SupplementDose {

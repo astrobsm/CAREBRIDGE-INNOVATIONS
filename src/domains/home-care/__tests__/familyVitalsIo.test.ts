@@ -172,7 +172,8 @@ describe('the migration', () => {
   it('the staged copy is the migration', () => {
     let staged: string | null = null;
     try { staged = readFileSync(join(ROOT, '../stage5-inputs/run-in-supabase-home-care-family-vitals-io.sql'), 'utf8'); } catch { /* not on CI */ }
-    if (staged !== null) expect(staged).toBe(sql);
+    // Line endings differ by checkout (CRLF here, LF in the staged copy); the text must not.
+    if (staged !== null) expect(staged.replace(/\r\n/g, '\n')).toBe(sql.replace(/\r\n/g, '\n'));
   });
   it('gives anon nothing new, raises the daily limit, never loses an entry to the chart', () => {
     const anon = [...sql.matchAll(/GRANT EXECUTE ON FUNCTION public\.([a-z_]+)\([^)]*\) TO anon/g)].map(m => m[1]).sort();

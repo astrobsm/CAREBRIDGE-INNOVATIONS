@@ -13,7 +13,7 @@
  * products.
  */
 
-export const OWNER_CONFIRMED = false;
+export const OWNER_CONFIRMED = true; // Owner signed off 20 Dec 2026 (ownerSignoff.test.ts pins the content).
 
 export const CARE_TASK_KINDS = ['wound', 'reposition', 'oral', 'continence', 'vitals', 'medicine', 'exercise', 'feeding', 'fluids'] as const;
 export type CareTaskKind = typeof CARE_TASK_KINDS[number];

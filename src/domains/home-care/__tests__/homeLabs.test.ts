@@ -35,8 +35,8 @@ function enrol(items: LabScheduleItem[], patch: Partial<HomeCareEnrolment> = {})
 
 describe('the test list', () => {
   const LABPAGE = read('src/domains/laboratory/pages/LaboratoryPage.tsx');
-  it('is a draft until the owner confirms it, and the lead time is one day (owner, 18 Dec)', () => {
-    expect(OWNER_CONFIRMED).toBe(false);
+  it('is confirmed by the owner (20 Dec), and the lead time is one day (owner, 18 Dec)', () => {
+    expect(OWNER_CONFIRMED).toBe(true);
     expect(LEAD_DAYS).toBe(1);
   });
   it('every line is the Laboratory page’s own test line: same name, specimen and unit', () => {

@@ -11,7 +11,7 @@
 import type { LabCategory } from '../../../types';
 
 /** False until the owner confirms the list of tests and how often they can be repeated. */
-export const OWNER_CONFIRMED = false;
+export const OWNER_CONFIRMED = true; // Owner signed off 20 Dec 2026 (ownerSignoff.test.ts pins the content).
 
 /** Days before the due date that the lab request is made. */
 export const LEAD_DAYS = 1;

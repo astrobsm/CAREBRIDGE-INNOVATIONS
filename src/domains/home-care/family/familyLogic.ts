@@ -228,7 +228,7 @@ export function vitalRows(ticks: FamilyTick[], now: Date, ageGroup: FamilyLinkDo
  * child's normal ranges depend on the age, so for a child the page says to
  * follow the plan's warning signs instead.
  */
-export const FAMILY_VITAL_ALERTS_CONFIRMED = false;
+export const FAMILY_VITAL_ALERTS_CONFIRMED = true; // Owner signed off 20 Dec 2026 (ownerSignoff.test.ts pins the content).
 export function vitalConcerns(v: Partial<Record<VitalKey, number>>, ageGroup: FamilyLinkDocument['patient']['ageGroup']): string[] {
   if (ageGroup === 'child') return [];
   const out: string[] = [];
