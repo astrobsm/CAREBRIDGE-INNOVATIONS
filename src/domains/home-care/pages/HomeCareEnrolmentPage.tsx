@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
-import { ArrowLeft, CheckCircle2, Circle, FileText, Link2, MapPin, MessageCircle, Settings, Wallet } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, FileText, Link2, MapPin, MessageCircle, Presentation, Settings, Wallet } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, useActionStatus } from '../../../components/motion';
@@ -216,6 +216,7 @@ export default function HomeCareEnrolmentPage() {
           <h1 className="text-lg font-bold truncate">{basics ? patientName(basics) : 'Patient'} · home care</h1>
           <p className="text-xs text-gray-600">{profile.ageText}{profile.group === 'child' ? ' · child' : profile.group === 'older' ? ' · older adult' : ''} · {STATUS_LABEL[e.status]}</p>
         </div>
+        <button type="button" className={btn + ' inline-flex items-center gap-1'} onClick={() => navigate(`/briefing/home-care/${e.id}`)} aria-label="Team briefing" data-testid="hc-team-briefing"><Presentation size={18} /><span className="hidden sm:inline">Team briefing</span></button>
         <button type="button" className={btn} onClick={() => setSheet('settings')} aria-label="Settings"><Settings size={18} /></button>
       </div>
 

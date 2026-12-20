@@ -832,6 +832,11 @@ export default function PatientDetailsPage() {
             {a.label}
           </Link>
         ))}
+        {activeAdmission && (
+          <Link to={`/briefing/ward/${activeAdmission.patientId}`} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900" data-testid="quick-team-briefing">
+            Team briefing
+          </Link>
+        )}
         {canDischarge && (
           <button type="button" onClick={() => setShowDischarge(true)} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-left" data-testid="quick-discharge">
             Discharge

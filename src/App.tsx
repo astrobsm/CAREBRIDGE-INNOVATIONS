@@ -142,6 +142,7 @@ const PublicVerifyStaffApp = lazy(() => import('./domains/staff-id-cards/public/
 const WebsiteEditorPage = lazy(() => import('./domains/public-site/admin/WebsiteEditorPage'));
 const HomeCareListPage = lazy(() => import('./domains/home-care/pages/HomeCareListPage'));
 const HomeCareEnrolmentPage = lazy(() => import('./domains/home-care/pages/HomeCareEnrolmentPage'));
+const BriefingPage = lazy(() => import('./domains/briefing/BriefingPage'));
 const ChildLoginPage = lazy(() => import('./domains/family/pages/child/ChildLoginPage'));
 const ChildShell = lazy(() => import('./domains/family/pages/child/ChildShell'));
 const ChildHome = lazy(() => import('./domains/family/pages/child/ChildHome'));
@@ -376,6 +377,8 @@ function App() {
         <Route path="website" element={<Suspense fallback={null}><WebsiteEditorPage /></Suspense>} />
         <Route path="home-care" element={<Suspense fallback={null}><HomeCareListPage /></Suspense>} />
         <Route path="home-care/:id" element={<Suspense fallback={null}><HomeCareEnrolmentPage /></Suspense>} />
+        <Route path="briefing/home-care/:id" element={<Suspense fallback={null}><BriefingPage setting="home_care" /></Suspense>} />
+        <Route path="briefing/ward/:patientId" element={<Suspense fallback={null}><BriefingPage setting="ward" /></Suspense>} />
         <Route path="billing/payroll" element={<PayrollDashboardPage />} />
         <Route path="billing/surgical-estimate" element={<SurgicalEstimatePage />} />
         <Route path="shopping-checklist" element={<ShoppingChecklistPage />} />
