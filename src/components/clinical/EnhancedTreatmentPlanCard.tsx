@@ -45,6 +45,7 @@ import PrescribingSafetyGate from '../../domains/medications/safety/components/P
 import { DrugSafetyChip } from '../../domains/medications/safety/components/DrugSafetyBadges';
 import { Sheet } from '../motion';
 import DoseChoices from '../pharmacy/DoseChoices';
+import RouteOptions from '../pharmacy/RouteOptions';
 
 interface EnhancedTreatmentPlanCardProps {
   patientId: string;
@@ -1009,30 +1010,6 @@ const procedureTypes: ProcedureType[] = [
   },
 ];
 
-const routeOptions: { value: MedicationRoute; label: string }[] = [
-  { value: 'oral', label: 'Oral (PO)' },
-  { value: 'intravenous', label: 'Intravenous (IV)' },
-  { value: 'intramuscular', label: 'Intramuscular (IM)' },
-  { value: 'subcutaneous', label: 'Subcutaneous (SC)' },
-  { value: 'topical', label: 'Topical' },
-  { value: 'rectal', label: 'Rectal (PR)' },
-  { value: 'inhalation', label: 'Inhalation' },
-  { value: 'sublingual', label: 'Sublingual (SL)' },
-  { value: 'ophthalmic', label: 'Ophthalmic' },
-  { value: 'otic', label: 'Otic (Ear)' },
-  { value: 'nasal', label: 'Nasal' },
-  { value: 'transdermal', label: 'Transdermal (Patch)' },
-  { value: 'epidural', label: 'Epidural' },
-  { value: 'spinal', label: 'Spinal/Intrathecal' },
-  { value: 'intrathecal', label: 'Intrathecal (IT)' },
-  { value: 'nebulizer', label: 'Nebulizer' },
-  { value: 'vaginal', label: 'Vaginal (PV)' },
-  { value: 'buccal', label: 'Buccal' },
-  { value: 'intradermal', label: 'Intradermal (ID)' },
-  { value: 'intranasal', label: 'Intranasal' },
-  { value: 'intravesical', label: 'Intravesical (Bladder)' },
-  { value: 'intraarticular', label: 'Intraarticular (Joint)' },
-];
 
 const frequencyOptions = [
   'Once daily', 'Twice daily', 'Three times daily', 'Four times daily',
@@ -2304,23 +2281,11 @@ export default function EnhancedTreatmentPlanCard({
                   <div className="grid grid-cols-3 gap-4">
                     <div>
                       <label className="label">Route *</label>
-                      {selectedMedication ? (
-                        <select {...registerMed('route')} className={`input ${medErrors.route ? 'input-error' : ''}`}>
-                          <option value="">Select route...</option>
-                          {selectedMedication.routes.map(route => (
-                            <option key={route} value={route}>
-                              {routeOptions.find(r => r.value === route)?.label || route}
-                            </option>
-                          ))}
-                        </select>
-                      ) : (
-                        <select {...registerMed('route')} className={`input ${medErrors.route ? 'input-error' : ''}`}>
-                          <option value="">Select route...</option>
-                          {routeOptions.map(route => (
-                            <option key={route.value} value={route.value}>{route.label}</option>
-                          ))}
-                        </select>
-                      )}
+                      {/* The drug's usual routes first, then every other route (owner, 20 Dec 2026). */}
+                      <select {...registerMed('route')} className={`input ${medErrors.route ? 'input-error' : ''}`} data-testid="plan-route">
+                        <option value="">Select route...</option>
+                        <RouteOptions usual={selectedMedication?.routes ?? []} current={watchMed('route') || undefined} />
+                      </select>
                     </div>
                     <div>
                       <label className="label">Duration *</label>

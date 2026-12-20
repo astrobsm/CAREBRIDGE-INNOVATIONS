@@ -41,6 +41,11 @@ import { emptyStructuredNote, type StructuredPostOpNote } from '../structuredNot
 import { blockingProblems, checkStructuredNote } from '../structuredNote/checks';
 import { legacyOrdersFrom, specimensFromLegacy } from '../structuredNote/format';
 import DoseChoices from '../../../components/pharmacy/DoseChoices';
+import RouteOptions from '../../../components/pharmacy/RouteOptions';
+
+/** Post-op notes keep the short codes they always saved for these three routes. */
+const POSTOP_ROUTE_CODE: Record<string, string> = { intravenous: 'iv', intramuscular: 'im', subcutaneous: 'sc' };
+const postOpRouteValue = (r: string) => POSTOP_ROUTE_CODE[r] ?? r;
 
 // Form schema
 const postOpNoteSchema = z.object({
@@ -763,33 +768,15 @@ export default function PostOpNoteFormPage() {
                 {/* Route — dropdown with BNF routes when available */}
                 <div>
                   <label className="label">Route</label>
-                  {bnfRoutes.length > 0 ? (
-                    <select
-                      value={watch(`medications.${index}.route`) || ''}
-                      onChange={(e) => setValue(`medications.${index}.route`, e.target.value)}
-                      className="input"
-                    >
-                      <option value="">Select route</option>
-                      {bnfRoutes.map(r => {
-                        const routeLabels: Record<string, string> = {
-                          oral: 'Oral', intravenous: 'IV', intramuscular: 'IM',
-                          subcutaneous: 'SC', topical: 'Topical', rectal: 'Rectal',
-                          inhalation: 'Inhalation', sublingual: 'Sublingual',
-                          ophthalmic: 'Ophthalmic', otic: 'Otic', nasal: 'Nasal',
-                          transdermal: 'Transdermal', epidural: 'Epidural',
-                        };
-                        return <option key={r} value={r}>{routeLabels[r] || r}</option>;
-                      })}
-                    </select>
-                  ) : (
-                    <select {...register(`medications.${index}.route`)} className="input">
-                      <option value="oral">Oral</option>
-                      <option value="iv">IV</option>
-                      <option value="im">IM</option>
-                      <option value="sc">SC</option>
-                      <option value="topical">Topical</option>
-                    </select>
-                  )}
+                  {/* The drug's usual routes first, then every other route (owner, 20 Dec 2026). */}
+                  <select
+                    value={watch(`medications.${index}.route`) || ''}
+                    onChange={(e) => setValue(`medications.${index}.route`, e.target.value)}
+                    className="input"
+                  >
+                    <option value="">Select route</option>
+                    <RouteOptions usual={bnfRoutes} routeValue={postOpRouteValue} current={watch(`medications.${index}.route`) || undefined} />
+                  </select>
                 </div>
 
                 {/* Frequency — dropdown with BNF frequencies when available */}

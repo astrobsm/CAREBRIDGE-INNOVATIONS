@@ -44,9 +44,9 @@ import PatientOrdersReview from '../../../components/clinical/PatientOrdersRevie
 import type { BNFMedication } from '../../../data/bnfMedicationDatabase';
 import { Sheet } from '../../../components/motion';
 // The drug catalogue, its categories, the routes and the quantity calculation are shared with the patient's Medications tab.
-import { medicationDatabase, calculateQuantity, PRESCRIPTION_ROUTES } from '../../../data/prescribingCatalogue';
+import { medicationDatabase, calculateQuantity } from '../../../data/prescribingCatalogue';
 // Dose suggestions from the patient's age and weight: the same engine as the Medications tab.
-import { dailyDoseWarning, drugRecord, routeLabel, suggestDose, type DoseSuggestion } from '../../../data/dosing';
+import { dailyDoseWarning, drugRecord, suggestDose, type DoseSuggestion } from '../../../data/dosing';
 import { patientFacts } from '../../medications/autofill';
 import { dispensableLines, isWithdrawn, withdrawnText } from '../../medications/withdrawal';
 // Allergies and drug reactions (same drug or a related one) and the tracked override of a warning: the shared engine.
@@ -71,12 +71,12 @@ import { patientFullName } from '../../../utils/patientName';
 import { categoryFilterLabel, chipDoseText, drugsInBnfCategory, groupBySubcategory, lineDoseBasis, NO_CHILD_DOSE, patientDosingLine, pdfWeightText, quickPickFill, startRoute, type QuickPickFill } from '../categoryQuickPick';
 import { harmonisationBasis } from '../../mdt/currentMeds';
 import DoseChoices from '../../../components/pharmacy/DoseChoices';
+import RouteOptions from '../../../components/pharmacy/RouteOptions';
 import { sharePDFOnWhatsApp } from '../../../utils/whatsappShareUtils';
 
 /** A line's instructions on the prescription PDFs, with any warning prescribed through and its reason. */
 const pdfInstructions = (med: Medication) => [med.instructions, ...(med.safetyOverrides ?? []).map(o => `Prescribed despite: ${o.message} Reason: ${o.reason} (${o.byName || 'prescriber'})`)].filter(Boolean).join(' | ') || undefined;
 
-const routes = PRESCRIPTION_ROUTES;
 
 const prescriptionSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -1516,31 +1516,17 @@ export default function PharmacyPage() {
                       </div>
                       <div>
                         <label className="label text-xs">Route</label>
-                        {selectedBNFMed && selectedBNFMed.routes.length > 0 ? (
-                          <select
-                            value={currentMed.route}
-                            onChange={(e) => changeRoute(e.target.value as MedicationRoute)}
-                            className="input text-sm"
-                            title="Select route"
-                          >
-                            {[...new Set([...(drugRecord(selectedBNFMed.name, selectedBNFMed.genericName)?.routes.map(x => x.route) ?? []), ...selectedBNFMed.routes])].map((route) => (
-                              <option key={route} value={route}>
-                                {routes.find(r => r.value === route)?.label || routeLabel(route)}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <select
-                            value={currentMed.route}
-                            onChange={(e) => changeRoute(e.target.value as MedicationRoute)}
-                            className="input text-sm"
-                            title="Select route"
-                          >
-                            {routes.map((route) => (
-                              <option key={route.value} value={route.value}>{route.label}</option>
-                            ))}
-                          </select>
-                        )}
+                        {/* The drug's usual routes first, then every other route (owner, 20 Dec 2026). */}
+                        <select
+                          value={currentMed.route}
+                          onChange={(e) => changeRoute(e.target.value as MedicationRoute)}
+                          className="input text-sm"
+                          title="Select route"
+                          data-testid="rx-route"
+                        >
+                          <RouteOptions current={currentMed.route}
+                            usual={selectedBNFMed ? [...(drugRecord(selectedBNFMed.name, selectedBNFMed.genericName)?.routes.map(x => x.route) ?? []), ...selectedBNFMed.routes] : []} />
+                        </select>
                       </div>
                       <div>
                         <label className="label text-xs">Duration</label>

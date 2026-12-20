@@ -28,8 +28,8 @@ import { AlertCircle, Plus, Save, Trash2, X, Zap } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { MedicationRoute, Patient } from '../../../types';
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
-import { catalogueDrug, drugsInCategory, medicationCategories, PRESCRIPTION_ROUTES, type CatalogueDrug } from '../../../data/prescribingCatalogue';
-import { drugRecord, routeChoices, routeLabel, type CatalogueCategory, type DrugRecord, type PatientFacts } from '../../../data/dosing';
+import { catalogueDrug, drugsInCategory, medicationCategories, type CatalogueDrug } from '../../../data/prescribingCatalogue';
+import { ALL_PRESCRIBING_ROUTES, drugRecord, routeChoices, routeLabel, type CatalogueCategory, type DrugRecord, type PatientFacts } from '../../../data/dosing';
 import { getGFRForPatient, type GFRResult } from '../../../services/gfrCalculationService';
 import { getDrugDosingRecommendation } from '../../../services/renalDosingService';
 import { canSign } from '../../clinical/clerking/lifecycle';
@@ -77,7 +77,8 @@ const SEV_STYLE: Record<SafetyFlag['severity'], string> = {
 };
 const SEV_LABEL: Record<SafetyFlag['severity'], string> = { contraindicated: 'Contraindicated', major: 'Major', caution: 'Caution', info: 'Note' };
 
-const ALL_ROUTE_VALUES = PRESCRIPTION_ROUTES.map(r => r.value as string);
+// Every route can be picked (owner, 20 Dec 2026); the drug's preferred routes come first.
+const ALL_ROUTE_VALUES: string[] = ALL_PRESCRIBING_ROUTES;
 const choicesOf = (x: CatalogueDrug): Choices => ({ doses: x.doses, routes: x.routes, frequency: x.frequency, maxDaily: x.maxDaily, renalAdjust: x.renalAdjust });
 
 /** The fields typed into a draft that arrived filled (a dose change, a plan link): kept from suggestions. */
