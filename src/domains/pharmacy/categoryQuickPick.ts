@@ -21,6 +21,7 @@
  * picks the strength from the listed ones. Every field stays editable.
  */
 import { bnfMedicationDatabase, type BNFMedication } from '../../data/bnfMedicationDatabase';
+import { CLASS_PREFIX, DRUG_CLASSES, drugClassOf, inDrugClass } from '../../data/drugClasses';
 import { ADULT_FROM_YEARS, NEONATE_DAYS, drugRecord, suggestDose, unlinkedNote, type DoseSuggestion, type PatientFacts } from '../../data/dosing';
 import { calculateQuantity } from '../../data/prescribingCatalogue';
 import type { MedicationRoute } from '../../types';
@@ -40,6 +41,22 @@ export function bnfCategoryOptions(): Array<{ value: string; label: string }> {
   return Object.entries(CATEGORIES).map(([value, c]) => ({ value, label: c.name }));
 }
 
+/**
+ * The select's two groups: drug classes first ('class:antibiotics'), then the
+ * body-system chapters ('infections'), so a prescriber can pick either.
+ */
+export function categoryFilterGroups(): Array<{ label: string; options: Array<{ value: string; label: string }> }> {
+  return [
+    { label: 'By drug class', options: DRUG_CLASSES.map(c => ({ value: CLASS_PREFIX + c.id, label: c.label })) },
+    { label: 'By body system', options: bnfCategoryOptions() },
+  ];
+}
+
+/** The label of a select value (class or chapter); '' when unknown. */
+export function categoryFilterLabel(value: string): string {
+  return drugClassOf(value)?.label ?? CATEGORIES[value]?.name ?? '';
+}
+
 const norm = (s: string) => s.toLowerCase().trim();
 
 /**
@@ -48,18 +65,29 @@ const norm = (s: string) => s.toLowerCase().trim();
  * subcategory contains it. An unknown category gives none.
  */
 export function drugsInBnfCategory(categoryId: string, query = ''): QuickPickDrug[] {
-  const c = CATEGORIES[categoryId];
-  if (!c) return [];
   const out: QuickPickDrug[] = [];
   const seen = new Set<string>();
-  const add = (m: BNFMedication, subcategoryId: string, subcategoryName: string) => {
+  const add = (m: BNFMedication, catId: string, catName: string, subcategoryId: string, subcategoryName: string) => {
     const k = norm(m.name);
     if (seen.has(k)) return;
     seen.add(k);
-    out.push({ ...m, categoryId, categoryName: c.name, subcategoryId, subcategoryName });
+    out.push({ ...m, categoryId: catId, categoryName: catName, subcategoryId, subcategoryName });
   };
-  for (const s of c.subcategories ?? []) for (const m of s.medications) add(m, s.id, s.name);
-  for (const m of c.medications ?? []) add(m, categoryId, c.name);
+  const cls = drugClassOf(categoryId);
+  if (cls) {
+    // A drug class: its subcategories across the chapters, each drug keeping its own chapter.
+    for (const src of cls.from) {
+      const c = CATEGORIES[src.cat];
+      const s = c?.subcategories?.find(x => x.id === src.sub);
+      if (!c || !s) continue;
+      for (const m of s.medications) if (inDrugClass(cls, src.cat, s.id, m.name)) add(m, src.cat, c.name, s.id, s.name);
+    }
+  } else {
+    const c = CATEGORIES[categoryId];
+    if (!c) return [];
+    for (const s of c.subcategories ?? []) for (const m of s.medications) add(m, categoryId, c.name, s.id, s.name);
+    for (const m of c.medications ?? []) add(m, categoryId, c.name, categoryId, c.name);
+  }
   const q = norm(query);
   if (!q) return out;
   return out.filter(m => norm(m.name).includes(q) || norm(m.genericName).includes(q) || norm(m.subcategoryName).includes(q));
@@ -69,9 +97,11 @@ export function drugsInBnfCategory(categoryId: string, query = ''): QuickPickDru
 export function groupBySubcategory(drugs: QuickPickDrug[]): Array<{ id: string; name: string; drugs: QuickPickDrug[] }> {
   const groups = new Map<string, { id: string; name: string; drugs: QuickPickDrug[] }>();
   for (const d of drugs) {
-    const g = groups.get(d.subcategoryId) ?? { id: d.subcategoryId, name: d.subcategoryName, drugs: [] };
+    // Keyed by chapter too: a class can hold two subcategories with one id (nasal preparations).
+    const key = `${d.categoryId}/${d.subcategoryId}`;
+    const g = groups.get(key) ?? { id: d.subcategoryId, name: d.subcategoryName, drugs: [] };
     g.drugs.push(d);
-    groups.set(d.subcategoryId, g);
+    groups.set(key, g);
   }
   return [...groups.values()];
 }
