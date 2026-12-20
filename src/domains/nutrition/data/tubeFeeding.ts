@@ -113,10 +113,11 @@ export const TEXTURE_FOR_EATING: Record<EatingAbility, TextureLevel> = {
 
 /**
  * Preparing food by mouth for chewing or swallowing difficulty. Added 18 Dec
- * 2026 after the tube wording was confirmed: still the owner's to confirm
- * (ORAL_PREP_CONFIRMED), and not yet in the pinned hash.
+ * 2026; the owner approved the soft, pureed and swallowing wording as listed
+ * on 20 Dec 2026 (oralPrepUlcerSignoff.test.ts pins it).
  */
-export const ORAL_PREP_CONFIRMED = false;
+// Owner signed off 20 Dec 2026 (oralPrepUlcerSignoff.test.ts pins the content).
+export const ORAL_PREP_CONFIRMED = true;
 
 export const SOFT_FOOD_PREPARATION: string[] = [
   'Cook food until it is soft enough to mash with a fork. Boil or stew rather than fry or roast.',
