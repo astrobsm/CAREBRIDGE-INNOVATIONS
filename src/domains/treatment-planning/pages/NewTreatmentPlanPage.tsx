@@ -14,6 +14,10 @@ import { createPlanWithSchedule, attachVoiceNote } from '../../../services/treat
 import VoiceRecorder from '../components/VoiceRecorder';
 import ClinicalCalcCard from '../../calculators/components/ClinicalCalcCard';
 import { patientFullName } from '../../../utils/patientName';
+import CarePlanEditor from '../carePlan/components/CarePlanEditor';
+import { newLineId } from '../carePlan/service';
+import { carePlanProblems, hasContent } from '../carePlan/validate';
+import { emptyCarePlan, type CarePlan } from '../carePlan/types';
 
 const schema = z.object({
   patientId: z.string().min(1, 'Select a patient'),
@@ -40,6 +44,7 @@ const NewTreatmentPlanPage: React.FC = () => {
   const { user } = useAuth();
   const patients = useLiveQuery(() => db.patients.toArray(), []) as Patient[] | undefined;
   const [voiceBlob, setVoiceBlob] = useState<{ blob: Blob; duration: number } | null>(null);
+  const [carePlan, setCarePlan] = useState<CarePlan>(emptyCarePlan);
 
   const sortedPatients = useMemo(
     () => (patients || []).slice().sort((a, b) => `${a.firstName} ${a.lastName}`.localeCompare(`${b.firstName} ${b.lastName}`)),
@@ -82,6 +87,19 @@ const NewTreatmentPlanPage: React.FC = () => {
     [sortedPatients, selectedPatientId]
   );
 
+  // Prescriptions on the plan belong to the patient: a change of patient clears them.
+  const medicinesFor = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (medicinesFor.current && medicinesFor.current !== selectedPatientId) setCarePlan(cp => ({ ...cp, medicines: [] }));
+    medicinesFor.current = selectedPatientId;
+  }, [selectedPatientId]);
+
+  // The primary diagnosis fills an empty title (never overwrites one typed in).
+  const primary = carePlan.diagnoses.find(d => d.kind === 'primary');
+  useEffect(() => {
+    if (primary && !getValues('title')?.trim()) setValue('title', primary.title.slice(0, 200), { shouldValidate: true });
+  }, [primary?.id, primary, getValues, setValue]);
+
   const onSubmit = async (data: FormData) => {
     if (!user) {
       toast.error('You must be signed in.');
@@ -91,6 +109,15 @@ const NewTreatmentPlanPage: React.FC = () => {
     if (data.reminder24h) reminderMinutes.push(1440);
     if (data.reminder1h) reminderMinutes.push(60);
     if (data.reminder15m) reminderMinutes.push(15);
+
+    const withSections = hasContent(carePlan);
+    if (withSections) {
+      const problems = carePlanProblems(carePlan);
+      if (problems.length) {
+        toast.error(problems[0]);
+        return;
+      }
+    }
 
     const planId = uuidv4();
     let voiceNoteId: string | undefined;
@@ -137,6 +164,7 @@ const NewTreatmentPlanPage: React.FC = () => {
         createdBy: user.id,
         createdAt: new Date(),
         updatedAt: new Date(),
+        ...(withSections ? { carePlan: { ...carePlan, done: [] } } : {}),
       };
 
       await createPlanWithSchedule(plan, { createdBy: user.id });
@@ -160,7 +188,7 @@ const NewTreatmentPlanPage: React.FC = () => {
 
       <div>
         <h1 className="text-2xl font-bold text-gray-900">New treatment plan</h1>
-        <p className="text-sm text-gray-500">Define schedule and notification preferences. Sessions and reminders are generated automatically and fire even when the app is closed.</p>
+        <p className="text-sm text-gray-500">Diagnosis, investigations, nursing care, risk assessment and monitoring, nutrition, prescriptions, wound care, physiotherapy and planned procedures, then the session schedule and reminders. Sessions and reminders are generated automatically and fire even when the app is closed.</p>
       </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
@@ -209,8 +237,17 @@ const NewTreatmentPlanPage: React.FC = () => {
           {selectedPatient && <ClinicalCalcCard patient={selectedPatient} className="mt-4" />}
         </section>
 
+        {selectedPatient ? (
+          <CarePlanEditor patient={selectedPatient} value={carePlan} onChange={setCarePlan} newId={newLineId} />
+        ) : (
+          <p className="rounded-xl border border-dashed border-gray-300 bg-white p-4 text-sm text-gray-500" data-testid="cp-pick-patient">
+            Choose the patient to fill in the diagnosis, investigations, nursing care, nutrition, prescriptions, wound care, physiotherapy and procedures.
+          </p>
+        )}
+
         <section className="rounded-xl border border-gray-200 bg-white p-4">
-          <h2 className="mb-3 text-sm font-semibold text-gray-900">Schedule</h2>
+          <h2 className="mb-1 text-sm font-semibold text-gray-900">Session schedule</h2>
+          <p className="mb-3 text-xs text-gray-500">The plan's review sessions, which send the reminders. Each line above keeps its own frequency.</p>
           <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
             <div>
               <label className="mb-1 block text-xs font-medium text-gray-700">Start date *</label>

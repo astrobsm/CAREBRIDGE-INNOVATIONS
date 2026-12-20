@@ -876,6 +876,13 @@ export interface TreatmentPlan {
    * 20261201140000_treatment_plan_admission_review.sql).
    */
   admissionReview?: import('../domains/admissions/plan/admissionPlan').AdmissionReview;
+  /**
+   * The structured sections (diagnoses, investigations, nursing, risks,
+   * monitoring, nutrition, prescriptions, wounds, physiotherapy, procedures)
+   * and their done ticks. Supabase treatment_plans.care_plan JSONB (migration
+   * 20261231100000_treatment_plan_care_plan.sql). Absent on older plans.
+   */
+  carePlan?: import('../domains/treatment-planning/carePlan/types').CarePlan;
   // Scheduling pattern for auto-generating TreatmentSession rows
   scheduleRule?: {
     intervalDays?: number; // every N days (1, 2, 7, etc.)
