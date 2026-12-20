@@ -19,7 +19,7 @@ import { everyFromText, type PlanEvery } from './frequency';
 import type { ScheduledLine } from './types';
 
 /** False until the owner signs off the item lists and default frequencies below. */
-export const CARE_PLAN_LISTS_CONFIRMED = false;
+export const CARE_PLAN_LISTS_CONFIRMED = true; // Owner signed off 20 Dec 2026 (ownerSignoff.test.ts pins the content).
 
 export interface PlanOption {
   key: string;
