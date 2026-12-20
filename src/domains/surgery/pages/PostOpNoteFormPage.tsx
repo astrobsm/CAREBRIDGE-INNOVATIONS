@@ -40,6 +40,7 @@ import { StructuredPostOpNoteEditor } from '../structuredNote/StructuredPostOpNo
 import { emptyStructuredNote, type StructuredPostOpNote } from '../structuredNote/types';
 import { blockingProblems, checkStructuredNote } from '../structuredNote/checks';
 import { legacyOrdersFrom, specimensFromLegacy } from '../structuredNote/format';
+import DoseChoices from '../../../components/pharmacy/DoseChoices';
 
 // Form schema
 const postOpNoteSchema = z.object({
@@ -753,26 +754,10 @@ export default function PostOpNoteFormPage() {
                 {/* Dose — dropdown when BNF doses available, free-text fallback */}
                 <div>
                   <label className="label">Dose</label>
-                  {bnfDoses.length > 0 ? (
-                    <div className="flex gap-1">
-                      <select
-                        value={watch(`medications.${index}.dose`) || ''}
-                        onChange={(e) => setValue(`medications.${index}.dose`, e.target.value)}
-                        className="input flex-1"
-                      >
-                        <option value="">Select dose</option>
-                        {bnfDoses.map(d => <option key={d} value={d}>{d}</option>)}
-                      </select>
-                      <input
-                        {...register(`medications.${index}.dose`)}
-                        className="input w-24"
-                        placeholder="Custom"
-                        title="Type a custom dose"
-                      />
-                    </div>
-                  ) : (
-                    <input {...register(`medications.${index}.dose`)} className="input" placeholder="e.g., 500mg" />
-                  )}
+                  {/* Always typed into; the listed doses fill it with a tap (owner, 20 Dec 2026). */}
+                  <input {...register(`medications.${index}.dose`)} className="input" placeholder="e.g., 500mg" title="Type any dose, or tap a listed one" />
+                  <DoseChoices doses={bnfDoses} value={watch(`medications.${index}.dose`) || ''}
+                    onPick={(d) => setValue(`medications.${index}.dose`, d, { shouldDirty: true })} />
                 </div>
 
                 {/* Route — dropdown with BNF routes when available */}

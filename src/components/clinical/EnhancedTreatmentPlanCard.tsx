@@ -44,6 +44,7 @@ import { usePrescribingSafety } from '../../domains/medications/safety/usePrescr
 import PrescribingSafetyGate from '../../domains/medications/safety/components/PrescribingSafetyGate';
 import { DrugSafetyChip } from '../../domains/medications/safety/components/DrugSafetyBadges';
 import { Sheet } from '../motion';
+import DoseChoices from '../pharmacy/DoseChoices';
 
 interface EnhancedTreatmentPlanCardProps {
   patientId: string;
@@ -2282,15 +2283,11 @@ export default function EnhancedTreatmentPlanCard({
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="label">Dose *</label>
-                      {selectedMedication ? (
-                        <select {...registerMed('dosage')} className={`input ${medErrors.dosage ? 'input-error' : ''}`}>
-                          <option value="">Select dose...</option>
-                          {selectedMedication.doses.map(dose => (
-                            <option key={dose} value={dose}>{dose}</option>
-                          ))}
-                        </select>
-                      ) : (
-                        <input {...registerMed('dosage')} className={`input ${medErrors.dosage ? 'input-error' : ''}`} placeholder="e.g., 500mg" />
+                      {/* Always typed into; the listed doses fill it with a tap (owner, 20 Dec 2026). */}
+                      <input {...registerMed('dosage')} className={`input ${medErrors.dosage ? 'input-error' : ''}`} placeholder="e.g., 500mg" data-testid="plan-dose" />
+                      {selectedMedication && (
+                        <DoseChoices doses={selectedMedication.doses} value={watchMed('dosage') || ''}
+                          onPick={(dose) => setMedValue('dosage', dose, { shouldValidate: true, shouldDirty: true })} />
                       )}
                     </div>
                     <div>
