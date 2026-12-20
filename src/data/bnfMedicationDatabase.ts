@@ -838,7 +838,7 @@ export const infectionMedications: BNFCategory = {
         // Broad-spectrum with Beta-lactamase Inhibitors
         { name: 'Amoxicillin/Clavulanate', genericName: 'Co-amoxiclav', doses: ['375mg', '625mg', '1g', '1.2g IV'], routes: ['oral', 'intravenous'], frequency: ['8 hourly', '12 hourly'], maxDaily: '3g amoxicillin', renalAdjust: true },
         { name: 'Ampicillin/Sulbactam', genericName: 'Unasyn', doses: ['1.5g', '3g'], routes: ['intravenous', 'intramuscular'], frequency: ['6 hourly', '8 hourly'], maxDaily: '12g', renalAdjust: true },
-        // Added 20 Dec 2026 (owner request: common local products); awaiting the owner's review.
+        // Added 20 Dec 2026 (owner request: common local products); owner-reviewed 20 Dec 2026 (1 g injection kept).
         { name: 'Ampicillin/Cloxacillin', genericName: 'Ampicillin + Cloxacillin', doses: ['500mg capsule (250mg/250mg)', '500mg injection', '1g injection'], routes: ['oral', 'intravenous', 'intramuscular'], frequency: ['6 hourly'], maxDaily: '4g', renalAdjust: true, specialInstructions: 'Penicillin: ask about allergy. Capsules 30-60 minutes before food.' },
         { name: 'Piperacillin/Tazobactam', genericName: 'Tazocin', doses: ['2.25g', '4.5g'], routes: ['intravenous'], frequency: ['6 hourly', '8 hourly'], maxDaily: '18g', renalAdjust: true },
         { name: 'Ticarcillin/Clavulanate', genericName: 'Timentin', doses: ['3.1g'], routes: ['intravenous'], frequency: ['4 hourly', '6 hourly'], maxDaily: '18.6g', renalAdjust: true },
@@ -2035,8 +2035,8 @@ export const nutritionBloodMedications: BNFCategory = {
         { name: 'Ferrous Sulfate', genericName: 'Ferrous Sulfate', doses: ['200mg', '325mg', '300mg modified-release'], routes: ['oral'], frequency: ['Once to 3 times daily'], maxDaily: '600mg', renalAdjust: false, specialInstructions: 'Take on empty stomach, avoid with antacids' },
         { name: 'Ferrous Fumarate', genericName: 'Ferrous Fumarate', doses: ['210mg', '305mg', '322mg'], routes: ['oral'], frequency: ['Once to 3 times daily'], maxDaily: '600mg', renalAdjust: false },
         { name: 'Ferrous Gluconate', genericName: 'Ferrous Gluconate', doses: ['300mg', '325mg'], routes: ['oral'], frequency: ['Once to 3 times daily'], maxDaily: '900mg', renalAdjust: false },
-        // Added 20 Dec 2026 (owner request: Tothema); awaiting the owner's review.
-        { name: 'Iron/Manganese/Copper Oral Solution', genericName: 'Iron gluconate + manganese + copper', doses: ['1 ampoule (10ml = 50mg elemental iron)', '2 ampoules (100mg elemental iron)'], routes: ['oral'], frequency: ['Once daily', '12 hourly'], maxDaily: '4 ampoules (200mg elemental iron)', renalAdjust: false, specialInstructions: 'Dilute the ampoule in water and take before meals. Darkens the stools. Children: by weight, as elemental iron.' },
+        // Added 20 Dec 2026 (owner request: Tothema); owner-reviewed 20 Dec 2026 (named Tothema, no 8 hourly).
+        { name: 'Tothema (Iron/Manganese/Copper)', genericName: 'Iron gluconate + manganese + copper', doses: ['1 ampoule (10ml = 50mg elemental iron)', '2 ampoules (100mg elemental iron)'], routes: ['oral'], frequency: ['Once daily', '12 hourly'], maxDaily: '4 ampoules (200mg elemental iron)', renalAdjust: false, specialInstructions: 'Dilute the ampoule in water and take before meals. Darkens the stools. Children: by weight, as elemental iron.' },
         { name: 'Ferric Maltol', genericName: 'Ferric Maltol', doses: ['30mg'], routes: ['oral'], frequency: ['12 hourly'], maxDaily: '60mg', renalAdjust: true },
         { name: 'Sodium Feredetate', genericName: 'Sodium Feredetate', doses: ['190mg/5ml', '27.5mg Fe/5ml'], routes: ['oral'], frequency: ['Once to 3 times daily'], maxDaily: 'Age-dependent', renalAdjust: false },
         { name: 'Polysaccharide Iron Complex', genericName: 'Polysaccharide Iron', doses: ['150mg', '50mg'], routes: ['oral'], frequency: ['Once daily'], maxDaily: '150mg', renalAdjust: false },
@@ -2846,8 +2846,8 @@ export const skinMedications: BNFCategory = {
       id: 'topical_anti_infective',
       name: 'Topical Anti-infective Preparations',
       medications: [
-        // Added 20 Dec 2026 (owner request: common local products); awaiting the owner's review.
-        { name: 'Gentian Violet', genericName: 'Crystal violet (methylrosanilinium chloride)', doses: ['0.5% paint', '1% paint'], routes: ['topical'], frequency: ['12 hourly'], maxDaily: '2 applications', renalAdjust: false, specialInstructions: 'Intact or superficially broken skin only; not on open wounds or mucous membranes for long. Stains skin and clothing.' },
+        // Added 20 Dec 2026 (owner request: common local products); owner-reviewed 20 Dec 2026 (0.5% only, intact skin only).
+        { name: 'Gentian Violet', genericName: 'Crystal violet (methylrosanilinium chloride)', doses: ['0.5% paint'], routes: ['topical'], frequency: ['12 hourly'], maxDaily: '2 applications', renalAdjust: false, specialInstructions: 'Intact skin only; not on open wounds, the mouth or mucous membranes. Stains skin and clothing.' },
         // Antibacterials
         { name: 'Fusidic Acid Cream', genericName: 'Fusidic Acid', doses: ['2% cream/ointment'], routes: ['topical'], frequency: ['8-12 hourly'], maxDaily: '3 applications', renalAdjust: false },
         { name: 'Mupirocin Ointment', genericName: 'Mupirocin', doses: ['2% ointment'], routes: ['topical'], frequency: ['8 hourly x 10 days'], maxDaily: '3 applications', renalAdjust: false },

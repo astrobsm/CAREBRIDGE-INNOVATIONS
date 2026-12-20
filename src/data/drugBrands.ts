@@ -92,7 +92,7 @@ export const DRUG_BRANDS: Record<string, readonly string[]> = {
   'Ferrous Fumarate': ['Fersamal', 'Galfer'],
   'Ferrous Gluconate': ['Fergon'],
   'Iron Sucrose': ['Venofer'],
-  'Iron/Manganese/Copper Oral Solution': ['Tothema'],
+  'Tothema (Iron/Manganese/Copper)': ['Tothema', "Tot'hema"],
   'Ferric Carboxymaltose': ['Ferinject', 'Injectafer'],
   'Hydroxocobalamin': ['Neo-Cytamen', 'Cobalin-H'],
   'Cyanocobalamin': ['Cytamen'],

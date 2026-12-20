@@ -34,14 +34,14 @@ describe('drug brands', () => {
   it('the owner\'s examples: Rocephin finds ceftriaxone, Tothema finds the iron solution', () => {
     expect(brandsOf('Ceftriaxone')).toContain('Rocephin');
     expect(brandMatches('Ceftriaxone', 'rocephin')).toBe(true);
-    expect(brandMatches('Iron/Manganese/Copper Oral Solution', 'tothema')).toBe(true);
+    expect(brandMatches('Tothema (Iron/Manganese/Copper)', 'tothema')).toBe(true);
     expect(brandMatches('Ceftriaxone', '')).toBe(false);
-    expect(drugsInBnfCategory('class:anaemia', 'tothema').map(d => d.name)).toEqual(['Iron/Manganese/Copper Oral Solution']);
+    expect(drugsInBnfCategory('class:anaemia', 'tothema').map(d => d.name)).toEqual(['Tothema (Iron/Manganese/Copper)']);
     expect(drugsInBnfCategory('class:antibiotics', 'ampiclox').map(d => d.name)).toEqual(['Ampicillin/Cloxacillin']);
     expect(drugsInBnfCategory('infections', 'augmentin').map(d => d.name)).toContain('Amoxicillin/Clavulanate');
   });
 
   it('the added drugs are in the formulary with a dose, route and frequency', () => {
-    for (const n of ['Ampicillin/Cloxacillin', 'Iron/Manganese/Copper Oral Solution', 'Gentian Violet']) expect(NAMES.has(n), n).toBe(true);
+    for (const n of ['Ampicillin/Cloxacillin', 'Tothema (Iron/Manganese/Copper)', 'Gentian Violet']) expect(NAMES.has(n), n).toBe(true);
   });
 });

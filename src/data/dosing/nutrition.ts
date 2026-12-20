@@ -325,9 +325,9 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     instructions: 'Snap the ampoule at both ends and empty it into a glass of water (sweetened if you like) or fruit juice; drink it before a meal. Not with tea, coffee or milk (leave 2 hours). It can darken the teeth: drink through a straw or rinse your mouth after. Turns stools black (harmless). Keep away from children: an iron overdose is dangerous.',
     maxDaily: 'Up to 4 ampoules (200 mg iron) a day',
     routes: [{
-      route: 'oral', options: ['1 ampoule (10 mL)', '2 ampoules (20 mL)'], frequencies: ['12 hourly', '8 hourly', 'Once daily'],
+      route: 'oral', options: ['1 ampoule (10 mL)', '2 ampoules (20 mL)'], frequencies: ['12 hourly', 'Once daily'],
       adult: { dose: '1 ampoule (10 mL)', frequency: '12 hourly', duration: '3 months', note: 'Iron-deficiency anaemia: 100–200 mg iron a day = 2–4 ampoules a day in divided doses, for 3–6 months (continue until stores are replenished). Prevention in pregnancy: 1 ampoule a day from the second trimester.' },
-      // CHECK: label children's dose 5–10 mg/kg/day of iron from 1 month (= 1–2 mL/kg/day); the 20 mL (100 mg iron) daily cap is this list's.
+      // Owner, 20 Dec 2026: 1 mL/kg/day from 1 month, capped at 20 mL (100 mg iron) a day; no 8 hourly.
       child: { weight: { unit: 'mL', perKgPerDay: 1, maxPerDay: 20, round: 0.5 }, frequency: '12 hourly', duration: '3 months', minAgeMonths: 1, avoidReason: 'Not for newborns under 1 month.', note: '1 mL = 5 mg iron: 1 mL/kg/day (5 mg/kg/day of iron), up to 2 mL/kg/day, in divided doses before meals.' },
     }],
   },
