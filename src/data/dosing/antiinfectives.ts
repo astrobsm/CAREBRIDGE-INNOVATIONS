@@ -77,12 +77,12 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     instructions: `${EMPTY_STOMACH} ${FINISH} ${PENICILLIN}`, renal: BETALACTAM_RENAL,
     routes: [
       {
+        // Owner, 20 Dec 2026: no suggested children's dose for Ampiclox (the doctor enters it);
+        // the 1 g injection stays for severe infection, max 4 g a day.
         route: 'oral', options: ['250 mg', '500 mg', '125 mg/5 mL'], adult: { dose: '500 mg', frequency: '6 hourly', duration: '5 days', maxDaily: '4 g' },
-        // CHECK: not in the BNFc; 25 mg/kg (combined) 6 hourly is the manufacturer's children's dose.
-        child: { weight: { unit: 'mg', perKg: 25, maxPerDose: 500, round: 25 }, frequency: '6 hourly', duration: '5 days' },
       },
-      { route: 'intramuscular', adult: { dose: '500 mg', frequency: '6 hourly', duration: '5 days', maxDaily: '4 g' }, child: { weight: { unit: 'mg', perKg: 25, maxPerDose: 500, round: 25 }, frequency: '6 hourly', duration: '5 days' } },
-      { route: 'intravenous', adult: { dose: '500 mg', frequency: '6 hourly', duration: '5 days', maxDaily: '4 g' }, child: { weight: { unit: 'mg', perKg: 25, maxPerDose: 500, round: 25 }, frequency: '6 hourly', duration: '5 days' } },
+      { route: 'intramuscular', options: ['500 mg', '1 g'], adult: { dose: '500 mg', frequency: '6 hourly', duration: '5 days', maxDaily: '4 g', note: 'Severe infection: 1 g 6 hourly (max 4 g a day).' } },
+      { route: 'intravenous', options: ['500 mg', '1 g'], adult: { dose: '500 mg', frequency: '6 hourly', duration: '5 days', maxDaily: '4 g', note: 'Severe infection: 1 g 6 hourly (max 4 g a day).' } },
     ],
   },
   {

@@ -373,7 +373,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
   {
     name: 'Gentian Violet', genericName: 'Crystal Violet', categories: ['topicalAgents'],
     aliases: ['Crystal Violet', 'GV Paint'],
-    // CHECK: MHRA restricts it to unbroken skin (possible carcinogen); still widely used in Nigeria.
+    // Owner, 20 Dec 2026: 0.5% paint only, intact skin only (MHRA restriction: possible carcinogen).
     instructions: 'Paint thinly on the affected intact skin only; not on open wounds, the mouth or mucous membranes. Stains skin and clothes purple.',
     routes: [{
       route: 'topical', options: ['0.5% paint'], frequencies: ['12 hourly'],
