@@ -17,7 +17,8 @@
 export const ULCER_PHASES = ['Extension', 'Transition', 'Repair', 'Indolent'] as const;
 export type UlcerPhase = (typeof ULCER_PHASES)[number];
 
-/** What each phase looks like (draft wording, awaiting the owner's sign-off). */
+/** What each phase looks like. Owner signed off 20 Dec 2026 (oralPrepUlcerSignoff.test.ts pins it). */
+export const ULCER_PHASE_HINT_CONFIRMED = true;
 export const ULCER_PHASE_HINT: Record<UlcerPhase, string> = {
   Extension: 'spreading: sloughy floor, inflamed or undermined edge, getting bigger',
   Transition: 'cleaning up: slough separating, early granulation, edge settling',
