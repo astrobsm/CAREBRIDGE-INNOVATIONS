@@ -1,0 +1,49 @@
+/**
+ * The patient briefing deck: slides built from the patient's records and the
+ * owner-approved care text only (no written-up summary). The same slides drive
+ * the live slideshow and the PowerPoint download.
+ */
+
+export type CalloutTone = 'danger' | 'warn' | 'info' | 'ok';
+
+export type SlideBlock =
+  | { kind: 'bullets'; heading?: string; items: string[] }
+  | { kind: 'steps'; heading?: string; items: string[] }
+  | { kind: 'kv'; heading?: string; rows: [string, string][] }
+  | { kind: 'table'; heading?: string; head: string[]; rows: string[][] }
+  | { kind: 'callout'; tone: CalloutTone; text: string };
+
+export type BriefingSection =
+  | 'title' | 'glance' | 'safety' | 'diagnosis' | 'problems' | 'aims' | 'team'
+  | 'medicines' | 'drug_info' | 'investigations' | 'monitoring' | 'wounds'
+  | 'feeding' | 'tasks' | 'physio' | 'procedures' | 'escalation' | 'summary';
+
+export interface Slide {
+  /** Stable across rebuilds, so the viewer stays on the same slide when the records change. */
+  id: string;
+  section: BriefingSection;
+  title: string;
+  subtitle?: string;
+  blocks: SlideBlock[];
+  /** Points for whoever presents (the coordinator or educator). */
+  notes: string[];
+  /** Wording still awaiting the owner's clinical sign-off. */
+  draft?: boolean;
+}
+
+export interface Briefing {
+  setting: 'home_care' | 'ward';
+  patientName: string;
+  /** "Ward 2, bed 4" or "Home care". */
+  where: string;
+  builtAt: Date;
+  slides: Slide[];
+}
+
+export const SECTION_LABEL: Record<BriefingSection, string> = {
+  title: 'Title', glance: 'At a glance', safety: 'Safety alerts', diagnosis: 'Diagnosis', problems: 'Problems',
+  aims: 'Aims of treatment', team: 'The team', medicines: 'Medicines', drug_info: 'Drug information',
+  investigations: 'Investigations', monitoring: 'Monitoring and review', wounds: 'Wound care', feeding: 'Feeding and nutrition',
+  tasks: 'Care tasks', physio: 'Physiotherapy', procedures: 'Planned procedures', escalation: 'When to call for help',
+  summary: 'Summary',
+};
