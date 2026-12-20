@@ -67,6 +67,8 @@ export interface PlanRestrictions {
   fluidMlMax?: number | null;
   /** Heart failure: sodium is reported per item (set sodiumMgMax for the limit). */
   heartFailure?: boolean;
+  /** Cancer: the food rules in data/cancerDiet.ts; food safety too on treatment or with a low white count. */
+  cancer?: { foodSafety?: boolean } | null;
   /** How the food is taken (by mouth, NG, PEG). A blended tube plan uses only foods that blend smooth. */
   feeding?: FeedingInput;
 }

@@ -11,7 +11,7 @@
  * comes from knee height, medial tibial length or ulna, shown with its SEE.
  */
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import type { ClinicalContext, NutritionPatient } from '../../engine/types';
@@ -27,6 +27,7 @@ import { ACTIVE_NUTRITION_CONFIG } from '../../engine/config';
 import type { PlannerPrefill } from '../../mealPlan/patientPrefill';
 import UnitNumberField from '../../../../components/common/UnitNumberField';
 import { FeedingRouteFields } from './FeedingRouteFields';
+import { estimateBody, type BodyEstimate } from '../../mealPlan/bodyEstimate';
 import { SupplementsPanel } from './SupplementsPanel';
 import type { RecordLabs } from '../../../patient-record/labs';
 
@@ -114,17 +115,26 @@ export default function AssessmentTab(props: Props) {
   const [busy, setBusy] = useState(false);
   const [muac, setMuac] = useState('');
   const [tibial, setTibial] = useState('');
+  const [knee, setKnee] = useState('');
   const [recalc, setRecalc] = useState<{ from: NutritionAssessmentRecord; record: NutritionAssessmentRecord } | null>(null);
-
-  if (!patientId) return <p className="text-gray-500 text-sm p-6 text-center">Choose a patient to assess.</p>;
 
   const muacCm = num(muac);
   const tibialCm = num(tibial);
-  const anthropometry = { ...(muacCm != null ? { muacCm } : {}), ...(tibialCm != null ? { tibialLengthCm: tibialCm } : {}) };
+  const kneeCm = num(knee);
+  const anthropometry = { ...(muacCm != null ? { muacCm } : {}), ...(tibialCm != null ? { tibialLengthCm: tibialCm } : {}), ...(kneeCm != null ? { kneeHeightCm: kneeCm } : {}) };
+  // Estimated weight and height go to the patient (marked estimated), so the meal plan and the targets use them.
+  const body = estimateBody(props.patient, { muacCm, kneeHeightCm: kneeCm, tibialLengthCm: tibialCm });
+  const patchKey = body.patch ? JSON.stringify(body.patch) : '';
+  useEffect(() => {
+    if (body.patch) props.onPatient({ ...props.patient, ...body.patch });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patchKey]);
+
+  if (!patientId) return <p className="text-gray-500 text-sm p-6 text-center">Choose a patient to assess.</p>;
   const extras = () => ({ patient: props.patient, context: props.context, must: { acuteDiseaseEffect: acute }, anthropometry });
   // Live: the height the assessment will use (measured, or estimated with its SEE).
   const height = resolveHeight({ ageYears: props.patient.ageYears, sex: props.patient.sex, heightCm: props.patient.heightCm,
-    heightSource: props.patient.heightSource, tibialLengthCm: tibialCm });
+    heightSource: props.patient.heightSource, tibialLengthCm: tibialCm, kneeHeightCm: kneeCm });
   const muacMissing = muacCm == null;
   const run = async () => {
     if (muacMissing) { toast.error('MUAC is required'); return; }
@@ -174,8 +184,13 @@ export default function AssessmentTab(props: Props) {
               <input type="number" step="0.1" inputMode="decimal" className="input w-full" value={tibial} onChange={e => setTibial(e.target.value)} />
               <span className="block text-xs text-gray-500">{ACTIVE_NUTRITION_CONFIG.anthropometry.tibialHeight?.value.howToMeasure} For height when the patient cannot stand.</span>
             </label>
+            <label className="text-sm">Knee height (cm)
+              <input type="number" step="0.1" inputMode="decimal" className="input w-full" value={knee} onChange={e => setKnee(e.target.value)} data-testid="knee-height" />
+              <span className="block text-xs text-gray-500">Lying, knee and ankle bent at 90°: from the heel to the top of the knee. With the MUAC it gives the weight; it also gives the height.</span>
+            </label>
           </div>
           <HeightLine h={height} />
+          <WeightLine b={body} patient={props.patient} />
         </div>
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" checked={acute === true} onChange={e => setAcute(e.target.checked ? true : false)} />
@@ -255,7 +270,7 @@ function Estimates({ title, rows }: { title: string; rows: [string, string, stri
 /** The height used, how it was obtained, and its SEE when estimated. */
 function HeightLine({ h }: { h: HeightEstimate | undefined }) {
   if (!h) return null;
-  if (h.value == null) return <p className="text-xs text-amber-800" data-testid="height-line">Height: not available — measure it, or enter a tibial length.</p>;
+  if (h.value == null) return <p className="text-xs text-amber-800" data-testid="height-line">Height: not available — measure it, or enter a knee height or tibial length.</p>;
   const how = h.heightMethod === 'measured' ? 'measured' : h.heightMethod === 'reported' ? 'reported by the patient'
     : h.heightMethod === 'tibial_length' ? 'estimated from tibial length' : h.heightMethod === 'knee_height' ? 'estimated from knee height'
       : h.heightMethod === 'ulna_length' ? 'estimated from ulna length' : h.method;
@@ -267,6 +282,23 @@ function HeightLine({ h }: { h: HeightEstimate | undefined }) {
       {caveats.map((c, i) => <p key={i} className="text-xs text-amber-800">{c}</p>)}
     </div>
   );
+}
+
+/** The weight used: measured, or estimated from knee height + MUAC (Ross), and that it feeds the meal plan. */
+function WeightLine({ b, patient }: { b: BodyEstimate; patient: NutritionPatient }) {
+  if (patient.weightKg != null && patient.weightSource !== 'estimated') {
+    return <p className="text-xs text-gray-600" data-testid="weight-line">Weight {patient.weightKg} kg ({patient.weightSource ?? 'measured'}).</p>;
+  }
+  if (b.weight && b.weight.status === 'computed' && typeof b.weight.value === 'number') {
+    const eq = b.weight.assumptions.find(a => a.startsWith('Equation'));
+    return (
+      <div className="text-sm bg-sky-50 border border-sky-200 rounded-lg p-2" data-testid="weight-line">
+        <p>Weight <b>{b.weight.value} kg</b> — estimated from knee height and MUAC.</p>
+        <p className="text-xs text-gray-600">{eq} Used for the energy and protein targets and the meal plan, marked "estimated"; weigh the patient when you can.</p>
+      </div>
+    );
+  }
+  return <p className="text-xs text-amber-800" data-testid="weight-line">{b.weightNote ?? 'Weight: not available.'}</p>;
 }
 
 /** A stored older-config assessment beside its recalculation: nothing is changed until "Save as new". */

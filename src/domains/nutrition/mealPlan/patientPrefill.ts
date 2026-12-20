@@ -48,7 +48,7 @@ export interface PrefillSource {
   /** Saved nutrition assessments (newest is used). */
   /** The record's results (patient-record resolver): blood results set the salt and potassium limits. */
   labs?: RecordLabs;
-  assessments?: { id: string; assessedAt?: string | Date; mustScore?: unknown; bmi?: number; engine?: { input?: { context?: ClinicalContext } } }[];
+  assessments?: { id: string; assessedAt?: string | Date; mustScore?: unknown; bmi?: number; engine?: { input?: { context?: ClinicalContext }; result?: unknown } }[];
   now?: Date;
 }
 
@@ -81,7 +81,7 @@ const CONDITION_RULES: { key: keyof Flags; re: RegExp; label: string }[] = [
   { key: 'pressureInjury', re: /pressure (sore|injury|ulcer)|bed ?sores?|decubitus/i, label: 'Pressure sore' },
   { key: 'diabeticFoot', re: /diabetic foot|\bDFU\b/i, label: 'Diabetic foot ulcer' },
   { key: 'hypertension', re: /hypertens|\bHTN\b|high blood pressure/i, label: 'High blood pressure' },
-  { key: 'cirrhosis', re: /cirrho|ascites/i, label: 'Liver cirrhosis / ascites' },
+  { key: 'cirrhosis', re: /cirrho|ascites|chronic liver|liver disease|\bCLD\b|hepatic (failure|encephalopathy)/i, label: 'Liver cirrhosis / ascites' },
   { key: 'oedema', re: /(?<!lymph|lympho)o?edema|anasarca/i, label: 'Oedema' },
   { key: 'wound', re: /ulcer|wound|pressure (sore|injury)|bed ?sores?|\bDFU\b|diabetic foot|fasciitis|gangrene|abscess|graft|flap|dehiscence|laceration|degloving|fistula/i, label: 'Wound' },
   { key: 'sepsis', re: /sepsis|septic/i, label: 'Sepsis' },
@@ -207,8 +207,21 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
   };
   if (latest?.engine?.input?.context) sources.push({ field: 'Clinical context', value: 'from the last assessment', source: `nutrition assessment ${toIso(latest.assessedAt)?.slice(0, 10) ?? ''}`.trim() });
 
+  // No weight or height on record: the last assessment's estimate (knee height + MUAC, tibial length), marked estimated.
+  const last = latest?.engine?.result as { status?: string; weight?: { status?: string; value?: unknown; method?: string }; height?: { status?: string; value?: unknown; method?: string } } | undefined;
+  const fromAssessment: Partial<NutritionPatient> = {};
+  if (input.patient.weightKg == null && last?.status !== 'refer' && last?.weight?.status === 'computed' && typeof last.weight.value === 'number') {
+    fromAssessment.weightKg = last.weight.value; fromAssessment.weightSource = 'estimated';
+    sources.push({ field: 'Weight', value: `${last.weight.value} kg (estimated)`, source: `nutrition assessment ${toIso(latest!.assessedAt)?.slice(0, 10) ?? ''} — ${last.weight.method ?? 'estimate'}`.trim() });
+  }
+  if (input.patient.heightCm == null && last?.status !== 'refer' && last?.height?.status === 'computed' && typeof last.height.value === 'number') {
+    fromAssessment.heightCm = last.height.value; fromAssessment.heightSource = 'estimated';
+    sources.push({ field: 'Height', value: `${last.height.value} cm (estimated)`, source: `nutrition assessment ${toIso(latest!.assessedAt)?.slice(0, 10) ?? ''} — ${last.height.method ?? 'estimate'}`.trim() });
+  }
+
   const patient: NutritionPatient = {
     ...input.patient,
+    ...fromAssessment,
     pregnant: flags.pregnant,
     lactating: flags.lactating,
     dialysis: flags.dialysis,

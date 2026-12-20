@@ -12,16 +12,18 @@
 import type { CostTier, FoodAvailability, NutrientKey } from '../types';
 import { TEXTURE_ORDER, type DietTag } from '../data/plannerCatalogue';
 import { isTubeBlendable } from '../data/tubeFeeding';
+import { CANCER_ALWAYS_AVOID, CANCER_FOOD_SAFETY_AVOID } from '../data/cancerDiet';
 import { tubeFeedOf } from './feeding';
 import type { PlannerConfig } from './config';
 import type { PlanComponent } from './catalogue';
 import type { PlanRestrictions, ReligiousRestriction } from './types';
 
-export type RestrictionCategory = 'allergy' | 'religious' | 'preference' | 'budget' | 'preparer' | 'texture' | 'tube' | 'diabetes' | 'unknown_value';
+export type RestrictionCategory = 'allergy' | 'religious' | 'preference' | 'budget' | 'preparer' | 'texture' | 'tube' | 'diabetes' | 'cancer' | 'unknown_value';
 
 export const CATEGORY_LABEL: Record<RestrictionCategory, string> = {
   allergy: 'food allergies', religious: 'religious restrictions', preference: 'food preferences (avoid list)',
   budget: 'budget tier', preparer: 'meal preparer (availability)', texture: 'texture modification', tube: 'tube feeding (blends smooth)', diabetes: 'diabetic carbohydrate control (no sugar-sweetened items)',
+  cancer: 'cancer food rules (no alcohol, processed meat or sugary drinks; food safety on treatment)',
   unknown_value: 'a limited nutrient that is not known for the food (cannot be shown to stay within the limit)',
 };
 
@@ -59,7 +61,7 @@ const RELIGIOUS_TAGS: Record<ReligiousRestriction, DietTag[]> = {
 };
 
 const TAGS = new Set<DietTag>(['pork', 'alcohol', 'beef', 'goat', 'poultry', 'fish', 'shellfish', 'offal', 'egg', 'milk', 'groundnut', 'tree_nut',
-  'gluten', 'fried', 'added_sugar', 'sugary_drink', 'raw_vegetable']);
+  'gluten', 'fried', 'added_sugar', 'sugary_drink', 'raw_vegetable', 'processed_meat', 'street_food', 'uncooked']);
 
 const positiveOrNull = (v: number | null | undefined): number | null => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null);
 
@@ -79,6 +81,10 @@ export function resolveRestrictions(r: PlanRestrictions = {}, config: PlannerCon
   if (diabetes) {
     add('added_sugar', { category: 'diabetes', text: 'diabetes: contains added sugar' });
     add('sugary_drink', { category: 'diabetes', text: 'diabetes: sugar-sweetened drink' });
+  }
+  if (r.cancer) {
+    for (const rule of CANCER_ALWAYS_AVOID) add(rule.tag, { category: 'cancer', text: rule.why });
+    if (r.cancer.foodSafety) for (const rule of CANCER_FOOD_SAFETY_AVOID) add(rule.tag, { category: 'cancer', text: rule.why });
   }
   const ckd = r.ckd ?? null;
   let potassium = positiveOrNull(ckd?.potassiumMgMax) ?? positiveOrNull(r.potassiumMgMax);

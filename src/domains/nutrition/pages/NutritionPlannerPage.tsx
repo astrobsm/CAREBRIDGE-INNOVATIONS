@@ -129,6 +129,8 @@ export default function NutritionPlannerPage() {
               practice={{ name: data?.hospitalName ?? 'AstroHEALTH clinic', phone: data?.hospitalPhone }}
               patient={patient} context={context} onContext={setContext}
               initialRestrictions={data?.prefill.restrictions ?? {}}
+              prefillConditions={data?.prefill.conditions ?? null}
+              diagnoses={data?.prefill.diagnoses ?? []}
               display={{
                 name: data?.prefill.display.name ?? '', hospitalNumber: data?.prefill.display.hospitalNumber ?? '', phone: data?.prefill.display.phone ?? '',
                 diagnoses: [...new Set((data?.prefill.diagnoses ?? []).map(d => d.value))],

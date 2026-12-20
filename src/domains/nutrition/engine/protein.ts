@@ -15,7 +15,7 @@ import { catabolicStates, type ClinicalContext, type NutritionPatient } from './
 const C = ACTIVE_NUTRITION_CONFIG;
 
 export interface ProteinEstimate extends Estimate<number | Range> {
-  id: 'ward' | 'icu' | 'burns_wounds' | 'obese_icu' | 'ckd_non_dialysis';
+  id: 'ward' | 'icu' | 'burns_wounds' | 'obese_icu' | 'ckd_non_dialysis' | 'liver';
   /** g/kg/day applied, and the weight it was applied to. */
   gPerKg: NumericRange | { low: number; high: null };
   weightBasis: 'actual' | 'ideal' | 'adjusted' | null;
@@ -88,6 +88,11 @@ export function estimateProtein(req: ProteinRequest, config: NutritionConfig = C
       range, wardBasis, wardKg, [P.ckdNonDialysis.sourceId], wardExtra);
     e.warnings.unshift('Reduced protein for CKD: physician to confirm.');
     return [e];
+  }
+  // Liver disease (config 2.2.0 on): protein kept up, never restricted (ESPEN 2019).
+  if (ctx.liverDisease && P.liverDisease) {
+    return [make('liver', 'Chronic liver disease / cirrhosis (ESPEN 2019)', P.liverDisease.value, wardBasis, wardKg,
+      [P.liverDisease.sourceId, ...(obese ? [P.wardObeseAdjustedFromBmi.sourceId] : [])], wardExtra)];
   }
   return [make('ward', 'Hospital ward', P.ward.value, wardBasis, wardKg,
     [P.ward.sourceId, ...(obese ? [P.wardObeseAdjustedFromBmi.sourceId] : [])], wardExtra)];

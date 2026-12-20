@@ -7,21 +7,24 @@
 import { NUTRITION_CONFIG_V1 } from './nutritionConfig.v1';
 import { NUTRITION_CONFIG_V2 } from './nutritionConfig.v2';
 import { NUTRITION_CONFIG_V2_1 } from './nutritionConfig.v2_1';
+import { NUTRITION_CONFIG_V2_2 } from './nutritionConfig.v2_2';
 import type { NutritionConfig, RegressionEquation } from './types';
 
 export * from './types';
 export { NUTRITION_CONFIG_V1 } from './nutritionConfig.v1';
 export { NUTRITION_CONFIG_V2 } from './nutritionConfig.v2';
 export { NUTRITION_CONFIG_V2_1 } from './nutritionConfig.v2_1';
+export { NUTRITION_CONFIG_V2_2 } from './nutritionConfig.v2_2';
 
-/** New assessments use v2.1 (v2 + the Ross knee-height/MUAC weight equations). v1 and v2 stay for stored assessments. */
-export const ACTIVE_NUTRITION_CONFIG: NutritionConfig = NUTRITION_CONFIG_V2_1;
+/** New assessments use v2.2 (v2.1 + cancer stress factors and liver-disease protein). v1, v2 and v2.1 stay for stored assessments. */
+export const ACTIVE_NUTRITION_CONFIG: NutritionConfig = NUTRITION_CONFIG_V2_2;
 
 /** Every config version the app knows, by version string. */
 export const NUTRITION_CONFIGS: Record<string, NutritionConfig> = {
   [NUTRITION_CONFIG_V1.version]: NUTRITION_CONFIG_V1,
   [NUTRITION_CONFIG_V2.version]: NUTRITION_CONFIG_V2,
   [NUTRITION_CONFIG_V2_1.version]: NUTRITION_CONFIG_V2_1,
+  [NUTRITION_CONFIG_V2_2.version]: NUTRITION_CONFIG_V2_2,
 };
 
 /** Every regression equation in a config, by id. */

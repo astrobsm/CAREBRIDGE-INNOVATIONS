@@ -43,6 +43,8 @@ export interface PlannerForm {
   startDate?: Date;
   /** Tube feeding with a commercial feed: its label values. */
   formula?: Partial<FormulaProduct> | null;
+  /** Harris-Benedict activity and stress factors (from the conditions panel). */
+  energyFactors?: { activity?: string; stress?: string } | null;
 }
 
 export interface PlanEdits {
@@ -85,7 +87,7 @@ export function targetsInputOf(form: PlannerForm): TargetsInput {
     patient: form.patient,
     context: form.context,
     goal: { direction: form.goal, targetWeightKg: form.targetWeightKg ?? null, clinicianOverride: form.clinicianOverride ?? null },
-    energy: form.energyKcal ? { kcal: form.energyKcal } : undefined,
+    energy: form.energyKcal ? { kcal: form.energyKcal } : form.energyFactors ? { harrisBenedictFactors: form.energyFactors } : undefined,
     proteinG: form.proteinG ?? null,
   };
 }

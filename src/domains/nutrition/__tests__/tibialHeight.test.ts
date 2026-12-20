@@ -9,7 +9,7 @@ import {
   assessNutrition, heightFromTibialLength, resolveHeight, screenMust, auditConfig,
   ACTIVE_NUTRITION_CONFIG, NUTRITION_CONFIG_V1,
 } from '../engine';
-import { NUTRITION_CONFIG_V2, NUTRITION_CONFIGS } from '../engine/config';
+import { NUTRITION_CONFIG_V2, NUTRITION_CONFIG_V2_1, NUTRITION_CONFIG_V2_2, NUTRITION_CONFIGS } from '../engine/config';
 
 describe('height from medial tibial length (config v2)', () => {
   // MT 35 cm, hand-calculated:
@@ -72,14 +72,28 @@ describe('height: order of preference (v2)', () => {
 describe('assessment with config v2', () => {
   const bedBound = { patient: { ageYears: 40, sex: 'female' as const }, anthropometry: { tibialLengthCm: 35, muacCm: 22 }, must: { acuteDiseaseEffect: false } };
 
-  it('new assessments use v2.1 (v2 plus the Ross weight equations); v2 stays for stored assessments', () => {
-    expect(ACTIVE_NUTRITION_CONFIG.version).toBe('2.1.0');
-    expect(assessNutrition(bedBound).configVersion).toBe('2.1.0');
+  it('new assessments use v2.2 (v2.1 plus cancer stress factors and liver protein); v2 and v2.1 stay for stored assessments', () => {
+    expect(ACTIVE_NUTRITION_CONFIG.version).toBe('2.2.0');
+    expect(assessNutrition(bedBound).configVersion).toBe('2.2.0');
     expect(auditConfig(NUTRITION_CONFIG_V2)).toEqual([]);
+    expect(auditConfig(NUTRITION_CONFIG_V2_1)).toEqual([]);
     expect(auditConfig(ACTIVE_NUTRITION_CONFIG)).toEqual([]);
-    expect(Object.keys(NUTRITION_CONFIGS)).toEqual(['1.0.0', '2.0.0', '2.1.0']);
+    expect(Object.keys(NUTRITION_CONFIGS)).toEqual(['1.0.0', '2.0.0', '2.1.0', '2.2.0']);
+    // v2.2 adds three stress factors, one protein range and two citations; nothing else moves.
+    const { energy: e22, protein: p22, sources: so22, version: _v3, effectiveDate: _d3, changelog: _c3, ...rest22 } = NUTRITION_CONFIG_V2_2;
+    const { energy: e21, protein: p21, sources: so21, version: _v4, effectiveDate: _d4, changelog: _c4, ...rest21b } = NUTRITION_CONFIG_V2_1;
+    expect(rest22).toEqual(rest21b);
+    const { stressFactors: sf22, ...eRest22 } = e22; const { stressFactors: sf21, ...eRest21 } = e21;
+    expect(eRest22).toEqual(eRest21);
+    expect(Object.keys(sf22).filter(k => !(k in sf21))).toEqual(['cancer_stable', 'cancer_treatment', 'cancer_cachexia']);
+    for (const k of Object.keys(sf21)) expect(sf22[k]).toEqual(sf21[k]);
+    expect([sf22.cancer_stable.factor, sf22.cancer_treatment.factor, sf22.cancer_cachexia.factor]).toEqual([1.1, 1.2, 1.3]);
+    const { liverDisease, ...pRest22 } = p22;
+    expect(pRest22).toEqual(p21);
+    expect(liverDisease?.value).toEqual({ low: 1.2, high: 1.5 });
+    expect(Object.keys(so22).filter(k => !(k in so21))).toEqual(['espenLiver2019', 'ownerCancerStress20261220']);
     // v2.1 changes only the weight equations and their citation.
-    const { anthropometry: a21, sources: s21, version: _v, effectiveDate: _d, changelog: _c, ...rest21 } = ACTIVE_NUTRITION_CONFIG;
+    const { anthropometry: a21, sources: s21, version: _v, effectiveDate: _d, changelog: _c, ...rest21 } = NUTRITION_CONFIG_V2_1;
     const { anthropometry: a2, sources: s2, version: _v2, effectiveDate: _d2, changelog: _c2, ...rest2 } = NUTRITION_CONFIG_V2;
     expect(rest21).toEqual(rest2);
     expect({ ...a21, weightEquations: null }).toEqual({ ...a2, weightEquations: null });

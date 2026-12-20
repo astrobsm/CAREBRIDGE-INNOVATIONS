@@ -217,6 +217,8 @@ export interface NutritionConfig {
     burnsAndLargeWounds: Sourced<NumericRange>;
     obeseIcu: Sourced<{ bmi30to40GPerKgIbw: number; bmiFrom40GPerKgIbw: number }>;
     ckdNonDialysis: Sourced<{ nonDiabetic: NumericRange; diabetic: NumericRange }>;
+    /** Chronic liver disease / cirrhosis, ward patients (config 2.2.0 on). */
+    liverDisease?: Sourced<NumericRange>;
     /** Ward patients with BMI ≥ this are dosed on adjusted body weight. */
     wardObeseAdjustedFromBmi: Sourced<number>;
   };

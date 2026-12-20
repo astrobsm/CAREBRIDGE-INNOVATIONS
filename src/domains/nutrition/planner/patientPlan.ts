@@ -5,6 +5,7 @@
  */
 
 import { FOOD_COMPOSITION_ACKNOWLEDGEMENT } from '../data/foodSourceAcknowledgement';
+import { CANCER_ADVICE, CANCER_FOOD_SAFETY_ADVICE } from '../data/cancerDiet';
 import type { PlanItem, WeeklyMealPlan } from './types';
 
 export interface PatientPlanLine {
@@ -51,6 +52,10 @@ export function toPatientPlan(plan: WeeklyMealPlan, opts: { igboLabels?: boolean
   if (plan.restrictions.diabetes) tips.push('Avoid sugar, sweet drinks (zobo, kunu, soft drinks) and sweet snacks. Spread starchy foods across the day.');
   if (plan.restrictions.ckd) tips.push('Keep to the portions shown: they are set for your kidneys (potassium, phosphate and protein).');
   if (plan.restrictions.sodiumMgMax) tips.push('Do not add salt or stock cubes at the table.');
+  if (plan.restrictions.cancer) {
+    tips.push(...CANCER_ADVICE);
+    if (plan.restrictions.cancer.foodSafety) tips.push(...CANCER_FOOD_SAFETY_ADVICE);
+  }
   if (plan.restrictions.texture && plan.restrictions.texture !== 'regular') tips.push(`All food should be ${plan.restrictions.texture}; follow the preparation notes.`);
   if (plan.supplementsUsed) tips.push('Take the supplement drink(s) as written; they are part of the plan, not an extra.');
   return {
