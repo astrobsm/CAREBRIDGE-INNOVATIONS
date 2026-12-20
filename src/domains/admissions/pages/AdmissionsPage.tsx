@@ -55,6 +55,8 @@ import MultiCheckSelect from '../../../components/common/MultiCheckSelect';
 import { dedupe, parseLegacy } from '../../../components/common/multiCheckSelectLogic';
 import { ALLERGY_GROUPS, ALLERGY_OPTIONS, COMORBIDITY_GROUPS, COMORBIDITY_OPTIONS } from '../../../data/conditionLists';
 import { ageFromDob } from '../risk/ageGroups';
+import NurseLinksSheet from '../../ward-nurse/components/NurseLinksSheet';
+import { canAdminister } from '../../medications/administer';
 
 const admissionSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -149,6 +151,10 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
 
   // Use the new patient map hook for efficient lookups
   const patientMap = usePatientMap();
+
+  // Nurse charting links for admitted patients (src/domains/ward-nurse).
+  const [showNurseLinks, setShowNurseLinks] = useState(false);
+  const canNurseLinks = !!user && (canAdminister(user) || ['super_admin', 'hospital_admin'].includes(user.role));
 
   const userMap = useMemo(() => {
     const map = new Map<string, UserType>();
@@ -432,14 +438,38 @@ export default function AdmissionsPage({ embedded: _embedded = false }: Admissio
             Manage patient admissions with real-time duration tracking
           </p>
         </div>
-        <button
-          onClick={() => setShowModal(true)}
-          className="btn btn-primary flex items-center gap-2 w-full sm:w-auto"
-        >
-          <Plus size={18} />
-          New Admission
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">
+          {canNurseLinks && (
+            <button
+              type="button"
+              onClick={() => setShowNurseLinks(true)}
+              className="btn btn-secondary flex items-center justify-center gap-2 w-full sm:w-auto"
+              data-testid="nurse-links-open"
+            >
+              <UserCheck size={18} />
+              Nurse links
+            </button>
+          )}
+          <button
+            onClick={() => setShowModal(true)}
+            className="btn btn-primary flex items-center justify-center gap-2 w-full sm:w-auto"
+          >
+            <Plus size={18} />
+            New Admission
+          </button>
+        </div>
       </div>
+
+      {canNurseLinks && user && showNurseLinks && (
+        <NurseLinksSheet
+          open={showNurseLinks}
+          onClose={() => setShowNurseLinks(false)}
+          admissions={(admissions ?? []).filter(a => a.status === 'active')}
+          patientLabel={id => { const p = patientMap.get(id); return p ? `${patientFullName(p)}${p.hospitalNumber ? ` (${p.hospitalNumber})` : ''}` : 'Patient'; }}
+          nurses={nurses}
+          actor={{ id: user.id, name: `${user.firstName ?? ''} ${user.lastName ?? ''}`.trim() || user.email, hospitalId: user.hospitalId ?? null }}
+        />
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">

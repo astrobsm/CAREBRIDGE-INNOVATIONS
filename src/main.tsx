@@ -14,6 +14,9 @@
  *
  * /astrohealth is the public website (src/domains/public-site): the same rule,
  * two anonymous RPCs and the public site-media bucket, nothing of the EMR.
+ *
+ * /nurse-link/<token> is a nurse's charting link for admitted patients
+ * (src/domains/ward-nurse/public): the same rule, four anonymous RPCs.
  */
 
 import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
@@ -25,6 +28,7 @@ import { isPublicConsentLinkPath } from './domains/consent-share/route';
 import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/home-care/route';
 import { isPublicVerifyStaffPath } from './domains/staff-id-cards/route';
 import { isPublicSitePath } from './domains/public-site/route';
+import { isPublicNurseLinkPath } from './domains/ward-nurse/route';
 
 // /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
 // the same rule, three anonymous RPCs and nothing of the EMR.
@@ -55,6 +59,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
   // Normally served from astrohealth.html (vercel.json); this covers index.html
   // answering instead (the EMR's service worker, a local preview).
   void import('./domains/public-site/boot');
+} else if (isPublicNurseLinkPath(window.location.pathname)) {
+  // /nurse-link/<token>: a nurse charts for the admitted patients staff assigned.
+  void import('./domains/ward-nurse/public/boot');
 } else if (isPublicReviewPath(window.location.pathname)) {
   void import('./domains/review-share/viewer/boot');
 } else {
