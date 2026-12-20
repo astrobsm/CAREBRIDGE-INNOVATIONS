@@ -23,6 +23,7 @@ import {
 import { FeedingChart, FeedingFields, feedingDetails, newFeedingForm, type FeedingForm } from './FeedingParts';
 import { drainNames, FluidFields, fluidDetails, IoChart, newFluidForm, VitalsChart, VitalsFields, vitalsDetails, type FluidForm, type VitalsForm } from './ChartParts';
 import { createFamilyApi, familyEnvConfig, loadName, loadQueue, saveName, saveQueue, type FamilyApi, type QueueStore } from './api';
+import { LinkBriefingButton } from '../../../briefing/link/LinkBriefingButton';
 
 export const FAMILY_PAGE_TITLE = 'AstroHEALTH — care at home';
 
@@ -237,6 +238,7 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
         <h1 className="text-xl font-bold">Care for {doc.patient.firstName}</h1>
         <p className="text-sm text-gray-600">{doc.practice.name}. Tick each task when it is done.</p>
       </header>
+      <LinkBriefingButton kind="family" token={token ?? ''} pin={() => pinRef.current ?? ''} />
       {queue.length > 0 && (
         <div className="rounded-xl bg-amber-50 border border-amber-300 p-3 flex items-center justify-between gap-2" data-testid="hcf-queue">
           <span>{queue.length} entr{queue.length === 1 ? 'y' : 'ies'} not sent yet (kept on this phone).</span>

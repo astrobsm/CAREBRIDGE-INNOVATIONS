@@ -1,0 +1,73 @@
+/**
+ * The briefing as stored on the server for the team links
+ * (patient_briefings.deck, supabase/migrations/20270101100000_patient_briefings.sql).
+ */
+import type { Briefing, BriefingSection, Slide, SlideBlock } from './types';
+import { SECTION_LABEL } from './types';
+
+export const STORED_VERSION = 1;
+/** The server refuses a deck larger than this (octet_length of the JSON). */
+export const MAX_STORED_BYTES = 600_000;
+
+export interface StoredBriefing {
+  v: typeof STORED_VERSION;
+  setting: Briefing['setting'];
+  patientName: string;
+  where: string;
+  builtAt: string;
+  slides: Slide[];
+}
+
+export function toStored(b: Briefing): StoredBriefing {
+  return { v: STORED_VERSION, setting: b.setting, patientName: b.patientName, where: b.where, builtAt: b.builtAt.toISOString(), slides: b.slides };
+}
+
+const str = (x: unknown, max = 4000) => (typeof x === 'string' ? x.slice(0, max) : '');
+const strs = (x: unknown) => (Array.isArray(x) ? x.map(v => str(v)).filter(Boolean).slice(0, 80) : []);
+
+function block(x: unknown): SlideBlock | null {
+  if (!x || typeof x !== 'object') return null;
+  const b = x as Record<string, unknown>;
+  const heading = str(b.heading, 300) || undefined;
+  switch (b.kind) {
+    case 'bullets': case 'steps': return { kind: b.kind, heading, items: strs(b.items) };
+    case 'kv': return { kind: 'kv', heading, rows: (Array.isArray(b.rows) ? b.rows : []).slice(0, 40).map(r => [str((r as unknown[])?.[0], 200), str((r as unknown[])?.[1])] as [string, string]) };
+    case 'table': return { kind: 'table', heading, head: strs(b.head).slice(0, 8), rows: (Array.isArray(b.rows) ? b.rows : []).slice(0, 40).map(r => strs(r).slice(0, 8)) };
+    case 'callout': return ['danger', 'warn', 'info', 'ok'].includes(b.tone as string) ? { kind: 'callout', tone: b.tone as 'danger', text: str(b.text) } : null;
+    default: return null;
+  }
+}
+
+/** Reads a stored deck defensively (it came over the network); null when it is not one. */
+export function fromStored(x: unknown): Briefing | null {
+  if (!x || typeof x !== 'object') return null;
+  const s = x as Record<string, unknown>;
+  if (s.v !== STORED_VERSION || !Array.isArray(s.slides)) return null;
+  const builtAt = new Date(str(s.builtAt, 40));
+  const slides: Slide[] = s.slides.slice(0, 300).map((y, i) => {
+    const o = (y ?? {}) as Record<string, unknown>;
+    const section = (str(o.section, 40) in SECTION_LABEL ? o.section : 'summary') as BriefingSection;
+    return {
+      id: str(o.id, 120) || `s${i}`, section, title: str(o.title, 300), subtitle: str(o.subtitle, 300) || undefined,
+      blocks: (Array.isArray(o.blocks) ? o.blocks : []).map(block).filter((b): b is SlideBlock => !!b),
+      notes: strs(o.notes), draft: o.draft === true || undefined,
+    };
+  });
+  return {
+    setting: s.setting === 'ward' ? 'ward' : 'home_care',
+    patientName: str(s.patientName, 200), where: str(s.where, 200),
+    builtAt: Number.isNaN(builtAt.getTime()) ? new Date(0) : builtAt, slides,
+  };
+}
+
+/** Changes when what the slides say changes (not when only the build time does). */
+export function contentHash(b: Briefing): string {
+  const text = JSON.stringify([b.patientName, b.where, b.slides]);
+  let h1 = 0x811c9dc5, h2 = 0x01000193;
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+    h2 = Math.imul(h2 + c, 2246822519) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}${text.length.toString(16)}`;
+}
