@@ -32,6 +32,7 @@ import type { ProseSummary } from '../../clerking/records';
 import { clerkingFacts, noteWithSummary, summariseClerking } from '../../clerking/summary';
 import { requestClaudeSummary } from '../../clerking/summaryAi';
 import { ProseSummaryBlock } from './ProseSummaryBlock';
+import { ReadableClerking } from './ReadableClerking';
 import { ComplaintsEditor, ExamEditor, VitalsEditor } from './sections';
 import { HistoryEditor } from './HistoryEditor';
 import { SuggestionReview } from './SuggestionReview';
@@ -395,7 +396,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
                     <button type="button" className="text-xs underline" onClick={() => { navigator.clipboard?.writeText(noteWithSummary(narrative, proseSummary)); toast.success('Copied'); }}>Copy</button>
                     <button type="button" className="text-xs underline" onClick={() => setShowNarrative(s => !s)}>{showNarrative ? 'Hide' : 'Show'}</button>
                   </div>
-                  <pre className="whitespace-pre-wrap text-xs text-gray-800 bg-white border rounded-lg p-3 max-h-96 overflow-auto font-sans">{narrative}</pre>
+                  <div className="bg-white border rounded-lg px-3.5 py-3 max-h-[32rem] overflow-auto"><ReadableClerking text={narrative} /></div>
                 </Section>
               </>
             )}

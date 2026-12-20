@@ -79,6 +79,7 @@ import { patientLines } from '../../medications/lines';
 import FluidsTab from '../../fluids/components/FluidsTab';
 import type { TimelinePhoto } from '../patientTimeline';
 import { patientFullName } from '../../../utils/patientName';
+import { ReadableClerking } from '../../clinical/components/clerking/ReadableClerking';
 // Discharge assessment, take-home medicines, care plan and follow-up (loaded when opened).
 const PatientDischargeSheet = lazy(() => import('../../discharge/components/PatientDischargeSheet'));
 
@@ -550,7 +551,6 @@ function TimelineList({ items, empty }: { items: TimelineItem[]; empty: string }
             <span className="flex-1 min-w-0">
               <span className="block text-sm font-medium text-gray-900">{i.title}</span>
               {i.detail && <span className="block text-sm text-gray-600 truncate">{i.detail}</span>}
-              {i.summary && <span className="block text-xs text-gray-600 mt-0.5 line-clamp-3 whitespace-pre-line">{i.summary}</span>}
               {i.thumbs && i.thumbs.length > 0 && (
                 <span className="mt-1 flex gap-1" aria-hidden="true">
                   {i.thumbs.map((t, n) => <img key={n} src={t} alt="" loading="lazy" className="h-10 w-10 rounded object-cover border" />)}
@@ -564,6 +564,11 @@ function TimelineList({ items, empty }: { items: TimelineItem[]; empty: string }
             </span>
             <ChevronRight size={16} className="text-gray-300 mt-1 flex-shrink-0" aria-hidden="true" />
           </Link>
+          {i.summary && (
+            <div className="pl-14 pr-4 pb-3 -mt-1">
+              <ReadableClerking text={i.summary} collapsible className="rounded-lg bg-gray-50/70 border border-gray-100 px-3.5 py-2.5" />
+            </div>
+          )}
         </li>
       ))}
     </ol>
