@@ -25,7 +25,7 @@ import { EMERGENCY_DRUGS } from './emergency';
 
 export * from './types';
 export * from './suggest';
-export { ROUTE_LABELS, routeLabel } from './routes';
+export { ALL_PRESCRIBING_ROUTES, ROUTE_LABELS, routeGroups, routeLabel } from './routes';
 
 export const DRUG_RECORDS: readonly DrugRecord[] = [
   ...ANALGESIC_DRUGS, ...ANTIINFECTIVE_DRUGS, ...SKIN_EYE_DRUGS, ...TROPICAL_DRUGS, ...GI_DRUGS, ...RESPIRATORY_DRUGS,
