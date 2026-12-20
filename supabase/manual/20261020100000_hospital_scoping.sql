@@ -296,6 +296,12 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('home_care_lab_links',               'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('home_care_lab_link_log',            'parent',        NULL,         NULL,          'link_id',           'home_care_lab_links'),
   ('home_care_lab_entries',             'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- nurse links for admitted patients (20261231120000): anon reaches them
+  -- only through the app_ward_nurse_* functions; the log carries its link's hospital
+  ('ward_nurse_links',                  'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('ward_nurse_link_patients',          'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('ward_nurse_link_log',               'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('ward_nurse_entries',                'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   -- the public website (20261220100000): practice-wide, members read and
   -- the members who manage home care write via the RESTRICTIVE app_site_*
   -- policies. Visitors only reach it through app_site_public and

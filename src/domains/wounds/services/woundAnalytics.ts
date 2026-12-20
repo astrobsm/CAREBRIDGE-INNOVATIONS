@@ -157,7 +157,9 @@ export function healingAlerts(analytics: HealingAnalytics): string[] {
  */
 export function toProgressEntries(assessments: WoundAssessment[]): WoundProgressEntry[] {
   return assessments
-    .filter(a => a.assessedAt)
+    // A record with no measurement (a dressing charted on a nurse link) is not a
+    // point on the trend: plotting it as 0 cm2 would read as a healed wound.
+    .filter(a => a.assessedAt && (a.areaCm2 != null || a.lengthCm != null))
     .slice()
     .sort((a, b) => new Date(a.assessedAt!).getTime() - new Date(b.assessedAt!).getTime())
     .map(a => ({
