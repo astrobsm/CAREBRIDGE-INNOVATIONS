@@ -228,6 +228,7 @@ describe('the migration', () => {
   });
   it('the staged copy is the migration', () => {
     const staged = join(ROOT, '../stage5-inputs/run-in-supabase-ward-nurse-links.sql');
-    if (existsSync(staged)) expect(readFileSync(staged, 'utf8')).toBe(SQL);
+    // Line endings differ by checkout (CRLF here, LF in the staged copy); the text must not.
+    if (existsSync(staged)) expect(readFileSync(staged, 'utf8').replace(/\r\n/g, '\n')).toBe(SQL.replace(/\r\n/g, '\n'));
   });
 });

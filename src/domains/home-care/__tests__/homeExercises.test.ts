@@ -24,7 +24,7 @@ function withTasks(tasks: CareTask[]): HomeCareEnrolment {
 }
 
 describe('the exercise library', () => {
-  it('is a draft until the owner confirms it', () => { expect(OWNER_CONFIRMED).toBe(false); });
+  it('is confirmed by the owner (20 Dec 2026)', () => { expect(OWNER_CONFIRMED).toBe(true); });
   it('every exercise has a group, an amount and at least two plain steps; ids are unique', () => {
     expect(new Set(EXERCISES.map(x => x.id)).size).toBe(EXERCISES.length);
     for (const x of EXERCISES) {
