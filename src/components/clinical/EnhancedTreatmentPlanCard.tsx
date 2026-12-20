@@ -46,6 +46,7 @@ import { DrugSafetyChip } from '../../domains/medications/safety/components/Drug
 import { Sheet } from '../motion';
 import DoseChoices from '../pharmacy/DoseChoices';
 import RouteOptions from '../pharmacy/RouteOptions';
+import MedicationTypeahead from '../pharmacy/MedicationTypeahead';
 
 interface EnhancedTreatmentPlanCardProps {
   patientId: string;
@@ -58,52 +59,15 @@ interface EnhancedTreatmentPlanCardProps {
 }
 
 // ============== MEDICATION DATABASE ==============
-const medicationCategories = [
-  { value: 'analgesics', label: 'Analgesics/Pain Relief' },
-  { value: 'nsaids', label: 'NSAIDs' },
-  { value: 'opioids', label: 'Opioid Analgesics' },
-  { value: 'antibiotics_penicillins', label: 'Antibiotics - Penicillins' },
-  { value: 'antibiotics_cephalosporins', label: 'Antibiotics - Cephalosporins' },
-  { value: 'antibiotics_macrolides', label: 'Antibiotics - Macrolides' },
-  { value: 'antibiotics_quinolones', label: 'Antibiotics - Quinolones' },
-  { value: 'antibiotics_aminoglycosides', label: 'Antibiotics - Aminoglycosides' },
-  { value: 'antibiotics_others', label: 'Antibiotics - Others' },
-  { value: 'antiinflammatories', label: 'Corticosteroids/Anti-inflammatories' },
-  { value: 'vitamins', label: 'Vitamins & Supplements' },
-  { value: 'minerals', label: 'Minerals & Electrolytes' },
-  { value: 'anticoagulants', label: 'Anticoagulants & Antiplatelets' },
-  { value: 'antifungals', label: 'Antifungals' },
-  { value: 'antivirals', label: 'Antivirals' },
-  { value: 'antihistamines', label: 'Antihistamines' },
-  { value: 'antihypertensives_ace', label: 'Antihypertensives - ACE Inhibitors' },
-  { value: 'antihypertensives_arbs', label: 'Antihypertensives - ARBs' },
-  { value: 'antihypertensives_ccbs', label: 'Antihypertensives - Calcium Channel Blockers' },
-  { value: 'antihypertensives_betablockers', label: 'Antihypertensives - Beta Blockers' },
-  { value: 'antihypertensives_diuretics', label: 'Diuretics' },
-  { value: 'gastrointestinal_ppis', label: 'GI - Proton Pump Inhibitors' },
-  { value: 'gastrointestinal_h2blockers', label: 'GI - H2 Blockers' },
-  { value: 'gastrointestinal_antiemetics', label: 'GI - Antiemetics' },
-  { value: 'gastrointestinal_laxatives', label: 'GI - Laxatives' },
-  { value: 'gastrointestinal_antidiarrheals', label: 'GI - Antidiarrheals' },
-  { value: 'diabetes_oral', label: 'Diabetes - Oral Agents' },
-  { value: 'diabetes_insulin', label: 'Diabetes - Insulins' },
-  { value: 'sedatives', label: 'Sedatives & Anxiolytics' },
-  { value: 'antipsychotics', label: 'Antipsychotics' },
-  { value: 'antidepressants', label: 'Antidepressants' },
-  { value: 'antiepileptics', label: 'Antiepileptics/Anticonvulsants' },
-  { value: 'bronchodilators', label: 'Bronchodilators' },
-  { value: 'antiasthmatics', label: 'Antiasthmatics/Steroids Inhalers' },
-  { value: 'thyroid', label: 'Thyroid Medications' },
-  { value: 'antiparasitics', label: 'Antiparasitics/Antihelminthics' },
-  { value: 'antimalarials', label: 'Antimalarials' },
-  { value: 'vaccines', label: 'Vaccines & Immunoglobulins' },
-  { value: 'eye_preparations', label: 'Eye Preparations' },
-  { value: 'ear_preparations', label: 'Ear Preparations' },
-  { value: 'topical', label: 'Topical Preparations' },
-  { value: 'anaesthetics', label: 'Anaesthetics' },
-  { value: 'muscle_relaxants', label: 'Muscle Relaxants' },
-  { value: 'other', label: 'Other Medications' },
-];
+
+function knownMedication(name: string, genericName: string): MedicationInfo | undefined {
+  const n = name.toLowerCase().trim(), g = genericName.toLowerCase().trim();
+  for (const list of Object.values(commonMedications)) {
+    const hit = list.find(m => { const k = m.name.toLowerCase(); return k === n || k === g; });
+    if (hit) return hit;
+  }
+  return undefined;
+}
 
 interface MedicationInfo {
   name: string;
@@ -114,6 +78,10 @@ interface MedicationInfo {
   contraindications?: string;
 }
 
+/**
+ * Warnings and maximum daily doses written for this form, shown when the
+ * drug picked from the formulary is one of these (matched by name).
+ */
 const commonMedications: Record<string, MedicationInfo[]> = {
   analgesics: [
     { name: 'Paracetamol', doses: ['500mg', '1g'], routes: ['oral', 'intravenous', 'rectal'], maxDailyDose: '4g/day', warning: 'Hepatotoxic in overdose. Avoid in severe liver disease.' },
@@ -1131,7 +1099,7 @@ export default function EnhancedTreatmentPlanCard({
   const [expandedPlans, setExpandedPlans] = useState<string[]>([]);
   
   // Medication form state
-  const [selectedCategory, setSelectedCategory] = useState('');
+  const [planMedSearch, setPlanMedSearch] = useState('');
   const [selectedMedication, setSelectedMedication] = useState<MedicationInfo | null>(null);
   const [medications, setMedications] = useState<MedicationFormData[]>([]);
   const [rxHistoryAcked, setRxHistoryAcked] = useState(false);
@@ -1256,7 +1224,7 @@ export default function EnhancedTreatmentPlanCard({
   const addMedicationToList = (data: MedicationFormData) => {
     setMedications(prev => [...prev, data]);
     resetMed();
-    setSelectedCategory('');
+    setPlanMedSearch('');
     setSelectedMedication(null);
     toast.success('Medication added to prescription');
   };
@@ -2196,44 +2164,41 @@ export default function EnhancedTreatmentPlanCard({
                 )}
 
                 <form onSubmit={handleSubmitMed(addMedicationToList)} className="space-y-4">
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <label className="label">Category *</label>
-                      <select
-                        {...registerMed('category')}
-                        className={`input ${medErrors.category ? 'input-error' : ''}`}
-                        value={selectedCategory}
-                        onChange={(e) => {
-                          setSelectedCategory(e.target.value);
-                          setMedValue('category', e.target.value);
+                  {/* The main formulary (owner, 20 Dec 2026): type a generic or brand name, or filter by drug class. */}
+                  <div>
+                    <label className="label">Medication *</label>
+                    <MedicationTypeahead
+                      value={planMedSearch}
+                      onChange={(med, customName) => {
+                        if (med) {
+                          setPlanMedSearch(med.name);
+                          setMedValue('name', med.name, { shouldValidate: true });
+                          setMedValue('category', (med as { categoryId?: string }).categoryId || 'other', { shouldValidate: true });
+                          const known = knownMedication(med.name, med.genericName);
+                          setSelectedMedication({
+                            name: med.name, doses: med.doses, routes: med.routes,
+                            maxDailyDose: known?.maxDailyDose ?? med.maxDaily,
+                            warning: known?.warning ?? med.specialInstructions,
+                            contraindications: known?.contraindications,
+                          });
+                          if (!watchMed('route') && med.routes[0]) setMedValue('route', med.routes[0]);
+                        } else if (customName) {
+                          setPlanMedSearch(customName);
+                          setMedValue('name', customName, { shouldValidate: true });
+                          setMedValue('category', 'other', { shouldValidate: true });
                           setSelectedMedication(null);
-                        }}
-                      >
-                        <option value="">Select category...</option>
-                        {medicationCategories.map(cat => (
-                          <option key={cat.value} value={cat.value}>{cat.label}</option>
-                        ))}
-                      </select>
-                    </div>
-                    <div>
-                      <label className="label">Medication *</label>
-                      <select
-                        {...registerMed('name')}
-                        className={`input ${medErrors.name ? 'input-error' : ''}`}
-                        onChange={(e) => {
-                          const med = commonMedications[selectedCategory]?.find(m => m.name === e.target.value);
-                          setSelectedMedication(med || null);
-                          setMedValue('name', e.target.value);
-                        }}
-                        disabled={!selectedCategory}
-                      >
-                        <option value="">Select medication...</option>
-                        {selectedCategory && commonMedications[selectedCategory]?.map(med => (
-                          <option key={med.name} value={med.name}>{med.name}</option>
-                        ))}
-                        <option value="other">Other (specify)</option>
-                      </select>
-                    </div>
+                        } else {
+                          setPlanMedSearch('');
+                          setMedValue('name', '');
+                          setSelectedMedication(null);
+                        }
+                      }}
+                      placeholder="Type a medication or brand name (e.g. Ceftriaxone, Rocephin)..."
+                      showCategoryFilter={true}
+                    />
+                    <input type="hidden" {...registerMed('name')} />
+                    <input type="hidden" {...registerMed('category')} />
+                    {medErrors.name && <p className="text-xs text-red-600 mt-1">{medErrors.name.message}</p>}
                   </div>
 
                   {/* Max Dosage Warning */}
@@ -2282,7 +2247,8 @@ export default function EnhancedTreatmentPlanCard({
                     <div>
                       <label className="label">Route *</label>
                       {/* The drug's usual routes first, then every other route (owner, 20 Dec 2026). */}
-                      <select {...registerMed('route')} className={`input ${medErrors.route ? 'input-error' : ''}`} data-testid="plan-route">
+                      {/* value follows the form: the options regroup when a drug is picked, which would otherwise drop the choice. */}
+                      <select {...registerMed('route')} value={watchMed('route') || ''} className={`input ${medErrors.route ? 'input-error' : ''}`} data-testid="plan-route">
                         <option value="">Select route...</option>
                         <RouteOptions usual={selectedMedication?.routes ?? []} current={watchMed('route') || undefined} />
                       </select>
