@@ -288,6 +288,11 @@ export default function PharmacyPage() {
     const q = calculateQuantity(out.frequency || '', out.duration || '');
     return q > 0 ? { ...out, quantity: q } : out;
   };
+  /** A typed or tapped frequency; the quantity follows it when it can be worked out. */
+  const setFrequency = (frequency: string) => {
+    const autoQty = calculateQuantity(frequency, currentMed.duration || '');
+    setCurrentMed({ ...currentMed, frequency, quantity: autoQty > 0 ? autoQty : currentMed.quantity });
+  };
   const changeRoute = (route: MedicationRoute) => {
     setCurrentMed(withSuggestion({ ...currentMed, route }, rxSuggestion));
     if (selectedBNFMed && medCtx) setPickFill(quickPickFill(selectedBNFMed, patientFacts(medCtx.basis), { route }));
@@ -1472,46 +1477,18 @@ export default function PharmacyPage() {
                       </div>
                       <div>
                         <label className="label text-xs">Frequency</label>
-                        {selectedBNFMed && selectedBNFMed.frequency.length > 0 ? (
-                          <select
-                            value={currentMed.frequency || ''}
-                            onChange={(e) => {
-                              const newFrequency = e.target.value;
-                              const newDuration = currentMed.duration || '';
-                              const autoQty = calculateQuantity(newFrequency, newDuration);
-                              setCurrentMed({ 
-                                ...currentMed, 
-                                frequency: newFrequency,
-                                quantity: autoQty > 0 ? autoQty : currentMed.quantity
-                              });
-                            }}
-                            className="input text-sm"
-                            title="Select frequency"
-                          >
-                            <option value="">Select frequency...</option>
-                            {currentMed.frequency && !selectedBNFMed.frequency.includes(currentMed.frequency) && (
-                              <option value={currentMed.frequency}>{currentMed.frequency}{currentMed.frequency === rxSuggestion?.frequency ? ' (suggested)' : ''}</option>
-                            )}
-                            {selectedBNFMed.frequency.map((freq) => (
-                              <option key={freq} value={freq}>{freq}</option>
-                            ))}
-                          </select>
-                        ) : (
-                          <input
-                            value={currentMed.frequency || ''}
-                            onChange={(e) => {
-                              const newFrequency = e.target.value;
-                              const newDuration = currentMed.duration || '';
-                              const autoQty = calculateQuantity(newFrequency, newDuration);
-                              setCurrentMed({ 
-                                ...currentMed, 
-                                frequency: newFrequency,
-                                quantity: autoQty > 0 ? autoQty : currentMed.quantity
-                              });
-                            }}
-                            className="input text-sm"
-                            placeholder="e.g., 8 hourly"
-                          />
+                        {/* Always typed into; the listed frequencies fill it with a tap (owner, 21 Dec 2026). */}
+                        <input
+                          value={currentMed.frequency || ''}
+                          onChange={(e) => setFrequency(e.target.value)}
+                          className="input text-sm"
+                          placeholder="e.g., 8 hourly"
+                          title="Type any frequency, or tap a listed one"
+                          data-testid="rx-frequency"
+                        />
+                        {selectedBNFMed && (
+                          <DoseChoices doses={selectedBNFMed.frequency} value={currentMed.frequency || ''} suggested={rxSuggestion?.frequency || null}
+                            onPick={setFrequency} testId="frequency-choices" hint="Tap a listed frequency, or type any frequency in the box." />
                         )}
                       </div>
                       <div>

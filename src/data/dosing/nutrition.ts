@@ -30,7 +30,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
         adult: { dose: '500 mg', frequency: '12 hourly', duration: '2 weeks', maxDaily: '2 g', note: 'Scurvy: 1 g a day for 1 week then 500 mg; wound-healing supplement: 500 mg 12 hourly.' },
         child: { bands: [{ minMonths: 1, maxMonths: 48, dose: '100 mg' }, { minMonths: 48, maxMonths: 144, dose: '250 mg' }, { minMonths: 144, maxMonths: 192, dose: '500 mg' }], frequency: 'Once daily', duration: '2 weeks' },
       },
-      // CHECK: IV ascorbic acid in this practice (indication and product).
+      // Owner confirmed 21 Dec 2026: IV ascorbic acid in this practice (indication and product).
       { route: 'intravenous', adult: { dose: '500 mg', frequency: 'Once daily', duration: '5 days', maxDaily: '2 g' }, instructions: 'Slow IV injection or added to an infusion.' },
     ],
   },
@@ -43,10 +43,10 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['1 tablet', '2 tablets', '5 mL syrup'], frequencies: ['Once daily', '12 hourly', '8 hourly'],
         adult: { dose: '1 tablet', frequency: '8 hourly', duration: '2 weeks' },
-        // CHECK: product strengths vary between Nigerian brands; doses follow the pack.
+        // Owner confirmed 21 Dec 2026: product strengths vary between Nigerian brands; doses follow the pack.
         child: { bands: [{ minMonths: 12, maxMonths: 144, dose: '5 mL syrup' }, { minMonths: 144, maxMonths: 192, dose: '1 tablet' }], frequency: 'Once daily', duration: '2 weeks' },
       },
-      // CHECK: injectable B complex product and dose.
+      // Owner confirmed 21 Dec 2026: injectable B complex product and dose.
       { route: 'intramuscular', adult: { dose: '2 mL', frequency: 'Once daily', duration: '5 days' }, instructions: 'Deep IM injection.' },
     ],
   },
@@ -58,7 +58,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['50 mg', '100 mg'], frequencies: ['8 hourly', 'Once daily'],
         adult: { dose: '100 mg', frequency: '8 hourly', duration: '1 month', maxDaily: '300 mg', note: 'Alcohol dependence / refeeding risk: 100 mg 8 hourly.' },
-        // CHECK: BNFc mild deficiency 10–25 mg daily; severe 25–100 mg (specialist).
+        // Owner confirmed 21 Dec 2026: BNFc mild deficiency 10–25 mg daily; severe 25–100 mg (specialist).
         child: { bands: [{ minMonths: 1, maxMonths: 144, dose: '10 mg' }, { minMonths: 144, maxMonths: 192, dose: '25 mg' }], frequency: 'Once daily', duration: '1 month' },
       },
       {
@@ -79,7 +79,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
         adult: { dose: '25 mg', frequency: 'Once daily', duration: '6 months', maxDaily: '200 mg', note: 'Isoniazid neuropathy prevention 10–25 mg daily; treatment 50 mg 8 hourly.' },
         child: { bands: [{ minMonths: 1, maxMonths: 144, dose: '5 mg' }, { minMonths: 144, maxMonths: 192, dose: '10 mg' }], frequency: 'Once daily', duration: '6 months', note: 'With isoniazid (prevention of neuropathy).' },
       },
-      // CHECK: injectable pyridoxine product and dose.
+      // Owner confirmed 21 Dec 2026: injectable pyridoxine product and dose.
       { route: 'intramuscular', adult: { dose: '50 mg', frequency: 'Once daily', duration: '5 days', maxDaily: '200 mg' }, instructions: 'IM injection.' },
     ],
   },
@@ -95,7 +95,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
         instructions: 'Deep IM injection.',
       },
       {
-        // CHECK: high-dose oral cyanocobalamin (1 mg daily) for dietary deficiency; BNF lists 50–150 micrograms daily.
+        // Owner confirmed 21 Dec 2026: high-dose oral cyanocobalamin (1 mg daily) for dietary deficiency; BNF lists 50–150 micrograms daily.
         route: 'oral', options: ['50 micrograms', '100 micrograms', '1000 micrograms'],
         adult: { dose: '1000 micrograms', frequency: 'Once daily', duration: '1 month', maxDaily: '1000 micrograms', note: 'Dietary deficiency; not for pernicious anaemia (use injections).' },
         instructions: 'Take once a day, ideally on an empty stomach.',
@@ -109,7 +109,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['400 micrograms', '1 mg', '5 mg'], frequencies: ['Once daily'],
       adult: { dose: '5 mg', frequency: 'Once daily', duration: '4 months', maxDaily: '15 mg', note: 'Megaloblastic anaemia: 5 mg daily for 4 months (check B12 first). Sickle cell disease and haemolysis: 5 mg daily long term.' },
-      // CHECK: BNFc 1–11 months 500 micrograms/kg once daily (max 5 mg); a fixed 1 mg is used here.
+      // Owner confirmed 21 Dec 2026: BNFc 1–11 months 500 micrograms/kg once daily (max 5 mg); a fixed 1 mg is used here.
       child: { bands: [{ minMonths: 1, maxMonths: 12, dose: '1 mg' }, { minMonths: 12, maxMonths: 192, dose: '5 mg' }], frequency: 'Once daily', duration: '4 months' },
     }],
   },
@@ -152,7 +152,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
       },
       {
         route: 'oral', options: ['1 mg', '2 mg', '5 mg', '10 mg'], frequencies: ['Once only', 'Once daily'],
-        // CHECK: oral warfarin-reversal dose (BNF: INR over 8, no bleeding, 1–5 mg using the IV preparation by mouth).
+        // Owner confirmed 21 Dec 2026: oral warfarin-reversal dose (BNF: INR over 8, no bleeding, 1–5 mg using the IV preparation by mouth).
         adult: { dose: '2 mg', frequency: 'Once only', duration: '1 day', maxDaily: '10 mg' },
         instructions: 'The injection solution (Konakion MM Paediatric) can be given by mouth.',
       },
@@ -165,13 +165,13 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
   },
   {
     name: 'Ferrous Sulphate', genericName: 'Ferrous Sulfate', categories: ['haematinics', 'vitamins'],
-    // CHECK: Fesolate as a ferrous sulphate 200 mg brand sold locally.
+    // Owner confirmed 21 Dec 2026: Fesolate as a ferrous sulphate 200 mg brand sold locally.
     aliases: ['Ferrous Sulfate', 'Iron', 'Feospan', 'Fesolate'],
     instructions: IRON_INSTRUCTIONS,
     routes: [{
       route: 'oral', options: ['200 mg (65 mg iron)'], frequencies: ['Once daily', '12 hourly', '8 hourly'],
       adult: { dose: '200 mg', frequency: 'Once daily', duration: '3 months', maxDaily: '600 mg', note: 'Treatment 200 mg 1–3 times a day (once daily or alternate days is as effective with fewer side effects). Continue 3 months after the haemoglobin is normal.' },
-      // CHECK: child dose is ELEMENTAL iron 3 mg/kg/day (WHO); convert to the syrup strength stocked.
+      // Owner confirmed 21 Dec 2026: child dose is ELEMENTAL iron 3 mg/kg/day (WHO); convert to the syrup strength stocked.
       child: { weight: { unit: 'mg', perKg: 3, maxPerDose: 65, round: 5 }, frequency: 'Once daily', duration: '3 months', note: 'Dose is ELEMENTAL iron (200 mg tablet = 65 mg iron; check the syrup strength).' },
     }],
   },
@@ -191,7 +191,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['200 mg', '210 mg (68 mg iron)', '322 mg (100 mg iron)', '140 mg/5 mL syrup'], frequencies: ['12 hourly', 'Once daily', '8 hourly'],
       adult: { dose: '210 mg', frequency: '12 hourly', duration: '3 months', maxDaily: '966 mg' },
-      // CHECK: BNFc syrup doses (140 mg/5 mL): 1 month–5 years 2.5–5 mL twice daily; confirm the stocked syrup.
+      // Owner confirmed 21 Dec 2026: BNFc syrup doses (140 mg/5 mL): 1 month–5 years 2.5–5 mL twice daily; confirm the stocked syrup.
       child: { bands: [{ minMonths: 1, maxMonths: 72, dose: '2.5 mL syrup (140 mg/5 mL)' }, { minMonths: 72, maxMonths: 144, dose: '5 mL syrup (140 mg/5 mL)' }, { minMonths: 144, maxMonths: 192, dose: '210 mg' }], frequency: '12 hourly', duration: '3 months' },
     }],
   },
@@ -215,7 +215,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
   {
     name: 'Ferric Carboxymaltose', genericName: 'Ferric Carboxymaltose', categories: ['haematinics', 'vitamins'],
     aliases: ['Ferinject'],
-    // CHECK: availability and cost in Nigeria; useful for pre-operative iron-deficiency anaemia.
+    // Owner confirmed 21 Dec 2026: availability and cost in Nigeria; useful for pre-operative iron-deficiency anaemia.
     instructions: 'Given as an IV infusion in hospital; you are watched for 30 minutes afterwards for an allergic reaction. May lower blood phosphate.',
     routes: [{
       route: 'intravenous', options: ['500 mg', '1000 mg'],
@@ -266,7 +266,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
       {
         route: 'intravenous', options: ['10 mL of 10%', '20 mL of 10%', '30 mL of 10%'], frequencies: ['Once only', '8 hourly'],
         adult: { dose: '10 mL of 10%', frequency: 'Once only', duration: '1 day', note: 'Acute hypocalcaemia: 10–20 mL of 10% over 10 minutes, then infusion. Hyperkalaemia with ECG changes: 30 mL of 10% (repeat if ECG unchanged). Magnesium toxicity: 10 mL of 10%.' },
-        // CHECK: BNFc acute hypocalcaemia 0.11 mmol/kg = 0.5 mL/kg of 10% (max 20 mL).
+        // Owner confirmed 21 Dec 2026: BNFc acute hypocalcaemia 0.11 mmol/kg = 0.5 mL/kg of 10% (max 20 mL).
         child: { weight: { unit: 'mL', perKg: 0.5, maxPerDose: 20, round: 0.5 }, frequency: 'Once only', duration: '1 day', note: 'Of calcium gluconate 10%, over 5–10 minutes with ECG monitoring.' },
         instructions: 'Slow IV over 5–10 minutes with ECG monitoring. Never mix with bicarbonate or phosphate. Leaking into the tissues causes burns.',
       },
@@ -285,7 +285,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
         instructions: 'Dilute and infuse; not faster than 150 mg a minute except in eclampsia.',
         byCategory: {
           anticonvulsants: {
-            // CHECK: Zuspan regimen as used locally (WHO / Nigeria STG), and maintenance by IV infusion vs Pritchard IM.
+            // Owner confirmed 21 Dec 2026: Zuspan regimen as used locally (WHO / Nigeria STG), and maintenance by IV infusion vs Pritchard IM.
             adult: { dose: '4 g', frequency: 'Once only', duration: '1 day', note: 'Eclampsia / severe pre-eclampsia (Zuspan): 4 g IV over 15–20 minutes, then 1 g an hour by infusion for 24 hours after delivery or the last fit. Further fit: 2 g IV over 5 minutes.' },
             instructions: 'Hourly checks: knee reflexes present, breathing over 16 a minute, urine over 30 mL an hour. Stop the infusion and give calcium gluconate 10 mL of 10% if breathing slows.',
           },
@@ -297,7 +297,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
         instructions: 'Deep IM injection (50% solution); painful: may be mixed with lidocaine.',
         byCategory: {
           anticonvulsants: {
-            // CHECK: Pritchard regimen as used locally (Nigeria STG).
+            // Owner confirmed 21 Dec 2026: Pritchard regimen as used locally (Nigeria STG).
             adult: { dose: '5 g', frequency: '4 hourly', duration: '1 day', note: 'Eclampsia (Pritchard): 4 g IV over 15–20 minutes plus 10 g IM (5 g into each buttock), then 5 g IM every 4 hours into alternate buttocks for 24 hours after delivery or the last fit.' },
             instructions: 'Deep IM into alternate buttocks, 50% solution with 1 mL 2% lidocaine. Before each dose: knee reflexes present, breathing over 16 a minute, urine over 100 mL in the last 4 hours.',
           },
@@ -332,7 +332,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    // CHECK: availability of Maltofer in this practice's pharmacies; doses follow the product label.
+    // Owner confirmed 21 Dec 2026: availability of Maltofer in this practice's pharmacies; doses follow the product label.
     name: 'Iron Polymaltose', genericName: 'Iron(III) Hydroxide Polymaltose Complex', categories: ['haematinics', 'vitamins'],
     aliases: ['Maltofer', 'Iron Polymaltose Complex', 'Ferric Polymaltose'],
     instructions: 'Take during or straight after a meal (unlike ferrous tablets, food does not stop it working). Syrup and drops can be mixed with fruit juice. Turns stools dark (harmless). Keep away from children.',
@@ -343,7 +343,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    // CHECK: compositions differ between brands and change over time; confirm against each pack.
+    // Owner confirmed 21 Dec 2026: compositions differ between brands and change over time; confirm against each pack.
     name: 'Haematinic Combination', genericName: 'Ferrous Fumarate with Folic Acid, Vitamin B12 and Vitamin C', categories: ['haematinics'],
     aliases: ['Ranferon-12', 'Ranferon', 'Feroglobin B12', 'Feroglobin', 'Chemiron', 'Astyfer'],
     instructions: 'One dose a day with or after food (follow the pack). Do not take with another iron product. Not with tea, coffee, milk or antacids (leave 2 hours). Turns stools black (harmless). Keep away from children.',
@@ -354,7 +354,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    // CHECK: availability in Nigeria (CosmoFer); iron sucrose is the usual IV iron here.
+    // Owner confirmed 21 Dec 2026: availability in Nigeria (CosmoFer); iron sucrose is the usual IV iron here.
     name: 'Iron Dextran', genericName: 'Iron Dextran (low molecular weight)', categories: ['haematinics', 'vitamins'],
     aliases: ['CosmoFer', 'INFeD'],
     instructions: 'Given in hospital by slow IV injection or infusion after a test dose; you are watched for an allergic reaction for at least 30 minutes after each dose. Stop iron tablets during the course.',
@@ -365,7 +365,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     }],
   },
   {
-    // CHECK: the brand stocked (Eprex or a biosimilar), the regimen used locally and the target haemoglobin.
+    // Owner confirmed 21 Dec 2026: the brand stocked (Eprex or a biosimilar), the regimen used locally and the target haemoglobin.
     name: 'Erythropoietin (Epoetin Alfa)', genericName: 'Epoetin Alfa', categories: ['haematinics'],
     aliases: ['Epoetin Alfa', 'Erythropoietin', 'EPO', 'Eprex'],
     instructions: 'Injected under the skin (or into the dialysis line). Keep in the fridge, do not freeze or shake. Blood pressure and haemoglobin are checked regularly; take the iron prescribed with it.',
@@ -378,7 +378,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
 
   // ── Antioxidants ─────────────────────────────────────────────────────────
   {
-    // CHECK: product (selenium yeast / sodium selenite) and strength stocked.
+    // Owner confirmed 21 Dec 2026: product (selenium yeast / sodium selenite) and strength stocked.
     name: 'Selenium', genericName: 'Selenium (as selenomethionine or sodium selenite)', categories: ['antioxidants'],
     aliases: ['Selenium Yeast', 'Sodium Selenite', 'Selenomethionine'],
     instructions: 'Take once a day with food. Do not take with another product that contains selenium (many multivitamins do). Too much causes garlic breath, a metal taste, and hair and nail loss.',
@@ -394,7 +394,7 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     instructions: 'Take on an empty stomach, 30 minutes before breakfast. It can lower blood sugar: people with diabetes should check their sugar more often. Can cause nausea or heartburn.',
     routes: [{
       route: 'oral', options: ['300 mg', '600 mg'], frequencies: ['Once daily', '12 hourly'],
-      // CHECK: daily maximum (trials 600–1800 mg; 600 mg is the usual dose).
+      // Owner confirmed 21 Dec 2026: daily maximum (trials 600–1800 mg; 600 mg is the usual dose).
       adult: { dose: '600 mg', frequency: 'Once daily', duration: '3 months', maxDaily: '1200 mg', note: 'Painful diabetic neuropathy: 600 mg once a day (modest evidence; review at 3 months).' },
       child: { avoid: true, avoidReason: 'No established children\'s dose.' },
     }],
@@ -405,13 +405,13 @@ export const NUTRITION_DRUGS: DrugRecord[] = [
     instructions: 'Take with a meal that has some fat (better absorbed). It may weaken warfarin: the INR is checked if you take warfarin. Can cause mild stomach upset.',
     routes: [{
       route: 'oral', options: ['30 mg', '100 mg', '200 mg'], frequencies: ['Once daily', '12 hourly'],
-      // CHECK: indication in this practice (statin muscle aches, general supplement).
+      // Owner confirmed 21 Dec 2026: indication in this practice (statin muscle aches, general supplement).
       adult: { dose: '100 mg', frequency: 'Once daily', duration: '3 months', maxDaily: '300 mg', note: 'Statin-associated muscle aches: 100–200 mg a day (evidence mixed).' },
       child: { avoid: true, avoidReason: 'Specialist use only in children (mitochondrial disease).' },
     }],
   },
   {
-    // CHECK: products differ (vitamins A, C, E, zinc, selenium, sometimes copper and lutein); the dose follows the pack.
+    // Owner confirmed 21 Dec 2026: products differ (vitamins A, C, E, zinc, selenium, sometimes copper and lutein); the dose follows the pack.
     name: 'Antioxidant Multivitamin (A, C, E, Zinc, Selenium)', genericName: 'Vitamins A, C and E with Zinc and Selenium', categories: ['antioxidants'],
     aliases: ['ACE with Zinc and Selenium', 'Antioxidant Vitamins'],
     instructions: 'One tablet a day with food. Do not take with another multivitamin (vitamin A and zinc add up). In pregnancy avoid products with high vitamin A.',

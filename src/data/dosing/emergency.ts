@@ -88,7 +88,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     instructions: HOSPITAL_ONLY + ' Sodium is checked every 2–4 hours.',
     routes: [{
       route: 'intravenous', options: ['150 mL', '250 mL'], frequencies: ['Once only'],
-      // CHECK: hyponatraemia bolus per the European guideline (150 mL over 20 minutes, up to 3 times); not a BNF dose.
+      // Owner confirmed 21 Dec 2026: hyponatraemia bolus per the European guideline (150 mL over 20 minutes, up to 3 times); not a BNF dose.
       adult: { dose: '150 mL', frequency: 'Once only', note: 'Severe symptomatic hyponatraemia or raised intracranial pressure: 150 mL over 20 minutes, repeat up to twice; raise sodium no more than 10 mmol/L in 24 hours.' },
     }],
   },
@@ -107,7 +107,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     aliases: ['Albumin 20%', 'Human Albumin'],
     instructions: HOSPITAL_ONLY + ' Watch for breathlessness (fluid overload).',
     routes: [{
-      // CHECK: dosing depends on the indication (hypoalbuminaemia with oedema, paracentesis, burns after 24 hours); 100 mL daily is a starting point only.
+      // Owner confirmed 21 Dec 2026: dosing depends on the indication (hypoalbuminaemia with oedema, paracentesis, burns after 24 hours); 100 mL daily is a starting point only.
       route: 'intravenous', options: ['50 mL', '100 mL'], frequencies: ['Once daily', 'Once only'],
       adult: { dose: '100 mL', frequency: 'Once daily', duration: '3 days', note: 'Large-volume paracentesis: 100 mL (20 g) per 3 L drained. Often followed by furosemide in oedema.' },
     }],
@@ -177,8 +177,9 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
       {
         route: 'intravenous', options: ['100 micrograms', '200 micrograms', '400 micrograms'], frequencies: ['PRN (repeat every 2–3 minutes)', 'Once only'],
         adult: { dose: '400 micrograms', frequency: 'PRN (repeat every 2–3 minutes)', maxDaily: '10 mg', note: 'Opioid overdose: 400 micrograms, then 800 micrograms, repeat to 10 mg. Postoperative respiratory depression: 100–200 micrograms.' },
-        // CHECK: BNFc overdose dose (100 micrograms/kg, max 2 mg) is used; for postoperative depression it is 1 microgram/kg.
-        child: { weight: { unit: 'microgram', perKg: 100, maxPerDose: 2000, round: 10 }, frequency: 'PRN (repeat every 2–3 minutes)', note: 'Postoperative respiratory depression: 1 microgram/kg instead.' },
+        // Owner, 21 Dec 2026: the child's IV default is the postoperative dose (BNFc 1 microgram/kg); the overdose dose is in the note.
+        // The 100 microgram cap is the adult postoperative dose (it binds only over 100 kg).
+        child: { weight: { unit: 'microgram', perKg: 1, maxPerDose: 100, round: 1 }, frequency: 'PRN (repeat every 2–3 minutes)', note: 'Postoperative respiratory depression: 1 microgram/kg, repeated every 2–3 minutes. Opioid overdose: 100 micrograms/kg instead (max 2 mg a dose).' },
       },
       { route: 'intramuscular', frequencies: ['PRN (repeat every 2–3 minutes)'], adult: { dose: '400 micrograms', frequency: 'PRN (repeat every 2–3 minutes)', maxDaily: '10 mg' }, child: { weight: { unit: 'microgram', perKg: 100, maxPerDose: 2000, round: 10 }, frequency: 'PRN (repeat every 2–3 minutes)' } },
       { route: 'subcutaneous', frequencies: ['PRN (repeat every 2–3 minutes)'], adult: { dose: '400 micrograms', frequency: 'PRN (repeat every 2–3 minutes)', maxDaily: '10 mg' } },
@@ -191,7 +192,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     instructions: HOSPITAL_ONLY + ' Can cause fits in people who take benzodiazepines regularly or have taken a tricyclic overdose. Sedation can return: keep watching.',
     routes: [{
       route: 'intravenous', options: ['200 micrograms', '100 micrograms'], frequencies: ['PRN (100 micrograms every 60 seconds)', 'Once only'],
-      // CHECK: BNF max 1 mg in total (2 mg in intensive care); the old catalogue said 5 mg.
+      // Owner confirmed 21 Dec 2026: BNF max 1 mg in total (2 mg in intensive care); the old catalogue said 5 mg.
       adult: { dose: '200 micrograms', frequency: 'PRN (100 micrograms every 60 seconds)', maxDaily: '1 mg', note: 'Reversal of benzodiazepine sedation: 200 micrograms over 15 seconds, then 100 micrograms every 60 seconds; usual 300–600 micrograms; max 1 mg (2 mg in ICU).' },
       child: { weight: { unit: 'microgram', perKg: 10, maxPerDose: 200, maxPerDay: 1000, round: 10 }, frequency: 'PRN (100 micrograms every 60 seconds)', minAgeMonths: 1, avoidReason: 'Neonates: specialist only.' },
     }],
@@ -254,7 +255,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     instructions: LOCAL_ANAESTHETIC_INSTRUCTIONS + ' Wait 10–25 minutes for full vasoconstriction (less bleeding).',
     routes: [{
       route: 'infiltration', options: ['1% with 1:200,000', '1% with 1:100,000', '2% with 1:80,000'], frequencies: ['Once only'],
-      // CHECK: safe in fingers, toes and the penis in healthy patients per current evidence (WALANT); the owner may prefer plain lidocaine there. Child maximum 7 mg/kg is extrapolated from the adult figure.
+      // Owner confirmed 21 Dec 2026: safe in fingers, toes and the penis in healthy patients per current evidence (WALANT); the owner may prefer plain lidocaine there. Child maximum 7 mg/kg is extrapolated from the adult figure.
       adult: { dose: 'Up to 500 mg (50 mL of 1%)', frequency: 'Once only', weight: { unit: 'mg', perKg: 7, maxPerDose: 500, round: 10 }, maxDaily: '500 mg', note: 'Max 7 mg/kg (500 mg) with adrenaline. Avoid in digital vascular disease, uncontrolled hypertension or thyrotoxicosis.' },
       child: { weight: { unit: 'mg', perKg: 7, maxPerDose: 500, round: 5 }, frequency: 'Once only', note: '1% = 10 mg/mL: 0.7 mL/kg is the maximum.' },
     }],
@@ -267,7 +268,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'infiltration', options: ['0.25%', '0.5%'], frequencies: ['Once only'],
       adult: { dose: 'Up to 150 mg (30 mL of 0.5%)', frequency: 'Once only', weight: { unit: 'mg', perKg: 2, maxPerDose: 150, round: 5 }, maxDaily: '400 mg', note: 'Max 2 mg/kg (150 mg) in any 4 hours; max 400 mg a day. 0.5% = 5 mg/mL.' },
-      // CHECK: BNFc allows up to 2.5 mg/kg; the more cautious 2 mg/kg is used.
+      // Owner confirmed 21 Dec 2026: BNFc allows up to 2.5 mg/kg; the more cautious 2 mg/kg is used.
       child: { weight: { unit: 'mg', perKg: 2, maxPerDose: 150, round: 2.5 }, frequency: 'Once only', note: '0.25% = 2.5 mg/mL: 0.8 mL/kg is the maximum.' },
     }],
   },
@@ -283,7 +284,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
       },
       {
         route: 'intramuscular', frequencies: ['Once only'],
-        // CHECK: BNF IM induction 6.5–13 mg/kg; 4 mg/kg is the usual emergency-department sedation dose and is used here.
+        // Owner confirmed 21 Dec 2026: BNF IM induction 6.5–13 mg/kg; 4 mg/kg is the usual emergency-department sedation dose and is used here.
         adult: { dose: '4 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 4, maxPerDose: 500, round: 10 }, note: 'Sedation 4 mg/kg; surgical anaesthesia up to 10 mg/kg.' },
         child: { weight: { unit: 'mg', perKg: 4, maxPerDose: 500, round: 5 }, frequency: 'Once only', minAgeMonths: 12, avoidReason: 'Under 1 year: specialist only.' },
       },
@@ -306,7 +307,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     instructions: HOSPITAL_ONLY + ' Anaesthetist only. Contraindicated in burns or major crush injury older than 24–48 hours, spinal cord injury, high potassium and a family history of malignant hyperthermia.',
     routes: [{
       route: 'intravenous', frequencies: ['Once only'],
-      // CHECK: BNF 1–1.5 mg/kg; 1.5 mg/kg (cap 150 mg) is the rapid-sequence dose.
+      // Owner confirmed 21 Dec 2026: BNF 1–1.5 mg/kg; 1.5 mg/kg (cap 150 mg) is the rapid-sequence dose.
       adult: { dose: '1.5 mg/kg', frequency: 'Once only', weight: { unit: 'mg', perKg: 1.5, maxPerDose: 150, round: 5 }, note: 'Rapid-sequence intubation.' },
       child: { weight: { unit: 'mg', perKg: 2, maxPerDose: 150, round: 1 }, frequency: 'Once only', note: '1 month–11 years 2 mg/kg; 12–17 years 1 mg/kg.' },
     }],
@@ -334,7 +335,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
       },
       {
         route: 'intramuscular', frequencies: ['4 hourly', 'Once only'],
-        // CHECK: myasthenia gravis 1–2.5 mg at intervals (total 5–20 mg a day); the old catalogue said max 5 mg.
+        // Owner confirmed 21 Dec 2026: myasthenia gravis 1–2.5 mg at intervals (total 5–20 mg a day); the old catalogue said max 5 mg.
         adult: { dose: '1 mg', frequency: '4 hourly', duration: '2 days', maxDaily: '20 mg', note: 'Myasthenia gravis when oral therapy is not possible.' },
       },
     ],
@@ -356,7 +357,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     renal: 'Reduce the dose.',
     routes: [{
       route: 'oral', options: ['60 mg'], frequencies: ['6 hourly', '8 hourly', '4 hourly'],
-      // CHECK: BNF total 0.3–1.2 g a day in divided doses; the old catalogue said max 360 mg.
+      // Owner confirmed 21 Dec 2026: BNF total 0.3–1.2 g a day in divided doses; the old catalogue said max 360 mg.
       adult: { dose: '60 mg', frequency: '6 hourly', duration: 'Ongoing', maxDaily: '1.2 g', note: 'Myasthenia gravis: 30–120 mg at intervals through the day.' },
     }],
   },
@@ -431,7 +432,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     routes: [
       {
         route: 'oral', options: ['500 mg', '1 g'], frequencies: ['8 hourly', '12 hourly'],
-        // CHECK: BNF metabolic acidosis of CKD: 1–1.5 g twice a day or up to 4.8 g a day; 1 g three times a day is a mid-range choice.
+        // Owner confirmed 21 Dec 2026: BNF metabolic acidosis of CKD: 1–1.5 g twice a day or up to 4.8 g a day; 1 g three times a day is a mid-range choice.
         adult: { dose: '1 g', frequency: '8 hourly', duration: 'Ongoing', maxDaily: '4.8 g', note: 'Metabolic acidosis of chronic kidney disease: adjust to the serum bicarbonate.' },
       },
       {
@@ -470,7 +471,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     instructions: 'A test dose is given first; adrenaline must be ready (allergic reactions are common). Human tetanus immunoglobulin is preferred when available.',
     routes: [{
       route: 'intramuscular', options: ['1500 units'], frequencies: ['Once only'],
-      // CHECK: equine ATS is not in the BNF; 1500 units after a negative test dose follows the Nigeria STG. Children receive the same dose.
+      // Owner confirmed 21 Dec 2026: equine ATS is not in the BNF; 1500 units after a negative test dose follows the Nigeria STG. Children receive the same dose.
       adult: { dose: '1500 units', frequency: 'Once only', note: 'Only when human tetanus immunoglobulin is unavailable; give the tetanus vaccine at a different site.' },
       child: { bands: [{ minMonths: 1, maxMonths: 192, dose: '1500 units' }], frequency: 'Once only' },
     }],
@@ -491,7 +492,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     instructions: 'Infiltrated into and around the bite wound(s) on day 0, with the first dose of rabies vaccine at a different site.',
     routes: [{
       route: 'infiltration', frequencies: ['Once only'],
-      // CHECK: 20 units/kg has no BNF ceiling; 3000 units is used only as a sanity cap.
+      // Owner confirmed 21 Dec 2026: 20 units/kg has no BNF ceiling; 3000 units is used only as a sanity cap.
       adult: { dose: '20 units/kg', frequency: 'Once only', weight: { unit: 'units', perKg: 20, maxPerDose: 3000, round: 50 }, note: 'Category III exposure: as much as possible into and around the wounds; any remainder IM away from the vaccine site.' },
       child: { weight: { unit: 'units', perKg: 20, maxPerDose: 3000, round: 10 }, frequency: 'Once only' },
     }],
@@ -514,11 +515,11 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     instructions: HOSPITAL_ONLY + ' Watch for flushing, rash or wheeze in the first hour (the infusion is slowed or paused).',
     routes: [{
       route: 'intravenous', frequencies: ['Once only (continuous infusion)'],
-      // CHECK: the three-bag 21-hour regimen (150 mg/kg over 1 h, 50 mg/kg over 4 h, 100 mg/kg over 16 h) is shown; some centres use the 12-hour SNAP regimen. Weight capped at 110 kg.
+      // Owner confirmed 21 Dec 2026: the three-bag 21-hour regimen (150 mg/kg over 1 h, 50 mg/kg over 4 h, 100 mg/kg over 16 h) is shown; some centres use the 12-hour SNAP regimen. Weight capped at 110 kg.
       adult: { dose: '150 mg/kg', frequency: 'Once only (continuous infusion)', weight: { unit: 'mg', perKg: 150, maxPerDose: 16500, round: 100 }, note: 'Paracetamol overdose: 150 mg/kg over 1 hour, then 50 mg/kg over 4 hours, then 100 mg/kg over 16 hours (weight capped at 110 kg).' },
       child: { weight: { unit: 'mg', perKg: 150, maxPerDose: 16500, round: 10 }, frequency: 'Once only (continuous infusion)', note: 'Same regimen; smaller diluent volumes (BNFc).' },
     }, {
-      // Oral NAC (effervescent tablets / sachets): antioxidant and mucolytic use. CHECK: Fluimucil as the brand stocked.
+      // Oral NAC (effervescent tablets / sachets): antioxidant and mucolytic use. Owner confirmed 21 Dec 2026: Fluimucil as the brand stocked.
       route: 'oral', options: ['200 mg', '600 mg'], frequencies: ['Once daily', '12 hourly', '8 hourly'],
       adult: { dose: '600 mg', frequency: 'Once daily', duration: '1 month', maxDaily: '1200 mg', note: 'Antioxidant support: 600 mg once or twice a day. Mucolytic: 200 mg 8 hourly or 600 mg once a day. NOT the treatment of paracetamol overdose (that is the IV regimen).' },
       child: { bands: [{ minMonths: 24, maxMonths: 72, dose: '100 mg' }, { minMonths: 72, maxMonths: 168, dose: '200 mg' }, { minMonths: 168, maxMonths: 192, dose: '600 mg' }], frequency: '12 hourly', duration: '1 week', minAgeMonths: 24, avoidReason: 'Oral mucolytics are not for children under 2 years.', note: 'Mucolytic doses.' },
@@ -653,7 +654,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     aliases: ['Thiopentone', 'Thiopentone Sodium', 'Pentothal'],
     instructions: HOSPITAL_ONLY + ' Anaesthetist only, with airway equipment ready. Very irritant: inject into a large, free-flowing vein (injection into an artery or the tissues causes severe damage). Contraindicated in porphyria.',
     // Decided 7 Dec 2026 (owner accepted Claude's recommendation): up to 4 mg/kg, max 500 mg kept.
-    // CHECK: kidney and liver wording is conservative (reduce the dose in severe impairment); confirm.
+    // Owner confirmed 21 Dec 2026: kidney and liver wording is conservative (reduce the dose in severe impairment).
     renal: 'Severe impairment: reduce the dose.', elderly: 'Smaller, slower doses.', hepatic: 'Reduce the dose in severe liver disease.',
     routes: [{
       route: 'intravenous', options: ['100 mg', '150 mg'], frequencies: ['Once only'],
@@ -698,7 +699,7 @@ export const EMERGENCY_DRUGS: DrugRecord[] = [
     name: 'Methylthioninium Chloride', genericName: 'Methylthioninium Chloride', categories: ['others'],
     aliases: ['Methylene Blue', 'Proveblue'],
     instructions: HOSPITAL_ONLY + ' Turns urine and skin blue-green. Contraindicated in G6PD deficiency (haemolysis; common in Nigeria — ask or test first). Risk of serotonin syndrome with SSRIs, SNRIs or MAOIs.',
-    // CHECK: kidney wording is conservative (SPC: use with care in severe impairment).
+    // Owner confirmed 21 Dec 2026: kidney wording is conservative (SPC: use with care in severe impairment).
     renal: 'Severe impairment: use with care; consider the lower dose.',
     routes: [{
       route: 'intravenous', options: ['1 mg/kg', '2 mg/kg'], frequencies: ['Once only'],

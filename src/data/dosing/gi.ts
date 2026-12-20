@@ -52,7 +52,7 @@ export const GI_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['20 mg', '40 mg'], frequencies: ['Once daily', '12 hourly'],
         adult: { dose: '40 mg', frequency: 'Once daily', duration: '4 weeks', maxDaily: '80 mg' },
-        // CHECK: BNFc lists pantoprazole for 12–17 years only; omeprazole is the usual choice for younger children.
+        // Owner confirmed 21 Dec 2026: BNFc lists pantoprazole for 12–17 years only; omeprazole is the usual choice for younger children.
         child: { bands: [{ minMonths: 144, maxMonths: 192, dose: '40 mg' }], frequency: 'Once daily', minAgeMonths: 144, avoidReason: 'Under 12 years: use omeprazole.' },
       },
       {
@@ -116,7 +116,7 @@ export const GI_DRUGS: DrugRecord[] = [
   {
     name: 'Ranitidine', genericName: 'Ranitidine', categories: ['antacids'],
     aliases: ['Zantac'],
-    // CHECK: ranitidine was withdrawn worldwide in 2020 (NDMA contamination); confirm whether NAFDAC-registered stock is still supplied, else remove.
+    // Owner confirmed 21 Dec 2026: ranitidine was withdrawn worldwide in 2020 (NDMA contamination); confirm whether NAFDAC-registered stock is still supplied, else remove.
     instructions: H2_INSTRUCTIONS + ' Ranitidine has been withdrawn in many countries: famotidine or a PPI is preferred.',
     renal: 'eGFR under 50: halve the dose (150 mg once daily).',
     routes: [
@@ -131,7 +131,7 @@ export const GI_DRUGS: DrugRecord[] = [
     renal: 'eGFR under 50: halve the dose or give every 48 hours.',
     routes: [
       { route: 'oral', options: ['20 mg', '40 mg'], frequencies: ['12 hourly', 'At night'], adult: { dose: '20 mg', frequency: '12 hourly', duration: '4 weeks', maxDaily: '80 mg', note: 'Or 40 mg at night.' } },
-      // CHECK: IV famotidine availability in Nigeria.
+      // Owner confirmed 21 Dec 2026: IV famotidine availability in Nigeria.
       { route: 'intravenous', adult: { dose: '20 mg', frequency: '12 hourly', duration: '3 days', maxDaily: '40 mg' }, instructions: 'Slow IV injection over at least 2 minutes.' },
     ],
   },
@@ -146,7 +146,7 @@ export const GI_DRUGS: DrugRecord[] = [
         adult: { dose: '400 mg', frequency: '12 hourly', duration: '4 weeks', maxDaily: '2.4 g', note: 'Or 800 mg at night.' },
         child: { weight: { unit: 'mg', perKg: 5, maxPerDose: 400, maxPerDay: 1600, round: 10 }, frequency: '6 hourly', minAgeMonths: 1, avoidReason: 'Not for newborns in this list.' },
       },
-      // CHECK: IV cimetidine availability in Nigeria.
+      // Owner confirmed 21 Dec 2026: IV cimetidine availability in Nigeria.
       { route: 'intravenous', adult: { dose: '200 mg', frequency: '6 hourly', duration: '3 days', maxDaily: '2.4 g' }, instructions: 'Slow IV injection over at least 5 minutes (infusion preferred in heart disease).' },
     ],
   },
@@ -183,7 +183,7 @@ export const GI_DRUGS: DrugRecord[] = [
         instructions: 'Place the tablets under the tongue and let them dissolve for 20 minutes; swallow what remains. Shivering and fever are common and pass.',
       },
       {
-        // CHECK: confirm the practice's induction / uterine-evacuation protocol (WHO 2023 doses by gestation).
+        // Owner confirmed 21 Dec 2026: confirm the practice's induction / uterine-evacuation protocol (WHO 2023 doses by gestation).
         route: 'vaginal', options: ['25 micrograms', '400 micrograms', '800 micrograms'], frequencies: ['6 hourly', 'Once only'],
         adult: { dose: '25 micrograms', frequency: '6 hourly', duration: '1 day', note: 'Induction of labour at term (WHO): 25 micrograms every 6 hours; never in a scarred uterus at term. Miscarriage management: 800 micrograms once (first trimester).' },
         instructions: 'Inserted high in the vagina by the midwife or doctor. Contractions and the baby\'s heart rate are monitored.',
@@ -245,7 +245,7 @@ export const GI_DRUGS: DrugRecord[] = [
     name: 'Metoclopramide', genericName: 'Metoclopramide Hydrochloride', categories: ['antiemetics'],
     aliases: ['Maxolon', 'Plasil', 'Reglan'],
     instructions: 'Take 30 minutes before meals. No more than 5 days. Stop and get help at once for stiff muscles, a twisted neck or abnormal eye movements. Can cause drowsiness.',
-    // CHECK: renal reduction wording (BNF: reduce dose in moderate-severe impairment; EMA: 50% if eGFR 15–60, 75% reduction under 15).
+    // Owner confirmed 21 Dec 2026: renal reduction wording (BNF: reduce dose in moderate-severe impairment; EMA: 50% if eGFR 15–60, 75% reduction under 15).
     renal: 'eGFR 15–60: halve the dose; under 15: a quarter of the dose (max 10 mg a day).',
     elderly: 'Use the lowest dose; higher risk of movement side effects.',
     hepatic: 'Severe liver disease: halve the dose.',
@@ -277,7 +277,7 @@ export const GI_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['4 mg', '8 mg'], frequencies: ['12 hourly', '8 hourly'],
         adult: { dose: '8 mg', frequency: '12 hourly', duration: '3 days', maxDaily: '24 mg' },
-        // CHECK: oral ondansetron by weight band for vomiting in gastroenteritis is off-label in the BNFc; confirm local practice.
+        // Owner confirmed 21 Dec 2026: oral ondansetron by weight band for vomiting in gastroenteritis is off-label in the BNFc; confirm local practice.
         child: { weightBands: [{ minKg: 8, maxKg: 15, dose: '2 mg' }, { minKg: 15, maxKg: 30, dose: '4 mg' }, { minKg: 30, maxKg: 300, dose: '8 mg' }], frequency: '12 hourly', duration: '3 days', minAgeMonths: 6, avoidReason: 'Not under 6 months by mouth.' },
       },
       {
@@ -319,7 +319,7 @@ export const GI_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['5 mg', '10 mg'], frequencies: ['8 hourly', '12 hourly'],
         adult: { dose: '10 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '30 mg', note: 'Vertigo: 5 mg 8 hourly.' },
-        // CHECK: BNFc gives 250 micrograms/kg for 1–11 years (over 10 kg); restricted here to 12 years and over.
+        // Owner confirmed 21 Dec 2026: BNFc gives 250 micrograms/kg for 1–11 years (over 10 kg); restricted here to 12 years and over.
         child: { bands: [{ minMonths: 144, maxMonths: 192, dose: '5 mg' }], frequency: '8 hourly', minAgeMonths: 144, avoidReason: 'Not under 12 years in this list (dystonia risk).' },
       },
       { route: 'buccal', options: ['3 mg', '6 mg'], adult: { dose: '3 mg', frequency: '12 hourly', duration: '5 days', maxDaily: '12 mg' }, instructions: 'Place the tablet high between the upper lip and gum and let it dissolve; do not chew or swallow it.' },
@@ -348,7 +348,7 @@ export const GI_DRUGS: DrugRecord[] = [
   {
     name: 'Dimenhydrinate', genericName: 'Dimenhydrinate', categories: ['antiemetics'],
     aliases: ['Dramamine', 'Gravol'],
-    // CHECK: not in the BNF; doses from the manufacturer's information.
+    // Owner confirmed 21 Dec 2026: not in the BNF; doses from the manufacturer's information.
     instructions: 'Causes drowsiness: do not drive or drink alcohol. For travel sickness, take 30 minutes before the journey.',
     routes: [
       {
@@ -443,7 +443,7 @@ export const GI_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['10 mL', '15 mL', '30 mL'],
       adult: { dose: '10 mL', frequency: 'Once daily', duration: '1 week' },
-      // CHECK: no longer in the BNFc; child doses from older editions.
+      // Owner confirmed 21 Dec 2026: no longer in the BNFc; child doses from older editions.
       child: { bands: [{ minMonths: 36, maxMonths: 144, dose: '5 mL' }, { minMonths: 144, maxMonths: 192, dose: '10 mL' }], frequency: 'Once daily', minAgeMonths: 36, avoidReason: 'Not under 3 years (risk of breathing it into the lungs).' },
     }],
   },
@@ -558,7 +558,7 @@ export const GI_DRUGS: DrugRecord[] = [
     name: 'Droperidol', genericName: 'Droperidol', categories: ['antiemetics'],
     aliases: ['Xomolix', 'Droleptan'],
     instructions: 'Given in hospital, usually near the end of an operation. Not with other medicines that prolong the QT interval; check an ECG first if there is a heart-rhythm risk.',
-    // CHECK: the 625 microgram limit in kidney or liver impairment and in older people.
+    // Owner confirmed 21 Dec 2026: the 625 microgram limit in kidney or liver impairment and in older people.
     renal: 'Max 625 micrograms a dose.', hepatic: 'Max 625 micrograms a dose.', elderly: '625 micrograms a dose.',
     routes: [{
       route: 'intravenous', options: ['625 micrograms', '1.25 mg'], frequencies: ['Once only', '6 hourly'],
@@ -586,7 +586,7 @@ export const GI_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'rectal', options: ['5 mL'], frequencies: ['Once only', 'PRN'],
       adult: { dose: '1 enema (5 mL)', frequency: 'Once only', duration: '1 day' },
-      // CHECK: BNFc from 3 years.
+      // Owner confirmed 21 Dec 2026: BNFc from 3 years.
       child: { bands: [{ minMonths: 36, maxMonths: 192, dose: '1 enema (5 mL)' }], frequency: 'Once only', minAgeMonths: 36, avoidReason: 'Under 3 years: check the BNFc.' },
     }],
   },

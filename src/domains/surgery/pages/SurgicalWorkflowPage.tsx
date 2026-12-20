@@ -3793,6 +3793,9 @@ export default function SurgicalWorkflowPage() {
               {/* New medications */}
               <div className="mb-4">
                 <h3 className="text-sm font-bold text-gray-800 mb-2">Add Post-Operative Medications</h3>
+                <datalist id="postop-med-frequencies">
+                  {['STAT', 'OD', 'BD', 'TDS', 'QDS', 'PRN', 'Nocte', '4 hourly', '6 hourly', '8 hourly', '12 hourly', 'Once daily'].map(f => <option key={f} value={f} />)}
+                </datalist>
                 {postOpMeds.map((med, i) => (
                   <div key={i} className="grid grid-cols-2 sm:grid-cols-6 gap-2 mb-2 text-sm">
                     <div className="col-span-2">
@@ -3811,18 +3814,10 @@ export default function SurgicalWorkflowPage() {
                       <option value="PR">PR</option>
                       <option value="topical">Topical</option>
                     </select>
-                    <select value={med.frequency} onChange={e => { const u = [...postOpMeds]; u[i].frequency = e.target.value; setPostOpMeds(u); }}
-                      className="border rounded px-2 py-1">
-                      <option value="stat">STAT</option>
-                      <option value="od">OD</option>
-                      <option value="bd">BD</option>
-                      <option value="tds">TDS</option>
-                      <option value="qds">QDS</option>
-                      <option value="prn">PRN</option>
-                      <option value="nocte">Nocte</option>
-                      <option value="8hrly">8 hourly</option>
-                      <option value="12hrly">12 hourly</option>
-                    </select>
+                    {/* Any frequency can be typed; the usual ones are offered (owner, 21 Dec 2026). */}
+                    <input value={med.frequency} onChange={e => { const u = [...postOpMeds]; u[i].frequency = e.target.value; setPostOpMeds(u); }}
+                      list="postop-med-frequencies" placeholder="Frequency" title="Type any frequency, or pick a usual one"
+                      className="border rounded px-2 py-1" data-testid="workflow-postop-frequency" />
                     <div className="flex gap-1">
                       <input value={med.duration} onChange={e => { const u = [...postOpMeds]; u[i].duration = e.target.value; setPostOpMeds(u); }}
                         placeholder="Duration" className="border rounded px-2 py-1 w-full" />

@@ -494,11 +494,12 @@ export const RENAL_DOSING_DATABASE: Record<string, DrugInformation> = {
     maxDose: '3600mg/day',
     routes: ['PO'],
     frequency: 'Every 8 hours',
+    // Owner, 21 Dec 2026: one kidney table for gabapentin, the dosing library's (src/data/dosing/cns.ts).
     renalAdjustments: [
-      { gfrThreshold: 60, adjustedDose: '300-900mg TDS', adjustmentType: 'reduce_dose' },
-      { gfrThreshold: 30, adjustedDose: '200-700mg BD', adjustmentType: 'reduce_both' },
-      { gfrThreshold: 15, adjustedDose: '100-300mg daily', adjustmentType: 'reduce_both' },
-      { gfrThreshold: 10, adjustedDose: '100-300mg every 48 hours', adjustmentType: 'reduce_both' },
+      { gfrThreshold: 79, adjustedDose: '600-1800mg a day (eGFR 50-79)', adjustmentType: 'reduce_dose' },
+      { gfrThreshold: 49, adjustedDose: '300-900mg a day (eGFR 30-49)', adjustmentType: 'reduce_dose' },
+      { gfrThreshold: 29, adjustedDose: '150-600mg a day (eGFR 15-29)', adjustmentType: 'reduce_dose' },
+      { gfrThreshold: 14, adjustedDose: '150-300mg a day (eGFR under 15)', adjustmentType: 'reduce_dose' },
     ],
     isNephrotoxic: false,
     dialysisRemoval: 'yes',
@@ -573,11 +574,12 @@ export function getRenalDosingRecommendation(
   const ckdStage = getCKDStageFromGFR(gfr);
   let adjustmentApplied: DrugRenalAdjustment | null = null;
   
-  // Find the applicable adjustment (first one where GFR is below threshold)
+  // The most severe step the GFR has reached: the LOWEST threshold at or above it. The tables list
+  // thresholds from highest to lowest, so taking the first match (as before 21 Dec 2026) always gave
+  // the mildest step, even in kidney failure.
   for (const adjustment of drug.renalAdjustments) {
-    if (gfr <= adjustment.gfrThreshold) {
+    if (gfr <= adjustment.gfrThreshold && (!adjustmentApplied || adjustment.gfrThreshold < adjustmentApplied.gfrThreshold)) {
       adjustmentApplied = adjustment;
-      break;
     }
   }
   
@@ -670,10 +672,9 @@ export function batchCheckRenalDosing(
 export function getContraindicatedDrugs(gfr: number): string[] {
   return Object.entries(RENAL_DOSING_DATABASE)
     .filter(([_, drug]) => {
-      const lastAdjustment = drug.renalAdjustments[drug.renalAdjustments.length - 1];
-      return lastAdjustment && 
-        gfr <= lastAdjustment.gfrThreshold && 
-        (lastAdjustment.adjustmentType === 'contraindicated' || lastAdjustment.adjustmentType === 'avoid');
+      // The step that applies at this GFR (the lowest threshold at or above it).
+      const applied = drug.renalAdjustments.filter(a => gfr <= a.gfrThreshold).sort((a, b) => a.gfrThreshold - b.gfrThreshold)[0];
+      return !!applied && (applied.adjustmentType === 'contraindicated' || applied.adjustmentType === 'avoid');
     })
     .map(([_, drug]) => drug.name);
 }

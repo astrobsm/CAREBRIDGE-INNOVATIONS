@@ -812,11 +812,11 @@ export default function TreatmentPlanCard({
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <label className="label">Frequency *</label>
-                      <select {...registerOrder('frequency')} className="input">
-                        {frequencyOptions.map(opt => (
-                          <option key={opt} value={opt}>{opt}</option>
-                        ))}
-                      </select>
+                      {/* Any frequency can be typed; the usual ones are offered (owner, 21 Dec 2026). */}
+                      <input {...registerOrder('frequency')} list="order-frequencies" className="input" placeholder="e.g., 8 hourly" data-testid="order-frequency" />
+                      <datalist id="order-frequencies">
+                        {frequencyOptions.map(opt => <option key={opt} value={opt} />)}
+                      </datalist>
                     </div>
                     <div>
                       <label className="label">Duration *</label>

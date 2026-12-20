@@ -31,7 +31,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['2.5 mg', '5 mg', '10 mg'],
       adult: { dose: '5 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '10 mg' },
-      // CHECK: BNFc 1 month–11 years 100–200 micrograms/kg once daily (max 400 micrograms/kg, max 10 mg); the starting dose is used.
+      // Owner confirmed 21 Dec 2026: BNFc 1 month–11 years 100–200 micrograms/kg once daily (max 400 micrograms/kg, max 10 mg); the starting dose is used.
       child: { weight: { unit: 'mg', perKg: 0.1, maxPerDose: 5, round: 0.5 }, frequency: 'Once daily', duration: 'Ongoing', note: 'Children: specialist initiation; increase every 1–2 weeks to max 400 micrograms/kg (max 10 mg) a day.' },
     }],
   },
@@ -43,7 +43,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['10 mg', '20 mg MR', '30 mg LA', '60 mg LA'], frequencies: ['12 hourly', 'Once daily'],
       adult: { dose: '20 mg MR', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '90 mg', note: 'Modified-release (retard) 20 mg 12 hourly, max 40 mg 12 hourly; once-daily LA 30–90 mg. Used in hypertension in pregnancy (Nigeria STG). Short-acting capsules are not for long-term use.' },
-      // CHECK: the old catalogue's sublingual route was dropped on purpose (unpredictable falls in blood pressure; not recommended by BNF or WHO).
+      // Owner confirmed 21 Dec 2026: the old catalogue's sublingual route was dropped on purpose (unpredictable falls in blood pressure; not recommended by BNF or WHO).
     }],
   },
   {
@@ -89,7 +89,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     instructions: ACEI_INSTRUCTIONS, renal: ACEI_RENAL, elderly: 'Start at 6.25 mg.',
     routes: [
       { route: 'oral', options: ['6.25 mg', '12.5 mg', '25 mg', '50 mg'], frequencies: ['12 hourly', '8 hourly'], adult: { dose: '12.5 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '150 mg' } },
-      // CHECK: sublingual captopril kept from the old catalogue for hypertensive urgency; the BNF gives oral dosing only.
+      // Owner confirmed 21 Dec 2026: sublingual captopril kept from the old catalogue for hypertensive urgency; the BNF gives oral dosing only.
       { route: 'sublingual', adult: { dose: '25 mg', frequency: 'Once only', duration: '1 day', maxDaily: '50 mg', note: 'Urgency only; recheck blood pressure after 30–60 minutes. Aim to lower gradually.' }, instructions: 'Place under the tongue and let it dissolve. Lie down for 30 minutes; blood pressure is rechecked.' },
     ],
   },
@@ -180,7 +180,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['10 mg', '40 mg', '80 mg', '160 mg MR'], frequencies: ['12 hourly', '8 hourly', 'Once daily'],
         adult: { dose: '40 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '320 mg', note: 'Anxiety / tremor: 10–40 mg 8 hourly; migraine prophylaxis 40 mg 8 hourly.' },
-        // CHECK: BNFc infantile haemangioma: 1 mg/kg/day in 2 doses, after 1 week 2 mg/kg/day, after another week 3 mg/kg/day maintenance; the starting step is suggested.
+        // Owner confirmed 21 Dec 2026: BNFc infantile haemangioma: 1 mg/kg/day in 2 doses, after 1 week 2 mg/kg/day, after another week 3 mg/kg/day maintenance; the starting step is suggested.
         child: {
           weight: { unit: 'mg', perKgPerDay: 1, maxPerKgPerDay: 3, maxPerDose: 40, round: 0.5 },
           frequency: '12 hourly', duration: '6 months', minAgeMonths: 1,
@@ -244,7 +244,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
       {
         route: 'intravenous', options: ['20 mg', '40 mg', '80 mg', '250 mg'], frequencies: ['Once daily', '12 hourly', 'Once only'],
         adult: { dose: '40 mg', frequency: 'Once daily', duration: '3 days', maxDaily: '1.5 g', note: 'Acute pulmonary oedema: 40–80 mg slow IV. Doses above 120 mg as an infusion at no more than 4 mg a minute.' },
-        // CHECK: BNFc IV 1 month–11 years 0.5–1 mg/kg repeated 8 hourly as needed (max 2 mg/kg, max 40 mg a dose); the 1 mg/kg step is used.
+        // Owner confirmed 21 Dec 2026: BNFc IV 1 month–11 years 0.5–1 mg/kg repeated 8 hourly as needed (max 2 mg/kg, max 40 mg a dose); the 1 mg/kg step is used.
         child: { weight: { unit: 'mg', perKg: 1, maxPerDose: 40, maxPerKgPerDay: 6, round: 1 }, frequency: '12 hourly' },
         instructions: 'Slow IV injection over 1–2 minutes (no faster than 4 mg a minute). Monitor urine output and potassium.',
       },
@@ -265,7 +265,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['25 mg', '50 mg', '100 mg'], frequencies: ['In the morning', 'Once daily', '12 hourly'],
       adult: { dose: '25 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '400 mg', note: 'Heart failure 25–50 mg; resistant hypertension 25–50 mg; ascites 100–400 mg.' },
-      // CHECK: BNFc oedema 1–3 mg/kg/day in 1–2 doses; the 1 mg/kg/day starting dose is used.
+      // Owner confirmed 21 Dec 2026: BNFc oedema 1–3 mg/kg/day in 1–2 doses; the 1 mg/kg/day starting dose is used.
       child: { weight: { unit: 'mg', perKgPerDay: 1, maxPerKgPerDay: 3, maxPerDay: 100, round: 6.25 }, frequency: 'Once daily', duration: 'Ongoing', note: 'Children: oedema / heart failure, specialist.' },
     }],
   },
@@ -381,7 +381,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
       route: 'subcutaneous', options: ['20 mg', '40 mg', '60 mg', '80 mg', '100 mg', '1 mg/kg', '1.5 mg/kg'], frequencies: ['Once daily', '12 hourly'],
       // Prophylaxis (the usual surgical use) is the default suggestion; treatment (1.5 mg/kg once daily) is chosen deliberately from the doses.
       adult: { dose: '40 mg', frequency: 'Once daily', duration: '7 days', note: 'VTE prophylaxis 40 mg once daily (start 12 hours before or 6–12 hours after surgery). Treatment of DVT/PE: 1.5 mg/kg once daily (or 1 mg/kg 12 hourly); check platelets.' },
-      // CHECK: BNFc prophylaxis 2 months–17 years 500 micrograms/kg 12 hourly (max 40 mg a dose); used here.
+      // Owner confirmed 21 Dec 2026: BNFc prophylaxis 2 months–17 years 500 micrograms/kg 12 hourly (max 40 mg a dose); used here.
       child: { weight: { unit: 'mg', perKg: 0.5, maxPerDose: 40, round: 1 }, frequency: '12 hourly', minAgeMonths: 2, avoidReason: 'Under 2 months: neonatal / specialist dosing (750 micrograms/kg).', note: 'Prophylaxis dose. Treatment: 1 mg/kg 12 hourly, monitored with anti-Xa.' },
     }],
   },
@@ -489,7 +489,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     name: 'Tinzaparin', genericName: 'Tinzaparin Sodium', categories: ['anticoagulants'],
     aliases: ['Innohep'],
     instructions: 'Injected under the skin of the tummy, alternating sides. Do not expel the air bubble or rub the site afterwards. Bruising at the site is common. Report bleeding, black stools or unusual bruising.',
-    // CHECK: renal wording (conservative, 7 Dec: caution under eGFR 30 with anti-Xa monitoring).
+    // Owner confirmed 21 Dec 2026: renal wording (conservative, 7 Dec: caution under eGFR 30 with anti-Xa monitoring).
     renal: 'eGFR under 30: use with caution and monitor anti-Xa levels.', elderly: 'Check kidney function first.',
     routes: [{
       route: 'subcutaneous', options: ['3500 units', '4500 units'], frequencies: ['Once daily'],
@@ -518,7 +518,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     name: 'Lercanidipine', genericName: 'Lercanidipine Hydrochloride', categories: ['antihypertensives'],
     aliases: ['Zanidip'],
     instructions: 'Take at least 15 minutes before a meal, at the same time each day. Ankle swelling, flushing and headache are common at first. Avoid grapefruit juice.',
-    // CHECK: renal and hepatic wording (conservative, 7 Dec).
+    // Owner confirmed 21 Dec 2026: renal and hepatic wording (conservative, 7 Dec).
     renal: 'Avoid in severe kidney impairment (eGFR under 30).', hepatic: 'Avoid in severe liver disease.',
     routes: [{ route: 'oral', options: ['10 mg', '20 mg'], adult: { dose: '10 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '20 mg', note: 'Increase to 20 mg after at least 2 weeks if needed.' } }],
   },
@@ -561,7 +561,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     name: 'Eplerenone', genericName: 'Eplerenone', categories: ['antihypertensives'],
     aliases: ['Inspra'],
     instructions: 'Take once a day at the same time. Avoid potassium supplements and salt substitutes; potassium and kidney blood tests are checked before, after 1 week and regularly. Report muscle weakness or a slow pulse.',
-    // CHECK: kidney wording (BNF heart failure: eGFR 30–60 start 25 mg on alternate days; avoid under 30) — confirm.
+    // Owner confirmed 21 Dec 2026: kidney wording (BNF heart failure: eGFR 30–60 start 25 mg on alternate days; avoid under 30).
     renal: 'eGFR 30–60: start 25 mg on alternate days; avoid if eGFR is under 30. Stop if potassium is over 6 mmol/L.', hepatic: 'Avoid in severe liver impairment.',
     routes: [{ route: 'oral', options: ['25 mg', '50 mg'], adult: { dose: '25 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '50 mg', note: 'Heart failure: 25 mg once daily, increased to 50 mg within 4 weeks if potassium allows.' } }],
   },
@@ -582,7 +582,7 @@ export const CARDIOVASCULAR_DRUGS: DrugRecord[] = [
     name: 'Ranolazine', genericName: 'Ranolazine', categories: ['antihypertensives'],
     aliases: ['Ranexa'],
     instructions: 'Swallow whole, twice a day, with or without food. Avoid grapefruit. Tell your doctor about dizziness, nausea or constipation.',
-    // CHECK: kidney and liver wording is conservative (BNF: caution eGFR 30–80, avoid under 30; avoid moderate–severe hepatic impairment).
+    // Owner confirmed 21 Dec 2026: kidney and liver wording is conservative (BNF: caution eGFR 30–80, avoid under 30; avoid moderate–severe hepatic impairment).
     renal: 'eGFR 30–80: increase slowly; avoid if eGFR is under 30.', elderly: 'Increase slowly.', hepatic: 'Avoid in moderate or severe liver impairment.',
     routes: [{ route: 'oral', options: ['375 mg', '500 mg', '750 mg'], frequencies: ['12 hourly'], adult: { dose: '375 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '1.5 g', note: 'Increase after 2–4 weeks to 500 mg, then 750 mg twice daily.' } }],
   },

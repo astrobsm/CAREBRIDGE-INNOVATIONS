@@ -779,29 +779,13 @@ export default function PostOpNoteFormPage() {
                   </select>
                 </div>
 
-                {/* Frequency — dropdown with BNF frequencies when available */}
+                {/* Frequency: always typed into; the listed frequencies fill it with a tap (owner, 21 Dec 2026). */}
                 <div>
                   <label className="label">Frequency</label>
-                  {bnfFreqs.length > 0 ? (
-                    <div className="flex gap-1">
-                      <select
-                        value={watch(`medications.${index}.frequency`) || ''}
-                        onChange={(e) => setValue(`medications.${index}.frequency`, e.target.value)}
-                        className="input flex-1"
-                      >
-                        <option value="">Select frequency</option>
-                        {bnfFreqs.map(f => <option key={f} value={f}>{f}</option>)}
-                      </select>
-                      <input
-                        {...register(`medications.${index}.frequency`)}
-                        className="input w-24"
-                        placeholder="Custom"
-                        title="Type a custom frequency"
-                      />
-                    </div>
-                  ) : (
-                    <input {...register(`medications.${index}.frequency`)} className="input" placeholder="e.g., TDS" />
-                  )}
+                  <input {...register(`medications.${index}.frequency`)} className="input" placeholder="e.g., 8 hourly" title="Type any frequency, or tap a listed one" data-testid="postop-frequency" />
+                  <DoseChoices doses={bnfFreqs} value={watch(`medications.${index}.frequency`) || ''}
+                    onPick={(f) => setValue(`medications.${index}.frequency`, f, { shouldDirty: true })}
+                    testId="postop-frequency-choices" hint="Tap a listed frequency, or type any frequency in the box." />
                 </div>
 
                 {/* Duration */}

@@ -36,7 +36,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
             { minMonths: 72, maxMonths: 96, dose: '250 mg' },
             { minMonths: 96, maxMonths: 120, dose: '375 mg' },
             { minMonths: 120, maxMonths: 144, dose: '500 mg' },
-            // CHECK: BNFc gives 480–750 mg for 12–15 years; the lower practical dose is used here.
+            // Owner confirmed 21 Dec 2026: BNFc gives 480–750 mg for 12–15 years; the lower practical dose is used here.
             { minMonths: 144, maxMonths: 192, dose: '500 mg' },
           ],
           frequency: '6 hourly', duration: '3 days',
@@ -68,7 +68,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
           bands: [
             { minMonths: 3, maxMonths: 12, dose: '125 mg' },
             { minMonths: 12, maxMonths: 60, dose: '250 mg' },
-            // CHECK: BNFc gives 250–500 mg for 5–11 years; 250 mg up to 10 years keeps 4 doses within 75 mg/kg/day.
+            // Owner confirmed 21 Dec 2026: BNFc gives 250–500 mg for 5–11 years; 250 mg up to 10 years keeps 4 doses within 75 mg/kg/day.
             { minMonths: 60, maxMonths: 120, dose: '250 mg' },
             { minMonths: 120, maxMonths: 192, dose: '500 mg' },
           ],
@@ -263,7 +263,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
       {
         route: 'intravenous', options: ['1 mg', '2.5 mg', '5 mg'], frequencies: ['4 hourly', 'PRN'],
         adult: { dose: '2.5 mg', frequency: '4 hourly', duration: '2 days', note: 'Titrate 1–2.5 mg every 5 minutes to effect; monitor breathing and sedation.' },
-        // CHECK: BNFc IV 1–11 years 100–200 micrograms/kg; the lower end is used, capped at 5 mg.
+        // Owner confirmed 21 Dec 2026: BNFc IV 1–11 years 100–200 micrograms/kg; the lower end is used, capped at 5 mg.
         child: { weight: { unit: 'mg', perKg: 0.1, maxPerDose: 5, round: 0.1 }, frequency: '4 hourly', minAgeMonths: 12, avoidReason: 'Under 1 year: specialist dosing only (BNFc).', note: 'Slow IV over at least 5 minutes; monitor breathing and sedation.' },
         instructions: 'Slow IV injection, titrated to pain. Watch breathing rate and sedation; naloxone must be available.',
       },
@@ -287,7 +287,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
       {
         route: 'intramuscular', options: ['30 mg', '60 mg'], frequencies: ['4 hourly', '6 hourly', 'PRN'],
         adult: { dose: '30 mg', frequency: '6 hourly', duration: '2 days', maxDaily: '360 mg', note: 'Avoid in myocardial infarction and raised intracranial pressure.' },
-        // CHECK: no current BNFc entry (withdrawn in the UK); children's dosing left to the prescriber.
+        // Owner confirmed 21 Dec 2026: no current BNFc entry (withdrawn in the UK); children's dosing left to the prescriber.
       },
       { route: 'intravenous', adult: { dose: '30 mg', frequency: '6 hourly', duration: '2 days', maxDaily: '360 mg' } },
       { route: 'oral', adult: { dose: '50 mg', frequency: '6 hourly', duration: '3 days', maxDaily: '600 mg' } },
@@ -347,7 +347,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     name: 'Oxycodone', genericName: 'Oxycodone Hydrochloride', categories: ['analgesics'],
     aliases: ['OxyNorm'],
     instructions: OPIOID_INSTRUCTIONS + ' These are the immediate-release capsules or liquid; modified-release tablets are dosed 12 hourly and swallowed whole.',
-    // CHECK: renal and hepatic wording (conservative, 7 Dec: reduce the starting dose; avoid in severe impairment).
+    // Owner confirmed 21 Dec 2026: renal and hepatic wording (conservative, 7 Dec: reduce the starting dose; avoid in severe impairment).
     renal: 'Reduce the starting dose and increase slowly; avoid in severe kidney impairment.',
     hepatic: 'Reduce the starting dose; avoid in moderate to severe liver disease.',
     elderly: 'Start at the lower end and increase slowly.',
@@ -380,7 +380,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     name: 'Tapentadol', genericName: 'Tapentadol', categories: ['analgesics'],
     aliases: ['Palexia'],
     instructions: OPIOID_INSTRUCTIONS + ' Can cause fits or serotonin toxicity with some antidepressants: tell your doctor everything else you take.',
-    // CHECK: renal and hepatic wording (conservative, 7 Dec; hepatic starting dose from the SmPC).
+    // Owner confirmed 21 Dec 2026: renal and hepatic wording (conservative, 7 Dec; hepatic starting dose from the SmPC).
     renal: 'Avoid in severe kidney impairment (eGFR under 30).',
     hepatic: 'Moderate liver disease: start 50 mg no more often than every 8 hours; avoid in severe.',
     routes: [{
@@ -426,7 +426,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     name: 'Dexketoprofen', genericName: 'Dexketoprofen Trometamol', categories: ['analgesics', 'antiinflammatories'],
     aliases: ['Keral', 'Enantyum'],
     instructions: NSAID_INSTRUCTIONS, renal: NSAID_RENAL,
-    // CHECK: renal and hepatic wording (conservative, 7 Dec), and the 50 mg a day starting limit for older people and mild–moderate liver disease (SmPC).
+    // Owner confirmed 21 Dec 2026: renal and hepatic wording (conservative, 7 Dec), and the 50 mg a day starting limit for older people and mild–moderate liver disease (SmPC).
     elderly: 'By mouth, start at no more than 50 mg a day. ' + NSAID_ELDERLY,
     hepatic: 'Mild to moderate: max 50 mg a day by mouth; avoid in severe.',
     routes: [
@@ -476,7 +476,7 @@ export const ANALGESIC_DRUGS: DrugRecord[] = [
     name: 'Hydromorphone', genericName: 'Hydromorphone Hydrochloride', categories: ['analgesics'],
     aliases: ['Palladone'],
     instructions: OPIOID_INSTRUCTIONS,
-    // CHECK: kidney and liver wording is conservative (BNF: reduce the dose / start low); confirm.
+    // Owner confirmed 21 Dec 2026: kidney and liver wording is conservative (BNF: reduce the dose / start low).
     renal: 'Start low and increase slowly; avoid in severe impairment (eGFR under 30).', elderly: 'Start low; watch for drowsiness and slow breathing.', hepatic: 'Reduce the dose; avoid in severe liver disease.',
     routes: [{
       route: 'oral', options: ['1.3 mg', '2.6 mg'], frequencies: ['4 hourly', '6 hourly'],

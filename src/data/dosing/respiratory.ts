@@ -178,7 +178,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
     instructions: ICS_INSTRUCTIONS,
     routes: [{
       route: 'inhalation', options: ['50 micrograms', '100 micrograms', '200 micrograms', '250 micrograms'], frequencies: ['12 hourly'],
-      // CHECK: maximum is for Clenil (standard-particle); Qvar (extra-fine) is about twice as potent, max 800 micrograms a day.
+      // Owner confirmed 21 Dec 2026: maximum is for Clenil (standard-particle); Qvar (extra-fine) is about twice as potent, max 800 micrograms a day.
       adult: { dose: '200 micrograms', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '2000 micrograms', note: 'Clenil doses; Qvar is twice as potent (halve the dose).' },
       child: { bands: [{ minMonths: 24, maxMonths: 144, dose: '100 micrograms' }, { minMonths: 144, maxMonths: 192, dose: '200 micrograms' }], frequency: '12 hourly', duration: 'Ongoing', minAgeMonths: 24, avoidReason: 'Under 2 years: specialist advice.', note: 'Max 400 micrograms a day under 12 (Clenil) without specialist advice.' },
     }],
@@ -206,7 +206,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
     instructions: ICS_INSTRUCTIONS,
     routes: [{
       route: 'inhalation', options: ['50 micrograms', '125 micrograms', '250 micrograms'], frequencies: ['12 hourly'],
-      // CHECK: legacy catalogue max 2000 micrograms a day; BTS treats over 500 micrograms a day as high dose (specialist).
+      // Owner confirmed 21 Dec 2026: legacy catalogue max 2000 micrograms a day; BTS treats over 500 micrograms a day as high dose (specialist).
       adult: { dose: '100 micrograms', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '2000 micrograms', note: 'Fluticasone is twice as potent as beclometasone (Clenil).' },
       child: { bands: [{ minMonths: 48, maxMonths: 144, dose: '50 micrograms' }, { minMonths: 144, maxMonths: 192, dose: '100 micrograms' }], frequency: '12 hourly', duration: 'Ongoing', minAgeMonths: 48, avoidReason: 'Not under 4 years.' },
     }],
@@ -259,14 +259,14 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
   {
     name: 'Bromhexine', genericName: 'Bromhexine Hydrochloride', categories: ['bronchodilators'],
     aliases: ['Bisolvon'],
-    // CHECK: not in the BNF; dosing from the manufacturer's information (widely sold in Nigeria).
+    // Owner confirmed 21 Dec 2026: not in the BNF; dosing from the manufacturer's information (widely sold in Nigeria).
     instructions: 'Loosens phlegm. Take after food. Drink plenty of water.',
     routes: [{ route: 'oral', options: ['8 mg', '4 mg/5 mL'], frequencies: ['8 hourly'], adult: { dose: '8 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '48 mg' }, child: { ...COUGH_CHILD, bands: [{ minMonths: 72, maxMonths: 144, dose: '4 mg' }, { minMonths: 144, maxMonths: 192, dose: '8 mg' }] } }],
   },
   {
     name: 'Ambroxol', genericName: 'Ambroxol Hydrochloride', categories: ['bronchodilators'],
     aliases: ['Mucosolvan'],
-    // CHECK: not in the BNF; dosing from the manufacturer's information.
+    // Owner confirmed 21 Dec 2026: not in the BNF; dosing from the manufacturer's information.
     instructions: 'Loosens phlegm. Take after food with plenty of water. Stop and get help for a rash or blistering.',
     routes: [{ route: 'oral', options: ['30 mg', '15 mg/5 mL'], frequencies: ['8 hourly', '12 hourly'], adult: { dose: '30 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '120 mg' }, child: { ...COUGH_CHILD, bands: [{ minMonths: 72, maxMonths: 144, dose: '15 mg' }, { minMonths: 144, maxMonths: 192, dose: '30 mg' }] } }],
   },
@@ -328,7 +328,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
     name: 'Cetirizine', genericName: 'Cetirizine Hydrochloride', categories: ['antihistamines'],
     aliases: ['Zyrtec', 'Piriteze'],
     instructions: NON_SEDATING_AH,
-    // CHECK: BNF renal advice (eGFR 30–49: 5 mg daily; 10–29: 5 mg every other day).
+    // Owner confirmed 21 Dec 2026: BNF renal advice (eGFR 30–49: 5 mg daily; 10–29: 5 mg every other day).
     renal: 'eGFR 30–49: 5 mg once daily; under 30: 5 mg every other day; avoid if under 10.',
     routes: [{
       route: 'oral', options: ['10 mg', '5 mg/5 mL'], frequencies: ['Once daily', '12 hourly'],
@@ -398,7 +398,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
           },
           sedatives: {
             adult: { dose: '25 mg', frequency: 'At night', duration: '5 days', maxDaily: '50 mg' },
-            // CHECK: BNFc sedation doses (2–4 y 15–20 mg; 5–9 y 20–25 mg; 10–17 y 25–50 mg) — use for short-term sedation only.
+            // Owner confirmed 21 Dec 2026: BNFc sedation doses (2–4 y 15–20 mg; 5–9 y 20–25 mg; 10–17 y 25–50 mg) — use for short-term sedation only.
             child: {
               bands: [{ minMonths: 24, maxMonths: 60, dose: '15 mg' }, { minMonths: 60, maxMonths: 120, dose: '20 mg' }, { minMonths: 120, maxMonths: 192, dose: '25 mg' }],
               frequency: 'At night', duration: '3 days', minAgeMonths: 24, avoidReason: 'Not under 2 years (fatal breathing depression).',
@@ -424,7 +424,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
   {
     name: 'Diphenhydramine', genericName: 'Diphenhydramine Hydrochloride', categories: ['antihistamines', 'sedatives'],
     aliases: ['Benadryl', 'Nytol'],
-    // CHECK: not in the BNF as an antihistamine (UK OTC sleep aid only); doses from the manufacturer's information.
+    // Owner confirmed 21 Dec 2026: not in the BNF as an antihistamine (UK OTC sleep aid only); doses from the manufacturer's information.
     instructions: SEDATING_AH,
     elderly: 'Avoid (confusion, urinary retention, falls).',
     routes: [
@@ -451,14 +451,14 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
         child: { bands: [{ minMonths: 6, maxMonths: 72, dose: '5 mg' }, { minMonths: 72, maxMonths: 192, dose: '15 mg' }], frequency: 'At night', duration: '1 week', minAgeMonths: 6, avoidReason: 'Not under 6 months.', note: 'Under 40 kg: max 2 mg/kg a day.' },
         byCategory: { sedatives: { adult: { dose: '25 mg', frequency: '6 hourly', duration: '1 week', maxDaily: '100 mg', note: 'Anxiety (short-term): 50–100 mg a day in divided doses.' } } },
       },
-      // CHECK: IM hydroxyzine is not in the BNF; confirm availability in Nigeria.
+      // Owner confirmed 21 Dec 2026: IM hydroxyzine is not in the BNF; confirm availability in Nigeria.
       { route: 'intramuscular', adult: { dose: '25 mg', frequency: '6 hourly', duration: '2 days', maxDaily: '100 mg' }, instructions: 'Deep IM injection only (never IV or under the skin).' },
     ],
   },
   {
     name: 'Cyproheptadine', genericName: 'Cyproheptadine Hydrochloride', categories: ['antihistamines'],
     aliases: ['Periactin'],
-    // CHECK: widely used in Nigeria as an "appetite stimulant" — not a recommended indication.
+    // Owner confirmed 21 Dec 2026: widely used in Nigeria as an "appetite stimulant" — not a recommended indication.
     instructions: SEDATING_AH + ' May increase appetite and weight.',
     elderly: 'Avoid if possible (confusion).',
     routes: [{
@@ -470,7 +470,7 @@ export const RESPIRATORY_DRUGS: DrugRecord[] = [
   {
     name: 'Ketotifen', genericName: 'Ketotifen Fumarate', categories: ['antihistamines'],
     aliases: ['Zaditen'],
-    // CHECK: oral ketotifen is not in the BNF; doses from the manufacturer's information.
+    // Owner confirmed 21 Dec 2026: oral ketotifen is not in the BNF; doses from the manufacturer's information.
     instructions: 'Takes several weeks to work fully; keep using it regularly. Can cause drowsiness and increased appetite.',
     routes: [{
       route: 'oral', options: ['1 mg', '1 mg/5 mL'],

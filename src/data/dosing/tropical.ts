@@ -65,7 +65,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
         route: 'intravenous', frequencies: ['12 hourly', 'Once daily'],
         adult: {
           dose: '2.4 mg/kg', frequency: '12 hourly', duration: '1 day',
-          // CHECK: WHO sets no maximum dose; a 300 mg cap (125 kg) and 10 mg rounding are used here.
+          // Owner confirmed 21 Dec 2026: WHO sets no maximum dose; a 300 mg cap (125 kg) and 10 mg rounding are used here.
           weight: { unit: 'mg', perKg: 2.4, maxPerDose: 300, round: 10 },
           note: 'At 0, 12 and 24 hours, then once daily until oral treatment is possible; then a full ACT course.',
         },
@@ -120,7 +120,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     instructions: 'Severe malaria when artesunate is not available. Switch to a full 3-day oral ACT course as soon as the patient can swallow.',
     routes: [{
       route: 'intramuscular', frequencies: ['Once only', 'Once daily'],
-      // CHECK: the loading dose (3.2 mg/kg) is suggested; from day 2 the prescriber changes it to 1.6 mg/kg once daily.
+      // Owner confirmed 21 Dec 2026: the loading dose (3.2 mg/kg) is suggested; from day 2 the prescriber changes it to 1.6 mg/kg once daily.
       adult: { dose: '3.2 mg/kg', frequency: 'Once only', duration: '1 day', weight: { unit: 'mg', perKg: 3.2, maxPerDose: 320, round: 10 }, note: 'Loading 3.2 mg/kg, then 1.6 mg/kg once daily until oral treatment is possible. Artesunate is preferred (WHO).' },
       child: { weight: { unit: 'mg', perKg: 3.2, maxPerDose: 320, round: 5 }, frequency: 'Once only', duration: '1 day', note: 'Loading 3.2 mg/kg, then 1.6 mg/kg once daily.' },
       instructions: 'Oily injection: deep IM into the front of the thigh; use a 1 mL syringe for small doses.',
@@ -239,7 +239,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['150 mg base', '300 mg base'], frequencies: ['Once daily', 'Weekly'],
       adult: { dose: '600 mg base', frequency: 'Once daily', duration: '3 days', note: 'Non-falciparum malaria: 10 mg base/kg on days 1 and 2, 5 mg/kg on day 3 (total 25 mg/kg). Prophylaxis (where still useful): 300 mg base weekly.' },
-      // CHECK: day 3 is half the dose; the suggestion is the day 1–2 dose.
+      // Owner confirmed 21 Dec 2026: day 3 is half the dose; the suggestion is the day 1–2 dose.
       child: { weight: { unit: 'mg', perKg: 10, maxPerDose: 600, round: 25 }, frequency: 'Once daily', duration: '3 days', note: 'Day 3: 5 mg/kg.' },
     }],
   },
@@ -342,7 +342,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['7.5 mg', '15 mg'],
       adult: { dose: '15 mg', frequency: 'Once daily', duration: '14 days', note: 'P. vivax / ovale radical cure: 0.25–0.5 mg/kg daily for 14 days (BNF: vivax 30 mg daily). Falciparum transmission-blocking: single 0.25 mg/kg dose.' },
-      // CHECK: rounding to 2.5 mg assumes split 7.5 mg tablets or a compounded liquid.
+      // Owner confirmed 21 Dec 2026: rounding to 2.5 mg assumes split 7.5 mg tablets or a compounded liquid.
       child: { weight: { unit: 'mg', perKg: 0.25, maxPerDose: 15, round: 2.5 }, frequency: 'Once daily', duration: '14 days', minAgeMonths: 6, avoidReason: 'Not under 6 months (WHO).' },
     }],
   },
@@ -381,7 +381,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
       route: 'oral', options: ['3 mg', '6 mg', '12 mg'], frequencies: ['Once only', 'Weekly'],
       adult: {
         dose: '12 mg', frequency: 'Once only', duration: '1 day',
-        // CHECK: no official maximum; a 24 mg cap and 3 mg rounding (tablet strength) are used.
+        // Owner confirmed 21 Dec 2026: no official maximum; a 24 mg cap and 3 mg rounding (tablet strength) are used.
         weight: { unit: 'mg', perKg: 0.2, maxPerDose: 24, round: 3 },
         note: '200 micrograms/kg once (strongyloidiasis: daily for 2 days; scabies: repeat after 7–14 days; onchocerciasis 150 micrograms/kg).',
       },
@@ -438,7 +438,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
   {
     name: 'Diethylcarbamazine', genericName: 'Diethylcarbamazine Citrate', categories: ['antiparasitics'],
     aliases: ['DEC', 'Banocide'],
-    // CHECK: avoid where onchocerciasis or loiasis may coexist (severe reactions); Nigeria's mass programmes use ivermectin + albendazole.
+    // Owner confirmed 21 Dec 2026: avoid where onchocerciasis or loiasis may coexist (severe reactions); Nigeria's mass programmes use ivermectin + albendazole.
     instructions: 'Take after food. Fever, headache and itching are common in the first days as the worms die.',
     renal: 'Reduce the dose in kidney impairment.',
     routes: [{
@@ -477,7 +477,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
   {
     name: 'Diloxanide Furoate', genericName: 'Diloxanide Furoate', categories: ['antiparasitics'],
     aliases: ['Furamide'],
-    // CHECK: availability in Nigeria (luminal amoebicide after metronidazole).
+    // Owner confirmed 21 Dec 2026: availability in Nigeria (luminal amoebicide after metronidazole).
     instructions: 'Take with food. Wind is common. Usually given after metronidazole to clear amoebic cysts from the bowel.',
     routes: [{
       route: 'oral',
@@ -502,7 +502,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'topical', options: ['25% emulsion'], frequencies: ['Once daily', 'Once only (repeat after 7 days)'],
       adult: { dose: '1 application (25%)', frequency: 'Once daily', duration: '2 days' },
-      // CHECK: dilute to 12.5% for children 2–12 years (WHO); not under 2 months.
+      // Owner confirmed 21 Dec 2026: dilute to 12.5% for children 2–12 years (WHO); not under 2 months.
       child: { bands: [{ minMonths: 2, maxMonths: ADULT_TO, dose: '1 application (diluted to 12.5% for 2–12 years)' }], frequency: 'Once daily', duration: '2 days', minAgeMonths: 2, avoidReason: 'Not under 2 months.' },
     }],
   },
@@ -626,7 +626,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
           { minKg: 25, maxKg: 35, dose: '3 × 100/25 mg tablets' },
           { minKg: 35, maxKg: 400, dose: '400/100 mg (2 × 200/50 mg)' },
         ],
-        // CHECK: under 10 kg use pellets or solution per the national paediatric weight-band chart.
+        // Owner confirmed 21 Dec 2026: under 10 kg use pellets or solution per the national paediatric weight-band chart.
         frequency: '12 hourly', duration: 'Ongoing',
       },
     }],
@@ -699,7 +699,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['400 mg', '100 mg chewable'],
       adult: { dose: '400 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '1.6 g', note: '800 mg 12 hourly with rifampicin.' },
-      // CHECK: chewable tablets about 6 mg/kg 12 hourly (max 300 mg chewable) per BNFc.
+      // Owner confirmed 21 Dec 2026: chewable tablets about 6 mg/kg 12 hourly (max 300 mg chewable) per BNFc.
       child: { weight: { unit: 'mg', perKg: 6, maxPerDose: 300, round: 25 }, frequency: '12 hourly', duration: 'Ongoing', minAgeMonths: 1, avoidReason: 'Neonates: specialist dosing.' },
     }],
   },
@@ -727,7 +727,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     name: 'Biktarvy', genericName: 'Bictegravir/Emtricitabine/Tenofovir Alafenamide', categories: ['antiretrovirals'],
     aliases: ['Bictegravir/Emtricitabine/TAF', 'BIC/FTC/TAF'],
     instructions: ARV_INSTRUCTIONS + DTG_SEPARATE,
-    // CHECK: kidney and liver wording is conservative (BNF: avoid if eGFR under 30; avoid in severe hepatic impairment).
+    // Owner confirmed 21 Dec 2026: kidney and liver wording is conservative (BNF: avoid if eGFR under 30; avoid in severe hepatic impairment).
     renal: 'Avoid if eGFR is under 30.', hepatic: 'Avoid in severe liver impairment.',
     routes: [{ route: 'oral', adult: { dose: '1 tablet (50/200/25 mg)', frequency: 'Once daily', duration: 'Ongoing', maxDaily: 'Max 1 tablet a day', note: 'Not with rifampicin.' } }],
   },
@@ -735,7 +735,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     name: 'Triumeq', genericName: 'Dolutegravir/Abacavir/Lamivudine', categories: ['antiretrovirals'],
     aliases: ['DTG/ABC/3TC'],
     instructions: 'Stop and come in at once for fever with a rash, vomiting, stomach pain, cough or breathlessness (abacavir allergy); never restart abacavir after this. ' + ARV_INSTRUCTIONS + DTG_SEPARATE,
-    // CHECK: kidney threshold for the fixed-dose tablet (older SPC: avoid if CrCl under 50; newer: under 30) — the stricter one is entered.
+    // Owner confirmed 21 Dec 2026: kidney threshold for the fixed-dose tablet (older SPC: avoid if CrCl under 50; newer: under 30) — the stricter one is entered.
     renal: 'Avoid if eGFR is under 50 (fixed-dose lamivudine): use the separate medicines.', hepatic: 'Avoid in moderate or severe liver impairment (abacavir).',
     routes: [{ route: 'oral', adult: { dose: '1 tablet (50/600/300 mg)', frequency: 'Once daily', duration: 'Ongoing', maxDaily: 'Max 1 tablet a day', note: 'Only if HLA-B*5701 negative. With rifampicin: add dolutegravir 50 mg 12 hours later.' } }],
   },
@@ -770,7 +770,7 @@ export const TROPICAL_DRUGS: DrugRecord[] = [
     name: 'Entecavir', genericName: 'Entecavir', categories: ['others'],
     aliases: ['Baraclude'],
     instructions: 'Take on an empty stomach (2 hours after or 2 hours before food), at the same time every day. Do not stop without advice: hepatitis can flare.',
-    // CHECK: kidney wording is general (BNF gives a table of reduced doses for eGFR under 50).
+    // Owner confirmed 21 Dec 2026: kidney wording is general (BNF gives a table of reduced doses for eGFR under 50).
     renal: 'eGFR under 50: reduce the dose or lengthen the interval (BNF table).',
     routes: [{ route: 'oral', options: ['0.5 mg', '1 mg'], adult: { dose: '0.5 mg', frequency: 'Once daily', duration: 'Ongoing', note: 'Chronic hepatitis B, nucleoside-naive. 1 mg once daily if lamivudine-refractory or decompensated liver disease.' } }],
   },

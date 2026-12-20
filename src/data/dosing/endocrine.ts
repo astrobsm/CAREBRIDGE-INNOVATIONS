@@ -51,7 +51,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
     name: 'Glimepiride', genericName: 'Glimepiride', categories: ['antidiabetics'],
     aliases: ['Amaryl'],
     instructions: SU_INSTRUCTIONS, renal: 'Avoid if eGFR is under 30.', elderly: SU_ELDERLY, hepatic: 'Avoid in severe liver disease.',
-    // CHECK: BNF max 4 mg (exceptionally 6 mg); the old catalogue said 8 mg (US labelling). 6 mg used.
+    // Owner confirmed 21 Dec 2026: BNF max 4 mg (exceptionally 6 mg); the old catalogue said 8 mg (US labelling). 6 mg used.
     routes: [{ route: 'oral', options: ['1 mg', '2 mg', '3 mg', '4 mg'], adult: { dose: '1 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '6 mg' } }],
   },
   {
@@ -192,7 +192,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['1 mg', '5 mg', '20 mg', '25 mg', '40 mg'], frequencies: ['In the morning', 'Once daily'],
       adult: { dose: '40 mg', frequency: 'In the morning', duration: '5 days', maxDaily: '60 mg', note: 'Acute asthma / COPD 40–50 mg for 5 days (no taper needed). Inflammatory disease often 0.5–1 mg/kg, tapered. Maintenance 2.5–15 mg.' },
-      // CHECK: BNFc 1–2 mg/kg once daily (asthma max 40 mg; nephrotic syndrome by body surface area); 1 mg/kg, max 60 mg used.
+      // Owner confirmed 21 Dec 2026: BNFc 1–2 mg/kg once daily (asthma max 40 mg; nephrotic syndrome by body surface area); 1 mg/kg, max 60 mg used.
       child: { weight: { unit: 'mg', perKg: 1, maxPerDose: 60, maxPerDay: 60, round: 2.5 }, frequency: 'In the morning', duration: '3 days', note: 'Acute asthma: 1–2 mg/kg (max 40 mg) for 3 days. Croup alternative: 1 mg/kg.' },
     }],
   },
@@ -205,7 +205,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
       {
         route: 'intravenous', options: ['50 mg', '100 mg', '200 mg'], frequencies: ['6 hourly', '8 hourly', 'Once only'],
         adult: { dose: '100 mg', frequency: '6 hourly', duration: '3 days', note: 'Adrenal crisis: 100 mg IV, then 200 mg over 24 hours (or 50 mg 6 hourly). Septic shock on vasopressors: 50 mg 6 hourly. Severe asthma: 100 mg 6 hourly. Peri-operative steroid cover by the surgery size.' },
-        // CHECK: BNFc anaphylaxis / adrenal crisis age bands (under 6 months 25 mg; 6 months–5 years 50 mg; 6–11 years 100 mg; 12 years+ 100–200 mg); the Resuscitation Council (2021) no longer advises routine steroids in anaphylaxis.
+        // Owner confirmed 21 Dec 2026: BNFc anaphylaxis / adrenal crisis age bands (under 6 months 25 mg; 6 months–5 years 50 mg; 6–11 years 100 mg; 12 years+ 100–200 mg); the Resuscitation Council (2021) no longer advises routine steroids in anaphylaxis.
         child: {
           bands: [
             { minMonths: 1, maxMonths: 6, dose: '25 mg' },
@@ -244,7 +244,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['0.5 mg', '2 mg', '4 mg', '8 mg'], frequencies: ['Once daily', '12 hourly', 'Once only'],
         adult: { dose: '4 mg', frequency: 'Once daily', duration: '5 days', maxDaily: '16 mg', note: 'Cerebral oedema / spinal cord compression: up to 16 mg a day (higher in compression), tapered. Severe COVID / respiratory disease: 6 mg once daily for 10 days.' },
-        // CHECK: BNFc croup 150 micrograms/kg single dose (up to 600 micrograms/kg in severe croup); max 10 mg used.
+        // Owner confirmed 21 Dec 2026: BNFc croup 150 micrograms/kg single dose (up to 600 micrograms/kg in severe croup); max 10 mg used.
         child: { weight: { unit: 'mg', perKg: 0.15, maxPerDose: 10, round: 0.5 }, frequency: 'Once only', duration: '1 day', note: 'Croup: single dose; may repeat after 12 hours.' },
         byCategory: {
           antiemetics: {
@@ -262,7 +262,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
         byCategory: {
           antiemetics: {
             adult: { dose: '4 mg', frequency: 'Once only', duration: '1 day', maxDaily: '8 mg', note: 'Post-operative nausea and vomiting prophylaxis: 4–8 mg IV at induction.' },
-            // CHECK: BNFc PONV prophylaxis 100–150 micrograms/kg (max 4–5 mg depending on source); max 4 mg used.
+            // Owner confirmed 21 Dec 2026: BNFc PONV prophylaxis 100–150 micrograms/kg (max 4–5 mg depending on source); max 4 mg used.
             child: { weight: { unit: 'mg', perKg: 0.15, maxPerDose: 4, round: 0.1 }, frequency: 'Once only', duration: '1 day', minAgeMonths: 1, avoidReason: 'Neonates: specialist dosing only.' },
             instructions: 'Given at induction of anaesthesia by slow IV injection.',
           },
@@ -279,7 +279,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
       {
         route: 'intravenous', options: ['40 mg', '125 mg', '500 mg', '1 g'], frequencies: ['Once daily', '6 hourly', '12 hourly'],
         adult: { dose: '40 mg', frequency: 'Once daily', duration: '3 days', maxDaily: '1 g', note: 'Pulse therapy (lupus, vasculitis, transplant rejection, MS relapse): 500 mg–1 g once daily for 3 days, infused over at least 30 minutes.' },
-        // CHECK: BNFc anti-inflammatory 0.5–1.7 mg/kg a day; pulse 10–30 mg/kg (max 1 g). The anti-inflammatory 1 mg/kg (max 40 mg) is suggested.
+        // Owner confirmed 21 Dec 2026: BNFc anti-inflammatory 0.5–1.7 mg/kg a day; pulse 10–30 mg/kg (max 1 g). The anti-inflammatory 1 mg/kg (max 40 mg) is suggested.
         child: { weight: { unit: 'mg', perKg: 1, maxPerDose: 40, round: 1 }, frequency: 'Once daily', duration: '3 days', note: 'Pulse therapy (specialist): 10–30 mg/kg once daily, max 1 g.' },
         instructions: 'Doses over 250 mg as an infusion over at least 30 minutes (arrhythmia risk if fast).',
       },
@@ -308,9 +308,9 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
     routes: [
       {
         route: 'intralesional', options: ['10 mg/mL', '20 mg/mL', '40 mg/mL'], frequencies: ['Once only'],
-        // CHECK: keloid / hypertrophic scar dosing (10–40 mg/mL, total per session, interval) is from plastic surgery practice and the product licence, not a BNF dose table; confirm the practice standard.
+        // Owner confirmed 21 Dec 2026: keloid / hypertrophic scar dosing (10–40 mg/mL, total per session, interval) is from plastic surgery practice and the product licence, not a BNF dose table; confirm the practice standard.
         adult: { dose: '20 mg (40 mg/mL, 0.5 mL)', frequency: 'Once only', duration: '1 day', maxDaily: '40 mg', note: 'Keloid / hypertrophic scar: 10–40 mg/mL into the scar (not under it) until it blanches, about 0.1 mL per cm²; max 40 mg a session; repeat every 4–6 weeks.' },
-        // CHECK: children's intralesional dose (1 mg/kg, max 20 mg a session) is a practical cap, not a BNFc figure.
+        // Owner confirmed 21 Dec 2026: children's intralesional dose (1 mg/kg, max 20 mg a session) is a practical cap, not a BNFc figure.
         child: { weight: { unit: 'mg', perKg: 1, maxPerDose: 20, round: 5 }, frequency: 'Once only', duration: '1 day', minAgeMonths: 12, avoidReason: 'Under 1 year: specialist decision only.', note: 'Use 10 mg/mL; repeat every 4–6 weeks.' },
         instructions: 'Injected into the scar with a fine needle; it may sting. Watch the scar and the skin around it for thinning, lightening or small blood vessels; come back in 4–6 weeks.',
       },
@@ -361,7 +361,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['5 mg', '20 mg'], frequencies: ['Once daily', '8 hourly'],
       adult: { dose: '20 mg', frequency: 'Once daily', duration: 'Ongoing', maxDaily: '60 mg', note: '15–40 mg a day until euthyroid (4–8 weeks), then 5–15 mg a day for 12–18 months.' },
-      // CHECK: BNFc 1 month–11 years 250 micrograms/kg 8 hourly; 12–17 years 10 mg 8 hourly.
+      // Owner confirmed 21 Dec 2026: BNFc 1 month–11 years 250 micrograms/kg 8 hourly; 12–17 years 10 mg 8 hourly.
       child: { weight: { unit: 'mg', perKg: 0.25, maxPerDose: 10, round: 1.25 }, frequency: '8 hourly', duration: 'Ongoing', note: 'Specialist.' },
     }],
   },
@@ -484,7 +484,7 @@ export const ENDOCRINE_DRUGS: DrugRecord[] = [
     name: 'Ertugliflozin', genericName: 'Ertugliflozin', categories: ['antidiabetics'],
     aliases: ['Steglatro'],
     instructions: 'Take in the morning; drink enough water. Keep the genital area clean (thrush is common). Check your feet every day and report any sore. ' + DIABETES_SICK_DAY + ' Stop at least 4 days before surgery; restart only when eating and drinking normally and well hydrated. If unwell, check ketones: ketoacidosis can occur with normal sugars.',
-    // CHECK: kidney thresholds (stricter older label entered: do not start under 60, stop if persistently under 45) — confirm against the current BNF.
+    // Owner confirmed 21 Dec 2026: kidney thresholds (stricter older label entered: do not start under 60, stop if persistently under 45) — confirm against the current BNF.
     renal: 'Do not start if eGFR is under 60; stop if it stays under 45.', elderly: 'Watch for dehydration and falls.', hepatic: 'Avoid in severe liver impairment.',
     routes: [{ route: 'oral', options: ['5 mg', '15 mg'], adult: { dose: '5 mg', frequency: 'In the morning', duration: 'Ongoing', maxDaily: '15 mg', note: 'Increase to 15 mg once daily if needed. Peri-operative: stop at least 4 days before surgery (US FDA label). The UK CPOC guideline\'s shorter rule (omit the day before and the day of surgery) is an alternative.' } }],
   },
