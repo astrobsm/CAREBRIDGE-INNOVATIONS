@@ -1343,6 +1343,9 @@ async function pullAllFromCloud(): Promise<void> {
   // Assisted reviews of wound photographs (draft, edited, approved)
   await pullTable(TABLES.woundReviews, 'woundReviews');
 
+  // Saved clerking templates (shared by the practice)
+  await pullTable(TABLES.clerkingTemplates, 'clerkingTemplates');
+
   // Clinical Comments (Post-Submission Notes)
   await pullTable(TABLES.clinicalComments, 'clinicalComments');
   
@@ -1596,6 +1599,9 @@ async function pushAllToCloud(run: PushRun = DIRTY_PUSH): Promise<void> {
 
   // Assisted reviews of wound photographs
   await pushTable('woundReviews', TABLES.woundReviews);
+
+  // Saved clerking templates
+  await pushTable('clerkingTemplates', TABLES.clerkingTemplates);
 
   // Clinical Comments (Post-Submission Notes)
   await pushTable('clinicalComments', TABLES.clinicalComments);

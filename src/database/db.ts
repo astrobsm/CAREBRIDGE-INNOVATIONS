@@ -135,6 +135,7 @@ import type { HomeCareEnrolment, SharedHomeCareSettings } from '../domains/home-
 import type { ShoppingChecklistRecord } from '../domains/shopping-checklist/types';
 import type { ScanJob, ScanPage } from '../domains/scan-queue/records';
 import type { WoundReview } from '../domains/wounds/assisted/core';
+import type { SavedClerkingTemplate } from '../domains/clinical/clerkingPlan/savedTemplates';
 import type { HomeCareDutyEvent, HomeCareVisit, HomeCareVisitPhoto } from '../domains/home-care/visits/visitTypes';
 import type { HomeCareReport } from '../domains/home-care/reports/reportTypes';
 import type {
@@ -370,6 +371,8 @@ export class AstroHEALTHDatabase extends Dexie {
   scanPages!: Table<ScanPage, string>;
   // Assisted reviews of wound photographs: draft, edited, approved by a doctor (synced, wound_reviews)
   woundReviews!: Table<WoundReview, string>;
+  // Saved clerking templates drafted for complaints with no built-in template (synced, clerking_condition_templates)
+  clerkingTemplates!: Table<SavedClerkingTemplate, string>;
 
   constructor() {
     super('AstroHEALTHDB');
@@ -739,6 +742,12 @@ export class AstroHEALTHDatabase extends Dexie {
     // synced as wound_reviews (20261223100000). New store only.
     this.version(112).stores({
       woundReviews: 'id, patientId, sourceId, woundId, status, updatedAt',
+    });
+
+    // v113: saved clerking templates (src/domains/clinical/clerkingPlan/savedTemplates.ts),
+    // synced as clerking_condition_templates (20270103100000). New store only.
+    this.version(113).stores({
+      clerkingTemplates: 'id, slug, status, updatedAt',
     });
   }
 }

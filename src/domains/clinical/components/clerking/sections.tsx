@@ -15,6 +15,8 @@ import { analyteForQuestion } from '../../clerking/questionUnits';
 import { ClerkingUnitInput } from './ClerkingUnitInput';
 import type { PatientContext } from '../../clerking/engine';
 import { AiFieldsDrafter } from '../../clerkingPlan/components/AiFieldsDrafter';
+import { fieldsFromTemplate, savedTemplateFor } from '../../clerkingPlan/savedTemplates';
+import { useSavedTemplates } from '../../clerkingPlan/savedTemplateStore';
 import { PriorTreatmentEditor } from '../stagedCare/PriorTreatmentEditor';
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
@@ -24,13 +26,20 @@ export const ComplaintsEditor: React.FC<{
   onChange: (next: ComplaintEntry[]) => void;
   pickerPlaceholder?: string;
   /** Offer "Draft clerking fields with Claude" on free-text complaints. */
-  aiDraft?: { ctx: PatientContext; identifiers: string[]; userName: string };
+  aiDraft?: { ctx: PatientContext; identifiers: string[]; userName: string; userId?: string };
   /** The patient, for attaching an operation note to the treatment history. */
   patient?: { id: string; hospitalId?: string };
   /** Vital signs so far: a temperature of 38 °C or more counts as fever for the combination sections. */
   vitals?: Record<string, unknown>;
 }> = ({ complaints, onChange, pickerPlaceholder, aiDraft, patient, vitals }) => {
   const [openUid, setOpenUid] = useState<string | null>(complaints[0]?.uid ?? null);
+  // Templates drafted earlier for complaints with no built-in template, shared by the practice.
+  const savedTemplates = useSavedTemplates();
+  const addEntry = (entry: ComplaintEntry) => {
+    // The new complaint inherits the patient-level answers already given.
+    onChange(syncShared([...complaints, entry]));
+    setOpenUid(entry.uid);
+  };
   const setEntry = (u: string, patch: Partial<ComplaintEntry>) => onChange(complaints.map(c => (c.uid === u ? { ...c, ...patch } : c)));
   const move = (i: number, d: number) => {
     const next = [...complaints];
@@ -47,11 +56,13 @@ export const ComplaintsEditor: React.FC<{
       <ComplaintPicker
         placeholder={pickerPlaceholder}
         exclude={complaints.map(c => c.complaintId).filter(id => id !== 'other')}
+        saved={savedTemplates}
+        excludeLabels={complaints.filter(c => c.complaintId === 'other').map(c => c.label)}
+        onPickSaved={t => addEntry({ uid: uid(), complaintId: 'other', label: t.label, duration: { value: null, unit: 'days' }, answers: {}, aiFields: fieldsFromTemplate(t) })}
         onPick={(complaintId, label) => {
-          const entry: ComplaintEntry = { uid: uid(), complaintId, label, duration: { value: null, unit: 'days' }, answers: {} };
-          // The new complaint inherits the patient-level answers already given.
-          onChange(syncShared([...complaints, entry]));
-          setOpenUid(entry.uid);
+          // Typed as written: a condition with a saved template gets its fields at once.
+          const t = complaintId === 'other' ? savedTemplateFor(label, savedTemplates) : undefined;
+          addEntry({ uid: uid(), complaintId, label, duration: { value: null, unit: 'days' }, answers: {}, ...(t ? { aiFields: fieldsFromTemplate(t) } : {}) });
         }}
       />
       {complaints.length === 0 && <p className="text-xs text-gray-500">Add each presenting complaint in the patient's order of importance. Questions specific to each complaint appear once it is added.</p>}
@@ -80,7 +91,7 @@ export const ComplaintsEditor: React.FC<{
             {open && (
               <div className="border-t border-gray-100 p-3 space-y-4">
                 {aiDraft && c.complaintId === 'other' && (
-                  <AiFieldsDrafter entry={c} ctx={aiDraft.ctx} identifiers={aiDraft.identifiers} userName={aiDraft.userName} onChange={aiFields => setEntry(c.uid, { aiFields })} />
+                  <AiFieldsDrafter entry={c} ctx={aiDraft.ctx} identifiers={aiDraft.identifiers} userName={aiDraft.userName} userId={aiDraft.userId} saved={savedTemplateFor(c.label, savedTemplates)} onChange={aiFields => setEntry(c.uid, { aiFields })} />
                 )}
                 {modules.map(m => (
                   <div key={m.id ?? m.title} className={m.aiDrafted ? 'rounded-lg border border-purple-300 bg-purple-50 p-2' : undefined}>
