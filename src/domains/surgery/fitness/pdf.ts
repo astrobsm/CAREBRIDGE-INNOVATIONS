@@ -7,6 +7,7 @@ import type jsPDF from 'jspdf';
 import { addBrandedFooter, addBrandedHeader } from '../../../utils/pdfUtils';
 import { PDF_FONTS } from '../../../utils/pdfConfig';
 import { createSafePDF } from '../../../utils/pdfTextSafe';
+import { signedLine, type SignOff } from '../../../utils/clinicianSignOff';
 import { CITATIONS, VERIFICATION_LABEL } from './citations';
 import { citationsUsed, exportNoteText } from './note';
 import { VERDICT_LABEL, type FitnessAssessment } from './types';
@@ -26,7 +27,11 @@ export interface FitnessPdfOptions {
   clinician?: string;
   hospitalName?: string;
   generatedAt?: Date;
+  /** A valid sign-off: the PDF names the signer instead of the draft notice. */
+  signOff?: Pick<SignOff, 'byName' | 'role' | 'at'> | null;
 }
+
+export const FITNESS_DRAFT_FOOTER = 'Draft: decision support, not yet checked and signed by the clinician.';
 
 export function buildFitnessPdf(a: FitnessAssessment, o: FitnessPdfOptions): jsPDF {
   const doc = createSafePDF('p', 'mm', 'a4');
@@ -50,6 +55,8 @@ export function buildFitnessPdf(a: FitnessAssessment, o: FitnessPdfOptions): jsP
   y += 2;
   para(`OVERALL: ${VERDICT_LABEL[a.verdict].toUpperCase()}`, { bold: true, size: 13, color: VERDICT_RGB[a.verdict] });
   if (a.urgencyNote) para(a.urgencyNote, { size: 9 });
+  if (o.signOff) para(signedLine(o.signOff), { bold: true, size: 9.5, color: [21, 128, 61] });
+  else para('DRAFT: not yet signed by the clinician.', { bold: true, size: 9.5, color: [161, 98, 7] });
 
   heading('By domain');
   for (const d of a.domains) {
@@ -68,7 +75,7 @@ export function buildFitnessPdf(a: FitnessAssessment, o: FitnessPdfOptions): jsP
   if (!o.includeHiv) para('HIV details are not included in this export.', { size: 7.5, color: [90, 90, 90] });
 
   const pages = doc.getNumberOfPages();
-  for (let i = 1; i <= pages; i++) { doc.setPage(i); addBrandedFooter(doc, i, pages, 'Decision support — checked and signed by the clinician.'); }
+  for (let i = 1; i <= pages; i++) { doc.setPage(i); addBrandedFooter(doc, i, pages, o.signOff ? signedLine(o.signOff) : FITNESS_DRAFT_FOOTER); }
   return doc;
 }
 

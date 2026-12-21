@@ -9,6 +9,7 @@
  * of this patient sees the saved assessment (they are part of the care team).
  */
 import type { CalculatorResult } from '../../../types';
+import { contentKey, type SignOff } from '../../../utils/clinicianSignOff';
 import type { AssistedResult } from './assisted';
 import type { FitnessOverrides } from './inputs';
 import { VERDICT_LABEL, type FitnessAssessment, type FitnessInputs } from './types';
@@ -25,6 +26,8 @@ export interface FitnessRecordPayload {
   assisted?: AssistedResult | null;
   /** The meal plan opened from this assessment, if any. */
   mealPlanLink?: { url: string; at: string } | null;
+  /** The clinician's sign-off; valid only while the verdict and note match its key (fitnessSignKey). */
+  signOff?: SignOff | null;
 }
 
 export interface FitnessSaveInput {
@@ -39,6 +42,7 @@ export interface FitnessSaveInput {
   note: string;
   assisted?: AssistedResult | null;
   mealPlanLink?: { url: string; at: string } | null;
+  signOff?: SignOff | null;
   by: { id: string; name?: string; role?: string };
   now: string;
 }
@@ -51,7 +55,7 @@ export function buildFitnessRecord(s: FitnessSaveInput, newId: () => string): Ca
   const payload: FitnessRecordPayload = {
     version: 1, engineVersion: a.engineVersion, inputs: s.inputs, overrides: s.overrides,
     summary: { verdict: a.verdict, reasons: a.reasons, numbers: a.numbers, ageBand: a.ageBand, mealPlan: a.mealPlan },
-    note: s.note, assisted: s.assisted ?? null, mealPlanLink: s.mealPlanLink ?? null,
+    note: s.note, assisted: s.assisted ?? null, mealPlanLink: s.mealPlanLink ?? null, signOff: s.signOff ?? null,
   };
   return {
     id: s.id ?? newId(),
@@ -83,3 +87,7 @@ export function readFitnessPayload(r: CalculatorResult | null | undefined): Fitn
   const p = r.inputValues as unknown as FitnessRecordPayload;
   return p && p.version === 1 && p.inputs ? p : null;
 }
+
+/** What a fitness sign-off covers: the verdict, the note and whether HIV is in the export. */
+export const fitnessSignKey = (verdict: FitnessAssessment['verdict'], note: string, includeHiv: boolean): string =>
+  contentKey('fitness', verdict, note.trim(), includeHiv);

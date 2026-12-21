@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
-import { AlertTriangle, ChevronDown, ClipboardCopy, FileDown, Loader2, RefreshCw, Save, Sparkles, UtensilsCrossed, WifiOff } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, ChevronDown, ClipboardCopy, FileDown, Loader2, RefreshCw, Save, Sparkles, UtensilsCrossed, WifiOff } from 'lucide-react';
 import { Sheet } from '../../../../components/motion';
 import { useAuth } from '../../../../contexts/AuthContext';
 import type { Surgery } from '../../../../types';
@@ -21,7 +21,8 @@ import { assessFitness } from '../engine';
 import { applyOverrides, clinicianDatum, labRowKeys, type FitnessOverrides } from '../inputs';
 import { buildFitnessNote, sexWord, ageWords } from '../note';
 import { mealPlanHandoff, mealPlanUrl } from '../mealPlanHandoff';
-import { readFitnessPayload } from '../record';
+import { fitnessSignKey, readFitnessPayload } from '../record';
+import { maySignOff, signOffValid, signedLine, type SignOff } from '../../../../utils/clinicianSignOff';
 import { ANAESTHESIA_LABEL, BLEED_LABEL, CV_LABEL, GRADE_LABEL } from '../procedure';
 import { ageInDays } from '../calculators';
 import { VERDICT_LABEL, type ConditionId, type DomainResult, type FitnessInputs, type LabKey, type Level, type ProcedurePlan, type Verdict } from '../types';
@@ -100,6 +101,7 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
   const [savedId, setSavedId] = useState<string | undefined>();
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [mealLink, setMealLink] = useState<{ url: string; at: string } | null>(null);
+  const [signOff, setSignOff] = useState<SignOff | null>(null);
   const [tab, setTab] = useState<Tab>('assessment');
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -126,6 +128,7 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
           setNote(payload.note); setNoteEdited(true);
           setAssisted(payload.assisted ?? null);
           setMealLink(payload.mealPlanLink ?? null);
+          setSignOff(payload.signOff ?? null);
           setSavedId(saved.id); setSavedAt(saved.calculatedAt);
         }
       } catch (e) {
@@ -164,18 +167,30 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
 
   const name = patient ? patientFullName(patient, 'Patient') : 'Patient';
 
-  const save = async () => {
-    if (!inputs || !assessment || !user) { toast.error('Sign in to save.'); return; }
+  // The sign-off covers this verdict and note; any change makes it lapse.
+  const signKey = assessment ? fitnessSignKey(assessment.verdict, note, includeHivExport) : '';
+  const signed = signOffValid(signOff, signKey) ? signOff : null;
+
+  const save = async (withSignOff: SignOff | null = signed): Promise<boolean> => {
+    if (!inputs || !assessment || !user) { toast.error('Sign in to save.'); return false; }
     try {
       const { saveFitnessAssessment } = await import('../store');
       const row = await saveFitnessAssessment({
         id: savedId, patientId, patientName: name, hospitalId: patient?.registeredHospitalId || user.hospitalId, surgeryId: surgeryId ?? null,
-        inputs, overrides, assessment, note, assisted, mealPlanLink: mealLink,
+        inputs, overrides, assessment, note, assisted, mealPlanLink: mealLink, signOff: withSignOff,
         by: { id: user.id, name: `${user.firstName} ${user.lastName}`.trim(), role: user.role }, now: new Date().toISOString(),
       });
       setSavedId(row.id); setSavedAt(row.calculatedAt);
       toast.success(surgeryId ? 'Saved with the surgery' : 'Saved to the patient record');
-    } catch (e) { toast.error(e instanceof Error ? e.message : 'Save failed'); }
+      return true;
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Save failed'); return false; }
+  };
+
+  const signNow = async () => {
+    if (!user || !assessment || !maySignOff(user.role)) return;
+    if (!window.confirm('Sign off this fitness assessment? The PDF will name you as the clinician who checked it. Changing the note or the verdict later needs a new sign-off.')) return;
+    const so: SignOff = { byId: user.id, byName: `${user.firstName} ${user.lastName}`.trim(), role: user.role, at: new Date().toISOString(), key: signKey };
+    if (await save(so)) { setSignOff(so); toast.success('Signed off: the PDF now names you as the signing clinician'); }
   };
 
   const exportPdf = async () => {
@@ -186,6 +201,7 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
         patient: { name, hospitalNumber: patient?.hospitalNumber, ageText: ageWords(assessment.ageYears, inputs.patient.ageDays), sex: sexWord(inputs.patient.sex) },
         procedure: inputs.procedure.name || 'Planned procedure', note, includeHiv: includeHivExport,
         clinician: user ? `${user.firstName} ${user.lastName}` : undefined,
+        signOff: signed,
       });
       doc.save(fitnessPdfFileName(name));
     } catch (e) { toast.error(e instanceof Error ? e.message : 'The PDF could not be made'); }
@@ -241,11 +257,29 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
           <div className="space-y-2">
             <textarea className="w-full border rounded-lg p-2 text-sm font-mono" rows={18} value={note} onChange={e => { setNote(e.target.value); setNoteEdited(true); }} aria-label="Recommended note" />
             {noteEdited && <button type="button" className="text-xs underline" onClick={() => setNoteEdited(false)}>Rewrite from the current assessment (discards edits)</button>}
+            {signed ? (
+              <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 flex items-start gap-2" data-testid="fitness-signed">
+                <CheckCircle2 className="w-6 h-6 text-emerald-700 shrink-0" aria-hidden="true" />
+                <div className="text-sm text-emerald-900"><p className="font-semibold">{signedLine(signed)}</p><p className="text-xs">The PDF prints this instead of the draft notice. Editing the note or a change in the verdict needs a new sign-off.</p></div>
+              </div>
+            ) : (
+              <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 flex flex-col sm:flex-row sm:items-center gap-3" data-testid="fitness-unsigned">
+                <div className="flex-1 text-sm text-amber-900">
+                  <p className="font-semibold">Not yet signed: the PDF will say it is a draft</p>
+                  <p className="text-xs">{signOff ? 'The note or verdict changed since the last sign-off. ' : ''}Check the verdict and the note, then sign off.</p>
+                </div>
+                {user && maySignOff(user.role) ? (
+                  <button type="button" onClick={signNow} data-testid="fitness-sign" className="px-6 py-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-base font-semibold inline-flex items-center justify-center gap-2">
+                    <CheckCircle2 className="w-5 h-5" aria-hidden="true" /> Sign off this assessment
+                  </button>
+                ) : <p className="text-xs text-amber-900">A doctor signs off the assessment.</p>}
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1" onClick={() => navigator.clipboard?.writeText(note).then(() => toast.success('Copied'), () => toast.error('Copy failed'))}><ClipboardCopy className="w-4 h-4" /> Copy</button>
               {onInsert && <button type="button" className="px-3 py-2 rounded-lg border text-sm" onClick={() => { onInsert(note); toast.success('Inserted'); }}>Insert into the form</button>}
-              <button type="button" className="px-3 py-2 rounded-lg bg-gray-900 text-white text-sm flex items-center gap-1" onClick={save}><Save className="w-4 h-4" /> {surgeryId ? 'Save with the surgery' : 'Save to the record'}</button>
-              <button type="button" className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1" onClick={exportPdf}><FileDown className="w-4 h-4" /> PDF</button>
+              <button type="button" className="px-3 py-2 rounded-lg bg-gray-900 text-white text-sm flex items-center gap-1" onClick={() => void save()}><Save className="w-4 h-4" /> {surgeryId ? 'Save with the surgery' : 'Save to the record'}</button>
+              <button type="button" className="px-3 py-2 rounded-lg border text-sm flex items-center gap-1" onClick={exportPdf} data-testid="fitness-pdf"><FileDown className="w-4 h-4" /> {signed ? 'PDF (signed)' : 'PDF (draft)'}</button>
             </div>
             {savedAt && <p className="text-xs text-gray-500">Last saved {new Date(savedAt).toLocaleString('en-GB')}.</p>}
             {inputs.conditions.hiv?.present && (
