@@ -17,11 +17,18 @@ import type { CalculatorReport, ReportField } from './types';
 
 export const PDF_FOOTER_TEXT = 'Decision support — verify before acting.';
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+/** "Approved by Dr X on 21/12/2026 14:05." */
+export const approvedText = (a: { byName: string; at: Date }) =>
+  `Approved by ${a.byName} on ${pad2(a.at.getDate())}/${pad2(a.at.getMonth() + 1)}/${a.at.getFullYear()} ${pad2(a.at.getHours())}:${pad2(a.at.getMinutes())}.`;
+
 export interface CalculatorPdfOptions {
   aiPlan?: AiPlan | null;
   /** AI hard-limit gaps, printed with the AI draft. */
   aiMissingHardLimits?: string[];
   clinician?: string;
+  /** A doctor's approval of this report and plan (inputs and AI plan as shown). Absent: decision support. */
+  approval?: { byName: string; at: Date } | null;
   hospitalName?: string;
   generatedAt?: Date;
 }
@@ -93,6 +100,7 @@ export function buildCalculatorPdf(report: CalculatorReport, opts: CalculatorPdf
 
   w.para(`Date and time: ${when.toLocaleString('en-GB')}`, { size: 9 });
   w.para(`Clinician: ${opts.clinician?.trim() || 'Not recorded'}`, { size: 9 });
+  if (opts.approval) w.para(approvedText(opts.approval), { size: 9, bold: true, color: [21, 128, 61] });
 
   const p = report.patient;
   if (p && (p.name || p.hospitalNumber || p.ageYears || p.sex || p.weightKg)) {
@@ -137,8 +145,13 @@ export function buildCalculatorPdf(report: CalculatorReport, opts: CalculatorPdf
 
   const ai = opts.aiPlan;
   if (ai) {
-    w.heading('AI-DRAFTED PLAN — check before use', [146, 64, 14]);
-    w.para('Drafted by Claude (Anthropic) from the de-identified calculator output. It is a draft for a clinician to check, not an order. The deterministic plan and hard limits above take precedence.', { size: 8.5, color: [90, 90, 90] });
+    if (opts.approval) {
+      w.heading('PLAN — approved by the clinician', [21, 128, 61]);
+      w.para(`Drafted with Claude (Anthropic) from the de-identified calculator output; ${approvedText(opts.approval).replace(/^A/, 'a')} The engine hard limits above apply.`, { size: 8.5, color: [90, 90, 90] });
+    } else {
+      w.heading('AI-DRAFTED PLAN — check before use', [146, 64, 14]);
+      w.para('Drafted by Claude (Anthropic) from the de-identified calculator output. It is a draft for a clinician to check, not an order. The deterministic plan and hard limits above take precedence.', { size: 8.5, color: [90, 90, 90] });
+    }
     if (plan?.hardLimits.length) {
       w.para('Engine hard limits (always apply):', { bold: true, color: [185, 28, 28] });
       w.bullets(plan.hardLimits, { color: [185, 28, 28] });
@@ -162,7 +175,7 @@ export function buildCalculatorPdf(report: CalculatorReport, opts: CalculatorPdf
   const pages = doc.getNumberOfPages();
   for (let i = 1; i <= pages; i++) {
     doc.setPage(i);
-    addBrandedFooter(doc, i, pages, PDF_FOOTER_TEXT);
+    addBrandedFooter(doc, i, pages, opts.approval ? approvedText(opts.approval) : PDF_FOOTER_TEXT);
   }
   return doc;
 }

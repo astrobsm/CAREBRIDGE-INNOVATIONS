@@ -209,6 +209,27 @@ describe('PDF model (pure, before jsPDF)', () => {
     expect(model.decisionSupport).toMatch(/reviewed/i);
     expect(model.signOff.join(' ')).toMatch(/Signature/);
     expect(model.signOff[0]).toContain('Dr A. Example');
+    expect(model.subtitle).toMatch(/^Draft for clinician review/);
+    expect(model.approvedLine).toBeNull();
+  });
+  it('once a clinician approves: no draft wording anywhere, and who approved and when', () => {
+    const approved = buildMealPlanPdfModel({
+      plan, startDate: START, now: new Date(2026, 10, 29),
+      patient: { name: 'Ngozi Okafor', hospitalNumber: 'CB-0042' }, practice: { name: 'Example Clinic' },
+      clinician: { name: 'Dr A. Example' }, approval: { byName: 'Dr B. Fictional', role: 'senior_registrar', at: new Date(2026, 10, 29, 14, 5) },
+    });
+    expect(approved.subtitle).toMatch(/^Approved plan · /);
+    expect(approved.draftNotice).toBe('');
+    expect(approved.decisionSupport).toBe('');
+    expect(approved.approvedLine).toBe('Approved by Dr B. Fictional (senior registrar) on 29 November 2026.');
+    expect(approved.signOff[1]).toMatch(/approved by: Dr B\. Fictional \(senior registrar\) on 29 November 2026/);
+    const printed = JSON.stringify({ ...approved, planWarnings: [], derivation: [], feedingSections: [], feedingDraftNote: null });
+    expect(printed).not.toMatch(/Draft for clinician|decision-support software|Decision support only|Review before clinical use|______________________/);
+    // The licence acknowledgement is always printed.
+    expect(approved.acknowledgement).toBe(FOOD_COMPOSITION_ACKNOWLEDGEMENT);
+    // The administrator account's role is not printed.
+    const admin = buildMealPlanPdfModel({ plan, startDate: START, patient: { name: 'X' }, practice: { name: 'Y' }, approval: { byName: 'Dr Owner', role: 'super_admin', at: new Date(2026, 10, 29) } });
+    expect(admin.approvedLine).toBe('Approved by Dr Owner on 29 November 2026.');
   });
   it('7 day tables: every row has amount, weight, household measure and nutrients; totals vs targets', () => {
     expect(model.days).toHaveLength(7);

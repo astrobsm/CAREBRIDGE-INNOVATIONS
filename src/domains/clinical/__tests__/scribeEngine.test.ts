@@ -190,5 +190,18 @@ describe('scribe summary', () => {
     expect(s.content).toMatch(/DRAFT TREATMENT PLAN — FOR CONSULTANT APPROVAL/);
     expect(s.keyPoints).toContain('!! Allergy status not documented');
     expect(s.place).toBe('Ward 10, Bed 16');
+    expect(s.content).toMatch(/Reviewed by: _{5,}/);
+  });
+
+  it('once a plan is approved: the approved plan and who approved it, no draft plan and no blank sign-off', () => {
+    const first = buildScribeSummary({ patient, admissions: [admission], encounters: [encounter], problems, planItems, now: NOW });
+    const approved = {
+      id: 'sp1', patientId: 'p42', status: 'approved', version: 2, plan: first.scribePlan, approvedPlan: first.scribePlan,
+      reviewedByName: 'Dr Fictional Consultant', reviewedAt: '2026-10-19T10:00:00.000Z',
+    } as unknown as ScribeTreatmentPlan;
+    const s = buildScribeSummary({ patient, admissions: [admission], encounters: [encounter], problems, planItems, now: NOW, scribe: { plans: [approved], actions: [] } });
+    expect(s.content).toMatch(/APPROVED TREATMENT PLAN — IMPLEMENTATION\*\* \(v2, approved by Dr Fictional Consultant/);
+    expect(s.content).not.toMatch(/DRAFT TREATMENT PLAN|FOR CONSULTANT APPROVAL|awaiting consultant approval|Reviewed by: _/);
+    expect(s.content).toMatch(/Treatment plan v2 approved by Dr Fictional Consultant on 19\/10\/2026/);
   });
 });
