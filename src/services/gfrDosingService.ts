@@ -571,11 +571,12 @@ export const MEDICATIONS_DATABASE: MedicationDosingInfo[] = [
     category: 'antiepileptic',
     normalDose: '300mg 8-hourly (titrate up)',
     renalAdjustments: {
+      // Owner, 21 Dec 2026: one kidney table for gabapentin, the dosing library's (src/data/dosing/cns.ts).
       normal: { dose: '300-600mg 8-hourly' },
-      mild: { dose: '300-600mg 8-hourly' },
-      moderate: { dose: '200-300mg 12-hourly', warning: 'Reduce dose and frequency' },
-      severe: { dose: '100-300mg once daily', warning: 'Significant accumulation', requiresMonitoring: true },
-      dialysis: { dose: '100-300mg after dialysis', warning: 'Removed by dialysis - supplement post-HD' },
+      mild: { dose: '600-1800mg a day if eGFR 50-79', warning: 'Reduce the daily dose below eGFR 80' },
+      moderate: { dose: '300-900mg a day if eGFR 30-49 (600-1800mg a day if 50-59)', warning: 'Reduce the daily dose' },
+      severe: { dose: '150-600mg a day', warning: 'Significant accumulation', requiresMonitoring: true },
+      dialysis: { dose: '150-300mg a day', warning: 'Removed by dialysis - supplement post-HD' },
     },
     contraindications: {},
     dialysisRemoval: 'yes',

@@ -33,7 +33,10 @@ describe('generated items', () => {
     // E: +9 CHECK lines still open from dosing batch 2 (7 Dec, docs/dosing-review/batch-2.md).
     // E: +1 gabapentin kidney dosing, three sources disagree (9 Dec): a pharmacist picks one.
     // E: -3 Ampiclox child dose, Tothema child cap, gentian violet: settled by the owner (20 Dec).
-    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 52, C: 373, D: 47, E: 149, F: 36 });
+    // E: all 149 settled by the owner on 21 Dec 2026 ("keep all defaults and allow the prescriber to
+    //    edit in all medications"; gabapentin = the dosing library's kidney table; naloxone child IV
+    //    default = the postoperative dose). Section E is empty until a new `// CHECK:` is added.
+    expect(SIGNOFF_ITEM_COUNTS).toEqual({ A: 12, B: 52, C: 373, D: 47, F: 36 });
     const bySection = SIGNOFF_ITEMS.reduce<Record<string, number>>((a, i) => ({ ...a, [i.section]: (a[i.section] ?? 0) + 1 }), {});
     expect(bySection).toEqual(SIGNOFF_ITEM_COUNTS);
   });

@@ -45,6 +45,7 @@ import PrescribingSafetyGate from '../../domains/medications/safety/components/P
 import { DrugSafetyChip } from '../../domains/medications/safety/components/DrugSafetyBadges';
 import { Sheet } from '../motion';
 import DoseChoices from '../pharmacy/DoseChoices';
+import { getFrequencyMultiplier } from '../../data/prescribingCatalogue';
 import RouteOptions from '../pharmacy/RouteOptions';
 import MedicationTypeahead from '../pharmacy/MedicationTypeahead';
 
@@ -73,6 +74,8 @@ interface MedicationInfo {
   name: string;
   doses: string[];
   routes: MedicationRoute[];
+  /** The formulary's usual frequencies for the drug (tap-to-fill under the Frequency box). */
+  frequencies?: string[];
   maxDailyDose?: string;
   warning?: string;
   contraindications?: string;
@@ -1167,18 +1170,13 @@ export default function EnhancedTreatmentPlanCard({
   const watchedFrequency = watchMed('frequency');
   const watchedDuration = watchMed('duration');
 
-  // Helper function to get doses per day from frequency
+  // Doses a day from a typed or picked frequency ("8 hourly", "Every 8 hours", "TDS"...): the shared reader.
   const getDosesPerDay = (frequency: string): number => {
-    const freqLower = frequency?.toLowerCase() || '';
-    if (freqLower.includes('once daily') || freqLower.includes('at bedtime') || freqLower.includes('weekly')) return 1;
-    if (freqLower.includes('twice daily') || freqLower.includes('every 12 hours')) return 2;
-    if (freqLower.includes('three times daily') || freqLower.includes('every 8 hours')) return 3;
-    if (freqLower.includes('four times daily') || freqLower.includes('every 6 hours')) return 4;
-    if (freqLower.includes('every 4 hours')) return 6;
-    if (freqLower.includes('once only')) return 1;
-    if (freqLower.includes('alternate days')) return 0.5;
-    if (freqLower.includes('before meals') || freqLower.includes('after meals')) return 3;
-    return 1; // Default
+    const f = (frequency || '').toLowerCase();
+    if (f.includes('alternate days')) return 0.5;
+    if (f.includes('at bedtime') || f.includes('once only')) return 1;
+    if (f.includes('after meals')) return 3;
+    return getFrequencyMultiplier(frequency);
   };
 
   // Parse duration to get number of days
@@ -2176,7 +2174,7 @@ export default function EnhancedTreatmentPlanCard({
                           setMedValue('category', (med as { categoryId?: string }).categoryId || 'other', { shouldValidate: true });
                           const known = knownMedication(med.name, med.genericName);
                           setSelectedMedication({
-                            name: med.name, doses: med.doses, routes: med.routes,
+                            name: med.name, doses: med.doses, routes: med.routes, frequencies: med.frequency,
                             maxDailyDose: known?.maxDailyDose ?? med.maxDaily,
                             warning: known?.warning ?? med.specialInstructions,
                             contraindications: known?.contraindications,
@@ -2234,12 +2232,11 @@ export default function EnhancedTreatmentPlanCard({
                     </div>
                     <div>
                       <label className="label">Frequency *</label>
-                      <select {...registerMed('frequency')} className={`input ${medErrors.frequency ? 'input-error' : ''}`}>
-                        <option value="">Select frequency...</option>
-                        {frequencyOptions.map(freq => (
-                          <option key={freq} value={freq}>{freq}</option>
-                        ))}
-                      </select>
+                      {/* Always typed into; the listed frequencies fill it with a tap (owner, 21 Dec 2026). */}
+                      <input {...registerMed('frequency')} className={`input ${medErrors.frequency ? 'input-error' : ''}`} placeholder="e.g., 8 hourly" data-testid="plan-frequency" />
+                      <DoseChoices doses={selectedMedication?.frequencies?.length ? selectedMedication.frequencies : frequencyOptions} value={watchMed('frequency') || ''}
+                        onPick={(f) => setMedValue('frequency', f, { shouldValidate: true, shouldDirty: true })}
+                        testId="plan-frequency-choices" hint="Tap a listed frequency, or type any frequency in the box." />
                     </div>
                   </div>
 
@@ -2258,8 +2255,8 @@ export default function EnhancedTreatmentPlanCard({
                       <input {...registerMed('duration')} className={`input ${medErrors.duration ? 'input-error' : ''}`} placeholder="e.g., 5 days" />
                     </div>
                     <div>
-                      <label className="label">Quantity * <span className="text-xs text-gray-500">(auto-calculated)</span></label>
-                      <input type="number" {...registerMed('quantity', { valueAsNumber: true })} className={`input ${medErrors.quantity ? 'input-error' : ''} bg-gray-50`} min={1} readOnly title="Auto-calculated from frequency and duration" />
+                      <label className="label">Quantity * <span className="text-xs text-gray-500">(calculated; you can change it)</span></label>
+                      <input type="number" {...registerMed('quantity', { valueAsNumber: true })} className={`input ${medErrors.quantity ? 'input-error' : ''}`} min={1} title="Calculated from frequency and duration; type to change it" data-testid="plan-quantity" />
                     </div>
                   </div>
 

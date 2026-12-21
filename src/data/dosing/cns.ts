@@ -61,7 +61,7 @@ export const CNS_DRUGS: DrugRecord[] = [
         route: 'rectal', options: ['5 mg', '10 mg'], frequencies: ['Once only'],
         adult: { dose: '10 mg', frequency: 'Once only', maxDaily: '20 mg', note: 'Fits: 10–20 mg rectal tube; repeat once after 10–15 minutes if needed.' },
         child: {
-          // CHECK: BNFc gives 5–10 mg for 2–11 years; 5 mg under 5 and 10 mg from 5 years is used here.
+          // Owner confirmed 21 Dec 2026: BNFc gives 5–10 mg for 2–11 years; 5 mg under 5 and 10 mg from 5 years is used here.
           bands: [
             { minMonths: 1, maxMonths: 24, dose: '5 mg' },
             { minMonths: 24, maxMonths: 60, dose: '5 mg' },
@@ -128,7 +128,7 @@ export const CNS_DRUGS: DrugRecord[] = [
       {
         route: 'intranasal', frequencies: ['Once only'],
         adult: { dose: '10 mg', frequency: 'Once only', maxDaily: '20 mg' },
-        // CHECK: intranasal midazolam is unlicensed; 200 micrograms/kg (max 10 mg) is the usual emergency dose.
+        // Owner confirmed 21 Dec 2026: intranasal midazolam is unlicensed; 200 micrograms/kg (max 10 mg) is the usual emergency dose.
         child: { weight: { unit: 'mg', perKg: 0.2, maxPerDose: 10, round: 0.5 }, frequency: 'Once only' },
         instructions: 'Drip or spray half the dose into each nostril. Call for help if the fit does not stop within 10 minutes.',
       },
@@ -191,7 +191,7 @@ export const CNS_DRUGS: DrugRecord[] = [
       },
       {
         route: 'intramuscular', frequencies: ['Once only'],
-        // CHECK: IM phenobarbital is still used in Nigeria when there is no IV access; BNF gives no IM dose.
+        // Owner confirmed 21 Dec 2026: IM phenobarbital is still used in Nigeria when there is no IV access; BNF gives no IM dose.
         adult: { dose: '200 mg', frequency: 'Once only', maxDaily: '600 mg', note: 'Only when IV is not possible; repeat after 6 hours if needed.' },
       },
     ],
@@ -221,7 +221,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     name: 'Bromazepam', genericName: 'Bromazepam', categories: ['sedatives'],
     aliases: ['Lexotan'],
     instructions: BENZO_INSTRUCTIONS, elderly: BENZO_ELDERLY, hepatic: BENZO_HEPATIC,
-    // CHECK: not in the BNF (not marketed in the UK); dose from the manufacturer's labelling (1.5–3 mg up to three times a day).
+    // Owner confirmed 21 Dec 2026: not in the BNF (not marketed in the UK); dose from the manufacturer's labelling (1.5–3 mg up to three times a day).
     routes: [{ route: 'oral', options: ['1.5 mg', '3 mg', '6 mg'], adult: { dose: '3 mg', frequency: '8 hourly', duration: '14 days', maxDaily: '18 mg' }, child: { avoid: true, avoidReason: 'Not for children.' } }],
   },
   {
@@ -254,7 +254,7 @@ export const CNS_DRUGS: DrugRecord[] = [
       },
       {
         route: 'intramuscular', options: ['2 mg', '5 mg'], frequencies: ['Once only', 'PRN'],
-        // CHECK: current BNF IM maximum for acute agitation is 12 mg a day (older texts say 20 mg).
+        // Owner confirmed 21 Dec 2026: current BNF IM maximum for acute agitation is 12 mg a day (older texts say 20 mg).
         adult: { dose: '5 mg', frequency: 'Once only', maxDaily: '12 mg', note: 'Acute agitation: 5 mg, repeated hourly if needed; often with lorazepam or promethazine.' },
         byCategory: { antiemetics: { adult: { dose: '1 mg', frequency: '12 hourly', duration: '2 days', maxDaily: '5 mg' } } },
       },
@@ -342,7 +342,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     elderly: 'Avoid if possible (confusion, urinary retention).',
     routes: [{
       route: 'oral', options: ['2 mg', '5 mg'], frequencies: ['12 hourly', '8 hourly', 'Once daily'],
-      // CHECK: BNF starts at 1 mg a day for drug-induced parkinsonism (usual 5–15 mg a day in 3–4 doses); 2 mg twice a day is the common Nigerian starting regimen.
+      // Owner confirmed 21 Dec 2026: BNF starts at 1 mg a day for drug-induced parkinsonism (usual 5–15 mg a day in 3–4 doses); 2 mg twice a day is the common Nigerian starting regimen.
       adult: { dose: '2 mg', frequency: '12 hourly', duration: 'Ongoing', maxDaily: '15 mg', note: 'For drug-induced stiffness or tremor (extrapyramidal side-effects); review the need regularly.' },
     }],
   },
@@ -382,7 +382,7 @@ export const CNS_DRUGS: DrugRecord[] = [
       route: 'oral', options: ['10 mg', '25 mg'], frequencies: ['8 hourly', 'At night'],
       adult: { dose: '25 mg', frequency: '8 hourly', duration: 'Ongoing', maxDaily: '200 mg', note: 'Depression: 75 mg a day in divided doses, increased gradually.' },
       child: {
-        // CHECK: BNFc nocturnal enuresis 8–10 years 25–50 mg; the lower dose is used here.
+        // Owner confirmed 21 Dec 2026: BNFc nocturnal enuresis 8–10 years 25–50 mg; the lower dose is used here.
         bands: [
           { minMonths: 72, maxMonths: 96, dose: '25 mg' },
           { minMonths: 96, maxMonths: 132, dose: '25 mg' },
@@ -516,7 +516,7 @@ export const CNS_DRUGS: DrugRecord[] = [
       },
       {
         route: 'intravenous', frequencies: ['12 hourly', 'Once only'],
-        // CHECK: status-epilepticus dose (60 mg/kg, max 4.5 g, over 10 minutes) is in the note only; the default is maintenance.
+        // Owner confirmed 21 Dec 2026: status-epilepticus dose (60 mg/kg, max 4.5 g, over 10 minutes) is in the note only; the default is maintenance.
         adult: { dose: '500 mg', frequency: '12 hourly', duration: '3 days', maxDaily: '3 g', note: 'Status epilepticus (second line): 60 mg/kg, max 4.5 g, over 10 minutes.' },
         child: { weight: { unit: 'mg', perKg: 10, maxPerDose: 1500, maxPerKgPerDay: 60, maxPerDay: 3000, round: 25 }, frequency: '12 hourly', minAgeMonths: 6, avoidReason: 'Under 6 months: specialist dosing.' },
         instructions: 'Infuse over 15 minutes, diluted in 100 mL sodium chloride 0.9%.',
@@ -546,7 +546,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['100 mg', '300 mg', '400 mg', '600 mg'], frequencies: ['8 hourly', 'At night', '12 hourly'],
       adult: { dose: '300 mg', frequency: '8 hourly', duration: 'Ongoing', maxDaily: '3.6 g', note: 'Start 300 mg once on day 1, twice on day 2, three times on day 3; then increase by 300 mg a day every 2–3 days.' },
-      // CHECK: BNFc epilepsy 6–11 years: 10 mg/kg on day 1 rising to 25–35 mg/kg a day in three doses; caps chosen here.
+      // Owner confirmed 21 Dec 2026: BNFc epilepsy 6–11 years: 10 mg/kg on day 1 rising to 25–35 mg/kg a day in three doses; caps chosen here.
       child: { weight: { unit: 'mg', perKg: 10, maxPerDose: 900, maxPerKgPerDay: 35, maxPerDay: 2400, round: 25 }, frequency: '8 hourly', minAgeMonths: 72, avoidReason: 'Not under 6 years.' },
       byCategory: { analgesics: { adult: { dose: '300 mg', frequency: '8 hourly', duration: 'Ongoing', maxDaily: '3.6 g', note: 'Neuropathic pain: titrate from 300 mg on day 1 as for epilepsy.' }, child: { avoid: true, avoidReason: 'Not licensed for neuropathic pain in children.' } } },
     }],
@@ -583,7 +583,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['5 mg', '10 mg', '25 mg'], frequencies: ['8 hourly'],
       adult: { dose: '5 mg', frequency: '8 hourly', duration: 'Ongoing', maxDaily: '100 mg', note: 'Increase gradually every 3 days; usual 20 mg three times a day.' },
-      // CHECK: BNFc starts 300 micrograms/kg a day and builds to 0.75–2 mg/kg a day; the low maintenance dose is used.
+      // Owner confirmed 21 Dec 2026: BNFc starts 300 micrograms/kg a day and builds to 0.75–2 mg/kg a day; the low maintenance dose is used.
       child: { weight: { unit: 'mg', perKgPerDay: 0.75, maxPerDay: 40, round: 1 }, frequency: '8 hourly', minAgeMonths: 12, avoidReason: 'Under 1 year: specialist only.' },
     }],
   },
@@ -606,7 +606,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     aliases: ['Norflex'],
     instructions: 'Can cause dry mouth, blurred vision and drowsiness. Avoid in glaucoma or difficulty passing urine.',
     elderly: 'Avoid if possible (confusion, urinary retention).',
-    // CHECK: BNF lists orphenadrine for parkinsonism only; 100 mg twice a day is the muscle-relaxant dose in local practice.
+    // Owner confirmed 21 Dec 2026: BNF lists orphenadrine for parkinsonism only; 100 mg twice a day is the muscle-relaxant dose in local practice.
     routes: [{ route: 'oral', adult: { dose: '100 mg', frequency: '12 hourly', duration: '7 days', maxDaily: '200 mg' }, child: { avoid: true, avoidReason: 'Not for children.' } }],
   },
   {
@@ -615,7 +615,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     instructions: 'Can cause drowsiness: no alcohol or driving. Urine may turn dark; this is harmless.',
     renal: 'Avoid the injection in kidney impairment (contains polyethylene glycol).', elderly: 'Half the dose (750 mg four times a day).', hepatic: 'Reduce the dose.',
     routes: [
-      // CHECK: BNF gives 1.5 g four times a day (6 g a day); the old catalogue said 4 g a day.
+      // Owner confirmed 21 Dec 2026: BNF gives 1.5 g four times a day (6 g a day); the old catalogue said 4 g a day.
       { route: 'oral', options: ['500 mg', '750 mg', '1.5 g'], adult: { dose: '1.5 g', frequency: '6 hourly', duration: '7 days', maxDaily: '6 g' }, child: { avoid: true, avoidReason: 'Not for children.' } },
       { route: 'intravenous', adult: { dose: '1 g', frequency: '8 hourly', duration: '3 days', maxDaily: '3 g', note: 'Max 3 days; then by mouth.' }, child: { avoid: true, avoidReason: 'Not for children.' }, instructions: 'Slow IV, no faster than 300 mg a minute; patient lying down.' },
     ],
@@ -625,7 +625,7 @@ export const CNS_DRUGS: DrugRecord[] = [
     aliases: ['Myoril', 'Relaxon'],
     instructions: 'Take with food. Can cause drowsiness. Urine may turn orange or red; this is harmless. Get help for yellow eyes or dark urine with tiredness (liver).',
     hepatic: 'Avoid in liver disease.',
-    // CHECK: not in the BNF; dose from US labelling (250–750 mg three or four times a day). Often sold with paracetamol.
+    // Owner confirmed 21 Dec 2026: not in the BNF; dose from US labelling (250–750 mg three or four times a day). Often sold with paracetamol.
     routes: [{ route: 'oral', options: ['250 mg', '500 mg'], adult: { dose: '500 mg', frequency: '8 hourly', duration: '7 days', maxDaily: '3 g' }, child: { avoid: true, avoidReason: 'Not for children in this list.' } }],
   },
   {
@@ -633,14 +633,14 @@ export const CNS_DRUGS: DrugRecord[] = [
     aliases: ['Mydocalm'],
     instructions: 'Take after meals with water. Stop and get help for a rash, swelling or difficulty breathing (allergy).',
     renal: 'Use with caution; increase slowly.', hepatic: 'Use with caution.',
-    // CHECK: not in the BNF; EMA-restricted to post-stroke spasticity (150 mg three times a day).
+    // Owner confirmed 21 Dec 2026: not in the BNF; EMA-restricted to post-stroke spasticity (150 mg three times a day).
     routes: [{ route: 'oral', options: ['50 mg', '150 mg'], adult: { dose: '150 mg', frequency: '8 hourly', duration: '14 days', maxDaily: '450 mg' }, child: { avoid: true, avoidReason: 'Not for children.' } }],
   },
   {
     name: 'Eperisone', genericName: 'Eperisone Hydrochloride', categories: ['muscleTissue'],
     aliases: ['Myonal'],
     instructions: 'Take after meals. Can cause drowsiness and dizziness.',
-    // CHECK: not in the BNF; dose from Japanese/Indian labelling (50 mg three times a day after meals).
+    // Owner confirmed 21 Dec 2026: not in the BNF; dose from Japanese/Indian labelling (50 mg three times a day after meals).
     routes: [{ route: 'oral', adult: { dose: '50 mg', frequency: '8 hourly', duration: '14 days', maxDaily: '150 mg' }, child: { avoid: true, avoidReason: 'Not for children.' } }],
   },
   {

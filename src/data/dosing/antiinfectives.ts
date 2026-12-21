@@ -30,7 +30,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'oral', options: ['250 mg', '500 mg', '1 g', '125 mg/5 mL', '250 mg/5 mL'], frequencies: ['8 hourly', '12 hourly'],
       adult: { dose: '500 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '3 g', note: 'Severe infection: 1 g 8 hourly.' },
-      // CHECK: 15 mg/kg 8 hourly is the usual dose; pneumonia (WHO) or severe infection uses up to 30 mg/kg 8 hourly (max 1 g a dose).
+      // Owner confirmed 21 Dec 2026: 15 mg/kg 8 hourly is the usual dose; pneumonia (WHO) or severe infection uses up to 30 mg/kg 8 hourly (max 1 g a dose).
       child: { weight: { unit: 'mg', perKg: 15, maxPerDose: 1000, maxPerKgPerDay: 90, maxPerDay: 3000, round: 25 }, frequency: '8 hourly', duration: '5 days', note: 'Severe infection or pneumonia: up to 30 mg/kg 8 hourly (max 1 g a dose).' },
     }],
   },
@@ -42,7 +42,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['375 mg', '625 mg', '1 g', '228 mg/5 mL', '457 mg/5 mL'], frequencies: ['8 hourly', '12 hourly'],
         adult: { dose: '625 mg', frequency: '8 hourly', duration: '7 days', maxDaily: '3 g', note: '1 g tablets are 12 hourly.' },
-        // CHECK: the children's dose is the AMOXICILLIN component (BNFc gives mL of 125/31 or 250/62 suspension by age).
+        // Owner confirmed 21 Dec 2026: the children's dose is the AMOXICILLIN component (BNFc gives mL of 125/31 or 250/62 suspension by age).
         child: { weight: { unit: 'mg', perKg: 12.5, maxPerDose: 500, maxPerKgPerDay: 45, round: 12.5 }, frequency: '8 hourly', duration: '7 days', note: 'Dose shown is the amoxicillin component: give the matching volume of the suspension you stock.' },
       },
       {
@@ -156,7 +156,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     name: 'Ampicillin-Sulbactam', genericName: 'Ampicillin with Sulbactam', categories: ['antibiotics'], aliases: ['Unasyn', 'Sultamicillin'],
     instructions: `${PENICILLIN} ${FINISH}`, renal: BETALACTAM_RENAL,
     routes: [
-      // CHECK: not in the BNF; doses from the WHO AWaRe book / manufacturer.
+      // Owner confirmed 21 Dec 2026: not in the BNF; doses from the WHO AWaRe book / manufacturer.
       { route: 'intravenous', options: ['1.5 g', '3 g'], adult: { dose: '3 g', frequency: '6 hourly', duration: '5 days', maxDaily: '12 g' }, child: { weight: { unit: 'mg', perKg: 50, maxPerDose: 3000, round: 50 }, frequency: '6 hourly', duration: '5 days', minAgeMonths: 1, avoidReason: 'Newborns: neonatal formulary.' } },
       { route: 'oral', options: ['375 mg', '750 mg'], adult: { dose: '750 mg', frequency: '12 hourly', duration: '7 days', maxDaily: '1.5 g' }, child: { weight: { unit: 'mg', perKg: 25, maxPerDose: 750, round: 25 }, frequency: '12 hourly', duration: '7 days' } },
     ],
@@ -309,7 +309,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
         route: 'intravenous', options: ['80 mg', '120 mg', '160 mg', '240 mg', '5 mg/kg', '7 mg/kg'], frequencies: ['Once daily', '8 hourly'],
         adult: {
           dose: '7 mg/kg', frequency: 'Once daily', duration: '5 days',
-          // CHECK: 7 mg/kg once daily (Hartford) per the owner's brief; many units use 5 mg/kg. Obese patients: dose on ideal or adjusted body weight (cap here = 80 kg).
+          // Owner confirmed 21 Dec 2026: 7 mg/kg once daily (Hartford) per the owner's brief; many units use 5 mg/kg. Obese patients: dose on ideal or adjusted body weight (cap here = 80 kg).
           weight: { unit: 'mg', perKg: 7, maxPerDose: 560, round: 20 },
           note: 'Once-daily dosing: level 6–14 hours after the first dose (Hartford nomogram). Multiple-daily: 1–1.7 mg/kg 8 hourly. Use ideal body weight in obesity.',
         },
@@ -368,7 +368,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
         child: { avoid: true, avoidReason: 'Not for children except drug-resistant TB (specialist).' },
         byCategory: {
           antituberculosis: {
-            // CHECK: WHO 2022 DR-TB weight bands (under 46 kg 750 mg; 46 kg and over 1 g).
+            // Owner confirmed 21 Dec 2026: WHO 2022 DR-TB weight bands (under 46 kg 750 mg; 46 kg and over 1 g).
             adult: { dose: '750 mg', frequency: 'Once daily', duration: '6 months', maxDaily: '1 g', weightBands: [{ minKg: 30, maxKg: 46, dose: '750 mg' }, { minKg: 46, maxKg: 300, dose: '1 g' }], note: 'Drug-resistant TB: programme regimen only.' },
             child: { weight: { unit: 'mg', perKg: 17.5, maxPerDose: 1000, round: 25 }, frequency: 'Once daily', note: 'Drug-resistant TB: 15–20 mg/kg once daily (specialist).' },
           },
@@ -466,7 +466,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
         route: 'oral', options: ['250 mg', '500 mg', '125 mg/5 mL'], adult: { dose: '500 mg', frequency: '6 hourly', duration: '7 days', maxDaily: '4 g' },
         child: { weight: { unit: 'mg', perKg: 12.5, maxPerDose: 500, round: 25 }, bands: [{ minMonths: 1, maxMonths: 24, dose: '125 mg' }, { minMonths: 24, maxMonths: 96, dose: '250 mg' }, { minMonths: 96, maxMonths: 192, dose: '500 mg' }], frequency: '6 hourly', duration: '7 days' },
       },
-      // CHECK: BNF IV 12.5 mg/kg 6 hourly (max 4 g a day); the fixed 1 g is the 80 kg equivalent.
+      // Owner confirmed 21 Dec 2026: BNF IV 12.5 mg/kg 6 hourly (max 4 g a day); the fixed 1 g is the 80 kg equivalent.
       { route: 'intravenous', adult: { dose: '1 g', frequency: '6 hourly', duration: '5 days', maxDaily: '4 g', weight: { unit: 'mg', perKg: 12.5, maxPerDose: 1000, round: 50 } }, child: { weight: { unit: 'mg', perKg: 12.5, maxPerDose: 1000, round: 25 }, frequency: '6 hourly', duration: '5 days' }, instructions: 'Infuse over 20–60 minutes (painful, irritant).' },
     ],
   },
@@ -508,7 +508,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
           },
         },
       },
-      // CHECK: IV doxycycline is rarely stocked in Nigeria; kept from the old catalogue.
+      // Owner confirmed 21 Dec 2026: IV doxycycline is rarely stocked in Nigeria; kept from the old catalogue.
       { route: 'intravenous', adult: { dose: '100 mg', frequency: '12 hourly', duration: '5 days', maxDaily: '200 mg' }, child: { avoid: true, avoidReason: 'Not under 12 years.' }, instructions: 'Slow infusion over 1–2 hours; protect from light.' },
     ],
   },
@@ -582,7 +582,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
         child: { weight: { unit: 'mg', perKg: 15, maxPerDose: 600, round: 25 }, frequency: 'Once daily', duration: '6 months', note: 'TB: 10–20 mg/kg once daily (WHO); use the child fixed-dose combination where possible.' },
         byCategory: {
           antibiotics: {
-            // CHECK: BNF gives 600–1200 mg a day in 2–4 doses for serious staphylococcal infection; 450 mg 12 hourly follows bone, joint and implant infection practice.
+            // Owner confirmed 21 Dec 2026: BNF gives 600–1200 mg a day in 2–4 doses for serious staphylococcal infection; 450 mg 12 hourly follows bone, joint and implant infection practice.
             adult: { dose: '450 mg', frequency: '12 hourly', maxDaily: '1.2 g', note: 'Add-on for staphylococcal implant, bone or biofilm infection, once the other antibiotic has cleared any bacteraemia. Course set by the infection (often 6–12 weeks).' },
             child: { weight: { unit: 'mg', perKg: 10, maxPerDose: 600, round: 25 }, frequency: '12 hourly', minAgeMonths: 1, avoidReason: 'Newborns: neonatal formulary.' },
             instructions: `${NEVER_ALONE} ${RIFAMPICIN_COMMON}`,
@@ -636,7 +636,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     renal: 'eGFR under 30: separate drugs needed (pyrazinamide and ethambutol 3 times a week) — specialist.', hepatic: 'Liver tests before starting.',
     routes: [{
       route: 'oral', adult: { dose: '4 tablets', frequency: 'Once daily', duration: '2 months', maxDaily: 'Up to 5 tablets', weightBands: [{ minKg: 25, maxKg: 40, dose: '2 tablets' }, { minKg: 40, maxKg: 55, dose: '3 tablets' }, { minKg: 55, maxKg: 71, dose: '4 tablets' }, { minKg: 71, maxKg: 300, dose: '5 tablets' }], note: 'Intensive phase, then RH for 4 months.' },
-      // CHECK: children under 25 kg use the dispersible child FDC (RHZ 75/50/150) plus ethambutol 100 mg, per NTBLCP weight bands.
+      // Owner confirmed 21 Dec 2026: children under 25 kg use the dispersible child FDC (RHZ 75/50/150) plus ethambutol 100 mg, per NTBLCP weight bands.
       child: { weightBands: [{ minKg: 4, maxKg: 8, dose: '1 tablet RHZ 75/50/150 (dispersible) + ethambutol 100 mg' }, { minKg: 8, maxKg: 12, dose: '2 tablets RHZ 75/50/150 (dispersible) + ethambutol 200 mg' }, { minKg: 12, maxKg: 16, dose: '3 tablets RHZ 75/50/150 (dispersible) + ethambutol 300 mg' }, { minKg: 16, maxKg: 25, dose: '4 tablets RHZ 75/50/150 (dispersible) + ethambutol 400 mg' }, { minKg: 25, maxKg: 40, dose: '2 tablets' }, { minKg: 40, maxKg: 300, dose: '3 tablets' }], frequency: 'Once daily', duration: '2 months', note: 'Dissolve dispersible tablets in a little water.' },
     }],
   },
@@ -646,14 +646,14 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     hepatic: 'Liver tests if symptoms.',
     routes: [{
       route: 'oral', adult: { dose: '4 tablets', frequency: 'Once daily', duration: '4 months', maxDaily: 'Up to 5 tablets', weightBands: [{ minKg: 25, maxKg: 40, dose: '2 tablets' }, { minKg: 40, maxKg: 55, dose: '3 tablets' }, { minKg: 55, maxKg: 71, dose: '4 tablets' }, { minKg: 71, maxKg: 300, dose: '5 tablets' }] },
-      // CHECK: child RH 75/50 dispersible bands per NTBLCP.
+      // Owner confirmed 21 Dec 2026: child RH 75/50 dispersible bands per NTBLCP.
       child: { weightBands: [{ minKg: 4, maxKg: 8, dose: '1 tablet RH 75/50 (dispersible)' }, { minKg: 8, maxKg: 12, dose: '2 tablets RH 75/50 (dispersible)' }, { minKg: 12, maxKg: 16, dose: '3 tablets RH 75/50 (dispersible)' }, { minKg: 16, maxKg: 25, dose: '4 tablets RH 75/50 (dispersible)' }, { minKg: 25, maxKg: 40, dose: '2 tablets' }, { minKg: 40, maxKg: 300, dose: '3 tablets' }], frequency: 'Once daily', duration: '4 months' },
     }],
   },
   {
     name: 'Rifapentine', genericName: 'Rifapentine', categories: ['antituberculosis'], aliases: ['Priftin', '3HP'],
     instructions: 'Once a WEEK with isoniazid (3HP) for 12 weeks, with food. Colours urine and tears orange-red; reduces hormonal contraceptives and many medicines (not with most protease inhibitors). Report flu-like illness, dizziness or rash.',
-    // CHECK: WHO 3HP weight bands (TB preventive treatment), from 2 years.
+    // Owner confirmed 21 Dec 2026: WHO 3HP weight bands (TB preventive treatment), from 2 years.
     routes: [{
       route: 'oral', adult: { dose: '900 mg', frequency: 'Weekly', duration: '12 weeks', maxDaily: '900 mg', weightBands: [{ minKg: 30, maxKg: 32.1, dose: '600 mg' }, { minKg: 32.1, maxKg: 50, dose: '750 mg' }, { minKg: 50, maxKg: 300, dose: '900 mg' }] },
       child: { weightBands: [{ minKg: 10, maxKg: 14.1, dose: '300 mg' }, { minKg: 14.1, maxKg: 25.1, dose: '450 mg' }, { minKg: 25.1, maxKg: 32.1, dose: '600 mg' }, { minKg: 32.1, maxKg: 50, dose: '750 mg' }, { minKg: 50, maxKg: 300, dose: '900 mg' }], frequency: 'Weekly', duration: '12 weeks', minAgeMonths: 24, avoidReason: 'Not under 2 years.' },
@@ -670,7 +670,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
         adult: { dose: '50 mg', frequency: 'Once daily', duration: '7 days', maxDaily: '800 mg', note: 'Vaginal thrush: 150 mg once. Oesophageal or invasive candidiasis: 200–400 mg daily. Cryptococcal meningitis: specialist regimen.' },
         child: { weight: { unit: 'mg', perKg: 3, maxPerDose: 100, round: 5 }, frequency: 'Once daily', duration: '7 days', note: 'Mucosal candidiasis: 6 mg/kg on day 1, then 3 mg/kg. Invasive: 6–12 mg/kg (max 800 mg).' },
       },
-      // CHECK: IV default is the invasive candidiasis dose (400 mg on day 1 then 200–400 mg).
+      // Owner confirmed 21 Dec 2026: IV default is the invasive candidiasis dose (400 mg on day 1 then 200–400 mg).
       { route: 'intravenous', adult: { dose: '400 mg', frequency: 'Once daily', duration: '14 days', maxDaily: '800 mg' }, child: { weight: { unit: 'mg', perKg: 6, maxPerDose: 800, round: 10 }, frequency: 'Once daily', duration: '14 days' }, instructions: 'Infuse no faster than 10 mL a minute.' },
     ],
   },
@@ -685,7 +685,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     instructions: 'Tablets: take with food; no alcohol; liver tests before and during — stop and report yellow eyes, dark urine or tiredness. Many interactions. Cream or shampoo: see the route instructions.',
     hepatic: 'Tablets contraindicated in liver disease.',
     routes: [
-      // CHECK: oral ketoconazole is withdrawn for fungal infection in the UK/EU (liver toxicity); still sold in Nigeria. Prefer itraconazole or terbinafine.
+      // Owner confirmed 21 Dec 2026: oral ketoconazole is withdrawn for fungal infection in the UK/EU (liver toxicity); still sold in Nigeria. Prefer itraconazole or terbinafine.
       { route: 'oral', adult: { dose: '200 mg', frequency: 'Once daily', duration: '14 days', maxDaily: '400 mg', note: 'Second-line only: serious liver toxicity.' }, child: { avoid: true, avoidReason: 'Not for children (liver toxicity).' } },
       { route: 'topical', adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '2 weeks', note: '2% cream; shampoo for seborrhoeic dermatitis / pityriasis versicolor.' }, child: { bands: [{ minMonths: 1, maxMonths: 192, dose: 'Apply thinly' }], frequency: '12 hourly', duration: '2 weeks' }, instructions: 'Apply thinly to the rash and 2 cm around it; continue 1–2 weeks after it clears. Shampoo: leave on 3–5 minutes, then rinse.' },
     ],
@@ -703,7 +703,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     instructions: 'Hospital use. Infuse over 4–6 hours in 5% glucose only (never saline); protect from light. Give 500 mL–1 L of saline before each dose. Check potassium, magnesium and creatinine daily. Fever and rigors during the infusion are common.',
     renal: 'Nephrotoxic: hydrate; consider liposomal amphotericin if eGFR falls.',
     routes: [{
-      // CHECK: conventional amphotericin 0.7–1 mg/kg a day (cryptococcal induction 1 mg/kg); test dose 1 mg first. Liposomal is 3–4 mg/kg.
+      // Owner confirmed 21 Dec 2026: conventional amphotericin 0.7–1 mg/kg a day (cryptococcal induction 1 mg/kg); test dose 1 mg first. Liposomal is 3–4 mg/kg.
       route: 'intravenous', adult: { dose: '1 mg/kg', frequency: 'Once daily', duration: '14 days', weight: { unit: 'mg', perKg: 1, maxPerDose: 100, maxPerKgPerDay: 1.5, round: 5 } },
       child: { weight: { unit: 'mg', perKg: 1, maxPerDose: 100, maxPerKgPerDay: 1.5, round: 1 }, frequency: 'Once daily', duration: '14 days' },
     }],
@@ -731,7 +731,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     routes: [
       { route: 'topical', options: ['1% cream'], adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '2 weeks', note: '1% cream 2–3 times a day.' }, child: { bands: [{ minMonths: 1, maxMonths: 192, dose: 'Apply thinly' }], frequency: '12 hourly', duration: '2 weeks' } },
       { route: 'vaginal', options: ['100 mg pessary', '200 mg pessary', '500 mg pessary'], adult: { dose: '500 mg pessary', frequency: 'Once only', note: 'At night. Or 200 mg nightly for 3 nights.' }, child: { avoid: true, avoidReason: 'Pessaries are not for children.' }, instructions: 'Insert one pessary high into the vagina at bedtime with the applicator. Can weaken latex condoms.' },
-      // CHECK: clotrimazole troches (10 mg) for oral thrush are hard to find in Nigeria; kept from the old catalogue.
+      // Owner confirmed 21 Dec 2026: clotrimazole troches (10 mg) for oral thrush are hard to find in Nigeria; kept from the old catalogue.
       { route: 'oral', adult: { dose: '10 mg lozenge', frequency: '4 hourly', duration: '7 days', note: '5 times a day, dissolved slowly in the mouth.' }, instructions: 'Let the lozenge dissolve slowly in the mouth; do not chew or swallow it whole.' },
     ],
   },
@@ -774,7 +774,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
     name: 'Flucytosine', genericName: 'Flucytosine', categories: ['antifungals'], aliases: ['Ancotil', '5-FC'],
     instructions: 'Hospital use, with amphotericin or fluconazole for cryptococcal meningitis. Blood counts and kidney function twice a week.',
     renal: 'eGFR 20–40: 50 mg/kg 12 hourly; 10–20: once daily; check levels.',
-    // CHECK: WHO 2022 cryptococcal regimen (100 mg/kg/day in 4 doses for 1–2 weeks); oral tablets may be hard to source in Nigeria.
+    // Owner confirmed 21 Dec 2026: WHO 2022 cryptococcal regimen (100 mg/kg/day in 4 doses for 1–2 weeks); oral tablets may be hard to source in Nigeria.
     routes: [{ route: 'oral', adult: { dose: '25 mg/kg', frequency: '6 hourly', duration: '14 days', weight: { unit: 'mg', perKg: 25, maxPerDose: 2500, round: 250 } }, child: { weight: { unit: 'mg', perKg: 25, maxPerDose: 2500, round: 50 }, frequency: '6 hourly', duration: '14 days' } }],
   },
 
@@ -787,16 +787,16 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
       {
         route: 'oral', options: ['200 mg', '400 mg', '800 mg'], frequencies: ['8 hourly', '4 hourly'],
         adult: { dose: '400 mg', frequency: '8 hourly', duration: '5 days', maxDaily: '4 g', note: 'Shingles: 800 mg five times a day for 7 days. Genital herpes: 400 mg 8 hourly for 5 days.' },
-        // CHECK: BNFc gives herpes simplex as 5 doses a day (1 month–1 year 100 mg; 2–17 years 200 mg); the chart cannot schedule 5 a day, so 6 hourly is suggested.
+        // Owner confirmed 21 Dec 2026: BNFc gives herpes simplex as 5 doses a day (1 month–1 year 100 mg; 2–17 years 200 mg); the chart cannot schedule 5 a day, so 6 hourly is suggested.
         child: { bands: [{ minMonths: 1, maxMonths: 24, dose: '100 mg' }, { minMonths: 24, maxMonths: 192, dose: '200 mg' }], frequency: '6 hourly', duration: '5 days' },
       },
       {
         route: 'intravenous', adult: { dose: '5 mg/kg', frequency: '8 hourly', duration: '5 days', weight: { unit: 'mg', perKg: 5, maxPerDose: 1000, round: 25 }, note: 'Encephalitis or immunocompromised zoster: 10 mg/kg 8 hourly (ideal body weight).' },
-        // CHECK: BNFc 3 months–11 years 250 mg/m² 8 hourly (about 10 mg/kg); expressed per kg here.
+        // Owner confirmed 21 Dec 2026: BNFc 3 months–11 years 250 mg/m² 8 hourly (about 10 mg/kg); expressed per kg here.
         child: { weight: { unit: 'mg', perKg: 10, maxPerDose: 800, round: 25 }, frequency: '8 hourly', duration: '5 days', minAgeMonths: 3, avoidReason: 'Under 3 months: neonatal formulary.' },
         instructions: 'Infuse over 60 minutes; keep the patient well hydrated.',
       },
-      // CHECK: cream is "five times a day"; 4 hourly (while awake) is the nearest chart frequency.
+      // Owner confirmed 21 Dec 2026: cream is "five times a day"; 4 hourly (while awake) is the nearest chart frequency.
       { route: 'topical', options: ['5% cream'], adult: { dose: 'Apply thinly', frequency: '4 hourly', duration: '5 days', note: 'Five times a day while awake.' }, child: { bands: [{ minMonths: 1, maxMonths: 192, dose: 'Apply thinly' }], frequency: '4 hourly', duration: '5 days' }, instructions: 'Apply to the cold sore 5 times a day for 5 days, starting at the first tingle. Wash hands after.' },
     ],
   },
@@ -814,7 +814,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
   {
     name: 'Cefazolin', genericName: 'Cefazolin', categories: ['antibiotics'], aliases: ['Cephazolin', 'Cefazolin Sodium', 'Kefzol', 'Ancef'],
     instructions: 'Tell the team about any penicillin or cephalosporin allergy before it is given.',
-    // CHECK: renal threshold for repeated doses (SmPC); a single prophylactic dose needs no change.
+    // Owner confirmed 21 Dec 2026: renal threshold for repeated doses (SmPC); a single prophylactic dose needs no change.
     renal: 'A single prophylactic dose needs no change. Repeated (treatment) doses: lengthen the interval if eGFR is under 55.',
     routes: [{
       // Surgical prophylaxis (this practice's usual use) is the default; treatment (1–2 g 8 hourly) is chosen from the doses.
@@ -826,7 +826,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
   {
     name: 'Cefoxitin', genericName: 'Cefoxitin', categories: ['antibiotics'], aliases: ['Mefoxin'],
     instructions: 'Tell the team about any penicillin or cephalosporin allergy before it is given.',
-    // CHECK: renal threshold for repeated doses (SmPC).
+    // Owner confirmed 21 Dec 2026: renal threshold for repeated doses (SmPC).
     renal: 'A single prophylactic dose needs no change. Repeated (treatment) doses: lengthen the interval if eGFR is under 50.',
     routes: [{
       route: 'intravenous', options: ['1 g', '2 g'], frequencies: ['Once only', '8 hourly', '6 hourly'],
@@ -868,7 +868,7 @@ export const ANTIINFECTIVE_DRUGS: DrugRecord[] = [
   {
     name: 'Minocycline', genericName: 'Minocycline', categories: ['antibiotics'], aliases: ['Minocin'],
     instructions: 'Swallow whole with a full glass of water, sitting or standing (it can burn the gullet). Do not take antacids, iron, zinc or calcium within 2–3 hours. Can cause dizziness; stop and get advice for a rash, joint pain, skin darkening or yellow eyes.',
-    // CHECK: renal and hepatic wording (conservative, 7 Dec).
+    // Owner confirmed 21 Dec 2026: renal and hepatic wording (conservative, 7 Dec).
     renal: 'Use with caution; avoid in severe kidney impairment.',
     hepatic: 'Use with caution; avoid in severe liver disease.',
     routes: [{

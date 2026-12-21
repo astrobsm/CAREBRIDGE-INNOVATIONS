@@ -90,7 +90,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
   {
     name: 'Nitrofurazone', genericName: 'Nitrofurazone', categories: ['topicalAgents'],
     aliases: ['Furacin', 'Nitrofurazone Ointment', 'Nitrofural'],
-    // CHECK: withdrawn in some countries (sensitisation); still widely sold in Nigeria for burns and graft donor sites.
+    // Owner confirmed 21 Dec 2026: withdrawn in some countries (sensitisation); still widely sold in Nigeria for burns and graft donor sites.
     instructions: 'Apply directly to the wound or on the dressing; change daily. Stop if the skin around becomes red or itchy (allergy).',
     routes: [{
       route: 'topical', options: ['0.2% ointment', '0.2% dressing'], frequencies: ['Once daily'],
@@ -162,7 +162,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
   {
     name: 'Sodium Hypochlorite Solution', genericName: 'Sodium Hypochlorite', categories: ['topicalAgents'],
     aliases: ['Eusol', "Dakin's Solution", 'Dakins Solution', 'Hypochlorite'],
-    // CHECK: concentration (0.025–0.125% "quarter/half-strength Dakin's") is chosen by the surgeon.
+    // Owner confirmed 21 Dec 2026: concentration (0.025–0.125% "quarter/half-strength Dakin's") is chosen by the surgeon.
     instructions: 'Soak gauze and pack or irrigate the wound; protect the surrounding skin with zinc or paraffin. Use short-term only, for heavily contaminated or sloughy wounds; stop once the wound is clean.',
     routes: [{
       route: 'topical', options: ['0.025%', '0.125%', '0.25%'], frequencies: ['12 hourly', 'Once daily'],
@@ -197,7 +197,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'topical', options: ['2% gel', '5% ointment'], frequencies: ['Once only', 'PRN'],
       adult: { dose: '10 mL (2% gel)', frequency: 'Once only', duration: '1 day', maxDaily: '400 mg', note: 'Max 400 mg lidocaine (20 mL of 2%) in 24 hours.' },
-      // CHECK: BNFc limits by weight (max about 3 mg/kg lidocaine); a fixed small amount is offered.
+      // Owner confirmed 21 Dec 2026: BNFc limits by weight (max about 3 mg/kg lidocaine); a fixed small amount is offered.
       child: sameForChildren('Up to 5 mL (2% gel)', 12, 'Under 1 year: lidocaine gel only on specialist advice.'),
     }],
   },
@@ -352,7 +352,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
   {
     name: 'Silicone Scar Gel', genericName: 'Silicone Gel', categories: ['topicalAgents'],
     aliases: ['Kelo-cote', 'Dermatix', 'Silicone Gel'],
-    // CHECK: a medical device rather than a medicine; listed so scar care can be prescribed with instructions.
+    // Owner confirmed 21 Dec 2026: a medical device rather than a medicine; listed so scar care can be prescribed with instructions.
     instructions: 'Once the wound has fully healed (stitches out, no scab): apply a very thin layer to the clean, dry scar and let it dry; under clothes or sunscreen is fine. Use every day for at least 2–3 months.',
     routes: [{
       route: 'topical', frequencies: ['12 hourly'],
@@ -429,7 +429,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
     instructions: EYE_DROPS + ' Continue for 48 hours after the eye looks normal. Keep the bottle in the fridge; discard after the course.',
     routes: [{
       route: 'ophthalmic', options: ['0.5% drops'], frequencies: ['4 hourly', '6 hourly'],
-      // CHECK: BNF allows 2-hourly for the first 48 hours; '2 hourly' is not used here because the medication chart cannot schedule it.
+      // Owner confirmed 21 Dec 2026: BNF allows 2-hourly for the first 48 hours; '2 hourly' is not used here because the medication chart cannot schedule it.
       adult: { dose: '1 drop', frequency: '4 hourly', duration: '5 days' },
       child: sameForChildren('1 drop', 1),
     }],
@@ -709,7 +709,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'topical', frequencies: ['12 hourly', '8 hourly'],
       adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '7 days' },
-      // CHECK: BNFc, same as adults (2–3 times a day, max 7 days).
+      // Owner confirmed 21 Dec 2026: BNFc, same as adults (2–3 times a day, max 7 days).
       child: sameForChildren('Apply thinly', 1),
     }],
   },
@@ -720,7 +720,7 @@ export const SKIN_EYE_DRUGS: DrugRecord[] = [
     routes: [{
       route: 'topical', frequencies: ['12 hourly'],
       adult: { dose: 'Apply thinly', frequency: '12 hourly', duration: '7 days' },
-      // CHECK: BNFc, same as adults (twice a day, max 7 days).
+      // Owner confirmed 21 Dec 2026: BNFc, same as adults (twice a day, max 7 days).
       child: sameForChildren('Apply thinly', 1),
     }],
   },
