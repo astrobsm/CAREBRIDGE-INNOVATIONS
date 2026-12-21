@@ -7,7 +7,12 @@
  * same recipient revokes the earlier one (server trigger) — the screen says
  * so before it is made.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../../database';
+import { patientLines } from '../../medications/lines';
+import FamilyLinkSection from '../family/FamilyLinkSection';
+import { withDailyChart } from '../family/dailyChart';
 import toast from 'react-hot-toast';
 import { Copy, MessageCircle, RefreshCw } from 'lucide-react';
 import { AsyncButton, Sheet } from '../../../components/motion';
@@ -48,6 +53,20 @@ export default function LinksSheet({ open, onClose, e, patient, patientPhone, se
   const [rejectNote, setRejectNote] = useState<Record<string, string>>({});
   const eRef = useRef(e);
   eRef.current = e;
+
+  // "Home care giver: daily chart": the caregiver link (family/FamilyLinkSection) with every chart in the family's tasks.
+  const CHART = '__daily_chart';
+  const rx = useLiveQuery(() => db.prescriptions.where('patientId').equals(e.patientId).toArray(), [e.patientId]);
+  const chart = useMemo(() => withDailyChart(e.plan?.careTasks ?? [], patientLines(rx ?? [], new Date()).active), [e.plan?.careTasks, rx]);
+  const addChart = async () => {
+    if (!chart.added.length || !e.plan) return;
+    if (!window.confirm(`Add these to the family's tasks in the plan?\n\n${chart.added.join('\n')}`)) return;
+    setBusy(true);
+    try {
+      await onEnrolment({ ...e, plan: { ...e.plan, careTasks: chart.tasks, careTasksChangedAt: new Date().toISOString() } });
+      toast.success('Daily chart added: the caregiver link now records all of it');
+    } catch (err) { toast.error(err instanceof Error ? err.message : 'Could not save'); } finally { setBusy(false); }
+  };
 
   const member = e.team.find(m => m.id === to);
   const existing = to === 'patient' ? e.patientLink : member?.invite;
@@ -108,7 +127,7 @@ export default function LinksSheet({ open, onClose, e, patient, patientPhone, se
     } finally { setBusy(false); }
   };
 
-  const recipients = [{ id: 'patient', label: 'The patient / family (plan + agreement)' }, ...e.team.map(m => ({ id: m.id, label: `${m.name || 'Unnamed'} — ${TEAM_ROLE_LABEL[m.role]}` }))];
+  const recipients = [{ id: 'patient', label: 'The patient / family (plan + agreement)' }, { id: CHART, label: 'Home care giver: daily chart (vitals, medicines, meals, fluids, turning, nappies)' }, ...e.team.map(m => ({ id: m.id, label: `${m.name || 'Unnamed'} — ${TEAM_ROLE_LABEL[m.role]}` }))];
   const pending = subs.filter(s => s.status === 'pending');
   const nameOf = (key: string) => (key === 'patient' ? 'Patient' : e.team.find(m => m.id === key)?.name || 'Team member');
 
@@ -133,6 +152,24 @@ export default function LinksSheet({ open, onClose, e, patient, patientPhone, se
             </div>
             <p className="text-xs text-gray-700">Send the PIN by a call, an SMS or a separate message — never in the same message as the link. Valid until {made.expiresAt.toLocaleDateString('en-GB')}.</p>
             <button type="button" className={btn} onClick={() => setMade(null)}>Done</button>
+          </div>
+        ) : to === CHART ? (
+          <div className="rounded-xl border border-gray-200 p-3 space-y-3" data-testid="hc-daily-chart">
+            <p className="font-semibold">Send a link</p>
+            <Select label="To" value={to} options={recipients} onChange={setTo} />
+            <div className="rounded-lg bg-teal-50 border border-teal-200 p-3 text-sm space-y-2">
+              <p>The caregiver records on their phone, with the time and their name: <strong>vital signs</strong>, <strong>medicines given</strong> (from the prescriptions), <strong>meals and how much was eaten</strong>, tube feeds and drinks, <strong>fluid intake and output</strong>, <strong>repositioning</strong> and <strong>nappy changes</strong>. Each entry shows on this home care record as soon as it is sent.</p>
+              {e.status !== 'active' && <p className="text-amber-800">Caregiver links open once home care is active.</p>}
+              {chart.added.length > 0 ? (
+                <>
+                  <p className="text-amber-900" data-testid="hc-daily-chart-missing">Not yet in the family's tasks: {chart.added.join(', ')}.</p>
+                  <AsyncButton type="button" className={btnPrimary + ' w-full sm:w-auto whitespace-normal'} busy={busy} disabled={busy || !e.plan} onClick={() => void addChart()} data-testid="hc-daily-chart-add" workingLabel="Adding…">
+                    Add the full daily chart
+                  </AsyncButton>
+                </>
+              ) : <p className="text-teal-900" data-testid="hc-daily-chart-complete">Every chart is in the family's tasks.</p>}
+            </div>
+            <FamilyLinkSection e={e} patient={patient} settings={settings} actor={{ id: actor.id, name: actor.name }} online={online} />
           </div>
         ) : (
           <div className="rounded-xl border border-gray-200 p-3 space-y-2">
