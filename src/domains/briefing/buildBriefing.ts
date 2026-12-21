@@ -25,6 +25,13 @@ import { lineText, patientLines, type RxLine } from '../medications/lines';
 import { drugRecord, routeLabel } from '../../data/dosing';
 import { searchMedications } from '../../data/bnfMedicationDatabase';
 import type { Briefing, Slide, SlideBlock } from './types';
+import type { ClinicalEncounter, Investigation } from '../../types';
+import type { WoundAssessment } from '../wounds/monitorTypes';
+import type { PhotoConsentStatus } from '../wounds/services/woundPhotoConsent';
+import type { PatientPhoto } from '../photos/records';
+import type { ProblemProgressEntry } from '../clinical/clerking/records';
+import type { MdtEntry } from '../mdt/records';
+import { clinicalPhotoSlides, labSlides, reviewSlides, vitalsSince, vitalsSlides, woundMonitorSlides, HOME_CARE_VITALS_DAYS } from './extraSlides';
 
 export interface BriefingData {
   setting: 'home_care' | 'ward';
@@ -39,6 +46,18 @@ export interface BriefingData {
   surgeries?: Surgery[];
   wounds?: MonitoredWound[];
   nutritionPlans?: NutritionPlan[];
+  woundAssessments?: WoundAssessment[];
+  /** Investigations with results (the lab requests are in labRequests). */
+  investigations?: Investigation[];
+  /** Clinical photographs (patientPhotos). */
+  photos?: PatientPhoto[];
+  /** The patient's photography consent (woundPhotoConsent.ts); photos show only when it is known. */
+  photoConsent?: PhotoConsentStatus | null;
+  mdtEntries?: MdtEntry[];
+  encounters?: ClinicalEncounter[];
+  progress?: ProblemProgressEntry[];
+  /** User id → name, for the doctors on the encounters. */
+  clinicianNames?: Record<string, string>;
   hospitalName?: string;
   /**
    * false: leave out everything that mentions HIV (HIV medicines, diagnoses,
@@ -175,6 +194,8 @@ export function withoutHiv(slides: Slide[]): Slide[] {
         case 'kv': { const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
         case 'table': { const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
         case 'callout': return keep(b.text) ? b : null;
+        case 'chart': return keep(`${b.heading ?? ''} ${b.series.map(x => x.name).join(' ')}`) ? b : null;
+        case 'photos': { const photos = b.photos.filter(p => keep(p.caption)); return photos.length ? { ...b, photos } : null; }
       }
     }).filter((b): b is SlideBlock => !!b);
     if (blocks.length || s.section === 'title') out.push({ ...s, title: keep(s.title) ? s.title : 'Care plan', blocks });
@@ -284,6 +305,13 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   add(...paged({ id: 'problems', section: 'problems', title: 'Problems', notes: ['For each problem, ask who is acting on it and what has changed since the last briefing.'] },
     problemItems, part => [{ kind: 'bullets', items: part }]));
 
+  // ── Doctors' and MDT reviews (since admission / since home care began) ──
+  const careSince = a ? toDate(a.admissionDate)?.getTime() ?? 0 : toDate(e?.activatedAt ?? e?.createdAt)?.getTime() ?? 0;
+  add(...reviewSlides({
+    mdt: d.mdtEntries ?? [], encounters: d.encounters ?? [], progress: d.progress ?? [], problems: d.problems ?? [],
+    names: d.clinicianNames ?? {}, since: careSince, hiv,
+  }));
+
   // ── Aims of treatment ───────────────────────────────────────────────────
   const aims = uniq([
     ...(tPlan?.clinicalGoals ?? []).map(g => `${g.description}${g.targetDate ? ` (by ${fmtDate(g.targetDate)})` : ''}${g.status && g.status !== 'pending' ? `: ${titleCase(g.status)}` : ''}`),
@@ -354,6 +382,7 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
     ...(recentAbnormal.length ? [{ kind: 'bullets', heading: 'Abnormal results (last 30 days)', items: recentAbnormal.slice(0, PER_SLIDE) } as SlideBlock] : []),
     ...(pending.length ? [{ kind: 'bullets', heading: 'Waiting for results', items: pending.slice(0, PER_SLIDE) } as SlideBlock] : []),
   ];
+  add(...labSlides(d.investigations ?? [], labs, { sex: p.gender === 'male' || p.gender === 'female' ? p.gender : undefined, now, hiv }));
   if (invBlocks.length) add({ id: 'investigations', section: 'investigations', title: 'Investigations', blocks: invBlocks, notes: ['Say who will chase each pending result.'] });
   add(...paged({ id: 'investigations-plan', section: 'investigations', title: 'Planned tests', notes: [] }, scheduled, part => [{ kind: 'bullets', items: part }]));
 
@@ -390,6 +419,8 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
     });
     if (monitorLines.length > PER_SLIDE) add(...paged({ id: 'monitoring-more', section: 'monitoring', title: 'What to monitor (continued)', notes: [] }, monitorLines.slice(PER_SLIDE), part => [{ kind: 'bullets', items: part }]));
   }
+  add(...vitalsSlides(d.vitals ?? [], vitalsSince(d.setting, a?.admissionDate, now), now,
+    a ? `since admission (${fmtDate(a.admissionDate)})` : `in the last ${HOME_CARE_VITALS_DAYS} days`));
 
   // ── Wound care ──────────────────────────────────────────────────────────
   for (const w of care?.wounds ?? []) {
@@ -414,6 +445,8 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   } else if (tracked.length) {
     add(...paged({ id: 'wounds-tracked', section: 'wounds', title: 'Wounds being tracked', notes: [] }, tracked, part => [{ kind: 'bullets', items: part }]));
   }
+  add(...woundMonitorSlides(d.wounds ?? [], d.woundAssessments ?? [], d.photoConsent));
+  add(...clinicalPhotoSlides(d.photos ?? [], d.photoConsent));
 
   // ── Feeding and nutrition ───────────────────────────────────────────────
   const n = care?.nutrition;

@@ -11,12 +11,29 @@ export type SlideBlock =
   | { kind: 'steps'; heading?: string; items: string[] }
   | { kind: 'kv'; heading?: string; rows: [string, string][] }
   | { kind: 'table'; heading?: string; head: string[]; rows: string[][] }
-  | { kind: 'callout'; tone: CalloutTone; text: string };
+  | { kind: 'callout'; tone: CalloutTone; text: string }
+  /** A line graph over time (vital signs, wound area). */
+  | { kind: 'chart'; heading?: string; unit: string; series: ChartSeries[]; band?: { low?: number; high?: number } }
+  /** Photographs: staff only, never stored for the team links (stored.ts). */
+  | { kind: 'photos'; heading?: string; photos: SlidePhoto[] };
+
+export interface ChartSeries {
+  name: string;
+  /** t: epoch milliseconds; v: the value. Oldest first. */
+  points: { t: number; v: number }[];
+}
+
+export interface SlidePhoto {
+  /** A data URL (or an uploaded copy's URL). */
+  src: string;
+  caption: string;
+}
 
 export type BriefingSection =
   | 'title' | 'glance' | 'safety' | 'diagnosis' | 'problems' | 'aims' | 'team'
   | 'medicines' | 'drug_info' | 'investigations' | 'monitoring' | 'wounds'
-  | 'feeding' | 'tasks' | 'physio' | 'procedures' | 'escalation' | 'summary';
+  | 'feeding' | 'tasks' | 'physio' | 'procedures' | 'escalation' | 'summary'
+  | 'reviews' | 'vitals' | 'wound_monitor' | 'photos' | 'labs';
 
 export interface Slide {
   /** Stable across rebuilds, so the viewer stays on the same slide when the records change. */
@@ -45,5 +62,6 @@ export const SECTION_LABEL: Record<BriefingSection, string> = {
   aims: 'Aims of treatment', team: 'The team', medicines: 'Medicines', drug_info: 'Drug information',
   investigations: 'Investigations', monitoring: 'Monitoring and review', wounds: 'Wound care', feeding: 'Feeding and nutrition',
   tasks: 'Care tasks', physio: 'Physiotherapy', procedures: 'Planned procedures', escalation: 'When to call for help',
-  summary: 'Summary',
+  summary: 'Summary', reviews: "Doctors' reviews", vitals: 'Vital signs', wound_monitor: 'Wound monitoring',
+  photos: 'Clinical photographs', labs: 'Laboratory results',
 };
