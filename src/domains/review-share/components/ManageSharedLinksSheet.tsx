@@ -9,7 +9,7 @@ import { History, Link2, Plus, RefreshCw, ShieldOff, WifiOff, X } from 'lucide-r
 import toast from 'react-hot-toast';
 import { AsyncButton, Sheet, SkeletonGroup, SkeletonRows, useActionStatus } from '../../../components/motion';
 import {
-  ACCESS_REASON_LABEL, listAccessLog, listReviewShares, OFFLINE_MESSAGE, refreshReviewShare, revokeReviewShare, shareState,
+  ACCESS_REASON_LABEL, isConsultShare, listAccessLog, listReviewShares, OFFLINE_MESSAGE, refreshReviewShare, revokeReviewShare, shareState,
   type AccessLogRow, type ReviewShareRow,
 } from '../shareService';
 import { useOnline } from './ShareForReviewSheet';
@@ -82,7 +82,7 @@ function ShareRow({ s, onChanged }: { s: ReviewShareRow; onChanged: () => void }
       </dl>
       <p className="mt-1 text-xs text-gray-500">Snapshot as of {when(s.snapshot_at)}{s.revoked_at ? ` · revoked ${when(s.revoked_at)}` : ''}</p>
       <div className="mt-2 flex flex-wrap gap-2">
-        {live && (
+        {live && !isConsultShare(s) && (
           <AsyncButton type="button" className="btn btn-secondary text-sm py-1.5" busy={busy === 'refresh'} status={refreshStatus.status}
             workingLabel={stage || 'Refreshing…'} doneLabel="Refreshed" onClick={() => void refresh()} disabled={busy !== null}>
             <RefreshCw size={16} aria-hidden="true" /> Refresh snapshot

@@ -85,6 +85,7 @@ import { patientFullName } from '../../../utils/patientName';
 import { ReadableClerking } from '../../clinical/components/clerking/ReadableClerking';
 // Discharge assessment, take-home medicines, care plan and follow-up (loaded when opened).
 const PatientDischargeSheet = lazy(() => import('../../discharge/components/PatientDischargeSheet'));
+const ConsultInviteSheet = lazy(() => import('../../consults/components/ConsultInviteSheet'));
 
 // Blood groups and genotypes for select options
 const bloodGroups: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
@@ -601,6 +602,8 @@ export default function PatientDetailsPage() {
   const [shareMode, setShareMode] = useState<ReviewShareMode>(null);
   // "Clinical photo" quick action: a lesion seen at a review, visit or consultation.
   const [addingPhoto, setAddingPhoto] = useState(false);
+  // "Invite specialties": consult letters (PDF or link) with reason, target and location.
+  const [inviting, setInviting] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
@@ -836,6 +839,9 @@ export default function PatientDetailsPage() {
       <div className="p-3 grid grid-cols-2 gap-2">
         <button type="button" onClick={() => setAddingPhoto(true)} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center justify-center gap-2" data-testid="quick-clinical-photo">
           <Camera size={18} aria-hidden="true" /> Upload clinical photo
+        </button>
+        <button type="button" onClick={() => setInviting(true)} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white inline-flex items-center justify-center gap-2" data-testid="quick-invite-specialties">
+          <Users size={18} aria-hidden="true" /> Invite specialties (consult)
         </button>
         {quick.map(a => (
           <Link key={a.id} to={a.href} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-800">
@@ -1292,6 +1298,9 @@ export default function PatientDetailsPage() {
               <button type="button" onClick={() => { setShowMore(false); setAddingPhoto(true); }} className="col-span-2 px-3 py-3 text-sm font-semibold rounded-lg bg-rose-600 text-white inline-flex items-center justify-center gap-2" data-testid="more-clinical-photo">
                 <Camera size={18} aria-hidden="true" /> Upload clinical photo
               </button>
+              <button type="button" onClick={() => { setShowMore(false); setInviting(true); }} className="col-span-2 px-3 py-3 text-sm font-semibold rounded-lg bg-indigo-700 text-white inline-flex items-center justify-center gap-2" data-testid="more-invite-specialties">
+                <Users size={18} aria-hidden="true" /> Invite specialties (consult)
+              </button>
               {quick.map(a => (
                 <Link key={a.id} to={a.href} onClick={() => setShowMore(false)} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800">{a.label}</Link>
               ))}
@@ -1313,6 +1322,12 @@ export default function PatientDetailsPage() {
               ))}
             </div>
       </Sheet>
+
+      {inviting && (
+        <Suspense fallback={null}>
+          <ConsultInviteSheet open onClose={() => setInviting(false)} patientId={patient.id} />
+        </Suspense>
+      )}
 
       {addingPhoto && (
         <AddPhotoSheet

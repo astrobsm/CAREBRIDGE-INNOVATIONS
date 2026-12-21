@@ -126,7 +126,7 @@ export default function SnapshotView({ share, snapshot, photos }: { share: Revie
         <header className="rounded-2xl bg-white border border-gray-200 p-4 sm:p-5">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700">Patient summary for review</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-indigo-700" data-testid="rv-heading">{snapshot.heading || 'Patient summary for review'}</p>
               <h1 className="text-2xl font-bold text-gray-900 break-words">{snapshot.patient.name}</h1>
               <p className="text-gray-600">{snapshot.patient.summary}</p>
             </div>

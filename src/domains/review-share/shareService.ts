@@ -229,8 +229,50 @@ export async function createReviewShare(input: CreateShareInput, deps: Partial<S
   };
 }
 
+/** Consult links carry a consult request, not the whole record: never refresh them from the record. */
+export const CONSULT_NOTE_PREFIX = 'Consult:';
+export const isConsultShare = (s: Pick<ReviewShareRow, 'invitee_note'>) => (s.invitee_note ?? '').startsWith(CONSULT_NOTE_PREFIX);
+
+/**
+ * A link that shows a snapshot built elsewhere (a consult request): no photos,
+ * so it opens at once. Same table, token, PIN, expiry and revoke as any review link.
+ */
+export async function createSnapshotShare(input: CreateShareInput & { snapshot: ReviewSnapshot; patientName: string }, deps: Partial<ShareDeps> = {}): Promise<CreatedShare> {
+  const d = { ...defaultDeps(), ...deps };
+  if (!input.consent) throw new ShareError('Confirm that the patient has agreed to this share first.', 'server');
+  const sb = ready(d);
+  const newId = d.newId ?? uuid;
+  const now = d.now ? d.now() : new Date();
+  const token = generateToken();
+  const pin = input.withPin ? generatePin() : null;
+  const salt = pin ? generateSalt() : null;
+  const expiresAt = expiryDate(input.expiry, now);
+  const shareId = newId();
+  await check(sb.from(SHARES_TABLE).insert({
+    id: shareId,
+    token_hash: await sha256Hex(token),
+    pin_hash: pin && salt ? await hashPin(salt, pin) : null,
+    pin_salt: salt,
+    patient_id: input.patientId,
+    hospital_id: input.hospitalId ?? null,
+    patient_name: input.patientName,
+    created_by: input.sharedBy.id,
+    created_by_name: input.sharedBy.name,
+    invitee_name: input.inviteeName?.trim() || null,
+    invitee_note: input.inviteeNote?.trim() || null,
+    consent_confirmed_at: now.toISOString(),
+    expires_at: expiresAt.toISOString(),
+    snapshot: input.snapshot,
+    snapshot_at: input.snapshot.snapshotAt,
+    snapshot_batch: newId(),
+    photo_count: 0,
+  }));
+  return { shareId, link: reviewLink(d.origin ?? '', token), pin, expiresAt, photoCount: 0, photoTotal: 0, photoNote: input.snapshot.photos.note };
+}
+
 /** Re-upload the current summary to the same link (same token, same PIN). */
-export async function refreshReviewShare(share: Pick<ReviewShareRow, 'id' | 'patient_id'>, deps: Partial<ShareDeps> = {}, onStage?: (s: ShareStage, detail?: string) => void) {
+export async function refreshReviewShare(share: Pick<ReviewShareRow, 'id' | 'patient_id'> & Partial<Pick<ReviewShareRow, 'invitee_note'>>, deps: Partial<ShareDeps> = {}, onStage?: (s: ShareStage, detail?: string) => void) {
+  if (isConsultShare({ invitee_note: share.invitee_note ?? null })) throw new ShareError('A consult link shows the consult request, not the whole record: make a new consult link instead.', 'server');
   const d = { ...defaultDeps(), ...deps };
   const sb = ready(d);
   const newId = d.newId ?? uuid;

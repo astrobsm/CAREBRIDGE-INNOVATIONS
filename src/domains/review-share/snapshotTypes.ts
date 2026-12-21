@@ -58,6 +58,8 @@ export interface ReviewSnapshot {
   version: number;
   /** When the device built it (ISO). */
   snapshotAt: string;
+  /** The page heading; absent = "Patient summary for review". A consult request sets it. */
+  heading?: string;
   patient: {
     name: string;
     /** "45 y · Female" */
