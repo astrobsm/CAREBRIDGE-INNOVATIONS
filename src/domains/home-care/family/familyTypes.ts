@@ -52,6 +52,11 @@ export const DIAPER_OUTPUT_LABEL: Record<DiaperOutput, string> = { dry: 'Dry', u
 
 export type SkinCheck = 'ok' | 'red';
 
+/** A medicine entry: was the dose given, refused by the patient, or not given (missed, ran out). */
+export const MED_OUTCOMES = ['given', 'refused', 'missed'] as const;
+export type MedOutcome = typeof MED_OUTCOMES[number];
+export const MED_OUTCOME_LABEL: Record<MedOutcome, string> = { given: 'Given', refused: 'Refused by the patient', missed: 'Not given' };
+
 /** The feeding chart: a meal by mouth, a tube feed (NG/PEG) or a drink. */
 export const FEED_KINDS = ['meal', 'tube', 'drink'] as const;
 export type FeedKind = typeof FEED_KINDS[number];
@@ -101,6 +106,8 @@ export const URINE_ROUTE_LABEL: Record<UrineRoute, string> = { voided: 'Passed (
 
 export interface FamilyTickDetails {
   position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput;
+  /** Medicine: given, refused or not given (entries made before 21 Dec 2026 have none: given). */
+  med?: MedOutcome;
   feed?: FeedKind;
   /** What was offered (a meal or a drink). */
   offered?: string;

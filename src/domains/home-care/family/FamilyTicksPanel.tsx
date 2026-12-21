@@ -13,9 +13,9 @@ import { familyLinkTasks, frequencyLabel, taskTitle } from '../careTasks';
 import { explainError } from '../homeCareService';
 import type { HomeCareEnrolment } from '../types';
 import { btn } from '../components/ui';
-import { dueState, expectedIn, ioChart, redSkin, signedMl, turningChart, vitalRows, vitalsText } from './familyLogic';
+import { dueState, expectedIn, ioChart, medicineChart, redSkin, signedMl, turningChart, vitalRows, vitalsText } from './familyLogic';
 import { fetchFamilyTicks } from './familyService';
-import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, FEED_KIND_LABEL, IO_LABEL, TURN_SIDE_LABEL, type FamilyLinkDocument, type FamilyTick } from './familyTypes';
+import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, FEED_KIND_LABEL, IO_LABEL, MED_OUTCOME_LABEL, TURN_SIDE_LABEL, type FamilyLinkDocument, type FamilyTick } from './familyTypes';
 import { feedingChart } from './familyLogic';
 import { feedRowText } from './public/FeedingParts';
 
@@ -43,6 +43,8 @@ export default function FamilyTicksPanel({ e, ageGroup = 'unknown' }: { e: HomeC
   const vitals = tasks.some(x => x.t.kind === 'vitals') ? vitalRows(list, now, ageGroup) : null;
   const worrying = (vitals ?? []).filter(r => r.concerns.length && Date.parse(r.at) >= now.getTime() - 86_400_000);
   const io = tasks.some(x => x.t.kind === 'fluids') ? ioChart(list, now) : null;
+  const meds = tasks.some(x => x.t.kind === 'medicine') ? medicineChart(list, now, id => { const m = tasks.find(x => x.t.id === id); return m ? taskTitle(m.t) : undefined; }) : null;
+  const notGiven = (meds ?? []).filter(r => r.outcome !== 'given');
   return (
     <div className="rounded-xl border border-gray-200 p-2 space-y-2" data-testid="hc-family-ticks">
       <div className="flex items-center justify-between">
@@ -116,6 +118,14 @@ export default function FamilyTicksPanel({ e, ageGroup = 'unknown' }: { e: HomeC
             ))}</ul>
           )}
           <p className="text-xs text-gray-600">Urine {io.urineMl} ml. Every entry is also on the patient&apos;s Fluids tab, with the staff entries.</p>
+        </details>
+      )}
+      {meds && meds.length > 0 && (
+        <details data-testid="hc-family-meds" open={notGiven.length > 0}>
+          <summary className="cursor-pointer text-sm font-medium">Medicines: last 24 hours{notGiven.length ? <span className="text-red-800"> · {notGiven.length} not given</span> : null}</summary>
+          <ul className="text-sm">{meds.map(r => (
+            <li key={r.at + r.taskId + r.by} className={r.outcome !== 'given' ? 'text-red-800 font-medium' : ''}>{time(r.at)} · {r.title} · {MED_OUTCOME_LABEL[r.outcome]} · {r.by}{r.note ? ` · ${r.note}` : ''}</li>
+          ))}</ul>
         </details>
       )}
       {list.some(x => x.task_kind === 'continence') && (

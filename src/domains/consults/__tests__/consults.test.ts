@@ -15,7 +15,7 @@ const pdfText = (doc: { output: (t: 'arraybuffer') => ArrayBuffer }) => Buffer.f
 const NOW = new Date('2026-12-21T10:00:00');
 const hospital = { name: 'Test Foundation Hospital', address: '1 Test Road', city: 'Enugu', state: 'Enugu' };
 const patientAddr = { address: '5 Example Close', city: 'Enugu', state: 'Enugu' };
-const admission = { wardName: 'Male Surgical Ward', bedNumber: '12', admissionDate: '2026-12-18T09:00:00', admissionNumber: 'ADM-1' } as Admission;
+const admission = { wardName: 'Male Surgical Ward', bedNumber: '12', admissionDate: '2026-12-18T09:00:00', admissionNumber: 'ADM-1' } as unknown as Admission;
 
 const data = (over: Partial<ConsultData> = {}): ConsultData => ({
   patient: { name: 'Ada Testperson', hospitalNumber: 'TST 0001', ageSex: '56 years · Male', phone: '0800' },
