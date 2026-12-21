@@ -10,6 +10,7 @@ import { isVisible, visibleOptions } from '../../clerking/engine';
 import { analyteForQuestion } from '../../clerking/questionUnits';
 import { ClerkingUnitInput } from './ClerkingUnitInput';
 import { WoundRowsField } from './WoundRowsField';
+import { searchSavedTemplates, templateSlug, type SavedClerkingTemplate } from '../../clerkingPlan/savedTemplates';
 
 type Answers = Record<string, any>;
 
@@ -139,12 +140,32 @@ export const DurationInput: React.FC<{ value?: ComplaintEntry['duration']; onCha
  * (labels, lay terms, abbreviations, misspellings). Enter picks the first
  * match; anything unlisted can be added as free text.
  */
-export const ComplaintPicker: React.FC<{ onPick: (complaintId: string, label: string) => void; exclude?: string[]; placeholder?: string }> = ({ onPick, exclude = [], placeholder }) => {
+export const ComplaintPicker: React.FC<{
+  onPick: (complaintId: string, label: string) => void; exclude?: string[]; placeholder?: string;
+  /** Saved templates (drafted earlier for complaints with no built-in template), offered in the search. */
+  saved?: readonly SavedClerkingTemplate[];
+  /** Labels of the free-text complaints already added (their saved templates are not offered again). */
+  excludeLabels?: readonly string[];
+  onPickSaved?: (t: SavedClerkingTemplate) => void;
+}> = ({ onPick, exclude = [], placeholder, saved = [], excludeLabels = [], onPickSaved }) => {
   const [q, setQ] = useState('');
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
   const boxRef = useRef<HTMLDivElement>(null);
-  const results = useMemo(() => (q.trim() ? searchComplaints(q, 12) : []).filter(r => !exclude.includes(r.complaint.id)), [q, exclude]);
+  const builtIn = useMemo(() => (q.trim() ? searchComplaints(q, 12) : []).filter(r => !exclude.includes(r.complaint.id)), [q, exclude]);
+  const savedHits = useMemo(() => (onPickSaved ? searchSavedTemplates(q, saved, excludeLabels) : []), [q, saved, excludeLabels, onPickSaved]);
+  // One list for the keyboard: a saved template typed in full comes first, then the built-in complaints, then the other saved templates.
+  const results = useMemo(() => {
+    type Item = { key: string; label: string; sub: string; saved?: SavedClerkingTemplate; complaintId?: string };
+    const fromSaved = (t: SavedClerkingTemplate): Item => ({ key: t.id, label: t.label, sub: t.status === 'approved' ? 'Saved template' : 'Saved template · check before use', saved: t });
+    const exact = savedHits.filter(t => t.slug === templateSlug(q));
+    const rest = savedHits.filter(t => !exact.includes(t));
+    return [
+      ...exact.map(fromSaved),
+      ...builtIn.map(r => ({ key: r.complaint.id, label: r.complaint.label, sub: `${r.complaint.system}${r.matched ? ` · “${r.matched}”` : ''}`, complaintId: r.complaint.id })),
+      ...rest.map(fromSaved),
+    ] as Item[];
+  }, [builtIn, savedHits, q]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => { if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false); };
@@ -153,6 +174,9 @@ export const ComplaintPicker: React.FC<{ onPick: (complaintId: string, label: st
   }, []);
 
   const pick = (id: string, label: string) => { onPick(id, label); setQ(''); setOpen(false); setActive(0); };
+  const choose = (r: (typeof results)[number]) => {
+    if (r.saved && onPickSaved) { onPickSaved(r.saved); setQ(''); setOpen(false); setActive(0); } else pick(r.complaintId!, r.label);
+  };
 
   return (
     <div ref={boxRef} className="relative">
@@ -165,7 +189,7 @@ export const ComplaintPicker: React.FC<{ onPick: (complaintId: string, label: st
           else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(a => Math.max(a - 1, 0)); }
           else if (e.key === 'Enter') {
             e.preventDefault();
-            if (results[active]) pick(results[active].complaint.id, results[active].complaint.label);
+            if (results[active]) choose(results[active]);
             else if (q.trim()) pick('other', q.trim());
           } else if (e.key === 'Escape') setOpen(false);
         }}
@@ -177,11 +201,11 @@ export const ComplaintPicker: React.FC<{ onPick: (complaintId: string, label: st
       {open && q.trim() && (
         <ul role="listbox" className="absolute z-30 mt-1 w-full max-h-72 overflow-auto rounded-lg border border-gray-200 bg-white shadow-lg">
           {results.map((r, i) => (
-            <li key={r.complaint.id} role="option" aria-selected={i === active}>
-              <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => pick(r.complaint.id, r.complaint.label)}
-                className={`w-full text-left px-3 py-2 text-sm ${i === active ? 'bg-green-50' : 'hover:bg-gray-50'}`}>
-                <span className="font-medium text-gray-800">{r.complaint.label}</span>
-                <span className="ml-2 text-xs text-gray-400">{r.complaint.system}{r.matched ? ` · “${r.matched}”` : ''}</span>
+            <li key={r.key} role="option" aria-selected={i === active}>
+              <button type="button" onMouseDown={e => e.preventDefault()} onClick={() => choose(r)}
+                className={`w-full text-left px-3 py-2 text-sm ${i === active ? 'bg-green-50' : 'hover:bg-gray-50'}`} data-testid={r.saved ? 'saved-template-option' : undefined}>
+                <span className="font-medium text-gray-800">{r.label}</span>
+                <span className={`ml-2 text-xs ${r.saved ? 'text-purple-700' : 'text-gray-400'}`}>{r.sub}</span>
               </button>
             </li>
           ))}

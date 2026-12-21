@@ -216,6 +216,8 @@ export const TABLES = {
   scanJobs: 'scan_jobs',
   // Assisted reviews of wound photographs (20261223100000)
   woundReviews: 'wound_reviews',
+  // Saved clerking templates (20270103100000)
+  clerkingTemplates: 'clerking_condition_templates',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
@@ -419,6 +421,8 @@ export const LOCAL_TO_CLOUD_TABLE: Record<string, string> = {
   scanJobs: 'scan_jobs',
   // Assisted reviews of wound photographs (20261223100000)
   woundReviews: 'wound_reviews',
+  // Saved clerking templates (20270103100000)
+  clerkingTemplates: 'clerking_condition_templates',
 
   // Clinical Comments (Post-Submission Notes)
   clinicalComments: 'clinical_comments',
