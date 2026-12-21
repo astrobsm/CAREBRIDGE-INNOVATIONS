@@ -6,9 +6,9 @@
  */
 
 import {
-  DIAPER_OUTPUTS, EATEN_LEVELS, EATEN_SHARE, FAMILY_LIMITS, FEED_KINDS, IO_IN, IO_OUT, TURN_SIDES, URINE_ROUTES, VITAL_FIELDS, VITAL_KEYS,
+  DIAPER_OUTPUTS, EATEN_LEVELS, MED_OUTCOMES, EATEN_SHARE, FAMILY_LIMITS, FEED_KINDS, IO_IN, IO_OUT, TURN_SIDES, URINE_ROUTES, VITAL_FIELDS, VITAL_KEYS,
   type EatenLevel, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickDetails, type FamilyTickPayload, type FeedKind, type IoWhat, type TurnSide,
-  type UrineRoute, type VitalKey,
+  type MedOutcome, type UrineRoute, type VitalKey,
 } from './familyTypes';
 
 const HOUR = 3_600_000;
@@ -146,6 +146,7 @@ export function familyTickProblem(p: FamilyTickPayload, doc: Pick<FamilyLinkDocu
       if (k === 'position' && task.kind === 'reposition' && (TURN_SIDES as readonly string[]).includes(v as string)) continue;
       if (k === 'skin' && (task.kind === 'reposition' || task.kind === 'continence') && (v === 'ok' || v === 'red')) continue;
       if (k === 'output' && task.kind === 'continence' && (DIAPER_OUTPUTS as readonly string[]).includes(v as string)) continue;
+      if (k === 'med' && task.kind === 'medicine' && (MED_OUTCOMES as readonly string[]).includes(v as string)) continue;
       if (task.kind === 'feeding') {
         if (k === 'feed' && (FEED_KINDS as readonly string[]).includes(v as string)) continue;
         if (k === 'offered' && (feed === 'meal' || feed === 'drink') && typeof v === 'string' && v.length <= FAMILY_LIMITS.offeredMax) continue;
@@ -306,3 +307,21 @@ export function ioChart(ticks: FamilyTick[], now: Date, hours = 24): IoDay {
 
 /** "+350 ml" / "-200 ml". */
 export const signedMl = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)} ml`;
+
+// ── Medicines ───────────────────────────────────────────────────────────────
+
+export interface MedicineRow { at: string; taskId: string; title: string; outcome: MedOutcome; by: string; note?: string }
+
+/** The medicine entries of the last `hours`, newest first; an entry with no outcome (made before 21 Dec 2026) was given. */
+export function medicineChart(ticks: FamilyTick[], now: Date, titleOf: (taskId: string) => string | undefined = () => undefined, hours = 24): MedicineRow[] {
+  const from = now.getTime() - hours * 3_600_000;
+  return ticks
+    .filter(t => t.task_kind === 'medicine' && Date.parse(t.done_at) >= from && Date.parse(t.done_at) <= now.getTime() + 5 * 60_000)
+    .sort((a, b) => Date.parse(b.done_at) - Date.parse(a.done_at))
+    .map(t => ({
+      at: t.done_at, taskId: t.task_id,
+      title: (titleOf(t.task_id) ?? t.task_title ?? 'Medicine').replace(/^Medicine: /, ''),
+      outcome: t.details?.med ?? 'given', by: t.done_by_name,
+      ...(t.note ? { note: t.note } : {}),
+    }));
+}

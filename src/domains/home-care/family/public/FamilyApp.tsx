@@ -15,10 +15,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { homeCareFamilyTokenFromPath } from '../../visits/route';
-import { dueState, familyTickProblem, FAMILY_PROBLEM_TEXT, nextSide, redSkin, turningChart } from '../familyLogic';
+import { dueState, familyTickProblem, FAMILY_PROBLEM_TEXT, medicineChart, nextSide, redSkin, turningChart } from '../familyLogic';
 import {
-  DIAPER_OUTPUT_LABEL, DIAPER_OUTPUTS, FAMILY_LIMITS, TURN_SIDE_LABEL, TURN_SIDES,
-  type DiaperOutput, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickDetails, type FamilyTickPayload, type SkinCheck, type TurnSide,
+  DIAPER_OUTPUT_LABEL, DIAPER_OUTPUTS, FAMILY_LIMITS, MED_OUTCOME_LABEL, MED_OUTCOMES, TURN_SIDE_LABEL, TURN_SIDES,
+  type DiaperOutput, type MedOutcome, type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickDetails, type FamilyTickPayload, type SkinCheck, type TurnSide,
 } from '../familyTypes';
 import { FeedingChart, FeedingFields, feedingDetails, newFeedingForm, type FeedingForm } from './FeedingParts';
 import { drainNames, FluidFields, fluidDetails, IoChart, newFluidForm, VitalsChart, VitalsFields, vitalsDetails, type FluidForm, type VitalsForm } from './ChartParts';
@@ -36,6 +36,12 @@ const ago = (iso: string, now: Date) => {
   return m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
 };
 const newId = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).replace(/[^A-Za-z0-9_-]/g, '');
+
+/** What the task's button opens: the fields to fill in. */
+const DONE_LABEL: Partial<Record<FamilyTaskDoc['kind'], string>> = {
+  vitals: 'Enter readings', fluids: 'Add to the chart', medicine: 'Record this dose',
+  feeding: 'Record a meal or feed', reposition: 'Record a turn', continence: 'Record a nappy change',
+};
 
 /** "When was it done": now, or so many minutes earlier. */
 const EARLIER = [0, 15, 30, 60, 120, 240];
@@ -55,7 +61,10 @@ function PinScreen({ message, busy, onSubmit }: { message?: string; busy: boolea
   );
 }
 
-type TickFormValue = { minutesAgo: number; name: string; position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput; feeding?: FamilyTickDetails; note: string };
+type TickFormValue = { minutesAgo: number; name: string; position?: TurnSide; skin?: SkinCheck; output?: DiaperOutput; med?: MedOutcome; feeding?: FamilyTickDetails; note: string };
+
+/** The prescription line a medicine task carries (its first step, "Give: ..."). */
+const giveLine = (task: FamilyTaskDoc) => task.steps.find(s => s.startsWith('Give:'))?.replace(/^Give:\s*/, '').replace(/\.$/, '') ?? task.title.replace(/^Medicine: /, '');
 type AgeGroup = FamilyLinkDocument['patient']['ageGroup'];
 
 function TickForm({ task, ticks, onSave, onCancel, defaultName, ageGroup }: {
@@ -70,12 +79,14 @@ function TickForm({ task, ticks, onSave, onCancel, defaultName, ageGroup }: {
   const [position, setPosition] = useState<TurnSide>(nextSide(ticks, task.id));
   const [skin, setSkin] = useState<SkinCheck>('ok');
   const [output, setOutput] = useState<DiaperOutput>('urine');
+  const [med, setMed] = useState<MedOutcome>('given');
   const [note, setNote] = useState('');
   const turning = task.kind === 'reposition';
   const diaper = task.kind === 'continence';
   const feeding = task.kind === 'feeding';
   const vitals = task.kind === 'vitals';
   const fluids = task.kind === 'fluids';
+  const medicine = task.kind === 'medicine';
   const extra = feeding ? feedingDetails(feed) : vitals ? vitalsDetails(task, vit) : fluids ? fluidDetails(fl) : undefined;
   const feedOk = !(feeding || vitals || fluids) || !!extra;
   return (
@@ -83,6 +94,13 @@ function TickForm({ task, ticks, onSave, onCancel, defaultName, ageGroup }: {
       {feeding && <FeedingFields value={feed} onChange={setFeed} />}
       {vitals && <VitalsFields task={task} value={vit} onChange={setVit} ageGroup={ageGroup} />}
       {fluids && <FluidFields value={fl} onChange={setFl} drains={drainNames(ticks)} />}
+      {medicine && (
+        <fieldset data-testid="hcf-med"><legend className="font-medium">This dose</legend>
+          <p className="rounded-xl bg-white border-2 border-gray-200 p-3 text-base" data-testid="hcf-med-rx">{giveLine(task)}</p>
+          <div className="grid grid-cols-1 gap-2 mt-2">{MED_OUTCOMES.map(o => <button key={o} type="button" className={chip(med === o)} aria-pressed={med === o} data-testid={`hcf-med-${o}`} onClick={() => setMed(o)}>{MED_OUTCOME_LABEL[o]}</button>)}</div>
+          {med !== 'given' && <p className="mt-1 text-red-800 font-medium" data-testid="hcf-med-tell">Write why in the note below, and tell the nurse or coordinator today.</p>}
+        </fieldset>
+      )}
       {turning && (
         <fieldset><legend className="font-medium">Turned to</legend>
           <div className="grid grid-cols-3 gap-2 mt-1">{TURN_SIDES.map(s => <button key={s} type="button" className={chip(position === s)} aria-pressed={position === s} onClick={() => setPosition(s)}>{TURN_SIDE_LABEL[s]}</button>)}</div>
@@ -116,7 +134,7 @@ function TickForm({ task, ticks, onSave, onCancel, defaultName, ageGroup }: {
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="min-h-[52px] rounded-xl border-2 border-gray-300 bg-white text-base" onClick={onCancel}>Cancel</button>
         <button type="button" className={`${big} bg-teal-800`} disabled={!name.trim() || !feedOk} data-testid="hcf-save"
-          onClick={() => onSave({ minutesAgo, name: name.trim(), position: turning ? position : undefined, skin: turning || diaper ? skin : undefined, output: diaper ? output : undefined, feeding: extra ?? undefined, note: note.trim() })}>Save</button>
+          onClick={() => onSave({ minutesAgo, name: name.trim(), position: turning ? position : undefined, skin: turning || diaper ? skin : undefined, output: diaper ? output : undefined, med: medicine ? med : undefined, feeding: extra ?? undefined, note: note.trim() })}>Save</button>
       </div>
     </div>
   );
@@ -203,7 +221,7 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
   const save = (task: FamilyTaskDoc, f: TickFormValue) => {
     if (!token || !doc) return;
     const t = now();
-    const details: FamilyTickDetails = { ...(f.position ? { position: f.position } : {}), ...(f.skin ? { skin: f.skin } : {}), ...(f.output ? { output: f.output } : {}), ...(f.feeding ?? {}) };
+    const details: FamilyTickDetails = { ...(f.position ? { position: f.position } : {}), ...(f.skin ? { skin: f.skin } : {}), ...(f.output ? { output: f.output } : {}), ...(f.med ? { med: f.med } : {}), ...(f.feeding ?? {}) };
     const p: FamilyTickPayload = {
       v: 1, kind: 'family_tick', clientTickId: newId(), taskId: task.id,
       doneAt: new Date(t.getTime() - f.minutesAgo * 60_000).toISOString(), deviceSubmittedAt: t.toISOString(), doneBy: f.name,
@@ -232,6 +250,7 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
   const turnTask = doc.tasks.find(t => t.kind === 'reposition');
   const chart = turnTask ? turningChart(turnTask, ticks, n) : [];
   const feedTask = doc.tasks.find(t => t.kind === 'feeding');
+  const meds = doc.tasks.some(t => t.kind === 'medicine') ? medicineChart(ticks, n, id => doc.tasks.find(t => t.id === id)?.title) : null;
   return (
     <main className="p-4 max-w-lg mx-auto space-y-4 pb-16" data-testid="hcf-tasks">
       <header>
@@ -266,7 +285,7 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
             </p>
             {form === task.id
               ? <TickForm task={task} ticks={ticks} defaultName={defaultName} ageGroup={doc.patient.ageGroup} onCancel={() => setForm(null)} onSave={f => save(task, f)} />
-              : <button type="button" className={`${big} bg-teal-800`} data-testid="hcf-done" onClick={() => setForm(task.id)}>{task.kind === 'vitals' ? 'Enter readings' : task.kind === 'fluids' ? 'Add to the chart' : 'Done'}</button>}
+              : <button type="button" className={`${big} bg-teal-800`} data-testid="hcf-done" onClick={() => setForm(task.id)}>{DONE_LABEL[task.kind] ?? 'Done'}</button>}
             <button type="button" className="underline text-sm" onClick={() => setSteps(steps === task.id ? null : task.id)}>{steps === task.id ? 'Hide how to do it' : 'How to do it'}</button>
             {steps === task.id && <ol className="list-decimal pl-5 space-y-1">{task.steps.map(s => <li key={s}>{s}</li>)}</ol>}
           </section>
@@ -295,6 +314,24 @@ export default function FamilyApp({ api: apiIn, storage, pathname, clock }: { ap
       {feedTask && <FeedingChart task={feedTask} ticks={ticks} now={n} />}
       {doc.tasks.some(t => t.kind === 'vitals') && <VitalsChart ticks={ticks} now={n} ageGroup={doc.patient.ageGroup} />}
       {doc.tasks.some(t => t.kind === 'fluids') && <IoChart ticks={ticks} now={n} />}
+      {meds && (
+        <section className="rounded-2xl border-2 border-gray-200 p-3" data-testid="hcf-med-chart">
+          <h2 className="text-lg font-semibold">Medicines: last 24 hours</h2>
+          {meds.length === 0 ? <p className="text-gray-600">No doses recorded yet.</p> : (
+            <table className="w-full text-sm mt-1">
+              <thead><tr className="text-left text-gray-600"><th>Time</th><th>Medicine</th><th>Dose</th><th>By</th></tr></thead>
+              <tbody>{meds.map(r => (
+                <tr key={r.at + r.taskId + r.by} className={r.outcome !== 'given' ? 'bg-red-50' : ''}>
+                  <td>{time(r.at)}</td>
+                  <td>{r.title}{r.note ? <span className="block text-xs text-gray-600">{r.note}</span> : null}</td>
+                  <td className={r.outcome !== 'given' ? 'text-red-800 font-medium' : ''}>{MED_OUTCOME_LABEL[r.outcome]}</td>
+                  <td>{r.by}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          )}
+        </section>
+      )}
 
       {doc.warningSigns.length > 0 && (
         <section className="rounded-2xl border-2 border-red-200 p-3 space-y-1">
