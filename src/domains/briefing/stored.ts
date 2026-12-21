@@ -2,7 +2,7 @@
  * The briefing as stored on the server for the team links
  * (patient_briefings.deck, supabase/migrations/20270101100000_patient_briefings.sql).
  */
-import type { Briefing, BriefingSection, Slide, SlideBlock } from './types';
+import type { Briefing, BriefingSection, ChartSeries, Slide, SlideBlock } from './types';
 import { SECTION_LABEL } from './types';
 
 export const STORED_VERSION = 1;
@@ -18,8 +18,38 @@ export interface StoredBriefing {
   slides: Slide[];
 }
 
+/**
+ * The deck without its photographs: the owner chose (21 Dec 2026) that photos
+ * are for signed-in staff only, so the team-link copy says how many there are
+ * and never carries the images.
+ */
+export function withoutPhotos(b: Briefing): Briefing {
+  if (!b.slides.some(s => s.blocks.some(x => x.kind === 'photos'))) return b;
+  return {
+    ...b,
+    slides: b.slides.map(s => (s.blocks.some(x => x.kind === 'photos') ? {
+      ...s,
+      blocks: s.blocks.map(x => (x.kind === 'photos'
+        ? { kind: 'callout', tone: 'info', text: `${x.photos.length} photograph${x.photos.length === 1 ? '' : 's'}: shown only to signed-in staff. Ask the clinic team to show you.` } as SlideBlock
+        : x)),
+    } : s)),
+  };
+}
+
 export function toStored(b: Briefing): StoredBriefing {
-  return { v: STORED_VERSION, setting: b.setting, patientName: b.patientName, where: b.where, builtAt: b.builtAt.toISOString(), slides: b.slides };
+  const s = withoutPhotos(b);
+  return { v: STORED_VERSION, setting: s.setting, patientName: s.patientName, where: s.where, builtAt: s.builtAt.toISOString(), slides: s.slides };
+}
+
+const finite = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+function chartSeries(x: unknown): ChartSeries[] {
+  return (Array.isArray(x) ? x : []).slice(0, 4).map(s => {
+    const o = (s ?? {}) as Record<string, unknown>;
+    const points = (Array.isArray(o.points) ? o.points : []).slice(0, 120)
+      .map(p => ({ t: finite((p as Record<string, unknown>)?.t), v: finite((p as Record<string, unknown>)?.v) }))
+      .filter((p): p is { t: number; v: number } => p.t != null && p.v != null);
+    return { name: str(o.name, 80), points };
+  }).filter(s => s.points.length);
 }
 
 const str = (x: unknown, max = 4000) => (typeof x === 'string' ? x.slice(0, max) : '');
@@ -34,6 +64,10 @@ function block(x: unknown): SlideBlock | null {
     case 'kv': return { kind: 'kv', heading, rows: (Array.isArray(b.rows) ? b.rows : []).slice(0, 40).map(r => [str((r as unknown[])?.[0], 200), str((r as unknown[])?.[1])] as [string, string]) };
     case 'table': return { kind: 'table', heading, head: strs(b.head).slice(0, 8), rows: (Array.isArray(b.rows) ? b.rows : []).slice(0, 40).map(r => strs(r).slice(0, 8)) };
     case 'callout': return ['danger', 'warn', 'info', 'ok'].includes(b.tone as string) ? { kind: 'callout', tone: b.tone as 'danger', text: str(b.text) } : null;
+    case 'chart': { const series = chartSeries(b.series); if (!series.length) return null;
+      const band = b.band && typeof b.band === 'object' ? { low: finite((b.band as Record<string, unknown>).low) ?? undefined, high: finite((b.band as Record<string, unknown>).high) ?? undefined } : undefined;
+      return { kind: 'chart', heading, unit: str(b.unit, 20), series, band: band && (band.low != null || band.high != null) ? band : undefined }; }
+    // Photographs never come from the network (staff only).
     default: return null;
   }
 }

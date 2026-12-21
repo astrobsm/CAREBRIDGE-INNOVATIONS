@@ -6,7 +6,7 @@
 import type PptxGenJS from 'pptxgenjs';
 import type { Briefing, Slide, SlideBlock } from './types';
 import { SECTION_LABEL } from './types';
-import { SECTION_COLOUR, TONE } from './theme';
+import { SECTION_COLOUR, SERIES_COLOURS, TONE } from './theme';
 
 const W = 13.333;
 const H = 7.5;
@@ -33,7 +33,55 @@ function blockHeight(b: SlideBlock, pt: number, width: number): number {
       return head + (1 + b.rows.reduce((n, r) => n + Math.max(...r.map(c => lines(c, pt * 0.9, colW))), 0)) * lh + (b.rows.length + 1) * 0.12;
     }
     case 'callout': return lines(b.text, pt, width - 0.6) * lh + 0.35;
+    case 'chart': return CHART_H;
+    case 'photos': return PHOTOS_H;
   }
+}
+
+const CHART_H = 2.4;
+const PHOTOS_H = 4.6;
+const shortDay = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+
+/**
+ * A native PowerPoint line chart (editable in PowerPoint). Series share one
+ * axis of reading times; a series with no reading at a time leaves a gap.
+ */
+function addChart(pptx: PptxGenJS, s: PptxGenJS.Slide, b: Extract<SlideBlock, { kind: 'chart' }>, x: number, y: number, w: number, h: number, colour: string) {
+  const times = [...new Set(b.series.flatMap(x2 => x2.points.map(p => p.t)))].sort((a, c) => a - c);
+  const labels = times.map(shortDay);
+  const data = b.series.map(sr => {
+    const at = new Map(sr.points.map(p => [p.t, p.v]));
+    return { name: sr.name, labels, values: times.map(t => (at.has(t) ? at.get(t) as number : null)) as number[] };
+  });
+  const band = b.band && (b.band.low != null || b.band.high != null) ? ` · normal ${b.band.low ?? ''}–${b.band.high ?? ''}` : '';
+  s.addText(`${(b.heading ?? '').toUpperCase()}${b.unit ? ` (${b.unit})` : ''}${band}`, { x, y, w, h: 0.3, fontFace: FONT, fontSize: 11, bold: true, color: hex(colour), margin: 0 });
+  s.addChart(pptx.ChartType.line, data, {
+    x, y: y + 0.3, w, h: h - 0.3,
+    chartColors: SERIES_COLOURS.slice(0, data.length).map(hex), lineSize: 2, lineDataSymbolSize: 5,
+    showLegend: data.length > 1, legendPos: 't', legendFontSize: 9,
+    catAxisLabelFontSize: 8, valAxisLabelFontSize: 8, catAxisLabelFrequency: String(Math.max(1, Math.ceil(labels.length / 6))),
+    valGridLine: { color: 'EAECF0', size: 0.5 }, displayBlanksAs: 'gap',
+  });
+}
+
+function addPhotos(s: PptxGenJS.Slide, b: Extract<SlideBlock, { kind: 'photos' }>, x: number, y: number, w: number, h: number) {
+  const n = b.photos.length;
+  const cols = n <= 2 ? n : 3;
+  const rows = Math.ceil(n / cols);
+  const gap = 0.2;
+  const cw = (w - gap * (cols - 1)) / cols;
+  const ch = (h - gap * (rows - 1)) / rows;
+  b.photos.forEach((p, i) => {
+    const cx = x + (i % cols) * (cw + gap);
+    const cy = y + Math.floor(i / cols) * (ch + gap);
+    const ih = ch - 0.3;
+    if (p.src.startsWith('data:image/')) {
+      s.addImage({ data: p.src.slice(5), x: cx, y: cy, w: cw, h: ih, sizing: { type: 'contain', w: cw, h: ih } });
+    } else {
+      s.addText('Photo could not be added (open the briefing in the app to see it)', { x: cx, y: cy, w: cw, h: ih, fontFace: FONT, fontSize: 10, color: '667085', align: 'center', valign: 'middle', fill: { color: 'F2F4F7' } });
+    }
+    s.addText(p.caption, { x: cx, y: cy + ih, w: cw, h: 0.3, fontFace: FONT, fontSize: 10, color: '475467', margin: 0 });
+  });
 }
 
 /** The largest type (20 pt down to 11 pt) at which the slide's blocks fit. */
@@ -45,10 +93,11 @@ export function fitSize(blocks: SlideBlock[], width = W - 2 * MARGIN, room = BOD
   return 11;
 }
 
-function addBlock(pptx: PptxGenJS, s: PptxGenJS.Slide, b: SlideBlock, y: number, pt: number, colour: string): number {
+function addBlock(pptx: PptxGenJS, s: PptxGenJS.Slide, b: SlideBlock, y: number, pt: number, colour: string, w = W - 2 * MARGIN): number {
   const x = MARGIN;
-  const w = W - 2 * MARGIN;
   const h = blockHeight(b, pt, w);
+  if (b.kind === 'chart') { addChart(pptx, s, b, x, y, w, Math.min(h, Math.max(1.4, BODY_BOTTOM - y)), colour); return y + h + 0.2; }
+  if (b.kind === 'photos') { addPhotos(s, b, x, y, w, Math.min(h, Math.max(1.5, BODY_BOTTOM - y))); return y + h + 0.2; }
   const headRun = (heading?: string): PptxGenJS.TextProps[] => (heading
     ? [{ text: heading.toUpperCase(), options: { bold: true, color: hex(colour), fontSize: pt * 0.8, breakLine: true, paraSpaceAfter: 4 } }] : []);
   switch (b.kind) {
@@ -109,14 +158,46 @@ function addSlide(pptx: PptxGenJS, b: Briefing, slide: Slide, index: number) {
     if (slide.draft) {
       s.addText('Draft wording: awaiting sign-off', { x: W - MARGIN - 3.0, y: 0.45, w: 3.0, h: 0.45, fontFace: FONT, fontSize: 12, bold: true, color: '93370D', fill: { color: 'FFFAEB' }, align: 'center', valign: 'middle', margin: 0.05 });
     }
-    let y = BODY_TOP;
-    const pt = fitSize(slide.blocks);
-    for (const blk of slide.blocks) y = addBlock(pptx, s, blk, y, pt, colour);
+    const charts = slide.blocks.filter((x): x is Extract<SlideBlock, { kind: 'chart' }> => x.kind === 'chart');
+    if (slide.blocks.length === 2 && slide.blocks[1].kind === 'chart') {
+      // Figures on the left, their graph on the right (as in the slideshow).
+      const half = (W - 2 * MARGIN - 0.4) / 2;
+      const first = slide.blocks[0];
+      const pt = fitSize([first], half);
+      addBlock(pptx, s, first, BODY_TOP, pt, colour, half);
+      addChart(pptx, s, slide.blocks[1], MARGIN + half + 0.4, BODY_TOP, half, Math.min(4.2, BODY_BOTTOM - BODY_TOP), colour);
+    } else if (charts.length > 1 && charts.length === slide.blocks.length) {
+      // Graphs side by side, two to a row.
+      const cw = (W - 2 * MARGIN - 0.4) / 2;
+      const rows = Math.ceil(charts.length / 2);
+      const ch = (BODY_BOTTOM - BODY_TOP - 0.2 * (rows - 1)) / rows;
+      charts.forEach((c, i) => addChart(pptx, s, c, MARGIN + (i % 2) * (cw + 0.4), BODY_TOP + Math.floor(i / 2) * (ch + 0.2), cw, ch, colour));
+    } else {
+      let y = BODY_TOP;
+      const pt = fitSize(slide.blocks.filter(x => x.kind !== 'chart' && x.kind !== 'photos'), W - 2 * MARGIN,
+        BODY_BOTTOM - BODY_TOP - slide.blocks.filter(x => x.kind === 'chart' || x.kind === 'photos').reduce((n, x) => n + blockHeight(x, 12, W) + 0.2, 0));
+      for (const blk of slide.blocks) y = addBlock(pptx, s, blk, y, pt, colour);
+    }
   }
   s.addShape(pptx.ShapeType.line, { x: MARGIN, y: 7.0, w: W - 2 * MARGIN, h: 0, line: { color: 'E4E7EC', width: 0.75 } });
   s.addText(`${b.patientName} · ${b.where} · Confidential`, { x: MARGIN, y: 7.05, w: 9, h: 0.3, fontFace: FONT, fontSize: 10, color: '667085', margin: 0 });
   s.addText(`${index + 1} / ${b.slides.length}`, { x: W - MARGIN - 2, y: 7.05, w: 2, h: 0.3, fontFace: FONT, fontSize: 10, color: '667085', align: 'right', margin: 0 });
   if (slide.notes.length) s.addNotes(slide.notes.join('\n'));
+}
+
+/** Uploaded photos (a URL, not a data URL) are fetched first; one that cannot be fetched gets a placeholder. */
+async function inlinePhotos(slides: Slide[]): Promise<Slide[]> {
+  const toData = async (src: string): Promise<string> => {
+    if (src.startsWith('data:') || typeof fetch === 'undefined') return src;
+    try {
+      const blob = await (await fetch(src)).blob();
+      return await new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+    } catch { return src; }
+  };
+  return Promise.all(slides.map(async s => (s.blocks.some(x => x.kind === 'photos') ? {
+    ...s,
+    blocks: await Promise.all(s.blocks.map(async x => (x.kind === 'photos' ? { ...x, photos: await Promise.all(x.photos.map(async p => ({ ...p, src: await toData(p.src) }))) } : x))),
+  } : s)));
 }
 
 /** The presentation, ready to write. */
@@ -127,7 +208,8 @@ export async function buildPptx(b: Briefing): Promise<PptxGenJS> {
   pptx.title = `${b.patientName}: team briefing`;
   pptx.subject = 'Patient team briefing';
   pptx.company = 'AstroHEALTH';
-  b.slides.forEach((s, i) => addSlide(pptx, b, s, i));
+  const slides = await inlinePhotos(b.slides);
+  slides.forEach((s, i) => addSlide(pptx, { ...b, slides }, s, i));
   return pptx;
 }
 

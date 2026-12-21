@@ -4,6 +4,7 @@
  */
 import { db } from '../../database/db';
 import type { BriefingData } from './buildBriefing';
+import { loadPhotoConsentStatus } from '../wounds/services/woundPhotoConsentStore';
 
 export type BriefingTarget = { setting: 'home_care'; enrolmentId: string } | { setting: 'ward'; patientId: string };
 
@@ -20,6 +21,7 @@ export async function loadBriefingData(target: BriefingTarget): Promise<Briefing
       .sort((a, b) => new Date(b.admissionDate).getTime() - new Date(a.admissionDate).getTime())[0] ?? null
     : null;
   if (target.setting === 'ward' && !admission) return null;
+  const read = async <T,>(f: () => Promise<T[]>): Promise<T[]> => { try { return await f(); } catch { return []; } };
   const [problems, treatmentPlans, prescriptions, vitals, labRequests, surgeries, wounds, nutritionPlans] = await Promise.all([
     db.clinicalProblems.where('patientId').equals(patientId).toArray(),
     db.treatmentPlans.where('patientId').equals(patientId).toArray(),
@@ -30,11 +32,26 @@ export async function loadBriefingData(target: BriefingTarget): Promise<Briefing
     db.monitoredWounds.where('patientId').equals(patientId).toArray(),
     db.nutritionPlans.where('patientId').equals(patientId).toArray(),
   ]);
+  // Added 21 Dec 2026 (photos, wound measurements, doctors' and MDT reviews): a
+  // table this device cannot read leaves its slides out rather than the deck.
+  const [woundAssessments, photos, mdtEntries, encounters, progress, photoConsent, investigations] = await Promise.all([
+    read(() => db.woundAssessments.where('patientId').equals(patientId).toArray()),
+    read(() => db.patientPhotos.where('patientId').equals(patientId).toArray()),
+    read(() => db.mdtEntries.where('patientId').equals(patientId).toArray()),
+    read(() => db.clinicalEncounters.where('patientId').equals(patientId).toArray()),
+    read(() => db.problemProgress.where('patientId').equals(patientId).toArray()),
+    loadPhotoConsentStatus(patientId).catch(() => null),
+    read(() => db.investigations.where('patientId').equals(patientId).toArray()),
+  ]);
+  const clinicianIds = [...new Set(encounters.map(x => x.attendingClinician).filter(Boolean))];
+  const users = clinicianIds.length ? await read(() => db.users.bulkGet(clinicianIds).then(us => us.filter(Boolean) as NonNullable<typeof us[number]>[])) : [];
+  const clinicianNames = Object.fromEntries(users.map(u => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ')]));
   const hospitalId = admission?.hospitalId ?? enrolment?.hospitalId ?? patient.registeredHospitalId;
   const hospital = hospitalId ? await db.hospitals.get(hospitalId) : undefined;
   return {
     setting: target.setting, patient, admission, enrolment,
     problems, treatmentPlans, prescriptions, vitals, labRequests, surgeries, wounds, nutritionPlans,
+    woundAssessments, investigations, photos, photoConsent, mdtEntries, encounters, progress, clinicianNames,
     hospitalName: hospital?.name,
   };
 }
