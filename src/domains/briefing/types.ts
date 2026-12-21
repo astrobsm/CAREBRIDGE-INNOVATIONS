@@ -55,6 +55,8 @@ export interface Briefing {
   where: string;
   builtAt: Date;
   slides: Slide[];
+  /** Set on the copy shared with the family: the title slide says so. */
+  audience?: 'family';
 }
 
 export const SECTION_LABEL: Record<BriefingSection, string> = {

@@ -4,7 +4,7 @@
  * screen. The slides rebuild as records change; the viewer stays on the same
  * slide (by id) and shows when it last updated.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronLeft, ChevronRight, Download, LayoutGrid, Loader2, Maximize2, Minimize2, MessageSquareText, X, ZoomIn, ZoomOut } from 'lucide-react';
 import type { Briefing } from '../types';
 import { SECTION_LABEL } from '../types';
@@ -16,7 +16,13 @@ export const ZOOM_STEPS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3];
  * onDownload: offered to signed-in staff only (the PowerPoint file); the team
  * links leave it out. note: a line under the title ("Published 10:42").
  */
-export function BriefingDeck({ briefing, onClose, onDownload, note }: { briefing: Briefing; onClose: () => void; onDownload?: () => Promise<void>; note?: string }) {
+export function BriefingDeck({ briefing, onClose, onDownload, note, actions, hideNotes }: {
+  briefing: Briefing; onClose: () => void; onDownload?: () => Promise<void>; note?: string;
+  /** More toolbar buttons (staff: "Share with family"). */
+  actions?: ReactNode;
+  /** The family's view: no presenter notes. */
+  hideNotes?: boolean;
+}) {
   const slides = briefing.slides;
   const [index, setIndex] = useState(0);
   const [zoomAt, setZoomAt] = useState(ZOOM_STEPS.indexOf(1));
@@ -110,7 +116,8 @@ export function BriefingDeck({ briefing, onClose, onDownload, note }: { briefing
         <button type="button" className={`${btn} w-14 tabular-nums`} onClick={() => setZoomAt(ZOOM_STEPS.indexOf(1))} aria-label="Reset zoom" data-testid="zoom-level">{Math.round(zoom * 100)}%</button>
         <button type="button" className={btn} onClick={() => zoomBy(1)} disabled={zoomAt === ZOOM_STEPS.length - 1} aria-label="Zoom in" data-testid="zoom-in"><ZoomIn className="w-5 h-5" /></button>
         <button type="button" className={btn} onClick={() => setOverview(o => !o)} aria-pressed={overview} aria-label="All slides" data-testid="overview-toggle"><LayoutGrid className="w-5 h-5" /></button>
-        <button type="button" className={btn} onClick={() => setNotes(o => !o)} aria-pressed={notes} aria-label="Presenter notes" data-testid="notes-toggle"><MessageSquareText className="w-5 h-5" /></button>
+        {!hideNotes && <button type="button" className={btn} onClick={() => setNotes(o => !o)} aria-pressed={notes} aria-label="Presenter notes" data-testid="notes-toggle"><MessageSquareText className="w-5 h-5" /></button>}
+        {actions}
         {onDownload && (
           <button type="button" className={btn} disabled={saving === 'busy'} data-testid="deck-download" aria-label="Download PowerPoint"
             onClick={() => { setSaving('busy'); onDownload().then(() => setSaving('idle'), () => setSaving('failed')); }}>

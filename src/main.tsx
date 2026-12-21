@@ -29,6 +29,7 @@ import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/
 import { isPublicVerifyStaffPath } from './domains/staff-id-cards/route';
 import { isPublicSitePath } from './domains/public-site/route';
 import { isPublicNurseLinkPath } from './domains/ward-nurse/route';
+import { isPublicFamilyBriefingPath } from './domains/briefing/family/route';
 
 // /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
 // the same rule, three anonymous RPCs and nothing of the EMR.
@@ -62,6 +63,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
 } else if (isPublicNurseLinkPath(window.location.pathname)) {
   // /nurse-link/<token>: a nurse charts for the admitted patients staff assigned.
   void import('./domains/ward-nurse/public/boot');
+} else if (isPublicFamilyBriefingPath(window.location.pathname)) {
+  // /family-briefing/<token>: the family's PIN-protected briefing, opens twice (two anonymous RPCs).
+  void import('./domains/briefing/family/boot');
 } else if (isPublicReviewPath(window.location.pathname)) {
   void import('./domains/review-share/viewer/boot');
 } else {

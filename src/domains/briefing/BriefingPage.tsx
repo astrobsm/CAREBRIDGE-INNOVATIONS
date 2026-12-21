@@ -3,7 +3,9 @@
  * (a patient with an active admission): the live team briefing slideshow.
  */
 import { useNavigate, useParams } from 'react-router-dom';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { Users } from 'lucide-react';
+import { FamilyShareDialog } from './family/FamilyShareDialog';
 import { BriefingDeck } from './components/BriefingDeck';
 import { useBriefing, type BriefingTarget } from './useBriefing';
 import { useBriefingPublisher } from './useBriefingPublisher';
@@ -14,6 +16,7 @@ export default function BriefingPage({ setting }: { setting: 'home_care' | 'ward
   const id = setting === 'home_care' ? params.id ?? '' : params.patientId ?? '';
   const target = useMemo<BriefingTarget>(() => (setting === 'home_care' ? { setting, enrolmentId: id } : { setting, patientId: id }), [setting, id]);
   const briefing = useBriefing(target);
+  const [sharing, setSharing] = useState(false);
   useBriefingPublisher(id ? target : null);
   const close = () => (window.history.length > 1 ? navigate(-1) : navigate(setting === 'home_care' ? `/home-care/${id}` : `/patients/${id}`));
 
@@ -29,5 +32,16 @@ export default function BriefingPage({ setting }: { setting: 'home_care' | 'ward
       </div>
     );
   }
-  return <BriefingDeck briefing={briefing} onClose={close} onDownload={() => import('./pptx').then(m => m.downloadPptx(briefing))} />;
+  return (
+    <>
+      <BriefingDeck briefing={briefing} onClose={close} onDownload={() => import('./pptx').then(m => m.downloadPptx(briefing))}
+        actions={(
+          <button type="button" onClick={() => setSharing(true)} data-testid="deck-share-family" aria-label="Share with family"
+            className="inline-flex items-center justify-center gap-1 rounded-lg px-2.5 py-2 text-sm font-medium text-white/90 hover:bg-white/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-white">
+            <Users className="w-5 h-5" /><span className="hidden md:inline">Share with family</span>
+          </button>
+        )} />
+      {sharing && <FamilyShareDialog target={target} onClose={() => setSharing(false)} />}
+    </>
+  );
 }
