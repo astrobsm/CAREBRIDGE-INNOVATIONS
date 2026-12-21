@@ -4,7 +4,6 @@
  */
 import { db } from '../../database/db';
 import type { BriefingData } from './buildBriefing';
-import { loadPhotoConsentStatus } from '../wounds/services/woundPhotoConsentStore';
 
 export type BriefingTarget = { setting: 'home_care'; enrolmentId: string } | { setting: 'ward'; patientId: string };
 
@@ -34,13 +33,12 @@ export async function loadBriefingData(target: BriefingTarget): Promise<Briefing
   ]);
   // Added 21 Dec 2026 (photos, wound measurements, doctors' and MDT reviews): a
   // table this device cannot read leaves its slides out rather than the deck.
-  const [woundAssessments, photos, mdtEntries, encounters, progress, photoConsent, investigations] = await Promise.all([
+  const [woundAssessments, photos, mdtEntries, encounters, progress, investigations] = await Promise.all([
     read(() => db.woundAssessments.where('patientId').equals(patientId).toArray()),
     read(() => db.patientPhotos.where('patientId').equals(patientId).toArray()),
     read(() => db.mdtEntries.where('patientId').equals(patientId).toArray()),
     read(() => db.clinicalEncounters.where('patientId').equals(patientId).toArray()),
     read(() => db.problemProgress.where('patientId').equals(patientId).toArray()),
-    loadPhotoConsentStatus(patientId).catch(() => null),
     read(() => db.investigations.where('patientId').equals(patientId).toArray()),
   ]);
   const clinicianIds = [...new Set(encounters.map(x => x.attendingClinician).filter(Boolean))];
@@ -51,7 +49,7 @@ export async function loadBriefingData(target: BriefingTarget): Promise<Briefing
   return {
     setting: target.setting, patient, admission, enrolment,
     problems, treatmentPlans, prescriptions, vitals, labRequests, surgeries, wounds, nutritionPlans,
-    woundAssessments, investigations, photos, photoConsent, mdtEntries, encounters, progress, clinicianNames,
+    woundAssessments, investigations, photos, mdtEntries, encounters, progress, clinicianNames,
     hospitalName: hospital?.name,
   };
 }

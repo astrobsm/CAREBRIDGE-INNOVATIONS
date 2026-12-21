@@ -7,8 +7,9 @@
  *   - vital signs: since admission on the ward, the last 14 days in home care;
  *   - each monitored wound: an area graph, the monitor's own healing status and
  *     rate, a table of recent assessments, and its first and latest photos;
- *   - clinical photos: the 6 most recent; only when photography consent is
- *     recorded; staff only (stored.ts strips photos from the team-link copy);
+ *   - clinical photos: the 6 most recent; staff only (stored.ts strips photos
+ *     from the team-link and family copies). The owner confirmed on 21 Dec 2026
+ *     that every photo taken here was taken with consent, so no consent gate;
  *   - doctors' and MDT reviews in the doctors' own words (no write-up): who,
  *     when and what they found, concluded and advised, with each MDT
  *     recommendation's status and the medicine harmonisation.
@@ -21,7 +22,6 @@ import { labRequestsAsInvestigations } from '../clinician-assistant/services/rec
 import type { MonitoredWound, WoundAssessment } from '../wounds/monitorTypes';
 import { HEALING_STATUS_META } from '../wounds/monitorTypes';
 import { computeHealingAnalytics } from '../wounds/services/woundAnalytics';
-import type { PhotoConsentStatus } from '../wounds/services/woundPhotoConsent';
 import type { PatientPhoto } from '../photos/records';
 import type { ClinicalProblem, ProblemProgressEntry } from '../clinical/clerking/records';
 import type { MdtEntry } from '../mdt/records';
@@ -193,22 +193,12 @@ export function labSlides(investigations: Investigation[], labRequests: LabReque
 
 // ── Photographs ─────────────────────────────────────────────────────────────
 
-/** Photos may be shown only when the patient's photography consent is recorded (and not later declined). */
-export const photosAllowed = (consent: PhotoConsentStatus | null | undefined) => consent?.state === 'known';
-
-function consentCallout(consent: PhotoConsentStatus | null | undefined, n: number): SlideBlock {
-  const what = `${n} photograph${n === 1 ? ' is' : 's are'} on the record but not shown here`;
-  return consent?.state === 'declined'
-    ? { kind: 'callout', tone: 'warn', text: `${what}: the patient declined clinical photography.` }
-    : { kind: 'callout', tone: 'warn', text: `${what}: consent for clinical photography is not recorded.` };
-}
-
-export function clinicalPhotoSlides(photos: PatientPhoto[], consent: PhotoConsentStatus | null | undefined): Slide[] {
-  const clinical = photos.filter(p => (p.kind === 'clinical' || p.kind === 'wound') && p.consentForPhotography !== false && (p.dataUrl || p.thumbDataUrl))
+// Every photo taken here was taken with consent (owner, 21 Dec 2026): all are shown.
+export function clinicalPhotoSlides(photos: PatientPhoto[]): Slide[] {
+  const clinical = photos.filter(p => (p.kind === 'clinical' || p.kind === 'wound') && (p.dataUrl || p.thumbDataUrl))
     .sort((a, b) => ms(b.takenAt || b.createdAt) - ms(a.takenAt || a.createdAt));
   if (!clinical.length) return [];
   const base = { id: 'photos-clinical', section: 'photos' as const, title: 'Clinical photographs', notes: ['Photographs are confidential: show them to the team only.'] };
-  if (!photosAllowed(consent)) return [{ ...base, blocks: [consentCallout(consent, clinical.length)] }];
   const shown: SlidePhoto[] = clinical.slice(0, CLINICAL_PHOTOS).map(p => ({
     src: p.dataUrl || p.thumbDataUrl,
     caption: join([fmtDate(p.takenAt || p.createdAt), p.bodySite, p.view, p.caption], ' · '),
@@ -236,7 +226,7 @@ const tissueText = (a: WoundAssessment) => join([
   a.foreignBody ? 'foreign body' : '',
 ]);
 
-export function woundMonitorSlides(wounds: MonitoredWound[], assessments: WoundAssessment[], consent: PhotoConsentStatus | null | undefined): Slide[] {
+export function woundMonitorSlides(wounds: MonitoredWound[], assessments: WoundAssessment[]): Slide[] {
   const out: Slide[] = [];
   const active = wounds.filter(w => w.status !== 'healed' && w.status !== 'archived');
   for (const w of active) {
@@ -278,16 +268,14 @@ export function woundMonitorSlides(wounds: MonitoredWound[], assessments: WoundA
       blocks: [{ kind: 'table', head: ['Date', 'Area cm²', 'Tissue', 'Exudate', 'Pain', 'Infection signs'], rows: recent }],
       notes: [],
     });
-    const framed = list.flatMap(a => (a.photos ?? []).filter(p => p && (p.imageData || p.url) && p.consentForPhotography !== false)
+    const framed = list.flatMap(a => (a.photos ?? []).filter(p => p && (p.imageData || p.url))
       .map(p => ({ src: (p.imageData || p.url) as string, at: p.takenAt || a.assessedAt || a.createdAt, area: num(a.areaCm2) })));
     if (framed.length) {
       const pick = framed.length === 1 ? [framed[0]] : [framed[0], framed[framed.length - 1]];
       out.push({
         id: `wm-${w.id}-photos`, section: 'wound_monitor', title: `Wound photos: ${name}`,
         subtitle: pick.length > 1 ? 'First and latest' : 'The only photo so far',
-        blocks: photosAllowed(consent)
-          ? [{ kind: 'photos', photos: pick.map((p, i) => ({ src: p.src, caption: join([pick.length > 1 ? (i ? 'Latest' : 'First') : '', fmtDate(p.at), p.area != null ? `${round1(p.area)} cm²` : ''], ' · ') })) }]
-          : [consentCallout(consent, framed.length)],
+        blocks: [{ kind: 'photos', photos: pick.map((p, i) => ({ src: p.src, caption: join([pick.length > 1 ? (i ? 'Latest' : 'First') : '', fmtDate(p.at), p.area != null ? `${round1(p.area)} cm²` : ''], ' · ') })) }],
         notes: ['Photographs are confidential: show them to the team only.'],
       });
     }
