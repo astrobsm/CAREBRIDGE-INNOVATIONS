@@ -65,6 +65,7 @@ import { patientProgrammes, type Programme, type ProgrammeId } from '../patientP
 import ReviewShareSheets, { type ReviewShareMode } from '../../review-share/components/ReviewShareSheets';
 import { Sheet, Skeleton, SkeletonGroup, SkeletonRows } from '../../../components/motion';
 import PhotoGallery from '../../photos/components/PhotoGallery';
+import { AddPhotoSheet } from '../../photos/components/PhotoCapture';
 import ResultsInsights from '../../results/components/ResultsInsights';
 import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
@@ -598,6 +599,8 @@ export default function PatientDetailsPage() {
   const [showMore, setShowMore] = useState(false);
   const [showDischarge, setShowDischarge] = useState(false);
   const [shareMode, setShareMode] = useState<ReviewShareMode>(null);
+  // "Clinical photo" quick action: a lesion seen at a review, visit or consultation.
+  const [addingPhoto, setAddingPhoto] = useState(false);
   const [showProgress, setShowProgress] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get('tab');
@@ -831,6 +834,9 @@ export default function PatientDetailsPage() {
   const quickActionsCard = (
     <Card title="Quick actions">
       <div className="p-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={() => setAddingPhoto(true)} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-rose-600 hover:bg-rose-700 text-white inline-flex items-center justify-center gap-2" data-testid="quick-clinical-photo">
+          <Camera size={18} aria-hidden="true" /> Upload clinical photo
+        </button>
         {quick.map(a => (
           <Link key={a.id} to={a.href} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-800">
             {a.label}
@@ -1283,6 +1289,9 @@ export default function PatientDetailsPage() {
               <button type="button" onClick={() => setShowMore(false)} className="p-2 -mr-2 rounded-full hover:bg-gray-100" aria-label="Close"><X size={20} /></button>
             </div>
             <div className="p-3 grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => { setShowMore(false); setAddingPhoto(true); }} className="col-span-2 px-3 py-3 text-sm font-semibold rounded-lg bg-rose-600 text-white inline-flex items-center justify-center gap-2" data-testid="more-clinical-photo">
+                <Camera size={18} aria-hidden="true" /> Upload clinical photo
+              </button>
               {quick.map(a => (
                 <Link key={a.id} to={a.href} onClick={() => setShowMore(false)} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800">{a.label}</Link>
               ))}
@@ -1304,6 +1313,17 @@ export default function PatientDetailsPage() {
               ))}
             </div>
       </Sheet>
+
+      {addingPhoto && (
+        <AddPhotoSheet
+          patientId={patient.id}
+          hospitalId={patient.hospitalId || patient.registeredHospitalId}
+          problems={records?.problems ?? []}
+          askOccasion
+          title="Clinical photo"
+          onClose={() => setAddingPhoto(false)}
+        />
+      )}
 
       {showDischarge && records && (
         <Suspense fallback={null}>

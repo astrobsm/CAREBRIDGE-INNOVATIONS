@@ -10,8 +10,9 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  CalendarDays, UserPlus, Search, AlertTriangle, TestTube2, Scissors, Users, ChevronRight, Clock,
+  CalendarDays, UserPlus, Search, AlertTriangle, TestTube2, Scissors, Users, ChevronRight, Clock, Camera,
 } from 'lucide-react';
+import { AddPhotoSheet } from '../../photos/components/PhotoCapture';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import { Skeleton, SkeletonRows } from '../../../components/motion';
@@ -84,6 +85,7 @@ export default function TodayDashboard() {
   const { user } = useAuth();
   // Re-evaluate the day boundaries every minute (a phone left open overnight).
   const [now, setNow] = useState(() => new Date());
+  const [addingPhoto, setAddingPhoto] = useState(false);
   useEffect(() => {
     const t = window.setInterval(() => setNow(new Date()), 60_000);
     return () => window.clearInterval(t);
@@ -125,7 +127,7 @@ export default function TodayDashboard() {
       <HomeCareDutyCard />
 
       {/* Quick actions */}
-      <div className="grid grid-cols-3 gap-2 sm:gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-4">
         <Link to="/patients/new" className="pressable flex flex-col items-center justify-center gap-1.5 p-3 sm:p-4 bg-sky-600 text-white rounded-xl hover:bg-sky-700 text-center min-h-[72px]">
           <UserPlus size={22} aria-hidden="true" />
           <span className="text-xs sm:text-sm font-medium leading-tight">New patient</span>
@@ -138,7 +140,12 @@ export default function TodayDashboard() {
           <Search size={22} aria-hidden="true" />
           <span className="text-xs sm:text-sm font-medium leading-tight">Find patient</span>
         </Link>
+        <button type="button" onClick={() => setAddingPhoto(true)} data-testid="today-clinical-photo" className="pressable flex flex-col items-center justify-center gap-1.5 p-3 sm:p-4 bg-rose-50 text-rose-800 rounded-xl hover:bg-rose-100 text-center min-h-[72px]">
+          <Camera size={22} aria-hidden="true" />
+          <span className="text-xs sm:text-sm font-medium leading-tight">Clinical photo</span>
+        </button>
       </div>
+      {addingPhoto && <AddPhotoSheet askOccasion title="Clinical photo" onClose={() => setAddingPhoto(false)} />}
 
       {/* Counts */}
       <div className="grid grid-cols-3 gap-2 sm:gap-4">
