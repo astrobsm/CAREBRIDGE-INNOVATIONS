@@ -102,6 +102,7 @@ export default function FamilyTicksPanel({ e, ageGroup = 'unknown' }: { e: HomeC
       {vitals && (
         <details data-testid="hc-family-vitals">
           <summary className="cursor-pointer text-sm font-medium">Vital signs from the family: last 3 days ({vitals.length})</summary>
+          <p className="text-xs text-gray-500" data-testid="hc-family-vitals-record">Each reading also goes into the patient's vital signs (Vitals page), marked "caregiver link".</p>
           {vitals.length === 0 ? <p className="text-sm text-gray-500">No readings yet.</p> : (
             <ul className="text-sm">{vitals.map(r => (
               <li key={r.at + r.by} className={r.concerns.length ? 'text-red-800' : ''}>{time(r.at)} · {vitalsText(r.values)} · {r.by}{r.note ? ` · ${r.note}` : ''}</li>
