@@ -21,6 +21,20 @@ export const CONSENT_KINDS: readonly PhotoKind[] = ['clinical', 'wound'];
 
 export const PHOTO_VIEWS = ['anterior', 'posterior', 'left lateral', 'right lateral', 'oblique', 'close-up', 'intra-operative'] as const;
 
+/**
+ * When a lesion was photographed (the "Clinical photo" quick action). Kept at
+ * the front of the caption ("Ward round: ulcer edge"), so no new column.
+ */
+export const PHOTO_OCCASIONS = ['Review', 'Ward round', 'Clinic consultation', 'Home visit', 'Theatre', 'Emergency'] as const;
+
+export function captionWithOccasion(occasion: string | undefined, caption: string | undefined): string {
+  const o = (occasion || '').trim();
+  const c = (caption || '').trim();
+  if (!o) return c;
+  if (!c) return o;
+  return c.toLowerCase().startsWith(o.toLowerCase()) ? c : `${o}: ${c}`;
+}
+
 export interface PatientPhoto {
   id: string;
   patientId: string;
