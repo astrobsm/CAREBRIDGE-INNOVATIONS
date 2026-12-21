@@ -275,7 +275,8 @@ export function buildCaseSummaryPdf(input: CaseSummaryPdfInput): jsPDF {
 
   // ── Footer on every page ──
   const total = doc.getNumberOfPages();
-  const footer = `Prepared with the AstroHEALTH Medical Scribe (${engineLabel(a)}); reviewed by ${author.name || 'the clinician'}. Decision support: check against the patient.`;
+  // The report is always signed (above), so the footer says so rather than calling it decision support.
+  const footer = `Prepared with the AstroHEALTH Medical Scribe (${engineLabel(a)}); reviewed and signed by ${author.name || 'the clinician'}.`;
   for (let i = 1; i <= total; i++) { doc.setPage(i); addBrandedFooter(doc, i, total, footer); }
   doc.setPage(total);
   return doc;

@@ -297,7 +297,7 @@ export function buildScribeSummary(src: ScribeSources): ScribeSummary {
   const plan: string[] = scribePlan.carriedOver.map(i => `${i.priority === 'urgent' ? '[URGENT] ' : ''}${i.text}`);
   if (rounds[0]?.orders?.length) plan.push(...rounds[0].orders.filter(o => !plan.includes(o)));
   if (pendingInvestigations.length) plan.push(`Awaiting results: ${pendingInvestigations.join(', ')}`);
-  if (!plan.length) plan.push('See the draft treatment plan below — awaiting consultant approval');
+  if (!plan.length) plan.push(approved ? `See the approved treatment plan (v${approved.version}) below` : 'See the draft treatment plan below — awaiting consultant approval');
 
   content += `**ACTIVE PROBLEM LIST**\n${currentProblems.map((p, i) => `  ${i + 1}. ${p}\n`).join('')}\n`;
   content += `**MANAGEMENT PLAN**\n${plan.map((p, i) => `  ${i + 1}. ${p}\n`).join('')}\n`;
@@ -323,7 +323,9 @@ export function buildScribeSummary(src: ScribeSources): ScribeSummary {
     content += '\n';
   }
 
-  // ── Draft plan ──
+  // ── Draft plan: only while no plan is approved (once approved, the summary
+  // carries the approved plan above and no draft wording) ──
+  if (!approved) {
   content += `**DRAFT TREATMENT PLAN — FOR CONSULTANT APPROVAL**\n`;
   scribePlan.problems.forEach((pp, i) => {
     content += `  ${i + 1}. ${pp.problem}${pp.code ? ` (${pp.code})` : ''}\n`;
@@ -339,8 +341,11 @@ export function buildScribeSummary(src: ScribeSources): ScribeSummary {
   if (scribePlan.carriedOver.length) content += `  Outstanding from clerking: ${scribePlan.carriedOver.map(i => i.text).join('; ')}\n`;
   content += `  Discharge criteria: ${scribePlan.dischargeCriteria.join('; ')}\n`;
   if (scribePlan.cautions.length) content += `  ⚠ ${scribePlan.cautions.join(' ⚠ ')}\n`;
-  content += `\n${line}\n**Scribe Note** — Auto-generated ${format(now, 'dd/MM/yyyy HH:mm')}\n`;
-  content += `Reviewed by: ____________________  Signature: ____________________\n${line}\n`;
+  }
+  content += `\n${line}\n**Scribe Note** — ${format(now, 'dd/MM/yyyy HH:mm')}\n`;
+  content += approved
+    ? `Treatment plan v${approved.version} approved by ${approved.reviewedByName || 'the consultant'}${approved.reviewedAt ? ` on ${fmt(approved.reviewedAt, 'dd/MM/yyyy HH:mm')}` : ''}.\n${line}\n`
+    : `Reviewed by: ____________________  Signature: ____________________\n${line}\n`;
 
   return {
     content, keyPoints: keyPoints.length ? keyPoints : ['Patient data loaded'], currentProblems,

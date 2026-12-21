@@ -125,6 +125,7 @@ export default function NutritionPlannerPage() {
           {activeTab === 'meal-plans' && (patientId && !ready ? <Loading /> : (
             <MealPlanTab key={patientId} patientId={patientId} userId={user?.id ?? ''}
               userName={user ? `${user.firstName} ${user.lastName}`.trim() : ''}
+              userRole={user?.role}
               hospitalId={data?.patient.registeredHospitalId}
               practice={{ name: data?.hospitalName ?? 'AstroHEALTH clinic', phone: data?.hospitalPhone }}
               patient={patient} context={context} onContext={setContext}

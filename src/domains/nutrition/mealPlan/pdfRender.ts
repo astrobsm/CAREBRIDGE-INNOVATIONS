@@ -60,11 +60,11 @@ export function renderMealPlanPdf(model: MealPlanPdfModel): jsPDF {
   const doc = createSafePDF('p', 'mm', 'a4') as Doc;
   let y = addBrandedHeader(doc, { title: model.title, subtitle: model.subtitle, hospitalName: model.practice.name, hospitalPhone: model.practice.phone, hospitalEmail: model.practice.email }, { includeDate: false });
 
-  // Notice band
-  doc.setFillColor(255, 248, 225);
-  doc.setDrawColor(217, 119, 6);
+  // Notice band: amber "draft" until approved, then green "approved by".
+  if (model.approvedLine) { doc.setFillColor(232, 245, 233); doc.setDrawColor(46, 125, 50); }
+  else { doc.setFillColor(255, 248, 225); doc.setDrawColor(217, 119, 6); }
   doc.setFontSize(8);
-  const noticeLines = doc.splitTextToSize(`${model.draftNotice} ${model.decisionSupport}`, doc.internal.pageSize.getWidth() - 2 * M - 4) as string[];
+  const noticeLines = doc.splitTextToSize(model.approvedLine ?? `${model.draftNotice} ${model.decisionSupport}`, doc.internal.pageSize.getWidth() - 2 * M - 4) as string[];
   doc.roundedRect(M, y - 3, doc.internal.pageSize.getWidth() - 2 * M, noticeLines.length * 3.5 + 3, 1.5, 1.5, 'FD');
   doc.text(noticeLines, M + 2, y + 1);
   y += noticeLines.length * 3.5 + 7;
@@ -194,7 +194,7 @@ export function renderMealPlanPdf(model: MealPlanPdfModel): jsPDF {
 
   y = heading(doc, y + 2, 'Sign-off');
   for (const s of model.signOff) y = para(doc, y + 1, s, 9);
-  y = para(doc, y + 2, model.decisionSupport, 7.5);
+  if (model.decisionSupport) y = para(doc, y + 2, model.decisionSupport, 7.5);
   y = para(doc, y, model.acknowledgement, 7.5);
   para(doc, y, model.versions, 6.5);
 

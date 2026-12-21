@@ -217,11 +217,15 @@ export function buildReviewDocument(input: ReviewDocumentInput): ReviewDocument 
   const { module, phase, reading, review } = input;
   const phaseLabel = phaseDefinition(phase).label;
   const sections: ReviewDocSection[] = [];
+  // Once signed, the PDF says who signed it instead of calling the plan a draft.
+  const signedBy = review.status === 'signed' ? `${review.signedByName || 'the clinician'}${review.signedAt ? ` on ${review.signedAt.slice(0, 10)}` : ''}` : null;
 
   sections.push({
     kind: 'summary', title: 'About this review',
     body: `${module.name} — ${phaseLabel}. Structured review following: ${module.basis.join('; ')}. `
-      + 'Scores and the plan are decision support, drafted from the answers recorded and subject to clinician judgement and consultant approval.',
+      + (signedBy
+        ? `Scores and the plan were reviewed and signed by ${signedBy}.`
+        : 'Scores and the plan are decision support, drafted from the answers recorded and subject to clinician judgement and consultant approval.'),
   });
 
   for (const s of reading.narrative.sections) sections.push({ kind: 'assessment', title: s.title, body: s.text });
@@ -303,7 +307,7 @@ export function buildReviewDocument(input: ReviewDocumentInput): ReviewDocument 
     sections,
     fileName: `${module.id}-${phase}-${safeName}-${input.date.toISOString().slice(0, 10)}.pdf`,
     audience: 'clinician',
-    footer: 'Decision support: the plan is a draft until approved by a consultant.',
+    footer: signedBy ? `Reviewed and signed by ${signedBy}.` : 'Decision support: the plan is a draft until approved by a consultant.',
   };
 }
 

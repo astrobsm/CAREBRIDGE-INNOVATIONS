@@ -123,6 +123,24 @@ describe('every Bedside calculator report is complete and exportable', () => {
     expect(raw).toMatch(/did not restate/);
     expect(PDF_FOOTER_TEXT).toMatch(/Decision support/);
   });
+
+  it('once a doctor approves: who approved and when, and no draft or decision-support wording', () => {
+    const r = CASES[2][1]()!;
+    const aiPlan = {
+      assessmentSummary: 'Severe symptomatic hyponatraemia.', hardLimitsQuoted: [],
+      immediateActions: [{ action: 'Give 3% saline 150 mL over 20 minutes', timing: 'now' }],
+      fluidsAndDrugs: [], monitoring: [{ what: 'Sodium', frequency: '2-hourly', target: '' }],
+      escalationCriteria: ['Seizures continue'], counsellingPoints: [], followUp: [], unknowns: ['Volume status'],
+    };
+    const doc = buildCalculatorPdf(r, { clinician: 'Dr Fictional', aiPlan, approval: { byName: 'Dr Fictional (consultant)', at: new Date(2026, 11, 21, 14, 5) } });
+    const pages = (doc as unknown as { internal: { pages: unknown[] } }).internal.pages;
+    const raw = pages.filter(Boolean).map(p => (Array.isArray(p) ? p.join('\n') : String(p))).join('\n');
+    // The PDF text stream escapes brackets as \( \).
+    expect(raw).toMatch(/Approved by Dr Fictional \\\(consultant\\\) on 21\/12\/2026 14:05\./);
+    expect(raw).toMatch(/PLAN .{0,4} approved by the clinician/);
+    expect(raw).toMatch(/Give 3% saline 150 mL/);
+    expect(raw).not.toMatch(/check before use|AI-DRAFTED|verify before acting|not an order/);
+  });
 });
 
 describe('BNF lookup report', () => {

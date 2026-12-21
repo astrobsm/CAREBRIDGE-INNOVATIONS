@@ -45,6 +45,17 @@ describe('review PDF section model', () => {
     expect(d.fileName).toBe('skin_graft-pre_op-ada-obi-2026-11-06.pdf');
   });
 
+  it('a draft says so; once signed, it says who signed and no longer calls the plan a draft', () => {
+    const { c, stored } = computed(skinGraft, 'pre_op');
+    const args = { module: skinGraft, phase: 'pre_op' as const, reading: c.reading, patient: { name: 'A', hospitalNumber: '1' }, date: new Date('2026-11-06') };
+    const draft = buildReviewDocument({ ...args, review: stored });
+    expect(draft.footer).toMatch(/draft until approved/);
+    const signed = buildReviewDocument({ ...args, review: { ...stored, status: 'signed', signedByName: 'Dr Fictional Consultant', signedAt: '2026-11-07T09:00:00.000Z' } });
+    expect(signed.footer).toBe('Reviewed and signed by Dr Fictional Consultant on 2026-11-07.');
+    expect(JSON.stringify(signed.sections[0])).toMatch(/reviewed and signed by Dr Fictional Consultant/);
+    expect(JSON.stringify(signed)).not.toMatch(/draft until|decision support, drafted/i);
+  });
+
   it('has no consent form or declaration where the phase takes no consent', () => {
     const { c, stored } = computed(skinGraft, 'post_op');
     const d = buildReviewDocument({ module: skinGraft, phase: 'post_op', reading: c.reading, review: stored, patient: { name: 'A', hospitalNumber: '1' }, date: new Date() });

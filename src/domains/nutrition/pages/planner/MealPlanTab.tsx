@@ -3,7 +3,9 @@
  * from the optimiser (planWeeklyMeals), every item with grams, household
  * measure and nutrients, recipe ingredients for preparation, totals against
  * targets, the shopping list, and the PDF. The clinician can swap an item,
- * lock a day and re-solve; the plan is saved as a draft NutritionPlan.
+ * lock a day and re-solve; the plan is saved as a draft NutritionPlan. A doctor
+ * or dietitian approves it with "Approve this plan" (persist.approveMealPlan):
+ * the PDF then prints it as an approved plan, without the draft wording.
  *
  * Children, pregnancy, lactation, dialysis and parenteral nutrition get the
  * engine's referral message and no plan.
@@ -12,10 +14,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import { format } from 'date-fns';
 import toast from 'react-hot-toast';
-import { Lock, Unlock, RefreshCw, Repeat, FileDown, Share2, Save } from 'lucide-react';
+import { Lock, Unlock, RefreshCw, Repeat, FileDown, Share2, Save, CheckCircle2 } from 'lucide-react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db } from '../../../../database/db';
 import type { ClinicalContext, NutritionPatient } from '../../engine/types';
 import type { AllergyTag, PlanItem, PlanRestrictions, ReligiousRestriction, TextureLevel, WeeklyMealPlan } from '../../planner/types';
-import { saveDraftMealPlan } from '../../planner/persist';
+import { approvalOf, approveMealPlan, mayApproveMealPlan, saveDraftMealPlan } from '../../planner/persist';
 import { checkPopulation, REFER_MESSAGE } from '../../engine/guards';
 import { FOOD_COMPOSITION_ACKNOWLEDGEMENT } from '../../data/foodSourceAcknowledgement';
 import { generateWeek, proteinReductionNote, NO_EDITS, swapItem, toggleDayLock, type PlanEdits, type PlannerForm, type WeekResult } from '../../mealPlan/weeklyPlan';
@@ -40,6 +44,8 @@ interface Props {
   patientId: string;
   userId: string;
   userName: string;
+  /** The signed-in user's role: doctors and dietitians approve. */
+  userRole?: string;
   hospitalId?: string;
   practice: { name: string; phone?: string };
   patient: NutritionPatient;
@@ -74,6 +80,10 @@ export default function MealPlanTab(props: Props) {
   const [day, setDay] = useState(0);
   const [busy, setBusy] = useState(false);
   const [saved, setSaved] = useState<NutritionPlan | null>(null);
+  const [approving, setApproving] = useState(false);
+  // Approval decisions for the saved plan (append-only nutritionApprovals).
+  const approvals = useLiveQuery(() => (saved ? db.nutritionApprovals.where('planId').equals(saved.id).toArray() : []), [saved?.id]) ?? [];
+  const approval = approvalOf(saved, approvals);
   // Tube feeding with a commercial feed: label values.
   const [formula, setFormula] = useState({ product: '', kcal: '', protein: '', water: '' });
 
@@ -123,12 +133,12 @@ export default function MealPlanTab(props: Props) {
     plan, startDate: new Date(`${start}T00:00:00`), igboLabels: igbo,
     patient: { name: props.display.name, hospitalNumber: props.display.hospitalNumber, ageYears: props.patient.ageYears, sex: props.patient.sex,
       weightKg: props.patient.weightKg, heightCm: props.patient.heightCm, diagnoses: props.display.diagnoses, allergies: props.display.allergies },
-    practice: props.practice, clinician: { name: props.userName },
+    practice: props.practice, clinician: { name: props.userName }, approval,
   });
   const download = async () => { const m = pdfModel(); if (!m) return; const { downloadMealPlanPdf } = await import('../../mealPlan/pdfRender'); downloadMealPlanPdf(m); };
   const share = async () => { const m = pdfModel(); if (!m) return; const { shareMealPlanPdf } = await import('../../mealPlan/pdfRender'); await shareMealPlanPdf(m, props.display.phone || undefined); };
-  const save = async () => {
-    if (result?.status !== 'draft') return;
+  const save = async (quiet = false): Promise<NutritionPlan | null> => {
+    if (result?.status !== 'draft') return null;
     try {
       const rec = await saveDraftMealPlan(result.plan, result.request, {
         patientId: props.patientId, createdBy: props.userId, hospitalId: props.hospitalId,
@@ -136,8 +146,24 @@ export default function MealPlanTab(props: Props) {
         revisionOf: saved ?? props.plans.find(p => p.optimiser) ?? null,
       });
       setSaved(rec);
-      toast.success(`Draft meal plan saved (version ${rec.version})`);
-    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save'); }
+      if (!quiet) toast.success(`Draft meal plan saved (version ${rec.version})`);
+      return rec;
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not save'); return null; }
+  };
+  const canApprove = mayApproveMealPlan(props.userRole);
+  const approve = async () => {
+    if (!canApprove || approving) return;
+    if (!window.confirm(`Approve this 7-day plan for ${props.display.name}? Approve only after checking the targets, the foods and the amounts.`)) return;
+    setApproving(true);
+    try {
+      // Approval refers to a saved version: save first if needed.
+      const rec = saved ?? await save(true);
+      if (!rec) return;
+      const done = await approveMealPlan(rec, { id: props.userId, name: props.userName, role: props.userRole! });
+      setSaved(done);
+      toast.success('Plan approved: the PDF now prints it as an approved plan');
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Could not approve'); }
+    finally { setApproving(false); }
   };
 
   const setR = (patch: Partial<PlanRestrictions>) => setRestrictions(r => ({ ...r, ...patch }));
@@ -301,13 +327,36 @@ export default function MealPlanTab(props: Props) {
         <div className="bg-amber-50 border border-amber-300 rounded-xl p-3 text-sm text-amber-900 font-medium">{proteinReductionNote(plan)}</div>
       )}
       {plan && result?.status === 'draft' && (
+        approval ? (
+          <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-4 flex flex-wrap items-center gap-3" data-testid="meal-plan-approved">
+            <CheckCircle2 className="text-emerald-600 shrink-0" size={28} />
+            <div className="flex-1 min-w-[12rem]">
+              <p className="font-semibold text-emerald-900">Approved by {approval.byName} on {format(approval.at, 'd MMM yyyy, HH:mm')}</p>
+              <p className="text-sm text-emerald-800">The PDF prints it as an approved plan, without the draft notice. Generating or swapping foods makes a new draft that needs approval again.</p>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-4 flex flex-wrap items-center gap-3" data-testid="meal-plan-unapproved">
+            <div className="flex-1 min-w-[12rem]">
+              <p className="font-semibold text-amber-900">Not yet approved: the PDF will say “Draft for clinician review”</p>
+              <p className="text-sm text-amber-800">{canApprove ? 'Check the targets, foods and amounts, then approve. Approval saves the plan to the patient.' : 'A doctor or a dietitian approves the plan.'}</p>
+            </div>
+            {canApprove && (
+              <button type="button" className="btn bg-emerald-600 hover:bg-emerald-700 text-white text-base px-6 py-3 flex items-center gap-2 shadow" disabled={approving} onClick={approve} data-testid="meal-plan-approve">
+                <CheckCircle2 size={20} />{approving ? 'Approving…' : 'Approve this plan'}
+              </button>
+            )}
+          </div>
+        )
+      )}
+      {plan && result?.status === 'draft' && (
         <WeekView plan={plan} edits={edits} day={day} setDay={setDay} igbo={igbo}
           onSwap={it => run(swapItem(edits, it.componentId), plan)}
           onLock={d => setEdits(toggleDayLock(edits, d))}
           actions={(
             <div className="flex flex-wrap gap-2">
-              <button type="button" className="btn btn-primary flex items-center gap-1" onClick={save}><Save size={16} />{saved ? `Saved (v${saved.version})` : 'Save to patient'}</button>
-              <button type="button" className="btn btn-secondary flex items-center gap-1" onClick={download}><FileDown size={16} />PDF</button>
+              <button type="button" className="btn btn-primary flex items-center gap-1" onClick={() => void save()}><Save size={16} />{saved ? `Saved (v${saved.version})` : 'Save to patient'}</button>
+              <button type="button" className="btn btn-secondary flex items-center gap-1" onClick={download} data-testid="meal-plan-pdf"><FileDown size={16} />{approval ? 'PDF (approved)' : 'PDF (draft)'}</button>
               <button type="button" className="btn btn-secondary flex items-center gap-1" onClick={share}><Share2 size={16} />Share (WhatsApp)</button>
             </div>
           )}

@@ -5,9 +5,14 @@
  *
  * The AI card sits alongside the deterministic plan, never in place of it,
  * and repeats the engine's hard limits at its top whatever the model said.
+ *
+ * "Approve this plan" (doctors): the PDF then prints who approved it and
+ * when instead of the decision-support / check-before-use wording. The
+ * approval covers the inputs and AI plan as shown: it lapses when either
+ * changes. A calculator report is not saved, so neither is the approval.
  */
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Download, Loader2, Share2, Sparkles, X } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Download, Loader2, Share2, Sparkles, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../../../contexts/AuthContext';
 import { sharePDFOnWhatsApp } from '../../../../utils/whatsappShareUtils';
@@ -38,16 +43,23 @@ function useOnline(): boolean {
   return online;
 }
 
-function useClinicianName(): string {
-  let name = '';
+function useClinician(): { label: string; name: string; role: string } {
+  let label = '', name = '', role = '';
   try {
     const { user } = useAuth();
-    if (user) name = [user.firstName, user.lastName].filter(Boolean).join(' ') + (user.role ? ` (${String(user.role).replace(/_/g, ' ')})` : '');
+    if (user) {
+      name = [user.firstName, user.lastName].filter(Boolean).join(' ');
+      role = String(user.role ?? '');
+      label = name + (role ? ` (${role.replace(/_/g, ' ')})` : '');
+    }
   } catch {
     /* rendered outside the auth provider (tests, previews) */
   }
-  return name;
+  return { label, name, role };
 }
+
+/** Who may approve a calculator plan: the doctors (it carries doses and rates). */
+export const CALCULATOR_APPROVER_ROLES = ['super_admin', 'surgeon', 'doctor', 'plastic_surgeon', 'anaesthetist', 'consultant', 'resident', 'registrar', 'senior_registrar', 'medical_officer', 'house_officer'];
 
 type AiState =
   | { kind: 'idle' }
@@ -59,7 +71,11 @@ export default function CalculatorReportActions({
   report, className = '',
 }: { report: CalculatorReport | null; className?: string }) {
   const online = useOnline();
-  const clinician = useClinicianName();
+  const me = useClinician();
+  const clinician = me.label;
+  const canApprove = CALCULATOR_APPROVER_ROLES.includes(me.role);
+  // The approval covers this exact report and AI plan (or none).
+  const [approved, setApproved] = useState<{ forKey: string; byName: string; at: Date } | null>(null);
   const [, force] = useState(0);
   const [ai, setAi] = useState<AiState>({ kind: 'idle' });
   const [busy, setBusy] = useState<'pdf' | 'share' | null>(null);
@@ -73,6 +89,8 @@ export default function CalculatorReportActions({
   const key = useMemo(() => (report ? JSON.stringify(report) : ''), [report]);
   const aiStale = ai.kind === 'ok' && ai.forKey !== key;
   const freshAi = ai.kind === 'ok' && !aiStale ? ai : null;
+  const approvalKey = `${key}|${freshAi ? JSON.stringify(freshAi.plan) : 'no-ai'}`;
+  const approval = approved && approved.forKey === approvalKey ? approved : null;
 
   if (!report) return null;
 
@@ -83,7 +101,13 @@ export default function CalculatorReportActions({
     aiPlan: freshAi?.plan ?? null,
     aiMissingHardLimits: freshAi?.missingHardLimits,
     clinician,
+    approval,
   });
+  const approve = () => {
+    if (!window.confirm('Approve this plan? Approve only after checking the inputs, the result and every dose and rate.')) return;
+    setApproved({ forKey: approvalKey, byName: me.label || me.name || 'the clinician', at: new Date() });
+    toast.success('Approved: the PDF now prints who approved it');
+  };
 
   const exportPdf = () => {
     setBusy('pdf');
@@ -138,6 +162,20 @@ export default function CalculatorReportActions({
           </button>
         )}
       </div>
+
+      {hasPlan && (approval ? (
+        <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 flex items-center gap-2 text-sm text-emerald-900" data-testid="calculator-approved">
+          <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
+          <span>Approved by {approval.byName}: the PDF prints it as an approved plan. Changing the inputs or the AI plan needs a new approval.</span>
+        </div>
+      ) : canApprove ? (
+        <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 flex flex-wrap items-center gap-3" data-testid="calculator-unapproved">
+          <p className="flex-1 min-w-[12rem] text-sm text-amber-900">Not yet approved: the PDF will say “Decision support — verify before acting”{freshAi ? ' and mark the AI plan “check before use”' : ''}.</p>
+          <button type="button" onClick={approve} className="px-5 py-2.5 rounded-lg text-base font-semibold flex items-center gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow" data-testid="calculator-approve">
+            <CheckCircle2 className="w-5 h-5" /> Approve this plan
+          </button>
+        </div>
+      ) : null)}
 
       {hasPlan && unavailable && (
         <p className="text-xs text-gray-600" data-testid="ai-unavailable">AI plan not available: {unavailable}</p>
