@@ -131,6 +131,8 @@ const PublicSurgeryLinkApp = lazy(() => import('./domains/surgery-share/public/S
 const PublicConsentLinkApp = lazy(() => import('./domains/consent-share/public/ConsentLinkApp'));
 // Nurse charting links for admitted patients (/nurse-link/<token>): same arrangement.
 const PublicNurseLinkApp = lazy(() => import('./domains/ward-nurse/public/NurseApp'));
+// Family briefing links (/family-briefing/<token>, PIN, opens twice): same arrangement.
+const PublicFamilyBriefingApp = lazy(() => import('./domains/briefing/family/FamilyBriefingApp'));
 // Home-care links (/home-care-link/<token>): same arrangement.
 const PublicHomeCareLinkApp = lazy(() => import('./domains/home-care/public/HomeCareLinkApp'));
 // The two OPEN home-care forms (/home-care-apply, /home-care-join): same arrangement.
@@ -245,6 +247,7 @@ function App() {
       <Route path="/surgery-link/*" element={<Suspense fallback={null}><PublicSurgeryLinkApp /></Suspense>} />
       <Route path="/consent-link/*" element={<Suspense fallback={null}><PublicConsentLinkApp /></Suspense>} />
       <Route path="/nurse-link/*" element={<Suspense fallback={null}><PublicNurseLinkApp /></Suspense>} />
+      <Route path="/family-briefing/*" element={<Suspense fallback={null}><PublicFamilyBriefingApp /></Suspense>} />
       <Route path="/home-care-link/*" element={<Suspense fallback={null}><PublicHomeCareLinkApp /></Suspense>} />
       <Route path="/home-care-apply/*" element={<Suspense fallback={null}><PublicHomeCareApplyApp /></Suspense>} />
       <Route path="/home-care-join/*" element={<Suspense fallback={null}><PublicHomeCareJoinApp /></Suspense>} />

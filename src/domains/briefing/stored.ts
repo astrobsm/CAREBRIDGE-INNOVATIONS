@@ -16,6 +16,7 @@ export interface StoredBriefing {
   where: string;
   builtAt: string;
   slides: Slide[];
+  audience?: 'family';
 }
 
 /**
@@ -38,7 +39,7 @@ export function withoutPhotos(b: Briefing): Briefing {
 
 export function toStored(b: Briefing): StoredBriefing {
   const s = withoutPhotos(b);
-  return { v: STORED_VERSION, setting: s.setting, patientName: s.patientName, where: s.where, builtAt: s.builtAt.toISOString(), slides: s.slides };
+  return { v: STORED_VERSION, setting: s.setting, patientName: s.patientName, where: s.where, builtAt: s.builtAt.toISOString(), slides: s.slides, ...(s.audience ? { audience: s.audience } : {}) };
 }
 
 const finite = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : null);
@@ -91,6 +92,7 @@ export function fromStored(x: unknown): Briefing | null {
     setting: s.setting === 'ward' ? 'ward' : 'home_care',
     patientName: str(s.patientName, 200), where: str(s.where, 200),
     builtAt: Number.isNaN(builtAt.getTime()) ? new Date(0) : builtAt, slides,
+    ...(s.audience === 'family' ? { audience: 'family' as const } : {}),
   };
 }
 
