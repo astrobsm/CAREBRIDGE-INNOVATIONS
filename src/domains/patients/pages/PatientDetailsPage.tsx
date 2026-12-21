@@ -48,6 +48,7 @@ import AIClinicalAssistant from '../../ai-assistant/components/AIClinicalAssista
 import AdmissionDurationClock, { AdmissionDurationBadge } from '../../admissions/components/AdmissionDurationClock';
 import { generateEncounterPDFFromEntity } from '../../../utils/clinicalPdfGenerators';
 import { EntryTrackingBadge } from '../../../components/common';
+import { linkEntryTracking } from '../../../utils/linkEntryTracking';
 import { syncRecord } from '../../../services/cloudSyncService';
 import type { EntryTrackingInfo } from '../../../components/common';
 import type { User as UserType, VitalSigns, ClinicalEncounter, Patient, BloodGroup, Genotype } from '../../../types';
@@ -783,7 +784,7 @@ export default function PatientDetailsPage() {
         timestamp: vital.recordedAt,
       };
     }
-    return undefined;
+    return linkEntryTracking(vital.recordedBy, vital.notes, vital.recordedAt);
   };
 
   const getEncounterTracking = (encounter: ClinicalEncounter): EntryTrackingInfo | undefined => {

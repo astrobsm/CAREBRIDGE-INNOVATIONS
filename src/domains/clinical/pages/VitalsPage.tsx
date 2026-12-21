@@ -56,6 +56,7 @@ import {
 import { patientFullName } from '../../../utils/patientName';
 import UnitNumberField from '../../../components/common/UnitNumberField';
 import { ageInYears } from '../../../utils/safeDate';
+import { linkEntryTracking } from '../../../utils/linkEntryTracking';
 import { bmiBandFromMuac } from '../../nutrition/engine';
 import {
   estimateHeight, estimateWeight, isEstimatedHeight, isEstimatedWeight,
@@ -161,7 +162,7 @@ export default function VitalsPage() {
         timestamp: vital.recordedAt,
       };
     }
-    return undefined;
+    return linkEntryTracking(vital.recordedBy, vital.notes, vital.recordedAt);
   };
 
   // Trigger sync on mount and periodically to ensure cross-device consistency

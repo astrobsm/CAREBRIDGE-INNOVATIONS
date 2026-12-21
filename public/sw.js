@@ -26,6 +26,27 @@ precacheAndRoute(self.__WB_MANIFEST);
 // SPA Navigation: Always serve cached /index.html for all routes
 // This enables offline navigation to any route (e.g. /adt, /lymphedema)
 const navigationHandler = createHandlerBoundToURL('/index.html');
+
+// Public link pages (caregiver, nurse, team, consent, review links, the
+// application forms, the website): load the CURRENT page from the network.
+// These pages never show the "update available" button, so if they came from
+// this device's saved copy they would stay on whatever version was saved
+// (21 Dec 2026: a caregiver link opened on a computer with the app installed
+// showed the pre-20-Dec form with no vital-sign boxes). Offline, the saved
+// copy is still used. Keep in step with src/main.tsx (a test checks).
+const PUBLIC_PAGE_PATHS = /^\/(home-care-visit|home-care-link|home-care-apply|home-care-join|nurse-link|ward-review|surgery-link|consent-link|family-briefing|review|verify-staff|astrohealth|wound-tool)(\/|$)/i;
+registerRoute(
+  ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && PUBLIC_PAGE_PATHS.test(url.pathname),
+  async (options) => {
+    try {
+      // fetch(request) as it is: a navigation request cannot be re-made with options (it throws).
+      const res = await fetch(options.request);
+      if (res.ok) return res;
+    } catch { /* offline: the saved copy below */ }
+    return navigationHandler(options);
+  }
+);
+
 registerRoute(new NavigationRoute(navigationHandler, {
   denylist: [/^\/api\//, /\/supabase/]
 }));
