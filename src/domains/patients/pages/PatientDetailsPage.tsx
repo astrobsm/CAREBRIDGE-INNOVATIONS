@@ -34,6 +34,7 @@ import {
   Users,
   Package,
   LogOut,
+  Presentation,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
@@ -947,6 +948,11 @@ export default function PatientDetailsPage() {
                 <LogOut size={18} /> Discharge
               </button>
             )}
+            {activeAdmission && (
+              <Link to={`/briefing/ward/${activeAdmission.patientId}`} className="btn btn-secondary !bg-sky-50 !text-sky-900 hover:!bg-sky-100" data-testid="hub-team-briefing">
+                <Presentation size={18} /> Team briefing
+              </Link>
+            )}
             <button type="button" onClick={() => setShowEditModal(true)} className="btn btn-secondary"><Edit size={18} /> Edit</button>
             <button type="button" onClick={() => setShowAIAssistant(true)} className="btn btn-secondary" title="AI Clinical Assistant (draft support)">
               <Sparkles size={18} /> AI assistant
@@ -1282,6 +1288,9 @@ export default function PatientDetailsPage() {
               ))}
               {canDischarge && (
                 <button type="button" onClick={() => { setShowMore(false); setShowDischarge(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-emerald-50 text-emerald-900 text-left" data-testid="more-discharge">Discharge</button>
+              )}
+              {activeAdmission && (
+                <Link to={`/briefing/ward/${activeAdmission.patientId}`} onClick={() => setShowMore(false)} className="px-3 py-3 text-sm font-medium rounded-lg bg-sky-50 text-sky-900" data-testid="more-team-briefing">Team briefing</Link>
               )}
               <button type="button" onClick={() => { setShowMore(false); setShowEditModal(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">Edit patient</button>
               <button type="button" onClick={() => { setShowMore(false); setShowAIAssistant(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">AI assistant</button>
