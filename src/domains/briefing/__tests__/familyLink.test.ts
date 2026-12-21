@@ -22,7 +22,6 @@ const data: BriefingData = {
     medications: [{ id: 'm1', name: 'Tenofovir/Lamivudine/Dolutegravir', genericName: 'TLD', category: 'antiretrovirals', dosage: '1 tablet', route: 'oral', frequency: 'OD', duration: '30 days', quantity: 30, isDispensed: false },
       { id: 'm2', name: 'Paracetamol', dosage: '1 g', route: 'oral', frequency: 'QDS', duration: '5 days', quantity: 20, isDispensed: false }] } as unknown as Prescription],
   photos: [{ id: 'ph', patientId: 'p1', takenAt: '2026-12-20T09:00:00Z', kind: 'clinical', consentForPhotography: true, dataUrl: PNG, thumbDataUrl: PNG, authorId: 'u', createdAt: '2026-12-20', updatedAt: '2026-12-20' }],
-  photoConsent: { state: 'known', since: '2026-12-01', source: 'photo' },
 };
 
 describe('the route', () => {

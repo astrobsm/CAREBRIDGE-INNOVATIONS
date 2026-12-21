@@ -18,7 +18,6 @@ const NOW = new Date('2026-12-21T10:00:00Z');
 const DAY = 86_400_000;
 const ago = (days: number) => new Date(NOW.getTime() - days * DAY).toISOString();
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-const known = { state: 'known', since: ago(10), source: 'photo' } as const;
 
 const patient = { id: 'p1', hospitalNumber: 'TEST-0002', firstName: 'Ada', lastName: 'Testcase', gender: 'female', dateOfBirth: new Date('1970-01-01'), allergies: [], chronicConditions: [] } as unknown as Patient;
 const admission = { id: 'a1', patientId: 'p1', hospitalId: 'h1', status: 'active', admissionDate: new Date(ago(5)), wardName: 'Ward 2', bedNumber: '4' } as unknown as Admission;
@@ -94,30 +93,25 @@ describe('laboratory results', () => {
   });
 });
 
-describe('photographs (staff only, consent first)', () => {
+describe('photographs (staff only; every photo here was taken with consent)', () => {
   const photo = (i: number, consent = true): PatientPhoto => ({
     id: `ph${i}`, patientId: 'p1', takenAt: ago(i), kind: 'clinical', bodySite: 'Right leg', consentForPhotography: consent,
     dataUrl: PNG, thumbDataUrl: PNG, authorId: 'u1', createdAt: ago(i), updatedAt: ago(i),
   });
   const photos = Array.from({ length: 8 }, (_, i) => photo(i + 1));
 
-  it(`shows the ${CLINICAL_PHOTOS} most recent when consent is known`, () => {
-    const [s] = clinicalPhotoSlides(photos, known);
+  it(`shows the ${CLINICAL_PHOTOS} most recent`, () => {
+    const [s] = clinicalPhotoSlides(photos);
     const b = s.blocks[0];
     expect(b.kind === 'photos' && b.photos.length).toBe(CLINICAL_PHOTOS);
     expect(s.subtitle).toBe('The 6 most recent of 8');
   });
 
-  it('shows no photo without recorded consent, or when it was declined', () => {
-    for (const consent of [{ state: 'unknown' } as const, { state: 'declined', declinedAt: ago(1), source: 'photo' } as const, null]) {
-      const [s] = clinicalPhotoSlides(photos, consent);
-      expect(blocksOf([s], 'photos')).toHaveLength(0);
-      expect(s.blocks[0].kind === 'callout' && s.blocks[0].text).toContain('not shown');
-    }
-  });
-
-  it('a photo saved without consent is never shown', () => {
-    expect(clinicalPhotoSlides([photo(1, false)], known)).toEqual([]);
+  it('shows photos whatever the consent field says (owner, 21 Dec 2026: all taken with consent)', () => {
+    const [s] = clinicalPhotoSlides([photo(1, false), photo(2)]);
+    const b = s.blocks[0];
+    expect(b.kind === 'photos' && b.photos.length).toBe(2);
+    expect(JSON.stringify(s)).not.toMatch(/not shown|consent/i);
   });
 });
 
@@ -132,7 +126,7 @@ describe('wound monitoring', () => {
   const list = [a(21, 20), a(14, 17), a(7, 14, false), a(1, 12)];
 
   it('gives the healing status, an area graph, recent assessments and the first and latest photos', () => {
-    const slides = woundMonitorSlides([wound], list, known);
+    const slides = woundMonitorSlides([wound], list);
     expect(slides.map(s => s.id)).toEqual(['wm-w1', 'wm-w1-table', 'wm-w1-photos']);
     const kv = slides[0].blocks[0];
     expect(kv.kind === 'kv' && Object.fromEntries(kv.rows)['Healing status']).toBe('Improving');
@@ -144,10 +138,10 @@ describe('wound monitoring', () => {
     expect(ph.kind === 'photos' && ph.photos.map(p => p.caption.split(' · ')[0])).toEqual(['First', 'Latest']);
   });
 
-  it('healed wounds are left out; photos wait for consent', () => {
-    expect(woundMonitorSlides([{ ...wound, status: 'healed' }], list, known)).toEqual([]);
-    const slides = woundMonitorSlides([wound], list, { state: 'unknown' });
-    expect(blocksOf(slides, 'photos')).toHaveLength(0);
+  it('healed wounds are left out; wound photos show without a consent answer', () => {
+    expect(woundMonitorSlides([{ ...wound, status: 'healed' }], list)).toEqual([]);
+    const unflagged = list.map(x => ({ ...x, photos: (x.photos ?? []).map(p => ({ ...p, consentForPhotography: false })) })) as WoundAssessment[];
+    expect(blocksOf(woundMonitorSlides([wound], unflagged), 'photos')).toHaveLength(1);
   });
 });
 
@@ -207,7 +201,6 @@ describe('the whole deck, the team-link copy and the PowerPoint', () => {
     setting: 'ward', patient, admission,
     vitals: [vital(3, 37.5, 90), vital(1, 37, 82)],
     photos: [{ id: 'ph', patientId: 'p1', takenAt: ago(1), kind: 'clinical', consentForPhotography: true, dataUrl: PNG, thumbDataUrl: PNG, authorId: 'u1', createdAt: ago(1), updatedAt: ago(1) }],
-    photoConsent: known,
   };
 
   it('the slideshow has the graphs and the photo', () => {

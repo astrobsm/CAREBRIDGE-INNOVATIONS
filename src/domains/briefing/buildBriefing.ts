@@ -27,7 +27,6 @@ import { searchMedications } from '../../data/bnfMedicationDatabase';
 import type { Briefing, Slide, SlideBlock } from './types';
 import type { ClinicalEncounter, Investigation } from '../../types';
 import type { WoundAssessment } from '../wounds/monitorTypes';
-import type { PhotoConsentStatus } from '../wounds/services/woundPhotoConsent';
 import type { PatientPhoto } from '../photos/records';
 import type { ProblemProgressEntry } from '../clinical/clerking/records';
 import type { MdtEntry } from '../mdt/records';
@@ -51,8 +50,6 @@ export interface BriefingData {
   investigations?: Investigation[];
   /** Clinical photographs (patientPhotos). */
   photos?: PatientPhoto[];
-  /** The patient's photography consent (woundPhotoConsent.ts); photos show only when it is known. */
-  photoConsent?: PhotoConsentStatus | null;
   mdtEntries?: MdtEntry[];
   encounters?: ClinicalEncounter[];
   progress?: ProblemProgressEntry[];
@@ -445,8 +442,8 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   } else if (tracked.length) {
     add(...paged({ id: 'wounds-tracked', section: 'wounds', title: 'Wounds being tracked', notes: [] }, tracked, part => [{ kind: 'bullets', items: part }]));
   }
-  add(...woundMonitorSlides(d.wounds ?? [], d.woundAssessments ?? [], d.photoConsent));
-  add(...clinicalPhotoSlides(d.photos ?? [], d.photoConsent));
+  add(...woundMonitorSlides(d.wounds ?? [], d.woundAssessments ?? []));
+  add(...clinicalPhotoSlides(d.photos ?? []));
 
   // ── Feeding and nutrition ───────────────────────────────────────────────
   const n = care?.nutrition;
