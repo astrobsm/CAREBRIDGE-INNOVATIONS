@@ -16,11 +16,13 @@
  */
 import { PAYMENT_METHOD_LABEL, type PaymentMethod } from './types';
 
-export type AckKind = 'assessment_fee' | 'plan_fees';
+/** teleconsult: a video consultation fee (src/domains/teleconsult/receipt.ts). */
+export type AckKind = 'assessment_fee' | 'plan_fees' | 'teleconsult';
 
 export const ACK_PURPOSE: Record<AckKind, string> = {
   assessment_fee: 'Home assessment fee (home visit to assess the care needed)',
   plan_fees: 'Home-care plan fees',
+  teleconsult: 'Video consultation fee',
 };
 
 export interface AckPractice { name: string; address?: string; phone?: string; email?: string }

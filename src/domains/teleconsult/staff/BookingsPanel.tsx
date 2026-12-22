@@ -2,21 +2,27 @@
  * The bookings: waiting for payment, upcoming, and past. Each booking can be
  * matched to a patient record (staff choose; suggestions only) and cancelled
  * with a reason. WhatsApp messages are prepared for staff to send by hand.
+ * Payments role: waive the fee, see the receipts, the acknowledgement of
+ * payment. A paid booking matched to a patient gets its invoice (invoice.ts).
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { MessageCircle, RefreshCw, UserCheck, Video, X } from 'lucide-react';
+import { BadgePercent, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
 import { db } from '../../../database/db';
+import { useAuth } from '../../../contexts/AuthContext';
+import AckButtons from '../../home-care/components/AckButtons';
+import { ackFromTeleconsultFacts, teleconsultAckProblem } from '../receipt';
+import { ensureTeleconsultInvoice } from './invoice';
 import { PatientSelector } from '../../../components/patient';
 import { canTeleconsult } from '../permissions';
 import { suggestPatients } from '../matching';
-import { cancelledMessage, heldMessage, waLink } from '../content/messages';
+import { cancelledMessage, confirmedMessage, heldMessage, waLink } from '../content/messages';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosTime, nairaAmount } from '../timezone';
-import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking } from '../types';
-import { cancelBooking, linkPatient, listBookings, listEvents, type TeleconsultEvent } from '../teleconsultService';
+import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultProof } from '../types';
+import { cancelBooking, linkPatient, listBookings, listEvents, listProofs, waiveFee, type TeleconsultEvent } from '../teleconsultService';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -25,16 +31,22 @@ export default function BookingsPanel({ hospitalId, role, focusId }: { hospitalI
   const [rows, setRows] = useState<TeleconsultBooking[] | null>(null);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
+  const { user } = useAuth();
+  const writesInvoices = canTeleconsult(role, 'payments') || canTeleconsult(role, 'book');
+  const userId = user?.id;
   const load = useCallback(async () => {
     setError('');
     try {
       const from = new Date(Date.now() - 30 * 864e5).toISOString();
       const to = new Date(Date.now() + 120 * 864e5).toISOString();
-      setRows(await listBookings({ hospitalId, fromIso: from, toIso: to }));
+      const list = await listBookings({ hospitalId, fromIso: from, toIso: to });
+      setRows(list);
+      // Paid and matched: make sure the invoice exists (once, under the server's id).
+      if (writesInvoices && userId) for (const b of list) await ensureTeleconsultInvoice(b, userId).catch(() => false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [hospitalId]);
+  }, [hospitalId, writesInvoices, userId]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
   useEffect(() => { const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [load]);
@@ -83,12 +95,18 @@ function Group({ title, empty, list, now, role, onChanged, focusId, collapsed, t
 }
 
 function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
-  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail'>(open ? 'match' : '');
+  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts'>(open ? 'match' : '');
+  const hospital = useLiveQuery(() => db.hospitals.get(b.hospital_id), [b.hospital_id]);
+  const received = Number(b.amount_received ?? 0);
+  const balance = Math.max(Number(b.fee_quoted) - received, 0);
+  const paid = !teleconsultAckProblem({ paymentStatus: b.payment_status, amount: received });
+  const canWaive = canTeleconsult(role, 'payments') && b.booking_status === 'held' && ['unpaid', 'rejected', 'underpaid'].includes(b.payment_status);
   const status = shownBookingStatus(b, now);
   const holdLeft = new Date(b.hold_expires_at).getTime() - now.getTime();
   const canAct = canTeleconsult(role, 'book') || canTeleconsult(role, 'payments');
   const active = b.booking_status === 'held' || b.booking_status === 'confirmed';
-  const msg = heldMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at, amount: Number(b.fee_quoted) });
+  const facts = { patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at };
+  const msg = b.booking_status === 'confirmed' ? confirmedMessage(facts, b.payment_status === 'waived') : heldMessage({ ...facts, amount: balance || Number(b.fee_quoted) });
   const wa = waLink(b.phone, msg);
   return (
     <article className={`rounded-xl border p-3 space-y-2 ${open ? 'border-teal-600 ring-2 ring-teal-200' : 'border-gray-200'}`} data-testid="tc-booking">
@@ -107,20 +125,37 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
             : <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Not matched</span>}
         </div>
       </div>
-      {b.booking_status === 'held' && b.payment_status === 'unpaid' && holdLeft > 0 && (
+      {b.booking_status === 'held' && ['unpaid', 'rejected', 'underpaid'].includes(b.payment_status) && holdLeft > 0 && (
         <p className="text-sm text-amber-900">Hold ends in {countdown(holdLeft)}.</p>
       )}
+      {(received > 0 || b.payment_status === 'underpaid') && (
+        <p className="text-sm text-gray-800" data-testid="tc-staff-received">Received {nairaAmount(received)}{balance > 0 && !['refund_due', 'refunded'].includes(b.payment_status) ? ` · still to pay ${nairaAmount(balance)}` : ''}{b.payment_confirmed_by_name ? ` · confirmed by ${b.payment_confirmed_by_name}` : ''}</p>
+      )}
+      {b.payment_status === 'waived' && b.waive_reason && <p className="text-sm text-gray-700">Fee waived: {b.waive_reason}{b.payment_confirmed_by_name ? ` (${b.payment_confirmed_by_name})` : ''}</p>}
+      {b.payment_status === 'refunded' && b.refund_note && <p className="text-sm text-gray-700">Refunded: {b.refund_note}{b.refunded_by_name ? ` (${b.refunded_by_name})` : ''}</p>}
+      {paid && b.invoice_id && !b.patient_id && <p className="text-sm text-gray-700" data-testid="tc-invoice-waiting">The invoice is made when the booking is matched to a patient record.</p>}
       {b.cancel_reason && <p className="text-sm text-gray-700">Cancelled: {b.cancel_reason}</p>}
       <div className="flex flex-wrap gap-2">
         {b.patient_id && <Link to={`/patients/${b.patient_id}`} className={btn}>Open patient</Link>}
         {canTeleconsult(role, 'book') && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'match' ? '' : 'match')} data-testid="tc-match"><UserCheck size={16} aria-hidden="true" /> {b.patient_id ? 'Change patient' : 'Match patient'}</button>}
         {wa && active && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
         {canAct && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'cancel' ? '' : 'cancel')} data-testid="tc-staff-cancel"><X size={16} aria-hidden="true" /> Cancel</button>}
+        {canWaive && <button type="button" className={btn} onClick={() => setPanel(panel === 'waive' ? '' : 'waive')} data-testid="tc-waive"><BadgePercent size={16} aria-hidden="true" /> Waive the fee</button>}
+        {(canTeleconsult(role, 'payments') || received > 0) && <button type="button" className={btn} onClick={() => setPanel(panel === 'receipts' ? '' : 'receipts')} data-testid="tc-receipts"><Receipt size={16} aria-hidden="true" /> Receipts sent</button>}
         <button type="button" className={btn} onClick={() => setPanel(panel === 'trail' ? '' : 'trail')}>History</button>
       </div>
+      {paid && (
+        <AckButtons testId="tc-ack" make={() => ackFromTeleconsultFacts({
+          reference: b.reference, patientName: b.patient_name, hospitalNumber: b.hospital_number, practiceName: hospital?.name,
+          amount: received, confirmedAt: b.payment_confirmed_at, confirmedBy: b.payment_confirmed_by_name,
+          clinicianName: b.clinician_name, startsAt: b.starts_at,
+        }, new Date())} />
+      )}
       {panel === 'match' && <MatchPatient b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'cancel' && <CancelBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'trail' && <Trail bookingId={b.id} />}
+      {panel === 'waive' && <WaiveFee b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
+      {panel === 'receipts' && <Receipts bookingId={b.id} />}
     </article>
   );
 }
@@ -193,10 +228,61 @@ function CancelBooking({ b, onDone }: { b: TeleconsultBooking; onDone: () => Pro
   );
 }
 
+function WaiveFee({ b, onDone }: { b: TeleconsultBooking; onDone: () => Promise<void> }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true);
+    try {
+      await waiveFee(b.id, reason.trim());
+      toast.success('Fee waived. The booking is confirmed.');
+      await onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e), { duration: 8000 });
+      await onDone();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 space-y-2" data-testid="tc-waive-panel">
+      <p className="text-sm">The booking is confirmed with no fee. Anything already received stays recorded. No invoice or receipt is made.</p>
+      <label className="block text-sm font-medium">Reason (staff only)
+        <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} data-testid="tc-waive-reason" />
+      </label>
+      <button type="button" className={btnPrimary} disabled={busy || reason.trim().length < 3} onClick={() => void go()} data-testid="tc-waive-confirm">Waive the fee and confirm</button>
+    </div>
+  );
+}
+
+const PROOF_STATUS_LABEL: Record<TeleconsultProof['status'], string> = { pending: 'Waiting to be checked', accepted: 'Accepted', rejected: 'Not accepted' };
+
+function Receipts({ bookingId }: { bookingId: string }) {
+  const [list, setList] = useState<TeleconsultProof[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { listProofs(bookingId).then(setList).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [bookingId]);
+  if (error) return <p className="text-sm text-red-800">{error}</p>;
+  if (!list) return <p className="text-sm text-gray-600">Loading…</p>;
+  if (list.length === 0) return <p className="text-sm text-gray-600" data-testid="tc-receipts-list">No receipts sent.</p>;
+  return (
+    <ul className="rounded-lg bg-gray-50 p-3 text-sm space-y-1" data-testid="tc-receipts-list">
+      {list.map(p => (
+        <li key={p.id}>
+          {lagosDate(p.created_at)} {lagosTime(p.created_at)} · {nairaAmount(p.amount_claimed)} from {p.payer_name} · <strong>{PROOF_STATUS_LABEL[p.status]}</strong>
+          {p.status === 'accepted' && p.decided_amount != null ? ` (${nairaAmount(p.decided_amount)}${p.for_refund ? ', to pay back' : ''})` : ''}
+          {p.decided_by_name ? ` · ${p.decided_by_name}` : ''}{p.decision_note ? ` · ${p.decision_note}` : ''}{p.late ? ' · sent late' : ''}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const EVENT_LABEL: Record<string, string> = {
   reserved: 'Booked online (time held)', opened: 'Patient opened the page', wrong_pin: 'Wrong PIN', link_locked: 'Link locked (wrong PINs)',
   link_revoked_pin: 'Link closed (too many wrong PINs)', hold_expired: 'Hold ended (not paid in time)', cancelled_by_patient: 'Cancelled by the patient',
   cancelled_by_staff: 'Cancelled by staff', patient_linked: 'Matched to a patient record', patient_relinked: 'Matched to a different patient record',
+  proof_submitted: 'Receipt sent by the patient', payment_part: 'Part payment confirmed', payment_confirmed: 'Payment confirmed',
+  payment_rejected: 'Receipt not accepted', payment_for_refund: 'Money received, to pay back', refunded: 'Refund paid back', fee_waived: 'Fee waived',
 };
 
 function Trail({ bookingId }: { bookingId: string }) {

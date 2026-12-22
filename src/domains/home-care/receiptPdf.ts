@@ -34,7 +34,7 @@ export function ackRows(a: Acknowledgement): Array<[string, string]> {
   const rows: Array<[string, string | undefined]> = [
     ['Received from', a.payerName],
     ['Patient', `${a.patientName}${a.hospitalNumber ? ` (${a.hospitalNumber})` : ''}`],
-    ['Application reference', a.applicationRef],
+    [a.kind === 'teleconsult' ? 'Booking reference' : 'Application reference', a.applicationRef],
     ['Being payment for', ACK_PURPOSE[a.kind]],
     ['Amount', money(a.amount)],
     ['Amount in words', nairaInWords(a.amount)],
@@ -102,7 +102,9 @@ export async function renderAckPdf(a: Acknowledgement): Promise<JsPdf> {
   doc.setFont('helvetica', 'normal'); doc.setFontSize(9.5); doc.setTextColor(40, 40, 40);
   const closing = a.kind === 'assessment_fee'
     ? 'We acknowledge with thanks the payment above. It pays for the home assessment visit only and is separate from the fees of any care plan that follows.'
-    : 'We acknowledge with thanks the payment above towards the home-care plan.';
+    : a.kind === 'teleconsult'
+      ? 'We acknowledge with thanks the payment above for the video consultation.'
+      : 'We acknowledge with thanks the payment above towards the home-care plan.';
   const closingLines = doc.splitTextToSize(pdfSafe(closing), inner) as string[];
   doc.text(closingLines, M, y);
   y += closingLines.length * 4.6 + 4;

@@ -5,7 +5,8 @@
  * (supabase/migrations/20270107100000_teleconsult_booking.sql).
  */
 
-import type { BookingStatus, CallStatus, PaymentStatus, VisitKind } from '../types';
+import type { ProofPayload } from '../../home-care/paymentProof';
+import type { BookingStatus, CallStatus, PaymentStatus, ProofStatus, VisitKind } from '../types';
 
 export class TeleconsultApiError extends Error {
   constructor(message: string, readonly offline: boolean) {
@@ -96,7 +97,48 @@ export interface VisitView {
   can_cancel: boolean;
   emergency_number: string;
   server_now: string;
+  // Phase 2: payment (absent until 20270108100000_teleconsult_payment.sql is run)
+  amount_received?: number;
+  balance?: number;
+  can_upload?: boolean;
+  proofs?: VisitProof[];
+  review_target_minutes?: number;
+  receipt?: VisitReceipt | null;
+  refunded_at?: string | null;
+  cancel_refunds?: boolean;
+  free_change_hours?: number;
 }
+
+/** A receipt as the patient's page lists it (never the picture). */
+export interface VisitProof {
+  id: string;
+  status: ProofStatus;
+  amount: number;
+  paid_on: string;
+  reference: string | null;
+  sent_at: string;
+  decided_amount: number | null;
+  /** Only when not accepted: the reason staff gave. */
+  decision_note: string | null;
+}
+
+/** What the downloadable acknowledgement of payment is made from. */
+export interface VisitReceipt {
+  amount: number;
+  payer_name: string | null;
+  paid_on: string | null;
+  reference: string | null;
+  confirmed_at: string | null;
+  confirmed_by: string | null;
+}
+
+export type ProofResult =
+  | VisitView
+  | { ok: false; error: 'invalid' | 'pin_required' | 'already_confirmed' | 'closed' | 'rate_limited' }
+  | { ok: false; error: 'bad_payload'; detail: string }
+  | { ok: false; error: 'too_many'; max: number }
+  | { ok: false; error: 'wrong_pin'; attempts_left: number }
+  | { ok: false; error: 'locked'; locked_until: string }
 
 export type VisitResult =
   | VisitView
@@ -110,6 +152,7 @@ export const RPC = {
   reserve: 'app_teleconsult_reserve',
   visit: 'app_teleconsult_visit',
   cancel: 'app_teleconsult_patient_cancel',
+  proof: 'app_teleconsult_submit_proof',
 } as const;
 
 export function envConfig(): ApiConfig {
@@ -154,6 +197,8 @@ export function createTeleconsultApi(cfg: ApiConfig) {
     reserve: (payload: ReservePayload) => rpc<ReserveResult>(RPC.reserve, { p_payload: payload }),
     visit: (token: string, pin: string) => rpc<VisitResult>(RPC.visit, { p_token: token, p_pin: pin }),
     cancel: (token: string, pin: string) => rpc<VisitResult>(RPC.cancel, { p_token: token, p_pin: pin }),
+    submitProof: (token: string, pin: string, proof: ProofPayload) =>
+      rpc<ProofResult>(RPC.proof, { p_token: token, p_pin: pin, p_proof: proof }),
   };
 }
 
