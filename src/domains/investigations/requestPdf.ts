@@ -1,7 +1,9 @@
 /**
- * The investigation request as an A4 PDF: branded header, patient panel,
- * the tests requested (only those, grouped by department in catalogue order),
- * the requester's block and a block for the laboratory, with page numbers.
+ * The investigation request as an A4 PDF. Each department (haematology,
+ * ultrasound, echocardiography...) starts on its own page, with the branded
+ * header, the patient panel, its tests (only those ticked, in catalogue order),
+ * the requester's block and a block for that department, so each page can be
+ * sent to a different laboratory or unit. Pages are numbered.
  *
  * Replaces the browser print of the page, which printed the app's header on
  * a page of its own and ran the whole catalogue of unticked tests off the page.
@@ -27,7 +29,11 @@ export function departmentTitle(title: string): string {
   return title.replace(/^.*?—\s*/, '').trim() || title;
 }
 
-const MOD_WORD: Record<string, string> = { units: 'units', side: 'Side', site: 'Site' };
+const MOD_WORD: Record<string, string> = { units: 'units', side: 'Side', site: 'Site', focus: 'Focus', question: 'Question' };
+
+/** Sections a laboratory receives (samples); the rest go to imaging, cardiology or a clinic. */
+const LAB_SECTIONS = new Set(['hematology', 'biochemistry', 'microbiology', 'histopathology', '']);
+export const isLabSection = (category: string) => LAB_SECTIONS.has(category);
 
 /** The clinician's extras on a test, e.g. "2 units", "Side: left". */
 export function modifierText(mods: InvestigationRequestItem['modifiers']): string {
@@ -87,7 +93,6 @@ export function buildInvestigationRequestPdf(bundle: InvestigationRequestBundle,
   const BOTTOM = H - 26;
   const F = PDF_FONTS.primary;
   const sections = requestSections(bundle);
-  const total = sections.reduce((n, s) => n + s.rows.length, 0);
   const hospitalName = opts.hospitalName || patient.hospitalName || 'AstroHEALTH Services';
 
   const font = (size: number, style: 'normal' | 'bold' | 'italic' = 'normal', color: RGB = [17, 24, 39]) => {
@@ -95,54 +100,56 @@ export function buildInvestigationRequestPdf(bundle: InvestigationRequestBundle,
   };
   const lines = (text: string, width: number): string[] => doc.splitTextToSize(text || ' ', width) as string[];
 
-  // ── Header ──
-  let y = addBrandedHeader(doc, { title: 'Investigation request', subtitle: `${total} test${total === 1 ? '' : 's'} requested`, hospitalName }, { includeDate: false });
-  const pr = PRIORITY_RGB[bundle.priority] ?? PRIORITY_RGB.routine;
-  const prWord = bundle.priority.toUpperCase();
-  font(10, 'bold', [255, 255, 255]);
-  const bw = doc.getTextWidth(prWord) + 8;
-  doc.setFillColor(...pr);
-  doc.roundedRect(W - M - bw, y - 17, bw, 7, 1.5, 1.5, 'F');
-  doc.text(prWord, W - M - bw / 2, y - 12.3, { align: 'center' });
+  let y = 0;
+  // ── Header and patient panel (at the top of every section's first page) ──
+  const top = (subtitle: string) => {
+    y = addBrandedHeader(doc, { title: 'Investigation request', subtitle, hospitalName }, { includeDate: false });
+    const pr = PRIORITY_RGB[bundle.priority] ?? PRIORITY_RGB.routine;
+    const prWord = bundle.priority.toUpperCase();
+    font(10, 'bold', [255, 255, 255]);
+    const bw = doc.getTextWidth(prWord) + 8;
+    doc.setFillColor(...pr);
+    doc.roundedRect(W - M - bw, y - 17, bw, 7, 1.5, 1.5, 'F');
+    doc.text(prWord, W - M - bw / 2, y - 12.3, { align: 'center' });
 
-  // ── Patient panel ──
-  const when = new Date(bundle.requestDate);
-  const pairs: [string, string][] = [
-    ['Patient', patientFullName(patient)],
-    ['Hospital no.', patient.hospitalNumber || '—'],
-    ['Age / sex', `${ageText(patient.dateOfBirth)} / ${patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : '—'}`],
-    ['Ward', patient.ward || '—'],
-    ['Requested', Number.isNaN(when.getTime()) ? '—' : when.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
-    ['Side', SIDE_WORD[bundle.affectedSide ?? 'na'] || 'Not applicable'],
-  ];
-  const wide: [string, string][] = [];
-  if (bundle.diagnosis?.trim()) wide.push(['Diagnosis', bundle.diagnosis.trim()]);
-  if (bundle.clinicalNotes?.trim()) wide.push(['Clinical notes', bundle.clinicalNotes.trim()]);
-  const colW = CW / 2;
-  const labelW = 26;
-  font(9.5);
-  const wideLines = wide.map(([, v]) => lines(v, CW - labelW - 6));
-  const panelH = 4 + Math.ceil(pairs.length / 2) * 6 + wideLines.reduce((n, l) => n + l.length * 4.4 + 1.6, 0) + 2;
-  doc.setFillColor(243, 244, 246); doc.setDrawColor(209, 213, 219); doc.setLineWidth(0.2);
-  doc.roundedRect(M, y, CW, panelH, 2, 2, 'FD');
-  let py = y + 6;
-  pairs.forEach(([k, v], i) => {
-    const x = M + 3 + (i % 2) * colW;
-    font(8.5, 'bold', [75, 85, 99]); doc.text(k, x, py);
-    font(9.5, i === 0 ? 'bold' : 'normal'); doc.text(lines(v, colW - labelW - 6)[0], x + labelW, py);
-    if (i % 2 === 1) py += 6;
-  });
-  if (pairs.length % 2) py += 6;
-  wide.forEach(([k], i) => {
-    font(8.5, 'bold', [75, 85, 99]); doc.text(k, M + 3, py);
-    font(9.5, k === 'Diagnosis' ? 'bold' : 'normal');
-    for (const l of wideLines[i]) { doc.text(l, M + 3 + labelW, py); py += 4.4; }
-    py += 1.6;
-  });
-  y += panelH + 6;
+    const when = new Date(bundle.requestDate);
+    const pairs: [string, string][] = [
+      ['Patient', patientFullName(patient)],
+      ['Hospital no.', patient.hospitalNumber || '—'],
+      ['Age / sex', `${ageText(patient.dateOfBirth)} / ${patient.gender ? patient.gender.charAt(0).toUpperCase() + patient.gender.slice(1) : '—'}`],
+      ['Ward', patient.ward || '—'],
+      ['Requested', Number.isNaN(when.getTime()) ? '—' : when.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })],
+      ['Side', SIDE_WORD[bundle.affectedSide ?? 'na'] || 'Not applicable'],
+    ];
+    const wide: [string, string][] = [];
+    if (bundle.diagnosis?.trim()) wide.push(['Diagnosis', bundle.diagnosis.trim()]);
+    if (bundle.clinicalNotes?.trim()) wide.push(['Clinical notes', bundle.clinicalNotes.trim()]);
+    const colW = CW / 2;
+    const labelW = 26;
+    font(9.5);
+    const wideLines = wide.map(([, v]) => lines(v, CW - labelW - 6));
+    const panelH = 4 + Math.ceil(pairs.length / 2) * 6 + wideLines.reduce((n, l) => n + l.length * 4.4 + 1.6, 0) + 2;
+    doc.setFillColor(243, 244, 246); doc.setDrawColor(209, 213, 219); doc.setLineWidth(0.2);
+    doc.roundedRect(M, y, CW, panelH, 2, 2, 'FD');
+    let py = y + 6;
+    pairs.forEach(([k, v], i) => {
+      const x = M + 3 + (i % 2) * colW;
+      font(8.5, 'bold', [75, 85, 99]); doc.text(k, x, py);
+      font(9.5, i === 0 ? 'bold' : 'normal'); doc.text(lines(v, colW - labelW - 6)[0], x + labelW, py);
+      if (i % 2 === 1) py += 6;
+    });
+    if (pairs.length % 2) py += 6;
+    wide.forEach(([k], i) => {
+      font(8.5, 'bold', [75, 85, 99]); doc.text(k, M + 3, py);
+      font(9.5, k === 'Diagnosis' ? 'bold' : 'normal');
+      for (const l of wideLines[i]) { doc.text(l, M + 3 + labelW, py); py += 4.4; }
+      py += 1.6;
+    });
+    y += panelH + 6;
+  };
 
   // ── Tests ──
-  const cols = { no: M + 2, test: M + 10, group: M + 98, notes: M + 146, box: W - M - 7.5 };
+  const cols = { no: M + 2, test: M + 10, group: M + 88, notes: M + 128, box: W - M - 7.5 };
   const tableHead = () => {
     doc.setFillColor(31, 41, 55); doc.rect(M, y, CW, 7, 'F');
     font(8.5, 'bold', [255, 255, 255]);
@@ -151,44 +158,9 @@ export function buildInvestigationRequestPdf(bundle: InvestigationRequestBundle,
     y += 7;
   };
   const newPage = () => { doc.addPage(); y = 20; };
-  font(12, 'bold'); doc.text('Tests requested', M, y); y += 4;
-  tableHead();
-  let n = 0;
-  for (const s of sections) {
-    const deptBar = (cont: boolean) => {
-      doc.setFillColor(224, 231, 255); doc.rect(M, y, CW, 6.5, 'F');
-      font(9.5, 'bold', [30, 27, 75]);
-      doc.text(`${s.title}${cont ? ' (continued)' : ''}`, M + 2, y + 4.5);
-      font(8.5, 'normal', [55, 65, 81]);
-      doc.text(`${s.rows.length} test${s.rows.length === 1 ? '' : 's'}`, W - M - 2, y + 4.5, { align: 'right' });
-      y += 6.5;
-    };
-    if (y + 6.5 + 7 > BOTTOM) { newPage(); tableHead(); }
-    deptBar(false);
-    s.rows.forEach((r, i) => {
-      font(9.5);
-      const tl = lines(r.name, cols.group - cols.test - 3);
-      font(8.5);
-      const gl = lines(r.group, cols.notes - cols.group - 3);
-      const nl = r.notes ? lines(r.notes, cols.box - cols.notes - 4) : [];
-      const rh = Math.max(tl.length * 4, gl.length * 3.5, nl.length * 3.5) + 1.6;
-      if (y + rh > BOTTOM) { newPage(); tableHead(); deptBar(true); }
-      n++;
-      if (i % 2) { doc.setFillColor(249, 250, 251); doc.rect(M, y, CW, rh, 'F'); }
-      font(8.5, 'normal', [107, 114, 128]); doc.text(String(n), cols.no, y + 3.9);
-      font(9.5); tl.forEach((l, j) => doc.text(l, cols.test, y + 3.9 + j * 4));
-      font(8.5, 'normal', [75, 85, 99]); gl.forEach((l, j) => doc.text(l, cols.group, y + 3.8 + j * 3.5));
-      font(8.5, 'italic'); nl.forEach((l, j) => doc.text(l, cols.notes, y + 3.8 + j * 3.5));
-      doc.setDrawColor(107, 114, 128); doc.setLineWidth(0.25); doc.rect(cols.box, y + 1, 3.4, 3.4);
-      doc.setDrawColor(229, 231, 235); doc.setLineWidth(0.2); doc.line(M, y + rh, W - M, y + rh);
-      y += rh;
-    });
-  }
-  if (!total) { font(9.5, 'italic', [107, 114, 128]); doc.text('No tests ticked on this request.', M + 2, y + 5); y += 8; }
 
-  // ── Requester and laboratory blocks ──
+  // ── Requester and department blocks (on each section, so each page can go to its own department) ──
   const boxH = 34;
-  if (y + 8 + boxH > BOTTOM) newPage(); else y += 8;
   const half = (CW - 6) / 2;
   const block = (x: number, title: string, rowsText: [string, string][]) => {
     doc.setDrawColor(156, 163, 175); doc.setLineWidth(0.3); doc.roundedRect(x, y, half, boxH, 2, 2, 'S');
@@ -201,19 +173,59 @@ export function buildInvestigationRequestPdf(bundle: InvestigationRequestBundle,
       by += 5.5;
     }
   };
-  block(M, 'Requested by', [
-    ['Name', bundle.requestedByName || ''],
-    ['Designation', bundle.clinicianDesignation || ''],
-    ['Contact', bundle.clinicianBleep || ''],
-    ['Signature', ''],
-  ]);
-  block(M + half + 6, 'For laboratory use', [
-    ['Received (date/time)', ''],
-    ['Received by', ''],
-    ['Sample condition', ''],
-    ['Lab number', ''],
-  ]);
-  y += boxH;
+  const signOff = (category: string) => {
+    if (y + 8 + boxH > BOTTOM) newPage(); else y += 8;
+    block(M, 'Requested by', [
+      ['Name', bundle.requestedByName || ''],
+      ['Designation', bundle.clinicianDesignation || ''],
+      ['Contact', bundle.clinicianBleep || ''],
+      ['Signature', ''],
+    ]);
+    block(M + half + 6, isLabSection(category) ? 'For laboratory use' : 'For department use', isLabSection(category)
+      ? [['Received (date/time)', ''], ['Received by', ''], ['Sample condition', ''], ['Lab number', '']]
+      : [['Received (date/time)', ''], ['Received by', ''], ['Appointment', ''], ['Report number', '']]);
+    y += boxH;
+  };
+
+  sections.forEach((s, si) => {
+    if (si > 0) doc.addPage();
+    const many = sections.length > 1 ? ` · request ${si + 1} of ${sections.length}` : '';
+    top(`${s.title}: ${s.rows.length} test${s.rows.length === 1 ? '' : 's'}${many}`);
+    font(12, 'bold'); doc.text('Tests requested', M, y); y += 4;
+    tableHead();
+    const deptBar = (cont: boolean) => {
+      doc.setFillColor(224, 231, 255); doc.rect(M, y, CW, 6.5, 'F');
+      font(9.5, 'bold', [30, 27, 75]);
+      doc.text(`${s.title}${cont ? ' (continued)' : ''}`, M + 2, y + 4.5);
+      font(8.5, 'normal', [55, 65, 81]);
+      doc.text(`${s.rows.length} test${s.rows.length === 1 ? '' : 's'}`, W - M - 2, y + 4.5, { align: 'right' });
+      y += 6.5;
+    };
+    deptBar(false);
+    s.rows.forEach((r, i) => {
+      font(9.5);
+      const tl = lines(r.name, cols.group - cols.test - 3);
+      font(8.5);
+      const gl = lines(r.group, cols.notes - cols.group - 3);
+      const nl = r.notes ? lines(r.notes, cols.box - cols.notes - 4) : [];
+      const rh = Math.max(tl.length * 4, gl.length * 3.5, nl.length * 3.5) + 1.6;
+      if (y + rh > BOTTOM) { newPage(); tableHead(); deptBar(true); }
+      if (i % 2) { doc.setFillColor(249, 250, 251); doc.rect(M, y, CW, rh, 'F'); }
+      font(8.5, 'normal', [107, 114, 128]); doc.text(String(i + 1), cols.no, y + 3.9);
+      font(9.5); tl.forEach((l, j) => doc.text(l, cols.test, y + 3.9 + j * 4));
+      font(8.5, 'normal', [75, 85, 99]); gl.forEach((l, j) => doc.text(l, cols.group, y + 3.8 + j * 3.5));
+      font(8.5, 'italic'); nl.forEach((l, j) => doc.text(l, cols.notes, y + 3.8 + j * 3.5));
+      doc.setDrawColor(107, 114, 128); doc.setLineWidth(0.25); doc.rect(cols.box, y + 1, 3.4, 3.4);
+      doc.setDrawColor(229, 231, 235); doc.setLineWidth(0.2); doc.line(M, y + rh, W - M, y + rh);
+      y += rh;
+    });
+    signOff(s.category);
+  });
+  if (!sections.length) {
+    top('No tests requested');
+    font(9.5, 'italic', [107, 114, 128]); doc.text('No tests ticked on this request.', M + 2, y + 5); y += 8;
+    signOff('');
+  }
 
   // ── Footer on every page ──
   const pages = doc.getNumberOfPages();

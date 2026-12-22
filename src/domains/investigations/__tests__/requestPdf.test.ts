@@ -4,7 +4,8 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { InvestigationRequestBundle, InvestigationRequestItem, Patient } from '../../../types';
 import { INVESTIGATION_CATALOG } from '../../../services/investigationRequestService';
-import { ageText, buildInvestigationRequestPdf, departmentTitle, investigationRequestFileName, modifierText, requestSections } from '../requestPdf';
+import { ageText, buildInvestigationRequestPdf, departmentTitle, investigationRequestFileName, isLabSection, modifierText, requestSections } from '../requestPdf';
+import { categoryOfText } from '../../surgery/preop/investigationBundle';
 
 const patient = {
   id: 'pt-test', firstName: 'Ada', lastName: 'Testpatient', hospitalNumber: 'CB0000001', gender: 'female',
@@ -26,6 +27,32 @@ const bundle = (items: InvestigationRequestItem[]): InvestigationRequestBundle =
 });
 
 const allCodes = INVESTIGATION_CATALOG.flatMap(c => c.groups.flatMap(g => g.items.map(i => i.code)));
+
+describe('ultrasound and echocardiography catalogue', () => {
+  const cat = (id: string) => INVESTIGATION_CATALOG.find(c => c.category === id)!;
+  it('has its own Ultrasound and Echocardiography sections, and none left under CT/MRI or the cardiac work-up', () => {
+    expect(cat('ultrasound').groups.length).toBeGreaterThanOrEqual(5);
+    expect(cat('echocardiography').groups.flatMap(g => g.items.map(i => i.code))).toEqual(expect.arrayContaining(['tte', 'tee', 'stress_echo', 'dobutamine_echo']));
+    expect(cat('advanced_imaging').groups.some(g => /ultrasound/i.test(g.group))).toBe(false);
+    expect(cat('cardiac_preop').groups.some(g => /echo/i.test(g.group))).toBe(false);
+  });
+  it('abdominopelvic ultrasound offers optional focus areas and a clinical question', () => {
+    const it = cat('ultrasound').groups.flatMap(g => g.items).find(i => i.code === 'us_abdominopelvic')!;
+    expect(it.focusOptions).toEqual(expect.arrayContaining(['Liver', 'Kidneys', 'Uterus', 'Prostate', 'Free fluid / ascites']));
+    expect(it.askFocus).toBe(true);
+  });
+  it('codes are unique, and no focus choice has a comma (they are saved comma-joined)', () => {
+    expect(new Set(allCodes).size).toBe(allCodes.length);
+    for (const c of INVESTIGATION_CATALOG) for (const g of c.groups) for (const i of g.items) for (const f of i.focusOptions ?? []) expect(f, f).not.toContain(',');
+  });
+  it('free-text lines from procedure modules land in the right section', () => {
+    expect(categoryOfText('Abdominal ultrasound')).toBe('ultrasound');
+    expect(categoryOfText('Echocardiogram')).toBe('echocardiography');
+    expect(categoryOfText('Doppler ultrasound of the leg')).toBe('vascular');
+    expect(categoryOfText('CT abdomen')).toBe('advanced_imaging');
+    expect(categoryOfText('ECG')).toBe('cardiac_preop');
+  });
+});
 
 describe('investigation request PDF', () => {
   it('lists only ticked tests, by department, in catalogue order', () => {
@@ -76,10 +103,31 @@ describe('investigation request PDF', () => {
     expect(raw).not.toContain('Peripheral Blood Film');
   });
 
-  it('a request of 16 tests across two departments, with notes and a diagnosis, still fits one page', () => {
+  it('16 tests across two departments: one page per department, each with the patient and its own sign-off', () => {
     const codes = ['fbc', 'ddimer', 'crossmatch', 'esr', 'crp', 'urea', 'creatinine', ...allCodes.filter(c => /bil|^alt$|^ast$|^alp$|^ggt$|^tp$|albumin|^calcium$|^uric/.test(c))].slice(0, 16);
     expect(codes).toHaveLength(16);
-    expect(buildInvestigationRequestPdf(bundle(codes.map(c => item(c, true, c === 'crossmatch' ? { units: 2 } : undefined))), patient).getNumberOfPages()).toBe(1);
+    const doc = buildInvestigationRequestPdf(bundle(codes.map(c => item(c, true, c === 'crossmatch' ? { units: 2 } : undefined))), patient);
+    expect(doc.getNumberOfPages()).toBe(2);
+    const raw = doc.output();
+    expect(raw.split('Ada Testpatient').length - 1).toBe(2);
+    expect(raw.split('For laboratory use').length - 1).toBe(2);
+    expect(raw).toContain('request 1 of 2');
+    expect(raw).toContain('request 2 of 2');
+  });
+
+  it('ultrasound and echo each get their own page, for the department (not the laboratory)', () => {
+    const b = bundle([item('fbc'), item('us_abdominopelvic', true, { focus: 'Liver, Kidneys', question: 'Cause of the right upper quadrant pain?' }), item('tte', true, { focus: 'Valves' })]);
+    expect(requestSections(b).map(s => s.title)).toEqual(['Hematology', 'Ultrasound', 'Echocardiography']);
+    expect(requestSections(b)[1].rows[0].notes).toBe('Focus: Liver, Kidneys, Question: Cause of the right upper quadrant pain?');
+    const doc = buildInvestigationRequestPdf(b, patient);
+    expect(doc.getNumberOfPages()).toBe(3);
+    const raw = doc.output();
+    expect(raw.split('For laboratory use').length - 1).toBe(1);
+    expect(raw.split('For department use').length - 1).toBe(2);
+    expect(raw).toContain('Abdominopelvic Ultrasound');
+    expect(raw).toContain('Focus: Liver');
+    expect(isLabSection('hematology')).toBe(true);
+    expect(isLabSection('ultrasound')).toBe(false);
   });
 
   it('a very long request flows onto more pages with numbered footers', () => {

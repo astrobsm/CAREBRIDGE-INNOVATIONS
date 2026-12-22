@@ -6158,8 +6158,10 @@ export type InvestigationCategory =
   | 'microbiology'
   | 'plain_xray'
   | 'advanced_imaging'
+  | 'ultrasound'
   | 'vascular'
   | 'cardiac_preop'
+  | 'echocardiography'
   | 'histopathology'
   | 'consultation'
   | 'wound_classification';
