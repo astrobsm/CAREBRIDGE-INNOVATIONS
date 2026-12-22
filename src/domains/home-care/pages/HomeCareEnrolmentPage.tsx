@@ -394,7 +394,7 @@ export default function HomeCareEnrolmentPage() {
             </>
           )}
           <table className="w-full text-sm mt-2"><tbody>
-            {fees.lines.map((l, i) => <tr key={i} className="border-b"><td className="py-1">{l.label}<span className="block text-xs text-gray-500">{l.note}</span></td><td className="text-right">{naira(l.amount)}</td></tr>)}
+            {fees.lines.map((l, i) => <tr key={i} className="border-b"><td className="py-1">{l.label}<span className="block text-xs text-gray-500">{l.note}</span>{l.basis === 'per_visit' && l.total != null && <span className="block text-xs text-gray-700" data-testid="hc-fee-member-total">{naira(l.total)} for {l.weeks} week{l.weeks === 1 ? '' : 's'}</span>}</td><td className="text-right">{naira(l.amount)}</td></tr>)}
             <tr><td>Per week</td><td className="text-right">{naira(fees.perWeek)}</td></tr>
             <tr><td>{e.fees.planOptions ? `${planOf(e.fees)?.label ?? 'Plan'}${e.fees.planChoice ? '' : ' (until the family chooses)'}` : `Package (${fees.weeks} wk${fees.weeksAssumed ? ', assumed' : ''})`}</td><td className="text-right font-semibold">{naira(fees.packageTotal)}</td></tr>
             <tr><td>Up front</td><td className="text-right font-bold">{naira(fees.requiredUpfront)}</td></tr>

@@ -83,7 +83,7 @@ export function renderPlanPdf(e: HomeCareEnrolment, p: PatientBasics, s: HomeCar
   const d = patientDocument(e, p, s, now, agreementVersionFor(e));
   const doc = createSafePDF('p', 'mm', 'a4');
   let y = header(doc, 'HOME-CARE PLAN', d, e, p);
-  y = section(doc, y, 'Care team', d.team.map(m => `${m.role}${m.name ? ` - ${m.name}` : ''}${m.isLead ? ' (lead)' : ''}${m.visitsPerWeek ? `, ${m.visitsPerWeek} visit(s) a week` : ''}`));
+  y = section(doc, y, 'Care team', d.team.map(m => `${m.role}${m.name ? ` - ${m.name}` : ''}${m.isLead ? ' (lead)' : ''}${m.visitsPerWeek ? `, ${m.visitsPerWeek} visit(s) a week` : ''}${m.weeks ? ` for ${m.weeks} week(s)` : ''}`));
   for (const sec of d.plan) y = section(doc, y, sec.title, sec.lines);
   y = section(doc, y, 'Fees', feeLines(d));
   if (d.payment.accountNumber || d.payment.note) y = section(doc, y, 'How to pay', paymentLines(d));

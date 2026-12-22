@@ -32,7 +32,7 @@
  * and FLAGGED on top when the visit has a location / time anomaly or a red flag.
  */
 
-import { activeMembers } from '../fees';
+import { activeMembers, ownWeeks } from '../fees';
 import type { HomeCareEnrolment, TeamMember } from '../types';
 import { ANOMALY_FLAGS, type HomeCareDutyEvent, type HomeCareVisit, type VisitFlag } from './visitTypes';
 
@@ -254,6 +254,11 @@ export function expectedDuties(e: HomeCareEnrolment, from: string, to: string): 
   for (const m of activeMembers(e.team)) {
     const r = readPattern(m.visitPattern, m.visitsPerWeek);
     if (!r.days.length && !r.flexiblePerWeek) continue;
+    // A member who works fewer weeks: no duties after their last week (counted from the start of care).
+    const own = ownWeeks(m);
+    const mEnd = own != null ? addDays(period.start, own * 7 - 1) : null;
+    const mHi = mEnd && mEnd < hi ? mEnd : hi;
+    if (lo > mHi) continue;
     const base = {
       enrolmentId: e.id, patientId: e.patientId, memberKey: m.id, memberName: m.name || 'Team member', memberPhone: m.phone,
       role: m.role, roleDetail: m.roleDetail, minutes: m.visitMinutes,
@@ -263,7 +268,7 @@ export function expectedDuties(e: HomeCareEnrolment, from: string, to: string): 
       // Fixed duties on the named days.
       for (const d of r.days) {
         const date = addDays(ws, d);
-        if (date < lo || date > hi) continue;
+        if (date < lo || date > mHi) continue;
         for (let k = 0; k < r.perDay; k++) {
           const time = r.times[k];
           out.push({
@@ -276,7 +281,8 @@ export function expectedDuties(e: HomeCareEnrolment, from: string, to: string): 
       // Flexible duties: so many in the week, pro-rated for a part week of care.
       if (r.flexiblePerWeek) {
         const first = ws < period.start ? period.start : ws;
-        const last = period.end && period.end < we ? period.end : we;
+        const pEnd = mEnd && (!period.end || mEnd < period.end) ? mEnd : period.end;
+        const last = pEnd && pEnd < we ? pEnd : we;
         const careDays = daysBetween(first, last) + 1;
         if (careDays <= 0) continue;
         const n = careDays >= 7 ? r.flexiblePerWeek : Math.max(1, Math.round((r.flexiblePerWeek * careDays) / 7));

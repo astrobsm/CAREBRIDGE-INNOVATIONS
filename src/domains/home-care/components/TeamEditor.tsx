@@ -11,7 +11,7 @@ import HeadshotThumb from '../../headshots/HeadshotThumb';
 import { db } from '../../../database/db';
 import { useOnline } from '../../review-share/components/ShareForReviewSheet';
 import { hivDefaultFor, hivOn } from '../conditions';
-import { naira } from '../fees';
+import { naira, ownWeeks } from '../fees';
 import { REGISTRATION_FLAG_TEXT, profileOptionLabel, registrationFlag, teamMemberFromProfile, type TeamProfileRow } from '../intakeMapping';
 import { listDirectory } from '../intakeService';
 import { emptyPhotoSources, fetchProfilePhoto, fetchTeamPhotos, memberHeadshot, userPhotoMap, type TeamPhotoSources } from '../memberPhotos';
@@ -106,6 +106,7 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
             {m.invite ? ` · invited ${new Date(m.invite.sentAt).toLocaleDateString('en-GB')}` : ' · not invited'}
             {m.response ? ` · ${m.response.decision === 'accept' ? 'accepted' : 'declined'}` : m.invite ? ' · awaiting answer' : ''}
             {m.feePerVisit != null ? ` · ${naira(m.feePerVisit)}/visit (${m.feeSource === 'member' ? 'their fee' : 'set here'})` : ''}
+            {ownWeeks(m) != null ? ` · ${ownWeeks(m)} week${ownWeeks(m) === 1 ? '' : 's'} only` : ''}
             {m.profileId ? ' · from the team directory' : ''}
           </p>
           {(() => {
@@ -125,6 +126,8 @@ export default function TeamEditor({ e, onChange, disabled, ageGroup }: {
             <Num label="Minutes per visit" value={m.visitMinutes} onChange={v => set(m.id, { visitMinutes: v })} />
             <Text label="When (days / times)" value={m.visitPattern} onChange={v => set(m.id, { visitPattern: v })} placeholder="Mon, Wed, Fri mornings" />
             <Num label="Fee per visit (₦)" value={m.feePerVisit} onChange={v => set(m.id, { feePerVisit: v, feeSource: 'coordinator' })} help="Or leave for the member to propose on their link." />
+            <Num label="Weeks they work" value={m.weeks} onChange={v => set(m.id, { weeks: v })} testId={`hc-member-weeks-${m.id}`}
+              help={ownWeeks(m) != null ? `From the start of care: fees and visits stop after week ${ownWeeks(m)}.` : 'Blank: the whole package. Set it when this member works fewer weeks (e.g. a nurse for the first week only).'} />
           </fieldset>
           <fieldset disabled={disabled} className="space-y-1">
             <Area label="Duties" value={m.duties} onChange={v => set(m.id, { duties: v })} rows={2} placeholder="e.g. Daily wound dressing, vital signs, medicines" />
