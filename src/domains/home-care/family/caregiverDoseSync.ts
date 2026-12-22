@@ -1,6 +1,9 @@
 /**
  * Copies the caregiver's medicine entries onto the patient's medication chart
- * (the rules: caregiverDoses.ts). Run on a staff device when the family's
+ * (the rules: caregiverDoses.ts). Since 20270106100000_home_care_family_doses_to_chart.sql
+ * the server puts each dose on the chart when the caregiver saves it (same id,
+ * same reading); this copy stays as the fallback (before that SQL is run, or
+ * if the server's copy failed: 'dose_chart_failed' in the link log). Run on a staff device when the family's
  * entries are read (the enrolment's Family tasks panel) and when the patient's
  * Medications tab opens; each entry is copied once (its id), so running it
  * again, or on several devices, adds nothing.
