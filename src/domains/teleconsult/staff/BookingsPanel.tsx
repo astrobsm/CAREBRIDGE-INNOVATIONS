@@ -1,0 +1,215 @@
+/**
+ * The bookings: waiting for payment, upcoming, and past. Each booking can be
+ * matched to a patient record (staff choose; suggestions only) and cancelled
+ * with a reason. WhatsApp messages are prepared for staff to send by hand.
+ */
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Link } from 'react-router-dom';
+import toast from 'react-hot-toast';
+import { MessageCircle, RefreshCw, UserCheck, Video, X } from 'lucide-react';
+import { db } from '../../../database/db';
+import { PatientSelector } from '../../../components/patient';
+import { canTeleconsult } from '../permissions';
+import { suggestPatients } from '../matching';
+import { cancelledMessage, heldMessage, waLink } from '../content/messages';
+import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosTime, nairaAmount } from '../timezone';
+import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking } from '../types';
+import { cancelBooking, linkPatient, listBookings, listEvents, type TeleconsultEvent } from '../teleconsultService';
+
+const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
+const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
+
+export default function BookingsPanel({ hospitalId, role, focusId }: { hospitalId: string; role: string; focusId?: string | null }) {
+  const [rows, setRows] = useState<TeleconsultBooking[] | null>(null);
+  const [error, setError] = useState('');
+  const [now, setNow] = useState(() => new Date());
+  const load = useCallback(async () => {
+    setError('');
+    try {
+      const from = new Date(Date.now() - 30 * 864e5).toISOString();
+      const to = new Date(Date.now() + 120 * 864e5).toISOString();
+      setRows(await listBookings({ hospitalId, fromIso: from, toIso: to }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [hospitalId]);
+  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
+  useEffect(() => { const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [load]);
+
+  const groups = useMemo(() => {
+    const list = rows ?? [];
+    const held = list.filter(b => b.booking_status === 'held' && isActiveBooking(b, now));
+    const upcoming = list.filter(b => b.booking_status === 'confirmed' && new Date(b.ends_at) >= now);
+    const rest = list.filter(b => !held.includes(b) && !upcoming.includes(b)).sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+    return { held, upcoming, rest };
+  }, [rows, now]);
+
+  if (error) return <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert" data-testid="tc-staff-error">{error}</p>;
+  if (!rows) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
+
+  return (
+    <div className="space-y-4" data-testid="tc-bookings">
+      <div className="flex justify-end"><button type="button" className={btn} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /> Refresh</button></div>
+      <Group title="Waiting for payment" empty="No holds waiting for payment." list={groups.held} now={now} role={role} onChanged={load} focusId={focusId} testId="tc-group-held" />
+      <Group title="Confirmed, coming up" empty="No confirmed video consultations coming up." list={groups.upcoming} now={now} role={role} onChanged={load} focusId={focusId} testId="tc-group-upcoming" />
+      <Group title="Past, expired and cancelled (last 30 days)" empty="Nothing here." list={groups.rest} now={now} role={role} onChanged={load} focusId={focusId} collapsed testId="tc-group-rest" />
+      <p className="text-xs text-gray-500">Times are {CLINIC_ZONE_LABEL}.</p>
+    </div>
+  );
+}
+
+function Group({ title, empty, list, now, role, onChanged, focusId, collapsed, testId }: {
+  title: string; empty: string; list: TeleconsultBooking[]; now: Date; role: string; onChanged: () => Promise<void>; focusId?: string | null; collapsed?: boolean; testId: string;
+}) {
+  const body = list.length === 0 ? <p className="text-sm text-gray-600">{empty}</p>
+    : <ul className="space-y-2">{list.map(b => <li key={b.id}><BookingCard b={b} now={now} role={role} onChanged={onChanged} open={focusId === b.id} /></li>)}</ul>;
+  if (collapsed) {
+    return (
+      <details className="rounded-xl border border-gray-200 p-3" data-testid={testId} open={!!focusId && list.some(b => b.id === focusId)}>
+        <summary className="cursor-pointer text-base font-semibold">{title} ({list.length})</summary>
+        <div className="mt-2">{body}</div>
+      </details>
+    );
+  }
+  return (
+    <section className="space-y-2" data-testid={testId}>
+      <h2 className="text-base font-semibold">{title} ({list.length})</h2>
+      {body}
+    </section>
+  );
+}
+
+function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
+  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail'>(open ? 'match' : '');
+  const status = shownBookingStatus(b, now);
+  const holdLeft = new Date(b.hold_expires_at).getTime() - now.getTime();
+  const canAct = canTeleconsult(role, 'book') || canTeleconsult(role, 'payments');
+  const active = b.booking_status === 'held' || b.booking_status === 'confirmed';
+  const msg = heldMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at, amount: Number(b.fee_quoted) });
+  const wa = waLink(b.phone, msg);
+  return (
+    <article className={`rounded-xl border p-3 space-y-2 ${open ? 'border-teal-600 ring-2 ring-teal-200' : 'border-gray-200'}`} data-testid="tc-booking">
+      <div className="flex flex-wrap items-start gap-2">
+        <Video size={18} className="mt-0.5 text-teal-700" aria-hidden="true" />
+        <div className="flex-1 min-w-[12rem]">
+          <p className="font-semibold">{b.patient_name} <span className="text-sm font-normal text-gray-600">· {b.reference}</span></p>
+          <p className="text-sm text-gray-800">{lagosDate(b.starts_at)}, {lagosTime(b.starts_at)} · {b.clinician_name} · {VISIT_KIND_LABEL[b.visit_kind]} · {nairaAmount(b.fee_quoted)}</p>
+          <p className="text-sm text-gray-600">{b.phone}{b.guardian_name ? ` · Guardian: ${b.guardian_name} (${b.guardian_relationship}), ${b.guardian_phone}` : ''}</p>
+          <p className="text-sm text-gray-700">Reason: {b.reason}</p>
+        </div>
+        <div className="flex flex-wrap gap-1">
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold" data-testid="tc-staff-booking-status">{BOOKING_STATUS_LABEL[status]}</span>
+          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${b.payment_status === 'confirmed' || b.payment_status === 'waived' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>{PAYMENT_STATUS_LABEL[b.payment_status]}</span>
+          {b.patient_id ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">Patient matched</span>
+            : <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Not matched</span>}
+        </div>
+      </div>
+      {b.booking_status === 'held' && b.payment_status === 'unpaid' && holdLeft > 0 && (
+        <p className="text-sm text-amber-900">Hold ends in {countdown(holdLeft)}.</p>
+      )}
+      {b.cancel_reason && <p className="text-sm text-gray-700">Cancelled: {b.cancel_reason}</p>}
+      <div className="flex flex-wrap gap-2">
+        {b.patient_id && <Link to={`/patients/${b.patient_id}`} className={btn}>Open patient</Link>}
+        {canTeleconsult(role, 'book') && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'match' ? '' : 'match')} data-testid="tc-match"><UserCheck size={16} aria-hidden="true" /> {b.patient_id ? 'Change patient' : 'Match patient'}</button>}
+        {wa && active && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
+        {canAct && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'cancel' ? '' : 'cancel')} data-testid="tc-staff-cancel"><X size={16} aria-hidden="true" /> Cancel</button>}
+        <button type="button" className={btn} onClick={() => setPanel(panel === 'trail' ? '' : 'trail')}>History</button>
+      </div>
+      {panel === 'match' && <MatchPatient b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
+      {panel === 'cancel' && <CancelBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
+      {panel === 'trail' && <Trail bookingId={b.id} />}
+    </article>
+  );
+}
+
+function MatchPatient({ b, onDone }: { b: TeleconsultBooking; onDone: () => Promise<void> }) {
+  const patients = useLiveQuery(() => db.patients.toArray(), []) ?? [];
+  const suggestions = useMemo(() => suggestPatients(b, patients), [b, patients]);
+  const [picked, setPicked] = useState<string | undefined>(b.patient_id ?? undefined);
+  const [busy, setBusy] = useState(false);
+  async function link(id: string) {
+    setBusy(true);
+    try {
+      await linkPatient(b.id, id);
+      toast.success('Booking matched to the patient record.');
+      await onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="rounded-lg border border-sky-200 bg-sky-50 p-3 space-y-2" data-testid="tc-match-panel">
+      <p className="text-sm">Suggestions from the patient register (phone, date of birth {b.date_of_birth}, name). Check before matching: nothing is matched automatically.</p>
+      {suggestions.length === 0 && <p className="text-sm text-gray-700">No likely match on this device.</p>}
+      <ul className="space-y-1">
+        {suggestions.map(s => (
+          <li key={s.patient.id} className="flex flex-wrap items-center gap-2 rounded-lg bg-white p-2">
+            <span className="flex-1 text-sm"><strong>{s.patient.firstName} {s.patient.lastName}</strong> · {s.patient.hospitalNumber} · {s.reasons.join(', ')}</span>
+            <button type="button" className={btnPrimary} disabled={busy} onClick={() => void link(s.patient.id)} data-testid="tc-match-suggestion">This is the patient</button>
+          </li>
+        ))}
+      </ul>
+      <PatientSelector value={picked} onChange={id => setPicked(id)} label="Or search the register" />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btnPrimary} disabled={busy || !picked} onClick={() => picked && void link(picked)} data-testid="tc-match-save">Match to the chosen patient</button>
+        <Link to="/patients/new" className={btn} target="_blank" rel="noopener">Register a new patient (new tab)</Link>
+      </div>
+      <p className="text-xs text-gray-600">After registering a new patient, let this device sync, then search for them here.</p>
+    </div>
+  );
+}
+
+function CancelBooking({ b, onDone }: { b: TeleconsultBooking; onDone: () => Promise<void> }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const wa = waLink(b.phone, cancelledMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at }, reason));
+  async function go() {
+    setBusy(true);
+    try {
+      await cancelBooking(b.id, reason);
+      toast.success(b.payment_status === 'confirmed' ? 'Cancelled. The payment is now marked refund due.' : 'Cancelled.');
+      await onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="rounded-lg border border-red-200 bg-red-50 p-3 space-y-2" data-testid="tc-cancel-panel">
+      <label className="block text-sm font-medium">Reason (the patient is told)
+        <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} data-testid="tc-cancel-reason" />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className="min-h-[44px] px-4 rounded-lg bg-red-700 text-white text-sm font-semibold disabled:opacity-50" disabled={busy || reason.trim().length < 3} onClick={() => void go()} data-testid="tc-cancel-confirm">Cancel the booking</button>
+        {wa && reason.trim().length >= 3 && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
+      </div>
+    </div>
+  );
+}
+
+const EVENT_LABEL: Record<string, string> = {
+  reserved: 'Booked online (time held)', opened: 'Patient opened the page', wrong_pin: 'Wrong PIN', link_locked: 'Link locked (wrong PINs)',
+  link_revoked_pin: 'Link closed (too many wrong PINs)', hold_expired: 'Hold ended (not paid in time)', cancelled_by_patient: 'Cancelled by the patient',
+  cancelled_by_staff: 'Cancelled by staff', patient_linked: 'Matched to a patient record', patient_relinked: 'Matched to a different patient record',
+};
+
+function Trail({ bookingId }: { bookingId: string }) {
+  const [events, setEvents] = useState<TeleconsultEvent[] | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => { listEvents(bookingId).then(setEvents).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e))); }, [bookingId]);
+  if (error) return <p className="text-sm text-red-800">{error}</p>;
+  if (!events) return <p className="text-sm text-gray-600">Loading…</p>;
+  return (
+    <ol className="rounded-lg bg-gray-50 p-3 text-sm space-y-1" data-testid="tc-trail">
+      {events.map(e => (
+        <li key={e.id}>{lagosDate(e.at)} {lagosTime(e.at)} · {EVENT_LABEL[e.event] ?? e.event.replace(/_/g, ' ')}{e.actor_name ? ` · ${e.actor_name}` : ''}</li>
+      ))}
+    </ol>
+  );
+}

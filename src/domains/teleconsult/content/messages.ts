@@ -1,0 +1,47 @@
+/**
+ * WhatsApp messages STAFF send by hand (wa.me links: the app never sends
+ * anything by itself). They carry the link, never the PIN.
+ *
+ * DRAFT: wording for the owner's review.
+ */
+
+import { CLINIC_ZONE_LABEL, lagosDate, lagosTime, nairaAmount } from '../timezone';
+
+export interface MessageFacts {
+  patientName: string;
+  reference: string;
+  clinicianName: string;
+  startsAt: string;
+  amount?: number;
+  link?: string;
+}
+
+const firstName = (name: string) => (name || '').trim().split(/\s+/)[0] || 'there';
+const when = (at: string) => `${lagosDate(at)} at ${lagosTime(at)} (${CLINIC_ZONE_LABEL})`;
+
+export function heldMessage(f: MessageFacts): string {
+  return [
+    `Hello ${firstName(f.patientName)}, this is about your video consultation request ${f.reference} with ${f.clinicianName} on ${when(f.startsAt)}.`,
+    f.amount ? `The fee is ${nairaAmount(f.amount)}. Your appointment is confirmed only when we have seen the money in our account.` : '',
+    f.link ? `Your private page (pay, follow the booking, join the call): ${f.link}` : '',
+    'Open it with the 4-digit PIN you chose when booking. We will never ask you for the PIN.',
+  ].filter(Boolean).join('\n\n');
+}
+
+export function cancelledMessage(f: MessageFacts, reason: string): string {
+  return [
+    `Hello ${firstName(f.patientName)}, your video consultation ${f.reference} on ${when(f.startsAt)} has been cancelled.`,
+    reason ? `Reason: ${reason}` : '',
+    'If you had already paid, we will contact you about a refund or a new appointment, whichever you prefer.',
+  ].filter(Boolean).join('\n\n');
+}
+
+/** A wa.me link for a Nigerian number (0803..., +234...). */
+export function waLink(phone: string, text: string): string | null {
+  const digits = (phone || '').replace(/\D/g, '');
+  let intl: string | null = null;
+  if (/^0[789][01]\d{8}$/.test(digits)) intl = `234${digits.slice(1)}`;
+  else if (/^234[789][01]\d{8}$/.test(digits)) intl = digits;
+  else if (/^[789][01]\d{8}$/.test(digits)) intl = `234${digits}`;
+  return intl ? `https://wa.me/${intl}?text=${encodeURIComponent(text)}` : null;
+}

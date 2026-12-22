@@ -11,6 +11,7 @@
  */
 
 import { WEBSITE_EDITOR_ROLES } from '../../domains/public-site/admin/rules';
+import { teleconsultRoles } from '../../domains/teleconsult/permissions';
 
 export type MenuIconKey =
   | 'home' | 'users' | 'userPlus' | 'calendar' | 'scissors' | 'testTube'
@@ -19,7 +20,7 @@ export type MenuIconKey =
   | 'shield' | 'wind' | 'footprints' | 'heartPulse' | 'apple' | 'clipboard'
   | 'activity' | 'bed' | 'cart' | 'wallet' | 'heart' | 'gitMerge'
   | 'building' | 'message' | 'send' | 'droplets' | 'microscope' | 'pill'
-  | 'fileText' | 'presentation' | 'flask' | 'stethoscope' | 'globe';
+  | 'fileText' | 'presentation' | 'flask' | 'stethoscope' | 'globe' | 'video';
 
 export interface MenuLink {
   name: string;
@@ -211,6 +212,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
       { name: 'Ward rounds', href: '/ward-rounds', icon: 'clipboard', permission: 'create_encounters' },
       // Under More to keep the top level slim (owner may promote it); also opened from the patient's quick actions.
       { name: 'Home care', href: '/home-care', icon: 'heart', permission: 'view_patients', keywords: 'home visits nursing domiciliary community care team agreement' },
+      // Online booking stays closed until an admin sets the fee, bank account, clinicians and times (Settings tab).
+      { name: 'Video consultations', href: '/teleconsultations', icon: 'video', roles: teleconsultRoles('view'), keywords: 'teleconsultation telemedicine video call online consultation remote' },
       { name: 'Doctor reviews', href: '/dr-reviews', icon: 'stethoscope', permission: 'create_encounters', keywords: 'review' },
     ],
   },

@@ -1,0 +1,86 @@
+/**
+ * /teleconsultations — the staff screen for video consultations.
+ *   Bookings      held (waiting for payment), upcoming, past; match the patient, cancel
+ *   Availability  weekly times, one-off openings and blocked dates per clinician
+ *   Settings      fee, bank account, clinicians, the rules (hospital admin)
+ * Online only (no device copy): see teleconsultService.ts.
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { Video, WifiOff } from 'lucide-react';
+import { db } from '../../../database/db';
+import { useAuth } from '../../../contexts/AuthContext';
+import { useOnline } from '../../review-share/components/ShareForReviewSheet';
+import { canTeleconsult } from '../permissions';
+import { teleconsultBookLink } from '../route';
+import BookingsPanel from './BookingsPanel';
+import AvailabilityPanel from './AvailabilityPanel';
+import SettingsPanel from './SettingsPanel';
+
+type Tab = 'bookings' | 'availability' | 'settings';
+
+export default function TeleconsultPage() {
+  const { user } = useAuth();
+  const online = useOnline();
+  const [params, setParams] = useSearchParams();
+  const role = user?.role;
+  const hospitals = useLiveQuery(() => db.hospitals.toArray(), []) ?? [];
+  const [hospitalId, setHospitalId] = useState<string>(user?.hospitalId ?? '');
+  useEffect(() => { if (!hospitalId && user?.hospitalId) setHospitalId(user.hospitalId); }, [user?.hospitalId, hospitalId]);
+  useEffect(() => { if (!hospitalId && hospitals.length === 1) setHospitalId(hospitals[0].id); }, [hospitals, hospitalId]);
+
+  const tab: Tab = (['bookings', 'availability', 'settings'] as const).find(t => t === params.get('tab')) ?? 'bookings';
+  const setTab = (t: Tab) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
+  const tabs = useMemo(() => ([
+    ['bookings', 'Bookings', canTeleconsult(role, 'view')],
+    ['availability', 'Availability', canTeleconsult(role, 'manage') || canTeleconsult(role, 'book')],
+    ['settings', 'Settings', canTeleconsult(role, 'manage')],
+  ] as const).filter(([, , ok]) => ok), [role]);
+
+  if (!user || !canTeleconsult(role, 'view')) {
+    return <div className="p-4"><p className="text-sm text-gray-700">Your role does not include teleconsultations.</p></div>;
+  }
+
+  const multiHospital = role === 'super_admin' || !user.hospitalId;
+  return (
+    <div className="p-3 sm:p-4 max-w-5xl mx-auto space-y-3" data-testid="teleconsult-page">
+      <header className="flex flex-wrap items-center gap-2">
+        <Video className="text-teal-700" size={24} aria-hidden="true" />
+        <h1 className="text-xl font-bold flex-1">Video consultations</h1>
+        {multiHospital && (
+          <select className="min-h-[44px] rounded-lg border border-gray-300 px-2 text-sm" value={hospitalId} onChange={e => setHospitalId(e.target.value)} aria-label="Hospital" data-testid="tc-staff-hospital">
+            <option value="">Choose the hospital…</option>
+            {hospitals.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
+          </select>
+        )}
+      </header>
+      <p className="text-sm text-gray-600">
+        Patients book at <span className="font-mono">{teleconsultBookLink(window.location.origin)}</span>. Booking stays closed until the fee, the bank account, a clinician and their available times are set.
+      </p>
+      {!online && (
+        <p className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="status" data-testid="tc-offline">
+          <WifiOff size={18} aria-hidden="true" /> Video consultations work online only, so nothing is confirmed from an out-of-date copy. Connect to see and change them.
+        </p>
+      )}
+      <nav className="flex gap-1 border-b border-gray-200" aria-label="Sections">
+        {tabs.map(([k, label]) => (
+          <button key={k} type="button" onClick={() => setTab(k)} aria-current={tab === k ? 'page' : undefined} data-testid={`tc-tab-${k}`}
+            className={`min-h-[44px] px-3 text-sm font-medium border-b-2 ${tab === k ? 'border-teal-700 text-teal-800' : 'border-transparent text-gray-600'}`}>
+            {label}
+          </button>
+        ))}
+      </nav>
+      {!hospitalId ? (
+        <p className="text-sm text-gray-700">Choose the hospital.</p>
+      ) : online && (
+        <>
+          {tab === 'bookings' && <BookingsPanel hospitalId={hospitalId} role={role ?? ''} focusId={params.get('booking')} />}
+          {tab === 'availability' && <AvailabilityPanel hospitalId={hospitalId} role={role ?? ''} userId={user.id} />}
+          {tab === 'settings' && canTeleconsult(role, 'manage') && <SettingsPanel hospitalId={hospitalId} />}
+        </>
+      )}
+    </div>
+  );
+}

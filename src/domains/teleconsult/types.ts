@@ -1,0 +1,141 @@
+/**
+ * Teleconsultation shapes. Three separate states, never one field:
+ * the booking, its payment and its call (docs/TELECONSULT_PLAN.md §4).
+ * No EMR imports: the patient's pages use this file too.
+ */
+
+export type BookingStatus =
+  | 'held' | 'expired' | 'confirmed' | 'completed' | 'cancelled' | 'rescheduled'
+  | 'no_show_patient' | 'no_show_clinician' | 'technical_failure';
+
+export type PaymentStatus =
+  | 'unpaid' | 'proof_submitted' | 'confirmed' | 'rejected' | 'underpaid' | 'waived' | 'refund_due' | 'refunded';
+
+export type CallStatus = 'not_started' | 'patient_waiting' | 'in_progress' | 'ended';
+
+export type VisitKind = 'new' | 'follow_up';
+
+export const BOOKING_STATUS_LABEL: Record<BookingStatus, string> = {
+  held: 'Held, waiting for payment',
+  expired: 'Hold ended',
+  confirmed: 'Confirmed',
+  completed: 'Completed',
+  cancelled: 'Cancelled',
+  rescheduled: 'Moved to another time',
+  no_show_patient: 'Patient did not join',
+  no_show_clinician: 'Clinician did not join',
+  technical_failure: 'Call failed',
+};
+
+export const PAYMENT_STATUS_LABEL: Record<PaymentStatus, string> = {
+  unpaid: 'Not paid',
+  proof_submitted: 'Receipt sent, being checked',
+  confirmed: 'Paid',
+  rejected: 'Receipt not accepted',
+  underpaid: 'Part paid',
+  waived: 'No fee (waived)',
+  refund_due: 'Refund due',
+  refunded: 'Refunded',
+};
+
+export const VISIT_KIND_LABEL: Record<VisitKind, string> = {
+  new: 'New consultation',
+  follow_up: 'Follow-up',
+};
+
+/** A booking as staff read it (never the token or PIN hash). */
+export interface TeleconsultBooking {
+  id: string;
+  reference: string;
+  hospital_id: string;
+  clinician_id: string;
+  clinician_name: string;
+  patient_id: string | null;
+  appointment_id: string | null;
+  visit_kind: VisitKind;
+  patient_name: string;
+  date_of_birth: string;
+  sex: 'male' | 'female';
+  phone: string;
+  email: string | null;
+  hospital_number: string | null;
+  guardian_name: string | null;
+  guardian_relationship: string | null;
+  guardian_phone: string | null;
+  reason: string;
+  starts_at: string;
+  ends_at: string;
+  fee_quoted: number;
+  hold_expires_at: string;
+  booking_status: BookingStatus;
+  payment_status: PaymentStatus;
+  call_status: CallStatus;
+  cancel_reason: string | null;
+  revoked_at: string | null;
+  locked_until: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface TeleconsultSettings {
+  hospital_id: string;
+  enabled: boolean;
+  bank_name: string | null;
+  account_name: string | null;
+  account_number: string | null;
+  slot_minutes: number;
+  gap_minutes: number;
+  min_lead_hours: number;
+  max_days_ahead: number;
+  pay_window_minutes: number;
+  review_target_minutes: number;
+  join_before_minutes: number;
+  join_after_minutes: number;
+  no_show_minutes: number;
+  free_change_hours: number;
+  max_reschedules: number;
+  emergency_number: string;
+  updated_by_name: string | null;
+  updated_at: string;
+}
+
+export interface TeleconsultClinician {
+  hospital_id: string;
+  user_id: string;
+  public_id: string;
+  display_name: string;
+  title: string | null;
+  mdcn_number: string | null;
+  fee_new: number | null;
+  fee_follow_up: number | null;
+  follows_weekly_sessions: boolean;
+  active: boolean;
+}
+
+export type AvailabilityKind = 'weekly' | 'opening' | 'block';
+
+export interface TeleconsultAvailability {
+  id: string;
+  hospital_id: string;
+  clinician_id: string;
+  kind: AvailabilityKind;
+  weekday: number | null;
+  on_date: string | null;
+  until_date: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  note: string | null;
+  active: boolean;
+}
+
+/** Is this booking still holding its slot (the server's rule, for display)? */
+export function isActiveBooking(b: Pick<TeleconsultBooking, 'booking_status' | 'payment_status' | 'hold_expires_at'>, now = new Date()): boolean {
+  if (b.booking_status === 'confirmed') return true;
+  return b.booking_status === 'held' && (b.payment_status !== 'unpaid' || new Date(b.hold_expires_at) > now);
+}
+
+/** What the patient's page shows for a hold. */
+export function shownBookingStatus(b: Pick<TeleconsultBooking, 'booking_status' | 'payment_status' | 'hold_expires_at'>, now = new Date()): BookingStatus {
+  if (b.booking_status === 'held' && b.payment_status === 'unpaid' && new Date(b.hold_expires_at) <= now) return 'expired';
+  return b.booking_status;
+}

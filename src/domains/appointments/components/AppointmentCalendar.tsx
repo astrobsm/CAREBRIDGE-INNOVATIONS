@@ -48,6 +48,9 @@ import {
   type TimetableBlock,
 } from '../timetable';
 import { patientFullName } from '../../../utils/patientName';
+import type { TeleconsultBooking } from '../../teleconsult/types';
+import { PAYMENT_STATUS_LABEL } from '../../teleconsult/types';
+import { lagosDay, lagosTime } from '../../teleconsult/timezone';
 
 type ViewMode = 'day' | 'week' | 'month';
 
@@ -59,6 +62,9 @@ interface AppointmentCalendarProps {
   /** Online (public page) bookings to show alongside, already de-duplicated. */
   onlineBookings?: PublicClinicBooking[];
   onBookingClick?: (booking: PublicClinicBooking) => void;
+  /** Video consultations (online only; see src/domains/teleconsult). */
+  teleconsults?: TeleconsultBooking[];
+  onTeleconsultClick?: (booking: TeleconsultBooking) => void;
   /** False shows the online bookings only. */
   showAppointments?: boolean;
 }
@@ -104,6 +110,8 @@ export default function AppointmentCalendar({
   onlineBookings,
   onBookingClick,
   showAppointments = true,
+  teleconsults,
+  onTeleconsultClick,
 }: AppointmentCalendarProps) {
   // Phones open on a single day; the seven-column week does not fit 390px.
   const [viewMode, setViewMode] = useState<ViewMode>(() => {
@@ -208,6 +216,22 @@ export default function AppointmentCalendar({
 
   const bookingsInHour = (dateKey: string, time: string) =>
     (bookingsByDate[dateKey] || []).filter(b => b.timeSlot.startsWith(time.split(':')[0]));
+
+  // Video consultations by (Nigeria) day, earliest first.
+  const teleByDate = useMemo(() => {
+    const grouped: Record<string, TeleconsultBooking[]> = {};
+    (teleconsults || []).forEach(b => { (grouped[lagosDay(b.starts_at)] ||= []).push(b); });
+    Object.values(grouped).forEach(list => list.sort((a, b) => a.starts_at.localeCompare(b.starts_at)));
+    return grouped;
+  }, [teleconsults]);
+  // The grid runs 07:00 to 20:00; an earlier or later video consultation sits in the first or
+  // last row (its card shows its own time) rather than vanishing from the day and week views.
+  const teleInHour = (dateKey: string, time: string) => {
+    const row = Number(time.slice(0, 2));
+    const first = Number(timeSlots[0].slice(0, 2));
+    const last = Number(timeSlots[timeSlots.length - 1].slice(0, 2));
+    return (teleByDate[dateKey] || []).filter(b => Math.min(last, Math.max(first, Number(lagosTime(b.starts_at).slice(0, 2)))) === row);
+  };
 
   // Group appointments by date
   const appointmentsByDate = useMemo(() => {
@@ -419,6 +443,31 @@ export default function AppointmentCalendar({
     );
   };
 
+  const renderTeleconsultCard = (b: TeleconsultBooking, compact = false) => {
+    const paid = b.payment_status === 'confirmed' || b.payment_status === 'waived';
+    const dim = b.booking_status !== 'held' && b.booking_status !== 'confirmed' ? 'opacity-60' : '';
+    return (
+      <div
+        key={`tele-${b.id}`}
+        className={`bg-teal-50 border-teal-300 border ${b.booking_status === 'held' ? 'border-dashed' : ''} rounded-lg ${compact ? 'p-2 text-xs' : 'p-3'} cursor-pointer hover:shadow-md transition-all ${dim}`}
+        onClick={() => onTeleconsultClick?.(b)}
+        title={`Video consultation ${b.reference}`}
+        data-testid="diary-teleconsult"
+      >
+        <div className="flex flex-wrap items-center gap-1">
+          <Video className={compact ? 'w-3 h-3 text-teal-700' : 'w-4 h-4 text-teal-700'} aria-hidden="true" />
+          <span className="font-medium text-teal-800">{lagosTime(b.starts_at)}</span>
+          <span className="px-1.5 rounded-full bg-teal-700 text-white text-[10px] font-semibold uppercase">Video</span>
+          <span className={`px-1.5 rounded-full text-[10px] font-semibold ${paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
+            {compact ? (paid ? 'Paid' : 'Unpaid') : PAYMENT_STATUS_LABEL[b.payment_status]}
+          </span>
+        </div>
+        <p className={`font-medium text-gray-900 truncate ${compact ? '' : 'mt-1'}`}>{b.patient_name}</p>
+        {!compact && <p className="text-sm text-gray-600 truncate">{b.clinician_name} · {b.reference}</p>}
+      </div>
+    );
+  };
+
   const renderBookingCard = (booking: PublicClinicBooking, compact = false) => {
     const awaiting = isAwaitingConfirmation(booking, todayKey);
     const dim = ['cancelled', 'no_show'].includes(booking.status) ? 'opacity-60' : '';
@@ -499,6 +548,7 @@ export default function AppointmentCalendar({
                 {renderBlockLabels(dateKey, Number(time.slice(0, 2)))}
                 {slotAppointments.map(apt => renderAppointmentCard(apt))}
                 {bookingsInHour(dateKey, time).map(b => renderBookingCard(b))}
+                {teleInHour(dateKey, time).map(b => renderTeleconsultCard(b))}
               </div>
             </div>
           );
@@ -546,6 +596,7 @@ export default function AppointmentCalendar({
                   {renderBlockLabels(dateKey, Number(time.slice(0, 2)), true)}
                   {slotAppointments.map(apt => renderAppointmentCard(apt, true))}
                   {bookingsInHour(dateKey, time).map(b => renderBookingCard(b, true))}
+                  {teleInHour(dateKey, time).map(b => renderTeleconsultCard(b, true))}
                 </div>
               );
             })}
@@ -600,6 +651,7 @@ export default function AppointmentCalendar({
               <div className="space-y-1 overflow-y-auto max-h-[80px]">
                 {dayAppointments.slice(0, 3).map(apt => renderAppointmentCard(apt, true))}
                 {dayBookings.slice(0, Math.max(0, 3 - dayAppointments.length)).map(b => renderBookingCard(b, true))}
+                {(teleByDate[dateKey] || []).slice(0, 2).map(b => renderTeleconsultCard(b, true))}
                 {dayAppointments.length + dayBookings.length > 3 && (
                   <div className="text-xs text-gray-500 text-center">
                     +{dayAppointments.length + dayBookings.length - 3} more
