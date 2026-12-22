@@ -1,0 +1,30 @@
+/**
+ * Where the patient's teleconsultation pages live (no sign-in):
+ *   /teleconsult/book            the booking form
+ *   /teleconsult/visit/<token>   the private page for one booking (link + PIN)
+ * The token is 64 hex characters made by the server, which keeps only its
+ * sha256. No imports: src/main.tsx reads this before anything else loads.
+ */
+
+export const TELECONSULT_PATH = '/teleconsult';
+export const TELECONSULT_BOOK_PATH = '/teleconsult/book';
+export const TELECONSULT_VISIT_PATH = '/teleconsult/visit';
+
+/** The two public pages. The staff screen is /teleconsultations (signed in). */
+export function isPublicTeleconsultPath(pathname: string): boolean {
+  const p = (pathname || '').toLowerCase();
+  return p === TELECONSULT_PATH || p.startsWith(`${TELECONSULT_PATH}/`);
+}
+
+export function teleconsultTokenFromPath(pathname: string): string | null {
+  const m = /^\/teleconsult\/visit\/([0-9a-f]{64})\/?$/i.exec(pathname || '');
+  return m ? m[1].toLowerCase() : null;
+}
+
+export function teleconsultVisitLink(origin: string, token: string): string {
+  return `${origin.replace(/\/+$/, '')}${TELECONSULT_VISIT_PATH}/${token}`;
+}
+
+export function teleconsultBookLink(origin: string): string {
+  return `${origin.replace(/\/+$/, '')}${TELECONSULT_BOOK_PATH}`;
+}

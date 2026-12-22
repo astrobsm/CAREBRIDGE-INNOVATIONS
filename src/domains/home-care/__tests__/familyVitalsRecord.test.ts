@@ -25,12 +25,13 @@ describe('public link pages load the current version', () => {
     `/home-care-visit/family/${token}`, `/home-care-visit/lab/${token}`, `/home-care-visit/${token}`, `/home-care-link/${token}`,
     '/home-care-apply', '/home-care-join', `/nurse-link/${token}`, `/ward-review/${token}`, `/surgery-link/${token}`, `/consent-link/${token}`,
     `/family-briefing/${token}`, `/review/${token}`, `/verify-staff/${'B'.repeat(24)}`, '/astrohealth', '/astrohealth/events/open-day', '/wound-tool',
+    '/teleconsult/book', `/teleconsult/visit/${'a'.repeat(64)}`,
   ];
   it('the service worker sends every public page to the network first', () => {
     for (const p of samples) expect(publicPages.test(p), p).toBe(true);
   });
   it('but not the app itself (that keeps its offline copy and the update button)', () => {
-    for (const p of ['/', '/patients', '/patients/p1', '/home-care', '/home-care/e1', '/reviews', '/settings']) expect(publicPages.test(p), p).toBe(false);
+    for (const p of ['/', '/patients', '/patients/p1', '/home-care', '/home-care/e1', '/reviews', '/settings', '/teleconsultations']) expect(publicPages.test(p), p).toBe(false);
   });
   it('every public page start-up in main.tsx is covered', () => {
     const main = readFileSync(join(ROOT, 'src/main.tsx'), 'utf8');
@@ -38,7 +39,7 @@ describe('public link pages load the current version', () => {
     const boots = [...main.matchAll(/import\('\.\/domains\/([^']+)'\)/g)].map(m => m[1]).sort();
     expect(boots).toEqual([
       'briefing/family/boot', 'consent-share/public/boot', 'home-care/public/boot', 'home-care/public/intakeBoot', 'home-care/visits/public/boot',
-      'public-site/boot', 'review-share/viewer/boot', 'staff-id-cards/public/boot', 'surgery-share/public/boot', 'ward-nurse/public/boot',
+      'public-site/boot', 'review-share/viewer/boot', 'staff-id-cards/public/boot', 'surgery-share/public/boot', 'teleconsult/public/boot', 'ward-nurse/public/boot',
       'ward-share/public/boot', 'wounds/public-tool/boot',
     ]);
     expect(isPublicHomeCareVisitPath(samples[0]) || isHomeCareFamilyPath(samples[0])).toBe(true);

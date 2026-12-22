@@ -3,7 +3,9 @@
 
 import { useState, useMemo, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useLocation, useSearchParams, Link } from 'react-router-dom';
+import { useLocation, useSearchParams, Link, useNavigate } from 'react-router-dom';
+import { useTeleconsultDiary } from '../../teleconsult/staff/useTeleconsultDiary';
+import DiaryVideoList from '../../teleconsult/staff/DiaryVideoList';
 import { format, startOfWeek, endOfWeek, isToday, isTomorrow, isPast } from 'date-fns';
 import {
   Calendar,
@@ -95,6 +97,7 @@ function isPhoneWidth(): boolean {
 
 export default function AppointmentsPage() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   // Phones start on the list (agenda) view: the week grid does not fit 390px.
@@ -105,6 +108,8 @@ export default function AppointmentsPage() {
   const [filterStatus, setFilterStatus] = useState<FilterStatus>('all');
   const [filterType, setFilterType] = useState<FilterType>('all');
   const [filterHospital, setFilterHospital] = useState<string>('all');
+  // Video consultations of the user's hospital (online only; empty offline).
+  const teleconsults = useTeleconsultDiary(user?.hospitalId, user?.role);
   const [showFilters, setShowFilters] = useState(false);
   // /appointments?filter=online (and the old /appointments/clinic-bookings
   // link, which redirects here) opens on the online bookings.
@@ -711,9 +716,15 @@ export default function AppointmentsPage() {
             onlineBookings={calendarBookings}
             onBookingClick={b => setSelectedBookingId(b.id)}
             showAppointments={filterSource !== 'online'}
+            teleconsults={filterSource === 'online' ? [] : teleconsults}
+            onTeleconsultClick={b => navigate(`/teleconsultations?booking=${encodeURIComponent(b.id)}`)}
           />
         ) : (
           <div className="divide-y">
+            {filterSource !== 'online' && (
+              <DiaryVideoList bookings={teleconsults} search={searchQuery}
+                onOpen={b => navigate(`/teleconsultations?booking=${encodeURIComponent(b.id)}`)} />
+            )}
             {/* List Header (table from md up; phones get cards) */}
             <div className="hidden md:grid grid-cols-12 gap-4 px-6 py-3 bg-gray-50 text-sm font-medium text-gray-600">
               <div className="col-span-3">Patient</div>

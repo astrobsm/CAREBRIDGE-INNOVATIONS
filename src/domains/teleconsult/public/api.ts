@@ -1,0 +1,193 @@
+/**
+ * The patient's pages talk to the server only through these anonymous RPCs,
+ * with plain fetch and the anon key: no supabase-js, nothing of the EMR.
+ * Every rule (fee, free slots, holds, PIN) is decided by the server
+ * (supabase/migrations/20270107100000_teleconsult_booking.sql).
+ */
+
+import type { BookingStatus, CallStatus, PaymentStatus, VisitKind } from '../types';
+
+export class TeleconsultApiError extends Error {
+  constructor(message: string, readonly offline: boolean) {
+    super(message);
+    this.name = 'TeleconsultApiError';
+  }
+}
+
+export interface ApiConfig {
+  url: string;
+  anonKey: string;
+  fetchImpl?: typeof fetch;
+}
+
+export interface PublicClinician {
+  id: string;
+  name: string;
+  title: string | null;
+  mdcn_number: string | null;
+  fee_new: number | null;
+  fee_follow_up: number | null;
+}
+
+export interface PublicOptions {
+  ok: true;
+  open: boolean;
+  hospitals: { id: string; name: string }[];
+  hospital_id: string | null;
+  clinicians?: PublicClinician[];
+  slot_minutes?: number;
+  pay_window_minutes?: number;
+  min_lead_hours?: number;
+  max_days_ahead?: number;
+  free_change_hours?: number;
+  emergency_number?: string;
+  today?: string;
+  server_now?: string;
+}
+
+export type SlotsResult =
+  | { ok: true; from: string; to: string; slots: string[]; server_now: string }
+  | { ok: false; error: 'closed' | 'clinician' };
+
+export interface BankDetails {
+  bank_name: string;
+  account_name: string;
+  account_number: string;
+}
+
+export interface ReservePayload {
+  v: 1;
+  hospitalId: string;
+  clinicianId: string;
+  visitKind: VisitKind;
+  startsAt: string;
+  patient: { fullName: string; dateOfBirth: string; sex: 'male' | 'female' | ''; phone: string; email: string; hospitalNumber: string };
+  guardian?: { name: string; relationship: string; phone: string };
+  reason: string;
+  safetyConfirmed: boolean;
+  consent: { accepted: boolean; version: string; hash: string };
+  pin: string;
+  website: string;
+  fillSeconds: number;
+}
+
+export type ReserveResult =
+  | {
+      ok: true; reference: string; token: string; hold_expires_at: string;
+      starts_at?: string; ends_at?: string; amount?: number; clinician_name?: string; bank?: BankDetails;
+    }
+  | { ok: false; error: 'closed' | 'rate_limited' | 'bad_payload' | 'slot_taken' | 'too_many_holds' | 'not_offered'; detail?: string };
+
+export interface VisitView {
+  ok: true;
+  reference: string;
+  patient_name: string;
+  hospital_name: string | null;
+  clinician: { name: string; title: string | null; mdcn_number: string | null };
+  visit_kind: VisitKind;
+  starts_at: string;
+  ends_at: string;
+  booking_status: BookingStatus;
+  payment_status: PaymentStatus;
+  call_status: CallStatus;
+  amount: number;
+  hold_expires_at: string;
+  bank: BankDetails | null;
+  can_cancel: boolean;
+  emergency_number: string;
+  server_now: string;
+}
+
+export type VisitResult =
+  | VisitView
+  | { ok: false; error: 'invalid' | 'pin_required' | 'cannot_cancel' }
+  | { ok: false; error: 'wrong_pin'; attempts_left: number }
+  | { ok: false; error: 'locked'; locked_until: string };
+
+export const RPC = {
+  options: 'app_teleconsult_public_options',
+  slots: 'app_teleconsult_public_slots',
+  reserve: 'app_teleconsult_reserve',
+  visit: 'app_teleconsult_visit',
+  cancel: 'app_teleconsult_patient_cancel',
+} as const;
+
+export function envConfig(): ApiConfig {
+  return {
+    url: String(import.meta.env.VITE_SUPABASE_URL || ''),
+    anonKey: String(import.meta.env.VITE_SUPABASE_ANON_KEY || ''),
+  };
+}
+
+export function createTeleconsultApi(cfg: ApiConfig) {
+  const base = cfg.url.replace(/\/+$/, '');
+  const doFetch = cfg.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
+
+  async function rpc<T>(fn: (typeof RPC)[keyof typeof RPC], body: Record<string, unknown>): Promise<T> {
+    if (!base || !cfg.anonKey) throw new TeleconsultApiError('This page is not connected to the server.', false);
+    let res: Response;
+    try {
+      res = await doFetch(`${base}/rest/v1/rpc/${fn}`, {
+        method: 'POST',
+        headers: {
+          apikey: cfg.anonKey,
+          Authorization: `Bearer ${cfg.anonKey}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(body),
+        cache: 'no-store',
+        credentials: 'omit',
+        referrerPolicy: 'no-referrer',
+      });
+    } catch {
+      throw new TeleconsultApiError('No connection. What you typed is kept on this page. Check the connection and try again.', true);
+    }
+    if (!res.ok) throw new TeleconsultApiError(`The server could not answer (${res.status}). What you typed is kept. Try again in a moment.`, false);
+    return (await res.json()) as T;
+  }
+
+  return {
+    options: (hospitalId?: string | null) => rpc<PublicOptions>(RPC.options, { p_hospital: hospitalId ?? null }),
+    slots: (hospitalId: string, clinicianId: string, from: string) =>
+      rpc<SlotsResult>(RPC.slots, { p_hospital: hospitalId, p_clinician: clinicianId, p_from: from }),
+    reserve: (payload: ReservePayload) => rpc<ReserveResult>(RPC.reserve, { p_payload: payload }),
+    visit: (token: string, pin: string) => rpc<VisitResult>(RPC.visit, { p_token: token, p_pin: pin }),
+    cancel: (token: string, pin: string) => rpc<VisitResult>(RPC.cancel, { p_token: token, p_pin: pin }),
+  };
+}
+
+export type TeleconsultApi = ReturnType<typeof createTeleconsultApi>;
+
+/** Plain-English reasons for the server's refusals. */
+export function reserveErrorText(r: Extract<ReserveResult, { ok: false }>, emergency = '112'): string {
+  switch (r.error) {
+    case 'closed': return 'Online video consultations are not open at the moment. Please call the clinic.';
+    case 'rate_limited': return 'Too many bookings were made from this connection in the last hour. Try again later, or call the clinic.';
+    case 'slot_taken': return 'Someone has just taken that time. Choose another time; everything else you typed is kept.';
+    case 'too_many_holds': return 'This phone number already has two bookings waiting for payment. Pay for one, or wait for a hold to end, before booking another.';
+    case 'not_offered': return 'This doctor does not offer that kind of consultation by video. Choose the other kind, or another doctor.';
+    case 'bad_payload': return detailText(r.detail, emergency);
+    default: return 'The booking could not be made. Try again.';
+  }
+}
+
+export function detailText(detail: string | undefined, emergency = '112'): string {
+  switch (detail) {
+    case 'name': return 'Enter the patient\'s full name.';
+    case 'date_of_birth': case 'date': return 'Enter a correct date of birth.';
+    case 'sex': return 'Choose the patient\'s sex.';
+    case 'phone': return 'Enter a Nigerian mobile number, for example 0803 123 4567.';
+    case 'email': return 'Check the email address, or leave it empty.';
+    case 'hospital_number': return 'The hospital number is too long.';
+    case 'reason': return 'Say briefly why you want the consultation (at least a few words).';
+    case 'guardian': return 'For a patient under 18, enter the parent or guardian\'s name, relationship and mobile number.';
+    case 'safety': return `Confirm that none of the emergency signs applies. If one does, call ${emergency}.`;
+    case 'consent': return 'Read and accept the consent.';
+    case 'pin': return 'Choose a 4-digit PIN.';
+    case 'pin_weak': return 'Choose a PIN that is harder to guess (not 1111 or 1234).';
+    case 'clinician': return 'Choose the doctor again.';
+    case 'visit_kind': return 'Choose new consultation or follow-up.';
+    default: return 'Some details need checking. Look at the form and try again.';
+  }
+}

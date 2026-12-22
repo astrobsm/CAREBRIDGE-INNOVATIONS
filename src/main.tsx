@@ -30,6 +30,7 @@ import { isPublicVerifyStaffPath } from './domains/staff-id-cards/route';
 import { isPublicSitePath } from './domains/public-site/route';
 import { isPublicNurseLinkPath } from './domains/ward-nurse/route';
 import { isPublicFamilyBriefingPath } from './domains/briefing/family/route';
+import { isPublicTeleconsultPath } from './domains/teleconsult/route';
 
 // /ward-review/<token> is a shared ward-round link (src/domains/ward-share/public):
 // the same rule, three anonymous RPCs and nothing of the EMR.
@@ -66,6 +67,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
 } else if (isPublicFamilyBriefingPath(window.location.pathname)) {
   // /family-briefing/<token>: the family's PIN-protected briefing, opens twice (two anonymous RPCs).
   void import('./domains/briefing/family/boot');
+} else if (isPublicTeleconsultPath(window.location.pathname)) {
+  // /teleconsult/book and /teleconsult/visit/<token>: the patient books, pays and (later) joins a video consultation.
+  void import('./domains/teleconsult/public/boot');
 } else if (isPublicReviewPath(window.location.pathname)) {
   void import('./domains/review-share/viewer/boot');
 } else {

@@ -34,7 +34,7 @@ const navigationHandler = createHandlerBoundToURL('/index.html');
 // (21 Dec 2026: a caregiver link opened on a computer with the app installed
 // showed the pre-20-Dec form with no vital-sign boxes). Offline, the saved
 // copy is still used. Keep in step with src/main.tsx (a test checks).
-const PUBLIC_PAGE_PATHS = /^\/(home-care-visit|home-care-link|home-care-apply|home-care-join|nurse-link|ward-review|surgery-link|consent-link|family-briefing|review|verify-staff|astrohealth|wound-tool)(\/|$)/i;
+const PUBLIC_PAGE_PATHS = /^\/(home-care-visit|home-care-link|home-care-apply|home-care-join|nurse-link|ward-review|surgery-link|consent-link|family-briefing|review|verify-staff|astrohealth|wound-tool|teleconsult)(\/|$)/i;
 registerRoute(
   ({ request, url }) => request.mode === 'navigate' && url.origin === self.location.origin && PUBLIC_PAGE_PATHS.test(url.pathname),
   async (options) => {

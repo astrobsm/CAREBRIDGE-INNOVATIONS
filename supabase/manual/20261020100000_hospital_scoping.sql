@@ -386,6 +386,18 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('rtc_signaling',                     'members',       NULL,         NULL,          NULL,                NULL),
   -- special
   ('public_clinic_bookings',            'lockdown_own',  NULL,         NULL,          NULL,                NULL),
+  -- teleconsultations (20270107100000): anon reaches them only through the
+  -- app_teleconsult_public_* / _reserve / _visit / _patient_cancel functions;
+  -- a booking has no patient until staff link it (its hospital decides); the
+  -- events trail follows its booking; the timetable mirror and the rate-limit
+  -- log have no client access at all
+  ('teleconsult_settings',              'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('teleconsult_clinicians',            'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('teleconsult_availability',          'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('teleconsult_fixed_sessions',        'service_only',  NULL,         NULL,          NULL,                NULL),
+  ('teleconsult_bookings',              'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  ('teleconsult_events',                'parent',        NULL,         NULL,          'booking_id',        'teleconsult_bookings'),
+  ('teleconsult_intake_log',            'service_only',  NULL,         NULL,          NULL,                NULL),
   ('app_secrets',                       'service_only',  NULL,         NULL,          NULL,                NULL);
 
 -- ── Links that make a patient visible beyond their registered hospital ──────
