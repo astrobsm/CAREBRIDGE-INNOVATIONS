@@ -79,6 +79,9 @@ export function lineOf(p: Prescription, med: Medication, now: Date): RxLine {
   };
   const withdrawnAt = toDate(med.withdrawnAt);
   if (withdrawnAt) return { ...base, state: 'withdrawn', endedAt: withdrawnAt };
+  // Marked completed by a doctor (before the planned end).
+  const completedAt = toDate(med.completedAt);
+  if (completedAt && completedAt.getTime() <= end.at.getTime()) return { ...base, state: 'completed', endedAt: completedAt };
   const supersededAt = toDate(p.supersededAt);
   if (supersededAt) return { ...base, state: 'superseded', endedAt: supersededAt };
   if (p.status === 'cancelled') return { ...base, state: 'cancelled', endedAt: toDate((p as { updatedAt?: unknown }).updatedAt) ?? startedAt };

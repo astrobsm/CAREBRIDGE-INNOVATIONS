@@ -133,7 +133,7 @@ export default function MedicationChartPage() {
   const selectedPatientId = selectedPatient?.id;
   const rxSig = useLiveQuery(
     async () => (selectedPatientId ? (await db.prescriptions.where('patientId').equals(selectedPatientId).toArray())
-      .map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).join('|') : ''),
+      .map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}${m.completedAt ?? ''}`).join(',')}`).join('|') : ''),
     [selectedPatientId],
   );
   useEffect(() => {

@@ -1125,19 +1125,26 @@ export interface Medication {
    * On hold after a reaction at the pre-dose screen (src/domains/medications):
    * no further doses are due until a doctor resumes or withdraws it. 'review':
    * withheld for senior review; 'stop_requested': a nurse stopped it and the
-   * doctor confirms the withdrawal and an alternative.
+   * doctor confirms the withdrawal and an alternative; 'withheld': withheld on
+   * purpose by a doctor or nurse (nil by mouth, low blood pressure…) until a
+   * doctor resumes it (no review task).
    */
   heldAt?: string;
   heldBy?: string;
   heldByName?: string;
   heldReason?: string;
-  heldKind?: 'review' | 'stop_requested';
+  heldKind?: 'review' | 'stop_requested' | 'withheld';
   heldUrgent?: boolean;
   /** The remedies / alternatives suggested at the screen, for the reviewing doctor. */
   heldAdvice?: string;
   /** The last hold was lifted by a doctor. */
   resumedAt?: string;
   resumedByName?: string;
+  /** A doctor marked the course completed (before its planned end): no further doses are due. */
+  completedAt?: string;
+  completedBy?: string;
+  completedByName?: string;
+  completedNote?: string;
   /**
    * Prescribed (or given) despite a safety warning — an allergy, a drug
    * reaction, a major interaction — with the prescriber's typed reason. Never

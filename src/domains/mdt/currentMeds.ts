@@ -61,7 +61,8 @@ const CHART_FREQ: Record<string, string> = {
 };
 
 /** A line a doctor withdrew (src/domains/medications/withdrawal.ts): never current. */
-const withdrawn = (m: { withdrawnAt?: string }) => !!m.withdrawnAt;
+/** Withdrawn, or the course marked completed by a doctor: no longer given. */
+const withdrawn = (m: { withdrawnAt?: string; completedAt?: string }) => !!m.withdrawnAt || !!m.completedAt;
 const lineKey = (rxId: string, id: string | undefined, name: string | undefined) =>
   (id ? `${rxId}|${id}` : `${rxId}|name:${(name || '').trim().toLowerCase().replace(/\s+/g, ' ')}`);
 

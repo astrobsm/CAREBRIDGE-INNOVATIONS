@@ -32,7 +32,8 @@ const ANALGESIA = 'Analgesia';
 const RESCUE = 'Rescue analgesia';
 const VTE = 'VTE prophylaxis';
 
-const withdrawn = (m: { withdrawnAt?: string }) => !!m.withdrawnAt;
+/** Withdrawn, or the course marked completed by a doctor: no longer given. */
+const withdrawn = (m: { withdrawnAt?: string; completedAt?: string }) => !!m.withdrawnAt || !!m.completedAt;
 const sameDrug = (a: string, b: string) => {
   const x = resolveSafetyDrug(a), y = resolveSafetyDrug(b);
   return x.known && y.known ? x.key === y.key : a.trim().toLowerCase() === b.trim().toLowerCase();

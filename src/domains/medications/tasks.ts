@@ -82,7 +82,9 @@ export function medicationReviewTasks(prescriptions: Prescription[] = []): Medic
   for (const p of prescriptions) {
     if (p.status === 'cancelled' || p.supersededAt) continue;
     for (const m of p.medications ?? []) {
-      if (!m.heldAt || m.withdrawnAt) continue;
+      if (!m.heldAt || m.withdrawnAt || m.completedAt) continue;
+      // Withheld on purpose: no review task (a doctor resumes it when it is time).
+      if (m.heldKind === 'withheld') continue;
       const day = dayKey(m.heldAt);
       if (!day) continue;
       const stop = m.heldKind === 'stop_requested';
