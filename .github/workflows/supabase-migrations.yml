@@ -1,20 +1,24 @@
 name: Supabase migrations
 
-# Auto-applies database migrations to the production Supabase project whenever a
-# migration file lands on main. Runs on GitHub's CI (NOT in the Vercel build) so
+# Used to auto-apply database migrations to the production Supabase project
+# whenever a migration file landed on main (see the note below: now manual only). Runs on GitHub's CI (NOT in the Vercel build) so
 # it never fires on preview deploys and keeps DB credentials out of the frontend
 # build. `supabase db push` only applies migrations not yet recorded in the
 # remote migration-history table, so it is safe to run on every push.
 #
 # Setup is one command on a developer machine: `npm run db:setup`.
 
+# SWITCHED OFF on the owner's instruction (22 Dec 2026). SQL is run by hand in
+# the Supabase SQL editor. The remote migration history is empty, so a push would
+# replay every file and re-create the old open policies that the hand-applied
+# RLS lockdown removed. It no longer runs on push, and a manual run must type
+# the confirmation phrase below.
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'supabase/migrations/**'
-  # Lets you apply a backlog manually from the Actions tab.
   workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type REPLAY ALL MIGRATIONS to run (this can re-open patient data)'
+        required: true
 
 # Never run two migration pushes at once.
 concurrency:
@@ -26,6 +30,7 @@ permissions:
 
 jobs:
   push-migrations:
+    if: ${{ github.event.inputs.confirm == 'REPLAY ALL MIGRATIONS' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
