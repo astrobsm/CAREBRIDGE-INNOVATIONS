@@ -1,7 +1,7 @@
 /**
  * The patient's Medications tab: doses due and overdue now (admitted
- * patients), today's doses, the current medicines (withdraw / change dose /
- * resume for doctors), a new prescription, side effects and reactions, and
+ * patients), today's doses, the current medicines (change dose or medicine,
+ * stop, course completed, resume for doctors; withhold for doctors and nurses), a new prescription, side effects and reactions, and
  * the withdrawn and completed history. A patient who is not admitted sees the
  * current medicines and "Record a dose given here", without overdue reminders.
  * The Consumables section (requests to the in-hospital pharmacy) and the
@@ -32,10 +32,11 @@ import AdverseEventsPanel from '../../riskScores/components/AdverseEventsPanel';
 import { patientLines, lineText, normName, type RxLine } from '../lines';
 import { pickDayChart, rowLiveAt } from '../chart';
 import { chartDoses, rowDoses, slotToGive, type DoseSlot, type SlotStatus } from '../doses';
-import { DOSE_CHANGED, heldText, isHeld, withdrawnText } from '../withdrawal';
-import { draftFromLine, emptyDraft, overrideText, type DraftLine } from '../prescribe';
+import { WITHHOLD_REASONS, completedText, heldBadge, heldText, isHeld, lineRefOfMed, withdrawnText } from '../withdrawal';
+import { draftFromLine, emptyDraft, overrideText, type DraftLine, type Replaces } from '../prescribe';
 import { relatedReactionWarnings } from '../reactionAlerts';
-import { resumeMedication, syncDayChart, withdrawMedication } from '../service';
+import { completeMedication, resumeMedication, syncDayChart, withdrawMedication, withholdMedications } from '../service';
+import { canAdminister } from '../administer';
 import { copyCaregiverDosesForPatient } from '../../home-care/family/caregiverDoseSync';
 import { isCaregiverDose } from '../../home-care/family/caregiverDoses';
 import AdministerDoseForm, { type PrescribeRequest } from './AdministerDoseForm';
@@ -58,11 +59,11 @@ interface Props {
 
 type Mode =
   | { kind: 'administer'; chartId: string; row: ScheduledMedication; time?: string }
-  | { kind: 'prescribe'; initial?: DraftLine[]; replaces?: { name: string; text: string }; note?: string }
-  | { kind: 'withdraw'; line: RxLine; changeDose: boolean }
+  | { kind: 'prescribe'; initial?: DraftLine[]; replaces?: Replaces; note?: string }
+  | { kind: 'change'; line: RxLine }
   | null;
 
-const WITHDRAW_REASONS = ['Side effect or reaction', 'No longer needed', 'Course changed', 'Wrong prescription', 'Patient declined', DOSE_CHANGED];
+const STOP_REASONS = ['Side effect or reaction', 'No longer needed', 'Course changed', 'Wrong prescription', 'Patient declined'];
 
 const SLOT_STYLE: Record<SlotStatus, string> = {
   given: 'bg-green-100 text-green-800 border-green-200',
@@ -77,41 +78,127 @@ const SLOT_ICON = (s: SlotStatus) => (s === 'given' ? <CheckCircle2 size={12} />
 
 const fmt = (d: Date) => format(d, 'd MMM yyyy');
 
-function WithdrawForm({ line, changeDose, onDone, onCancel }: { line: RxLine; changeDose: boolean; onDone: (withdrawn: boolean) => void; onCancel: () => void }) {
+type ChangeChoice = 'dose' | 'switch' | 'stop' | 'complete';
+const CHANGE_CHOICES: { id: ChangeChoice; label: string; hint: string }[] = [
+  { id: 'dose', label: 'Change the dose', hint: 'Type the new dose, how often and for how long' },
+  { id: 'switch', label: 'Change to another medicine', hint: 'Prescribe a different medicine in its place' },
+  { id: 'stop', label: 'Stop', hint: 'Withdraw it now, with a reason' },
+  { id: 'complete', label: 'Mark course completed', hint: 'The course is finished: no more doses' },
+];
+
+/**
+ * One medicine's Change panel (doctors): a new dose (typed freely), another
+ * medicine, stop (withdraw), or course completed. A new dose / medicine opens
+ * the prescribe sheet with its safety checks; the old line is withdrawn only
+ * when that saves.
+ */
+function ChangeForm({ line, onPrescribe, onDone, onCancel }: {
+  line: RxLine; onPrescribe: (initial: DraftLine[], replaces: Replaces) => void; onDone: () => void; onCancel: () => void;
+}) {
   const { user } = useAuth();
-  const [pick, setPick] = useState(changeDose ? DOSE_CHANGED : '');
+  const [choice, setChoice] = useState<ChangeChoice | null>(null);
+  const [dosage, setDosage] = useState(line.med.dosage || '');
+  const [frequency, setFrequency] = useState(line.med.frequency || '');
+  const [duration, setDuration] = useState(line.med.duration || '');
+  const [newName, setNewName] = useState('');
+  const [pick, setPick] = useState('');
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const lineRef = lineRefOfMed(line.med);
+  const replaces = (kind: 'dose' | 'switch'): Replaces => ({ name: line.med.name, text: lineText(line.med), kind, prescriptionId: line.prescription.id, lineRef });
   const reason = [pick, text.trim()].filter(Boolean).join(': ');
-  const go = async () => {
-    if (!user || !reason) return;
+  const doseChanged = dosage.trim() !== (line.med.dosage || '').trim() || frequency.trim() !== (line.med.frequency || '').trim() || duration.trim() !== (line.med.duration || '').trim();
+
+  const run = async (what: 'stop' | 'complete') => {
+    if (!user) return;
+    if (what === 'stop' && !reason) return;
     setBusy(true);
     try {
-      await withdrawMedication(line.prescription.id, line.med.id || `name:${(line.med.name || '').trim().toLowerCase()}`, reason, user);
-      toast.success(`${line.med.name} withdrawn`);
-      onDone(true);
+      if (what === 'stop') { await withdrawMedication(line.prescription.id, lineRef, reason, user); toast.success(`${line.med.name} stopped`); }
+      else { await completeMedication(line.prescription.id, lineRef, text, user); toast.success(`${line.med.name}: course marked completed`); }
+      onDone();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'The medicine could not be withdrawn');
+      toast.error(e instanceof Error ? e.message : 'The medicine could not be changed');
     } finally { setBusy(false); }
   };
+
   return (
-    <div className="p-4 sm:p-6 space-y-4">
-      <h2 className="text-lg font-bold text-gray-900">{changeDose ? 'Change dose' : 'Withdraw medicine'}</h2>
+    <div className="p-4 sm:p-6 space-y-4" data-testid="mt-change-form">
+      <h2 className="text-lg font-bold text-gray-900">Change or stop: {line.med.name}</h2>
       <p className="text-sm text-gray-700">{lineText(line.med)}{line.med.duration ? ` for ${line.med.duration}` : ''}</p>
-      {changeDose && <p className="text-xs text-gray-600">The current line is withdrawn ("{DOSE_CHANGED}") and a new prescription opens, filled in, for the new dose.</p>}
-      <div>
-        <p className="label">Reason *</p>
-        <div className="flex flex-wrap gap-2">
-          {WITHDRAW_REASONS.map(r => (
-            <button key={r} type="button" onClick={() => setPick(r)} className={`px-3 py-1.5 rounded-full border text-sm ${pick === r ? 'border-sky-600 bg-sky-50 text-sky-800' : 'border-gray-200'}`}>{r}</button>
-          ))}
+      <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="What to do">
+        {CHANGE_CHOICES.map(c => (
+          <button key={c.id} type="button" role="radio" aria-checked={choice === c.id} data-testid={`mt-change-${c.id}`}
+            onClick={() => { setChoice(c.id); setPick(''); setText(''); }}
+            className={`text-left rounded-lg border px-3 py-2 ${choice === c.id ? (c.id === 'stop' ? 'border-red-500 bg-red-50' : 'border-sky-600 bg-sky-50') : 'border-gray-200 hover:bg-gray-50'}`}>
+            <span className={`block text-sm font-medium ${c.id === 'stop' ? 'text-red-800' : 'text-gray-900'}`}>{c.label}</span>
+            <span className="block text-xs text-gray-600">{c.hint}</span>
+          </button>
+        ))}
+      </div>
+
+      {choice === 'dose' && (
+        <div className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <label className="block"><span className="label">New dose</span>
+              <input value={dosage} onChange={e => setDosage(e.target.value)} className="input" placeholder="e.g. 750 mg" data-testid="mt-change-dosage" /></label>
+            <label className="block"><span className="label">How often</span>
+              <input value={frequency} onChange={e => setFrequency(e.target.value)} className="input" placeholder="e.g. 12 hourly" data-testid="mt-change-frequency" /></label>
+            <label className="block"><span className="label">For how long</span>
+              <input value={duration} onChange={e => setDuration(e.target.value)} className="input" placeholder="e.g. 5 days" data-testid="mt-change-duration" /></label>
+          </div>
+          <p className="text-xs text-gray-600">Type anything. The prescription opens next with the safety checks; the current dose stops only when you save it.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button>
+            <button type="button" disabled={!dosage.trim() || !doseChanged} data-testid="mt-change-continue"
+              onClick={() => onPrescribe([{ ...draftFromLine(line, uuidv4()), dosage: dosage.trim(), frequency: frequency.trim(), duration: duration.trim() }], replaces('dose'))}
+              className="btn btn-primary">{doseChanged ? 'Continue' : 'Type the new dose first'}</button>
+          </div>
         </div>
-        <input value={text} onChange={e => setText(e.target.value)} className="input mt-2" placeholder="Details (optional, or the reason if none above fits)" />
-      </div>
-      <div className="flex justify-end gap-2">
-        <button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button>
-        <button type="button" onClick={go} disabled={busy || !reason} className="btn btn-danger">{changeDose ? 'Withdraw and prescribe the new dose' : 'Withdraw'}</button>
-      </div>
+      )}
+
+      {choice === 'switch' && (
+        <div className="space-y-3">
+          <label className="block"><span className="label">New medicine (optional: you can also pick it on the next screen)</span>
+            <input value={newName} onChange={e => setNewName(e.target.value)} className="input" placeholder="e.g. Ceftriaxone" data-testid="mt-change-newname" /></label>
+          <p className="text-xs text-gray-600">{line.med.name} stops only when you save the new prescription.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button>
+            <button type="button" data-testid="mt-change-continue"
+              onClick={() => onPrescribe([{ ...emptyDraft(uuidv4(), newName.trim() ? (categoryOfDrug(newName.trim()) ?? '') : ''), name: newName.trim(), route: line.med.route }], replaces('switch'))}
+              className="btn btn-primary">Continue</button>
+          </div>
+        </div>
+      )}
+
+      {choice === 'stop' && (
+        <div className="space-y-3">
+          <p className="label">Reason *</p>
+          <div className="flex flex-wrap gap-2">
+            {STOP_REASONS.map(r => (
+              <button key={r} type="button" onClick={() => setPick(r)} className={`px-3 py-1.5 rounded-full border text-sm ${pick === r ? 'border-sky-600 bg-sky-50 text-sky-800' : 'border-gray-200'}`}>{r}</button>
+            ))}
+          </div>
+          <input value={text} onChange={e => setText(e.target.value)} className="input" placeholder="Details (optional, or the reason if none above fits)" data-testid="mt-change-reason" />
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button>
+            <button type="button" onClick={() => void run('stop')} disabled={busy || !reason} className="btn btn-danger" data-testid="mt-change-confirm">Stop {line.med.name}</button>
+          </div>
+        </div>
+      )}
+
+      {choice === 'complete' && (
+        <div className="space-y-3">
+          <input value={text} onChange={e => setText(e.target.value)} className="input" placeholder="Note (optional), e.g. infection settled" data-testid="mt-change-note" />
+          <p className="text-xs text-gray-600">It moves to "Withdrawn and completed" and no more doses are due.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button>
+            <button type="button" onClick={() => void run('complete')} disabled={busy} className="btn btn-primary" data-testid="mt-change-confirm">Mark course completed</button>
+          </div>
+        </div>
+      )}
+
+      {!choice && <div className="flex justify-end"><button type="button" onClick={onCancel} className="btn btn-ghost">Cancel</button></div>}
     </div>
   );
 }
@@ -153,7 +240,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   // Keep today's chart in step with the prescriptions (admitted patients), and
   // repair it when it loses its rows on this device (chartSig: an incomplete
   // realtime event once emptied the chart while the tab stayed open).
-  const rxSig = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).join('|');
+  const rxSig = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}${m.completedAt ?? ''}`).join(',')}`).join('|');
   const dayKey = format(now, 'yyyy-MM-dd');
   const chartSig = chart ? `${chart.id}:${Array.isArray(chart.scheduledMedications) ? chart.scheduledMedications.length : 'x'}:${Array.isArray(chart.administrations) ? 'a' : 'x'}` : 'none';
   // Loop guard: at most 4 reconciliations a minute from this tab, so a chart that
@@ -230,6 +317,31 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
     } catch (e) {
       toast.error(e instanceof Error ? e.message : 'The chart could not be opened');
     }
+  };
+
+  // Withhold: tick medicines, give one reason.
+  const [pick, setPick] = useState<Set<string> | null>(null);
+  const [whyPick, setWhyPick] = useState<string>('');
+  const [whyText, setWhyText] = useState('');
+  const [withholding, setWithholding] = useState(false);
+  const canWithhold = canAdminister(user ?? null);
+  const withholdable = lines.active.filter(l => !isHeld(l.med));
+  const reasonOf = () => [whyPick === 'other' ? '' : whyPick, whyText.trim()].filter(Boolean).join(': ');
+  const togglePick = (key: string) => setPick(s => { const n = new Set(s ?? []); if (n.has(key)) n.delete(key); else n.add(key); return n; });
+  const closeWithhold = () => { setPick(null); setWhyPick(''); setWhyText(''); };
+  const withhold = async () => {
+    if (!user || !pick?.size) return;
+    const reason = reasonOf();
+    if (!reason) { toast.error('Choose or type the reason for withholding.'); return; }
+    setWithholding(true);
+    try {
+      const picks = withholdable.filter(l => pick.has(l.key)).map(l => ({ prescriptionId: l.prescription.id, lineRef: l.med.id || `name:${(l.med.name || '').trim().toLowerCase()}` }));
+      const names = await withholdMedications(patient.id, picks, reason, user);
+      toast.success(names.length ? `Withheld: ${names.join(', ')}` : 'Nothing to withhold (already on hold)');
+      closeWithhold();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not withhold');
+    } finally { setWithholding(false); }
   };
 
   const resume = async (l: RxLine) => {
@@ -327,7 +439,41 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
 
       {/* (c) Current medicines */}
       <section className="rounded-xl border border-gray-200" aria-label="Current medications">
-        <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Current medications <span className="font-normal text-gray-500">({lines.active.length})</span></p>
+        <div className="px-4 pt-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-gray-900">Current medications <span className="font-normal text-gray-500">({lines.active.length})</span></p>
+          {canWithhold && withholdable.length > 0 && !pick && (
+            <button type="button" data-testid="mt-withhold-start" onClick={() => setPick(new Set())}
+              className="inline-flex items-center gap-1 text-xs px-2.5 py-1.5 rounded-lg border border-purple-300 text-purple-800 bg-purple-50">
+              <PauseCircle size={14} /> Withhold medicines
+            </button>
+          )}
+        </div>
+        {pick && (
+          <div className="mx-4 mt-2 rounded-lg border border-purple-200 bg-purple-50 p-3 space-y-2" data-testid="mt-withhold-panel">
+            <p className="text-sm font-medium text-purple-900">Tick the medicines to withhold below, then give the reason.</p>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Reason">
+              {[...WITHHOLD_REASONS, 'other'].map(r => (
+                <button key={r} type="button" role="radio" aria-checked={whyPick === r} onClick={() => setWhyPick(r)}
+                  className={`text-xs px-2 py-1 rounded-full border ${whyPick === r ? 'border-purple-600 bg-purple-600 text-white' : 'border-purple-200 bg-white text-purple-900'}`}>
+                  {r === 'other' ? 'Other reason' : r}
+                </button>
+              ))}
+            </div>
+            <label className="block text-xs text-purple-900">{whyPick === 'other' ? 'Reason' : 'Note (optional)'}
+              <input data-testid="mt-withhold-note" value={whyText} onChange={e => setWhyText(e.target.value)} maxLength={300}
+                placeholder={whyPick === 'other' ? 'Why these medicines are withheld' : 'e.g. until after the operation'}
+                className="mt-1 w-full rounded-lg border border-purple-200 px-2 py-1.5 text-sm text-gray-900" />
+            </label>
+            <p className="text-xs text-purple-900">No doses are due while a medicine is withheld; a doctor taps Resume when it can be given again.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" data-testid="mt-withhold-confirm" disabled={!pick.size || !reasonOf() || withholding} onClick={() => void withhold()}
+                className="text-sm px-3 py-1.5 rounded-lg bg-purple-700 text-white font-medium disabled:opacity-50">
+                {withholding ? 'Withholding…' : pick.size ? `Withhold ${pick.size} medicine${pick.size === 1 ? '' : 's'}` : 'Tick the medicines first'}
+              </button>
+              <button type="button" onClick={closeWithhold} className="text-sm px-3 py-1.5 rounded-lg border border-gray-300 text-gray-700">Cancel</button>
+            </div>
+          </div>
+        )}
         {lines.active.length === 0 ? <p className="px-4 py-3 text-sm text-gray-500">No current prescribed medicines.</p> : (
           <ul className="divide-y divide-gray-100">
             {lines.active.map(l => {
@@ -335,13 +481,17 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
               return (
                 <li key={l.key} className="px-4 py-3 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
+                    {pick && !held && (
+                      <input type="checkbox" className="h-5 w-5 accent-purple-700" checked={pick.has(l.key)} onChange={() => togglePick(l.key)}
+                        aria-label={`Withhold ${l.med.name}`} data-testid="mt-withhold-tick" />
+                    )}
                     <p className="font-medium text-gray-900">{l.med.name}</p>
                     <span className="text-sm text-gray-700">{[l.med.dosage, l.med.route, l.med.frequency].filter(Boolean).join(' · ')}</span>
                     {(l.med.category || categoryOfDrug(l.med.name)) && <span className="text-xs rounded-full px-2 py-0.5 bg-gray-100 text-gray-700">{categoryLabel(l.med.category || categoryOfDrug(l.med.name))}</span>}
                     {!l.med.isDispensed && isBuyingOutside(l.med)
                       ? <span className="text-xs rounded-full px-2 py-0.5 bg-orange-100 text-orange-800" title={l.med.sourcingMarkedByName ? `Marked by ${l.med.sourcingMarkedByName}` : undefined}>Patient buying outside</span>
                       : <span className={`text-xs rounded-full px-2 py-0.5 ${l.med.isDispensed ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>{l.med.isDispensed ? 'Dispensed' : 'Awaiting pharmacy'}</span>}
-                    {held && <span className="text-xs rounded-full px-2 py-0.5 bg-purple-100 text-purple-800">{l.med.heldKind === 'stop_requested' ? 'Stopped by nurse — awaiting doctor' : 'Held — awaiting senior review'}</span>}
+                    {held && <span className="text-xs rounded-full px-2 py-0.5 bg-purple-100 text-purple-800" data-testid="mt-held-badge">{heldBadge(l.med)}</span>}
                   </div>
                   <p className="text-xs text-gray-600">
                     Started {fmt(l.startedAt)} · {l.courseAssumed ? `no fixed course (reviewed by ${fmt(l.courseEndsAt)})` : `course ends ${fmt(l.courseEndsAt)}${l.daysLeft != null ? ` (${l.daysLeft} day${l.daysLeft === 1 ? '' : 's'} left)` : ''}`}
@@ -357,8 +507,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
                     {admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700">Give dose</button>}
                     {!admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Record a dose given here</button>}
                     {doctor && held && <button type="button" onClick={() => resume(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Resume</button>}
-                    {doctor && <button type="button" onClick={() => setMode({ kind: 'withdraw', line: l, changeDose: true })} className="text-xs px-2.5 py-1.5 rounded-lg border border-gray-300 text-gray-700">Change dose</button>}
-                    {doctor && <button type="button" onClick={() => setMode({ kind: 'withdraw', line: l, changeDose: false })} className="text-xs px-2.5 py-1.5 rounded-lg border border-red-300 text-red-700">Withdraw</button>}
+                    {doctor && <button type="button" onClick={() => setMode({ kind: 'change', line: l })} data-testid="mt-change-start" className="text-xs px-2.5 py-1.5 rounded-lg border border-sky-300 text-sky-800">Change / stop</button>}
                   </div>
                 </li>
               );
@@ -387,7 +536,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
                 <span className={l.state === 'withdrawn' ? 'line-through text-gray-500' : 'text-gray-800'}>{lineText(l.med)}</span>
                 <span className="block text-xs text-gray-600">
                   {l.state === 'withdrawn' ? withdrawnText(l.med)
-                    : l.state === 'completed' ? `Course completed ${l.endedAt ? fmt(l.endedAt) : ''}`
+                    : l.state === 'completed' ? completedText(l.med, l.endedAt)
                       : l.state === 'superseded' ? 'Replaced by the MDT harmonised prescription' : 'Prescription cancelled'}
                   {` · started ${fmt(l.startedAt)}`}
                 </span>
@@ -397,7 +546,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
         )}
       </details>
 
-      <Sheet open={!!mode} onClose={() => setMode(null)} label={mode?.kind === 'prescribe' ? 'New prescription' : mode?.kind === 'withdraw' ? 'Withdraw medicine' : 'Record a dose'}
+      <Sheet open={!!mode} onClose={() => setMode(null)} label={mode?.kind === 'prescribe' ? 'New prescription' : mode?.kind === 'change' ? 'Change or stop a medicine' : 'Record a dose'}
         size={mode?.kind === 'prescribe' ? '3xl' : 'md'} scroll="content" closeOnBackdrop={false}>
         {() => (
           <>
@@ -409,12 +558,9 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
               <PrescribeForm patient={patient} active={lines.active} initial={mode.initial} replaces={mode.replaces} note={mode.note}
                 onDone={() => setMode(null)} onCancel={() => setMode(null)} />
             )}
-            {mode?.kind === 'withdraw' && (
-              <WithdrawForm line={mode.line} changeDose={mode.changeDose} onCancel={() => setMode(null)}
-                onDone={() => {
-                  if (mode.changeDose) setMode({ kind: 'prescribe', initial: [draftFromLine(mode.line, uuidv4())], replaces: { name: mode.line.med.name, text: lineText(mode.line.med) } });
-                  else setMode(null);
-                }} />
+            {mode?.kind === 'change' && (
+              <ChangeForm line={mode.line} onCancel={() => setMode(null)} onDone={() => setMode(null)}
+                onPrescribe={(initial, replaces) => setMode({ kind: 'prescribe', initial, replaces })} />
             )}
           </>
         )}

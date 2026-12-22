@@ -283,7 +283,7 @@ export const isDamagedChart = (c: Pick<DailyMedicationChart, 'scheduledMedicatio
  * means the chart may need reconciling. Pure.
  */
 export function chartSignature(prescriptions: Pick<Prescription, 'id' | 'status' | 'supersededAt' | 'medications'>[], charts: DailyMedicationChart[], patientId: string, now: Date): string {
-  const rx = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}`).join(',')}`).sort().join('|');
+  const rx = prescriptions.map(p => `${p.id}:${p.status}:${p.supersededAt ?? ''}:${(p.medications ?? []).map(m => `${m.id}${m.withdrawnAt ?? ''}${m.heldAt ?? ''}${m.completedAt ?? ''}`).join(',')}`).sort().join('|');
   const c = pickDayChart(charts, patientId, now);
   const chart = c ? `${c.id}:${Array.isArray(c.scheduledMedications) ? c.scheduledMedications.length : 'x'}:${Array.isArray(c.administrations) ? 'a' : 'x'}` : 'none';
   return `${startOfLocalDay(now).getTime()}#${rx}#${chart}`;

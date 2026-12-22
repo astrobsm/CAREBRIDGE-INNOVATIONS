@@ -110,7 +110,7 @@ export default function TodayAgendaPanel({ now }: { now: Date }) {
   const admittedIds = useMemo(() => [...new Set((admissions ?? []).filter(a => a.status === 'active').map(a => a.patientId))], [admissions]);
   const admittedRx = useLiveQuery(() => (admittedIds.length ? db.prescriptions.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
   const admittedCharts = useLiveQuery(() => (admittedIds.length ? db.medicationCharts.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
-  const heldRx = useLiveQuery(() => db.prescriptions.filter(p => (p.medications ?? []).some(m => !!m.heldAt && !m.withdrawnAt)).toArray(), []);
+  const heldRx = useLiveQuery(() => db.prescriptions.filter(p => (p.medications ?? []).some(m => !!m.heldAt && !m.withdrawnAt && !m.completedAt)).toArray(), []);
   const followUps = useLiveQuery(
     () => db.clinicalEncounters.filter(e => e.clerking?.kind === 'follow_up' && e.clerking.status === 'signed' && !!(e.clerking.data as { nextReview?: unknown })?.nextReview).toArray(), [],
   );

@@ -154,10 +154,32 @@ export interface BuildInput {
   /** The typed reason for each overridden flag (flag id → reason). */
   reasons: Record<string, string>;
   notes?: string;
-  /** A dose change: the line withdrawn for it. */
-  replaces?: { name: string; text: string };
+  /** A dose change or a switch to another medicine: the line it replaces. */
+  replaces?: Replaces;
   now: Date;
   newId: () => string;
+}
+
+/**
+ * The line a new prescription replaces. With prescriptionId + lineRef the old
+ * line is withdrawn when the new prescription is saved (never before, so
+ * cancelling the change never loses the medicine).
+ */
+export interface Replaces {
+  name: string;
+  text: string;
+  /** 'dose': same medicine, new dose / frequency / duration; 'switch': another medicine. */
+  kind?: 'dose' | 'switch';
+  prescriptionId?: string;
+  lineRef?: string;
+}
+
+export const MEDICINE_CHANGED = 'Changed to another medicine';
+
+/** The withdrawal reason written on the replaced line. */
+export function replacedReason(r: Pick<Replaces, 'kind'>, medications: Pick<Medication, 'name' | 'dosage' | 'frequency'>[]): string {
+  const now = medications.map(m => [m.name, m.dosage, m.frequency].map(s => (s || '').trim()).filter(Boolean).join(' ')).filter(Boolean).join(', ');
+  return r.kind === 'switch' ? `${MEDICINE_CHANGED}: ${now}` : `${DOSE_CHANGED}: now ${now}`;
 }
 
 export class PrescribeError extends Error {}
@@ -188,7 +210,7 @@ export function buildPrescription(i: BuildInput): Prescription {
   const overridden = medications.flatMap(m => (m.safetyOverrides ?? []).map(o => `${m.name}: ${o.message} Reason: ${o.reason}`));
   const notes = [
     (i.notes || '').trim(),
-    i.replaces ? `${DOSE_CHANGED}: replaces ${i.replaces.text}.` : '',
+    i.replaces ? `${i.replaces.kind === 'switch' ? MEDICINE_CHANGED : DOSE_CHANGED}: replaces ${i.replaces.text}.` : '',
     overridden.length ? `Prescribed despite safety warnings (${i.prescriber.name || 'the prescriber'}): ${overridden.join(' | ')}` : '',
   ].filter(Boolean).join('\n');
   return {

@@ -18,8 +18,8 @@ import { recordAdverseEvent } from '../riskScores/service';
 import { patientLines } from './lines';
 import { chartIdFor, isDamagedChart, pickDayChart, reconcileChart, rowLiveAt, startOfLocalDay } from './chart';
 import { buildDose, isSevere, AdministrationError, canAdminister, type DoseInput } from './administer';
-import { buildPrescription, type BuildInput } from './prescribe';
-import { holdLine, resumeLine, withdrawLine } from './withdrawal';
+import { buildPrescription, replacedReason, type BuildInput } from './prescribe';
+import { WithdrawalError, completeLine, findLine, holdLine, resumeLine, withdrawLine, withholdLines, type WithholdPick } from './withdrawal';
 
 const asRecord = (r: unknown) => r as Record<string, unknown>;
 const nameOfUser = (u: Pick<User, 'firstName' | 'lastName'>) => `${u.firstName || ''} ${u.lastName || ''}`.trim() || 'Unknown';
@@ -121,8 +121,26 @@ export async function keepAdmittedCharts(patientIds: string[], user: ChartUser, 
 export async function savePrescription(input: Omit<BuildInput, 'prescriber' | 'now' | 'newId'>, user: User): Promise<Prescription> {
   const now = new Date();
   const prescription = buildPrescription({ ...input, prescriber: actorOf(user), now, newId: uuidv4 });
+  // A dose change / switch: the old line is withdrawn together with this save (checked first, so a
+  // line that can no longer be withdrawn stops the save instead of leaving both running).
+  const r = input.replaces;
+  let replaced: Prescription | null = null;
+  if (r?.prescriptionId && r.lineRef) {
+    const old = await db.prescriptions.get(r.prescriptionId);
+    if (!old) throw new Error('The medicine being changed was not found');
+    if (old.patientId !== prescription.patientId) throw new Error('The medicine being changed belongs to another patient');
+    replaced = withdrawLine({ prescription: old, lineRef: r.lineRef, reason: replacedReason(r, prescription.medications), by: actorOf(user), now });
+  }
   await db.prescriptions.put(prescription);
   await syncRecord('prescriptions', asRecord(prescription));
+  if (replaced && r?.lineRef) {
+    await db.prescriptions.put(replaced);
+    await syncRecord('prescriptions', asRecord(replaced));
+    const line = findLine(replaced, r.lineRef);
+    void logAuditEvent(user.id, 'update', 'prescriptions', replaced.id, {
+      newValue: { withdrawn: line ? `${line.name} ${line.dosage}` : r.lineRef, reason: line?.withdrawnReason, replacedBy: prescription.id, status: replaced.status },
+    });
+  }
   void logAuditEvent(user.id, 'create', 'prescriptions', prescription.id, {
     newValue: { medicines: prescription.medications.map(m => `${m.name} ${m.dosage} ${m.frequency}`) },
   });
@@ -150,6 +168,20 @@ export async function withdrawMedication(prescriptionId: string, lineRef: string
     newValue: { withdrawn: line ? `${line.name} ${line.dosage}` : lineRef, reason: reason.trim(), status: next.status },
   });
   // Today's chart stops showing it as due.
+  await syncDayChart(p.patientId, user, { now });
+  return next;
+}
+
+/** A doctor marks the course completed now (no further doses due). */
+export async function completeMedication(prescriptionId: string, lineRef: string, note: string, user: User): Promise<Prescription> {
+  const p = await db.prescriptions.get(prescriptionId);
+  if (!p) throw new Error('Prescription not found');
+  const now = new Date();
+  const next = completeLine({ prescription: p, lineRef, note, by: actorOf(user), now });
+  await db.prescriptions.put(next);
+  await syncRecord('prescriptions', asRecord(next));
+  const line = findLine(next, lineRef);
+  void logAuditEvent(user.id, 'update', 'prescriptions', p.id, { newValue: { completed: line ? `${line.name} ${line.dosage}` : lineRef, note: note.trim() || undefined } });
   await syncDayChart(p.patientId, user, { now });
   return next;
 }
@@ -266,6 +298,22 @@ export async function recordDose(chartId: string, input: DoseInput, user: User, 
 }
 
 // ── Hold / resume ──────────────────────────────────────────────────────────
+
+/** Withhold several of the patient's medicines with one reason (doctors and nurses); today's chart stops showing their doses as due. */
+export async function withholdMedications(patientId: string, picks: WithholdPick[], reason: string, user: User): Promise<string[]> {
+  if (!canAdminister(user)) throw new WithdrawalError('Only nurses and doctors withhold medicines.');
+  const ids = [...new Set(picks.map(x => x.prescriptionId))];
+  const prescriptions = (await Promise.all(ids.map(id => db.prescriptions.get(id)))).filter((p): p is Prescription => !!p && p.patientId === patientId);
+  const now = new Date();
+  const { changed, names } = withholdLines(prescriptions, picks, reason, actorOf(user), now);
+  for (const p of changed) {
+    await db.prescriptions.put(p);
+    await syncRecord('prescriptions', asRecord(p));
+    void logAuditEvent(user.id, 'update', 'prescriptions', p.id, { newValue: { withheld: names, reason: reason.trim() } });
+  }
+  if (changed.length) await syncDayChart(patientId, user, { now });
+  return names;
+}
 
 /** A doctor lifts a hold (doses are due again). */
 export async function resumeMedication(prescriptionId: string, lineRef: string, user: User): Promise<Prescription> {

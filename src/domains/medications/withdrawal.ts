@@ -47,6 +47,9 @@ export function statusFromLines(p: Prescription): Prescription['status'] {
 }
 
 /** Find a line by its id, or (for lines without one) by name. */
+/** A line's reference: Medication.id, or "name:<name>" for a line without an id. */
+export const lineRefOfMed = (m: Pick<Medication, 'id' | 'name'>) => m.id || `name:${(m.name || '').trim().toLowerCase()}`;
+
 export function findLine(p: Prescription, lineRef: string): Medication | undefined {
   const meds = p.medications ?? [];
   return meds.find(m => m.id && m.id === lineRef) ?? meds.find(m => !m.id && `name:${(m.name || '').trim().toLowerCase()}` === lineRef);
@@ -80,6 +83,34 @@ export function withdrawLine(i: WithdrawInput): Prescription {
   return { ...next, status: statusFromLines(next) };
 }
 
+// ── Completed (a doctor ends the course now) ───────────────────────────────
+
+/** The prescription with the line's course marked completed now. Doctors only. */
+export function completeLine(i: { prescription: Prescription; lineRef: string; note?: string; by: Actor; now: Date }): Prescription {
+  if (!canWithdraw(i.by)) throw new WithdrawalError('Only a doctor can mark a course completed.');
+  const p = i.prescription;
+  if (p.supersededAt) throw new WithdrawalError('This prescription was replaced by the MDT harmonised prescription: change the medicine there.');
+  if (p.status === 'cancelled') throw new WithdrawalError('This prescription is cancelled.');
+  const line = findLine(p, i.lineRef);
+  if (!line) throw new WithdrawalError('Medicine not found on the prescription.');
+  if (isWithdrawn(line)) throw new WithdrawalError(`${line.name} is already withdrawn.`);
+  if (line.completedAt) throw new WithdrawalError(`${line.name} is already marked completed.`);
+  const note = (i.note || '').trim();
+  return {
+    ...p,
+    medications: (p.medications ?? []).map(m => (m === line
+      ? { ...m, completedAt: i.now.toISOString(), completedBy: i.by.id, completedByName: i.by.name || undefined, ...(note ? { completedNote: note } : {}) }
+      : m)),
+  };
+}
+
+/** "Course completed 22 Dec 2026 (Dr Test): note". */
+export function completedText(m: Pick<Medication, 'completedAt' | 'completedByName' | 'completedNote'>, fallbackAt?: Date): string {
+  const d = m.completedAt ? new Date(m.completedAt) : fallbackAt;
+  const when = d && !Number.isNaN(d.getTime()) ? ` ${format(d, 'd MMM yyyy')}` : '';
+  return `Course completed${when}${m.completedAt && m.completedByName ? ` (marked by ${m.completedByName})` : ''}${m.completedNote ? `: ${m.completedNote}` : ''}`;
+}
+
 // ── On hold (after a reaction at the pre-dose screen) ──────────────────────
 
 /** On hold and not withdrawn. */
@@ -88,7 +119,7 @@ export const isHeld = (m?: Pick<Medication, 'heldAt' | 'withdrawnAt'> | null) =>
 export interface HoldInput {
   prescription: Prescription;
   lineRef: string;
-  kind: 'review' | 'stop_requested';
+  kind: 'review' | 'stop_requested' | 'withheld';
   reason: string;
   urgent: boolean;
   advice?: string;
@@ -135,5 +166,52 @@ export function heldText(m: Pick<Medication, 'heldAt' | 'heldReason' | 'heldByNa
   if (!m.heldAt) return '';
   const d = new Date(m.heldAt);
   const when = Number.isNaN(d.getTime()) ? '' : ` ${format(d, 'd MMM HH:mm')}`;
-  return `${m.heldKind === 'stop_requested' ? 'Stopped by the nurse, awaiting the doctor' : 'Held — awaiting senior review'}${when}${m.heldReason ? `: ${m.heldReason}` : ''}${m.heldByName ? ` (${m.heldByName})` : ''}`;
+  return `${m.heldKind === 'stop_requested' ? 'Stopped by the nurse, awaiting the doctor' : m.heldKind === 'withheld' ? 'Withheld' : 'Held — awaiting senior review'}${when}${m.heldReason ? `: ${m.heldReason}` : ''}${m.heldByName ? ` (${m.heldByName})` : ''}`;
+}
+
+/** The badge on a held medicine. */
+export const heldBadge = (m: Pick<Medication, 'heldKind'>) =>
+  m.heldKind === 'stop_requested' ? 'Stopped by nurse — awaiting doctor' : m.heldKind === 'withheld' ? 'Withheld' : 'Held — awaiting senior review';
+
+// ── Withhold on purpose (several medicines at once) ────────────────────────
+
+/** Common reasons, offered as one tap (any other reason can be typed). */
+export const WITHHOLD_REASONS = [
+  'Nil by mouth (before surgery or a procedure)',
+  'Blood pressure low',
+  'Blood sugar low',
+  'Kidney or liver results abnormal',
+  'Vomiting / cannot take by mouth',
+  'Bleeding, or bleeding risk',
+  'Patient declined',
+  "Doctor's instruction",
+] as const;
+
+export interface WithholdPick { prescriptionId: string; lineRef: string }
+
+/**
+ * Withhold several medicines with one reason: each prescription with the
+ * lines picked on hold ('withheld'). A line already on hold or withdrawn is
+ * left as it is. Returns only the prescriptions that changed, and the names
+ * withheld.
+ */
+export function withholdLines(prescriptions: Prescription[], picks: WithholdPick[], reason: string, by: Actor, now: Date): { changed: Prescription[]; names: string[] } {
+  const why = (reason || '').trim();
+  if (!why) throw new WithdrawalError('Give the reason for withholding.');
+  if (!picks.length) throw new WithdrawalError('Tick at least one medicine to withhold.');
+  const changed: Prescription[] = [];
+  const names: string[] = [];
+  for (const p of prescriptions) {
+    const mine = picks.filter(x => x.prescriptionId === p.id);
+    if (!mine.length) continue;
+    let next = p;
+    for (const pick of mine) {
+      const line = findLine(next, pick.lineRef);
+      if (!line || isWithdrawn(line) || isHeld(line) || line.completedAt) continue;
+      next = holdLine({ prescription: next, lineRef: pick.lineRef, kind: 'withheld', reason: why, urgent: false, by, now });
+      names.push(line.name);
+    }
+    if (next !== p) changed.push(next);
+  }
+  return { changed, names };
 }

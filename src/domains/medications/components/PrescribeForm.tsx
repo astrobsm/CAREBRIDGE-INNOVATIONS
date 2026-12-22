@@ -37,7 +37,8 @@ import { actorOf } from '../../clinical/services/clerkingService';
 import { loadMedContext, type MedContext } from '../../mdt/service';
 import type { SafetyFlag } from '../../mdt/records';
 import type { RxLine } from '../lines';
-import { draftProblems, draftQuantity, emptyDraft, MIN_REASON, missingReasons, needsOverride, prescribeSafety, reasonOk, type DraftLine } from '../prescribe';
+import { draftProblems, draftQuantity, emptyDraft, MIN_REASON, missingReasons, needsOverride, prescribeSafety, reasonOk, type DraftLine, type Replaces } from '../prescribe';
+import { lineRefOfMed } from '../withdrawal';
 import { applySuggestion, lineDailyWarning, patientFacts, recordForLine, suggestionFor, touch, type AutoField } from '../autofill';
 import { relatedReactionWarnings } from '../reactionAlerts';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -60,8 +61,8 @@ interface Props {
   patient: Pick<Patient, 'id' | 'hospitalId' | 'registeredHospitalId' | 'allergies'>;
   active: RxLine[];
   initial?: DraftLine[];
-  /** A dose change: the line withdrawn for it. */
-  replaces?: { name: string; text: string };
+  /** A dose change or a switch: the line it replaces (withdrawn when this saves). */
+  replaces?: Replaces;
   note?: string;
   onDone: () => void;
   onCancel: () => void;
@@ -282,6 +283,10 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
   const doctor = canSign(user ? actorOf(user) : null);
   const [drafts, setDrafts] = useState<DraftLine[]>(() => (initial?.length ? initial.map(touchedFromValues) : [emptyDraft(uuidv4())]));
   const [notes, setNotes] = useState(note ?? '');
+  // The line being replaced is not "current" for the duplicate / interaction checks.
+  const current = useMemo(() => (replaces?.prescriptionId && replaces.lineRef
+    ? active.filter(l => !(l.prescription.id === replaces.prescriptionId && lineRefOfMed(l.med) === replaces.lineRef))
+    : active), [active, replaces?.prescriptionId, replaces?.lineRef]);
   // The typed reason for each warning prescribed through (flag id → reason).
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const events = useLiveQuery(() => db.adverseEvents.where('patientId').equals(patient.id).toArray(), [patient.id]) ?? [];
@@ -311,8 +316,8 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
   const safety = usePrescribingSafety(patient.id, drafts.map(d => ({ key: `new:${d.id}`, name: d.name, route: d.route })));
   const screenByLine = useMemo(() => new Map(safety.result.meds.map(m => [m.key, m])), [safety.result]);
   const flags = useMemo(
-    () => mergeScreenFlags(ctx ? prescribeSafety(drafts, active, ctx.basis) : [], screenFlags(safety.result)),
-    [drafts, active, ctx, safety.result],
+    () => mergeScreenFlags(ctx ? prescribeSafety(drafts, current, ctx.basis) : [], screenFlags(safety.result)),
+    [drafts, current, ctx, safety.result],
   );
   // Quick packs: the safety check's answers (saved, or pre-filled from the record), the active admission's
   // diagnosis and Caprini score.
@@ -365,12 +370,18 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
   return (
     <div className="flex flex-col min-h-0 flex-1">
       <div className="px-4 sm:px-6 py-4 border-b border-gray-200 flex items-center justify-between flex-shrink-0">
-        <h2 className="text-lg font-bold text-gray-900">{replaces ? `Change dose: ${replaces.name}` : 'New prescription'}</h2>
+        <h2 className="text-lg font-bold text-gray-900">{replaces ? `${replaces.kind === 'switch' ? 'Change medicine' : 'Change dose'}: ${replaces.name}` : 'New prescription'}</h2>
         <button type="button" onClick={onCancel} className="p-2 hover:bg-gray-100 rounded-lg" aria-label="Close"><X size={20} /></button>
       </div>
       <div className="px-4 sm:px-6 py-4 space-y-4 overflow-y-auto flex-1">
         {!doctor && <p className="text-sm text-amber-800 bg-amber-50 rounded-lg px-3 py-2">Only a doctor can prescribe.</p>}
-        {replaces && <p className="text-sm text-sky-900 bg-sky-50 rounded-lg px-3 py-2">{replaces.text} was withdrawn (dose changed). Enter the new dose below.</p>}
+        {replaces && (
+          <p className="text-sm text-sky-900 bg-sky-50 rounded-lg px-3 py-2" data-testid="rx-replaces-banner">
+            {replaces.prescriptionId
+              ? `${replaces.text} will be stopped when you save this ${replaces.kind === 'switch' ? 'new medicine' : 'new dose'}. Cancel and nothing changes.`
+              : `${replaces.text} was withdrawn (dose changed). Enter the new dose below.`}
+          </p>
+        )}
         <PrescribingSafetyGate safety={safety} autoOpen={doctor} showFindings={false} />
         {ctx && ctx.basis.allergies.length > 0 && <p className="text-sm text-red-800"><AlertCircle size={14} className="inline mr-1" />Allergies: {ctx.basis.allergies.join(', ')}</p>}
         {gfr && (
