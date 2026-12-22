@@ -249,6 +249,20 @@ export function buildPatientTimeline(r: PatientRecords, now: Date = new Date()):
   for (const i of r.investigations ?? []) {
     const done = i.status === 'completed';
     const results = (i.results ?? []).filter(x => x && x.value !== undefined && x.value !== '');
+    // A written report (ultrasound, Doppler, X-ray, echo...): its conclusion, not a count of values.
+    const reportLine = (p: string) => results.find(x => (x.parameter || x.parameterName || '').toLowerCase() === p);
+    const report = reportLine('impression') ?? reportLine('findings') ?? reportLine('report');
+    if (report && i.status !== 'cancelled') {
+      const text = String(report.value).replace(/\s+/g, ' ').trim();
+      push({
+        id: i.id, kind: 'result', at: first(i.completedAt, results[0]?.resultDate, i.updatedAt, i.requestedAt),
+        title: `Report: ${i.typeName || i.name || cap(String(i.type || 'investigation'))}`,
+        detail: join(text.length > 160 ? `${text.slice(0, 157)}…` : text, i.entryMode === 'scan' && 'read from the report'),
+        href: hubHref(pid, 'results'),
+        thumbs: photosByInvestigation.get(i.id)?.slice(0, 1),
+      });
+      continue;
+    }
     if (results.length && i.status !== 'cancelled') {
       // One entry per investigation, however many components it has.
       const abnormal = results.filter(x => { const f = resultFlag(x); return (f && f !== 'normal') || x.isAbnormal; });

@@ -7,7 +7,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { db } from '../../database';
 import { syncRecord } from '../../services/cloudSyncService';
 import { logAuditEvent } from '../../services/auditService';
-import { proxyChat, proxyVisionJson } from '../../services/aiProxy';
+import { AI_MAX_IMAGES, proxyChat, proxyVisionJson, proxyVisionJsonText } from '../../services/aiProxy';
+import { batches, mergeReports, normaliseReport, parseReportReply, REPORT_SCAN_SYSTEM_PROMPT, REPORT_SCAN_USER_TEXT, type ReadReport } from './imagingReport';
 import { actorOf } from '../clinical/services/clerkingService';
 import type { Investigation, InvestigationResult, Patient, User } from '../../types';
 import type { ClinicalPlanItem } from '../clinical/clerking/records';
@@ -40,6 +41,8 @@ export interface SaveResultsInput {
   /** Several pages of the same test (kind lab_slip), saved with it. */
   slips?: PatientPhoto[];
   admissionId?: string;
+  /** A written report (imaging, echo, ECG) rather than lab values: its category and conclusion. */
+  report?: { category: Investigation['category']; impression?: string };
 }
 
 /** Results → the investigation row (new, or the requested one completed). Pure. */
@@ -57,6 +60,7 @@ export function investigationFor(input: SaveResultsInput, user: User, existing?:
     return {
       ...existing, results: merged, status: 'completed', completedAt: input.at, completedBy: user.id, completedByName: actor.name,
       problemId: input.problemId ?? existing.problemId, planItemId: input.planItemId ?? existing.planItemId, entryMode: input.mode, updatedAt: now,
+      ...(input.report?.impression?.trim() ? { interpretation: input.report.impression.trim() } : {}),
     };
   }
   const id = uuidv4();
@@ -65,11 +69,14 @@ export function investigationFor(input: SaveResultsInput, user: User, existing?:
     patientName: patientFullName(input.patient) || undefined, hospitalNumber: input.patient.hospitalNumber,
     admissionId: input.admissionId,
     type: input.catalogCode || input.panelId || 'other', typeName: input.testName, name: input.testName,
-    category: panel?.category ?? 'laboratory', priority: 'routine', status: 'completed',
+    category: input.report?.category ?? panel?.category ?? 'laboratory', priority: 'routine', status: 'completed',
     requestedBy: user.id, requestedByName: actor.name, requestedAt: input.at,
     completedAt: input.at, completedBy: user.id, completedByName: actor.name,
     results: results.map(r => ({ ...r, investigationId: id })),
-    clinicalInfo: input.mode === 'scan' ? 'Results read from the lab slip by Claude and confirmed by the clinician'
+    ...(input.report?.impression?.trim() ? { interpretation: input.report.impression.trim() } : {}),
+    clinicalInfo: input.report
+      ? (input.mode === 'scan' ? 'Report read from the scanned pages by Claude and confirmed by the clinician' : 'Report entered on the patient page')
+      : input.mode === 'scan' ? 'Results read from the lab slip by Claude and confirmed by the clinician'
       : input.mode === 'paste' ? 'Results pasted as text, read by Claude and confirmed by the clinician'
       : 'Results typed on the patient page',
     problemId: input.problemId, planItemId: input.planItemId, entryMode: input.mode,
@@ -107,6 +114,22 @@ export async function saveResults(input: SaveResultsInput, user: User): Promise<
   if (item) await syncRecord('clinicalPlanItems', item as unknown as Record<string, unknown>);
   void logAuditEvent(user.id, input.investigationId ? 'update' : 'create', 'investigations', inv!.id, { newValue: { results: input.results.length, mode: input.mode, problemId: input.problemId } });
   return inv!;
+}
+
+/**
+ * Read a written report (ultrasound, Doppler, X-ray, echo...) with Claude
+ * (server proxy), a few pages per call, merged in page order. Throws on
+ * failure; the caller shows aiFailureReason.
+ */
+export async function readImagingReport(pageDataUrls: string[], signal?: AbortSignal): Promise<ReadReport> {
+  const parts: ReadReport[] = [];
+  for (const batch of batches(pageDataUrls, AI_MAX_IMAGES)) {
+    const raw = await proxyVisionJsonText(batch, REPORT_SCAN_SYSTEM_PROMPT, REPORT_SCAN_USER_TEXT, 4000, signal);
+    const parsed = parseReportReply(raw);
+    if (parsed === null) throw new Error('The report could not be read. Type the findings instead.');
+    parts.push(normaliseReport(parsed));
+  }
+  return mergeReports(parts);
 }
 
 /** Read a lab slip with Claude (server proxy). Throws on failure; the caller shows aiFailureReason. */

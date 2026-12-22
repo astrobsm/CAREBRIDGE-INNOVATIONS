@@ -844,6 +844,9 @@ export default function PatientDetailsPage() {
         <button type="button" onClick={() => setInviting(true)} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white inline-flex items-center justify-center gap-2" data-testid="quick-invite-specialties">
           <Users size={18} aria-hidden="true" /> Invite specialties (consult)
         </button>
+        <Link to={`/patients/${patient.id}?tab=results&report=1`} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-sky-700 hover:bg-sky-800 text-white inline-flex items-center justify-center gap-2" data-testid="quick-upload-report">
+          <FileScan size={18} aria-hidden="true" /> Upload scan report (ultrasound, Doppler, X-ray, echo)
+        </Link>
         {quick.map(a => (
           <Link key={a.id} to={a.href} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-gray-50 hover:bg-gray-100 text-gray-800">
             {a.label}

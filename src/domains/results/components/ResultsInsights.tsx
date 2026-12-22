@@ -6,7 +6,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { AlertTriangle, ClipboardPaste, Keyboard, Sparkles } from 'lucide-react';
+import { AlertTriangle, ClipboardPaste, FileImage, Keyboard, Sparkles } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { AsyncButton, useActionStatus } from '../../../components/motion';
 import { aiFailureReason } from '../../../services/aiProxy';
@@ -22,6 +22,8 @@ import { interpretWithClaude } from '../resultsService';
 import type { Sex } from '../labPanels';
 import { TrendChart } from './TrendChart';
 import { ResultsEntrySheet } from './ResultsEntrySheet';
+import { ImagingReportSheet } from './ImagingReportSheet';
+import { ScanReportsList } from './ScanReportsList';
 import { SCAN_DRAFT_PARAM } from '../slipTrayDraft';
 import { useFormScanJobs } from '../../scan-queue/hooks';
 import { ScanBanner } from '../../scan-queue/components/ScanParts';
@@ -74,11 +76,19 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
   const { user } = useAuth();
   const sex: Sex = patient.gender === 'male' || patient.gender === 'female' ? patient.gender : 'unspecified';
   const [entry, setEntry] = useState<'type' | 'scan' | 'paste' | null>(null);
+  // "Upload scan report" (imaging / echo / ECG): also opened by ?report=1 (the Quick action).
+  const [reportOpen, setReportOpen] = useState(false);
   // A lab-slip scan to review: from the banner, or ?scanJob= (the toast's Open, the tray).
   const [reviewJobId, setReviewJobId] = useState<string | undefined>();
   const scanJobs = useFormScanJobs('lab_slip', { patientId: patient.id });
   const [params, setParams] = useSearchParams();
   const scanJobParam = params.get('scanJob');
+  const reportParam = params.get('report');
+  useEffect(() => {
+    if (reportParam !== '1') return;
+    setReportOpen(true);
+    setParams(prev => { const next = new URLSearchParams(prev); next.delete('report'); return next; }, { replace: true });
+  }, [reportParam, setParams]);
   // Slip pages taken but not yet read, and the app reloaded (?scanDraft=): reopen the scan with them.
   const scanDraftParam = params.get(SCAN_DRAFT_PARAM);
   useEffect(() => {
@@ -139,7 +149,13 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
         <button type="button" onClick={() => setEntry('type')} className="btn btn-primary text-sm"><Keyboard size={16} /> Type results</button>
         <button type="button" onClick={() => setEntry('scan')} className="btn btn-secondary text-sm"><Sparkles size={16} /> Scan with Claude</button>
         <button type="button" onClick={() => setEntry('paste')} className="btn btn-secondary text-sm"><ClipboardPaste size={16} /> Paste results</button>
+        <button type="button" onClick={() => setReportOpen(true)} className="btn btn-secondary text-sm !bg-sky-50 !text-sky-900" data-testid="results-upload-report">
+          <FileImage size={16} /> Upload scan report
+        </button>
       </div>
+      <p className="text-xs text-gray-500 -mt-2">Ultrasound, Doppler, X-ray, CT, MRI, echo and ECG reports: use Upload scan report.</p>
+
+      <ScanReportsList patientId={patient.id} investigations={investigations} />
 
       <ScanBanner jobs={scanJobs} onReview={j => { setReviewJobId(j.status === 'ready' ? j.id : undefined); setEntry('scan'); }} />
 
@@ -184,6 +200,8 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
       {series.length > 0
         ? <TrendGrid series={series} />
         : <p className="text-sm text-gray-500">No numeric results yet. Type them in, scan a lab slip or paste them to see trends here.</p>}
+
+      {reportOpen && <ImagingReportSheet patient={patient} investigations={investigations} admissionId={admissionId} onClose={() => setReportOpen(false)} />}
 
       {entry && (
         <ResultsEntrySheet patient={patient} problems={problems} planItems={planItems} investigations={investigations}
