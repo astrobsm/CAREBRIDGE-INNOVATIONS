@@ -7,9 +7,10 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase as defaultSupabase } from '../../services/supabaseClient';
-import type { TeleconsultAvailability, TeleconsultBooking, TeleconsultClinician, TeleconsultSettings } from './types';
+import type { TeleconsultAvailability, TeleconsultBooking, TeleconsultClinician, TeleconsultProof, TeleconsultSettings } from './types';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
+export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -36,8 +37,10 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   if (e instanceof TeleconsultError) return e;
   const err = (e ?? {}) as { code?: string; message?: string };
   const msg = String(err.message ?? e ?? '');
-  if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || /does not exist|schema cache/i.test(msg)) {
-    return new TeleconsultError(`Teleconsultations are not set up on the server yet. An administrator must run ${TELECONSULT_MIGRATION_FILE} in Supabase.`, 'not_installed');
+  if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
+    // The payment part (Phase 2) is its own file: name the one that is missing.
+    const file = /payment|proof|amount_received|refund|waive|invoice_id/i.test(msg) ? PAYMENT_MIGRATION_FILE : TELECONSULT_MIGRATION_FILE;
+    return new TeleconsultError(`Teleconsultations are not set up on the server yet. An administrator must run ${file} in Supabase.`, 'not_installed');
   }
   if (err.code === '42501' && msg && !/permission denied/i.test(msg)) return new TeleconsultError(msg, 'forbidden');
   if (err.code === '42501' || /permission denied|row-level security|JWT|not authorized|401|403/i.test(msg)) {
@@ -60,14 +63,60 @@ async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T>
   return res.data;
 }
 
-export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, locked_until, created_at, updated_at';
+export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, created_at, updated_at';
 
 export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
   const rows = await check(sb.from('teleconsult_bookings').select(BOOKING_COLUMNS)
     .eq('hospital_id', q.hospitalId).gte('starts_at', q.fromIso).lte('starts_at', q.toIso)
     .order('starts_at', { ascending: true }).limit(500));
-  return (rows ?? []) as unknown as TeleconsultBooking[];
+  return ((rows ?? []) as unknown as TeleconsultBooking[]).map(numbers);
+}
+
+const numbers = (b: TeleconsultBooking): TeleconsultBooking => ({ ...b, fee_quoted: Number(b.fee_quoted), amount_received: Number(b.amount_received ?? 0) });
+
+/** Bookings by id (for the receipts queue). */
+export async function getBookings(ids: string[], deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
+  if (ids.length === 0) return [];
+  const sb = ready({ ...defaultDeps(), ...deps });
+  const rows = await check(sb.from('teleconsult_bookings').select(BOOKING_COLUMNS).in('id', ids.slice(0, 200)));
+  return ((rows ?? []) as unknown as TeleconsultBooking[]).map(numbers);
+}
+
+/** Bookings whose money must be paid back. */
+export async function listRefundsDue(hospitalId: string, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
+  const sb = ready({ ...defaultDeps(), ...deps });
+  const rows = await check(sb.from('teleconsult_bookings').select(BOOKING_COLUMNS)
+    .eq('hospital_id', hospitalId).eq('payment_status', 'refund_due').order('updated_at', { ascending: true }).limit(200));
+  return ((rows ?? []) as unknown as TeleconsultBooking[]).map(numbers);
+}
+
+export const PROOF_COLUMNS = 'id, booking_id, hospital_id, payer_name, amount_claimed, paid_on, reference, note, mime, bytes, same_image_as, late, status, decided_amount, for_refund, decided_at, decided_by_name, decision_note, created_at';
+const proofNumbers = (p: TeleconsultProof): TeleconsultProof => ({ ...p, amount_claimed: Number(p.amount_claimed), decided_amount: p.decided_amount == null ? null : Number(p.decided_amount) });
+
+/** Receipts waiting to be checked, oldest first (the queue). */
+export async function listPendingProofs(hospitalId: string, deps: Partial<Deps> = {}): Promise<TeleconsultProof[]> {
+  const sb = ready({ ...defaultDeps(), ...deps });
+  const rows = await check(sb.from('teleconsult_payment_proofs').select(PROOF_COLUMNS)
+    .eq('hospital_id', hospitalId).eq('status', 'pending').order('created_at', { ascending: true }).limit(200));
+  return ((rows ?? []) as unknown as TeleconsultProof[]).map(proofNumbers);
+}
+
+/** Every receipt of one booking, newest first. */
+export async function listProofs(bookingId: string, deps: Partial<Deps> = {}): Promise<TeleconsultProof[]> {
+  const sb = ready({ ...defaultDeps(), ...deps });
+  const rows = await check(sb.from('teleconsult_payment_proofs').select(PROOF_COLUMNS)
+    .eq('booking_id', bookingId).order('created_at', { ascending: false }).limit(20));
+  return ((rows ?? []) as unknown as TeleconsultProof[]).map(proofNumbers);
+}
+
+/** The receipt's picture as an <img> source (only a real image type). */
+export async function proofImage(id: string, deps: Partial<Deps> = {}): Promise<string | null> {
+  const sb = ready({ ...defaultDeps(), ...deps });
+  const rows = (await check(sb.from('teleconsult_payment_proofs').select('mime, data').eq('id', id).limit(1))) as unknown as { mime: string; data: string }[];
+  const r = rows?.[0];
+  if (!r || !['image/jpeg', 'image/png', 'image/webp'].includes(r.mime) || !/^[A-Za-z0-9+/]+={0,2}$/.test(r.data)) return null;
+  return `data:${r.mime};base64,${r.data}`;
 }
 
 export async function getSettings(hospitalId: string, deps: Partial<Deps> = {}): Promise<TeleconsultSettings | null> {
@@ -135,3 +184,47 @@ export const linkPatient = (bookingId: string, patientId: string, deps: Partial<
 
 export const cancelBooking = (bookingId: string, reason: string, deps: Partial<Deps> = {}) =>
   rpc<{ ok: true }>('app_teleconsult_staff_cancel', { p_booking: bookingId, p_reason: reason }, deps);
+
+// ── Payments (the payments role; the server checks it) ──────────────────────
+
+/** A refusal that changed nothing, in words for staff. */
+export function decisionRefusal(r: { error: string; by?: string | null; payment_status?: string }): string {
+  switch (r.error) {
+    case 'already_decided': return `This receipt has already been decided${r.by ? ` by ${r.by}` : ''}. Refresh.`;
+    case 'already_paid': return 'This booking is already paid. If this is the same transfer sent twice, choose Not accepted with the reason "Already paid". If it really is a second transfer, pay it back by hand and say so in the reason.';
+    case 'not_waiting': return 'This booking is no longer waiting for a payment decision. Refresh.';
+    case 'slot_gone': return 'The patient paid after the hold ended, and the time has since been given to someone else. Nothing was changed. Use Refund for this receipt, then agree a new time with the patient.';
+    case 'time_passed': return 'The appointment time has passed. Nothing was changed. Use Refund for this receipt.';
+    case 'booking_closed': return 'This booking was cancelled. Nothing was changed. Use Refund for this receipt.';
+    case 'booking_active': return 'This booking can still go ahead, so the money is not refunded: confirm the receipt instead.';
+    case 'receipt_waiting': return 'A receipt is waiting to be checked. Decide it first (Payments tab).';
+    case 'already_refunded': return `The refund was already marked as paid${r.by ? ` by ${r.by}` : ''}.`;
+    case 'not_refund_due': return 'No refund is due on this booking.';
+    default: return 'Nothing was changed. Refresh and try again.';
+  }
+}
+
+type Decision = { ok: true; payment_status?: string; booking_status?: string; received?: number; balance?: number; invoice_id?: string | null } | { ok: false; error: string; by?: string | null; payment_status?: string };
+
+async function decide(fn: string, args: Record<string, unknown>, deps: Partial<Deps>) {
+  const r = await rpc<Decision>(fn, args, deps);
+  if (!r.ok) throw new TeleconsultError(decisionRefusal(r), 'server');
+  return r;
+}
+
+/** The money is in the account. `amount` = what reached the account (null: what the patient wrote). */
+export const confirmPayment = (proofId: string, amount: number | null, note: string, deps: Partial<Deps> = {}) =>
+  decide('app_teleconsult_confirm_payment', { p_proof: proofId, p_amount: amount, p_note: note || null }, deps);
+
+export const rejectPayment = (proofId: string, reason: string, deps: Partial<Deps> = {}) =>
+  decide('app_teleconsult_reject_payment', { p_proof: proofId, p_reason: reason }, deps);
+
+/** Money received for a booking that cannot go ahead: kept as a refund to pay back. */
+export const refundProof = (proofId: string, amount: number | null, note: string, deps: Partial<Deps> = {}) =>
+  decide('app_teleconsult_refund_proof', { p_proof: proofId, p_amount: amount, p_note: note || null }, deps);
+
+export const waiveFee = (bookingId: string, reason: string, deps: Partial<Deps> = {}) =>
+  decide('app_teleconsult_waive', { p_booking: bookingId, p_reason: reason }, deps);
+
+export const markRefunded = (bookingId: string, note: string, deps: Partial<Deps> = {}) =>
+  decide('app_teleconsult_mark_refunded', { p_booking: bookingId, p_note: note }, deps);

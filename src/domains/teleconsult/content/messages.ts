@@ -28,6 +28,14 @@ export function heldMessage(f: MessageFacts): string {
   ].filter(Boolean).join('\n\n');
 }
 
+export function confirmedMessage(f: MessageFacts, waived = false): string {
+  return [
+    `Hello ${firstName(f.patientName)}, ${waived ? 'there is no fee to pay for this one.' : 'we have received your payment.'} Your video consultation ${f.reference} with ${f.clinicianName} on ${when(f.startsAt)} is confirmed.`,
+    f.link ? `Your private page (receipt, and the call on the day): ${f.link}` : 'Your receipt is on your private booking page.',
+    'Please be somewhere quiet with a good connection a few minutes before the time.',
+  ].filter(Boolean).join('\n\n');
+}
+
 export function cancelledMessage(f: MessageFacts, reason: string): string {
   return [
     `Hello ${firstName(f.patientName)}, your video consultation ${f.reference} on ${when(f.startsAt)} has been cancelled.`,

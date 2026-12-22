@@ -2,18 +2,23 @@
  * /teleconsult/visit/<token> — the patient's private page for one booking.
  * Opened with the 4-digit PIN chosen when booking (5 wrong tries lock it for
  * 15 minutes). It carries the whole visit: payment details while money is
- * expected, the status, cancel, add to calendar; the receipt upload (Phase 2)
- * and the Join button (Phase 3) arrive here later.
+ * expected, the receipt upload and what staff decided, the acknowledgement of
+ * payment, the status, cancel (a paid booking: refund), add to calendar; the
+ * Join button (Phase 3) arrives here later.
  * The PIN is kept only in this page's memory, never stored.
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarPlus, Lock, RefreshCw } from 'lucide-react';
+import { AlertTriangle, CalendarPlus, CheckCircle2, Clock, Lock, RefreshCw, XCircle } from 'lucide-react';
 import { Card, Input } from '../../home-care/public/intakeUi';
+import PaymentProofForm from '../../home-care/public/PaymentProofForm';
+import ReceiptDownload from '../../home-care/public/ReceiptDownload';
+import { proofProblemInWords, type ProofPayload } from '../../home-care/paymentProof';
+import { ackFromTeleconsultFacts } from '../receipt';
 import { teleconsultTokenFromPath } from '../route';
-import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
+import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosDate, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL } from '../types';
-import { createTeleconsultApi, envConfig, TeleconsultApiError, type TeleconsultApi, type VisitResult, type VisitView } from './api';
+import { createTeleconsultApi, envConfig, TeleconsultApiError, type ProofResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
 import { BankCard, PageShell, btnPlain, btnPrimary } from './ui';
 
 export const VISIT_TITLE = 'Your video consultation';
@@ -30,6 +35,40 @@ export function icsFor(v: Pick<VisitView, 'reference' | 'starts_at' | 'ends_at' 
     'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Video consultation in 15 minutes', 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR',
   ].join('\r\n');
+}
+
+/** A refusal of a receipt, in words for the patient. */
+export function proofRefusalText(r: Exclude<ProofResult, VisitView>): string {
+  switch (r.error) {
+    case 'bad_payload': return proofProblemInWords(r.detail);
+    case 'too_many': return `You have sent ${r.max} receipts already. Please call the clinic.`;
+    case 'already_confirmed': return 'Your payment has already been confirmed. Nothing more to send.';
+    case 'closed': return 'This booking is closed, so no receipt can be sent here. Please call the clinic.';
+    case 'rate_limited': return 'Too many receipts were sent from this connection. Try again in an hour, or call the clinic.';
+    case 'wrong_pin': case 'pin_required': case 'locked': return 'The PIN was not accepted. Reload the page and enter your PIN again.';
+    default: return 'This link no longer opens the booking. Please call the clinic.';
+  }
+}
+
+const hoursText = (minutes: number) => (minutes % 60 === 0 ? `${minutes / 60} hour${minutes === 60 ? '' : 's'}` : `${minutes} minutes`);
+
+function ProofList({ proofs, reviewMinutes }: { proofs: VisitProof[]; reviewMinutes: number }) {
+  if (proofs.length === 0) return null;
+  return (
+    <ul className="space-y-2" data-testid="tc-proofs">
+      {proofs.map(p => (
+        <li key={p.id} data-testid="tc-proof" className={`rounded-lg border p-2.5 text-sm ${p.status === 'accepted' ? 'border-emerald-300 bg-emerald-50' : p.status === 'rejected' ? 'border-red-200 bg-red-50' : 'border-gray-200 bg-white'}`}>
+          <p className="flex items-center gap-1.5 font-semibold">
+            {p.status === 'accepted' ? <CheckCircle2 size={16} className="text-emerald-700" aria-hidden="true" /> : p.status === 'rejected' ? <XCircle size={16} className="text-red-700" aria-hidden="true" /> : <Clock size={16} className="text-gray-500" aria-hidden="true" />}
+            {p.status === 'accepted' ? `Accepted: ${nairaAmount(p.decided_amount ?? p.amount)} received` : p.status === 'rejected' ? 'Not accepted' : 'Being checked'}
+          </p>
+          <p className="text-gray-700">{nairaAmount(p.amount)} paid {lagosDate(`${p.paid_on}T12:00:00Z`)}{p.reference ? ` · ref ${p.reference}` : ''}</p>
+          {p.status === 'pending' && <p className="text-gray-600">The clinic checks the account, usually within {hoursText(reviewMinutes)} in working hours.</p>}
+          {p.status === 'rejected' && p.decision_note && <p className="text-red-800">Reason: {p.decision_note}</p>}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 export default function VisitApp({ api: injected, token: givenToken }: { api?: TeleconsultApi; token?: string }) {
@@ -62,6 +101,20 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       if (r.ok) setView(r); else { setView(null); setMessage(explain(r)); }
     } catch (err) {
       setMessage(err instanceof TeleconsultApiError ? err.message : 'The page could not load. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function sendProof(p: ProofPayload): Promise<string | null> {
+    if (!token) return 'This link is not complete.';
+    setBusy(true);
+    try {
+      const r = await api.submitProof(token, pin, p);
+      if (r.ok) { setView(r); return null; }
+      return proofRefusalText(r);
+    } catch (err) {
+      return err instanceof TeleconsultApiError ? err.message : 'The receipt could not be sent. Try again.';
     } finally {
       setBusy(false);
     }
@@ -123,16 +176,67 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
         </div>
       </section>
 
-      {view.booking_status === 'held' && view.bank && (
-        <>
-          <BankCard amount={view.amount} bank={view.bank} reference={view.reference} holdUntil={view.hold_expires_at} offsetMs={offset} />
-          <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm" data-testid="tc-receipt-soon">After paying, keep your bank receipt or a screenshot of the transfer. You will send it to the clinic from this page.</p>
-        </>
+      {view.booking_status === 'held' && view.bank && view.payment_status !== 'proof_submitted' && (
+        <BankCard amount={view.balance && view.balance > 0 ? view.balance : view.amount} bank={view.bank} reference={view.reference} holdUntil={view.hold_expires_at} offsetMs={offset} />
+      )}
+      {view.payment_status === 'underpaid' && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="status" data-testid="tc-underpaid">
+          We received {nairaAmount(view.amount_received ?? 0)} of {nairaAmount(view.amount)}. Please pay the remaining {nairaAmount(view.balance ?? 0)} and send its receipt.
+        </p>
+      )}
+      {view.payment_status === 'proof_submitted' && view.booking_status === 'held' && (
+        <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm" role="status" data-testid="tc-checking">
+          Thank you. Your receipt is being checked against our account, usually within {hoursText(view.review_target_minutes ?? 120)} in working hours. Your time stays held while we check. Your appointment is confirmed only when we have seen the money.
+        </p>
       )}
 
       {view.booking_status === 'expired' && awaitingMoney && (
         <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="status" data-testid="tc-expired">
-          The time to pay for this booking has ended, so the time may now be given to someone else. If you have already paid, call the clinic with your reference {view.reference}: your money is not lost. Otherwise you can book again.
+          {view.payment_status === 'proof_submitted'
+            ? 'Your receipt arrived after the time to pay had ended. The clinic will confirm your appointment if the time is still free; if not, they will call you to agree a new time or refund you. Your money is not lost.'
+            : `The time to pay for this booking has ended, so the time may now be given to someone else. If you have already paid, send the receipt below: the clinic will confirm the appointment if the time is still free, or refund you. Your money is not lost. Otherwise you can book again.`}
+        </p>
+      )}
+
+      {view.can_upload === undefined && view.booking_status === 'held' && view.bank && (
+        <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm" data-testid="tc-receipt-soon">After paying, keep your bank receipt or a screenshot of the transfer. You will send it to the clinic from this page.</p>
+      )}
+
+      {(view.can_upload || (view.proofs?.length ?? 0) > 0) && (
+        <section className="rounded-xl border border-gray-200 p-3 space-y-3" data-testid="tc-payment">
+          <h2 className="text-base font-semibold">Your payment receipts</h2>
+          <ProofList proofs={view.proofs ?? []} reviewMinutes={view.review_target_minutes ?? 120} />
+          {view.can_upload && (
+            <>
+              <p className="text-sm text-gray-700">After paying by transfer, send a picture or screenshot of the bank receipt here. Do not send it by any other way, and never pay a staff member directly.</p>
+              <PaymentProofForm amount={view.balance && view.balance > 0 ? view.balance : view.amount} payerName={view.patient_name} busy={busy} onSend={sendProof} testId="tc-proof-form" />
+            </>
+          )}
+        </section>
+      )}
+
+      {view.payment_status === 'waived' && <p className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm" data-testid="tc-waived">There is no fee to pay for this consultation.</p>}
+
+      {view.receipt && (
+        <section className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 space-y-2" data-testid="tc-paid">
+          <p className="flex items-center gap-1.5 font-semibold text-emerald-900"><CheckCircle2 size={18} aria-hidden="true" /> {nairaAmount(view.receipt.amount)} received. Thank you.</p>
+          <ReceiptDownload testId="tc-receipt-download" make={() => ackFromTeleconsultFacts({
+            reference: view.reference, patientName: view.patient_name, practiceName: view.hospital_name,
+            amount: view.receipt!.amount, payerName: view.receipt!.payer_name, paidOn: view.receipt!.paid_on,
+            transferReference: view.receipt!.reference, confirmedAt: view.receipt!.confirmed_at, confirmedBy: view.receipt!.confirmed_by,
+            clinicianName: view.clinician.name, startsAt: view.starts_at,
+          }, new Date())} />
+        </section>
+      )}
+
+      {view.payment_status === 'refund_due' && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="status" data-testid="tc-refund-due">
+          A refund of {nairaAmount(view.amount_received ?? view.amount)} is due to you. The clinic will transfer it back to the account it came from. Call the clinic if you need it sent elsewhere.
+        </p>
+      )}
+      {view.payment_status === 'refunded' && (
+        <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm" data-testid="tc-refunded">
+          Your payment was refunded{view.refunded_at ? ` on ${lagosDate(view.refunded_at)}` : ''}.
         </p>
       )}
 
@@ -152,7 +256,9 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       )}
       {view.can_cancel && confirmCancel && (
         <div className="rounded-xl border border-red-300 p-3 space-y-2">
-          <p className="text-sm">Cancel this booking? The time will be given to someone else.</p>
+          <p className="text-sm" data-testid="tc-cancel-question">{view.cancel_refunds
+            ? `Cancel this booking? The time will be given to someone else, and your payment of ${nairaAmount(view.amount_received ?? view.amount)} will be refunded by bank transfer.`
+            : 'Cancel this booking? The time will be given to someone else.'}</p>
           <div className="flex gap-2">
             <button type="button" className={btnPlain} onClick={() => setConfirmCancel(false)} disabled={busy}>Keep it</button>
             <button type="button" className="min-h-[48px] px-4 rounded-xl bg-red-700 text-white font-semibold flex-1 disabled:opacity-50" onClick={() => void cancel()} disabled={busy} data-testid="tc-cancel-yes">Yes, cancel</button>
@@ -167,7 +273,7 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="note">
         <AlertTriangle size={18} className="flex-none" aria-hidden="true" /> A video consultation is not for emergencies. If you become very unwell, call {view.emergency_number} or go to the nearest emergency department.
       </p>
-      <p className="text-xs text-gray-500">Fee {nairaAmount(view.amount)}. Free cancellation or one change of time up to 12 hours before the appointment.</p>
+      <p className="text-xs text-gray-500">Fee {nairaAmount(view.amount)}. You can cancel here up to {view.free_change_hours ?? 12} hours before the appointment; a paid fee is then refunded. To change the time, call the clinic.</p>
     </PageShell>
   );
 }

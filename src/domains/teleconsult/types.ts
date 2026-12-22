@@ -73,8 +73,42 @@ export interface TeleconsultBooking {
   cancel_reason: string | null;
   revoked_at: string | null;
   locked_until: string | null;
+  // Phase 2: payment (20270108100000_teleconsult_payment.sql)
+  amount_received: number;
+  payment_confirmed_at: string | null;
+  payment_confirmed_by_name: string | null;
+  waive_reason: string | null;
+  invoice_id: string | null;
+  refund_note: string | null;
+  refunded_at: string | null;
+  refunded_by_name: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type ProofStatus = 'pending' | 'accepted' | 'rejected';
+
+/** A receipt as staff read it (the picture is fetched on its own: proofImage). */
+export interface TeleconsultProof {
+  id: string;
+  booking_id: string;
+  hospital_id: string;
+  payer_name: string;
+  amount_claimed: number;
+  paid_on: string;
+  reference: string | null;
+  note: string | null;
+  mime: string;
+  bytes: number;
+  same_image_as: string | null;
+  late: boolean;
+  status: ProofStatus;
+  decided_amount: number | null;
+  for_refund: boolean;
+  decided_at: string | null;
+  decided_by_name: string | null;
+  decision_note: string | null;
+  created_at: string;
 }
 
 export interface TeleconsultSettings {
@@ -128,14 +162,20 @@ export interface TeleconsultAvailability {
   active: boolean;
 }
 
-/** Is this booking still holding its slot (the server's rule, for display)? */
-export function isActiveBooking(b: Pick<TeleconsultBooking, 'booking_status' | 'payment_status' | 'hold_expires_at'>, now = new Date()): boolean {
-  if (b.booking_status === 'confirmed') return true;
-  return b.booking_status === 'held' && (b.payment_status !== 'unpaid' || new Date(b.hold_expires_at) > now);
+type HoldFacts = Pick<TeleconsultBooking, 'booking_status' | 'payment_status' | 'hold_expires_at'>;
+
+/** Has this hold run out? Held, nothing waiting to be checked, past its time (app_teleconsult_hold_lapsed). */
+export function holdLapsed(b: HoldFacts, now = new Date()): boolean {
+  return b.booking_status === 'held' && ['unpaid', 'rejected', 'underpaid'].includes(b.payment_status) && new Date(b.hold_expires_at) <= now;
 }
 
-/** What the patient's page shows for a hold. */
-export function shownBookingStatus(b: Pick<TeleconsultBooking, 'booking_status' | 'payment_status' | 'hold_expires_at'>, now = new Date()): BookingStatus {
-  if (b.booking_status === 'held' && b.payment_status === 'unpaid' && new Date(b.hold_expires_at) <= now) return 'expired';
-  return b.booking_status;
+/** Is this booking still holding its slot (app_teleconsult_is_active)? A receipt being checked keeps it. */
+export function isActiveBooking(b: HoldFacts, now = new Date()): boolean {
+  if (b.booking_status === 'confirmed') return true;
+  return b.booking_status === 'held' && (b.payment_status === 'proof_submitted' || new Date(b.hold_expires_at) > now);
+}
+
+/** What the pages show for a hold. */
+export function shownBookingStatus(b: HoldFacts, now = new Date()): BookingStatus {
+  return holdLapsed(b, now) ? 'expired' : b.booking_status;
 }
