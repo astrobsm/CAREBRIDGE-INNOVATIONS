@@ -107,6 +107,10 @@ export interface VisitView {
   refunded_at?: string | null;
   cancel_refunds?: boolean;
   free_change_hours?: number;
+  // Rescheduling (absent until 20270109100000_teleconsult_reschedule.sql is run)
+  can_reschedule?: boolean;
+  reschedules_left?: number;
+  moved_from?: string | null;
 }
 
 /** A receipt as the patient's page lists it (never the picture). */
@@ -146,6 +150,19 @@ export type VisitResult =
   | { ok: false; error: 'wrong_pin'; attempts_left: number }
   | { ok: false; error: 'locked'; locked_until: string };
 
+/** Free times to move to (the booking's own time left out). */
+export type MoveSlotsResult =
+  | { ok: true; from: string; to: string; slots: string[]; current: string; server_now: string }
+  | { ok: false; error: 'invalid' | 'pin_required' | 'cannot_reschedule' }
+  | { ok: false; error: 'wrong_pin'; attempts_left: number }
+  | { ok: false; error: 'locked'; locked_until: string };
+
+export type RescheduleResult =
+  | VisitView
+  | { ok: false; error: 'invalid' | 'pin_required' | 'cannot_reschedule' | 'slot_taken' | 'same_time' }
+  | { ok: false; error: 'wrong_pin'; attempts_left: number }
+  | { ok: false; error: 'locked'; locked_until: string };
+
 export const RPC = {
   options: 'app_teleconsult_public_options',
   slots: 'app_teleconsult_public_slots',
@@ -153,6 +170,8 @@ export const RPC = {
   visit: 'app_teleconsult_visit',
   cancel: 'app_teleconsult_patient_cancel',
   proof: 'app_teleconsult_submit_proof',
+  moveSlots: 'app_teleconsult_reschedule_slots',
+  reschedule: 'app_teleconsult_patient_reschedule',
 } as const;
 
 export function envConfig(): ApiConfig {
@@ -199,6 +218,10 @@ export function createTeleconsultApi(cfg: ApiConfig) {
     cancel: (token: string, pin: string) => rpc<VisitResult>(RPC.cancel, { p_token: token, p_pin: pin }),
     submitProof: (token: string, pin: string, proof: ProofPayload) =>
       rpc<ProofResult>(RPC.proof, { p_token: token, p_pin: pin, p_proof: proof }),
+    moveSlots: (token: string, pin: string, from: string | null) =>
+      rpc<MoveSlotsResult>(RPC.moveSlots, { p_token: token, p_pin: pin, p_from: from }),
+    reschedule: (token: string, pin: string, startsAt: string) =>
+      rpc<RescheduleResult>(RPC.reschedule, { p_token: token, p_pin: pin, p_starts: startsAt }),
   };
 }
 

@@ -3,23 +3,24 @@
  * Opened with the 4-digit PIN chosen when booking (5 wrong tries lock it for
  * 15 minutes). It carries the whole visit: payment details while money is
  * expected, the receipt upload and what staff decided, the acknowledgement of
- * payment, the status, cancel (a paid booking: refund), add to calendar; the
+ * payment, the status, change the time (same clinician, within the clinic's
+ * limits), cancel (a paid booking: refund), add to calendar; the
  * Join button (Phase 3) arrives here later.
  * The PIN is kept only in this page's memory, never stored.
  */
 
-import { useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarPlus, CheckCircle2, Clock, Lock, RefreshCw, XCircle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, Lock, RefreshCw, XCircle } from 'lucide-react';
 import { Card, Input } from '../../home-care/public/intakeUi';
 import PaymentProofForm from '../../home-care/public/PaymentProofForm';
 import ReceiptDownload from '../../home-care/public/ReceiptDownload';
 import { proofProblemInWords, type ProofPayload } from '../../home-care/paymentProof';
 import { ackFromTeleconsultFacts } from '../receipt';
 import { teleconsultTokenFromPath } from '../route';
-import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosDate, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
+import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL } from '../types';
-import { createTeleconsultApi, envConfig, TeleconsultApiError, type ProofResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
-import { BankCard, PageShell, btnPlain, btnPrimary } from './ui';
+import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
+import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary } from './ui';
 
 export const VISIT_TITLE = 'Your video consultation';
 
@@ -35,6 +36,17 @@ export function icsFor(v: Pick<VisitView, 'reference' | 'starts_at' | 'ends_at' 
     'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Video consultation in 15 minutes', 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR',
   ].join('\r\n');
+}
+
+/** Why the time could not be changed, in words for the patient. */
+export function rescheduleRefusalText(r: Exclude<RescheduleResult | MoveSlotsResult, VisitView | { ok: true }>): string {
+  switch (r.error) {
+    case 'slot_taken': return 'That time has just been taken. Please choose another.';
+    case 'same_time': return 'That is already your appointment time.';
+    case 'cannot_reschedule': return 'This booking can no longer be changed here. Please call the clinic.';
+    case 'wrong_pin': case 'pin_required': case 'locked': return 'The PIN was not accepted. Reload the page and enter your PIN again.';
+    default: return 'This link no longer opens the booking. Please call the clinic.';
+  }
 }
 
 /** A refusal of a receipt, in words for the patient. */
@@ -79,6 +91,16 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const [picked, setPicked] = useState('');
+  const [moveError, setMoveError] = useState('');
+  const [movedNote, setMovedNote] = useState('');
+  const loadMoveSlots = useCallback(async (from: string) => {
+    if (!token) return [];
+    const r = await api.moveSlots(token, pin, from);
+    if (r.ok) return r.slots;
+    throw new Error(rescheduleRefusalText(r));
+  }, [api, token, pin]);
   const offset = view ? new Date(view.server_now).getTime() - Date.now() : 0;
 
   const explain = (r: Exclude<VisitResult, VisitView>): string => {
@@ -115,6 +137,26 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       return proofRefusalText(r);
     } catch (err) {
       return err instanceof TeleconsultApiError ? err.message : 'The receipt could not be sent. Try again.';
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reschedule() {
+    if (!token || !picked) return;
+    setBusy(true); setMoveError('');
+    try {
+      const r = await api.reschedule(token, pin, picked);
+      if (r.ok) {
+        setView(r); setMoving(false); setPicked('');
+        setMovedNote(`Your appointment is now on ${lagosLongDate(r.starts_at)} at ${lagosTime(r.starts_at)} (${CLINIC_ZONE_LABEL}).`);
+      } else {
+        setMoveError(rescheduleRefusalText(r));
+        if (r.error === 'cannot_reschedule') { setMoving(false); void open(); }
+        if (r.error === 'slot_taken') setPicked('');
+      }
+    } catch (err) {
+      setMoveError(err instanceof TeleconsultApiError ? err.message : 'The time could not be changed. Try again.');
     } finally {
       setBusy(false);
     }
@@ -170,6 +212,7 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
         <p className="text-sm">{VISIT_KIND_LABEL[view.visit_kind]} with {view.clinician.name}{view.clinician.title ? `, ${view.clinician.title}` : ''}</p>
         {view.clinician.mdcn_number && <p className="text-xs text-gray-600">MDCN registration {view.clinician.mdcn_number}</p>}
         <p className="text-sm">For: {view.patient_name}</p>
+        {view.moved_from && <p className="text-xs text-gray-600" data-testid="tc-moved-from">Changed from {lagosLongDate(view.moved_from)} at {lagosTime(view.moved_from)}</p>}
         <div className="flex flex-wrap gap-2 pt-1">
           <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold" data-testid="tc-booking-status">{BOOKING_STATUS_LABEL[view.booking_status]}</span>
           <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold" data-testid="tc-payment-status">{PAYMENT_STATUS_LABEL[view.payment_status]}</span>
@@ -247,6 +290,28 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
         </a>
       )}
 
+      {movedNote && <p className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 text-sm" role="status" data-testid="tc-moved">{movedNote} Anything you have paid stays with this booking.</p>}
+
+      {view.can_reschedule && !moving && (
+        <button type="button" className={`${btnPlain} inline-flex items-center justify-center gap-2 w-full`} onClick={() => { setMoving(true); setMovedNote(''); setMoveError(''); }} data-testid="tc-reschedule">
+          <CalendarClock size={18} aria-hidden="true" /> Change the time
+        </button>
+      )}
+      {moving && (
+        <section className="space-y-2" data-testid="tc-reschedule-panel">
+          <p className="text-sm text-gray-700">
+            Choose a new time with {view.clinician.name}. {view.reschedules_left === 1 ? 'This is the last change you can make here.' : `You can change the time ${view.reschedules_left} more times here.`} Anything you have paid stays with the booking.
+          </p>
+          <SlotPicker load={loadMoveSlots} today={lagosDay(new Date(Date.now() + offset))} maxDays={62} value={picked} onChange={setPicked} title="Choose the new time" testId="tc-move-slots" />
+          {moveError && <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert" data-testid="tc-move-error">{moveError}</p>}
+          {picked && <p className="text-sm font-semibold" data-testid="tc-move-question">Move your appointment to {lagosLongDate(picked)} at {lagosTime(picked)}?</p>}
+          <div className="flex gap-2">
+            <button type="button" className={btnPlain} onClick={() => { setMoving(false); setPicked(''); setMoveError(''); }} disabled={busy}>Keep my time</button>
+            <button type="button" className={`${btnPrimary} flex-1`} onClick={() => void reschedule()} disabled={busy || !picked} data-testid="tc-reschedule-yes">{busy ? 'Changing…' : 'Change to this time'}</button>
+          </div>
+        </section>
+      )}
+
       {view.booking_status === 'cancelled' && <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm" data-testid="tc-cancelled">This booking is cancelled.</p>}
 
       {message && <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">{message}</p>}
@@ -273,7 +338,12 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="note">
         <AlertTriangle size={18} className="flex-none" aria-hidden="true" /> A video consultation is not for emergencies. If you become very unwell, call {view.emergency_number} or go to the nearest emergency department.
       </p>
-      <p className="text-xs text-gray-500">Fee {nairaAmount(view.amount)}. You can cancel here up to {view.free_change_hours ?? 12} hours before the appointment; a paid fee is then refunded. To change the time, call the clinic.</p>
+      <p className="text-xs text-gray-500" data-testid="tc-rules">
+        Fee {nairaAmount(view.amount)}. You can cancel here up to {view.free_change_hours ?? 12} hours before the appointment; a paid fee is then refunded.
+        {view.can_reschedule === undefined
+          ? ' To change the time, call the clinic.'
+          : ` You can change the time here up to ${view.free_change_hours ?? 12} hours before${typeof view.reschedules_left === 'number' ? ` (${view.reschedules_left} ${view.reschedules_left === 1 ? 'change' : 'changes'} left)` : ''}. After that, call the clinic.`}
+      </p>
     </PageShell>
   );
 }

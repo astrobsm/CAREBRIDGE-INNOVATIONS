@@ -11,6 +11,7 @@ import type { TeleconsultAvailability, TeleconsultBooking, TeleconsultClinician,
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
+export const RESCHEDULE_MIGRATION_FILE = 'supabase/migrations/20270109100000_teleconsult_reschedule.sql';
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -38,8 +39,9 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const err = (e ?? {}) as { code?: string; message?: string };
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
-    // The payment part (Phase 2) is its own file: name the one that is missing.
-    const file = /payment|proof|amount_received|refund|waive|invoice_id/i.test(msg) ? PAYMENT_MIGRATION_FILE : TELECONSULT_MIGRATION_FILE;
+    // Payment and rescheduling are their own files: name the one that is missing.
+    const file = /moved_from|staff_reschedule|reschedule|move_slots/i.test(msg) ? RESCHEDULE_MIGRATION_FILE
+      : /payment|proof|amount_received|refund|waive|invoice_id/i.test(msg) ? PAYMENT_MIGRATION_FILE : TELECONSULT_MIGRATION_FILE;
     return new TeleconsultError(`Teleconsultations are not set up on the server yet. An administrator must run ${file} in Supabase.`, 'not_installed');
   }
   if (err.code === '42501' && msg && !/permission denied/i.test(msg)) return new TeleconsultError(msg, 'forbidden');
@@ -63,7 +65,7 @@ async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T>
   return res.data;
 }
 
-export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, created_at, updated_at';
+export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, created_at, updated_at';
 
 export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
@@ -228,3 +230,33 @@ export const waiveFee = (bookingId: string, reason: string, deps: Partial<Deps> 
 
 export const markRefunded = (bookingId: string, note: string, deps: Partial<Deps> = {}) =>
   decide('app_teleconsult_mark_refunded', { p_booking: bookingId, p_note: note }, deps);
+
+// ── Rescheduling (the 'book' role; the server checks it) ────────────────────
+
+export type MoveSlots = { ok: true; from: string; to: string; slots: string[]; current: string; server_now: string };
+
+/** Free times for moving this booking: seven days from `from` (YYYY-MM-DD, Lagos), its current time left out. */
+export const staffMoveSlots = (bookingId: string, from: string | null, deps: Partial<Deps> = {}) =>
+  rpc<MoveSlots>('app_teleconsult_staff_move_slots', { p_booking: bookingId, p_from: from }, deps);
+
+/** A refusal to move, in words for staff (nothing was changed). */
+export function moveRefusal(r: { error: string; booking_status?: string }): string {
+  switch (r.error) {
+    case 'reason': return 'Give the reason for the change (3 to 300 characters). The patient does not see it.';
+    case 'slot_taken': return 'That time has just been taken, or is no longer free. Nothing was changed. Choose another time.';
+    case 'same_time': return 'That is the booking\'s current time.';
+    case 'started': return 'The appointment time has started or passed, so it cannot be moved.';
+    case 'not_movable': return 'Only a held or confirmed booking can be moved. A lapsed hold is booked again; a cancelled or refunded one cannot be moved.';
+    default: return 'Nothing was changed. Refresh and try again.';
+  }
+}
+
+type MoveResult = { ok: true; starts_at: string; ends_at: string; moved_from: string } | { ok: false; error: string; booking_status?: string };
+
+/** Move a booking to a free time of the same clinician. Throws a TeleconsultError with the reason if refused. */
+export async function staffReschedule(bookingId: string, startsAt: string, reason: string, deps: Partial<Deps> = {}) {
+  const r = await rpc<MoveResult>('app_teleconsult_staff_reschedule', { p_booking: bookingId, p_starts: startsAt, p_reason: reason }, deps);
+  if (!r.ok) throw new TeleconsultError(moveRefusal(r), 'server');
+  return r;
+}
+

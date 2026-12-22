@@ -82,6 +82,11 @@ export interface TeleconsultBooking {
   refund_note: string | null;
   refunded_at: string | null;
   refunded_by_name: string | null;
+  /** Times the patient moved it (limit: max_reschedules), and times staff did. */
+  reschedule_count?: number;
+  staff_reschedule_count?: number;
+  /** The time before the last move. */
+  moved_from?: string | null;
   created_at: string;
   updated_at: string;
 }
