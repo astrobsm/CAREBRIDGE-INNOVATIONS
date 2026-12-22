@@ -70,6 +70,8 @@ export const PER_SLIDE = 7;
 export const ROWS_PER_SLIDE = 6;
 
 const DAY = 86_400_000;
+/** A clinic (not admitted) briefing shows the doctors' reviews of the last 90 days. */
+export const OUTPATIENT_REVIEW_DAYS = 90;
 const clean = (s?: string | null) => (s ?? '').replace(/\s+/g, ' ').trim();
 const uniq = (xs: (string | null | undefined)[]) => {
   const seen = new Set<string>();
@@ -208,8 +210,13 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
     ? { ...e0, plan: { ...e0.plan, careTasks: (e0.plan?.careTasks ?? []).filter(t => !isHivMedicine(t)), medications: (e0.plan?.medications ?? []).filter(m => !mentionsHiv(`${m.name} ${m.notes ?? ''}`)) } }
     : e0;
   const a = d.setting === 'ward' ? d.admission ?? null : null;
+  // A hospital patient who is not admitted: a clinic briefing.
+  const outpatient = d.setting === 'ward' && !a;
+  const lastSeen = outpatient
+    ? Math.max(0, ...(d.encounters ?? []).map(x => toDate(x.startedAt ?? x.createdAt)?.getTime() ?? 0))
+    : 0;
   const name = uniq([p.firstName, p.middleName, p.lastName]).join(' ');
-  const where = a ? uniq([a.wardName, a.bedNumber ? `bed ${a.bedNumber}` : '']).join(', ') || 'Ward' : 'Home care';
+  const where = a ? uniq([a.wardName, a.bedNumber ? `bed ${a.bedNumber}` : '']).join(', ') || 'Ward' : outpatient ? 'Clinic' : 'Home care';
   const { plan: tPlan, care } = currentCarePlan(d.treatmentPlans ?? []);
   const lines = patientLines(d.prescriptions ?? [], now);
   const isHivLine = (l: RxLine) => l.med.category === 'antiretrovirals' || mentionsHiv(`${l.med.name} ${l.med.genericName ?? ''} ${l.med.instructions ?? ''}`);
@@ -222,14 +229,14 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   const add = (...s: Slide[]) => slides.push(...s);
 
   // ── Title ────────────────────────────────────────────────────────────────
-  const sinceText = a ? `Admitted ${fmtDate(a.admissionDate)}` : e?.activatedAt ? `Home care since ${fmtDate(e.activatedAt)}` : '';
+  const sinceText = a ? `Admitted ${fmtDate(a.admissionDate)}` : outpatient ? (lastSeen ? `Last seen ${fmtDate(new Date(lastSeen))}` : '') : e?.activatedAt ? `Home care since ${fmtDate(e.activatedAt)}` : '';
   add({
     id: 'title', section: 'title', title: `${name}: team briefing`,
     subtitle: uniq([where, d.hospitalName]).join(' · '),
     blocks: [{ kind: 'kv', rows: ([
       ['Hospital number', clean(p.hospitalNumber)],
       ['Age and sex', uniq([ageText(p.dateOfBirth, now), p.gender ? titleCase(p.gender) : '']).join(', ')],
-      ['Care setting', a ? `Admitted: ${where}` : 'Home care'],
+      ['Care setting', a ? `Admitted: ${where}` : outpatient ? 'Outpatient (not admitted)' : 'Home care'],
       ['Since', sinceText],
       ['Briefing built', fmtDateTime(now)],
     ] as [string, string][]).filter(r => r[1]) }],
@@ -303,7 +310,9 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
     problemItems, part => [{ kind: 'bullets', items: part }]));
 
   // ── Doctors' and MDT reviews (since admission / since home care began) ──
-  const careSince = a ? toDate(a.admissionDate)?.getTime() ?? 0 : toDate(e?.activatedAt ?? e?.createdAt)?.getTime() ?? 0;
+  const careSince = a ? toDate(a.admissionDate)?.getTime() ?? 0
+    : outpatient ? now.getTime() - OUTPATIENT_REVIEW_DAYS * DAY
+      : toDate(e?.activatedAt ?? e?.createdAt)?.getTime() ?? 0;
   add(...reviewSlides({
     mdt: d.mdtEntries ?? [], encounters: d.encounters ?? [], progress: d.progress ?? [], problems: d.problems ?? [],
     names: d.clinicianNames ?? {}, since: careSince, hiv,
@@ -537,5 +546,5 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   ]);
   add({ id: 'summary', section: 'summary', title: 'Summary', blocks: [{ kind: 'bullets', items: summary }], notes: ['Ask for questions. Note anything that must be entered in the record.'] });
 
-  return { setting: d.setting, patientName: name, where, builtAt: now, slides: hiv ? slides : withoutHiv(slides) };
+  return { setting: d.setting, patientName: name, where, builtAt: now, slides: hiv ? slides : withoutHiv(slides), ...(outpatient ? { outpatient: true } : {}) };
 }

@@ -57,7 +57,13 @@ export interface Briefing {
   slides: Slide[];
   /** Set on the copy shared with the family: the title slide says so. */
   audience?: 'family';
+  /** A hospital patient who is not admitted (clinic / outpatient briefing). */
+  outpatient?: boolean;
 }
+
+/** "Ward team briefing", "Clinic team briefing" or "Home care team briefing". */
+export const briefingKind = (b: Pick<Briefing, 'setting' | 'outpatient'>) =>
+  b.setting === 'home_care' ? 'Home care team briefing' : b.outpatient ? 'Clinic team briefing' : 'Ward team briefing';
 
 export const SECTION_LABEL: Record<BriefingSection, string> = {
   title: 'Title', glance: 'At a glance', safety: 'Safety alerts', diagnosis: 'Diagnosis', problems: 'Problems',

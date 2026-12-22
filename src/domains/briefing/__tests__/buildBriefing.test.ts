@@ -191,3 +191,27 @@ describe('helpers', () => {
     expect(drugFacts('Notarealdrugzzz')).toEqual([]);
   });
 });
+
+describe('buildBriefing: clinic patient (not admitted, owner 22 Dec 2026)', () => {
+  const enc = (id: string, at: string) => ({ id, patientId: 'p1', status: 'completed', type: 'follow_up', chiefComplaint: 'Review', diagnosis: [], startedAt: at, createdAt: at });
+  const b = buildBriefing(ward({ admission: null, encounters: [enc('e1', '2026-12-01T09:00:00Z'), enc('e2', '2026-12-15T09:00:00Z')] as never }), NOW);
+
+  it('is a clinic briefing, with the last visit instead of the admission', () => {
+    expect(b.outpatient).toBe(true);
+    expect(b.where).toBe('Clinic');
+    const t = text(b.slides[0]);
+    expect(t).toContain('Outpatient (not admitted)');
+    expect(t).toContain('Last seen 15 Dec 2026');
+    expect(t).not.toContain('Admitted');
+    expect(text(b.slides.find(x => x.id === 'glance')!)).not.toContain('Days in hospital');
+  });
+
+  it('still carries the medicines and problems', () => {
+    expect(ids(b.slides)).toEqual(expect.arrayContaining(['title', 'glance', 'summary']));
+    expect(JSON.stringify(b.slides)).toContain('Ciprofloxacin');
+  });
+
+  it('an admitted patient is not marked outpatient', () => {
+    expect(buildBriefing(ward(), NOW).outpatient).toBeUndefined();
+  });
+});
