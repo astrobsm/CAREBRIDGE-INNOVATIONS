@@ -44,6 +44,15 @@ import { buildInvestigationRequestPdf, investigationRequestFileName } from '../r
 import { preloadPDFLogo } from '../../../utils/pdfUtils';
 import { patientFullName } from '../../../utils/patientName';
 
+/** The ticked focus areas, saved comma-joined. */
+const focusList = (v: unknown): string[] => (typeof v === 'string' && v ? v.split(', ').filter(Boolean) : []);
+/** Tick / untick one focus area, keeping the catalogue's order. */
+const toggleFocus = (v: unknown, f: string, order: string[]): string => {
+  const cur = new Set(focusList(v));
+  if (cur.has(f)) cur.delete(f); else cur.add(f);
+  return order.filter((o) => cur.has(o)).join(', ');
+};
+
 /** 80 mm slips still use the browser print; A4 is a generated PDF. */
 type PrintMode = 'none' | 'thermal';
 type Then = 'none' | 'thermal' | 'pdf';
@@ -488,6 +497,35 @@ const InvestigationRequestForm = () => {
                             className="mt-1 w-full border rounded text-xs px-1 py-0.5"
                             value={(items[it.code]?.modifiers?.site as string) || ''}
                             onChange={(e) => setItemModifier(it.code, 'site', e.target.value)}
+                            disabled={submitted}
+                          />
+                        )}
+                        {sel && it.focusOptions && it.focusOptions.length > 0 && (
+                          <div className="mt-1.5" data-testid={`ir-focus-${it.code}`}>
+                            <p className="text-[11px] font-medium text-gray-600">Focus on (optional)</p>
+                            <div className="flex flex-wrap gap-1 mt-0.5">
+                              {it.focusOptions.map((f) => {
+                                const on = focusList(items[it.code]?.modifiers?.focus).includes(f);
+                                return (
+                                  <button key={f} type="button" disabled={submitted} aria-pressed={on}
+                                    onClick={() => setItemModifier(it.code, 'focus', toggleFocus(items[it.code]?.modifiers?.focus, f, it.focusOptions!))}
+                                    className={`text-[11px] px-1.5 py-0.5 rounded-full border ${on ? 'border-primary-600 bg-primary-600 text-white' : 'border-gray-300 text-gray-700 bg-white'}`}>
+                                    {f}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        )}
+                        {sel && (it.askFocus || (it.focusOptions && it.focusOptions.length > 0)) && (
+                          <input
+                            type="text"
+                            placeholder="Focus / clinical question (optional)"
+                            aria-label={`Focus or clinical question for ${it.name}`}
+                            data-testid={`ir-question-${it.code}`}
+                            className="mt-1 w-full border rounded text-xs px-1 py-0.5"
+                            value={(items[it.code]?.modifiers?.question as string) || ''}
+                            onChange={(e) => setItemModifier(it.code, 'question', e.target.value)}
                             disabled={submitted}
                           />
                         )}

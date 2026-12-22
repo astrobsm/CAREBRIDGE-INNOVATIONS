@@ -17,7 +17,7 @@ const CATEGORY: Partial<Record<InvestigationType, InvestigationCategory>> = {
   electrolytes: 'biochemistry', renal_function: 'biochemistry', liver_function: 'biochemistry', blood_glucose: 'biochemistry',
   hba1c: 'biochemistry', lactate: 'biochemistry', thyroid_function: 'biochemistry', abg: 'biochemistry', pregnancy_test: 'biochemistry',
   urinalysis: 'microbiology', hiv_screening: 'microbiology', hbsag_screening: 'microbiology', hcv_screening: 'microbiology',
-  ecg: 'cardiac_preop', echo: 'cardiac_preop', cardiac_enzymes: 'cardiac_preop', bnp: 'cardiac_preop', pulmonary_function: 'cardiac_preop',
+  ecg: 'cardiac_preop', echo: 'echocardiography', cardiac_enzymes: 'cardiac_preop', bnp: 'cardiac_preop', pulmonary_function: 'cardiac_preop',
   chest_xray: 'plain_xray',
 };
 
@@ -25,8 +25,10 @@ const CATEGORY: Partial<Record<InvestigationType, InvestigationCategory>> = {
 export function categoryOfText(t: string): InvestigationCategory {
   const s = t.toLowerCase();
   if (/x-?ray|radiograph/.test(s)) return 'plain_xray';
+  if (/echocardio|\becho\b/.test(s)) return 'echocardiography';
   if (/doppler|duplex|angiogra|abpi|ankle.brachial/.test(s)) return 'vascular';
-  if (/\bct\b|\bmri\b|ultrasound|scan|imaging/.test(s)) return 'advanced_imaging';
+  if (/ultraso|sonograph|\buss?\b/.test(s)) return 'ultrasound';
+  if (/\bct\b|\bmri\b|scan|imaging/.test(s)) return 'advanced_imaging';
   if (/biops|histolog|cytolog|fnac/.test(s)) return 'histopathology';
   if (/culture|swab|mcs|microbiolog/.test(s)) return 'microbiology';
   if (/ecg|echo|cardiac/.test(s)) return 'cardiac_preop';

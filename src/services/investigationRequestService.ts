@@ -1,6 +1,6 @@
 // ============================================================
 // Investigation Request Service
-// - Full catalog (9 categories) for the dynamic checkbox form
+// - Full catalog (12 categories) for the dynamic checkbox form
 // - CKD-EPI 2021 (race-free) eGFR autocalculation
 // - Bundle persistence: spawns one Investigation row per ticked
 //   item so existing approval / results / sync flow is reused
@@ -26,7 +26,19 @@ export interface CatalogItem {
   /** Optional structured modifier hint (e.g. side, units) */
   modifierKind?: 'side' | 'units' | 'site' | 'none';
   defaultModifiers?: Record<string, any>;
+  /** Optional areas to focus on, ticked by the clinician (saved as modifiers.focus, comma-joined). */
+  focusOptions?: string[];
+  /** Offer an optional free-text "focus / clinical question" (saved as modifiers.question). */
+  askFocus?: boolean;
 }
+
+/** An ultrasound or echo item: always offers the optional focus / clinical question. */
+const scan = (code: string, name: string, extra: Partial<CatalogItem> = {}): CatalogItem => ({ code, name, askFocus: true, ...extra });
+
+/** Areas for an abdominal / pelvic scan (no commas: the choices are saved comma-joined). */
+const ABDOMEN_FOCUS = ['Liver', 'Gallbladder and bile ducts', 'Pancreas', 'Spleen', 'Kidneys', 'Urinary bladder', 'Abdominal aorta', 'Bowel / appendix', 'Free fluid / ascites', 'Mass or lump', 'Hernia'];
+const ECHO_FOCUS = ['LV function / ejection fraction', 'Valves', 'Pericardial effusion', 'Pulmonary hypertension', 'Endocarditis / vegetation', 'Intracardiac thrombus', 'Congenital heart disease', 'Pre-operative assessment'];
+const PELVIC_FOCUS = ['Uterus', 'Ovaries and adnexa', 'Urinary bladder', 'Prostate', 'Post-void residual', 'Free fluid', 'Mass or lump'];
 
 export interface CatalogGroup {
   group: string;
@@ -331,12 +343,80 @@ export const INVESTIGATION_CATALOG: CatalogCategory[] = [
           { code: 'gallium67', name: 'Gallium-67 Scan' },
         ],
       },
+    ],
+  },
+  {
+    category: 'ultrasound',
+    title: 'Radiology Request — Ultrasound',
+    groups: [
       {
-        group: 'Ultrasound',
+        group: 'Abdomen & Pelvis',
         items: [
-          { code: 'us_soft_tissue', name: 'Ultrasound Soft Tissue (Foot/Ankle)', modifierKind: 'side' },
-          { code: 'us_guided_asp', name: 'Ultrasound-Guided Aspiration' },
-          { code: 'us_doppler', name: 'Doppler Ultrasound', modifierKind: 'side' },
+          scan('us_abdominopelvic', 'Abdominopelvic Ultrasound', { focusOptions: [...ABDOMEN_FOCUS, 'Uterus', 'Ovaries and adnexa', 'Prostate'] }),
+          scan('us_abdomen', 'Abdominal Ultrasound (Upper Abdomen)', { focusOptions: ABDOMEN_FOCUS }),
+          scan('us_pelvis', 'Pelvic Ultrasound (Transabdominal)', { focusOptions: PELVIC_FOCUS }),
+          scan('us_transvaginal', 'Transvaginal Ultrasound', { focusOptions: ['Uterus', 'Endometrium', 'Ovaries and adnexa', 'Early pregnancy'] }),
+          scan('us_kub', 'Renal / KUB Ultrasound', { focusOptions: ['Kidneys', 'Hydronephrosis', 'Stones', 'Urinary bladder', 'Post-void residual', 'Prostate volume'] }),
+          scan('us_hepatobiliary', 'Hepatobiliary Ultrasound', { focusOptions: ['Liver', 'Gallbladder and bile ducts', 'Pancreas', 'Portal vein'] }),
+          scan('us_appendix', 'Appendix / Right Iliac Fossa Ultrasound'),
+          scan('us_fast', 'FAST / eFAST Scan (Trauma)'),
+          scan('us_scrotal', 'Scrotal / Testicular Ultrasound', { modifierKind: 'side' }),
+          scan('us_trus', 'Transrectal Prostate Ultrasound (TRUS)'),
+          scan('us_groin', 'Groin / Hernia Ultrasound', { modifierKind: 'side' }),
+        ],
+      },
+      {
+        group: 'Obstetric',
+        items: [
+          scan('us_early_preg', 'Early Pregnancy Scan (Dating / Viability)'),
+          scan('us_obstetric', 'Obstetric Scan (Growth & Wellbeing)'),
+          scan('us_anomaly', 'Fetal Anomaly Scan'),
+          scan('us_bpp', 'Biophysical Profile'),
+          scan('us_obs_doppler', 'Obstetric Doppler (Umbilical / MCA)'),
+        ],
+      },
+      {
+        group: 'Head, Neck, Chest & Small Parts',
+        items: [
+          scan('us_thyroid', 'Neck / Thyroid Ultrasound'),
+          scan('us_salivary', 'Salivary Gland Ultrasound', { modifierKind: 'side' }),
+          scan('us_breast', 'Breast Ultrasound', { modifierKind: 'side' }),
+          scan('us_axilla', 'Axillary Ultrasound', { modifierKind: 'side' }),
+          scan('us_lymph_nodes', 'Lymph Node Ultrasound', { modifierKind: 'site' }),
+          scan('us_chest', 'Chest / Pleural Ultrasound', { modifierKind: 'side' }),
+          scan('us_cranial', 'Cranial Ultrasound (Neonatal)'),
+          scan('us_ocular', 'Ocular / Orbital Ultrasound', { modifierKind: 'side' }),
+        ],
+      },
+      {
+        group: 'Musculoskeletal & Soft Tissue',
+        items: [
+          scan('us_soft_tissue', 'Ultrasound Soft Tissue (Foot/Ankle)', { modifierKind: 'side' }),
+          scan('us_soft_lump', 'Soft Tissue Lump / Collection Ultrasound', { modifierKind: 'site' }),
+          scan('us_msk_joint', 'Joint / Tendon Ultrasound', { modifierKind: 'site' }),
+          scan('us_hip_infant', 'Infant Hip Ultrasound (DDH)', { modifierKind: 'side' }),
+        ],
+      },
+      {
+        group: 'Doppler',
+        items: [
+          scan('us_doppler', 'Doppler Ultrasound', { modifierKind: 'side' }),
+          scan('us_carotid', 'Carotid Doppler'),
+          scan('us_ul_arterial', 'Upper Limb Arterial Doppler', { modifierKind: 'side' }),
+          scan('us_ul_venous', 'Upper Limb Venous Doppler', { modifierKind: 'side' }),
+          scan('us_renal_doppler', 'Renal Artery Doppler'),
+          scan('us_portal_doppler', 'Hepatic / Portal Venous Doppler'),
+          scan('us_scrotal_doppler', 'Scrotal Doppler', { modifierKind: 'side' }),
+          scan('us_flap_doppler', 'Perforator Mapping / Flap Doppler', { modifierKind: 'site' }),
+        ],
+      },
+      {
+        group: 'Ultrasound-Guided Procedures',
+        items: [
+          scan('us_guided_asp', 'Ultrasound-Guided Aspiration', { modifierKind: 'site' }),
+          scan('us_guided_biopsy', 'Ultrasound-Guided Biopsy / FNAC', { modifierKind: 'site' }),
+          scan('us_guided_drain', 'Ultrasound-Guided Drainage', { modifierKind: 'site' }),
+          scan('us_guided_tap', 'Ultrasound-Guided Pleural Tap / Paracentesis'),
         ],
       },
     ],
@@ -384,15 +464,6 @@ export const INVESTIGATION_CATALOG: CatalogCategory[] = [
         ],
       },
       {
-        group: 'Echocardiography',
-        items: [
-          { code: 'tte', name: 'Transthoracic Echocardiogram (TTE)' },
-          { code: 'tee', name: 'Transesophageal Echocardiogram (TEE)' },
-          { code: 'stress_echo', name: 'Stress Echocardiogram' },
-          { code: 'dobutamine_echo', name: 'Dobutamine Stress Echo' },
-        ],
-      },
-      {
         group: 'Cardiac Biomarkers',
         items: [
           { code: 'troponin', name: 'Troponin I / T' },
@@ -413,6 +484,33 @@ export const INVESTIGATION_CATALOG: CatalogCategory[] = [
           { code: 'group_save', name: 'Group & Save' },
           { code: 'preop_crossmatch', name: 'Cross-Match', modifierKind: 'units', defaultModifiers: { units: 2 } },
           { code: 'preop_urinalysis', name: 'Urinalysis' },
+        ],
+      },
+    ],
+  },
+  {
+    category: 'echocardiography',
+    title: 'Cardiology Request — Echocardiography',
+    groups: [
+      {
+        group: 'Transthoracic Echocardiography',
+        items: [
+          scan('tte', 'Transthoracic Echocardiogram (TTE)', { focusOptions: ECHO_FOCUS }),
+          scan('echo_focused', 'Focused / Limited Echo (e.g. LV function, effusion)', { focusOptions: ECHO_FOCUS }),
+          scan('echo_paeds', 'Paediatric Echocardiogram (Congenital Heart Disease)', { focusOptions: ['Septal defect (ASD / VSD)', 'PDA', 'Valves', 'Outflow tracts', 'Ventricular function', 'Pre-operative assessment'] }),
+          scan('echo_bubble', 'Bubble (Agitated Saline) Study'),
+          scan('echo_contrast', 'Contrast Echocardiogram'),
+          scan('echo_strain', 'Strain Imaging (GLS) / Cardio-Oncology'),
+          scan('echo_fetal', 'Fetal Echocardiogram'),
+        ],
+      },
+      {
+        group: 'Advanced & Stress Echocardiography',
+        items: [
+          scan('tee', 'Transesophageal Echocardiogram (TEE)', { focusOptions: ['Endocarditis / vegetation', 'Left atrial appendage thrombus', 'Valve assessment', 'Aortic dissection', 'Prosthetic valve'] }),
+          scan('stress_echo', 'Stress Echocardiogram'),
+          scan('dobutamine_echo', 'Dobutamine Stress Echo'),
+          scan('echo_3d', '3D Echocardiogram'),
         ],
       },
     ],
@@ -549,10 +647,12 @@ export function categoryToInvestigationFields(cat: InvestigationCategory): {
       return { type: 'microbiology', category: 'microbiology' };
     case 'plain_xray':
     case 'advanced_imaging':
+    case 'ultrasound':
       return { type: 'imaging', category: 'imaging' };
     case 'vascular':
       return { type: 'imaging', category: 'imaging' };
     case 'cardiac_preop':
+    case 'echocardiography':
       return { type: 'cardiac', category: 'cardiology' };
     case 'histopathology':
       return { type: 'histopathology', category: 'histopathology' };
