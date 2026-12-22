@@ -105,7 +105,9 @@ describe('the consult link', () => {
     expect(row.snapshot_batch).toBeTruthy();
     expect(row.photo_count).toBe(0);
     expect(String(row.token_hash)).toMatch(/^[0-9a-f]{64}$/);
-    expect(JSON.stringify(row)).not.toContain(r.pin!);
+    // The PIN is nowhere outside the hashes (a 4-digit PIN can appear by chance inside a hex hash or salt).
+    const { token_hash: _t, pin_hash: _p, pin_salt: _s, ...rest } = row as Record<string, unknown>;
+    expect(JSON.stringify(rest)).not.toContain(r.pin!);
     expect(r.link).toMatch(/^https:\/\/example\.test\/review\//);
     expect(isConsultShare({ invitee_note: 'Consult: Vascular Surgery' })).toBe(true);
   });
