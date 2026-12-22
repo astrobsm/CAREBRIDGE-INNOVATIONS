@@ -15,6 +15,8 @@ import type { HomeCareEnrolment } from '../types';
 import { btn } from '../components/ui';
 import { dueState, expectedIn, ioChart, medicineChart, redSkin, signedMl, turningChart, vitalRows, vitalsText } from './familyLogic';
 import { fetchFamilyTicks } from './familyService';
+import { copyCaregiverDoses } from './caregiverDoseSync';
+import { useAuth } from '../../../contexts/AuthContext';
 import { DIAPER_OUTPUT_LABEL, EVERY_HOURS, FEED_KIND_LABEL, IO_LABEL, MED_OUTCOME_LABEL, TURN_SIDE_LABEL, type FamilyLinkDocument, type FamilyTick } from './familyTypes';
 import { feedingChart } from './familyLogic';
 import { feedRowText } from './public/FeedingParts';
@@ -26,11 +28,18 @@ export default function FamilyTicksPanel({ e, ageGroup = 'unknown' }: { e: HomeC
   const [ticks, setTicks] = useState<FamilyTick[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const { user } = useAuth();
   const tasks = useMemo(() => familyLinkTasks(e).map(t => ({ t, doc: { id: t.id, everyHours: EVERY_HOURS[t.frequency] ?? null } })), [e]);
   const load = useCallback(async () => {
     setBusy(true);
-    try { setTicks(await fetchFamilyTicks(e.id, new Date(Date.now() - 3 * 86_400_000).toISOString())); setError(null); } catch (err) { setError(explainError(err).message); } finally { setBusy(false); }
-  }, [e.id]);
+    try {
+      const got = await fetchFamilyTicks(e.id, new Date(Date.now() - 3 * 86_400_000).toISOString());
+      setTicks(got); setError(null);
+      // The medicine entries onto the patient's medication chart (once each).
+      if (user) void copyCaregiverDoses(e, got, user).catch(err => console.error('Caregiver doses could not be put on the medication chart:', err));
+    } catch (err) { setError(explainError(err).message); } finally { setBusy(false); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [e.id, user?.id]);
   useEffect(() => { if (online && tasks.length) void load(); }, [online, tasks.length, load]);
   if (!tasks.length) return null;
   const now = new Date();
@@ -127,6 +136,7 @@ export default function FamilyTicksPanel({ e, ageGroup = 'unknown' }: { e: HomeC
           <ul className="text-sm">{meds.map(r => (
             <li key={r.at + r.taskId + r.by} className={r.outcome !== 'given' ? 'text-red-800 font-medium' : ''}>{time(r.at)} · {r.title} · {MED_OUTCOME_LABEL[r.outcome]} · {r.by}{r.note ? ` · ${r.note}` : ''}</li>
           ))}</ul>
+          <p className="text-xs text-gray-600" data-testid="hc-family-meds-chart-note">Each dose also goes onto the patient&apos;s medication chart, marked &quot;caregiver link&quot;.</p>
         </details>
       )}
       {list.some(x => x.task_kind === 'continence') && (

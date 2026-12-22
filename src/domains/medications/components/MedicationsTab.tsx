@@ -36,6 +36,8 @@ import { DOSE_CHANGED, heldText, isHeld, withdrawnText } from '../withdrawal';
 import { draftFromLine, emptyDraft, overrideText, type DraftLine } from '../prescribe';
 import { relatedReactionWarnings } from '../reactionAlerts';
 import { resumeMedication, syncDayChart, withdrawMedication } from '../service';
+import { copyCaregiverDosesForPatient } from '../../home-care/family/caregiverDoseSync';
+import { isCaregiverDose } from '../../home-care/family/caregiverDoses';
 import AdministerDoseForm, { type PrescribeRequest } from './AdministerDoseForm';
 import PrescribeForm from './PrescribeForm';
 import PrescribingAlertsStrip from '../safety/components/PrescribingAlertsStrip';
@@ -166,6 +168,13 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
     void syncDayChart(patient.id, user ?? null).catch(e => console.error('Medication chart reconciliation failed:', e));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [patient.id, !!admission, rxSig, dayKey, chartSig]);
+
+  // Home care: the caregiver's medicine entries onto the chart (online; once each).
+  useEffect(() => {
+    if (!user || typeof navigator === 'undefined' || !navigator.onLine) return;
+    void copyCaregiverDosesForPatient(patient.id, user).catch(e => console.warn('Caregiver doses not copied to the chart:', e));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [patient.id, user?.id, dayKey]);
 
   // ?chart=1 (the hub's "Medication chart" quick action): scroll to today's doses.
   useEffect(() => {
@@ -303,7 +312,11 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
                     </button>
                   )}
                   {r.records.filter(a => a.unscheduled).map(a => (
-                    <span key={a.id} className="text-xs px-2 py-1 rounded-lg border border-gray-200 text-gray-700">{a.status === 'given' ? 'Given' : 'Not given'} {a.actualTime}</span>
+                    <span key={a.id} data-testid={isCaregiverDose(a) ? 'mt-caregiver-dose' : undefined}
+                      title={[a.administeredByName, a.reasonNotGiven].filter(Boolean).join(' · ') || undefined}
+                      className={`text-xs px-2 py-1 rounded-lg border ${a.status === 'given' || a.status === 'self_administered' ? 'border-gray-200 text-gray-700' : 'border-red-200 text-red-800'}`}>
+                      {a.status === 'given' || a.status === 'self_administered' ? 'Given' : a.status === 'refused' ? 'Refused' : 'Not given'} {a.actualTime}{isCaregiverDose(a) ? ' · caregiver link' : ''}
+                    </span>
                   ))}
                 </div>
               </li>
