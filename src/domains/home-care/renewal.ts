@@ -12,7 +12,7 @@
  * the enrolment, never in the signed document, so the signature stays valid.
  */
 
-import { feeSummary, naira, planOf } from './fees';
+import { feeSummary, hasOwnWeeks, naira, periodCost, planOf } from './fees';
 import { periodEnd } from './documents';
 import { recordPayment } from './model';
 import type { HomeCareEnrolment, HomeCarePayment, PlanRenewal } from './types';
@@ -30,11 +30,17 @@ export function planStart(e: Pick<HomeCareEnrolment, 'schedule' | 'activatedAt'>
   return e.activatedAt ? e.activatedAt.slice(0, 10) : null;
 }
 
-/** The renewal price: one more period at the weekly rate (no one-off items). */
-export function renewalAmount(e: Pick<HomeCareEnrolment, 'team' | 'fees' | 'schedule'>): number {
+/**
+ * The renewal price: the next period (no one-off items). Each member is in it
+ * only for the weeks they still work (their own weeks count from the start of
+ * care); without such members it is the weekly rate × the plan's weeks.
+ */
+export function renewalAmount(e: Pick<HomeCareEnrolment, 'team' | 'fees' | 'schedule'> & Partial<Pick<HomeCareEnrolment, 'renewals'>>): number {
   const plan = planOf(e.fees);
   if (!plan) return 0;
-  return Math.round(feeSummary(e).perWeek * plan.weeks);
+  if (!hasOwnWeeks(e.team)) return Math.round(feeSummary(e).perWeek * plan.weeks);
+  const k = (e.renewals ?? []).length + 1;
+  return periodCost(e, k * plan.weeks, (k + 1) * plan.weeks);
 }
 
 export interface RenewalState {

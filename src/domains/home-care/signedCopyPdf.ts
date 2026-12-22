@@ -77,7 +77,7 @@ export async function renderSignedCopyPdf(c: CertificateInput): Promise<JsPdf> {
   w.heading('The Care Plan');
   if (d.team.length) {
     w.text('Care team', { style: 'bold' });
-    w.bullets(d.team.map(m => `${m.role}${m.name ? ` - ${m.name}` : ''}${m.isLead ? ' (lead)' : ''}${m.visitsPerWeek ? `, ${m.visitsPerWeek} visit(s) a week` : ''}`));
+    w.bullets(d.team.map(m => `${m.role}${m.name ? ` - ${m.name}` : ''}${m.isLead ? ' (lead)' : ''}${m.visitsPerWeek ? `, ${m.visitsPerWeek} visit(s) a week` : ''}${m.weeks ? ` for ${m.weeks} week(s)` : ''}`));
   }
   w.text(`Schedule: ${d.schedule.startDate ? `from ${d.schedule.startDate}` : 'start date to be agreed'}, ${d.schedule.weeks} week(s), ${d.schedule.visitsPerWeek} visit(s) a week${d.schedule.reviewDate ? `, review ${d.schedule.reviewDate}` : ''}`);
   for (const s of d.plan) { w.text(s.title, { style: 'bold' }); w.bullets(s.lines); }

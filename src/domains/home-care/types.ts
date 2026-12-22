@@ -106,6 +106,12 @@ export interface TeamMember {
   /** Include the HIV section in this member's duty link (default by role: conditions.ts). */
   shareHivInfo?: boolean;
   visitsPerWeek?: number;
+  /**
+   * How many weeks this member works, from the start of care (a nurse for the
+   * first week only). Blank: the whole package. Fees and expected visits stop
+   * after it.
+   */
+  weeks?: number;
   /** Usual visit length in minutes. */
   visitMinutes?: number;
   /** Preferred days / times ("Mon, Wed, Fri mornings"). */
@@ -722,6 +728,8 @@ export interface MemberLinkDocument {
     role: string;
     duties?: string;
     visitsPerWeek?: number;
+    /** Only when the member works fewer weeks than the package (from the start of care). */
+    weeks?: number;
     visitMinutes?: number;
     visitPattern?: string;
     registrationBody?: string;
@@ -766,7 +774,7 @@ export interface PatientLinkDocument {
   planOption?: { id: PlanChoiceId; label: string; weeks: number; total: number };
   safeguarding: { lead?: string; phone?: string };
   plan: { title: string; lines: string[] }[];
-  team: { role: string; name: string; visitsPerWeek?: number; feePerVisit?: number; isLead?: boolean }[];
+  team: { role: string; name: string; visitsPerWeek?: number; feePerVisit?: number; isLead?: boolean; /** Only when the member works fewer weeks than the package. */ weeks?: number }[];
   schedule: { startDate?: string; endDate?: string; reviewDate?: string; weeks: number; visitsPerWeek: number };
   fees: {
     lines: { label: string; amount: number; note?: string }[];

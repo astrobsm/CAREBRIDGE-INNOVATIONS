@@ -30,7 +30,7 @@ import { FEES_EXCLUSION_NOTICE } from './intake';
 import { ageConfirmations, agePrecautions, ageProfile, AGE_GROUP_TEXT, CLINICAL_FRAILTY_SCALE } from './ageProfile';
 import { safeguardingOf } from './settings';
 import { hivSharedWith, memberConditionBlocks, mentionsHiv, patientConditionSections, redactHiv, sickleOn } from './conditions';
-import { feeSummary, naira, planOf, planOptionTotals } from './fees';
+import { feeSummary, naira, ownWeeks, planOf, planOptionTotals } from './fees';
 import { MEMBER_CONFIRMATIONS, TEAM_STANDARDS } from './standards';
 import {
   ESCALATION_URGENCY_LABEL, PLAN_OPTIONS, TEAM_ROLE_LABEL, type HomeCareEnrolment, type HomeCareSettings, type LinkSnapshot,
@@ -122,6 +122,7 @@ export function memberDocument(e: HomeCareEnrolment, member: TeamMember, p: Pati
       role: roleName(member),
       duties,
       visitsPerWeek: member.visitsPerWeek,
+      ...(ownWeeks(member) != null ? { weeks: ownWeeks(member)! } : {}),
       visitMinutes: member.visitMinutes,
       visitPattern: member.visitPattern || undefined,
       registrationBody: member.registrationBody || undefined,
@@ -281,7 +282,8 @@ export function patientDocument(e: HomeCareEnrolment, p: PatientBasics, s: HomeC
     ...(plan ? { planOption: { id: plan.id, label: plan.label, weeks: plan.weeks, total: f.packageTotal } } : {}),
     safeguarding: sg,
     plan: planSections(e, profile.group),
-    team: members.map(m => ({ role: roleName(m), name: m.name, visitsPerWeek: m.visitsPerWeek, feePerVisit: m.feePerVisit, isLead: !!m.isLead })),
+    // A member's own weeks only when set (documents already signed are rebuilt exactly as they were).
+    team: members.map(m => ({ role: roleName(m), name: m.name, visitsPerWeek: m.visitsPerWeek, feePerVisit: m.feePerVisit, isLead: !!m.isLead, ...(ownWeeks(m) != null ? { weeks: Math.min(ownWeeks(m)!, f.weeks) } : {}) })),
     schedule: {
       startDate: e.schedule?.startDate,
       // Plan options: the first period's end (renewals extend it later, outside the signed document).

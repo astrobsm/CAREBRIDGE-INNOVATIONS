@@ -221,7 +221,7 @@ export function MemberBrief({ doc }: { doc: MemberLinkDocument }) {
         {m.duties && <p className="text-sm whitespace-pre-line">{m.duties}</p>}
         {doc.interventions.length > 0 && <Bullets items={doc.interventions} />}
         <Bullets items={[
-          m.visitsPerWeek ? `${m.visitsPerWeek} visit${m.visitsPerWeek === 1 ? '' : 's'} a week${m.visitMinutes ? `, about ${m.visitMinutes} minutes each` : ''}` : '',
+          m.visitsPerWeek ? `${m.visitsPerWeek} visit${m.visitsPerWeek === 1 ? '' : 's'} a week${m.weeks ? ` for ${m.weeks} week${m.weeks === 1 ? '' : 's'} from the start of care` : ''}${m.visitMinutes ? `, about ${m.visitMinutes} minutes each` : ''}` : '',
           m.visitPattern ? `When: ${m.visitPattern}` : '',
           doc.schedule.startDate ? `From ${day(doc.schedule.startDate)}${doc.schedule.endDate ? ` to ${day(doc.schedule.endDate)}` : ''}` : '',
           doc.schedule.reviewDate ? `Plan review: ${day(doc.schedule.reviewDate)}` : '',
@@ -337,7 +337,7 @@ export function PatientPlan({ doc }: { doc: PatientLinkDocument }) {
         </p>
       </div>
       <Block title="Your care team">
-        <ul className="text-sm space-y-1">{doc.team.map((m, i) => <li key={i}><span className="font-medium">{m.role}</span>{m.name ? ` — ${m.name}` : ''}{m.isLead ? ' (lead)' : ''}{m.visitsPerWeek ? ` · ${m.visitsPerWeek}×/week` : ''}</li>)}</ul>
+        <ul className="text-sm space-y-1">{doc.team.map((m, i) => <li key={i}><span className="font-medium">{m.role}</span>{m.name ? ` — ${m.name}` : ''}{m.isLead ? ' (lead)' : ''}{m.visitsPerWeek ? ` · ${m.visitsPerWeek}×/week` : ''}{m.weeks ? ` for ${m.weeks} week${m.weeks === 1 ? '' : 's'}` : ''}</li>)}</ul>
       </Block>
       {doc.plan.map((s, i) => <Block key={i} title={s.title} tone={/warning|immediately|tell the coordinator/i.test(s.title) ? 'red' : undefined}><Bullets items={s.lines} /></Block>)}
       <Block title="Fees" tone="teal">
