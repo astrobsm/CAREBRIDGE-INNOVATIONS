@@ -36,6 +36,15 @@ export function confirmedMessage(f: MessageFacts, waived = false): string {
   ].filter(Boolean).join('\n\n');
 }
 
+/** After staff move a booking: the old and the new time. */
+export function rescheduledMessage(f: MessageFacts, fromIso: string): string {
+  return [
+    `Hello ${firstName(f.patientName)}, your video consultation ${f.reference} with ${f.clinicianName} has moved from ${when(fromIso)} to ${when(f.startsAt)}.`,
+    'Anything you have paid stays with the booking. Your private page shows the new time.',
+    'If the new time does not suit you, reply to this message or call the clinic.',
+  ].join('\n\n');
+}
+
 export function cancelledMessage(f: MessageFacts, reason: string): string {
   return [
     `Hello ${firstName(f.patientName)}, your video consultation ${f.reference} on ${when(f.startsAt)} has been cancelled.`,

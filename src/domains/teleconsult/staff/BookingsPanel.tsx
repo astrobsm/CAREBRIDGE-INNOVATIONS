@@ -2,7 +2,8 @@
  * The bookings: waiting for payment, upcoming, and past. Each booking can be
  * matched to a patient record (staff choose; suggestions only) and cancelled
  * with a reason. WhatsApp messages are prepared for staff to send by hand.
- * Payments role: waive the fee, see the receipts, the acknowledgement of
+ * Change the time (same clinician, with a reason; staff are not limited by
+ * the patient's changes). Payments role: waive the fee, see the receipts, the acknowledgement of
  * payment. A paid booking matched to a patient gets its invoice (invoice.ts).
  */
 
@@ -10,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { BadgePercent, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
+import { BadgePercent, CalendarClock, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
 import AckButtons from '../../home-care/components/AckButtons';
@@ -19,10 +20,11 @@ import { ensureTeleconsultInvoice } from './invoice';
 import { PatientSelector } from '../../../components/patient';
 import { canTeleconsult } from '../permissions';
 import { suggestPatients } from '../matching';
-import { cancelledMessage, confirmedMessage, heldMessage, waLink } from '../content/messages';
-import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosTime, nairaAmount } from '../timezone';
+import { cancelledMessage, confirmedMessage, heldMessage, rescheduledMessage, waLink } from '../content/messages';
+import { SlotPicker } from '../public/ui';
+import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultProof } from '../types';
-import { cancelBooking, linkPatient, listBookings, listEvents, listProofs, waiveFee, type TeleconsultEvent } from '../teleconsultService';
+import { cancelBooking, linkPatient, listBookings, listEvents, listProofs, staffMoveSlots, staffReschedule, waiveFee, type TeleconsultEvent } from '../teleconsultService';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -95,11 +97,13 @@ function Group({ title, empty, list, now, role, onChanged, focusId, collapsed, t
 }
 
 function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
-  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts'>(open ? 'match' : '');
+  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move'>(open ? 'match' : '');
   const hospital = useLiveQuery(() => db.hospitals.get(b.hospital_id), [b.hospital_id]);
   const received = Number(b.amount_received ?? 0);
   const balance = Math.max(Number(b.fee_quoted) - received, 0);
   const paid = !teleconsultAckProblem({ paymentStatus: b.payment_status, amount: received });
+  const canMove = canTeleconsult(role, 'book') && isActiveBooking(b, now) && b.call_status === 'not_started'
+    && new Date(b.starts_at) > now && !['refund_due', 'refunded'].includes(b.payment_status);
   const canWaive = canTeleconsult(role, 'payments') && b.booking_status === 'held' && ['unpaid', 'rejected', 'underpaid'].includes(b.payment_status);
   const status = shownBookingStatus(b, now);
   const holdLeft = new Date(b.hold_expires_at).getTime() - now.getTime();
@@ -135,10 +139,17 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {b.payment_status === 'refunded' && b.refund_note && <p className="text-sm text-gray-700">Refunded: {b.refund_note}{b.refunded_by_name ? ` (${b.refunded_by_name})` : ''}</p>}
       {paid && b.invoice_id && !b.patient_id && <p className="text-sm text-gray-700" data-testid="tc-invoice-waiting">The invoice is made when the booking is matched to a patient record.</p>}
       {b.cancel_reason && <p className="text-sm text-gray-700">Cancelled: {b.cancel_reason}</p>}
+      {b.moved_from && (
+        <p className="text-sm text-gray-700" data-testid="tc-staff-moved">
+          Moved from {lagosDate(b.moved_from)}, {lagosTime(b.moved_from)}
+          {` · changed by the patient ${b.reschedule_count ?? 0} ${b.reschedule_count === 1 ? 'time' : 'times'}, by staff ${b.staff_reschedule_count ?? 0}`}
+        </p>
+      )}
       <div className="flex flex-wrap gap-2">
         {b.patient_id && <Link to={`/patients/${b.patient_id}`} className={btn}>Open patient</Link>}
         {canTeleconsult(role, 'book') && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'match' ? '' : 'match')} data-testid="tc-match"><UserCheck size={16} aria-hidden="true" /> {b.patient_id ? 'Change patient' : 'Match patient'}</button>}
         {wa && active && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
+        {canMove && <button type="button" className={btn} onClick={() => setPanel(panel === 'move' ? '' : 'move')} data-testid="tc-staff-move"><CalendarClock size={16} aria-hidden="true" /> Change time</button>}
         {canAct && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'cancel' ? '' : 'cancel')} data-testid="tc-staff-cancel"><X size={16} aria-hidden="true" /> Cancel</button>}
         {canWaive && <button type="button" className={btn} onClick={() => setPanel(panel === 'waive' ? '' : 'waive')} data-testid="tc-waive"><BadgePercent size={16} aria-hidden="true" /> Waive the fee</button>}
         {(canTeleconsult(role, 'payments') || received > 0) && <button type="button" className={btn} onClick={() => setPanel(panel === 'receipts' ? '' : 'receipts')} data-testid="tc-receipts"><Receipt size={16} aria-hidden="true" /> Receipts sent</button>}
@@ -154,6 +165,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {panel === 'match' && <MatchPatient b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'cancel' && <CancelBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'trail' && <Trail bookingId={b.id} />}
+      {panel === 'move' && <MoveBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'waive' && <WaiveFee b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'receipts' && <Receipts bookingId={b.id} />}
     </article>
@@ -228,6 +240,50 @@ function CancelBooking({ b, onDone }: { b: TeleconsultBooking; onDone: () => Pro
   );
 }
 
+function MoveBooking({ b, onDone }: { b: TeleconsultBooking; onDone: () => Promise<void> }) {
+  const [picked, setPicked] = useState('');
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [moved, setMoved] = useState<{ from: string; to: string } | null>(null);
+  const load = useCallback(async (from: string) => (await staffMoveSlots(b.id, from)).slots, [b.id]);
+  async function go() {
+    setBusy(true);
+    try {
+      const r = await staffReschedule(b.id, picked, reason.trim());
+      setMoved({ from: r.moved_from, to: r.starts_at });
+      toast.success('Time changed. Prepare the message to tell the patient.');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e), { duration: 8000 });
+      setPicked('');
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (moved) {
+    const wa = waLink(b.phone, rescheduledMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: moved.to }, moved.from));
+    return (
+      <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-2" data-testid="tc-move-done">
+        <p className="text-sm">Moved to <strong>{lagosLongDate(moved.to)} at {lagosTime(moved.to)}</strong>. The patient's page shows the new time. Tell the patient:</p>
+        <div className="flex flex-wrap gap-2">
+          {wa && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-move-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
+          <button type="button" className={btnPrimary} onClick={() => void onDone()} data-testid="tc-move-close">Done</button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="min-w-0 rounded-lg border border-sky-200 bg-sky-50 p-3 space-y-2" data-testid="tc-move-panel">
+      <p className="text-sm">Free times with {b.clinician_name}. Payment, receipts and the patient's link stay with the booking. Staff changes do not use up the patient's changes.</p>
+      <SlotPicker load={load} today={lagosDay(new Date())} maxDays={62} value={picked} onChange={setPicked} title="New time" testId="tc-staff-move-slots" />
+      <label className="block text-sm font-medium">Reason (staff only)
+        <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} data-testid="tc-move-reason" />
+      </label>
+      {picked && <p className="text-sm font-semibold">Move from {lagosDate(b.starts_at)}, {lagosTime(b.starts_at)} to {lagosLongDate(picked)} at {lagosTime(picked)}?</p>}
+      <button type="button" className={btnPrimary} disabled={busy || !picked || reason.trim().length < 3} onClick={() => void go()} data-testid="tc-move-confirm">Change the time</button>
+    </div>
+  );
+}
+
 function WaiveFee({ b, onDone }: { b: TeleconsultBooking; onDone: () => Promise<void> }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
@@ -281,9 +337,16 @@ const EVENT_LABEL: Record<string, string> = {
   reserved: 'Booked online (time held)', opened: 'Patient opened the page', wrong_pin: 'Wrong PIN', link_locked: 'Link locked (wrong PINs)',
   link_revoked_pin: 'Link closed (too many wrong PINs)', hold_expired: 'Hold ended (not paid in time)', cancelled_by_patient: 'Cancelled by the patient',
   cancelled_by_staff: 'Cancelled by staff', patient_linked: 'Matched to a patient record', patient_relinked: 'Matched to a different patient record',
+  rescheduled_by_patient: 'Time changed by the patient', rescheduled_by_staff: 'Time changed by staff',
   proof_submitted: 'Receipt sent by the patient', payment_part: 'Part payment confirmed', payment_confirmed: 'Payment confirmed',
   payment_rejected: 'Receipt not accepted', payment_for_refund: 'Money received, to pay back', refunded: 'Refund paid back', fee_waived: 'Fee waived',
 };
+
+/** "from … to …" (and the reason) of a change of time, for the history. */
+function moveDetail(d: Record<string, unknown> | null): string {
+  if (!d || typeof d.from !== 'string' || typeof d.to !== 'string') return '';
+  return ` · ${lagosDate(d.from)} ${lagosTime(d.from)} → ${lagosDate(d.to)} ${lagosTime(d.to)}${typeof d.reason === 'string' ? ` · ${d.reason}` : ''}`;
+}
 
 function Trail({ bookingId }: { bookingId: string }) {
   const [events, setEvents] = useState<TeleconsultEvent[] | null>(null);
@@ -294,7 +357,7 @@ function Trail({ bookingId }: { bookingId: string }) {
   return (
     <ol className="rounded-lg bg-gray-50 p-3 text-sm space-y-1" data-testid="tc-trail">
       {events.map(e => (
-        <li key={e.id}>{lagosDate(e.at)} {lagosTime(e.at)} · {EVENT_LABEL[e.event] ?? e.event.replace(/_/g, ' ')}{e.actor_name ? ` · ${e.actor_name}` : ''}</li>
+        <li key={e.id}>{lagosDate(e.at)} {lagosTime(e.at)} · {EVENT_LABEL[e.event] ?? e.event.replace(/_/g, ' ')}{e.actor_name ? ` · ${e.actor_name}` : ''}{moveDetail(e.detail)}</li>
       ))}
     </ol>
   );

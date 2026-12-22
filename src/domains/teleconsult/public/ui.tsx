@@ -2,9 +2,10 @@
  * Pieces shared by the two patient pages. No EMR imports.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Copy, Video } from 'lucide-react';
-import { countdown, nairaAmount } from '../timezone';
+import { Card } from '../../home-care/public/intakeUi';
+import { CLINIC_ZONE_LABEL, addDays, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import type { BankDetails } from './api';
 
 export const btnPrimary = 'min-h-[48px] px-4 rounded-xl bg-teal-700 text-white font-semibold disabled:opacity-50';
@@ -75,6 +76,59 @@ export function BankCard({ amount, bank, reference, holdUntil, offsetMs = 0 }: {
 
 // ── Bookings remembered on this phone (link only; never the PIN) ────────────
 const SAVED_KEY = 'tc-bookings-v1';
+/**
+ * Free times, a week at a time, grouped by day (Nigeria time). `load` gives
+ * the free times for seven days from a Lagos date; it throws with words to show.
+ * Used to book, and to move a booking (patient page and staff screen).
+ */
+export function SlotPicker({ load, today, maxDays, value, onChange, title = 'Day and time', testId = 'tc-slots' }: {
+  load: (from: string) => Promise<string[]>; today: string; maxDays: number; value: string; onChange: (v: string) => void; title?: string; testId?: string;
+}) {
+  const [from, setFrom] = useState(today);
+  const [slots, setSlots] = useState<string[] | null>(null);
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    let live = true;
+    setSlots(null); setErr('');
+    load(from)
+      .then(s => { if (live) setSlots(s); })
+      .catch((e: unknown) => { if (live) setErr(e instanceof Error && e.message ? e.message : 'These times could not be loaded.'); });
+    return () => { live = false; };
+  }, [load, from]);
+  const byDay = useMemo(() => {
+    const m = new Map<string, string[]>();
+    for (const s of slots ?? []) { const d = lagosDay(s); m.set(d, [...(m.get(d) ?? []), s]); }
+    return m;
+  }, [slots]);
+  const lastFrom = addDays(today, Math.max(0, maxDays - 7));
+  return (
+    <Card title={title} testId={testId}>
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" className={btnPlain} disabled={from <= today} onClick={() => setFrom(addDays(from, -7) < today ? today : addDays(from, -7))}>Earlier</button>
+        <span className="text-sm text-gray-700 text-center">{lagosDate(`${from}T12:00:00Z`)} – {lagosDate(`${addDays(from, 6)}T12:00:00Z`)}</span>
+        <button type="button" className={btnPlain} disabled={from >= lastFrom} onClick={() => setFrom(addDays(from, 7))} data-testid="tc-later">Later</button>
+      </div>
+      {err && <p className="text-sm text-red-800" role="alert">{err}</p>}
+      {!slots && !err && <p className="text-sm text-gray-600" role="status">Finding free times…</p>}
+      {slots && slots.length === 0 && <p className="text-sm text-gray-600" data-testid="tc-no-slots">No free times this week. Try later dates.</p>}
+      {[...byDay.entries()].map(([day, list]) => (
+        <div key={day}>
+          <h3 className="text-sm font-semibold text-gray-900">{lagosLongDate(`${day}T12:00:00Z`)}</h3>
+          <div className="mt-1 grid grid-cols-3 sm:grid-cols-5 gap-2">
+            {list.map(s => (
+              <button key={s} type="button" aria-pressed={value === s} onClick={() => onChange(s)} data-testid="tc-slot"
+                className={`min-h-[48px] rounded-xl border text-sm font-medium ${value === s ? 'border-teal-700 bg-teal-700 text-white' : 'border-gray-300 bg-white text-gray-900'}`}>
+                {lagosTime(s)}
+              </button>
+            ))}
+          </div>
+        </div>
+      ))}
+      <p className="text-xs text-gray-600">Times are {CLINIC_ZONE_LABEL}.</p>
+    </Card>
+  );
+}
+
 export interface SavedBooking { reference: string; token: string; startsAt: string }
 
 const local = (): Storage | null => { try { return window.localStorage; } catch { return null; } };

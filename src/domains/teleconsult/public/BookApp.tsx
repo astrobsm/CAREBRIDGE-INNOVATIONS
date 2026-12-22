@@ -13,7 +13,7 @@
  * booking is made, so a dropped network loses nothing.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, Check as CheckIcon, Video } from 'lucide-react';
 import { Card, Check, Honeypot, Input, TextArea, field, useDraft } from '../../home-care/public/intakeUi';
 import { teleconsultVisitLink } from '../route';
@@ -22,7 +22,7 @@ import { EMERGENCY_SIGNS, SAFETY_CONTENT_STATUS, SAFETY_INTRO, SAFETY_NONE_APPLY
 import { CONSENT_ACCEPT, CONSENT_SECTIONS, CONSENT_STATUS, CONSENT_TITLE, CONSENT_VERSION, consentHash } from '../content/consent';
 import { VISIT_KIND_LABEL, type VisitKind } from '../types';
 import { createTeleconsultApi, envConfig, reserveErrorText, TeleconsultApiError, type PublicClinician, type PublicOptions, type ReserveResult, type TeleconsultApi } from './api';
-import { BankCard, PageShell, rememberBooking, savedBookings, btnPrimary, btnPlain } from './ui';
+import { BankCard, PageShell, SlotPicker, rememberBooking, savedBookings, btnPrimary, btnPlain } from './ui';
 import { bookingProblem, isMinorOn, pinProblem, type BookingDraft } from './validate';
 
 export const BOOK_TITLE = 'Book a video consultation';
@@ -80,6 +80,12 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
   const emergency = options?.emergency_number || '112';
   const clinician = options?.clinicians?.find(c => c.id === draft.clinicianId) ?? null;
   const fee = clinician ? (draft.visitKind === 'new' ? clinician.fee_new : draft.visitKind === 'follow_up' ? clinician.fee_follow_up : null) : null;
+  const slotHospital = draft.hospitalId, slotClinician = clinician?.id ?? '';
+  const loadSlots = useCallback(async (from: string) => {
+    const r = await api.slots(slotHospital, slotClinician, from);
+    if (!r.ok) throw new Error('These times could not be loaded. Choose the doctor again.');
+    return r.slots;
+  }, [api, slotHospital, slotClinician]);
   const top = () => { try { window.scrollTo({ top: 0 }); } catch { /* jsdom */ } };
   const go = (s: typeof step) => { setError(''); setStep(s); top(); };
 
@@ -208,7 +214,7 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
               <p className="rounded-xl border border-teal-300 bg-teal-50 p-3 text-sm" data-testid="tc-fee">
                 Fee: <strong className="text-lg">{nairaAmount(fee)}</strong> for a {VISIT_KIND_LABEL[draft.visitKind as VisitKind].toLowerCase()} by video ({options.slot_minutes} minutes), paid by bank transfer.
               </p>
-              <SlotPicker api={api} hospitalId={draft.hospitalId} clinicianId={clinician.id} today={options.today ?? lagosDay(new Date())}
+              <SlotPicker load={loadSlots} today={options.today ?? lagosDay(new Date())}
                 maxDays={options.max_days_ahead ?? 30} value={draft.startsAt} onChange={startsAt => setDraft({ startsAt })} />
             </>
           )}
@@ -317,54 +323,6 @@ function ClinicianPicker({ clinicians, draft, setDraft }: { clinicians: PublicCl
           </fieldset>
         );
       })()}
-    </Card>
-  );
-}
-
-function SlotPicker({ api, hospitalId, clinicianId, today, maxDays, value, onChange }: {
-  api: TeleconsultApi; hospitalId: string; clinicianId: string; today: string; maxDays: number; value: string; onChange: (v: string) => void;
-}) {
-  const [from, setFrom] = useState(today);
-  const [slots, setSlots] = useState<string[] | null>(null);
-  const [err, setErr] = useState('');
-  useEffect(() => {
-    let live = true;
-    setSlots(null); setErr('');
-    api.slots(hospitalId, clinicianId, from)
-      .then(r => { if (!live) return; if (r.ok) setSlots(r.slots); else setErr('These times could not be loaded. Choose the doctor again.'); })
-      .catch((e: unknown) => { if (live) setErr(e instanceof Error ? e.message : 'These times could not be loaded.'); });
-    return () => { live = false; };
-  }, [api, hospitalId, clinicianId, from]);
-  const byDay = useMemo(() => {
-    const m = new Map<string, string[]>();
-    for (const s of slots ?? []) { const d = lagosDay(s); m.set(d, [...(m.get(d) ?? []), s]); }
-    return m;
-  }, [slots]);
-  const lastFrom = addDays(today, Math.max(0, maxDays - 7));
-  return (
-    <Card title="Day and time" testId="tc-slots">
-      <div className="flex items-center justify-between gap-2">
-        <button type="button" className={btnPlain} disabled={from <= today} onClick={() => setFrom(addDays(from, -7) < today ? today : addDays(from, -7))}>Earlier</button>
-        <span className="text-sm text-gray-700">{lagosDate(`${from}T12:00:00Z`)} – {lagosDate(`${addDays(from, 6)}T12:00:00Z`)}</span>
-        <button type="button" className={btnPlain} disabled={from >= lastFrom} onClick={() => setFrom(addDays(from, 7))} data-testid="tc-later">Later</button>
-      </div>
-      {err && <p className="text-sm text-red-800" role="alert">{err}</p>}
-      {!slots && !err && <p className="text-sm text-gray-600" role="status">Finding free times…</p>}
-      {slots && slots.length === 0 && <p className="text-sm text-gray-600" data-testid="tc-no-slots">No free times this week. Try later dates.</p>}
-      {[...byDay.entries()].map(([day, list]) => (
-        <div key={day}>
-          <h3 className="text-sm font-semibold text-gray-900">{lagosLongDate(`${day}T12:00:00Z`)}</h3>
-          <div className="mt-1 grid grid-cols-3 sm:grid-cols-5 gap-2">
-            {list.map(s => (
-              <button key={s} type="button" aria-pressed={value === s} onClick={() => onChange(s)} data-testid="tc-slot"
-                className={`min-h-[48px] rounded-xl border text-sm font-medium ${value === s ? 'border-teal-700 bg-teal-700 text-white' : 'border-gray-300 bg-white text-gray-900'}`}>
-                {lagosTime(s)}
-              </button>
-            ))}
-          </div>
-        </div>
-      ))}
-      <p className="text-xs text-gray-600">Times are {CLINIC_ZONE_LABEL}.</p>
     </Card>
   );
 }
