@@ -1,6 +1,6 @@
 /** One briefing slide drawn on a fixed 1280 × 720 stage (the viewer scales it). */
 import type { Briefing, Slide, SlideBlock } from '../types';
-import { SECTION_LABEL } from '../types';
+import { SECTION_LABEL, briefingKind } from '../types';
 import { SECTION_COLOUR, SERIES_COLOURS, TONE } from '../theme';
 import type { ChartSeries } from '../types';
 
@@ -152,7 +152,7 @@ export function SlideView({ slide, index, total, briefing }: { slide: Slide; ind
       style={{ width: STAGE_W, height: STAGE_H, background: '#fff', color: '#101828', fontFamily: 'Inter, "Segoe UI", Arial, sans-serif', display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative' }}>
       {isTitle ? (
         <div style={{ background: `linear-gradient(135deg, ${colour}, #1570ef)`, color: '#fff', padding: '70px 80px 50px' }}>
-          <div style={{ fontSize: 22, opacity: 0.85, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{briefing.audience === 'family' ? 'Briefing for the family' : briefing.setting === 'home_care' ? 'Home care team briefing' : 'Ward team briefing'}</div>
+          <div style={{ fontSize: 22, opacity: 0.85, letterSpacing: '0.08em', textTransform: 'uppercase' }}>{briefing.audience === 'family' ? 'Briefing for the family' : briefingKind(briefing)}</div>
           <div style={{ fontSize: 60, fontWeight: 800, lineHeight: 1.1, marginTop: 14 }}>{briefing.patientName}</div>
           {slide.subtitle && <div style={{ fontSize: 26, marginTop: 12, opacity: 0.9 }}>{slide.subtitle}</div>}
         </div>

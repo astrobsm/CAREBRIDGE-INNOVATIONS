@@ -5,7 +5,7 @@
  */
 import type PptxGenJS from 'pptxgenjs';
 import type { Briefing, Slide, SlideBlock } from './types';
-import { SECTION_LABEL } from './types';
+import { SECTION_LABEL, briefingKind } from './types';
 import { SECTION_COLOUR, SERIES_COLOURS, TONE } from './theme';
 
 const W = 13.333;
@@ -144,7 +144,7 @@ function addSlide(pptx: PptxGenJS, b: Briefing, slide: Slide, index: number) {
   const colour = SECTION_COLOUR[slide.section];
   if (slide.section === 'title') {
     s.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: W, h: 2.9, fill: { color: hex(colour) }, line: { color: hex(colour) } });
-    s.addText(b.setting === 'home_care' ? 'HOME CARE TEAM BRIEFING' : 'WARD TEAM BRIEFING', { x: 0.8, y: 0.55, w: W - 1.6, h: 0.4, fontFace: FONT, fontSize: 16, color: 'D0E3F5', charSpacing: 2, margin: 0 });
+    s.addText(briefingKind(b).toUpperCase(), { x: 0.8, y: 0.55, w: W - 1.6, h: 0.4, fontFace: FONT, fontSize: 16, color: 'D0E3F5', charSpacing: 2, margin: 0 });
     s.addText(b.patientName, { x: 0.8, y: 1.0, w: W - 1.6, h: 1.0, fontFace: FONT, fontSize: 44, bold: true, color: 'FFFFFF', margin: 0 });
     if (slide.subtitle) s.addText(slide.subtitle, { x: 0.8, y: 2.05, w: W - 1.6, h: 0.5, fontFace: FONT, fontSize: 20, color: 'FFFFFF', margin: 0 });
     let y = 3.3;

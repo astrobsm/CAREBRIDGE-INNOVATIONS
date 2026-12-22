@@ -849,11 +849,9 @@ export default function PatientDetailsPage() {
             {a.label}
           </Link>
         ))}
-        {activeAdmission && (
-          <Link to={`/briefing/ward/${activeAdmission.patientId}`} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900" data-testid="quick-team-briefing">
-            Team briefing
-          </Link>
-        )}
+        <Link to={`/briefing/ward/${patient.id}`} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-900" data-testid="quick-team-briefing">
+          Team briefing
+        </Link>
         {canDischarge && (
           <button type="button" onClick={() => setShowDischarge(true)} className="px-3 py-2.5 text-sm font-medium rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-900 text-left" data-testid="quick-discharge">
             Discharge
@@ -961,11 +959,9 @@ export default function PatientDetailsPage() {
                 <LogOut size={18} /> Discharge
               </button>
             )}
-            {activeAdmission && (
-              <Link to={`/briefing/ward/${activeAdmission.patientId}`} className="btn btn-secondary !bg-sky-50 !text-sky-900 hover:!bg-sky-100" data-testid="hub-team-briefing">
-                <Presentation size={18} /> Team briefing
-              </Link>
-            )}
+            <Link to={`/briefing/ward/${patient.id}`} className="btn btn-secondary !bg-sky-50 !text-sky-900 hover:!bg-sky-100" data-testid="hub-team-briefing">
+              <Presentation size={18} /> Team briefing
+            </Link>
             <button type="button" onClick={() => setShowEditModal(true)} className="btn btn-secondary"><Edit size={18} /> Edit</button>
             <button type="button" onClick={() => setShowAIAssistant(true)} className="btn btn-secondary" title="AI Clinical Assistant (draft support)">
               <Sparkles size={18} /> AI assistant
@@ -1308,9 +1304,7 @@ export default function PatientDetailsPage() {
               {canDischarge && (
                 <button type="button" onClick={() => { setShowMore(false); setShowDischarge(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-emerald-50 text-emerald-900 text-left" data-testid="more-discharge">Discharge</button>
               )}
-              {activeAdmission && (
-                <Link to={`/briefing/ward/${activeAdmission.patientId}`} onClick={() => setShowMore(false)} className="px-3 py-3 text-sm font-medium rounded-lg bg-sky-50 text-sky-900" data-testid="more-team-briefing">Team briefing</Link>
-              )}
+              <Link to={`/briefing/ward/${patient.id}`} onClick={() => setShowMore(false)} className="px-3 py-3 text-sm font-medium rounded-lg bg-sky-50 text-sky-900" data-testid="more-team-briefing">Team briefing</Link>
               <button type="button" onClick={() => { setShowMore(false); setShowEditModal(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">Edit patient</button>
               <button type="button" onClick={() => { setShowMore(false); setShowAIAssistant(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">AI assistant</button>
               <button type="button" onClick={() => { setShowMore(false); setShareMode('share'); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-indigo-50 text-indigo-900 text-left" data-testid="more-share-for-review">Share for review</button>
