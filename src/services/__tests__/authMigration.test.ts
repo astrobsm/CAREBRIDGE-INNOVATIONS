@@ -195,6 +195,15 @@ describe('rollout SQL', () => {
     expect(read('.github/workflows/supabase-migrations.yml')).not.toMatch(/supabase\/manual/);
   });
 
+  it('never applies migrations on push (switched off 22 Dec 2026: a replay re-opens the lockdown)', () => {
+    const wf = read('.github/workflows/supabase-migrations.yml');
+    const on = wf.slice(wf.search(/^on:/m), wf.search(/^concurrency:/m));
+    expect(on).not.toMatch(/\bpush:/);
+    expect(on).not.toMatch(/\bschedule:/);
+    expect(on).toMatch(/workflow_dispatch:/);
+    expect(wf).toMatch(/if: \$\{\{ github\.event\.inputs\.confirm == 'REPLAY ALL MIGRATIONS' \}\}/);
+  });
+
   it('(B) spares family_* tables and the public booking table, and is re-runnable', () => {
     const b = read(lockdownPath);
     expect(b).toMatch(/c\.relname NOT LIKE 'family\\_%'/);
