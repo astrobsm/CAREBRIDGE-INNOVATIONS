@@ -567,6 +567,21 @@ if (SCENARIOS.has(4)) {
         'starts_at', now() + interval '400 days' + make_interval(mins => 30 * g), 'ends_at', now() + interval '400 days' + make_interval(mins => 30 * g + 20),
         'booking_status', 'held', 'payment_status', 'unpaid', 'hold_expires_at', now() - interval '1 minute')) r;
   `);
+  // Pilot invitations (20270115100000), when that file is in place: more old ones than one run deletes.
+  // Deleted 1 year after used / revoked / ran out (whichever is set first in that order); younger ones kept.
+  const hasInvites = await n1(`SELECT count(*) FROM pg_class WHERE oid = to_regclass('public.teleconsult_invitations')`) > 0;
+  if (hasInvites) {
+    await owner.query(`
+      INSERT INTO teleconsult_invitations (id, hospital_id, token_hash, phone, phone_key, patient_name, created_by, created_at, expires_at, revoked_at)
+      SELECT 'inv-' || k || '-' || g, 'h-load', encode(sha256(convert_to('inv-' || k || '-' || g, 'UTF8')), 'hex'),
+             '0807' || lpad(g::text, 7, '0'), '7' || lpad(g::text, 9, '0'), 'Load Invite ' || k, 'u-admin1', c, c + interval '14 days', r
+        FROM (VALUES ('old_expired', 2500, now() - interval '400 days', NULL::timestamptz),
+                     ('old_revoked', 300, now() - interval '370 days', now() - interval '369 days'),
+                     ('young_expired', 200, now() - interval '200 days', NULL),
+                     ('young_revoked', 100, now() - interval '420 days', now() - interval '10 days')) v(k, n, c, r),
+             generate_series(1, n) g;
+    `);
+  }
   for (const t of ['teleconsult_bookings', 'teleconsult_events', 'teleconsult_payment_proofs', 'teleconsult_transcript_parts']) {
     await owner.query(`ALTER TABLE ${t} ENABLE TRIGGER USER`);
   }
@@ -601,11 +616,12 @@ if (SCENARIOS.has(4)) {
   // Time is moved on by back-dating the last run, and one staff device polls.
   const batched = await n1(`SELECT count(*) FROM pg_proc WHERE proname = 'app_teleconsult_purge_batch'`) > 0;
   if (batched && firstRuns > 0) {
-    const cap = Object.fromEntries((await q1(`SELECT w, public.app_teleconsult_purge_batch(w) n FROM unnest(ARRAY['receipt_picture', 'transcript', 'unfinished', 'alert']) w`)).map(r => [r.w, r.n]));
+    const cap = Object.fromEntries((await q1(`SELECT w, public.app_teleconsult_purge_batch(w) n FROM unnest(ARRAY['receipt_picture', 'transcript', 'unfinished', 'alert', 'invitation']) w`)).map(r => [r.w, r.n]));
     for (let i = 0; i < 1000; i++) {
       const last = (await q1(`SELECT * FROM teleconsult_purge_log ORDER BY at DESC, id DESC LIMIT 1`))[0];
       const capped = last.receipt_pictures >= cap.receipt_picture || last.transcripts >= cap.transcript
-        || last.bookings >= cap.unfinished || last.alerts >= cap.alert;
+        || last.bookings >= cap.unfinished || last.alerts >= cap.alert
+        || (cap.invitation != null && (last.invitations ?? 0) >= cap.invitation);
       if (!capped) break;
       await owner.query(`UPDATE teleconsult_purge_log SET at = at - interval '2 minutes' WHERE id = $1`, [last.id]);
       await asStaff('alerts poll (catching up)', pick(devices), `SELECT public.app_teleconsult_alerts(0)`, []);
@@ -633,6 +649,12 @@ if (SCENARIOS.has(4)) {
   check(`receipt pictures decided over 90 days ago removed (${expectPics}); recent ones kept (${recentPics})`, picsLeft === 0 && recentPics === before.recent_visit, { picsLeft, recentPics });
   const lapsed = await n1(`SELECT count(*) FROM teleconsult_bookings WHERE id LIKE 'lapsed-%' AND booking_status <> 'expired'`);
   check('all 300 lapsed holds were closed', lapsed === 0, lapsed);
+  if (hasInvites) {
+    const inv = Object.fromEntries((await q1(`SELECT substr(patient_name, 13) k, count(*)::int n FROM teleconsult_invitations WHERE id LIKE 'inv-%' GROUP BY 1`)).map(r => [r.k, r.n]));
+    const logged = log.reduce((a, r) => a + (r.invitations ?? 0), 0);
+    check('pilot invitations over a year past use/revoke/expiry deleted (2,800), younger kept (300), all counted in the log',
+      !inv.old_expired && !inv.old_revoked && inv.young_expired === 200 && inv.young_revoked === 100 && logged === 2800, { inv, logged });
+  }
   const exc = exceptions(['alerts poll (purge)', 'reserve (during purge)', 'alerts poll (catching up)']);
   check('no deadlocks, timeouts or errors while it ran', exc.length === 0, exc);
   const okDuring = stats.get('reserve (during purge)').outcomes.ok ?? 0;

@@ -48,7 +48,9 @@ Phase 5 also tested:
     and 2,000 free-time reads.
   - It found four faults that made requests pass Supabase's time limits, so
     patients and staff would have seen errors. Fixed in
-    `20270116100000_teleconsult_load_fixes.sql`.
+    `20270116100000_teleconsult_load_fixes.sql`, run after
+    `20270114100000` and `20270115100000` (the pilot file; this one keeps its
+    invitation deletion).
   - No double booking, double payment or double push in any run.
   - Not tested against Supabase, Vercel or LiveKit themselves.
 

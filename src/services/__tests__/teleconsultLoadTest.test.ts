@@ -5,7 +5,7 @@
 // ---------------------------------------------------------------------------
 
 import { describe, it, expect, beforeAll } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 let checkLoadTestTarget: (raw: unknown) => { ok: boolean; problem?: string; url?: URL };
@@ -147,6 +147,13 @@ describe('load fixes migration', () => {
   it('runs after the other teleconsultation files', () => {
     expect(fixes).toContain("to_regprocedure('public.app_teleconsult_purge()') IS NULL");
   });
+
+  it('runs after the pilot file (20270115100000), whose deletion step it keeps', () => {
+    expect(fixes).toContain("to_regclass('public.teleconsult_invitations') IS NULL");
+    expect(fixes).toContain("to_regprocedure('public.app_teleconsult_create_invite(jsonb)') IS NULL");
+    expect(fixes).toContain("attname = 'invitations'");
+    expect(fixes).toContain("RAISE EXCEPTION 'Run 20270115100000_teleconsult_pilot_invites.sql first (then this file).'");
+  });
 });
 
 describe('automatic deletion in batches', () => {
@@ -163,11 +170,12 @@ describe('automatic deletion in batches', () => {
     expect(batch).toMatch(/WHEN 'transcript'\s+THEN 100/);
     expect(batch).toMatch(/WHEN 'unfinished'\s+THEN 300/);
     expect(batch).toMatch(/WHEN 'alert'\s+THEN 2000/);
+    expect(batch).toMatch(/WHEN 'invitation'\s+THEN 2000/);
   });
 
   it('limits every kind of deletion in one run', () => {
     const purge = body('app_teleconsult_purge');
-    for (const k of ['receipt_picture', 'transcript', 'unfinished', 'alert']) {
+    for (const k of ['receipt_picture', 'transcript', 'unfinished', 'alert', 'invitation']) {
       expect(purge).toContain(`LIMIT public.app_teleconsult_purge_batch('${k}')`);
     }
   });
@@ -190,6 +198,20 @@ describe('automatic deletion in batches', () => {
     expect(purge).not.toMatch(/interval '\d+ days'/);
   });
 
+  it("keeps the pilot's invitation deletion: same rule, counted and logged the same way", () => {
+    const purge = body('app_teleconsult_purge');
+    const rule = "coalesce(used_at, revoked_at, expires_at) < now() - public.app_teleconsult_keep('unfinished')";
+    expect(purge).toContain(rule.replace(/(used_at|revoked_at|expires_at)/g, 'i.$1'));
+    expect(purge).toContain('DELETE FROM public.teleconsult_invitations');
+    expect(purge).toContain('GET DIAGNOSTICS v_invites = ROW_COUNT;');
+    expect(purge).toContain('INSERT INTO public.teleconsult_purge_log (receipt_pictures, transcripts, bookings, alerts, invitations)');
+    expect(purge).toContain('VALUES (v_pictures, v_transcripts, v_bookings, v_alerts, v_invites);');
+    expect(purge).toContain("'invitations', v_invites");
+    // Once the pilot file is in the repository, its rule must be the same one.
+    const pilotFile = join(root, 'supabase', 'migrations', '20270115100000_teleconsult_pilot_invites.sql');
+    if (existsSync(pilotFile)) expect(readFileSync(pilotFile, 'utf8').replace(/\r/g, '')).toContain(rule);
+  });
+
   it('still logs each deletion, sets the purge flag once and turns it off', () => {
     const purge = body('app_teleconsult_purge');
     expect(purge.match(/set_config\('app\.teleconsult_purge', 'on', true\)/g)).toHaveLength(1);
@@ -210,7 +232,7 @@ describe('automatic deletion in batches', () => {
     const due = body('app_teleconsult_purge_due');
     expect(due).toContain("l.at < now() - interval '6 hours'");
     expect(due).toContain("l.at < now() - interval '1 minute'");
-    for (const [col, k] of [['receipt_pictures', 'receipt_picture'], ['transcripts', 'transcript'], ['bookings', 'unfinished'], ['alerts', 'alert']]) {
+    for (const [col, k] of [['receipt_pictures', 'receipt_picture'], ['transcripts', 'transcript'], ['bookings', 'unfinished'], ['alerts', 'alert'], ['invitations', 'invitation']]) {
       expect(due).toContain(`l.${col} >= public.app_teleconsult_purge_batch('${k}')`);
     }
   });

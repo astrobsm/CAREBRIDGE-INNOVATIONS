@@ -10,6 +10,21 @@ in `supabase/migrations/20270116100000_teleconsult_load_fixes.sql`, which must
 be run in the Supabase SQL editor before the code is merged. With the fix,
 every check passes.
 
+**SQL order:** `20270114100000_teleconsult_readiness.sql`, then
+`20270115100000_teleconsult_pilot_invites.sql` (pilot invitations), then this
+file `20270116100000`. The pilot file also replaces the deletion run; this file
+replaces it again in batches and keeps the pilot's step (invitations deleted 1
+year after they were used, revoked or ran out, counted in the log). It refuses
+to run if the pilot file has not been run first. Merge this change only after
+the pilot change.
+
+**Re-check with the pilot file (23 Dec 2026):** all files 14, 15 and 16 loaded
+in a fresh Postgres capped at 1.5 GB. A short run (`--patients 60 --pool 20
+--history 2000 --seconds 15 --waits`) passed 33 of 33 checks, including a new
+one: 2,800 invitations over a year old deleted in 2 batches and counted in the
+log, 300 younger ones kept. The pilot's own database checks (143), the staff
+alerts and deletion checks (121) and the other suites also passed.
+
 ## 1. How it was run
 
 ```
@@ -24,7 +39,12 @@ node scripts/teleconsult-load-test.mjs --db postgres://postgres:<any>@127.0.0.1:
   creates its own database (`tc_load_…`) and drops it at the end.
 - It applies every `*teleconsult*.sql` migration in order, on top of small
   stand-ins for the app's `users`, `patients`, `hospitals` and `appointments`
-  tables.
+  tables. The pilot file (`20270115100000`) must be in the folder (it is once
+  that change is merged); without it the fix file stops with "Run
+  20270115100000_teleconsult_pilot_invites.sql first".
+- When the pilot's invitations table is there, scenario 4 also adds 3,100 pilot
+  invitations (2,800 over a year past use, revoke or expiry) and checks that
+  exactly those are deleted and counted.
 - It calls the database functions the way Supabase's API does:
   - one transaction per request;
   - the role switched to `anon` (patients) or `authenticated` (staff);

@@ -37,13 +37,19 @@
 --    nothing was ever deleted, that poll failed, and while it ran it held the
 --    lapsed holds it was closing, so bookings for those clinicians waited and
 --    failed too. Now each run does at most 300 pictures, 100 transcripts, 300
---    bookings and 2,000 alert claims, and closes lapsed holds last (briefly).
---    When a run reaches a limit, the next alert poll a minute or more later
---    runs it again, until the backlog is cleared; then every 6 hours as before.
---    What is deleted, and when, does not change.
+--    bookings, 2,000 alert claims and 2,000 pilot invitations, and closes
+--    lapsed holds last (briefly). When a run reaches a limit, the next alert
+--    poll a minute or more later runs it again, until the backlog is cleared;
+--    then every 6 hours as before. What is deleted, and when, does not change:
+--    this includes the pilot invitations step added by 20270115100000 (deleted
+--    1 year after they were used, revoked or ran out, counted in the log).
 --
--- Run AFTER all the other teleconsultation files. Replaces functions only (and
--- adds one small helper); no table, column or data changes. Safe to run again.
+-- Run AFTER all the other teleconsultation files, INCLUDING
+-- 20270115100000_teleconsult_pilot_invites.sql (this file replaces the
+-- deletion run that file defines, and keeps its invitations step). Order:
+-- 20270114100000 -> 20270115100000 -> 20270116100000. Replaces functions only
+-- (and adds one small helper); no table, column or data changes. Safe to run
+-- again.
 
 DO $$
 BEGIN
@@ -52,6 +58,15 @@ BEGIN
   END IF;
   IF to_regprocedure('public.app_teleconsult_purge()') IS NULL THEN
     RAISE EXCEPTION 'Run 20270113100000_teleconsult_notify_retention.sql first.';
+  END IF;
+  -- The deletion run below includes the pilot's invitations step, so the pilot
+  -- file must already be in place (its table, log column and functions).
+  IF to_regclass('public.teleconsult_invitations') IS NULL
+     OR to_regprocedure('public.app_teleconsult_create_invite(jsonb)') IS NULL
+     OR NOT EXISTS (SELECT 1 FROM pg_catalog.pg_attribute
+                     WHERE attrelid = 'public.teleconsult_purge_log'::regclass
+                       AND attname = 'invitations' AND NOT attisdropped) THEN
+    RAISE EXCEPTION 'Run 20270115100000_teleconsult_pilot_invites.sql first (then this file).';
   END IF;
 END $$;
 
@@ -250,6 +265,7 @@ AS $$
     WHEN 'transcript'      THEN 100   -- bookings whose transcript is deleted
     WHEN 'unfinished'      THEN 300   -- bookings deleted, with their history
     WHEN 'alert'           THEN 2000  -- push claims
+    WHEN 'invitation'      THEN 2000  -- pilot invitations (20270115100000)
   END
 $$;
 
@@ -265,6 +281,7 @@ DECLARE
   v_transcripts INTEGER := 0;
   v_bookings INTEGER := 0;
   v_alerts INTEGER := 0;
+  v_invites INTEGER := 0;
   v_ids TEXT[];
   v_gone TEXT[];
   v_more BOOLEAN;
@@ -344,22 +361,34 @@ BEGIN
       LIMIT public.app_teleconsult_purge_batch('alert'));
   GET DIAGNOSTICS v_alerts = ROW_COUNT;
 
-  -- 5. Close lapsed holds, so their keeping period can start. Last, so the
+  -- 5. Pilot invitations (20270115100000), 1 year after they were used,
+  --    revoked or ran out. The booking keeps its own 'invitation_used' line.
+  --    Same rule as that file's step 5; oldest first, a batch at a time.
+  DELETE FROM public.teleconsult_invitations
+   WHERE id IN (
+     SELECT i.id FROM public.teleconsult_invitations i
+      WHERE coalesce(i.used_at, i.revoked_at, i.expires_at) < now() - public.app_teleconsult_keep('unfinished')
+      ORDER BY coalesce(i.used_at, i.revoked_at, i.expires_at)
+      LIMIT public.app_teleconsult_purge_batch('invitation'));
+  GET DIAGNOSTICS v_invites = ROW_COUNT;
+
+  -- 6. Close lapsed holds, so their keeping period can start. Last, so the
   --    holds it closes are locked only for a moment (a booking for the same
   --    clinician closes them too, and would otherwise wait for this run).
   PERFORM public.app_teleconsult_expire(NULL);
 
-  INSERT INTO public.teleconsult_purge_log (receipt_pictures, transcripts, bookings, alerts)
-  VALUES (v_pictures, v_transcripts, v_bookings, v_alerts);
+  INSERT INTO public.teleconsult_purge_log (receipt_pictures, transcripts, bookings, alerts, invitations)
+  VALUES (v_pictures, v_transcripts, v_bookings, v_alerts, v_invites);
   DELETE FROM public.teleconsult_purge_log WHERE at < now() - interval '2 years';
 
   v_more := v_pictures >= public.app_teleconsult_purge_batch('receipt_picture')
          OR v_transcripts >= public.app_teleconsult_purge_batch('transcript')
          OR v_bookings >= public.app_teleconsult_purge_batch('unfinished')
-         OR v_alerts >= public.app_teleconsult_purge_batch('alert');
+         OR v_alerts >= public.app_teleconsult_purge_batch('alert')
+         OR v_invites >= public.app_teleconsult_purge_batch('invitation');
   PERFORM set_config('app.teleconsult_purge', 'off', true);
   RETURN jsonb_build_object('ok', true, 'receipt_pictures', v_pictures, 'transcripts', v_transcripts,
-    'bookings', v_bookings, 'alerts', v_alerts, 'more', v_more);
+    'bookings', v_bookings, 'alerts', v_alerts, 'invitations', v_invites, 'more', v_more);
 END;
 $$;
 
@@ -382,7 +411,8 @@ BEGIN
          AND (l.receipt_pictures >= public.app_teleconsult_purge_batch('receipt_picture')
               OR l.transcripts >= public.app_teleconsult_purge_batch('transcript')
               OR l.bookings >= public.app_teleconsult_purge_batch('unfinished')
-              OR l.alerts >= public.app_teleconsult_purge_batch('alert'))) THEN
+              OR l.alerts >= public.app_teleconsult_purge_batch('alert')
+              OR l.invitations >= public.app_teleconsult_purge_batch('invitation'))) THEN
     PERFORM public.app_teleconsult_purge();
   END IF;
 END;
