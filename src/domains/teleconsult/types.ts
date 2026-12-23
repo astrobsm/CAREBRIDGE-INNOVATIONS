@@ -87,6 +87,9 @@ export interface TeleconsultBooking {
   staff_reschedule_count?: number;
   /** The time before the last move. */
   moved_from?: string | null;
+  /** The call (Phase 1 columns, filled by the video functions). */
+  call_mode?: 'video' | 'audio' | 'phone' | null;
+  ended_at?: string | null;
   created_at: string;
   updated_at: string;
 }

@@ -4,13 +4,14 @@
  * 15 minutes). It carries the whole visit: payment details while money is
  * expected, the receipt upload and what staff decided, the acknowledgement of
  * payment, the status, change the time (same clinician, within the clinic's
- * limits), cancel (a paid booking: refund), add to calendar; the
- * Join button (Phase 3) arrives here later.
+ * limits), cancel (a paid booking: refund), add to calendar, and the Join
+ * button from 15 minutes before the start (Phase 3: the camera check, the
+ * waiting room and the call load only when it is pressed).
  * The PIN is kept only in this page's memory, never stored.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, Lock, RefreshCw, XCircle } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, Lock, RefreshCw, Video, XCircle } from 'lucide-react';
 import { Card, Input } from '../../home-care/public/intakeUi';
 import PaymentProofForm from '../../home-care/public/PaymentProofForm';
 import ReceiptDownload from '../../home-care/public/ReceiptDownload';
@@ -20,7 +21,33 @@ import { teleconsultTokenFromPath } from '../route';
 import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL } from '../types';
 import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
-import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary } from './ui';
+import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary, useNow } from './ui';
+import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
+
+// The call (camera check, waiting room, video) loads only when Join is pressed.
+const PatientCall = lazy(() => import('../video/PatientCall'));
+
+
+function JoinCard({ view, offset, onJoin }: { view: VisitView; offset: number; onJoin: () => void }) {
+  const now = useNow(offset).getTime();
+  const w = joinWindow(view, now);
+  if (w === 'not_yet_confirmed' || w === 'after') return null;
+  if (w === 'ended') return <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm" data-testid="tc-call-was-ended">This consultation has ended.</p>;
+  const opens = new Date(new Date(view.starts_at).getTime() - JOIN_OPENS_MIN * 60_000).toISOString();
+  return (
+    <section className="rounded-xl border-2 border-teal-700 p-3 space-y-2" data-testid="tc-join-card">
+      <h2 className="flex items-center gap-2 text-base font-semibold"><Video size={20} className="text-teal-700" aria-hidden="true" /> Join the video consultation</h2>
+      {w === 'before'
+        ? <p className="text-sm" data-testid="tc-join-later">You can join from {lagosTime(opens)} ({CLINIC_ZONE_LABEL}), 15 minutes before your appointment. Open this page again then.</p>
+        : <>
+            <p className="text-sm">Use a phone or computer with a camera, in a quiet private place. You will check your camera, then wait until {view.clinician.name} lets you in.</p>
+            <button type="button" className={`${btnPrimary} w-full inline-flex items-center justify-center gap-2`} onClick={onJoin} data-testid="tc-join">
+              <Video size={18} aria-hidden="true" /> Join now
+            </button>
+          </>}
+    </section>
+  );
+}
 
 export const VISIT_TITLE = 'Your video consultation';
 
@@ -95,6 +122,7 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
   const [picked, setPicked] = useState('');
   const [moveError, setMoveError] = useState('');
   const [movedNote, setMovedNote] = useState('');
+  const [inCall, setInCall] = useState(false);
   const loadMoveSlots = useCallback(async (from: string) => {
     if (!token) return [];
     const r = await api.moveSlots(token, pin, from);
@@ -177,10 +205,10 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
 
   // Refresh every minute while the page is open and money is awaited.
   useEffect(() => {
-    if (!view || !token) return;
+    if (!view || !token || inCall) return;
     const t = setInterval(() => { void api.visit(token, pin).then(r => { if (r.ok) setView(r); }).catch(() => undefined); }, 60_000);
     return () => clearInterval(t);
-  }, [api, token, pin, view]);
+  }, [api, token, pin, view, inCall]);
 
   if (!token) {
     return <PageShell title={VISIT_TITLE}><p className="text-sm" role="alert">This link is not complete. Check that you copied the whole link, or call the clinic.</p></PageShell>;
@@ -197,6 +225,22 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
             <button type="submit" className={`${btnPrimary} w-full`} disabled={busy} data-testid="tc-visit-open">{busy ? 'Opening…' : 'Open'}</button>
           </Card>
         </form>
+      </PageShell>
+    );
+  }
+
+  if (inCall) {
+    return (
+      <PageShell title={VISIT_TITLE}>
+        <p className="text-sm text-gray-700">{lagosLongDate(view.starts_at)} at {lagosTime(view.starts_at)} with {view.clinician.name}</p>
+        <Suspense fallback={<p className="text-sm text-gray-600" role="status">Loading…</p>}>
+          <PatientCall token={token} pin={pin} clinicianName={view.clinician.name}
+            clock={iso => `${lagosTime(iso)} (${CLINIC_ZONE_LABEL})`}
+            onClose={() => { setInCall(false); void open(); }} />
+        </Suspense>
+        <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="note">
+          <AlertTriangle size={18} className="flex-none" aria-hidden="true" /> A video consultation is not for emergencies. If you become very unwell, call {view.emergency_number} or go to the nearest emergency department.
+        </p>
       </PageShell>
     );
   }
@@ -282,6 +326,8 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
           Your payment was refunded{view.refunded_at ? ` on ${lagosDate(view.refunded_at)}` : ''}.
         </p>
       )}
+
+      <JoinCard view={view} offset={offset} onJoin={() => setInCall(true)} />
 
       {view.booking_status === 'confirmed' && (
         <a className={`${btnPlain} inline-flex items-center justify-center gap-2 w-full`} data-testid="tc-ics"

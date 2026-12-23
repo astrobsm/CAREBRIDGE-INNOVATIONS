@@ -132,6 +132,7 @@ const PublicConsentLinkApp = lazy(() => import('./domains/consent-share/public/C
 // Video consultations (/teleconsult/book, /teleconsult/visit/<token>): same arrangement.
 const PublicTeleconsultApp = lazy(() => import('./domains/teleconsult/public/PublicTeleconsultApp'));
 const TeleconsultPage = lazy(() => import('./domains/teleconsult/staff/TeleconsultPage'));
+const ClinicianCallPage = lazy(() => import('./domains/teleconsult/staff/ClinicianCallPage'));
 // Nurse charting links for admitted patients (/nurse-link/<token>): same arrangement.
 const PublicNurseLinkApp = lazy(() => import('./domains/ward-nurse/public/NurseApp'));
 // Family briefing links (/family-briefing/<token>, PIN, opens twice): same arrangement.
@@ -384,6 +385,7 @@ function App() {
         <Route path="website" element={<Suspense fallback={null}><WebsiteEditorPage /></Suspense>} />
         <Route path="home-care" element={<Suspense fallback={null}><HomeCareListPage /></Suspense>} />
         <Route path="teleconsultations" element={<Suspense fallback={null}><TeleconsultPage /></Suspense>} />
+        <Route path="teleconsultations/call/:bookingId" element={<Suspense fallback={null}><ClinicianCallPage /></Suspense>} />
         <Route path="home-care/:id" element={<Suspense fallback={null}><HomeCareEnrolmentPage /></Suspense>} />
         <Route path="briefing/home-care/:id" element={<Suspense fallback={null}><BriefingPage setting="home_care" /></Suspense>} />
         <Route path="briefing/ward/:patientId" element={<Suspense fallback={null}><BriefingPage setting="ward" /></Suspense>} />

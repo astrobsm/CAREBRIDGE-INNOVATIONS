@@ -125,7 +125,9 @@ registerRoute(
 // Administration (/api/admin-users) is live too: replaying a queued "create
 // user" or "reset password" later would act on a stale request, and the
 // queue would hold the administrator's access token.
-const LIVE_API_PREFIXES = ['/api/ai-chat', '/api/ai-vision', '/api/admin-users'];
+// The teleconsultation call (/api/teleconsult-token) is live: a call token
+// handed out later is useless, and the queue would hold the patient's PIN.
+const LIVE_API_PREFIXES = ['/api/ai-chat', '/api/ai-vision', '/api/admin-users', '/api/teleconsult-token'];
 const isLiveApi = (url) => LIVE_API_PREFIXES.some((p) => url.pathname.startsWith(p));
 
 // API GET requests: NetworkFirst with fast timeout for poor connectivity
