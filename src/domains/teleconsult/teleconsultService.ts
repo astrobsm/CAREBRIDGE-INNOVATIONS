@@ -21,6 +21,7 @@ export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_telec
 export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
 export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
 export const PILOT_MIGRATION_FILE = 'supabase/migrations/20270115100000_teleconsult_pilot_invites.sql';
+export const REHEARSAL_MIGRATION_FILE = 'supabase/migrations/20270117100000_teleconsult_rehearsal.sql';
 export { READINESS_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
@@ -50,7 +51,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
+    const file = /is_rehearsal|create_rehearsal/i.test(msg) ? REHEARSAL_MIGRATION_FILE
+      : /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
       : /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
       : /app_teleconsult_readiness/i.test(msg) ? READINESS_MIGRATION_FILE
       : /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
@@ -80,13 +82,15 @@ async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T>
   return res.data;
 }
 
-export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, revoked_reason, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, encounter_id, recording_consent, signed_at, signed_by_name, summary_released_at, outcome_note, outcome_by_name, created_at, updated_at';
+export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, revoked_reason, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, encounter_id, recording_consent, signed_at, signed_by_name, summary_released_at, outcome_note, outcome_by_name, created_at, updated_at, is_rehearsal';
 
-export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
+/** Practice bookings (staff training) are left out unless asked for: the diary never shows them. */
+export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string; includePractice?: boolean }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
-  const rows = await check(sb.from('teleconsult_bookings').select(BOOKING_COLUMNS)
-    .eq('hospital_id', q.hospitalId).gte('starts_at', q.fromIso).lte('starts_at', q.toIso)
-    .order('starts_at', { ascending: true }).limit(500));
+  let query = sb.from('teleconsult_bookings').select(BOOKING_COLUMNS)
+    .eq('hospital_id', q.hospitalId).gte('starts_at', q.fromIso).lte('starts_at', q.toIso);
+  if (!q.includePractice) query = query.eq('is_rehearsal', false);
+  const rows = await check(query.order('starts_at', { ascending: true }).limit(500));
   return ((rows ?? []) as unknown as TeleconsultBooking[]).map(numbers);
 }
 
@@ -407,6 +411,36 @@ export const retentionStatus = (hospitalId: string, deps: Partial<Deps> = {}) =>
 /** "Ready to open?": the lockdown and how many staff can check receipts (20270114100000). */
 export const serverReadiness = (hospitalId: string, deps: Partial<Deps> = {}) =>
   rpc<{ ok: true; lockdown: boolean | null; payment_checkers: number }>('app_teleconsult_readiness', { p_hospital: hospitalId }, deps);
+
+// ── Practice bookings (20270117100000) ────────────────────────────────────
+
+export interface PracticeInput { hospitalId: string; clinicianId: string; inMinutes: number; patientName?: string; phone?: string; visitKind?: 'new' | 'follow_up' }
+export type PracticeResult =
+  | { ok: true; id: string; reference: string; token: string; pin: string; starts_at: string; ends_at: string; amount: number }
+  | { ok: false; error: 'payload' | 'not_set_up' | 'clinician' | 'too_many'; detail?: string };
+
+/** A practice booking: the link token and PIN come back once. */
+export function createPractice(p: PracticeInput, deps: Partial<Deps> = {}) {
+  const body: Record<string, string | number> = { hospitalId: p.hospitalId, clinicianId: p.clinicianId, inMinutes: p.inMinutes };
+  if (p.patientName?.trim()) body.patientName = p.patientName.trim();
+  if (p.phone?.trim()) body.phone = p.phone.trim();
+  if (p.visitKind) body.visitKind = p.visitKind;
+  return rpc<PracticeResult>('app_teleconsult_create_rehearsal', { p: body }, deps);
+}
+
+export function practiceRefusal(r: Extract<PracticeResult, { ok: false }>): string {
+  switch (r.error) {
+    case 'not_set_up': return 'Save the video consultation settings first (Settings tab).';
+    case 'clinician': return 'That doctor does not take video consultations. Add them under Settings first.';
+    case 'too_many': return 'Fifty practice bookings have been made today. Use one of those, or try again tomorrow.';
+    default: return r.detail === 'phone' ? 'Enter a Nigerian mobile number, or leave the made-up one.'
+      : r.detail === 'patientName' ? 'Enter a name of 2 to 120 letters.'
+      : r.detail === 'inMinutes' ? 'Choose a start from 1 to 240 minutes from now.' : 'Check the form and try again.';
+  }
+}
+
+/** The mark a signed practice note carries instead of a record entry (the server checks it). */
+export const practiceNoteId = (encounterId: string) => `practice-${encounterId}`.slice(0, 64);
 
 // ── Pilot: booking by invitation (20270115100000) ──────────────────────────
 

@@ -16,7 +16,8 @@ import { lagosDate, lagosTime } from '../timezone';
 export const invoiceNumberFor = (reference: string) => `INV-${reference}`;
 
 /** Why no invoice can be written for this booking (yet), or null. */
-export function invoiceProblem(b: Pick<TeleconsultBooking, 'payment_status' | 'invoice_id' | 'patient_id'>): string | null {
+export function invoiceProblem(b: Pick<TeleconsultBooking, 'payment_status' | 'invoice_id' | 'patient_id'> & { is_rehearsal?: boolean }): string | null {
+  if (b.is_rehearsal) return 'practice';
   if (b.payment_status !== 'confirmed' && b.payment_status !== 'refund_due' && b.payment_status !== 'refunded') return 'not paid';
   if (!b.invoice_id) return 'no invoice id';
   if (!b.patient_id) return 'no patient';

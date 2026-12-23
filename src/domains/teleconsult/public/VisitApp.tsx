@@ -246,6 +246,7 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
   if (inCall) {
     return (
       <PageShell title={VISIT_TITLE}>
+        {view.practice && <p className="rounded-lg border-2 border-dashed border-purple-400 bg-purple-50 p-3 text-sm font-semibold text-purple-900" role="note" data-testid="tc-visit-practice">Practice booking: not a real appointment. The clinic is testing this page.</p>}
         <p className="text-sm text-gray-700">{lagosLongDate(view.starts_at)} at {lagosTime(view.starts_at)} with {view.clinician.name}</p>
         <Suspense fallback={<p className="text-sm text-gray-600" role="status">Loading…</p>}>
           <PatientCall token={token} pin={pin} clinicianName={view.clinician.name}
@@ -263,6 +264,7 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
   const awaitingMoney = (view.booking_status === 'held' || view.booking_status === 'expired') && view.bank;
   return (
     <PageShell title={VISIT_TITLE}>
+      {view.practice && <p className="rounded-lg border-2 border-dashed border-purple-400 bg-purple-50 p-3 text-sm font-semibold text-purple-900" role="note" data-testid="tc-visit-practice">Practice booking: not a real appointment. The clinic is testing this page.</p>}
       {!deviceUsesClinicTime() && <p className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-sm">All times are {CLINIC_ZONE_LABEL}.</p>}
       <section className="rounded-xl border border-gray-200 p-3 space-y-1.5" data-testid="tc-visit">
         <p className="text-sm text-gray-600">Reference <strong className="tracking-wider text-gray-900">{view.reference}</strong></p>
@@ -330,12 +332,12 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       {view.receipt && (
         <section className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 space-y-2" data-testid="tc-paid">
           <p className="flex items-center gap-1.5 font-semibold text-emerald-900"><CheckCircle2 size={18} aria-hidden="true" /> {nairaAmount(view.receipt.amount)} received. Thank you.</p>
-          <ReceiptDownload testId="tc-receipt-download" make={() => ackFromTeleconsultFacts({
+          {view.practice ? <p className="text-sm text-purple-900" data-testid="tc-practice-no-receipt">Practice booking: no receipt is made.</p> : <ReceiptDownload testId="tc-receipt-download" make={() => ackFromTeleconsultFacts({
             reference: view.reference, patientName: view.patient_name, practiceName: view.hospital_name,
             amount: view.receipt!.amount, payerName: view.receipt!.payer_name, paidOn: view.receipt!.paid_on,
             transferReference: view.receipt!.reference, confirmedAt: view.receipt!.confirmed_at, confirmedBy: view.receipt!.confirmed_by,
             clinicianName: view.clinician.name, startsAt: view.starts_at,
-          }, new Date())} />
+          }, new Date())} />}
         </section>
       )}
 

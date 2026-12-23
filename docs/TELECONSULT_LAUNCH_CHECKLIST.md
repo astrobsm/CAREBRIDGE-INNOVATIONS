@@ -78,6 +78,7 @@ Phase 5 also tested:
 | Notifications (§11): staff alerts and push | Done (20270113100000). A bell on every open staff device, pushed once to the staff concerned by the first open device. No new keys. Nothing is sent to patients automatically; their calendar file reminds them the day before and 15 minutes before. Alerts wait if no staff device is open. |
 | Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
 | Pilot: booking by invitation only | Done (20270115100000). Per hospital, off by default. An invitation is a 64-character link (only its hash is kept), works once, for one phone number, for 14 days, and can be revoked. Tested in Postgres, both RLS states, including two bookings racing for one invitation. The page wording is **DRAFT**. |
+| Practice bookings for training and the test sheet | Done (20270117100000). Staff who may book make one from the Bookings tab: made-up patient, any minute, link and PIN shown once. Never takes a real time; never reaches a patient record, invoice, receipt or the diary; marked PRACTICE everywhere; deleted 7 days after its time. Tested in Postgres, both RLS states. |
 | Accessibility | Done (see `TELECONSULT_ACCESSIBILITY.md`). axe-core (WCAG 2.1 A and AA) on 62 screen states at 360 and 1280 px: 4 violations before, 0 after. A keyboard-only booking and the call controls work; reaching Continue after choosing a time went from 143 Tab presses to 7. **Not done:** live captions on the call, and a check with a phone screen reader (manual test step 48). |
 | Automatic deletion after the retention period | Done (20270113100000; in batches since 20270116100000, so a backlog never stops it), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
@@ -106,7 +107,8 @@ Settings → Video consultations → **Ready to open?** checks the items marked
 - [ ] Review and merge the migrations. Run the SQL first, in the runbook's
   order.
 - [ ] Confirm the RLS lockdown is in force in production. (✓ in the app)
-- [ ] Run the manual test sheet on real phones, including steps 38–47.
+- [ ] Run the manual test sheet on real phones, including steps 38–47. Use
+  practice bookings (Bookings tab → **Practice booking**) for most steps.
 - [ ] Pilot with 10 to 20 known follow-up patients before opening to the public.
   The tools exist (20270115100000): Settings → **Invitation only**, then the
   **Invitations** tab. Turn it off to open to the public.
