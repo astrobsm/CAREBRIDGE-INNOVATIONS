@@ -175,9 +175,17 @@ function InviteList({ items, onChanged }: { items: TeleInvite[]; onChanged: () =
       {items.length === 0 && <p className="text-sm text-gray-600">No invitations in the last 90 days.</p>}
       <ul className="divide-y divide-gray-100">
         {items.map(i => (
-          <li key={i.id} className="flex flex-wrap items-center gap-2 py-2 text-sm" data-testid="tc-invite-item">
-            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_CLASS[i.status]}`} data-testid="tc-invite-status">{INVITE_STATUS_LABEL[i.status]}</span>
-            <span className="min-w-0 flex-1">
+          <li key={i.id} className="py-2 text-sm space-y-1" data-testid="tc-invite-item">
+            <div className="flex items-center gap-2">
+              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${STATUS_CLASS[i.status]}`} data-testid="tc-invite-status">{INVITE_STATUS_LABEL[i.status]}</span>
+              <span className="flex-1" />
+              {i.status === 'open' && (
+                <button type="button" className={`${btn} inline-flex items-center gap-1`} disabled={busy === i.id} onClick={() => void revoke(i)} data-testid="tc-invite-revoke">
+                  <X size={14} aria-hidden="true" /> Revoke
+                </button>
+              )}
+            </div>
+            <div className="min-w-0 break-words">
               <span className="font-medium">{i.patient_name || 'No name'}</span> · {i.phone}
               {i.clinician_name && <> · {i.clinician_name}</>}
               <span className="block text-xs text-gray-600">
@@ -186,12 +194,7 @@ function InviteList({ items, onChanged }: { items: TeleInvite[]; onChanged: () =
                 {i.status === 'used' && i.booking_reference && <> · booking {i.booking_reference}</>}
                 {i.status === 'revoked' && <> · revoked{i.revoked_by_name ? ` by ${i.revoked_by_name}` : ''}</>}
               </span>
-            </span>
-            {i.status === 'open' && (
-              <button type="button" className={`${btn} inline-flex items-center gap-1`} disabled={busy === i.id} onClick={() => void revoke(i)} data-testid="tc-invite-revoke">
-                <X size={14} aria-hidden="true" /> Revoke
-              </button>
-            )}
+            </div>
           </li>
         ))}
       </ul>
