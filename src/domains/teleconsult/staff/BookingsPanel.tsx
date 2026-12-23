@@ -22,6 +22,7 @@ import { canTeleconsult } from '../permissions';
 import { suggestPatients } from '../matching';
 import { cancelledMessage, confirmedMessage, heldMessage, rescheduledMessage, waLink } from '../content/messages';
 import { SlotPicker } from '../public/ui';
+import { canStartCall } from '../video/joinRules';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultProof } from '../types';
 import { cancelBooking, linkPatient, listBookings, listEvents, listProofs, staffMoveSlots, staffReschedule, waiveFee, type TeleconsultEvent } from '../teleconsultService';
@@ -96,7 +97,11 @@ function Group({ title, empty, list, now, role, onChanged, focusId, collapsed, t
   );
 }
 
+const CALL_LABEL: Record<string, string> = { patient_waiting: 'Patient in the waiting room', in_progress: 'Call in progress', ended: 'Consultation ended' };
+
 function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
+  const { user } = useAuth();
+  const startCall = canStartCall(b, user?.id, now);
   const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move'>(open ? 'match' : '');
   const hospital = useLiveQuery(() => db.hospitals.get(b.hospital_id), [b.hospital_id]);
   const received = Number(b.amount_received ?? 0);
@@ -127,6 +132,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${b.payment_status === 'confirmed' || b.payment_status === 'waived' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>{PAYMENT_STATUS_LABEL[b.payment_status]}</span>
           {b.patient_id ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">Patient matched</span>
             : <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Not matched</span>}
+          {CALL_LABEL[b.call_status] && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${b.call_status === 'ended' ? 'bg-gray-100 text-gray-700' : 'bg-teal-100 text-teal-900'}`} data-testid="tc-staff-call-status">{CALL_LABEL[b.call_status]}{b.call_status === 'ended' && b.call_mode && b.call_mode !== 'video' ? ` (${b.call_mode === 'phone' ? 'by phone' : 'sound only'})` : ''}</span>}
         </div>
       </div>
       {b.booking_status === 'held' && ['unpaid', 'rejected', 'underpaid'].includes(b.payment_status) && holdLeft > 0 && (
@@ -146,6 +152,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
         </p>
       )}
       <div className="flex flex-wrap gap-2">
+        {startCall && <Link to={`/teleconsultations/call/${b.id}`} className="min-h-[44px] px-3 rounded-lg bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-1.5" data-testid="tc-start-call"><Video size={16} aria-hidden="true" /> {b.call_status === 'in_progress' ? 'Back to the call' : 'Start the video call'}</Link>}
         {b.patient_id && <Link to={`/patients/${b.patient_id}`} className={btn}>Open patient</Link>}
         {canTeleconsult(role, 'book') && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'match' ? '' : 'match')} data-testid="tc-match"><UserCheck size={16} aria-hidden="true" /> {b.patient_id ? 'Change patient' : 'Match patient'}</button>}
         {wa && active && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
@@ -340,10 +347,17 @@ const EVENT_LABEL: Record<string, string> = {
   rescheduled_by_patient: 'Time changed by the patient', rescheduled_by_staff: 'Time changed by staff',
   proof_submitted: 'Receipt sent by the patient', payment_part: 'Part payment confirmed', payment_confirmed: 'Payment confirmed',
   payment_rejected: 'Receipt not accepted', payment_for_refund: 'Money received, to pay back', refunded: 'Refund paid back', fee_waived: 'Fee waived',
+  patient_waiting: 'Patient entered the waiting room', clinician_joined: 'Clinician opened the call', patient_admitted: 'Patient let into the call',
+  call_mode: 'Call switched', call_ended: 'Consultation ended',
+  video_participant_joined: 'Joined the video', video_participant_left: 'Left the video', video_room_started: 'Video room opened', video_room_finished: 'Video room closed',
 };
+
+const CALL_MODE_WORDS: Record<string, string> = { video: 'video', audio: 'sound only', phone: 'phone call' };
 
 /** "from … to …" (and the reason) of a change of time, for the history. */
 function moveDetail(d: Record<string, unknown> | null): string {
+  if (d && typeof d.who === 'string') return ` · ${d.who === 'patient' ? 'the patient' : d.who === 'clinician' ? 'the clinician' : 'someone else'}`;
+  if (d && typeof d.mode === 'string') return ` · ${CALL_MODE_WORDS[d.mode] ?? d.mode}`;
   if (!d || typeof d.from !== 'string' || typeof d.to !== 'string') return '';
   return ` · ${lagosDate(d.from)} ${lagosTime(d.from)} → ${lagosDate(d.to)} ${lagosTime(d.to)}${typeof d.reason === 'string' ? ` · ${d.reason}` : ''}`;
 }

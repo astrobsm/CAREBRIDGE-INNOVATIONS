@@ -36,6 +36,8 @@
     "javascript-lp-solver": "^1.0.3",
     "jspdf": "^2.5.1",
     "jspdf-autotable": "^5.0.7",
+    "livekit-client": "2.26.3",
+    "livekit-server-sdk": "2.21.0",
     "lodash": "^4.17.21",
     "lucide-react": "^0.316.0",
     "pdfjs-dist": "^4.10.38",
