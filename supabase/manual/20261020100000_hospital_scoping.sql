@@ -405,6 +405,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   -- 20270113100000_teleconsult_notify_retention.sql: push claims and deletion counts (no client access).
   ('teleconsult_alert_pushes',          'service_only',  NULL,         NULL,          NULL,                NULL),
   ('teleconsult_purge_log',             'service_only',  NULL,         NULL,          NULL,                NULL),
+  -- 20270115100000_teleconsult_pilot_invites.sql: pilot invitations (no client access; the functions check role and hospital).
+  ('teleconsult_invitations',           'service_only',  NULL,         NULL,          NULL,                NULL),
   ('app_secrets',                       'service_only',  NULL,         NULL,          NULL,                NULL);
 
 -- ── Links that make a patient visible beyond their registered hospital ──────

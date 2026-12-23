@@ -149,6 +149,8 @@ export interface TeleconsultSettings {
   free_change_hours: number;
   max_reschedules: number;
   emergency_number: string;
+  /** Booking by invitation only (absent until 20270115100000_teleconsult_pilot_invites.sql is run). */
+  invite_only?: boolean;
   updated_by_name: string | null;
   updated_at: string;
 }

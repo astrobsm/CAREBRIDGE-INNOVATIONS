@@ -10,10 +10,12 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
 import { db } from '../../../database/db';
 import { useSharedSettings } from '../../home-care/settingsService';
-import { getSettings, listClinicians, retentionStatus, saveClinician, saveSettings, type RetentionStatus, type SettingsInput } from '../teleconsultService';
+import { PILOT_MIGRATION_FILE, getSettings, listClinicians, retentionStatus, saveClinician, saveSettings, setInviteOnly, type RetentionStatus, type SettingsInput } from '../teleconsultService';
 import { canTeleconsult } from '../permissions';
 import { lagosDateTime, nairaAmount } from '../timezone';
 import type { TeleconsultClinician, TeleconsultSettings } from '../types';
+import type { ReadinessItem } from '../readiness';
+import { ReadinessPanel, useReadiness } from './ReadinessPanel';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -44,14 +46,55 @@ export default function SettingsPanel({ hospitalId }: { hospitalId: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, [hospitalId]);
   useEffect(() => { void load(); }, [load]);
+  const readiness = useReadiness(hospitalId, settings ?? null, clinicians);
   if (error) return <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">{error}</p>;
   if (settings === undefined) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
   return (
     <div className="space-y-4" data-testid="tc-settings">
-      <SettingsForm hospitalId={hospitalId} settings={settings} onSaved={load} />
+      <ReadinessPanel items={readiness.items} onRecheck={readiness.recheck} />
+      <SettingsForm hospitalId={hospitalId} settings={settings} onSaved={load} notReady={readiness.items?.filter(i => i.ok !== true) ?? null} />
+      <InviteOnly hospitalId={hospitalId} settings={settings} onSaved={load} />
       <Clinicians hospitalId={hospitalId} clinicians={clinicians} onSaved={load} />
       <Keeping hospitalId={hospitalId} />
     </div>
+  );
+}
+
+/** Pilot: booking by invitation only (20270115100000). */
+function InviteOnly({ hospitalId, settings, onSaved }: { hospitalId: string; settings: TeleconsultSettings | null; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  // The column is missing until the pilot SQL is run (a saved row without it).
+  const installed = settings === null || settings.invite_only !== undefined;
+  const on = settings?.invite_only === true;
+  async function toggle() {
+    setBusy(true);
+    try {
+      await setInviteOnly(hospitalId, !on);
+      toast.success(!on ? 'Booking is now by invitation only.' : 'Booking is open to everyone again.');
+      await onSaved();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="rounded-xl border border-gray-200 p-3 space-y-2 text-sm" data-testid="tc-invite-only-setting">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-base font-semibold flex-1">Invitation only (pilot)</h2>
+        {installed && (
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${on ? 'bg-teal-100 text-teal-900' : 'bg-gray-100 text-gray-700'}`} data-testid="tc-invite-only-state">{on ? 'On' : 'Off'}</span>
+        )}
+        {installed && (
+          <button type="button" className={on ? btn : btnPrimary} disabled={busy} onClick={() => void toggle()} data-testid="tc-invite-only-toggle">
+            {on ? 'Let everyone book' : 'Invitation only'}
+          </button>
+        )}
+      </div>
+      {installed
+        ? <p className="text-gray-700">When on, only patients you invite (Invitations tab) can book; the booking page tells everyone else to call the clinic. Use it for the pilot with known follow-up patients.</p>
+        : <p className="text-gray-700">Not set up on the server yet. An administrator must run {PILOT_MIGRATION_FILE} in Supabase.</p>}
+    </section>
   );
 }
 
@@ -71,13 +114,14 @@ function Keeping({ hospitalId }: { hospitalId: string }) {
             <li>Receipt pictures: {s.receipt_picture_days} days after the payment is decided. The payer, amount, date and bank reference are kept.</li>
             <li>Consultation transcripts: {s.transcript_days} days after the note is signed. The signed note stays in the record.</li>
             <li>Bookings that never became a visit (expired, cancelled, no-show, technical failure): {Math.round(s.unfinished_days / 365) === 1 ? 'one year' : `${s.unfinished_days} days`} after the booking time, with their receipts and history. Not while a refund is still owed.</li>
+            <li>Patient invitations: one year after they were used, revoked or ran out.</li>
             <li>Completed visits are part of the medical record and are not deleted.</li>
           </ul>
           <p className="text-gray-600" data-testid="tc-keeping-last">
             {s.last_run_at
               ? `Last checked ${lagosDateTime(s.last_run_at)}: ${s.last_run?.receipt_pictures ?? 0} pictures, ${s.last_run?.transcripts ?? 0} transcripts and ${s.last_run?.bookings ?? 0} bookings deleted.`
               : 'Not checked yet.'}
-            {' '}{s.nightly ? 'It runs every night.' : 'It runs while a staff member has the app open, at most every 6 hours.'}
+            {' '}{s.nightly ? 'It runs every night.' : 'It runs regularly while a staff device is open, and catches up a little at a time.'}
           </p>
         </>
       )}
@@ -85,16 +129,27 @@ function Keeping({ hospitalId }: { hospitalId: string }) {
   );
 }
 
-function SettingsForm({ hospitalId, settings, onSaved }: { hospitalId: string; settings: TeleconsultSettings | null; onSaved: () => Promise<void> }) {
+function SettingsForm({ hospitalId, settings, onSaved, notReady }: {
+  hospitalId: string; settings: TeleconsultSettings | null; onSaved: () => Promise<void>;
+  /** Items not ready (null while still checking). Opening with any of these needs a second tap. */
+  notReady: ReadinessItem[] | null;
+}) {
   const { settings: homeCare } = useSharedSettings(hospitalId);
   const [bank, setBank] = useState({ bankName: settings?.bank_name ?? '', accountName: settings?.account_name ?? '', accountNumber: settings?.account_number ?? '' });
   const [rules, setRules] = useState<Record<string, string>>(() => Object.fromEntries(RULES.map(r => [r.key, String(settings?.[r.col] ?? '')])));
   const [emergency, setEmergency] = useState(settings?.emergency_number ?? '112');
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const suggestion = homeCare?.accountNumber ? homeCare : null;
   const bankOk = bank.bankName.trim().length >= 2 && bank.accountName.trim().length >= 2 && /^\d{10}$/.test(bank.accountNumber.replace(/\s/g, ''));
 
+  function askOpen() {
+    if (notReady === null || notReady.length > 0) { setConfirmOpen(true); return; }
+    void save(true);
+  }
+
   async function save(enabled?: boolean) {
+    setConfirmOpen(false);
     setBusy(true);
     try {
       const numeric = Object.fromEntries(Object.entries(rules).filter(([, v]) => v !== '').map(([k, v]) => [k, Number(v)]));
@@ -117,8 +172,24 @@ function SettingsForm({ hospitalId, settings, onSaved }: { hospitalId: string; s
         </span>
         {settings?.enabled
           ? <button type="button" className={btn} disabled={busy} onClick={() => void save(false)} data-testid="tc-close">Close booking</button>
-          : <button type="button" className={btnPrimary} disabled={busy || !bankOk} onClick={() => void save(true)} data-testid="tc-open">Open booking</button>}
+          : <button type="button" className={btnPrimary} disabled={busy || !bankOk} onClick={askOpen} data-testid="tc-open">Open booking</button>}
       </div>
+      {confirmOpen && !settings?.enabled && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm" role="alertdialog" aria-labelledby="tc-open-warn-h" data-testid="tc-open-warning">
+          <p id="tc-open-warn-h" className="font-semibold text-amber-900">
+            {notReady === null ? 'The ready list is still being checked.' : `${notReady.length} ${notReady.length === 1 ? 'item is' : 'items are'} not ready yet.`} Open booking anyway?
+          </p>
+          {notReady && notReady.length > 0 && (
+            <ul className="list-disc pl-5 text-amber-900">
+              {notReady.map(i => <li key={i.id}>{i.label}{i.required ? '' : ' (recommended)'}</li>)}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn} onClick={() => setConfirmOpen(false)} data-testid="tc-open-cancel" autoFocus>Not yet</button>
+            <button type="button" className={btnPrimary} disabled={busy} onClick={() => void save(true)} data-testid="tc-open-anyway">Open anyway</button>
+          </div>
+        </div>
+      )}
       <h3 className="text-sm font-semibold">Bank account patients pay into</h3>
       {suggestion && !bank.accountNumber && (
         <button type="button" className={btn} onClick={() => setBank({ bankName: suggestion.bankName ?? '', accountName: suggestion.accountName ?? '', accountNumber: suggestion.accountNumber ?? '' })}>

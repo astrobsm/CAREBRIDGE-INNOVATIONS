@@ -88,6 +88,19 @@ Use a new test booking. Speak made-up symptoms only.
 | 47 | Keyboard only, patient booking page: Tab through all 5 steps | Each step's heading is announced; every field has a name; on the times, Tab moves day to day and the arrow keys move between the times of a day; pressing Continue with a field missing shows the error on screen | |
 | 48 | Phone screen reader (TalkBack on Android, VoiceOver on iPhone): book, open the private page, join a test call | Every button and field is read with a name; "required" is read on required fields; in the call, "… is in the call" and new chat messages are read out | |
 
+## Pilot: booking by invitation only (20270115100000)
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 49 | Settings → **Invitation only**. On a phone, open the booking page without a link | "Video consultations are by invitation only…"; no form | |
+| 50 | Invitations tab: invite a test phone you hold, with a test patient record and a doctor → **WhatsApp (you send it)** | WhatsApp opens with the message and the link; nothing is sent until you press send | |
+| 51 | Open the link on that phone | "The clinic invited you… number ending ….", the doctor and name filled in | |
+| 52 | Book with a **different** phone number | Refused: the link cannot be used; nothing is booked | |
+| 53 | Book with the invited number | Held as usual; the Invitations tab shows **Booked** with the reference; the booking is matched to the record | |
+| 54 | Open the same link again | The invitation-only message with "This invitation link cannot be used…" | |
+| 55 | Invite again, then **Revoke**; open that link | The same "cannot be used" message | |
+| 56 | Settings → **Let everyone book**; open the booking page without a link | The normal booking form | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

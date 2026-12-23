@@ -43,9 +43,19 @@ Phase 5 also tested:
   - A malformed link.
   - Missing LiveKit or Deepgram keys (tested in the earlier phases).
 
+- **Load testing** (local, 23 Dec 2026; see `TELECONSULT_LOAD_TEST.md`):
+  - 400 bookings at once, receipts, a busy clinic minute, deletion while busy,
+    and 2,000 free-time reads.
+  - It found four faults that made requests pass Supabase's time limits, so
+    patients and staff would have seen errors. Fixed in
+    `20270116100000_teleconsult_load_fixes.sql`, run after
+    `20270114100000` and `20270115100000` (the pilot file; this one keeps its
+    invitation deletion).
+  - No double booking, double payment or double push in any run.
+  - Not tested against Supabase, Vercel or LiveKit themselves.
+
 **Not done:**
 
-- **Load testing.**
 - **The Phase 3 completion test:** a real phone on mobile data, calling a
   laptop on another network.
 
@@ -67,15 +77,19 @@ Phase 5 also tested:
 | RLS lockdown applied in production | **Not checked by me.** The owner runs `select in_force from app_private.rls_lockdown_state;` (see the runbook). Do not go live if it is not in force. |
 | Notifications (§11): staff alerts and push | Done (20270113100000). A bell on every open staff device, pushed once to the staff concerned by the first open device. No new keys. Nothing is sent to patients automatically; their calendar file reminds them the day before and 15 minutes before. Alerts wait if no staff device is open. |
 | Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
+| Pilot: booking by invitation only | Done (20270115100000). Per hospital, off by default. An invitation is a 64-character link (only its hash is kept), works once, for one phone number, for 14 days, and can be revoked. Tested in Postgres, both RLS states, including two bookings racing for one invitation. The page wording is **DRAFT**. |
 | Accessibility | Done (see `TELECONSULT_ACCESSIBILITY.md`). axe-core (WCAG 2.1 A and AA) on 62 screen states at 360 and 1280 px: 4 violations before, 0 after. A keyboard-only booking and the call controls work; reaching Continue after choosing a time went from 143 Tab presses to 7. **Not done:** live captions on the call, and a check with a phone screen reader (manual test step 48). |
-| Automatic deletion after the retention period | Done (20270113100000), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
+| Automatic deletion after the retention period | Done (20270113100000; in batches since 20270116100000, so a backlog never stops it), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
 ## 3. What the owner must do before launch (§14)
 
 None of these can be done in code. All are **not done** until the owner says so.
+Settings → Video consultations → **Ready to open?** checks the items marked
+(✓ in the app) and says what is missing (file `20270114100000_teleconsult_readiness.sql`).
 
-- [ ] Set the fee, bank account, clinicians and availability.
-- [ ] Decide who checks payments, and cover evenings and weekends.
+- [ ] Set the fee, bank account, clinicians and availability. (✓ in the app)
+- [ ] Decide who checks payments, and cover evenings and weekends. (The app
+  checks that at least one active member of staff can; the rota is yours.)
 - [ ] Approve the consent, emergency and refund wording, with legal review.
   This includes the new Phase 5 wording:
   - the new-link message;
@@ -87,9 +101,12 @@ None of these can be done in code. All are **not done** until the owner says so.
   agreements (LiveKit, Deepgram). Answer the lawyer questions in
   `TELECONSULT_DATA_PROTECTION.md`.
 - [ ] Confirm professional indemnity cover includes teleconsultation.
-- [ ] Add the server secrets in Vercel. The runbook lists each name.
+- [ ] Add the server secrets in Vercel. The runbook lists each name. (✓ in the
+  app, except `ANTHROPIC_API_KEY`)
 - [ ] Review and merge the migrations. Run the SQL first, in the runbook's
   order.
-- [ ] Confirm the RLS lockdown is in force in production.
+- [ ] Confirm the RLS lockdown is in force in production. (✓ in the app)
 - [ ] Run the manual test sheet on real phones, including steps 38–47.
 - [ ] Pilot with 10 to 20 known follow-up patients before opening to the public.
+  The tools exist (20270115100000): Settings → **Invitation only**, then the
+  **Invitations** tab. Turn it off to open to the public.
