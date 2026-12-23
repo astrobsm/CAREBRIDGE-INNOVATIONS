@@ -21,7 +21,7 @@ const QUALITY_WORDS: Record<CallQuality, string> = {
 
 const ctl = 'inline-flex flex-col items-center justify-center gap-0.5 min-h-[56px] min-w-[64px] px-2 rounded-xl text-xs font-medium';
 
-export default function CallView({ provider, getToken, audioOnly, cameraId, microphoneId, peerLabel, waitingFor, staff, onLeave, onEnded, fallback, extra, testId = 'tc-call' }: {
+export default function CallView({ provider, getToken, audioOnly, cameraId, microphoneId, peerLabel, waitingFor, staff, onLeave, onEnded, fallback, extra, onCall, testId = 'tc-call' }: {
   provider: VideoProvider;
   /** A fresh token (asked for again after a drop), or a reason to stop. */
   getToken: () => Promise<TokenAnswer>;
@@ -41,12 +41,17 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
   fallback: ReactNode;
   /** More buttons (the clinician: End consultation, Switch to phone). */
   extra?: ReactNode;
+  /** The live call (null when there is none): the clinician's notes recorder listens to it. */
+  onCall?: (c: VideoCall | null) => void;
   testId?: string;
 }) {
   const remote = useRef<HTMLVideoElement>(null);
   const local = useRef<HTMLVideoElement>(null);
   const sink = useRef<HTMLDivElement>(null);
   const call = useRef<VideoCall | null>(null);
+  const onCallRef = useRef(onCall);
+  onCallRef.current = onCall;
+  const setLive = (c: VideoCall | null) => { call.current = c; onCallRef.current?.(c); };
   const droppedAt = useRef<number | null>(null);
   const alive = useRef(true);
   const [state, setState] = useState<CallState>('connecting');
@@ -96,10 +101,11 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
             if (!chatOpenRef.current) setUnread(n => n + 1);
           },
           onDeviceProblem: w => alive.current && setProblem(w),
+          onLive: c => { if (alive.current) setLive(c); },
         },
       );
       if (!alive.current) { void c.leave(); return; }
-      call.current = c;
+      setLive(c);
     } catch {
       if (!alive.current) return;
       if (droppedAt.current === null) droppedAt.current = Date.now();
@@ -113,7 +119,7 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
     return () => {
       alive.current = false;
       void call.current?.leave().catch(() => undefined);
-      call.current = null;
+      setLive(null);
     };
     // join once; rejoins are driven below
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -126,7 +132,7 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
     if (Date.now() - since > RECONNECT_GIVE_UP_MS) { setGaveUp(true); return; }
     const t = setTimeout(() => {
       void call.current?.leave().catch(() => undefined);
-      call.current = null;
+      setLive(null);
       setAttempt(a => a + 1);
       void join();
     }, 5000);
@@ -151,7 +157,7 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
   const leave = async () => {
     alive.current = false;
     await call.current?.leave().catch(() => undefined);
-    call.current = null;
+    setLive(null);
     onLeave();
   };
 

@@ -8,6 +8,9 @@
     },
     "api/ai-vision.js": {
       "maxDuration": 60
+    },
+    "api/teleconsult-transcribe.js": {
+      "maxDuration": 60
     }
   },
   "rewrites": [

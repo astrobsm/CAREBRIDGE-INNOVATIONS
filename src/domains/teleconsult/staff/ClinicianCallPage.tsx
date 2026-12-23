@@ -2,26 +2,35 @@
  * /teleconsultations/call/:bookingId — the clinician holds the video
  * consultation. Only the booking's own clinician (the server checks too):
  * see whether the patient is in the waiting room, start the call, let the
- * patient in, switch to sound only or to a phone call, end the consultation,
- * then go to the patient's record to write the note. Nothing is recorded.
+ * patient in, switch to sound only or to a phone call, end the consultation.
+ *
+ * The note is written here (notes/TeleNotePanel): confirm the patient's
+ * identity, write or fill the note, prescribe, sign it into the record and
+ * release a summary. The video is never recorded. The SOUND is turned into
+ * text for the note only when the patient said yes on their join screen,
+ * and stops the moment they withdraw (notes/useNotesRecorder).
  */
 
-import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Clock, Phone, PhoneOff, UserCheck, Video } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Circle, Clock, MicOff, Phone, PhoneOff, UserCheck, Video } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { getAccessToken } from '../../../services/authToken';
-import { getBookings, explainTeleconsultError } from '../teleconsultService';
+import { clinicalState, getBookings, explainTeleconsultError, type ClinicalState } from '../teleconsultService';
 import { CLINIC_ZONE_LABEL, lagosLongDate, lagosTime } from '../timezone';
 import type { TeleconsultBooking } from '../types';
 import { createCallApi, staffRefusalText, CallApiError, type CallApi, type StaffCallResult, type StaffCallView } from '../video/callApi';
 import type { DeviceChoice } from '../video/DeviceCheck';
 import type { TokenAnswer } from '../video/CallView';
-import type { VideoProvider } from '../video/VideoProvider';
+import type { VideoCall, VideoProvider } from '../video/VideoProvider';
+import { useNotesRecorder, type NotesRecorderState } from '../notes/useNotesRecorder';
+import { createTranscribeSender, transcribeProblemText } from '../notes/transcribeQueue';
+import type { RecorderEnv } from '../notes/callRecorder';
 
 // The camera check and the call (and with it the video library) load only when needed.
 const DeviceCheck = lazy(() => import('../video/DeviceCheck'));
 const CallView = lazy(() => import('../video/CallView'));
+const TeleNotePanel = lazy(() => import('../notes/TeleNotePanel'));
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnTeal = 'min-h-[48px] px-4 rounded-xl bg-teal-700 text-white font-semibold disabled:opacity-50 inline-flex items-center justify-center gap-2';
@@ -29,7 +38,7 @@ const clock = (iso: string) => `${lagosTime(iso)} (${CLINIC_ZONE_LABEL})`;
 
 type Stage = 'lobby' | 'check' | 'call' | 'phone' | 'ended';
 
-export default function ClinicianCallPage({ api: injectedApi, provider }: { api?: CallApi; provider?: VideoProvider } = {}) {
+export default function ClinicianCallPage({ api: injectedApi, provider, recorderEnv }: { api?: CallApi; provider?: VideoProvider; recorderEnv?: RecorderEnv | null } = {}) {
   const { bookingId = '' } = useParams();
   const { user } = useAuth();
   const api = useMemo(() => injectedApi ?? createCallApi({ bearer: getAccessToken }), [injectedApi]);
@@ -42,6 +51,11 @@ export default function ClinicianCallPage({ api: injectedApi, provider }: { api?
   const [busy, setBusy] = useState(false);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [videoProvider, setVideoProvider] = useState<VideoProvider | null>(provider ?? null);
+  const [clinical, setClinical] = useState<ClinicalState | null>(null);
+  const [clinicalError, setClinicalError] = useState('');
+  const liveCall = useRef<VideoCall | null>(null);
+  const [hasLiveCall, setHasLiveCall] = useState(false);
+  const sendMinute = useMemo(() => createTranscribeSender({ bearer: getAccessToken }), []);
 
   useEffect(() => {
     let live = true;
@@ -77,6 +91,37 @@ export default function ClinicianCallPage({ api: injectedApi, provider }: { api?
     const t = setInterval(() => void ask(), 5000);
     return () => { live = false; clearInterval(t); };
   }, [mine, stage, api, bookingId]);
+
+  // The note's state (recording yes/no, draft, signed): every 5 seconds in the call, else every 15.
+  const signedAndReleased = !!clinical?.signed_at && !!clinical?.summary_released_at;
+  useEffect(() => {
+    if (!mine || signedAndReleased) return;
+    let live = true;
+    const ask = async () => {
+      try {
+        const c = await clinicalState(bookingId);
+        if (live) { setClinical(c); setClinicalError(''); }
+      } catch (e) {
+        if (live) setClinicalError(explainTeleconsultError(e).message);
+      }
+    };
+    void ask();
+    const t = setInterval(() => void ask(), stage === 'call' ? 5000 : 15000);
+    return () => { live = false; clearInterval(t); };
+  }, [mine, stage, bookingId, signedAndReleased]);
+
+  const recordingOn = stage === 'call' && hasLiveCall && call?.call_status === 'in_progress' && call.call_mode !== 'phone'
+    && clinical?.recording_consent === true && !clinical.signed_at;
+  const recorder = useNotesRecorder({
+    bookingId,
+    active: recordingOn,
+    withdrawn: clinical?.recording_consent === false,
+    getTracks: () => liveCall.current?.audioTracks?.() ?? { local: null, remote: null },
+    firstSeq: clinical?.transcript_next_seq ?? 0,
+    send: sendMinute,
+    ...(recorderEnv !== undefined ? { env: recorderEnv } : {}),
+  });
+  const onCall = useCallback((c: VideoCall | null) => { liveCall.current = c; setHasLiveCall(!!c); }, []);
 
   const run = async (action: 'admit' | 'end' | 'mode', mode?: 'video' | 'audio' | 'phone'): Promise<boolean> => {
     setBusy(true);
@@ -192,7 +237,7 @@ export default function ClinicianCallPage({ api: injectedApi, provider }: { api?
             {endControls}
             <a href={tel} className={btn} data-testid="tc-tel"><Phone size={16} aria-hidden="true" /> Phone {booking.phone}</a>
           </div>
-          <p className="text-xs text-gray-600">The patient waits until you let them in. Nothing is recorded. Write the consultation note in the patient's record as usual.</p>
+          <p className="text-xs text-gray-600">The patient waits until you let them in. The video is never recorded; the sound is turned into text for the note only if the patient agrees.</p>
         </section>
       )}
 
@@ -216,6 +261,7 @@ export default function ClinicianCallPage({ api: injectedApi, provider }: { api?
             staff
             onLeave={() => setStage('lobby')}
             onEnded={why => { if (why && why !== 'ended') setMessage(why); setStage(why && why !== 'ended' ? 'lobby' : 'ended'); }}
+            onCall={onCall}
             fallback={
               <div className="flex flex-wrap gap-2">
                 <a href={tel} className={btn} onClick={() => void toPhone()} data-testid="tc-fallback-tel"><Phone size={16} aria-hidden="true" /> Continue by phone: {booking.phone}</a>
@@ -233,6 +279,8 @@ export default function ClinicianCallPage({ api: injectedApi, provider }: { api?
         </Suspense>
       )}
 
+      {mine && clinical && stage !== 'check' && <RecordingLine clinical={clinical} recorder={recorder} inCall={stage === 'call'} />}
+
       {stage === 'phone' && (
         <section className="rounded-xl border border-teal-300 bg-teal-50 p-3 space-y-2" data-testid="tc-staff-phone">
           <p className="font-semibold">Continue the consultation by phone</p>
@@ -248,13 +296,51 @@ export default function ClinicianCallPage({ api: injectedApi, provider }: { api?
       {stage === 'ended' && (
         <section className="rounded-xl border border-emerald-300 bg-emerald-50 p-3 space-y-2" data-testid="tc-staff-ended">
           <p className="flex items-center gap-2 font-semibold"><CheckCircle2 size={18} aria-hidden="true" /> The consultation has ended{call?.call_mode && call.call_mode !== 'video' ? ` (${call.call_mode === 'phone' ? 'by phone' : 'sound only'})` : ''}.</p>
-          <p className="text-sm">Write the consultation note, prescriptions and requests in the patient's record now.</p>
+          <p className="text-sm">{clinical?.signed_at ? 'The note is signed and in the record.' : 'Finish the note below and sign it: only then is it saved to the record.'}</p>
           <div className="flex flex-wrap gap-2">
-            {booking.patient_id && <Link to={`/patients/${booking.patient_id}`} className={btnTeal} data-testid="tc-open-record">Open the patient's record</Link>}
+            {booking.patient_id && <Link to={`/patients/${booking.patient_id}`} className={btn} data-testid="tc-open-record">Open the patient's record</Link>}
             <Link to="/teleconsultations" className={btn}>Back to video consultations</Link>
           </div>
         </section>
       )}
+
+      {clinicalError && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="alert" data-testid="tc-note-unavailable">The note cannot be opened here: {clinicalError}</p>}
+      {clinical && stage !== 'check' && (
+        <Suspense fallback={<p className="text-sm text-gray-600" role="status">Loading the note…</p>}>
+          <TeleNotePanel
+            booking={booking}
+            clinical={clinical}
+            onClinical={setClinical}
+            callEnded={call?.call_status === 'ended' || stage === 'ended'}
+            admitted={!!call?.admitted_at || call?.call_mode === 'phone'}
+            callMode={call?.call_mode ?? 'video'}
+            clinicianName={booking.clinician_name}
+            userId={user?.id ?? ''}
+          />
+        </Suspense>
+      )}
+    </div>
+  );
+}
+
+/** Is the conversation being turned into text? Always visible to the clinician. */
+function RecordingLine({ clinical, recorder, inCall }: { clinical: ClinicalState; recorder: NotesRecorderState; inCall: boolean }) {
+  const consent = clinical.recording_consent;
+  const q = recorder.queue;
+  const words = recorder.recording
+    ? 'Recording the sound for the note (the patient agreed). The patient can stop it at any time.'
+    : consent === true && clinical.signed_at ? 'The note is signed: nothing more is recorded.'
+    : consent === true && !recorder.supported ? 'The patient agreed to recording, but this browser cannot record. Type the note.'
+    : consent === true ? (inCall ? 'The patient agreed to recording; it starts when they are in the call.' : 'The patient agreed to recording for the note. It runs only during the video or sound call.')
+    : consent === false ? 'Not recording: the patient said no (or stopped it). Type the note.'
+    : 'Not recording: the patient has not answered the recording question.';
+  const problem = q.lastError ? transcribeProblemText(q.lastError) : '';
+  return (
+    <div className={`rounded-lg border p-2.5 text-sm space-y-1 ${recorder.recording ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-gray-50'}`} role="status" aria-live="polite" data-testid="tc-recording" data-recording={recorder.recording ? 'on' : 'off'}>
+      <p className="flex items-start gap-2">{recorder.recording ? <Circle size={14} className="mt-0.5 shrink-0 fill-red-600 text-red-600" aria-hidden="true" /> : <MicOff size={16} className="mt-0.5 shrink-0" aria-hidden="true" />}<span>{words}</span></p>
+      {(q.sent > 0 || clinical.transcript_parts > 0) && <p className="text-xs text-gray-700" data-testid="tc-recording-count">Turned into text: {Math.max(clinical.transcript_parts, q.sent)} minute{Math.max(clinical.transcript_parts, q.sent) === 1 ? '' : 's'}{q.waiting ? `; ${q.waiting} waiting` : ''}{q.lost ? `; ${q.lost} could not be` : ''}.</p>}
+      {problem && <p className="text-xs text-red-800" data-testid="tc-recording-problem">{problem}</p>}
+      {recorder.lines.length > 0 && inCall && <p className="text-xs text-gray-600 truncate" data-testid="tc-recording-last">Last heard: {recorder.lines[recorder.lines.length - 1].who === 'clinician' ? 'You' : 'Patient'}: {recorder.lines[recorder.lines.length - 1].text}</p>}
     </div>
   );
 }

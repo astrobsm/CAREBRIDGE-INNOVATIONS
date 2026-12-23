@@ -172,7 +172,22 @@ export const RPC = {
   proof: 'app_teleconsult_submit_proof',
   moveSlots: 'app_teleconsult_reschedule_slots',
   reschedule: 'app_teleconsult_patient_reschedule',
+  recording: 'app_teleconsult_patient_recording',
+  summary: 'app_teleconsult_patient_summary',
 } as const;
+
+/** The patient's recording choice (null: not answered yet). */
+export type RecordingResult =
+  | { ok: true; recording: boolean | null }
+  | { ok: false; error: 'invalid' | 'pin_required' | 'ended' | 'version'; recording?: boolean | null }
+  | { ok: false; error: 'wrong_pin'; attempts_left: number }
+  | { ok: false; error: 'locked'; locked_until: string };
+
+/** The summary the clinician released (summary null: none yet). */
+export type SummaryResult =
+  | { ok: true; summary: null }
+  | { ok: true; summary: string; released_at: string; clinician_name: string; reference: string; starts_at: string }
+  | { ok: false; error: string };
 
 export function envConfig(): ApiConfig {
   return {
@@ -222,6 +237,10 @@ export function createTeleconsultApi(cfg: ApiConfig) {
       rpc<MoveSlotsResult>(RPC.moveSlots, { p_token: token, p_pin: pin, p_from: from }),
     reschedule: (token: string, pin: string, startsAt: string) =>
       rpc<RescheduleResult>(RPC.reschedule, { p_token: token, p_pin: pin, p_starts: startsAt }),
+    /** allow null only reads the current choice. */
+    recording: (token: string, pin: string, allow: boolean | null, version: string | null = null) =>
+      rpc<RecordingResult>(RPC.recording, { p_token: token, p_pin: pin, p_allow: allow, p_version: version }),
+    summary: (token: string, pin: string) => rpc<SummaryResult>(RPC.summary, { p_token: token, p_pin: pin }),
   };
 }
 

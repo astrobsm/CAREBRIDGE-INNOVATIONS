@@ -44,6 +44,8 @@ export const ENCOUNTER_TYPES: readonly EncounterTypeDefinition[] = [
     description: 'Early review after a procedure: observations, wound, complications.', procedureReview: true },
   { id: 'wound_review', label: 'Wound Review', shortLabel: 'Wound', colour: 'bg-rose-100 text-rose-800',
     description: 'Structured wound assessment (TIME/TIMERS) and dressing plan.', procedureReview: true },
+  { id: 'telemedicine', label: 'Teleconsultation (video / phone)', shortLabel: 'Teleconsult', colour: 'bg-cyan-100 text-cyan-800',
+    description: 'Consultation held by video, sound only or phone; no hands-on examination.' },
 ];
 
 const BY_ID = new Map<string, EncounterTypeDefinition>(ENCOUNTER_TYPES.map(t => [t.id, t]));

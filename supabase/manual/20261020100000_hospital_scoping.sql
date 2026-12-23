@@ -400,6 +400,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('teleconsult_intake_log',            'service_only',  NULL,         NULL,          NULL,                NULL),
   -- Phase 2 (20270108100000_teleconsult_payment.sql): receipts the patient sends.
   ('teleconsult_payment_proofs',        'parent',        NULL,         NULL,          'booking_id',        'teleconsult_bookings'),
+  -- Phase 4 (20270111100000_teleconsult_clinical.sql): call transcripts (no audio is kept).
+  ('teleconsult_transcript_parts',      'parent',        NULL,         NULL,          'booking_id',        'teleconsult_bookings'),
   ('app_secrets',                       'service_only',  NULL,         NULL,          NULL,                NULL);
 
 -- ── Links that make a patient visible beyond their registered hospital ──────

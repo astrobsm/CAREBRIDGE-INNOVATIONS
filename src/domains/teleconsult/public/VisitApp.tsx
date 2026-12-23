@@ -11,7 +11,7 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, Lock, RefreshCw, Video, XCircle } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CalendarPlus, CheckCircle2, Clock, FileText, Lock, Printer, RefreshCw, Video, XCircle } from 'lucide-react';
 import { Card, Input } from '../../home-care/public/intakeUi';
 import PaymentProofForm from '../../home-care/public/PaymentProofForm';
 import ReceiptDownload from '../../home-care/public/ReceiptDownload';
@@ -20,7 +20,7 @@ import { ackFromTeleconsultFacts } from '../receipt';
 import { teleconsultTokenFromPath } from '../route';
 import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL } from '../types';
-import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
+import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type SummaryResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
 import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary, useNow } from './ui';
 import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
 
@@ -123,6 +123,16 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
   const [moveError, setMoveError] = useState('');
   const [movedNote, setMovedNote] = useState('');
   const [inCall, setInCall] = useState(false);
+  const [summary, setSummary] = useState<Extract<SummaryResult, { summary: string }> | null>(null);
+  // The recording question in the call (the server keeps the answer and its wording version).
+  const recording = useMemo(() => ({
+    ask: async () => { const r = await api.recording(token ?? '', pin, null); return r.ok ? r.recording : null; },
+    set: async (allow: boolean, version: string) => {
+      const r = await api.recording(token ?? '', pin, allow, version);
+      if (!r.ok) throw new Error(r.error);
+      return r.recording;
+    },
+  }), [api, token, pin]);
   const loadMoveSlots = useCallback(async (from: string) => {
     if (!token) return [];
     const r = await api.moveSlots(token, pin, from);
@@ -149,6 +159,8 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
     try {
       const r = await api.visit(token, pin);
       if (r.ok) setView(r); else { setView(null); setMessage(explain(r)); }
+      // The clinician's summary, once released (older servers without it: nothing shown).
+      if (r.ok) void api.summary(token, pin).then(s => setSummary(s.ok && s.summary ? s as Extract<SummaryResult, { summary: string }> : null)).catch(() => undefined);
     } catch (err) {
       setMessage(err instanceof TeleconsultApiError ? err.message : 'The page could not load. Try again.');
     } finally {
@@ -236,7 +248,7 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
         <Suspense fallback={<p className="text-sm text-gray-600" role="status">Loading…</p>}>
           <PatientCall token={token} pin={pin} clinicianName={view.clinician.name}
             clock={iso => `${lagosTime(iso)} (${CLINIC_ZONE_LABEL})`}
-            onClose={() => { setInCall(false); void open(); }} />
+            onClose={() => { setInCall(false); void open(); }} recording={recording} />
         </Suspense>
         <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="note">
           <AlertTriangle size={18} className="flex-none" aria-hidden="true" /> A video consultation is not for emergencies. If you become very unwell, call {view.emergency_number} or go to the nearest emergency department.
@@ -262,6 +274,15 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
           <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs font-semibold" data-testid="tc-payment-status">{PAYMENT_STATUS_LABEL[view.payment_status]}</span>
         </div>
       </section>
+
+      {summary && (
+        <section className="rounded-xl border border-teal-300 bg-teal-50 p-3 space-y-2" data-testid="tc-patient-summary">
+          <h2 className="flex items-center gap-2 text-base font-semibold"><FileText size={18} aria-hidden="true" /> Your consultation summary</h2>
+          <p className="text-xs text-gray-700">From {summary.clinician_name}, {lagosLongDate(summary.released_at)} at {lagosTime(summary.released_at)}.</p>
+          <p className="whitespace-pre-wrap break-words text-sm" data-testid="tc-patient-summary-text">{summary.summary}</p>
+          <button type="button" className={btnPlain} onClick={() => window.print()}><Printer size={16} className="inline mr-1" aria-hidden="true" />Print or save</button>
+        </section>
+      )}
 
       {view.booking_status === 'held' && view.bank && view.payment_status !== 'proof_submitted' && (
         <BankCard amount={view.balance && view.balance > 0 ? view.balance : view.amount} bank={view.bank} reference={view.reference} holdUntil={view.hold_expires_at} offsetMs={offset} />

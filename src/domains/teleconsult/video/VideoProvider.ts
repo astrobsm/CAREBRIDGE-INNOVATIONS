@@ -1,8 +1,10 @@
 /**
  * The video call, behind a small interface so the screens never touch the
  * video service directly (LiveKit today: livekitProvider.ts, loaded only when
- * a call starts). Nothing is recorded; the text chat lives only in the two
- * open pages.
+ * a call starts). The video is never recorded; the text chat lives only in
+ * the two open pages. Only with the patient's yes does the clinician's page
+ * turn the SOUND into text for the notes (notes/callRecorder.ts), using
+ * audioTracks() below.
  */
 
 export type CallState = 'connecting' | 'connected' | 'reconnecting' | 'dropped' | 'ended';
@@ -23,6 +25,8 @@ export interface CallHandlers {
   onChat: (text: string) => void;
   /** A camera or microphone problem, in words to show. */
   onDeviceProblem: (words: string) => void;
+  /** The call, as soon as the room is joined (before the camera and microphone have started). */
+  onLive?: (call: VideoCall) => void;
 }
 
 export interface CallOptions {
@@ -43,6 +47,8 @@ export interface VideoCall {
   sendChat(text: string): Promise<void>;
   /** Leave without ending the consultation (the other person stays). */
   leave(): Promise<void>;
+  /** The two microphones as they are now (either may be missing): for the notes recorder. */
+  audioTracks?(): { local: MediaStreamTrack | null; remote: MediaStreamTrack | null };
 }
 
 export interface VideoProvider {

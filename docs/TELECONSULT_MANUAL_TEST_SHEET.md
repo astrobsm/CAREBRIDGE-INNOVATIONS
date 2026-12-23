@@ -1,4 +1,4 @@
-# Video consultations: manual test sheet (Phase 3)
+# Video consultations: manual test sheet (Phases 3 and 4)
 
 Use this sheet to check the video call on real phones and networks before opening bookings to patients.
 
@@ -16,6 +16,8 @@ Use this sheet to check the video call on real phones and networks before openin
 4. In Vercel, check that `SUPABASE_SERVICE_ROLE_KEY` is set. The webhook needs it to write the call history.
 5. Redeploy, so the functions pick up the new settings.
 6. Run `20270110100000_teleconsult_video.sql` in the Supabase SQL editor. Run it after the booking, payment and reschedule files.
+6a. Phase 4: run `20270111100000_teleconsult_clinical.sql` after the video file.
+6b. Deepgram (https://console.deepgram.com): create an API key. Add it in Vercel as `DEEPGRAM_API_KEY` (type it yourself; never paste it into a chat), then redeploy.
 
 ## Set up the test booking
 
@@ -43,10 +45,32 @@ Use this sheet to check the video call on real phones and networks before openin
 | 16 | Patient: Leave, then Join again | Back in the call without waiting to be let in again | |
 | 17 | Clinician: Phone instead | The patient's page says the doctor will phone; the clinician's page shows the Call button with the patient's number | |
 | 18 | Clinician: Back to video → Start the call | The patient's page returns to the video by itself (within about 10 seconds) | |
-| 19 | Clinician: End consultation → Yes | Both see "ended"; the patient cannot rejoin; the clinician gets "Open the patient's record" | |
+| 19 | Clinician: End consultation → Yes | Both see "ended"; the patient cannot rejoin; the clinician is asked to finish and sign the note | |
 | 20 | Bookings → History for the booking | Waiting room, opened the call, let in, switched (phone call / video), ended, joins and leaves; no chat text | |
 | 21 | Patient opens the link 31 minutes after the end of a booking that never started | No Join button | |
 | 22 | Phone on a weak 3G signal | The video may get blurry but keeps going; "Connection: weak" is shown | |
+
+## Phase 4: recording, the note and the summary
+
+Use a new test booking. Speak made-up symptoms only.
+
+| # | Step | Expected | ✓ |
+|---|------|----------|---|
+| 23 | Patient: Join → camera check → I am ready | The recording question appears before the waiting room | |
+| 24 | Patient: **Yes, record the sound for my notes** | The waiting room; the history shows "Patient agreed to recording for the note" | |
+| 25 | Clinician: start and let the patient in | The call page says "Recording the sound for the note"; the patient sees a Stop recording button | |
+| 26 | Talk for 2–3 minutes | "Read the transcript" shows lines about a minute after they are spoken, marked clinician / patient | |
+| 27 | Patient: **Stop recording** | Within about 10 seconds the clinician's page says "Not recording"; no new lines appear | |
+| 28 | Patient: **Allow recording** | It starts again | |
+| 29 | Clinician: **They match: identity confirmed** | The identity check shows the time | |
+| 30 | End the call → **Fill the note from the conversation** | Empty sections fill; anything already typed stays; nothing that was not said appears | |
+| 31 | Edit a section, reload the page | The edit is still there (draft saved) | |
+| 32 | Prescribe → add a controlled drug (e.g. morphine) | Refused: controlled drugs cannot be prescribed from a teleconsultation | |
+| 33 | Sign the note | "Signed"; the encounter appears in the patient's record as a Teleconsult; the booking is completed | |
+| 34 | Release the summary | The patient's private page shows the summary with a Print button | |
+| 35 | New booking: patient answers **No** | The call works; nothing is transcribed; the clinician types the note | |
+| 36 | New booking: the patient never joins; 15 minutes after the start, Bookings → Did not happen? → Patient did not come | The booking shows "patient did not come" | |
+| 37 | Check Deepgram's usage page | Minutes match the test calls; no stored audio | |
 
 ## Write down
 
@@ -56,6 +80,5 @@ Use this sheet to check the video call on real phones and networks before openin
 
 ## Not part of this phase
 
-- Recording, transcription and AI notes.
 - Sending messages: WhatsApp messages are still prepared for staff to send themselves.
-- The consultation note template: Phase 4.
+- Security review, accessibility and the staff guide: Phase 5.
