@@ -45,6 +45,15 @@ export function rescheduledMessage(f: MessageFacts, fromIso: string): string {
   ].join('\n\n');
 }
 
+/** After staff issue a new link. The PIN is NEVER in the message: staff say it on a phone call. */
+export function newLinkMessage(f: MessageFacts & { link: string }): string {
+  return [
+    `Hello ${firstName(f.patientName)}, here is a new private link for your video consultation ${f.reference} with ${f.clinicianName} on ${when(f.startsAt)}:`,
+    f.link,
+    'The old link no longer works. We will tell you your new 4-digit PIN on a phone call. We will never ask you for the PIN, and never write it here.',
+  ].join('\n\n');
+}
+
 export function cancelledMessage(f: MessageFacts, reason: string): string {
   return [
     `Hello ${firstName(f.patientName)}, your video consultation ${f.reference} on ${when(f.startsAt)} has been cancelled.`,

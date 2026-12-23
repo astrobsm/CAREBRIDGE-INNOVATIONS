@@ -15,6 +15,7 @@ export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleco
 export const RESCHEDULE_MIGRATION_FILE = 'supabase/migrations/20270109100000_teleconsult_reschedule.sql';
 export const VIDEO_MIGRATION_FILE = 'supabase/migrations/20270110100000_teleconsult_video.sql';
 export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_teleconsult_clinical.sql';
+export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -43,7 +44,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /recording|signed_at|signed_by|summary_|outcome_|transcript|note_draft|identity_checked|clinical_state|release_summary|set_outcome|app_teleconsult_sign/i.test(msg) ? CLINICAL_MIGRATION_FILE
+    const file = /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
+      : /recording|signed_at|signed_by|summary_|outcome_|transcript|note_draft|identity_checked|clinical_state|release_summary|set_outcome|app_teleconsult_sign/i.test(msg) ? CLINICAL_MIGRATION_FILE
       : /moved_from|staff_reschedule|reschedule|move_slots/i.test(msg) ? RESCHEDULE_MIGRATION_FILE
       : /payment|proof|amount_received|refund|waive|invoice_id/i.test(msg) ? PAYMENT_MIGRATION_FILE : TELECONSULT_MIGRATION_FILE;
     return new TeleconsultError(`Teleconsultations are not set up on the server yet. An administrator must run ${file} in Supabase.`, 'not_installed');
@@ -69,7 +71,7 @@ async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T>
   return res.data;
 }
 
-export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, encounter_id, recording_consent, signed_at, signed_by_name, summary_released_at, outcome_note, outcome_by_name, created_at, updated_at';
+export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, revoked_reason, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, encounter_id, recording_consent, signed_at, signed_by_name, summary_released_at, outcome_note, outcome_by_name, created_at, updated_at';
 
 export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
@@ -119,8 +121,9 @@ export async function listProofs(bookingId: string, deps: Partial<Deps> = {}): P
 /** The receipt's picture as an <img> source (only a real image type). */
 export async function proofImage(id: string, deps: Partial<Deps> = {}): Promise<string | null> {
   const sb = ready({ ...defaultDeps(), ...deps });
-  const rows = (await check(sb.from('teleconsult_payment_proofs').select('mime, data').eq('id', id).limit(1))) as unknown as { mime: string; data: string }[];
-  const r = rows?.[0];
+  // The payments roles only: the server checks the role and logs the view (Phase 5).
+  const r = (await check(sb.rpc('app_teleconsult_proof_image', { p_proof: id }))) as unknown as { ok: boolean; mime: string; data: string } | null;
+  if (!r?.ok) return null;
   if (!r || !['image/jpeg', 'image/png', 'image/webp'].includes(r.mime) || !/^[A-Za-z0-9+/]+={0,2}$/.test(r.data)) return null;
   return `data:${r.mime};base64,${r.data}`;
 }
@@ -190,6 +193,24 @@ export const linkPatient = (bookingId: string, patientId: string, deps: Partial<
 
 export const cancelBooking = (bookingId: string, reason: string, deps: Partial<Deps> = {}) =>
   rpc<{ ok: true }>('app_teleconsult_staff_cancel', { p_booking: bookingId, p_reason: reason }, deps);
+
+// ── The patient's link (master prompt section 10). Each change is logged. ──
+// The new link and PIN come back ONCE: the server keeps only their hashes.
+
+/** Close the link: it answers like an unknown link from now on. */
+export const revokeLink = (bookingId: string, reason: string, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true }>('app_teleconsult_revoke_link', { p_booking: bookingId, p_reason: reason.trim() }, deps);
+/** A new link and a new PIN; the old link stops working at once. */
+export const reissueLink = (bookingId: string, reason: string, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; token: string; pin: string }>('app_teleconsult_reissue_link', { p_booking: bookingId, p_reason: reason.trim() }, deps);
+/** A new PIN on the same link (refused for a closed link: issue a new link instead). */
+export const resetPin = (bookingId: string, reason: string, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; pin: string } | { ok: false; error: 'link_closed' }>('app_teleconsult_reset_pin', { p_booking: bookingId, p_reason: reason.trim() }, deps);
+
+/** Logged from the call page, with no patient details. */
+export type CallEvent = 'safety_checked' | 'emergency_opened' | 'in_person_needed';
+export const logCallEvent = (bookingId: string, event: CallEvent, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; at: string } | { ok: false; error: string }>('app_teleconsult_call_event', { p_booking: bookingId, p_event: event }, deps);
 
 // ── Payments (the payments role; the server checks it) ──────────────────────
 

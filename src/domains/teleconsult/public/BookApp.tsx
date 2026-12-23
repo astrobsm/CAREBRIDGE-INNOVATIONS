@@ -88,6 +88,15 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
   }, [api, slotHospital, slotClinician]);
   const top = () => { try { window.scrollTo({ top: 0 }); } catch { /* jsdom */ } };
   const go = (s: typeof step) => { setError(''); setStep(s); top(); };
+  // The new step takes the focus (and is read out): the pressed button has gone.
+  const stepNow = useRef<HTMLParagraphElement>(null);
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    stepNow.current?.focus({ preventScroll: true });
+  }, [step]);
+  const stepIndex = STEP_NAMES.findIndex(([k]) => k === step);
 
   async function submit() {
     const problem = bookingProblem(draft, { requireConsent: true }) ?? pinProblem(pin, pin2);
@@ -169,6 +178,7 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
     <PageShell title={BOOK_TITLE}>
       {otherZone && <p className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-sm" data-testid="tc-zone-note">All times are {CLINIC_ZONE_LABEL}.</p>}
       <Steps step={step} />
+      {stepIndex >= 0 && <p ref={stepNow} tabIndex={-1} className="sr-only" data-testid="tc-step-now">Step {stepIndex + 1} of {STEP_NAMES.length}: {STEP_NAMES[stepIndex][1]}</p>}
       {error && <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert" data-testid="tc-error">{error}</p>}
 
       {step === 'safety' && (
@@ -200,7 +210,7 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
         <>
           {options.hospitals.length > 1 && (
             <Card title="Clinic">
-              <select className={field} value={draft.hospitalId} onChange={e => { setDraft({ hospitalId: e.target.value, clinicianId: '', startsAt: '' }); load(e.target.value); }} data-testid="tc-hospital">
+              <select className={field} value={draft.hospitalId} onChange={e => { setDraft({ hospitalId: e.target.value, clinicianId: '', startsAt: '' }); load(e.target.value); }} aria-label="Clinic" data-testid="tc-hospital">
                 <option value="">Choose…</option>
                 {options.hospitals.map(h => <option key={h.id} value={h.id}>{h.name}</option>)}
               </select>
@@ -266,8 +276,10 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
   );
 }
 
+const STEP_NAMES = [['safety', 'Safety'], ['slot', 'Time'], ['details', 'Details'], ['consent', 'Consent'], ['pin', 'Hold']] as const;
+
 function Steps({ step }: { step: string }) {
-  const all = [['safety', 'Safety'], ['slot', 'Time'], ['details', 'Details'], ['consent', 'Consent'], ['pin', 'Hold']] as const;
+  const all = STEP_NAMES;
   const at = all.findIndex(([k]) => k === step);
   return (
     <ol className="flex gap-1 text-xs" aria-label="Steps">

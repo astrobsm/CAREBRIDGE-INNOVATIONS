@@ -1,4 +1,4 @@
-# Video consultations: manual test sheet (Phases 3 and 4)
+# Video consultations: manual test sheet (Phases 3, 4 and 5)
 
 Use this sheet to check the video call on real phones and networks before opening bookings to patients.
 
@@ -66,11 +66,26 @@ Use a new test booking. Speak made-up symptoms only.
 | 30 | End the call → **Fill the note from the conversation** | Empty sections fill; anything already typed stays; nothing that was not said appears | |
 | 31 | Edit a section, reload the page | The edit is still there (draft saved) | |
 | 32 | Prescribe → add a controlled drug (e.g. morphine) | Refused: controlled drugs cannot be prescribed from a teleconsultation | |
-| 33 | Sign the note | "Signed"; the encounter appears in the patient's record as a Teleconsult; the booking is completed | |
+| 33 | Sign the note (the safety checks must be saved first, see 38) | "Signed"; the encounter appears in the patient's record as a Teleconsult; the booking is completed | |
 | 34 | Release the summary | The patient's private page shows the summary with a Print button | |
 | 35 | New booking: patient answers **No** | The call works; nothing is transcribed; the clinician types the note | |
 | 36 | New booking: the patient never joins; 15 minutes after the start, Bookings → Did not happen? → Patient did not come | The booking shows "patient did not come" | |
 | 37 | Check Deepgram's usage page | Minutes match the test calls; no stored audio | |
+
+## Phase 5: link and PIN, safety checks, emergency, receipts
+
+| # | Do this | You should see | OK? |
+|---|---|---|---|
+| 38 | Clinician, in the call: fill **Safety checks** (location, call-back, private place, who is present, consent tick) → **Save the safety checks** | "Safety checks saved" with the time; the history shows "Safety checks done on the call" | |
+| 39 | Try to sign before 38 on a new booking | Refused: "Complete and save the safety checks." | |
+| 40 | Press the red **Emergency** button | The patient's location, the call-back number (tap to call) and "Call 112"; the history shows "Emergency details opened during the call" with the time | |
+| 41 | Tick **In-person review needed**, sign | A **Book the in-person review** button opens the appointment form for this patient; the signed note says "In-person review needed." | |
+| 42 | Bookings → **Patient's link and PIN** → New PIN, same link (give a reason) | A new 4-digit PIN shown once; the old PIN no longer opens the page; the new one does | |
+| 43 | Enter 5 wrong PINs on the patient page, then **New PIN, same link** | The lock is cleared; the new PIN opens the page | |
+| 44 | **New link and PIN** | The old link says the link is not valid (the same words as a made-up link); the new link works with the new PIN; the WhatsApp message has the link and no PIN | |
+| 45 | **Close the link** | The link stops working; **New PIN, same link** is refused until a new link is issued | |
+| 46 | Sign in as a nurse; then as the accountant → Payments tab → open a receipt picture | The nurse has no Payments tab; the accountant's picture opens, and the history shows "Receipt picture viewed" (the server refusal for other roles is tested in Postgres) | |
+| 47 | Keyboard only, patient booking page: Tab through all 5 steps | Each step's heading is announced; every field has a name | |
 
 ## Write down
 
@@ -81,4 +96,5 @@ Use a new test booking. Speak made-up symptoms only.
 ## Not part of this phase
 
 - Sending messages: WhatsApp messages are still prepared for staff to send themselves.
-- Security review, accessibility and the staff guide: Phase 5.
+- Push notifications and automatic reminders (§11): not built.
+- Load testing: not done.

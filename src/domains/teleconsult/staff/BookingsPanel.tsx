@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { BadgePercent, CalendarClock, ClipboardCheck, FileText, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
+import { BadgePercent, CalendarClock, ClipboardCheck, FileText, KeyRound, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
 import AckButtons from '../../home-care/components/AckButtons';
@@ -20,12 +20,13 @@ import { ensureTeleconsultInvoice } from './invoice';
 import { PatientSelector } from '../../../components/patient';
 import { canTeleconsult } from '../permissions';
 import { suggestPatients } from '../matching';
-import { cancelledMessage, confirmedMessage, heldMessage, rescheduledMessage, waLink } from '../content/messages';
+import { cancelledMessage, confirmedMessage, heldMessage, newLinkMessage, rescheduledMessage, waLink } from '../content/messages';
+import { teleconsultVisitLink } from '../route';
 import { SlotPicker } from '../public/ui';
 import { canStartCall } from '../video/joinRules';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultProof } from '../types';
-import { cancelBooking, clinicalRefusal, linkPatient, listBookings, listEvents, listProofs, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type TeleconsultEvent } from '../teleconsultService';
+import { cancelBooking, clinicalRefusal, linkPatient, listBookings, listEvents, listProofs, reissueLink, resetPin, revokeLink, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type TeleconsultEvent } from '../teleconsultService';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -102,7 +103,7 @@ const CALL_LABEL: Record<string, string> = { patient_waiting: 'Patient in the wa
 function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
   const { user } = useAuth();
   const startCall = canStartCall(b, user?.id, now);
-  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move' | 'outcome'>(open ? 'match' : '');
+  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move' | 'outcome' | 'link'>(open ? 'match' : '');
   const isClinician = !!user?.id && b.clinician_id === user.id;
   // No-show / technical failure: the clinician or a hospital admin, from 15 minutes before the start.
   const canOutcome = b.booking_status === 'confirmed' && (isClinician || canTeleconsult(role, 'manage'))
@@ -171,6 +172,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
         {canAct && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'cancel' ? '' : 'cancel')} data-testid="tc-staff-cancel"><X size={16} aria-hidden="true" /> Cancel</button>}
         {canWaive && <button type="button" className={btn} onClick={() => setPanel(panel === 'waive' ? '' : 'waive')} data-testid="tc-waive"><BadgePercent size={16} aria-hidden="true" /> Waive the fee</button>}
         {(canTeleconsult(role, 'payments') || received > 0) && <button type="button" className={btn} onClick={() => setPanel(panel === 'receipts' ? '' : 'receipts')} data-testid="tc-receipts"><Receipt size={16} aria-hidden="true" /> Receipts sent</button>}
+        {canAct && <button type="button" className={btn} onClick={() => setPanel(panel === 'link' ? '' : 'link')} data-testid="tc-link"><KeyRound size={16} aria-hidden="true" /> Patient's link and PIN</button>}
         {canOutcome && <button type="button" className={btn} onClick={() => setPanel(panel === 'outcome' ? '' : 'outcome')} data-testid="tc-outcome"><ClipboardCheck size={16} aria-hidden="true" /> Did not happen?</button>}
         <button type="button" className={btn} onClick={() => setPanel(panel === 'trail' ? '' : 'trail')}>History</button>
       </div>
@@ -187,6 +189,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {panel === 'move' && <MoveBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'waive' && <WaiveFee b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'receipts' && <Receipts bookingId={b.id} />}
+      {panel === 'link' && <LinkAndPin b={b} onChanged={onChanged} />}
       {panel === 'outcome' && <RecordOutcome b={b} manager={canTeleconsult(role, 'manage')} onDone={async () => { setPanel(''); await onChanged(); }} />}
     </article>
   );
@@ -271,6 +274,80 @@ function RecordOutcome({ b, manager, onDone }: { b: TeleconsultBooking; manager:
       </label>
       <p className="text-xs text-gray-600">The patient is not told automatically. A consultation that happened is completed by signing its note.</p>
       <button type="button" className="min-h-[44px] px-4 rounded-lg bg-gray-900 text-white text-sm font-semibold disabled:opacity-50" disabled={busy || (pick === 'technical_failure' && note.trim().length < 3)} onClick={() => void go()} data-testid="tc-outcome-save">Record it</button>
+    </div>
+  );
+}
+
+/**
+ * The patient lost the link or the PIN, the link is locked, or the phone was
+ * lost. Staff check who they are talking to first. The new link or PIN is
+ * shown here once; the server keeps only hashes. The PIN is said on a phone
+ * call, never written in WhatsApp.
+ */
+function LinkAndPin({ b, onChanged }: { b: TeleconsultBooking; onChanged: () => Promise<void> }) {
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState<{ link?: string; pin?: string; closed?: boolean } | null>(null);
+  const closed = !!b.revoked_at;
+  const locked = !!b.locked_until && new Date(b.locked_until) > new Date();
+  async function go(what: 'pin' | 'link' | 'close') {
+    setBusy(true);
+    try {
+      if (what === 'pin') {
+        const r = await resetPin(b.id, reason);
+        if (!r.ok) { toast.error('This link is closed. Issue a new link instead.'); return; }
+        setShown({ pin: r.pin });
+      } else if (what === 'link') {
+        const r = await reissueLink(b.id, reason);
+        setShown({ link: teleconsultVisitLink(window.location.origin, r.token), pin: r.pin });
+      } else {
+        await revokeLink(b.id, reason);
+        setShown({ closed: true });
+      }
+      setReason('');
+      await onChanged();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e), { duration: 8000 });
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (shown) {
+    const wa = shown.link ? waLink(b.phone, newLinkMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at, link: shown.link })) : null;
+    return (
+      <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-2" data-testid="tc-link-done">
+        {shown.closed && <p className="text-sm">The link is closed. Whoever has it now sees the same answer as for a wrong link. Issue a new link when the patient needs one.</p>}
+        {shown.link && (
+          <div className="space-y-1">
+            <p className="text-sm">New link (the old one no longer works). It is shown only now:</p>
+            <p className="break-all rounded bg-white p-2 font-mono text-xs" data-testid="tc-link-new">{shown.link}</p>
+            {wa && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-link-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message with the link (you send it)</a>}
+          </div>
+        )}
+        {shown.pin && (
+          <p className="text-sm" data-testid="tc-link-pin">New PIN: <strong className="font-mono text-lg tracking-widest">{shown.pin}</strong>. Tell the patient on a phone call. Do not write it in WhatsApp or SMS. It is shown only now.</p>
+        )}
+        <button type="button" className={btnPrimary} onClick={() => setShown(null)} data-testid="tc-link-close">Done</button>
+      </div>
+    );
+  }
+  const ready = reason.trim().length >= 3 && !busy;
+  return (
+    <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2" data-testid="tc-link-panel">
+      <p className="text-sm">
+        {closed ? 'This link is closed' + (b.revoked_reason === 'pin_failures' ? ' (too many wrong PINs)' : '') + '. Only a new link opens the booking again.'
+          : locked ? 'This link is locked for a few minutes after wrong PINs.' : 'The link works.'}
+        {' '}Before changing anything, check you are speaking to the patient (or their guardian): full name, date of birth and the booking reference {b.reference}.
+      </p>
+      <label className="block text-sm font-medium">Reason (kept in the history)
+        <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={reason} maxLength={300} onChange={e => setReason(e.target.value)} data-testid="tc-link-reason" />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        {!closed && <button type="button" className={btn} disabled={!ready} onClick={() => void go('pin')} data-testid="tc-link-reset-pin">New PIN, same link</button>}
+        <button type="button" className={btn} disabled={!ready} onClick={() => void go('link')} data-testid="tc-link-reissue">New link and PIN</button>
+        {!closed && <button type="button" className="min-h-[44px] px-3 rounded-lg border border-red-300 bg-white text-sm font-medium text-red-800 disabled:opacity-50" disabled={!ready} onClick={() => void go('close')} data-testid="tc-link-revoke">Close the link</button>}
+      </div>
+      <p className="text-xs text-gray-600">Close the link if the phone was lost or someone else has the link. A new link stops the old one at once.</p>
     </div>
   );
 }
@@ -409,6 +486,8 @@ const EVENT_LABEL: Record<string, string> = {
   recording_allowed: 'Patient agreed to recording for the note', recording_declined: 'Patient said no to recording (or stopped it)',
   transcript_started: 'Recording for the note started', identity_checked: 'Identity confirmed on the call',
   note_signed: 'Note signed into the record', summary_released: 'Summary released to the patient', outcome: 'Outcome recorded',
+  link_revoked_by_staff: 'Link closed by staff', link_reissued: 'New link and PIN issued', pin_reset: 'New PIN issued',
+  receipt_viewed: 'Receipt picture viewed', safety_checked: 'Safety checks done on the call', emergency_opened: 'Emergency details opened during the call', in_person_needed: 'In-person review needed',
   video_participant_joined: 'Joined the video', video_participant_left: 'Left the video', video_room_started: 'Video room opened', video_room_finished: 'Video room closed',
 };
 

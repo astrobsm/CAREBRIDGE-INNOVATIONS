@@ -45,6 +45,13 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
     if (next.s === 'call') firstToken.current = next.first;
     setStepRaw(next);
   }, []);
+  const stepBox = useRef<HTMLDivElement>(null);
+  const shownStep = useRef(step.s);
+  useEffect(() => {
+    if (shownStep.current === step.s) return;
+    shownStep.current = step.s;
+    stepBox.current?.focus({ preventScroll: true });
+  }, [step.s]);
   const [choice, setChoice] = useState<DeviceChoice>({ audioOnly: false });
   const [note, setNote] = useState('');
   const [recChoice, setRecChoice] = useState<boolean | null>(null);
@@ -155,83 +162,88 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
 
   const phoneWords = `Stay by your phone: ${clinicianName} will call you on the number you gave when you booked.`;
 
-  if (step.s === 'check') {
-    return <DeviceCheck onReady={c => void ready(c)} onCancel={onClose} />;
-  }
-  if (step.s === 'consent') {
-    return <RecordingQuestion current={recChoice} onAnswer={a => void answer(a)} onSkip={() => void join()} busy={recBusy} problem={recProblem} />;
-  }
-  if (step.s === 'waiting') {
-    return (
-      <section className="rounded-xl border border-teal-200 bg-teal-50 p-4 space-y-2" data-testid="tc-waiting-room" aria-live="polite">
-        <p className="flex items-center gap-2 text-base font-semibold"><Clock size={20} aria-hidden="true" /> You are in the waiting room</p>
-        <p className="text-sm" data-testid="tc-waiting-words">
-          {step.clinicianHere ? `${clinicianName} is online and will let you in shortly.` : `${clinicianName} will let you in when they are ready. Please keep this page open.`}
-        </p>
-        <p className="text-xs text-gray-600">Find a quiet, private place with good light. You can leave and come back with the same link.</p>
-        {note && <p className="text-sm text-amber-900" role="status" data-testid="tc-waiting-note">{note}</p>}
-        <button type="button" className={btnPlain} onClick={onClose}>Leave the waiting room</button>
-      </section>
-    );
-  }
-  if (step.s === 'call') {
-    return (
-      <>
-      {recording && (
-        <RecordingBar recording={recChoice} onChange={async allow => {
-          try { setRecChoice(await recording.set(allow, RECORDING_CONSENT_VERSION)); } catch { setNote('The change could not be saved. Check the connection and try again.'); }
-        }} />
-      )}
-      {note && <p className="text-sm text-amber-900" role="status">{note}</p>}
-      <CallView
-        provider={provider}
-        getToken={getToken}
-        audioOnly={choice.audioOnly}
-        cameraId={choice.cameraId}
-        microphoneId={choice.microphoneId}
-        peerLabel={clinicianName}
-        waitingFor={`Waiting for ${clinicianName} to join…`}
-        onLeave={() => setStep({ s: 'left' })}
-        onEnded={why => { if (why === 'phone') setStep({ s: 'phone' }); else if (why && why !== 'ended') setStep({ s: 'stopped', words: why }); else void settle(); }}
-        fallback={<p className="text-sm" data-testid="tc-patient-fallback"><Phone size={16} className="inline mr-1" aria-hidden="true" />{phoneWords}</p>}
-      />
-      </>
-    );
-  }
-  if (step.s === 'phone') {
-    return (
-      <section className="rounded-xl border border-teal-300 bg-teal-50 p-4 space-y-2" data-testid="tc-phone-mode" role="status">
-        <p className="flex items-center gap-2 text-base font-semibold"><Phone size={20} aria-hidden="true" /> The consultation continues by phone</p>
-        <p className="text-sm">{phoneWords}</p>
-        <button type="button" className={btnPlain} onClick={onClose}>Back to my booking</button>
-      </section>
-    );
-  }
-  if (step.s === 'left') {
-    return (
-      <section className="rounded-xl border border-gray-200 p-4 space-y-2" data-testid="tc-left">
-        <p className="text-base font-semibold">You left the call</p>
-        <p className="text-sm">The consultation has not been ended. You can go back in.</p>
-        <div className="flex gap-2">
+  // Each step's screen takes the focus when it appears, so a screen reader
+  // reads it (the button that was pressed has gone).
+  const view = (() => {
+    if (step.s === 'check') {
+      return <DeviceCheck onReady={c => void ready(c)} onCancel={onClose} />;
+    }
+    if (step.s === 'consent') {
+      return <RecordingQuestion current={recChoice} onAnswer={a => void answer(a)} onSkip={() => void join()} busy={recBusy} problem={recProblem} />;
+    }
+    if (step.s === 'waiting') {
+      return (
+        <section className="rounded-xl border border-teal-200 bg-teal-50 p-4 space-y-2" data-testid="tc-waiting-room" aria-live="polite">
+          <p className="flex items-center gap-2 text-base font-semibold"><Clock size={20} aria-hidden="true" /> You are in the waiting room</p>
+          <p className="text-sm" data-testid="tc-waiting-words">
+            {step.clinicianHere ? `${clinicianName} is online and will let you in shortly.` : `${clinicianName} will let you in when they are ready. Please keep this page open.`}
+          </p>
+          <p className="text-xs text-gray-600">Find a quiet, private place with good light. You can leave and come back with the same link.</p>
+          {note && <p className="text-sm text-amber-900" role="status" data-testid="tc-waiting-note">{note}</p>}
+          <button type="button" className={btnPlain} onClick={onClose}>Leave the waiting room</button>
+        </section>
+      );
+    }
+    if (step.s === 'call') {
+      return (
+        <>
+        {recording && (
+          <RecordingBar recording={recChoice} onChange={async allow => {
+            try { setRecChoice(await recording.set(allow, RECORDING_CONSENT_VERSION)); } catch { setNote('The change could not be saved. Check the connection and try again.'); }
+          }} />
+        )}
+        {note && <p className="text-sm text-amber-900" role="status">{note}</p>}
+        <CallView
+          provider={provider}
+          getToken={getToken}
+          audioOnly={choice.audioOnly}
+          cameraId={choice.cameraId}
+          microphoneId={choice.microphoneId}
+          peerLabel={clinicianName}
+          waitingFor={`Waiting for ${clinicianName} to join…`}
+          onLeave={() => setStep({ s: 'left' })}
+          onEnded={why => { if (why === 'phone') setStep({ s: 'phone' }); else if (why && why !== 'ended') setStep({ s: 'stopped', words: why }); else void settle(); }}
+          fallback={<p className="text-sm" data-testid="tc-patient-fallback"><Phone size={16} className="inline mr-1" aria-hidden="true" />{phoneWords}</p>}
+        />
+        </>
+      );
+    }
+    if (step.s === 'phone') {
+      return (
+        <section className="rounded-xl border border-teal-300 bg-teal-50 p-4 space-y-2" data-testid="tc-phone-mode" role="status">
+          <p className="flex items-center gap-2 text-base font-semibold"><Phone size={20} aria-hidden="true" /> The consultation continues by phone</p>
+          <p className="text-sm">{phoneWords}</p>
           <button type="button" className={btnPlain} onClick={onClose}>Back to my booking</button>
-          <button type="button" className={`${btnPrimary} flex-1`} onClick={() => setStep({ s: 'check' })} data-testid="tc-rejoin">Join again</button>
-        </div>
-      </section>
-    );
-  }
-  if (step.s === 'stopped') {
+        </section>
+      );
+    }
+    if (step.s === 'left') {
+      return (
+        <section className="rounded-xl border border-gray-200 p-4 space-y-2" data-testid="tc-left" role="status">
+          <p className="text-base font-semibold">You left the call</p>
+          <p className="text-sm">The consultation has not been ended. You can go back in.</p>
+          <div className="flex gap-2">
+            <button type="button" className={btnPlain} onClick={onClose}>Back to my booking</button>
+            <button type="button" className={`${btnPrimary} flex-1`} onClick={() => setStep({ s: 'check' })} data-testid="tc-rejoin">Join again</button>
+          </div>
+        </section>
+      );
+    }
+    if (step.s === 'stopped') {
+      return (
+        <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2" role="alert" data-testid="tc-join-refused">
+          <p className="text-sm">{step.words}</p>
+          <button type="button" className={btnPlain} onClick={onClose}>Back to my booking</button>
+        </section>
+      );
+    }
     return (
-      <section className="rounded-xl border border-amber-300 bg-amber-50 p-4 space-y-2" role="alert" data-testid="tc-join-refused">
-        <p className="text-sm">{step.words}</p>
+      <section className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2" data-testid="tc-call-ended" role="status">
+        <p className="text-base font-semibold">The consultation has ended</p>
+        <p className="text-sm">Thank you. The clinic will contact you about any prescriptions, tests or follow-up. If you become very unwell, go to the nearest emergency department.</p>
         <button type="button" className={btnPlain} onClick={onClose}>Back to my booking</button>
       </section>
     );
-  }
-  return (
-    <section className="rounded-xl border border-emerald-300 bg-emerald-50 p-4 space-y-2" data-testid="tc-call-ended" role="status">
-      <p className="text-base font-semibold">The consultation has ended</p>
-      <p className="text-sm">Thank you. The clinic will contact you about any prescriptions, tests or follow-up. If you become very unwell, go to the nearest emergency department.</p>
-      <button type="button" className={btnPlain} onClick={onClose}>Back to my booking</button>
-    </section>
-  );
+  })();
+  return <div ref={stepBox} tabIndex={-1} className="outline-none" data-testid="tc-patient-step" data-step={step.s}>{view}</div>;
 }
