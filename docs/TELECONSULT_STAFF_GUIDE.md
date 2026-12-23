@@ -103,6 +103,12 @@ Open the booking → **Start the video call**.
 
 ## 6. Good practice
 
+- **Pilot (invitation only):** invite a patient from the **Invitations** tab
+  with their mobile number. Send the link yourself straight away: it is shown
+  only once. It works once, for that number, for 14 days. If the patient
+  books with a different number, the link is refused: make a new one with the
+  right number. Revoke a link you sent to the wrong person.
+
 - The bell at the top of the app shows new bookings, receipts to check,
   cancellations, moved times and a patient waiting for you. Tap one to open it.
   Switch on push notifications in Settings to get them on your phone; they

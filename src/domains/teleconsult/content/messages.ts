@@ -62,6 +62,15 @@ export function cancelledMessage(f: MessageFacts, reason: string): string {
   ].filter(Boolean).join('\n\n');
 }
 
+/** A pilot invitation (20270115100000). The link works once, for this phone number, for 14 days. */
+export function inviteMessage(f: { patientName?: string | null; clinicianName?: string | null; link: string; days: number }): string {
+  return [
+    `Hello ${firstName(f.patientName || '')}, ${f.clinicianName ? `${f.clinicianName} has` : 'the clinic has'} invited you to book a video consultation.`,
+    `Book here: ${f.link}`,
+    `Use this phone number when you book. The link works once, for ${f.days} days. You will choose your own 4-digit PIN; we will never ask you for it.`,
+  ].join('\n\n');
+}
+
 /** A wa.me link for a Nigerian number (0803..., +234...). */
 export function waLink(phone: string, text: string): string | null {
   const digits = (phone || '').replace(/\D/g, '');
