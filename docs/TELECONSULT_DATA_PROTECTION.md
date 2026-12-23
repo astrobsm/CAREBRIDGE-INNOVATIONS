@@ -19,6 +19,10 @@ Last updated: Phase 5 (hardening), December 2026.
   They can stop it at any time. The sound is sent a minute at a time to a
   transcription company and then discarded. It is never stored by the practice.
   The text is kept.
+- **Live captions** use the same yes. When the patient or the doctor turns
+  captions on, that person's browser streams the call's sound (both voices)
+  straight to the transcription company while captions are on, and shows the
+  words on that screen only. The captions are not stored anywhere.
 - Only the doctor's **signed** note goes into the patient's record.
 - Patients have no account. Each booking has its own private link and a 4-digit
   PIN. The server keeps only a hash of each.
@@ -58,7 +62,7 @@ All of it is in the practice's Supabase database unless it says otherwise.
 | **Supabase** (database and sign-in) | Everything in section 2 | The region chosen when the project was created: **to confirm in the Supabase dashboard** (7.1) | Data processing agreement |
 | **Vercel** (website and server functions) | The traffic for the booking pages and server functions, including the minute of sound in transit | Server functions run in Vercel's default region (United States, Washington DC) because none is set | Data processing agreement |
 | **LiveKit Cloud** (video) | The live video and sound, and random room and identity names. No names or patient details. | LiveKit's servers nearest the callers. **Not guaranteed to be in Nigeria.** | Data processing agreement; no recording is switched on |
-| **Deepgram** (transcription), only if the patient says yes | One minute of sound at a time | United States | Requests are sent with `mip_opt_out=true` ("model improvement opt-out"). Under Deepgram's published policy, the sound is then not kept after the answer and not used for training. **Confirm in the signed agreement.** |
+| **Deepgram** (transcription), only if the patient says yes | One minute of sound at a time; and, while someone has captions on, the live sound of both voices, streamed from that person's browser | United States | Requests are sent with `mip_opt_out=true` ("model improvement opt-out"). Under Deepgram's published policy, the sound is then not kept after the answer and not used for training. **Confirm in the signed agreement.** |
 | **Anthropic** (drafting the note), only when the doctor presses "Fill the note from the conversation" | The transcript text, with the patient's name, phone numbers and hospital number removed first | United States | Commercial terms. Check how long requests are kept and whether they are used for training. |
 | **WhatsApp (Meta)** | Messages that **staff choose to send** from their own phones: name, booking reference, time, link. **Never the PIN.** | Worldwide | Staff use; the app never sends anything itself |
 | **The patient's bank** | The patient's own transfer | Nigeria | Not a processor for the practice |
@@ -92,7 +96,9 @@ in Nigeria could replace LiveKit Cloud later without changing the rest.
   (Phase 5).
 - The public pages are not cached and not indexed, send no referrer, and
   cannot be framed.
-- The video and transcription keys exist only on the server.
+- The video and transcription keys exist only on the server. A browser
+  showing captions gets a 30-second token for opening its stream, and only
+  after the server has checked the patient's yes and that the call is on.
 - Call tokens last 10 minutes and allow camera and microphone only. Nobody can
   record. Ending the call closes the room.
 - The video webhook is signed by LiveKit, and repeated events are recorded once.
@@ -135,3 +141,8 @@ in Nigeria could replace LiveKit Cloud later without changing the rest.
    pre-call checks meet them? Is the doctor's registration number on the
    booking page enough?
 9. **Professional indemnity:** does the cover include teleconsultation?
+10. **Captions and the recording consent.** The patient's yes (wording
+    `rec-v1-draft`) speaks of the sound being turned into text for the notes.
+    Live captions use the same yes and the same company, but stream the sound
+    from the patient's or doctor's browser while the call is on. Does the
+    consent text need a sentence about captions?

@@ -101,6 +101,20 @@ Use a new test booking. Speak made-up symptoms only.
 | 55 | Invite again, then **Revoke**; open that link | The same "cannot be used" message | |
 | 56 | Settings → **Let everyone book**; open the booking page without a link | The normal booking form | |
 
+## Live captions
+
+Needs `DEEPGRAM_API_KEY` in Vercel, and a key that may make temporary tokens (runbook, section 4).
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 57 | Patient (phone on mobile data) says **yes** to recording, joins; presses **Captions** | Within a few seconds the doctor's words appear as "Doctor: …" and the patient's own as "You: …", in large text, above the call buttons; the buttons stay usable | |
+| 58 | Clinician presses **Captions** too | The clinician's screen shows the patient's first name and "You" | |
+| 59 | Patient presses **Stop recording** | Captions close on the patient's screen at once, with a short reason; on the clinician's screen within about 5 seconds | |
+| 60 | New call where the patient said **no**; either side presses **Captions** | A short reason; no captions | |
+| 61 | With captions on, the clinician presses **Phone instead** | Captions stop | |
+| 62 | Captions on for 10 minutes on mobile data | The call stays usable; note the data used: captions add about 15 MB an hour on most phones; a browser that cannot record Opus sound (some older iPhones) sends raw sound, about 230 MB an hour | |
+| 63 | TalkBack or VoiceOver with captions on | Finished lines are read out; words still being heard are not | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.
