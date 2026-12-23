@@ -1,0 +1,130 @@
+# Teleconsultations: data protection
+
+For the practice owner and the practice's lawyer. It lists the personal data the
+teleconsultation service holds, why, where, for how long, who can see it, and
+which outside companies process it. Section 7 lists the questions the lawyer
+needs to answer before launch.
+
+The legal references come from the project brief, which took them from
+secondary sources. **The lawyer must confirm every one of them.**
+
+Last updated: Phase 5 (hardening), December 2026.
+
+## 1. In short
+
+- Patients book online, pay by bank transfer, upload a picture of the receipt,
+  and see the doctor by video (or sound only, or a phone call).
+- **Video is never recorded.** The text chat in the call is not stored.
+- **Sound is turned into text only if the patient says yes** on the join screen.
+  They can stop it at any time. The sound is sent a minute at a time to a
+  transcription company and then discarded. It is never stored by the practice.
+  The text is kept.
+- Only the doctor's **signed** note goes into the patient's record.
+- Patients have no account. Each booking has its own private link and a 4-digit
+  PIN. The server keeps only a hash of each.
+
+## 2. The data held
+
+All of it is in the practice's Supabase database unless it says otherwise.
+
+| Data | Why | How long | Who can see it |
+|---|---|---|---|
+| **Booking:** name, date of birth, sex, phone, email (optional), hospital number (optional), reason for the visit, time, doctor, fee, and the consent version and time | To hold the appointment, check identity, and call back | **No deletion yet** (question 7.3) | Signed-in staff of the hospital. The booking's own clinician holds the call. |
+| **Guardian** (patients under 18): name, relationship, phone | Parental consent and contact | As the booking | As the booking |
+| **Link and PIN** | Patient access without an account | As the booking. Only hashes are stored. | Nobody: staff cannot read the hashes. Staff can issue a new link or PIN, which is shown to them once. |
+| **Receipt picture**, payer name, amount, date, bank reference | To confirm the payment | **No deletion yet** (7.3) | Picture: **payments roles only**, and each view is logged. Other details: hospital staff. |
+| **Network address and browser** of a booking or receipt request | Rate limits and fraud checks | Booking rate-limit log: 30 days. Receipts and the history: as the booking. | Address: not readable by staff on receipts. It is in the booking history, which staff can read (7.6). |
+| **History of the booking** (who did what, when). No clinical content. | Accountability and disputes | Kept. It cannot be changed or deleted (append-only). | Hospital staff |
+| **Call facts:** room name, random identities, admit/end times, call mode | To run the call | As the booking | Staff cannot read the room name or identities |
+| **Recording consent:** yes or no, version, time, every change | Proof of consent | As the booking | Hospital staff |
+| **Transcript text** (clinician and patient lines) | To draft the note | **Kept, cannot be changed** (7.4) | The booking's own clinician only (through the server) |
+| **Note draft**, including the pre-call safety checks (where the patient is, call-back number, privacy, who is present) | To write the note | Until signed. Then it is frozen on the booking. | The booking's own clinician |
+| **Signed note** (a "Teleconsultation" encounter) | The clinical record | As any medical record | As any medical record |
+| **Patient summary** released by the doctor | The patient's after-visit advice | As the booking | The patient (link and PIN) and hospital staff |
+| **Sound** | Turned into text only | **Never stored.** Held in memory for one request on the server. | Nobody |
+| **Video** | The consultation | **Never recorded.** It passes through LiveKit during the call. | The two people in the call |
+| **Chat messages in the call** | Practical messages during the call | **Not stored** | The two people in the call |
+
+## 3. Outside companies (processors)
+
+| Company | What they receive | Where | Their terms to check |
+|---|---|---|---|
+| **Supabase** (database and sign-in) | Everything in section 2 | The region chosen when the project was created: **to confirm in the Supabase dashboard** (7.1) | Data processing agreement |
+| **Vercel** (website and server functions) | The traffic for the booking pages and server functions, including the minute of sound in transit | Server functions run in Vercel's default region (United States, Washington DC) because none is set | Data processing agreement |
+| **LiveKit Cloud** (video) | The live video and sound, and random room and identity names. No names or patient details. | LiveKit's servers nearest the callers. **Not guaranteed to be in Nigeria.** | Data processing agreement; no recording is switched on |
+| **Deepgram** (transcription), only if the patient says yes | One minute of sound at a time | United States | Requests are sent with `mip_opt_out=true` ("model improvement opt-out"). Under Deepgram's published policy, the sound is then not kept after the answer and not used for training. **Confirm in the signed agreement.** |
+| **Anthropic** (drafting the note), only when the doctor presses "Fill the note from the conversation" | The transcript text, with the patient's name, phone numbers and hospital number removed first | United States | Commercial terms. Check how long requests are kept and whether they are used for training. |
+| **WhatsApp (Meta)** | Messages that **staff choose to send** from their own phones: name, booking reference, time, link. **Never the PIN.** | Worldwide | Staff use; the app never sends anything itself |
+| **The patient's bank** | The patient's own transfer | Nigeria | Not a processor for the practice |
+
+## 4. Cross-border transfers
+
+LiveKit, Deepgram, Anthropic and Vercel process data outside Nigeria. Supabase
+may too, depending on its region. The Nigeria Data Protection Act 2023 sets
+conditions on transfers abroad, as noted in the project brief. The lawyer
+should confirm which condition applies to each company, such as adequacy,
+contract clauses or consent. If consent is used, the booking consent text
+(DRAFT) should be updated to name the countries.
+
+The video service sits behind its own interface in the code, so a server hosted
+in Nigeria could replace LiveKit Cloud later without changing the rest.
+
+## 5. Security measures in place
+
+- Patients never touch the database tables. They act only through narrow
+  server functions that check the link, the PIN, the state and the size of
+  every input.
+- Rate limits by network address and by booking. A form trap and a minimum
+  fill time on the booking form. At most 2 unpaid holds per phone number.
+- 5 wrong PINs lock the link for 15 minutes; 15 close it.
+  - Phase 5 fixed one function that let parallel guesses count as one.
+  - An unknown link and a closed link get exactly the same answer.
+- Staff can close a link, issue a new link, or set a new PIN. Each action is
+  logged with the staff member's name and the reason. A new PIN is said on a
+  phone call, never written in WhatsApp.
+- Receipt pictures are for the payments roles only, and each view is logged
+  (Phase 5).
+- The public pages are not cached and not indexed, send no referrer, and
+  cannot be framed.
+- The video and transcription keys exist only on the server.
+- Call tokens last 10 minutes and allow camera and microphone only. Nobody can
+  record. Ending the call closes the room.
+- The video webhook is signed by LiveKit, and repeated events are recorded once.
+- Hospital scoping applies to every table when it is switched on. The database
+  check confirms that every table is classified.
+
+## 6. Patients' rights and the practice's duties
+
+- **Children:** a patient under 18 cannot book without a parent or guardian's
+  name, relationship and phone. The database refuses it.
+- **Withdrawal:** the patient can stop the recording at any time. The unsent
+  minute is discarded. They can cancel the booking from their private page.
+- **Access and correction:** there is no self-service yet. Staff can read
+  everything on the booking. A request is handled by the practice by hand.
+- **Breach:** see the runbook (`TELECONSULT_RUNBOOK.md`, "Suspected data
+  breach"). The brief notes 72 hours to notify the Commission.
+
+## 7. Open questions for the lawyer
+
+1. **Where is the Supabase project hosted?** The owner can see it in the
+   Supabase dashboard (Project Settings → General). Is a transfer abroad
+   acceptable for health data, and on which basis?
+2. **Cross-border basis** for LiveKit, Deepgram, Anthropic and Vercel. Must
+   the consent text name the countries?
+3. **Retention.** Nothing is deleted yet: not bookings, receipt pictures or the
+   history. How long should each be kept? Medical records have their own rules;
+   receipts and booking details may not need to be kept as long.
+4. **Transcripts** are kept unchanged after the note is signed, so the note can
+   be checked against what was said. Should they be deleted after signing, or
+   after a set time?
+5. **Impact assessment.** Is a data protection impact assessment required for
+   this processing (health data, video, outside processors)? This document can
+   be its starting point.
+6. **Network addresses** in the booking history are readable by staff. Is that
+   acceptable for fraud checks, or should only managers see them?
+7. **Registration** as a data controller (or of major importance), and any
+   state rules (for example HEFAMAA in Lagos).
+8. **MDCN rules on telemedicine and consent:** do the consent text and the
+   pre-call checks meet them? Is the doctor's registration number on the
+   booking page enough?
+9. **Professional indemnity:** does the cover include teleconsultation?

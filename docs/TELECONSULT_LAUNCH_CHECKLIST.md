@@ -1,0 +1,95 @@
+# Video consultations: launch checklist (Phase 5)
+
+Status on 23 December 2026, at the end of Phase 5. "Done" means it was run and
+passed. Nothing below has been tried in production.
+
+## 1. The tests the prompt requires (§13)
+
+The SQL was tested in a real local Postgres 16, in both states of the RLS
+lockdown (in force and not in force), with all teleconsult migrations applied
+in order. These Postgres suites are kept outside the repository (they need a
+throwaway database). Their results are listed in the hardening PR.
+
+| # | Test | Status | Where |
+|---|---|---|---|
+| 1 | Two people reserve the same slot at the same moment | Done | Postgres: parallel connections, exactly one booking |
+| 2 | A hold expires, the slot is released, then the first patient pays | Done | Postgres, Phase 2 suite |
+| 3 | A receipt is awaiting review when the hold time passes | Done | Postgres, Phase 2 suite |
+| 4 | Two staff confirm the same payment at once | Done | Postgres, Phase 2 suite |
+| 5 | Wrong amount, reused receipt, oversized file, fake image | Done | Postgres, Phase 2 suite + Vitest |
+| 6 | Anonymous user reads or changes every new table directly | Done | Postgres privilege audit (Phase 5): anon may run only the 11 patient functions and cannot touch any table |
+| 7 | A patient changes the fee, status or time in the request | Done | Postgres, Phases 1–2 |
+| 8 | Join too early, too late, unpaid, cancelled, not admitted, wrong PIN, another booking's link | Done | Postgres, Phase 3 suite + Vitest |
+| 9 | A clinician from another hospital tries to open or join | Done **only while the RLS lockdown is in force**. Without it, hospital separation is off for teleconsultation as for the rest of the app. | Postgres, both states |
+| 10 | A forged and a repeated webhook | Done | Vitest (signature check, repeated event) |
+| 11 | Network drops mid-call, returns within and after 5 minutes | **Partly.** Reconnect rules are unit-tested; a real network drop has not been tried. | Manual test sheet steps |
+| 12 | Camera refused, audio-only visit, phone fallback | **Partly.** Unit-tested; not tried on real phones. | Manual test sheet steps |
+| 13 | Device in another time zone; a slot near midnight | Done. The near-midnight case found a real fault (the free-times list never finished when hours ran to 23:30 or later). Fixed in its own PR. | Vitest (time zone) + Postgres (midnight) |
+| 14 | A child's booking without guardian details is refused | Done | Postgres + Vitest |
+| 15 | Clinic booking, home-care payments and staff video still work | Done (automated only) | Full Vitest suite |
+
+Phase 5 also tested:
+
+- **Parallel wrong PINs:** this found a real fault. Several wrong PINs sent at
+  once counted as one, so the 5-try lock could be bypassed. Fixed and tested.
+- **Staff link tools:** close, new PIN, new link.
+- **Receipt pictures:** only the payments roles can open them.
+- **The caller's address:** the edge header now wins over a header the sender
+  chose.
+- **Failure cases:**
+  - The transcription service cannot be reached.
+  - The database does not answer.
+  - The video SQL file is missing.
+  - A malformed link.
+  - Missing LiveKit or Deepgram keys (tested in the earlier phases).
+
+**Not done:**
+
+- **Load testing.**
+- **The Phase 3 completion test:** a real phone on mobile data, calling a
+  laptop on another network.
+
+## 2. Security and safety items (§9, §10)
+
+| Item | Status |
+|---|---|
+| Rate limits on reserve, open, PIN, upload and token, by address and booking | Done (Phases 1–3). Phase 5 made the address use the edge header (`cf-connecting-ip`) first. **Unverified** whether Supabase passes that header; if it does not, the next header is used, as before. |
+| Honeypot and minimum fill time on the booking form | Done (Phase 1) |
+| At most two unpaid holds per phone number | Done (Phase 1) |
+| Same reply for an unknown and a closed link | Done; tested |
+| `/teleconsult/*` headers: no-store, noindex, no-referrer, frame-deny | Done (Phase 1) |
+| Staff close and reissue a link, and reset a PIN, all logged | Done (Phase 5) |
+| Receipt pictures for payment roles only | Done (Phase 5). Before this, any staff member of the hospital could read them. |
+| Pre-call checks: identity, location, call-back, private place, who is present, consent | Done (identity Phase 4; the rest Phase 5); the note cannot be signed without them |
+| Emergency button showing location, call-back and 112, logging the time | Done (Phase 5) |
+| "In-person review needed" outcome opening the booking form | Done (Phase 5) |
+| Controlled drugs blocked | Done (Phase 4) |
+| RLS lockdown applied in production | **Not checked by me.** The owner runs `select in_force from app_private.rls_lockdown_state;` (see the runbook). Do not go live if it is not in force. |
+| Notifications (§11): Notifier interface, staff push | **Not built.** Status on the patient's page and staff-sent WhatsApp only. |
+| Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
+| Accessibility | Done for the issues found: labels added, focus moves to each new step on the booking and call pages. No automated checker (axe) was run. |
+| Automatic deletion after the retention period | **Not built**; see the data protection document. |
+
+## 3. What the owner must do before launch (§14)
+
+None of these can be done in code. All are **not done** until the owner says so.
+
+- [ ] Set the fee, bank account, clinicians and availability.
+- [ ] Decide who checks payments, and cover evenings and weekends.
+- [ ] Approve the consent, emergency and refund wording, with legal review.
+  This includes the new Phase 5 wording:
+  - the new-link message;
+  - the safety-check questions;
+  - the emergency panel;
+  - the link and PIN panel;
+  - the staff guide.
+- [ ] Choose the video plan and complete the vendors' data processing
+  agreements (LiveKit, Deepgram). Answer the lawyer questions in
+  `TELECONSULT_DATA_PROTECTION.md`.
+- [ ] Confirm professional indemnity cover includes teleconsultation.
+- [ ] Add the server secrets in Vercel. The runbook lists each name.
+- [ ] Review and merge the migrations. Run the SQL first, in the runbook's
+  order.
+- [ ] Confirm the RLS lockdown is in force in production.
+- [ ] Run the manual test sheet on real phones, including steps 38–47.
+- [ ] Pilot with 10 to 20 known follow-up patients before opening to the public.

@@ -1,0 +1,113 @@
+# Teleconsultations: runbook
+
+For the practice owner and whoever looks after the app. It covers how to set
+up, switch on, switch off, check, and what to do when something goes wrong.
+The staff guide (`TELECONSULT_STAFF_GUIDE.md`) covers daily use.
+
+## 1. Set-up, once
+
+### 1.1 The database (Supabase SQL editor, in this order)
+
+Each file is run by the owner, by hand, in Supabase → SQL Editor. All are safe
+to run again.
+
+1. `20270107100000_teleconsult_booking.sql`
+2. `20270108100000_teleconsult_payment.sql`
+3. `20270109100000_teleconsult_reschedule.sql`
+4. `20270110100000_teleconsult_video.sql`
+5. `20270111100000_teleconsult_clinical.sql`
+6. `20270112090000_teleconsult_free_slots_midnight.sql` (its own small fix)
+7. `20270112100000_teleconsult_hardening.sql`
+
+Then check that the older tables are locked down (master prompt, section 10):
+
+```sql
+select in_force from app_private.rls_lockdown_state;
+```
+
+It must say `true`. If it says `false`, or the table does not exist, **do not
+open bookings**. Ask the developer.
+
+### 1.2 Server settings (Vercel → Project → Settings → Environment Variables)
+
+Type each value in yourself, then redeploy. Never paste a key in a chat,
+an email or a WhatsApp message. None of these has a `VITE_` prefix.
+
+| Name | What for | Without it |
+|---|---|---|
+| `LIVEKIT_URL` (`wss://….livekit.cloud`), `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET` | Video calls | Calls fall back to a phone call |
+| `SUPABASE_SERVICE_ROLE_KEY` | The video webhook writes who joined and left | Join and leave times are missing from the history; calls still work |
+| `DEEPGRAM_API_KEY` | Turning sound into text, with the patient's yes | The call page says recording is not set up; the doctor types the note |
+| `ANTHROPIC_API_KEY` (already set for the rest of the app) | "Fill the note from the conversation" | The doctor types the note |
+
+In the LiveKit Cloud dashboard (Settings → Webhooks), add
+`https://carebridge-innovations.vercel.app/api/teleconsult-video-webhook`.
+
+### 1.3 Inside the app (signed in as hospital admin)
+
+Menu → **Video consultations**:
+
+1. **Settings** tab: the bank account patients pay into, fees and slot lengths,
+   the emergency number, and each clinician (with their MDCN number and fees).
+2. **Availability** tab: each clinician's weekly hours.
+   - **End times of 23:50 to 23:59** were a known hang. They are fixed by file 6
+     above, but use 23:30 or earlier until that file has been run.
+3. **Settings** tab → **Open booking**. Booking is closed by default.
+
+## 2. Switching off
+
+Settings tab → **Close booking**. New bookings stop at once. Existing bookings,
+private pages and calls keep working. To stop calls too, remove the three
+`LIVEKIT_*` settings in Vercel and redeploy: calls then offer a phone call.
+
+## 3. Daily checks
+
+- **Payments** tab: receipts waiting. The payments roles check them against the
+  bank statement. Evenings and weekends need someone named (section 14 of the
+  master prompt).
+- **Bookings** tab: holds waiting for payment, today's calls, and notes not yet
+  signed ("The consultation note is not signed yet").
+- Refunds due (cancelled after payment), in Payments.
+
+## 4. When something goes wrong
+
+| What you see | What it means | What to do |
+|---|---|---|
+| "Teleconsultations are not set up on the server yet. An administrator must run *file* in Supabase." | A SQL file has not been run | Run the named file (section 1.1) |
+| The booking page says "Loading…" for ever | Before file 6: a clinician's hours end close to midnight | Run file 6, or change the end time to 23:30 or earlier |
+| Video: "The call service did not answer" | LiveKit or the server function is down | Press **Continue by phone** on the call page. The call-back number is on the booking and in the safety checks. |
+| Call page: "Recording for notes is not set up yet" | No `DEEPGRAM_API_KEY` | Add it (1.2) or type the note |
+| "The transcription service is busy / could not be reached" | Deepgram is slow or down | Nothing: each minute is tried again. Minutes that fail for good are missing from the transcript; type what is missing. |
+| "Your session has expired" | The staff sign-in ran out | Sign in again; the call and the draft note are kept |
+| A patient cannot open their page (wrong PIN, locked, lost link) | | Bookings → the booking → **Patient's link and PIN** (staff guide, section 4) |
+| A patient says someone else has their link | | **Close the link**, then **New link and PIN** after checking who you are speaking to |
+| Two patients say they hold the same time | Should not happen (the database refuses it) | Check both bookings' history and tell the developer |
+| Error 500 in the browser console | A server function failed | Read the Vercel logs for the time (`vercel logs`), then tell the developer |
+
+## 5. Suspected data breach
+
+Examples: a link or PIN sent to the wrong person, a staff phone with WhatsApp
+messages lost, receipt pictures shared, or a key exposed.
+
+1. **Contain:**
+   - Close the affected links (Bookings → Patient's link and PIN → Close the
+     link).
+   - If a key may be exposed, make a new key in that service (LiveKit, Deepgram,
+     Supabase or Anthropic), put it in Vercel, redeploy, and delete the old key.
+2. **Record:** what happened, when it was found, which patients, what data, and
+   who knew. The booking history shows who opened and changed each booking.
+3. **Tell the lawyer the same day.** The project brief notes 72 hours to notify
+   the Nigeria Data Protection Commission (to be confirmed by the lawyer), and
+   that the patients may need to be told.
+4. **Fix the cause**, then write down what changed.
+
+## 6. What is not automatic (version 1)
+
+- **No messages are sent by the app.** Staff prepare WhatsApp messages and send
+  them themselves.
+- **No push notification** when a receipt is uploaded or a patient is waiting.
+  Staff keep the Video consultations page open; it refreshes every minute.
+- **No automatic deletion** of old bookings, receipts or transcripts (data
+  protection document, question 7.3).
+- **No automatic bank confirmation.** Paystack is the optional Phase 6, built
+  only when asked.

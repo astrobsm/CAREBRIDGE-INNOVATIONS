@@ -2,6 +2,9 @@
  * The teleconsultation note, on the clinician's call page.
  *
  *   1. Confirm the patient's identity on the call (name and date of birth).
+ *   1b. Safety checks: where the patient is now, a call-back number, privacy,
+ *      who is present, still agrees (master prompt section 9). An Emergency
+ *      button shows them with the emergency number, and logs the time.
  *   2. Write the note, or fill it from the conversation (only when the patient
  *      agreed to recording); the draft is saved on the server as you type.
  *   3. Prescribe in a new tab (the call stays open; no controlled drugs).
@@ -12,18 +15,18 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CheckCircle2, ClipboardSignature, FileText, Pill, Send, Sparkles, Trash2, UserCheck } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, Phone, Pill, Send, ShieldAlert, Sparkles, Trash2, UserCheck } from 'lucide-react';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import {
-  clinicalRefusal, explainTeleconsultError, getTranscript, markIdentityChecked, releaseSummary, saveNoteDraft, signTeleconsult,
+  clinicalRefusal, explainTeleconsultError, getSettings, getTranscript, logCallEvent, markIdentityChecked, releaseSummary, saveNoteDraft, signTeleconsult,
   type ClinicalResult, type ClinicalState,
 } from '../teleconsultService';
 import type { TeleconsultBooking } from '../types';
 import { lagosLongDate, lagosTime } from '../timezone';
 import {
-  buildEncounter, DIAGNOSES_MAX, emptyNote, FIELD_LABELS, noteFromDraft, signProblems, summaryFromNote, transcriptText,
-  type DiagnosisKind, type TeleNote, type TextField,
+  buildEncounter, DIAGNOSES_MAX, emptyNote, emptySafety, FIELD_LABELS, noteFromDraft, safetyProblems, signProblems, summaryFromNote, transcriptText,
+  type DiagnosisKind, type SafetyChecks, type TeleNote, type TextField,
 } from './noteModel';
 import { mergeDraft, requestDraft } from './draftFromConversation';
 import { teleconsultPharmacyLink } from './controlledDrugs';
@@ -61,13 +64,20 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
   const [note, setNote] = useState<TeleNote>(() => noteFromDraft(clinical.note_draft) ?? emptyNote());
   const [saved, setSaved] = useState<'saved' | 'saving' | 'unsaved' | 'failed'>('saved');
   const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState<'' | 'identity' | 'fill' | 'sign' | 'release'>('');
+  const [busy, setBusy] = useState<'' | 'identity' | 'safety' | 'fill' | 'sign' | 'release'>('');
   const [fillReport, setFillReport] = useState<{ filled: number; kept: TextField[]; gaps: string[] } | null>(null);
   const [transcript, setTranscript] = useState<string | null>(null);
   const [confirmSign, setConfirmSign] = useState(false);
   const [dxText, setDxText] = useState('');
   const [dxType, setDxType] = useState<DiagnosisKind>('primary');
   const [summary, setSummary] = useState(clinical.summary_text ?? '');
+  const [emergencyOpen, setEmergencyOpen] = useState(false);
+  const [emergencyNumber, setEmergencyNumber] = useState('112');
+  useEffect(() => {
+    let alive = true;
+    getSettings(booking.hospital_id).then(s => { if (alive && s?.emergency_number) setEmergencyNumber(s.emergency_number); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [booking.hospital_id]);
   const noteRef = useRef(note);
   noteRef.current = note;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -111,6 +121,24 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
   };
 
   const checkIdentity = () => run('identity', async () => { take(await markIdentityChecked(booking.id)); });
+
+  const safety: SafetyChecks = note.safety ?? emptySafety(booking.guardian_phone || booking.phone);
+  const safetyMissing = safetyProblems(safety);
+  const setSafety = (patch: Partial<SafetyChecks>) => change({ safety: { ...safety, ...patch, at: undefined } });
+  const saveSafety = () => run('safety', async () => {
+    const n = { ...noteRef.current, safety: { ...safety, at: new Date().toISOString() } };
+    setNote(n);
+    if (await saveNow(n)) await logCallEvent(booking.id, 'safety_checked').catch(() => undefined);
+  });
+  const openEmergency = () => {
+    setEmergencyOpen(true);
+    // The time is logged (no details); the panel opens even if that fails.
+    void logCallEvent(booking.id, 'emergency_opened').catch(() => undefined);
+  };
+  const setInPerson = (on: boolean) => {
+    change({ inPersonReview: on || undefined });
+    if (on) void logCallEvent(booking.id, 'in_person_needed').catch(() => undefined);
+  };
 
   const fill = () => run('fill', async () => {
     const parts = await getTranscript(booking.id);
@@ -183,7 +211,28 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
 
   return (
     <section className="rounded-xl border border-gray-200 bg-white p-3 space-y-3" data-testid="tc-note">
-      <h2 className="flex items-center gap-2 text-lg font-semibold"><FileText size={20} aria-hidden="true" /> Consultation note</h2>
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="flex flex-1 items-center gap-2 text-lg font-semibold"><FileText size={20} aria-hidden="true" /> Consultation note</h2>
+        {!signed && (
+          <button type="button" className="min-h-[44px] px-3 rounded-lg bg-red-700 text-white text-sm font-semibold inline-flex items-center gap-1.5" onClick={openEmergency} aria-expanded={emergencyOpen} data-testid="tc-emergency">
+            <ShieldAlert size={16} aria-hidden="true" /> Emergency
+          </button>
+        )}
+      </div>
+      {emergencyOpen && (
+        <div className="rounded-lg border-2 border-red-600 bg-red-50 p-3 space-y-1.5" role="alertdialog" aria-labelledby="tc-emergency-title" data-testid="tc-emergency-panel">
+          <p id="tc-emergency-title" className="font-semibold text-red-900">Emergency: send help to the patient</p>
+          <p className="text-sm">Patient: <strong>{booking.patient_name}</strong>{booking.guardian_name ? ` (with ${booking.guardian_name})` : ''}</p>
+          <p className="text-sm">Where they are now: <strong data-testid="tc-emergency-location">{safety.location.trim() || 'Not recorded yet: ask now.'}</strong></p>
+          <p className="text-sm">Call-back number: <strong>{safety.callback.trim() || booking.phone}</strong>{' '}
+            <a className="underline" href={`tel:${(safety.callback.trim() || booking.phone).replace(/[^\d+]/g, '')}`}>call</a></p>
+          <a href={`tel:${emergencyNumber.replace(/[^\d+]/g, '')}`} className="inline-flex min-h-[48px] items-center gap-2 rounded-xl bg-red-700 px-4 font-semibold text-white" data-testid="tc-emergency-call">
+            <Phone size={18} aria-hidden="true" /> Call {emergencyNumber}
+          </a>
+          <p className="text-xs text-gray-700">Stay on the call with the patient if you can. Write what happened in the note. The time you opened this is in the booking's history.</p>
+          <button type="button" className={btn} onClick={() => setEmergencyOpen(false)}>Close</button>
+        </div>
+      )}
       {message && <p className="rounded-lg border border-red-300 bg-red-50 p-2.5 text-sm text-red-900" role="alert" data-testid="tc-note-message">{message}</p>}
 
       {/* 1. Identity */}
@@ -195,6 +244,36 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
           <button type="button" className={btn} onClick={() => void checkIdentity()} disabled={!admitted || busy !== ''} data-testid="tc-identity-confirm">They match: identity confirmed</button>
           {!admitted && <p className="text-xs text-gray-600">Possible once the patient is in the call (or on the phone).</p>}
         </div>
+      )}
+
+      {/* 1b. Safety checks */}
+      {safety.at && !safetyMissing.length ? (
+        <p className="flex items-center gap-2 text-sm text-emerald-800" data-testid="tc-safety-done"><CheckCircle2 size={16} aria-hidden="true" /> Safety checks saved at {lagosTime(safety.at)}: at {safety.location.trim()}, call-back {safety.callback.trim()}.
+          {!signed && <button type="button" className="ml-1 underline min-h-[36px]" onClick={() => setSafety({})} data-testid="tc-safety-edit">Change</button>}</p>
+      ) : !signed && (
+        <fieldset className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 space-y-2" data-testid="tc-safety">
+          <legend className="px-1 text-sm font-semibold">Safety checks (ask at the start of the call)</legend>
+          <label className="block text-sm">Where are you now? (address or landmark, in case we need to send help)
+            <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={safety.location} maxLength={300} onChange={e => setSafety({ location: e.target.value })} data-testid="tc-safety-location" />
+          </label>
+          <label className="block text-sm">Call-back number if the call drops
+            <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" inputMode="tel" value={safety.callback} maxLength={30} onChange={e => setSafety({ callback: e.target.value })} data-testid="tc-safety-callback" />
+          </label>
+          <div className="text-sm" role="radiogroup" aria-label="Is the patient somewhere private?">
+            <span className="block">Are you somewhere private, where others cannot overhear?</span>
+            <div className="flex flex-wrap gap-3">
+              {(['yes', 'no'] as const).map(v => (
+                <label key={v} className="inline-flex min-h-[40px] items-center gap-2"><input type="radio" name={`tc-private-${booking.id}`} checked={safety.privatePlace === v} onChange={() => setSafety({ privatePlace: v })} data-testid={`tc-safety-private-${v}`} /> {v === 'yes' ? 'Yes' : 'No'}</label>
+              ))}
+            </div>
+          </div>
+          <label className="block text-sm">Who else is with you? (write "nobody" if alone)
+            <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={safety.present} maxLength={200} onChange={e => setSafety({ present: e.target.value })} data-testid="tc-safety-present" />
+          </label>
+          <label className="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" checked={safety.consentConfirmed} onChange={e => setSafety({ consentConfirmed: e.target.checked })} data-testid="tc-safety-consent" /> The patient still agrees to go ahead with this consultation</label>
+          {safetyMissing.length > 0 && <ul className="list-disc pl-5 text-xs text-gray-700">{safetyMissing.map(p => <li key={p}>{p}</li>)}</ul>}
+          <button type="button" className={btn} disabled={safetyMissing.length > 0 || busy !== ''} onClick={() => void saveSafety()} data-testid="tc-safety-save">Save the safety checks</button>
+        </fieldset>
       )}
 
       {/* 2. The note */}
@@ -253,6 +332,10 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
       </div>
 
       {MAIN_FIELDS.slice(4).map(f => field(f, f === 'plan' ? 4 : 2))}
+      <label className="flex min-h-[44px] items-center gap-2 text-sm font-medium">
+        <input type="checkbox" checked={!!note.inPersonReview} disabled={signed} onChange={e => setInPerson(e.target.checked)} data-testid="tc-in-person" />
+        In-person review needed (book it after signing)
+      </label>
 
       <div className="flex flex-wrap items-center gap-2">
         {booking.patient_id && !signed && (
@@ -295,10 +378,15 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
       {signed && (
         <div className="space-y-2" data-testid="tc-signed">
           <p className="flex items-center gap-2 text-sm text-emerald-800"><CheckCircle2 size={16} aria-hidden="true" /> Signed by {clinical.signed_by_name ?? clinicianName} at {lagosTime(clinical.signed_at!)} and saved to the record.</p>
-          {booking.patient_id && <Link to={`/patients/${booking.patient_id}`} className={btn} data-testid="tc-note-record">Open the patient's record</Link>}
+          <div className="flex flex-wrap gap-2">
+            {booking.patient_id && <Link to={`/patients/${booking.patient_id}`} className={btn} data-testid="tc-note-record">Open the patient's record</Link>}
+            {booking.patient_id && note.inPersonReview && (
+              <Link to={`/appointments/new?patientId=${encodeURIComponent(booking.patient_id)}`} className={btn} data-testid="tc-book-in-person"><CalendarPlus size={16} aria-hidden="true" /> Book the in-person review</Link>
+            )}
+          </div>
           <div className="rounded-lg border border-teal-200 bg-teal-50 p-2.5 space-y-2" data-testid="tc-summary">
             <p className="text-sm font-medium">Summary for the patient (they read it on their booking page)</p>
-            <textarea className={area} rows={8} value={summary || summaryFromNote(note, clinicianName)} onChange={e => setSummary(e.target.value)} data-testid="tc-summary-text" />
+            <textarea className={area} rows={8} value={summary || summaryFromNote(note, clinicianName)} onChange={e => setSummary(e.target.value)} aria-label="Summary for the patient" data-testid="tc-summary-text" />
             <p className="text-xs text-gray-700">Plain words, no abbreviations. Read it as the patient would.</p>
             <button type="button" className={btnTeal} onClick={() => { if (!summary) setSummary(summaryFromNote(note, clinicianName)); void releaseSummaryNow(); }} disabled={busy !== ''} data-testid="tc-summary-release">
               <Send size={18} aria-hidden="true" /> {clinical.summary_released_at ? 'Send the corrected summary' : 'Release to the patient'}

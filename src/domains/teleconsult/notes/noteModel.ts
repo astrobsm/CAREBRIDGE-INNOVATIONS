@@ -13,6 +13,37 @@ import type { TranscriptPart } from '../teleconsultService';
 export const NOTE_TEXT_MAX = 4000;
 export const DIAGNOSES_MAX = 8;
 
+/**
+ * Asked at the start of the call (master prompt section 9), so the clinician
+ * knows where to send help in an emergency. Recorded in the signed note.
+ */
+export interface SafetyChecks {
+  /** Where the patient is now (address or landmark). */
+  location: string;
+  /** A number to call back on if the call drops. */
+  callback: string;
+  privatePlace: '' | 'yes' | 'no';
+  /** Who else is with the patient ('nobody', a name and relationship, …). */
+  present: string;
+  /** The patient still agrees to go ahead by video. */
+  consentConfirmed: boolean;
+  /** Set when the clinician saves the checks. */
+  at?: string;
+}
+
+export const emptySafety = (callback = ''): SafetyChecks => ({ location: '', callback, privatePlace: '', present: '', consentConfirmed: false });
+
+/** What is missing from the safety checks. Empty: complete. */
+export function safetyProblems(s: SafetyChecks | undefined): string[] {
+  const p: string[] = [];
+  if (!s || s.location.trim().length < 3) p.push('Ask where the patient is now.');
+  if (!s || s.callback.replace(/\D/g, '').length < 7) p.push('Record a call-back number.');
+  if (!s || !s.privatePlace) p.push('Ask whether the patient is somewhere private.');
+  if (!s || s.present.trim().length < 2) p.push('Ask who else is with the patient (or write "nobody").');
+  if (!s || !s.consentConfirmed) p.push('Confirm the patient still agrees to go ahead.');
+  return p;
+}
+
 export type DiagnosisKind = 'primary' | 'secondary' | 'differential';
 export interface NoteDiagnosis { description: string; code?: string; type: DiagnosisKind }
 
@@ -38,6 +69,10 @@ export interface TeleNote {
   safetyNet: string;
   /** Filled from the conversation (then checked by the clinician). */
   fromConversation?: { at: string; minutes: number };
+  /** The pre-call safety checks. */
+  safety?: SafetyChecks;
+  /** The patient needs to be seen in person (the booking form opens after signing). */
+  inPersonReview?: boolean;
 }
 
 export const TEXT_FIELDS = [
@@ -103,12 +138,23 @@ export function noteFromDraft(raw: unknown): TeleNote | null {
   n.diagnoses = cleanDiagnoses(r.diagnoses);
   const fc = r.fromConversation as TeleNote['fromConversation'];
   if (fc && typeof fc.at === 'string' && Number.isFinite(fc.minutes)) n.fromConversation = { at: fc.at, minutes: fc.minutes };
+  const s = r.safety as Partial<SafetyChecks> | undefined;
+  if (s && typeof s === 'object') {
+    n.safety = {
+      location: str(s.location, 300), callback: str(s.callback, 30),
+      privatePlace: s.privatePlace === 'yes' || s.privatePlace === 'no' ? s.privatePlace : '',
+      present: str(s.present, 200), consentConfirmed: s.consentConfirmed === true,
+      ...(typeof s.at === 'string' ? { at: s.at.slice(0, 40) } : {}),
+    };
+  }
+  if (r.inPersonReview === true) n.inPersonReview = true;
   return n;
 }
 
 /** What must be there before signing. Empty: ready. */
 export function signProblems(n: TeleNote): string[] {
   const p: string[] = [];
+  if (!n.safety?.at || safetyProblems(n.safety).length) p.push('Complete and save the safety checks.');
   if (n.chiefComplaint.trim().length < 3) p.push('Write the presenting complaint.');
   if (!n.assessment.trim() && !n.diagnoses.length) p.push('Write an assessment or add a diagnosis.');
   if (n.plan.trim().length < 3) p.push('Write the plan.');
@@ -138,6 +184,10 @@ export function buildEncounter(n: TeleNote, ctx: EncounterContext): ClinicalEnco
   const lines = [
     `Teleconsultation (${MODE_WORDS[ctx.callMode]}), booking ${ctx.reference}. No hands-on examination.`,
     ctx.identityCheckedBy ? `Identity confirmed on the call (name and date of birth) by ${ctx.identityCheckedBy}.` : '',
+    n.safety ? `At the start of the call: patient's location ${n.safety.location.trim() || 'not given'}; call-back number ${n.safety.callback.trim() || 'not given'}; `
+      + `${n.safety.privatePlace === 'yes' ? 'in a private place' : n.safety.privatePlace === 'no' ? 'NOT in a private place' : 'privacy not asked'}; `
+      + `others present: ${n.safety.present.trim() || 'not asked'}; ${n.safety.consentConfirmed ? 'agreed to go ahead' : 'agreement to go ahead not recorded'}.` : '',
+    n.inPersonReview ? 'In-person review needed.' : '',
     ctx.recorded
       ? 'The patient agreed to recording for the notes. This note was drafted from the transcript, then checked, edited and signed by the clinician.'
       : 'Not recorded.',

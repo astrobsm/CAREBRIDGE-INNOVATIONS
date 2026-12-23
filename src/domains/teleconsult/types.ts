@@ -72,6 +72,8 @@ export interface TeleconsultBooking {
   call_status: CallStatus;
   cancel_reason: string | null;
   revoked_at: string | null;
+  /** 'revoked' (staff), 'pin_failures' (too many wrong PINs). */
+  revoked_reason?: string | null;
   locked_until: string | null;
   // Phase 2: payment (20270108100000_teleconsult_payment.sql)
   amount_received: number;

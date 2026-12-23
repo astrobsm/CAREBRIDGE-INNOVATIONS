@@ -333,6 +333,8 @@ const note = (o: Partial<TeleNote> = {}): TeleNote => ({
   examination: 'Wound bed pink on camera',
   safetyNet: 'Fever or spreading redness',
   followUp: '2 weeks',
+  // Phase 5: the pre-call safety checks, saved (a note cannot be signed without them).
+  safety: { location: 'Test Street, near the test school', callback: '08030000000', privatePlace: 'yes', present: 'nobody', consentConfirmed: true, at: '2027-01-05T09:01:00Z' },
   ...o,
 });
 const ctx = { patientId: 'p-1', hospitalId: 'h-1', clinicianId: 'u-doc', reference: 'TC-ABC234', callMode: 'video' as const, startedAt: new Date('2027-01-05T09:00:00Z'), endedAt: new Date('2027-01-05T09:20:00Z'), recorded: true, identityCheckedBy: 'Dr Test Doctor', now: new Date('2027-01-05T09:30:00Z') };
@@ -369,7 +371,8 @@ describe('the note', () => {
   });
   it('cannot be signed without a complaint, an assessment or diagnosis, and a plan', () => {
     expect(signProblems(note())).toEqual([]);
-    expect(signProblems(emptyNote('enc-test-0001'))).toHaveLength(3);
+    // complaint, assessment, plan, and (Phase 5) the safety checks
+    expect(signProblems(emptyNote('enc-test-0001'))).toHaveLength(4);
     expect(signProblems(note({ assessment: '' }))).toEqual([]);
     expect(signProblems(note({ assessment: '', diagnoses: [] }))).toHaveLength(1);
   });

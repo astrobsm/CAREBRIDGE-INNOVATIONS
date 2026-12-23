@@ -198,6 +198,6 @@ The owner's choices (23 Dec 2026):
 | 2 Payment | Receipt upload, queue, confirm/reject/amount/refund/waive/late, invoice, receipt PDF | yes: `…_teleconsult_payment.sql` |
 | 3 Video | Provider, token + webhook endpoints, device check, waiting room, call, reconnect, audio and phone fallback, manual test sheet | small: join check + events |
 | 4 Clinical | Pre-call checks, `telemedicine` encounter, prescribing link, summary release, outcomes, recording consent + transcription into the note (5a) | yes: `…_teleconsult_clinical.sql` |
-| 5 Hardening | Security review, accessibility, failure tests, runbook, staff guide, data protection doc, §14 checklist | no |
+| 5 Hardening | Security review, accessibility, failure tests, runbook, staff guide, data protection doc, §14 checklist; staff link and PIN tools, pre-call safety checks, emergency panel, in-person review (§9, §10 gaps found in the review) | yes: `20270112100000_teleconsult_hardening.sql` (and the separate fix `20270112090000_teleconsult_free_slots_midnight.sql`, run first) |
 
 Each phase gets: typecheck, `db:check`, full Vitest, build, SQL tested in PGlite (including the race test with two connections), browser checks at 360 and 1280 px, and its own PR. **Nothing is merged without the owner's approval, and no SQL with a PR is merged before the owner has run it.**
