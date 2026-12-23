@@ -19,6 +19,8 @@ to run again.
 6. `20270112090000_teleconsult_free_slots_midnight.sql` (its own small fix)
 7. `20270112100000_teleconsult_hardening.sql`
 8. `20270113100000_teleconsult_notify_retention.sql` (staff alerts and automatic deletion)
+9. `20270114100000_teleconsult_readiness.sql` (the "Ready to open?" list in Settings; changes no data)
+10. `20270115100000_teleconsult_pilot_invites.sql` (pilot: booking by invitation only)
 11. `20270116100000_teleconsult_load_fixes.sql` (fixes from the load test: busy times and deletion in batches).
     Run it LAST, after `20270114100000_teleconsult_readiness.sql` and
     `20270115100000_teleconsult_pilot_invites.sql`: it replaces the pilot's
@@ -31,7 +33,8 @@ select in_force from app_private.rls_lockdown_state;
 ```
 
 It must say `true`. If it says `false`, or the table does not exist, **do not
-open bookings**. Ask the developer.
+open bookings**. Ask the developer. After file 9, the **Ready to open?** list in
+Settings shows the same answer.
 
 ### 1.2 Server settings (Vercel → Project → Settings → Environment Variables)
 
@@ -57,9 +60,39 @@ Menu → **Video consultations**:
 2. **Availability** tab: each clinician's weekly hours.
    - **End times of 23:50 to 23:59** were a known hang. They are fixed by file 6
      above, but use 23:30 or earlier until that file has been run.
-3. **Settings** tab → **Open booking**. Booking is closed by default.
+3. **Settings** tab → **Ready to open?** Every line should have a tick. A cross
+   says what to do; a question mark means the server could not be asked (run
+   file 9, or check the connection). It checks the bank account, a fee, MDCN
+   number and bookable times for each clinician, someone who can check
+   receipts, the lockdown, and whether the video, transcription and
+   call-history keys are set in Vercel (yes or no only; it never shows a key).
+4. **Settings** tab → **Open booking**. Booking is closed by default. If any
+   line on the ready list is not ticked, the app lists them and asks you to
+   tap **Open anyway**. It does not stop you.
+5. **For the pilot:** Settings tab → **Invitation only**, then invite each pilot
+   patient from the **Invitations** tab (section 2.1).
 
 ## 2. Switching off
+
+### 2.1 Pilot: booking by invitation only
+
+Settings tab → **Invitation only** (off by default). While it is on, the
+booking page tells anyone without an invitation that booking is by invitation
+and to call the clinic. Staff who may book use the **Invitations** tab:
+
+- Enter the patient's mobile number; optionally pick the patient record (the
+  booking is then matched to it), a name and a doctor (both filled in for the
+  patient).
+- **Make the invitation link**, then **WhatsApp (you send it)** or **Copy
+  message**. The link is shown only once.
+- The link works once, for that phone number, for 14 days. **Revoke** stops an
+  unused link. A spent, revoked, expired or wrong-number link gets the same
+  answer, so the page never says which.
+- Press **Let everyone book** to end the pilot. Open invitations keep working.
+- Invitations are deleted automatically one year after they were used, revoked
+  or ran out. The booking keeps its own history line.
+
+### 2.2 Closing booking
 
 Settings tab → **Close booking**. New bookings stop at once. Existing bookings,
 private pages and calls keep working. To stop calls too, remove the three

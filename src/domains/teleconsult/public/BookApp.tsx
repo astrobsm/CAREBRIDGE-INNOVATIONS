@@ -16,12 +16,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, Check as CheckIcon, Video } from 'lucide-react';
 import { Card, Check, Honeypot, Input, TextArea, field, useDraft } from '../../home-care/public/intakeUi';
-import { teleconsultVisitLink } from '../route';
+import { inviteTokenFromSearch, teleconsultVisitLink } from '../route';
 import { CLINIC_ZONE_LABEL, addDays, deviceUsesClinicTime, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { EMERGENCY_SIGNS, SAFETY_CONTENT_STATUS, SAFETY_INTRO, SAFETY_NONE_APPLY, SAFETY_SOME_APPLY, SAFETY_STOP_TEXT, SAFETY_STOP_TITLE, SAFETY_TITLE, withEmergency } from '../content/safety';
 import { CONSENT_ACCEPT, CONSENT_SECTIONS, CONSENT_STATUS, CONSENT_TITLE, CONSENT_VERSION, consentHash } from '../content/consent';
 import { VISIT_KIND_LABEL, type VisitKind } from '../types';
-import { createTeleconsultApi, envConfig, reserveErrorText, TeleconsultApiError, type PublicClinician, type PublicOptions, type ReserveResult, type TeleconsultApi } from './api';
+import { createTeleconsultApi, envConfig, INVITE_INVALID_TEXT, INVITE_ONLY_TEXT, reserveErrorText, TeleconsultApiError, type InviteResult, type PublicClinician, type PublicOptions, type ReserveResult, type TeleconsultApi } from './api';
 import { BankCard, PageShell, SlotPicker, rememberBooking, savedBookings, btnPrimary, btnPlain } from './ui';
 import { bookingProblem, isMinorOn, pinProblem, type BookingDraft } from './validate';
 
@@ -50,7 +50,9 @@ function loadDraft(store: Storage | null): BookingDraft {
 
 const session = (): Storage | null => { try { return window.sessionStorage; } catch { return null; } };
 
-export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
+const currentSearch = (): string => { try { return window.location.search; } catch { return ''; } };
+
+export default function BookApp({ api: injected, search }: { api?: TeleconsultApi; search?: string }) {
   const api = useMemo(() => injected ?? createTeleconsultApi(envConfig()), [injected]);
   const store = useMemo(session, []);
   const [draft, setDraft, clearDraft] = useDraft<BookingDraft>(DRAFT_KEY, store, () => loadDraft(store));
@@ -65,17 +67,45 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
   const [result, setResult] = useState<Extract<ReserveResult, { ok: true }> | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  // A pilot invitation (?invite=): checked by the server, used up by the booking.
+  const inviteToken = useMemo(() => inviteTokenFromSearch(search ?? currentSearch()), [search]);
+  const [invite, setInvite] = useState<Extract<InviteResult, { ok: true }> | null>(null);
+  const [inviteNote, setInviteNote] = useState('');
+  const [inviteChecked, setInviteChecked] = useState(!inviteToken);
 
-  const load = (hospitalId?: string) => {
+  const load = (hospitalId?: string, inv: Extract<InviteResult, { ok: true }> | null = invite) => {
     setLoadError('');
     api.options(hospitalId ?? (draft.hospitalId || null))
       .then(o => {
         setOptions(o);
         if (o.hospital_id && o.hospital_id !== draft.hospitalId) setDraft({ hospitalId: o.hospital_id, clinicianId: '', startsAt: '' });
+        // The invitation's doctor, when they still take video consultations here.
+        const c = inv && inv.hospital_id === o.hospital_id && inv.clinician_id ? o.clinicians?.find(x => x.id === inv.clinician_id) : null;
+        if (c && (draft.clinicianId === '' || o.hospital_id !== draft.hospitalId)) {
+          setDraft({ hospitalId: o.hospital_id ?? '', clinicianId: c.id, startsAt: '', visitKind: c.fee_follow_up != null ? 'follow_up' : 'new' });
+        }
       })
       .catch((e: unknown) => setLoadError(e instanceof TeleconsultApiError ? e.message : 'The page could not load. Try again.'));
   };
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
+  const start = async () => {
+    if (!inviteToken) { load(); return; }
+    try {
+      const r = await api.invite(inviteToken);
+      if (r.ok) {
+        setInvite(r);
+        if (r.patient_name && !draft.fullName) setDraft({ fullName: r.patient_name });
+        setInviteChecked(true);
+        load(r.hospital_id, r);
+        return;
+      }
+      setInviteNote(r.error === 'rate_limited' ? 'Too many tries from this connection. Wait an hour, or call the clinic.' : r.error === 'closed' ? '' : INVITE_INVALID_TEXT);
+    } catch {
+      setInviteNote('The invitation could not be checked. If booking is by invitation only, reload the page to try again.');
+    }
+    setInviteChecked(true);
+    load();
+  };
+  useEffect(() => { void start(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
 
   const emergency = options?.emergency_number || '112';
   const clinician = options?.clinicians?.find(c => c.id === draft.clinicianId) ?? null;
@@ -112,9 +142,12 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
         reason: draft.reason.trim(), safetyConfirmed: draft.safety === 'none',
         consent: { accepted: draft.consent, version: CONSENT_VERSION, hash },
         pin, website, fillSeconds: Math.round((Date.now() - startedAt.current) / 1000),
+        ...(invite && inviteToken ? { invite: inviteToken } : {}),
       });
       if (!r.ok) {
         setError(reserveErrorText(r, emergency));
+        // A spent or wrong invitation: book without it (when the clinic allows that).
+        if (r.error === 'invite_invalid') { setInvite(null); setInviteNote(INVITE_INVALID_TEXT); }
         if (r.error === 'slot_taken') { setDraft({ startsAt: '' }); setStep('slot'); top(); }
         return;
       }
@@ -142,12 +175,23 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
       </PageShell>
     );
   }
-  if (!options) return <PageShell title={BOOK_TITLE}><p className="text-sm text-gray-600" role="status">Loading…</p></PageShell>;
+  if (!options || !inviteChecked) return <PageShell title={BOOK_TITLE}><p className="text-sm text-gray-600" role="status">Loading…</p></PageShell>;
 
   if (!options.open) {
     return (
       <PageShell title={BOOK_TITLE}>
         <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm" data-testid="tc-closed">Online video consultations are not open at the moment. Please call the clinic to book.</p>
+        <SavedBookings saved={saved} />
+      </PageShell>
+    );
+  }
+
+  // Pilot: booking by invitation only, and no usable invitation.
+  if (options.invite_only && !invite && step !== 'done') {
+    return (
+      <PageShell title={BOOK_TITLE}>
+        {inviteNote && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="alert" data-testid="tc-invite-note">{inviteNote}</p>}
+        <p className="rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm" data-testid="tc-invite-only">{INVITE_ONLY_TEXT}</p>
         <SavedBookings saved={saved} />
       </PageShell>
     );
@@ -177,6 +221,12 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
   return (
     <PageShell title={BOOK_TITLE}>
       {otherZone && <p className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-sm" data-testid="tc-zone-note">All times are {CLINIC_ZONE_LABEL}.</p>}
+      {invite && (
+        <p className="rounded-lg border border-teal-300 bg-teal-50 p-2.5 text-sm" data-testid="tc-invited">
+          The clinic invited you to book. Use the mobile number ending <strong>{invite.phone_end}</strong>; the invitation works once.
+        </p>
+      )}
+      {!invite && inviteNote && <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm" role="status" data-testid="tc-invite-note">{inviteNote}</p>}
       <Steps step={step} />
       {stepIndex >= 0 && <p ref={stepNow} tabIndex={-1} className="sr-only" data-testid="tc-step-now">Step {stepIndex + 1} of {STEP_NAMES.length}: {STEP_NAMES[stepIndex][1]}</p>}
       {error && <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert" data-testid="tc-error">{error}</p>}

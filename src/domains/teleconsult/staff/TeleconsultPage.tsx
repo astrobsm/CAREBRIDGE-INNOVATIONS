@@ -2,6 +2,7 @@
  * /teleconsultations — the staff screen for video consultations.
  *   Bookings      held (waiting for payment), upcoming, past; match the patient, cancel, waive
  *   Payments      receipts to check, refunds to pay back (payments role)
+ *   Invitations   pilot: invite a patient by link (book role)
  *   Availability  weekly times, one-off openings and blocked dates per clinician
  *   Settings      fee, bank account, clinicians, the rules (hospital admin)
  * Online only (no device copy): see teleconsultService.ts.
@@ -21,8 +22,9 @@ import PaymentsPanel from './PaymentsPanel';
 import { listPendingProofs } from '../teleconsultService';
 import AvailabilityPanel from './AvailabilityPanel';
 import SettingsPanel from './SettingsPanel';
+import InvitesPanel from './InvitesPanel';
 
-type Tab = 'bookings' | 'payments' | 'availability' | 'settings';
+type Tab = 'bookings' | 'payments' | 'invitations' | 'availability' | 'settings';
 
 export default function TeleconsultPage() {
   const { user } = useAuth();
@@ -34,11 +36,12 @@ export default function TeleconsultPage() {
   useEffect(() => { if (!hospitalId && user?.hospitalId) setHospitalId(user.hospitalId); }, [user?.hospitalId, hospitalId]);
   useEffect(() => { if (!hospitalId && hospitals.length === 1) setHospitalId(hospitals[0].id); }, [hospitals, hospitalId]);
 
-  const tab: Tab = (['bookings', 'payments', 'availability', 'settings'] as const).find(t => t === params.get('tab')) ?? 'bookings';
+  const tab: Tab = (['bookings', 'payments', 'invitations', 'availability', 'settings'] as const).find(t => t === params.get('tab')) ?? 'bookings';
   const setTab = (t: Tab) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
   const tabs = useMemo(() => ([
     ['bookings', 'Bookings', canTeleconsult(role, 'view')],
     ['payments', 'Payments', canTeleconsult(role, 'payments')],
+    ['invitations', 'Invitations', canTeleconsult(role, 'book')],
     ['availability', 'Availability', canTeleconsult(role, 'manage') || canTeleconsult(role, 'book')],
     ['settings', 'Settings', canTeleconsult(role, 'manage')],
   ] as const).filter(([, , ok]) => ok), [role]);
@@ -92,6 +95,7 @@ export default function TeleconsultPage() {
         <>
           {tab === 'bookings' && <BookingsPanel hospitalId={hospitalId} role={role ?? ''} focusId={params.get('booking')} />}
           {tab === 'payments' && canPay && <PaymentsPanel hospitalId={hospitalId} onCount={setPending} />}
+          {tab === 'invitations' && canTeleconsult(role, 'book') && <InvitesPanel hospitalId={hospitalId} />}
           {tab === 'availability' && <AvailabilityPanel hospitalId={hospitalId} role={role ?? ''} userId={user.id} />}
           {tab === 'settings' && canTeleconsult(role, 'manage') && <SettingsPanel hospitalId={hospitalId} />}
         </>

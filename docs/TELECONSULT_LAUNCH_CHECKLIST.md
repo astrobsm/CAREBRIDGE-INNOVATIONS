@@ -77,15 +77,19 @@ Phase 5 also tested:
 | RLS lockdown applied in production | **Not checked by me.** The owner runs `select in_force from app_private.rls_lockdown_state;` (see the runbook). Do not go live if it is not in force. |
 | Notifications (§11): staff alerts and push | Done (20270113100000). A bell on every open staff device, pushed once to the staff concerned by the first open device. No new keys. Nothing is sent to patients automatically; their calendar file reminds them the day before and 15 minutes before. Alerts wait if no staff device is open. |
 | Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
+| Pilot: booking by invitation only | Done (20270115100000). Per hospital, off by default. An invitation is a 64-character link (only its hash is kept), works once, for one phone number, for 14 days, and can be revoked. Tested in Postgres, both RLS states, including two bookings racing for one invitation. The page wording is **DRAFT**. |
 | Accessibility | Done for the issues found: labels added, focus moves to each new step on the booking and call pages. No automated checker (axe) was run. |
 | Automatic deletion after the retention period | Done (20270113100000; in batches since 20270116100000, so a backlog never stops it), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
 ## 3. What the owner must do before launch (§14)
 
 None of these can be done in code. All are **not done** until the owner says so.
+Settings → Video consultations → **Ready to open?** checks the items marked
+(✓ in the app) and says what is missing (file `20270114100000_teleconsult_readiness.sql`).
 
-- [ ] Set the fee, bank account, clinicians and availability.
-- [ ] Decide who checks payments, and cover evenings and weekends.
+- [ ] Set the fee, bank account, clinicians and availability. (✓ in the app)
+- [ ] Decide who checks payments, and cover evenings and weekends. (The app
+  checks that at least one active member of staff can; the rota is yours.)
 - [ ] Approve the consent, emergency and refund wording, with legal review.
   This includes the new Phase 5 wording:
   - the new-link message;
@@ -97,9 +101,12 @@ None of these can be done in code. All are **not done** until the owner says so.
   agreements (LiveKit, Deepgram). Answer the lawyer questions in
   `TELECONSULT_DATA_PROTECTION.md`.
 - [ ] Confirm professional indemnity cover includes teleconsultation.
-- [ ] Add the server secrets in Vercel. The runbook lists each name.
+- [ ] Add the server secrets in Vercel. The runbook lists each name. (✓ in the
+  app, except `ANTHROPIC_API_KEY`)
 - [ ] Review and merge the migrations. Run the SQL first, in the runbook's
   order.
-- [ ] Confirm the RLS lockdown is in force in production.
+- [ ] Confirm the RLS lockdown is in force in production. (✓ in the app)
 - [ ] Run the manual test sheet on real phones, including steps 38–47.
 - [ ] Pilot with 10 to 20 known follow-up patients before opening to the public.
+  The tools exist (20270115100000): Settings → **Invitation only**, then the
+  **Invitations** tab. Turn it off to open to the public.
