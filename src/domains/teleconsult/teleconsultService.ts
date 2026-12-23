@@ -12,6 +12,7 @@ import type { StaffCallView } from './video/callApi';
 import type { PushNotificationPayload } from '../../services/webPushService';
 import { isTeleAlert, type TeleAlert } from './alerts/alerts';
 import { READINESS_MIGRATION_FILE } from './readiness';
+import { REPORT_MIGRATION_FILE, isTeleReport, type TeleReport } from './report/report';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
@@ -21,7 +22,7 @@ export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_telec
 export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
 export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
 export const PILOT_MIGRATION_FILE = 'supabase/migrations/20270115100000_teleconsult_pilot_invites.sql';
-export { READINESS_MIGRATION_FILE };
+export { READINESS_MIGRATION_FILE, REPORT_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -50,7 +51,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
+    const file = /app_teleconsult_report/i.test(msg) ? REPORT_MIGRATION_FILE
+      : /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
       : /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
       : /app_teleconsult_readiness/i.test(msg) ? READINESS_MIGRATION_FILE
       : /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
@@ -457,6 +459,15 @@ export const revokeInvite = (id: string, deps: Partial<Deps> = {}) =>
   rpc<{ ok: true; already?: boolean } | { ok: false; error: 'used' }>('app_teleconsult_revoke_invite', { p_id: id }, deps);
 
 /** Days after signing that the transcript is kept (mirrors app_teleconsult_keep). */
+// ── The Report tab (20270119100000) ───────────────────────────────────────
+
+/** The report for Lagos days from..to (both included), optionally one clinician. Practice bookings are left out by the server. */
+export async function fetchReport(q: { hospitalId: string; from: string; to: string; clinicianId?: string | null }, deps: Partial<Deps> = {}): Promise<TeleReport> {
+  const r = await rpc<unknown>('app_teleconsult_report', { p_hospital: q.hospitalId, p_from: q.from, p_to: q.to, p_clinician: q.clinicianId || null }, deps);
+  if (!isTeleReport(r)) throw new TeleconsultError('The server sent a report this app cannot read. Refresh the app and try again.', 'server');
+  return r;
+}
+
 export const TRANSCRIPT_KEEP_DAYS = 30;
 export function transcriptDeleted(signedAt: string | null | undefined, parts: number, now: number = Date.now()): boolean {
   if (!signedAt || parts > 0) return false;

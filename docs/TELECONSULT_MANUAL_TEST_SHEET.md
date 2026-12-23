@@ -101,6 +101,21 @@ Use a new test booking. Speak made-up symptoms only.
 | 55 | Invite again, then **Revoke**; open that link | The same "cannot be used" message | |
 | 56 | Settings → **Let everyone book**; open the booking page without a link | The normal booking form | |
 
+## Report tab (20270119100000)
+
+Number these after the steps above when the practice-bookings and follow-up
+steps are in this sheet.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| R1 | Sign in as a nurse | No **Report** tab | |
+| R2 | Sign in as the accountant → **Report** | This month's report loads; the money matches the Payments tab for the receipts you accepted | |
+| R3 | **Last month**, then **Choose dates** with the end before the start | Last month loads; the wrong dates say "Choose a start date on or before the end date" and nothing loads | |
+| R4 | Make a practice booking, pay and accept its receipt; reload the report | Nothing changes: practice bookings are never counted | |
+| R5 | Choose one clinician | Only their appointments and money | |
+| R6 | **Download PDF**, on a phone and on a laptop | The same numbers; "NGN" for naira; no patient names or phone numbers; page numbers at the foot | |
+| R7 | On a phone (360 px wide) | The tables show as cards; nothing runs off the screen | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

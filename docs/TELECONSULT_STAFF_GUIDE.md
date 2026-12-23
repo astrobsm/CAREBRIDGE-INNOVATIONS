@@ -52,6 +52,20 @@ On each booking:
 4. **Refunds due**: after you pay the money back, mark it as refunded with a
    note.
 
+### 3.1 Report tab (payments staff)
+
+- Choose **This month**, **Last month** or **Choose dates**, and all clinicians
+  or one. Dates are Nigeria time; the end date is included.
+- It shows the appointments in the period by how they ended, how they were
+  paid, the money (received, refunded, net) by clinician, week and month,
+  refunds still owed (by booking reference), how long receipts waited to be
+  checked, the calls, and the invitations.
+- Money is counted on the day the receipt was **accepted** (not the day the
+  patient paid), and refunds on the day they were marked **refunded**.
+- **Download PDF** saves the same report. It has no patient names or phone
+  numbers; keep it with the accounts.
+- Practice bookings are never counted.
+
 ## 4. The patient's link and PIN
 
 Use this when the patient lost the link, forgot the PIN, is locked out after

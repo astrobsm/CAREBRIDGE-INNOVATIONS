@@ -5,6 +5,7 @@
  *   Invitations   pilot: invite a patient by link (book role)
  *   Availability  weekly times, one-off openings and blocked dates per clinician
  *   Settings      fee, bank account, clinicians, the rules (hospital admin)
+ *   Report        appointments, payments, takings, receipt waits, calls (payments role)
  * Online only (no device copy): see teleconsultService.ts.
  */
 
@@ -23,8 +24,9 @@ import { listPendingProofs } from '../teleconsultService';
 import AvailabilityPanel from './AvailabilityPanel';
 import SettingsPanel from './SettingsPanel';
 import InvitesPanel from './InvitesPanel';
+import ReportPanel from './ReportPanel';
 
-type Tab = 'bookings' | 'payments' | 'invitations' | 'availability' | 'settings';
+type Tab = 'bookings' | 'payments' | 'invitations' | 'availability' | 'settings' | 'report';
 
 export default function TeleconsultPage() {
   const { user } = useAuth();
@@ -36,7 +38,7 @@ export default function TeleconsultPage() {
   useEffect(() => { if (!hospitalId && user?.hospitalId) setHospitalId(user.hospitalId); }, [user?.hospitalId, hospitalId]);
   useEffect(() => { if (!hospitalId && hospitals.length === 1) setHospitalId(hospitals[0].id); }, [hospitals, hospitalId]);
 
-  const tab: Tab = (['bookings', 'payments', 'invitations', 'availability', 'settings'] as const).find(t => t === params.get('tab')) ?? 'bookings';
+  const tab: Tab = (['bookings', 'payments', 'invitations', 'availability', 'settings', 'report'] as const).find(t => t === params.get('tab')) ?? 'bookings';
   const setTab = (t: Tab) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
   const tabs = useMemo(() => ([
     ['bookings', 'Bookings', canTeleconsult(role, 'view')],
@@ -44,6 +46,7 @@ export default function TeleconsultPage() {
     ['invitations', 'Invitations', canTeleconsult(role, 'book')],
     ['availability', 'Availability', canTeleconsult(role, 'manage') || canTeleconsult(role, 'book')],
     ['settings', 'Settings', canTeleconsult(role, 'manage')],
+    ['report', 'Report', canTeleconsult(role, 'payments')],
   ] as const).filter(([, , ok]) => ok), [role]);
 
   // The count on the Payments tab: receipts waiting to be checked.
@@ -98,6 +101,7 @@ export default function TeleconsultPage() {
           {tab === 'invitations' && canTeleconsult(role, 'book') && <InvitesPanel hospitalId={hospitalId} />}
           {tab === 'availability' && <AvailabilityPanel hospitalId={hospitalId} role={role ?? ''} userId={user.id} />}
           {tab === 'settings' && canTeleconsult(role, 'manage') && <SettingsPanel hospitalId={hospitalId} />}
+          {tab === 'report' && canPay && <ReportPanel hospitalId={hospitalId} practiceName={hospitals.find(h => h.id === hospitalId)?.name ?? 'AstroHEALTH'} />}
         </>
       )}
     </div>
