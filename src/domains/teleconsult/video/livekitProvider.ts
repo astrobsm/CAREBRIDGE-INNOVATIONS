@@ -73,24 +73,7 @@ export const livekitProvider: VideoProvider = {
     await room.connect(opts.url, opts.token);
     h.onState('connected');
     peerState();
-    // Only the error's name goes to the console (for support), never call details.
-    const note = (what: string, err: unknown) => console.warn(`[call] ${what} could not start: ${(err as { name?: string })?.name ?? 'Error'}`);
-    try {
-      await room.localParticipant.setMicrophoneEnabled(true);
-    } catch (err) {
-      note('microphone', err);
-      h.onDeviceProblem('Your microphone could not be started. The other person cannot hear you; use the chat or ask to continue by phone.');
-    }
-    if (!opts.audioOnly) {
-      try {
-        await room.localParticipant.setCameraEnabled(true);
-      } catch (err) {
-        note('camera', err);
-        h.onDeviceProblem('Your camera could not be started. The call continues with sound only.');
-      }
-    }
-
-    return {
+    const api: VideoCall = {
       async setMicrophone(on) {
         try { await room.localParticipant.setMicrophoneEnabled(on); return on; } catch { return !on; }
       },
@@ -119,6 +102,34 @@ export const livekitProvider: VideoProvider = {
         ended = true;
         await room.disconnect(true);
       },
+      audioTracks() {
+        const local = room.localParticipant.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ?? null;
+        const peer = [...room.remoteParticipants.values()][0];
+        const remote = peer?.getTrackPublication(Track.Source.Microphone)?.track?.mediaStreamTrack ?? null;
+        return { local, remote };
+      },
     };
+    // The page gets the call as soon as the room is joined. Starting the
+    // microphone and camera (below) can take a while on a poor network, and
+    // the clinician's notes recorder must not wait for the camera.
+    h.onLive?.(api);
+    // Only the error's name goes to the console (for support), never call details.
+    const note = (what: string, err: unknown) => console.warn(`[call] ${what} could not start: ${(err as { name?: string })?.name ?? 'Error'}`);
+    try {
+      await room.localParticipant.setMicrophoneEnabled(true);
+    } catch (err) {
+      note('microphone', err);
+      h.onDeviceProblem('Your microphone could not be started. The other person cannot hear you; use the chat or ask to continue by phone.');
+    }
+    if (!opts.audioOnly) {
+      try {
+        await room.localParticipant.setCameraEnabled(true);
+      } catch (err) {
+        note('camera', err);
+        h.onDeviceProblem('Your camera could not be started. The call continues with sound only.');
+      }
+    }
+
+    return api;
   },
 };

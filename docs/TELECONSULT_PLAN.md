@@ -139,7 +139,21 @@ call:     not_started → patient_waiting → in_progress → ended
 - `livekitProvider` connects with `adaptiveStream`, `dynacast` and simulcast at 360p or lower. `livekit-client` loads through `import()` only after the device check passes, so it is not in the EMR or booking bundles. A build guard asserts this, as the precache guard does.
 - Tokens last 10 minutes and carry one random room name, opaque identities (`p-<random>` / `s-<random>`), and publish permission for camera and microphone only; staff also get screen share. Ending a visit calls `deleteRoom`.
 - Reconnection: on a drop, the call stays open for 5 minutes, then the screen offers "Continue by phone". The clinician then sees the call-back number and records `call_mode = 'phone'`.
-- Recording, transcription and AI are not used. The text chat is not stored.
+- The text chat is not stored.
+- **Changed in Phase 4 (owner's decision, 23 Dec 2026):** the call's sound is transcribed into the note. Video is never recorded. See section 5a.
+
+## 5a. Recording and transcription (Phase 4)
+
+The owner's choices (23 Dec 2026):
+
+- **Consent:** the patient answers yes or no on the join screen. If yes, transcription starts by itself once the clinician lets them in. If no, the call goes ahead without it. The patient can stop it (or allow it) at any time during the call. Every change is logged in the booking history. Phone calls are never transcribed.
+- **Transcriber:** Deepgram (`nova-3-medical`), called from the server only (`api/teleconsult-transcribe.js`). The key is `DEEPGRAM_API_KEY` in Vercel. Requests carry `mip_opt_out=true`, so Deepgram keeps the sound only while it processes it and does not use it for model training.
+- **No audio is kept:** the clinician's browser cuts the sound into one-minute pieces (two channels: clinician, patient) and sends each one. The server first asks the database whether recording is allowed, then sends the piece to Deepgram, and stores only the text lines. The sound is never written to storage, the database or the device. When the patient presses Stop, the minute in progress is thrown away unsent; minutes already sent stay in the transcript.
+- **The note:** the clinician presses "Fill the note from the conversation". The transcript, with the patient's name and identifiers removed, goes to the practice's existing assistant service, which fills only the empty sections. The clinician edits every section and signs. Only the signed note becomes a `telemedicine` encounter in the record. A draft is saved on the booking until it is signed.
+- **After signing:** the clinician can release a plain-language summary to the patient's private page. The summary is never shown before release.
+- **Controlled drugs** are refused on a prescription opened from a teleconsultation (A9).
+- **Outcomes:** patient did not come (15 minutes after the start, if they never joined), clinician did not come (manager only), technical failure (with a note). A booking is completed only by signing its note.
+- **Cross-border:** Deepgram processes the sound outside Nigeria. This is added to R5 for the lawyer.
 
 ## 6. Risks
 
@@ -149,7 +163,7 @@ call:     not_started → patient_waiting → in_progress → ended
 | R2 | `appointments` are offline-first. A staff appointment made on a device that has not synced yet is invisible to the reserve check. | The diary shows a clash warning when a synced appointment overlaps a teleconsultation. Staff are told to sync before opening availability. A database check cannot cover unsynced data. |
 | R3 | Clinicians' times in `appointments` are a date + `HH:mm` text, not TIMESTAMPTZ. | Compare as `(appointment_date + appointment_time) AT TIME ZONE 'Africa/Lagos'`. Nigeria has no daylight saving, so this is exact. |
 | R4 | With hospital scoping on, a `patient`-class row with NULL patient_id must still be visible to that hospital's staff. | The scoped policy uses `app_can_access_patient(patient_id, hospital_id)`. I will confirm in PGlite that it allows NULL patient_id with a matching hospital; if not, register as `hospital` class. |
-| R5 | LiveKit Cloud processes media outside Nigeria (NDPA cross-border conditions). | Listed for the lawyer in the data protection document; the provider interface allows a self-hosted server later. |
+| R5 | LiveKit Cloud processes media outside Nigeria, and so does Deepgram for transcription (NDPA cross-border conditions). | Listed for the lawyer in the data protection document; the provider interface allows a self-hosted server later. |
 | R6 | The service worker queues unknown `/api` POSTs with a fake 202. | D8, with a test. |
 | R7 | One person with many phone numbers could block the diary. | 2 holds per phone, 3 reserves per IP per hour, 60-minute holds. |
 | R8 | Push cannot be sent from a patient's action (D10). | Queue badge with polling; push when staff devices see the change. |
@@ -183,7 +197,7 @@ call:     not_started → patient_waiting → in_progress → ended
 | 1 Booking | Settings, clinicians, availability, booking page, private page (hold + bank details), staff list, patient matching, diary | yes: `…_teleconsult_booking.sql` |
 | 2 Payment | Receipt upload, queue, confirm/reject/amount/refund/waive/late, invoice, receipt PDF | yes: `…_teleconsult_payment.sql` |
 | 3 Video | Provider, token + webhook endpoints, device check, waiting room, call, reconnect, audio and phone fallback, manual test sheet | small: join check + events |
-| 4 Clinical | Pre-call checks, `telemedicine` encounter, prescribing link, summary release, outcomes | maybe: summary column |
+| 4 Clinical | Pre-call checks, `telemedicine` encounter, prescribing link, summary release, outcomes, recording consent + transcription into the note (5a) | yes: `…_teleconsult_clinical.sql` |
 | 5 Hardening | Security review, accessibility, failure tests, runbook, staff guide, data protection doc, §14 checklist | no |
 
 Each phase gets: typecheck, `db:check`, full Vitest, build, SQL tested in PGlite (including the race test with two connections), browser checks at 360 and 1280 px, and its own PR. **Nothing is merged without the owner's approval, and no SQL with a PR is merged before the owner has run it.**

@@ -398,7 +398,9 @@ export type EncounterType =
   // descriptions for every type live in clinical/data/encounterTypes.ts.
   | 'pre_operative'
   | 'post_operative'
-  | 'wound_review';
+  | 'wound_review'
+  // A video / sound / phone teleconsultation (teleconsult/notes), signed from the call page.
+  | 'telemedicine';
 
 // Encounter Category for UI grouping
 export type EncounterCategory = 'initial' | 'follow_up';

@@ -8,11 +8,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase as defaultSupabase } from '../../services/supabaseClient';
 import type { TeleconsultAvailability, TeleconsultBooking, TeleconsultClinician, TeleconsultProof, TeleconsultSettings } from './types';
+import type { StaffCallView } from './video/callApi';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
 export const RESCHEDULE_MIGRATION_FILE = 'supabase/migrations/20270109100000_teleconsult_reschedule.sql';
 export const VIDEO_MIGRATION_FILE = 'supabase/migrations/20270110100000_teleconsult_video.sql';
+export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_teleconsult_clinical.sql';
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -41,7 +43,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /moved_from|staff_reschedule|reschedule|move_slots/i.test(msg) ? RESCHEDULE_MIGRATION_FILE
+    const file = /recording|signed_at|signed_by|summary_|outcome_|transcript|note_draft|identity_checked|clinical_state|release_summary|set_outcome|app_teleconsult_sign/i.test(msg) ? CLINICAL_MIGRATION_FILE
+      : /moved_from|staff_reschedule|reschedule|move_slots/i.test(msg) ? RESCHEDULE_MIGRATION_FILE
       : /payment|proof|amount_received|refund|waive|invoice_id/i.test(msg) ? PAYMENT_MIGRATION_FILE : TELECONSULT_MIGRATION_FILE;
     return new TeleconsultError(`Teleconsultations are not set up on the server yet. An administrator must run ${file} in Supabase.`, 'not_installed');
   }
@@ -66,7 +69,7 @@ async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T>
   return res.data;
 }
 
-export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, created_at, updated_at';
+export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, encounter_id, recording_consent, signed_at, signed_by_name, summary_released_at, outcome_note, outcome_by_name, created_at, updated_at';
 
 export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
@@ -261,3 +264,73 @@ export async function staffReschedule(bookingId: string, startsAt: string, reaso
   return r;
 }
 
+
+// ── Phase 4: the clinical side (the booking's clinician; the server checks it) ──
+
+export interface ClinicalState {
+  ok: true;
+  booking_status: string;
+  recording_consent: boolean | null;
+  recording_consent_at: string | null;
+  /** NULL: the sound may be turned into text now; otherwise why not. */
+  recording_refusal: 'no_consent' | 'signed' | 'phone' | 'not_in_call' | null;
+  identity_checked_at: string | null;
+  identity_checked_by_name: string | null;
+  note_draft: Record<string, unknown> | null;
+  note_draft_at: string | null;
+  encounter_id: string | null;
+  signed_at: string | null;
+  signed_by_name: string | null;
+  summary_text: string | null;
+  summary_released_at: string | null;
+  transcript_parts: number;
+  transcript_seconds: number | string;
+  /** The number for the next recorded minute. */
+  transcript_next_seq: number;
+  call: StaffCallView;
+}
+
+export type ClinicalResult = ClinicalState | { ok: false; error: string; booking_status?: string };
+
+export interface TranscriptPart { seq: number; seconds: number | string; utterances: { who: 'clinician' | 'patient'; start: number; text: string }[] }
+
+export const clinicalState = (bookingId: string, deps: Partial<Deps> = {}) =>
+  rpc<ClinicalState>('app_teleconsult_clinical_state', { p_booking: bookingId }, deps);
+export const markIdentityChecked = (bookingId: string, deps: Partial<Deps> = {}) =>
+  rpc<ClinicalResult>('app_teleconsult_identity_checked', { p_booking: bookingId }, deps);
+export const saveNoteDraft = (bookingId: string, draft: Record<string, unknown>, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; saved_at: string } | { ok: false; error: string }>('app_teleconsult_save_note_draft', { p_booking: bookingId, p_draft: draft }, deps);
+export async function getTranscript(bookingId: string, deps: Partial<Deps> = {}): Promise<TranscriptPart[]> {
+  const r = await rpc<{ ok: true; parts: TranscriptPart[] }>('app_teleconsult_transcript', { p_booking: bookingId }, deps);
+  return r.parts ?? [];
+}
+export const signTeleconsult = (bookingId: string, encounterId: string, deps: Partial<Deps> = {}) =>
+  rpc<ClinicalResult>('app_teleconsult_sign', { p_booking: bookingId, p_encounter: encounterId }, deps);
+export const releaseSummary = (bookingId: string, text: string, deps: Partial<Deps> = {}) =>
+  rpc<ClinicalResult>('app_teleconsult_release_summary', { p_booking: bookingId, p_text: text }, deps);
+
+export type OutcomeKind = 'no_show_patient' | 'no_show_clinician' | 'technical_failure';
+export const setOutcome = (bookingId: string, outcome: OutcomeKind, note: string, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; booking_status: string } | { ok: false; error: string; booking_status?: string }>(
+    'app_teleconsult_set_outcome', { p_booking: bookingId, p_outcome: outcome, p_note: note.trim() || null }, deps);
+
+/** A refusal of the clinical functions, in words for the clinician. */
+export function clinicalRefusal(r: { error: string; booking_status?: string }): string {
+  switch (r.error) {
+    case 'not_in_call': return 'The patient has not been let into the call yet.';
+    case 'signed': case 'already_signed': return 'This note is already signed. Add anything further as a new entry in the patient\'s record.';
+    case 'call_open': return 'End the consultation first, then sign the note.';
+    case 'identity_not_checked': return 'Confirm the patient\'s identity (name and date of birth) before signing.';
+    case 'not_matched': return 'Match this booking to the patient\'s record first.';
+    case 'not_signed': return 'Sign the note first; then release the summary.';
+    case 'length': return 'The summary must be 20 to 6,000 characters.';
+    case 'shape': return 'The note could not be saved (too long or damaged). Shorten it and try again.';
+    case 'too_early': return 'It is too early to record that: wait until 15 minutes after the start time.';
+    case 'patient_came': return 'The patient joined, so this was not a no-show.';
+    case 'clinician_came': return 'The clinician joined, so this was not a clinician no-show.';
+    case 'note': return 'Say what went wrong (3 to 300 characters).';
+    case 'outcome': return 'Choose an outcome.';
+    case 'status': return `Nothing was changed: the booking is already "${(r.booking_status ?? 'closed').replace(/_/g, ' ')}".`;
+    default: return 'Nothing was changed. Refresh and try again.';
+  }
+}

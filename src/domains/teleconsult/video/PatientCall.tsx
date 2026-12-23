@@ -1,5 +1,6 @@
 /**
- * The patient joins: camera check → waiting room → the call → ended.
+ * The patient joins: camera check → the recording question → waiting room →
+ * the call (with a button to stop the recording) → ended.
  * Loaded only when the patient presses Join (VisitApp lazy-loads it), and the
  * video library only once the call itself starts.
  */
@@ -11,9 +12,11 @@ import CallView, { type TokenAnswer } from './CallView';
 import { createCallApi, patientRefusalText, CallApiError, type CallApi, type PatientCallResult } from './callApi';
 import { livekitProvider } from './livekitProvider';
 import type { VideoProvider } from './VideoProvider';
+import { RECORDING_CONSENT_VERSION, RecordingBar, RecordingQuestion, type RecordingControls } from './RecordingChoice';
 
 type Step =
   | { s: 'check' }
+  | { s: 'consent' }
   | { s: 'waiting'; clinicianHere: boolean }
   | { s: 'call'; first: { url: string; token: string } }
   | { s: 'phone' }
@@ -24,13 +27,15 @@ type Step =
 const btnPrimary = 'min-h-[48px] px-4 rounded-xl bg-teal-700 text-white font-semibold disabled:opacity-50';
 const btnPlain = 'min-h-[48px] px-4 rounded-xl border border-gray-300 bg-white text-gray-900 font-medium disabled:opacity-50';
 
-export default function PatientCall({ token, pin, clinicianName, clock, onClose, api: injectedApi, provider = livekitProvider }: {
+export default function PatientCall({ token, pin, clinicianName, clock, onClose, api: injectedApi, provider = livekitProvider, recording }: {
   token: string; pin: string; clinicianName: string;
   /** "10:45" in clinic time. */
   clock: (iso: string) => string;
   /** Back to the booking page (reloads it). */
   onClose: () => void;
   api?: CallApi; provider?: VideoProvider;
+  /** The recording question (absent: not asked, nothing recorded). */
+  recording?: RecordingControls;
 }) {
   const api = useMemo(() => injectedApi ?? createCallApi(), [injectedApi]);
   const [step, setStepRaw] = useState<Step>({ s: 'check' });
@@ -42,6 +47,9 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
   }, []);
   const [choice, setChoice] = useState<DeviceChoice>({ audioOnly: false });
   const [note, setNote] = useState('');
+  const [recChoice, setRecChoice] = useState<boolean | null>(null);
+  const [recBusy, setRecBusy] = useState(false);
+  const [recProblem, setRecProblem] = useState('');
 
   const apply = useCallback((r: PatientCallResult): Step | null => {
     if (r.ok && r.state === 'admitted') return { s: 'call', first: { url: r.url, token: r.token } };
@@ -74,6 +82,30 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
 
   const ready = async (c: DeviceChoice) => {
     setChoice(c);
+    if (recording) {
+      try { setRecChoice(await recording.ask()); } catch { /* asked again below */ }
+      setRecProblem('');
+      setStep({ s: 'consent' });
+      return;
+    }
+    await join();
+  };
+
+  const answer = async (allow: boolean) => {
+    if (!recording) return;
+    setRecBusy(true);
+    setRecProblem('');
+    try {
+      setRecChoice(await recording.set(allow, RECORDING_CONSENT_VERSION));
+      await join();
+    } catch {
+      setRecProblem('Your answer could not be saved. Check the connection and try again.');
+    } finally {
+      setRecBusy(false);
+    }
+  };
+
+  const join = async () => {
     setNote('');
     try {
       const r = await api.patient(token, pin);
@@ -126,6 +158,9 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
   if (step.s === 'check') {
     return <DeviceCheck onReady={c => void ready(c)} onCancel={onClose} />;
   }
+  if (step.s === 'consent') {
+    return <RecordingQuestion current={recChoice} onAnswer={a => void answer(a)} onSkip={() => void join()} busy={recBusy} problem={recProblem} />;
+  }
   if (step.s === 'waiting') {
     return (
       <section className="rounded-xl border border-teal-200 bg-teal-50 p-4 space-y-2" data-testid="tc-waiting-room" aria-live="polite">
@@ -141,6 +176,13 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
   }
   if (step.s === 'call') {
     return (
+      <>
+      {recording && (
+        <RecordingBar recording={recChoice} onChange={async allow => {
+          try { setRecChoice(await recording.set(allow, RECORDING_CONSENT_VERSION)); } catch { setNote('The change could not be saved. Check the connection and try again.'); }
+        }} />
+      )}
+      {note && <p className="text-sm text-amber-900" role="status">{note}</p>}
       <CallView
         provider={provider}
         getToken={getToken}
@@ -153,6 +195,7 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
         onEnded={why => { if (why === 'phone') setStep({ s: 'phone' }); else if (why && why !== 'ended') setStep({ s: 'stopped', words: why }); else void settle(); }}
         fallback={<p className="text-sm" data-testid="tc-patient-fallback"><Phone size={16} className="inline mr-1" aria-hidden="true" />{phoneWords}</p>}
       />
+      </>
     );
   }
   if (step.s === 'phone') {

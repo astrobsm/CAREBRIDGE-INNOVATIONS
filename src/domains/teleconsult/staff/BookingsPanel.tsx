@@ -11,7 +11,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { BadgePercent, CalendarClock, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
+import { BadgePercent, CalendarClock, ClipboardCheck, FileText, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
 import AckButtons from '../../home-care/components/AckButtons';
@@ -25,7 +25,7 @@ import { SlotPicker } from '../public/ui';
 import { canStartCall } from '../video/joinRules';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultProof } from '../types';
-import { cancelBooking, linkPatient, listBookings, listEvents, listProofs, staffMoveSlots, staffReschedule, waiveFee, type TeleconsultEvent } from '../teleconsultService';
+import { cancelBooking, clinicalRefusal, linkPatient, listBookings, listEvents, listProofs, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type TeleconsultEvent } from '../teleconsultService';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -102,7 +102,12 @@ const CALL_LABEL: Record<string, string> = { patient_waiting: 'Patient in the wa
 function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
   const { user } = useAuth();
   const startCall = canStartCall(b, user?.id, now);
-  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move'>(open ? 'match' : '');
+  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move' | 'outcome'>(open ? 'match' : '');
+  const isClinician = !!user?.id && b.clinician_id === user.id;
+  // No-show / technical failure: the clinician or a hospital admin, from 15 minutes before the start.
+  const canOutcome = b.booking_status === 'confirmed' && (isClinician || canTeleconsult(role, 'manage'))
+    && now.getTime() >= new Date(b.starts_at).getTime() - 15 * 60_000;
+  const noteToSign = isClinician && b.call_status === 'ended' && !b.signed_at;
   const hospital = useLiveQuery(() => db.hospitals.get(b.hospital_id), [b.hospital_id]);
   const received = Number(b.amount_received ?? 0);
   const balance = Math.max(Number(b.fee_quoted) - received, 0);
@@ -145,6 +150,11 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {b.payment_status === 'refunded' && b.refund_note && <p className="text-sm text-gray-700">Refunded: {b.refund_note}{b.refunded_by_name ? ` (${b.refunded_by_name})` : ''}</p>}
       {paid && b.invoice_id && !b.patient_id && <p className="text-sm text-gray-700" data-testid="tc-invoice-waiting">The invoice is made when the booking is matched to a patient record.</p>}
       {b.cancel_reason && <p className="text-sm text-gray-700">Cancelled: {b.cancel_reason}</p>}
+      {b.signed_at && (
+        <p className="text-sm text-emerald-800" data-testid="tc-staff-note-signed"><FileText size={14} className="inline mr-1" aria-hidden="true" />Note signed{b.signed_by_name ? ` by ${b.signed_by_name}` : ''}, {lagosDate(b.signed_at)} {lagosTime(b.signed_at)}{b.summary_released_at ? ' · summary released to the patient' : ' · summary not released yet'}{b.recording_consent ? ' · recorded for the note (patient agreed)' : ''}</p>
+      )}
+      {b.call_status === 'ended' && !b.signed_at && <p className="text-sm text-amber-900" data-testid="tc-staff-note-unsigned">The consultation note is not signed yet.</p>}
+      {b.outcome_note && <p className="text-sm text-gray-700">Outcome note: {b.outcome_note}{b.outcome_by_name ? ` (${b.outcome_by_name})` : ''}</p>}
       {b.moved_from && (
         <p className="text-sm text-gray-700" data-testid="tc-staff-moved">
           Moved from {lagosDate(b.moved_from)}, {lagosTime(b.moved_from)}
@@ -153,6 +163,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       )}
       <div className="flex flex-wrap gap-2">
         {startCall && <Link to={`/teleconsultations/call/${b.id}`} className="min-h-[44px] px-3 rounded-lg bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-1.5" data-testid="tc-start-call"><Video size={16} aria-hidden="true" /> {b.call_status === 'in_progress' ? 'Back to the call' : 'Start the video call'}</Link>}
+        {noteToSign && <Link to={`/teleconsultations/call/${b.id}`} className="min-h-[44px] px-3 rounded-lg bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-1.5" data-testid="tc-open-note"><FileText size={16} aria-hidden="true" /> Finish and sign the note</Link>}
         {b.patient_id && <Link to={`/patients/${b.patient_id}`} className={btn}>Open patient</Link>}
         {canTeleconsult(role, 'book') && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'match' ? '' : 'match')} data-testid="tc-match"><UserCheck size={16} aria-hidden="true" /> {b.patient_id ? 'Change patient' : 'Match patient'}</button>}
         {wa && active && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
@@ -160,6 +171,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
         {canAct && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'cancel' ? '' : 'cancel')} data-testid="tc-staff-cancel"><X size={16} aria-hidden="true" /> Cancel</button>}
         {canWaive && <button type="button" className={btn} onClick={() => setPanel(panel === 'waive' ? '' : 'waive')} data-testid="tc-waive"><BadgePercent size={16} aria-hidden="true" /> Waive the fee</button>}
         {(canTeleconsult(role, 'payments') || received > 0) && <button type="button" className={btn} onClick={() => setPanel(panel === 'receipts' ? '' : 'receipts')} data-testid="tc-receipts"><Receipt size={16} aria-hidden="true" /> Receipts sent</button>}
+        {canOutcome && <button type="button" className={btn} onClick={() => setPanel(panel === 'outcome' ? '' : 'outcome')} data-testid="tc-outcome"><ClipboardCheck size={16} aria-hidden="true" /> Did not happen?</button>}
         <button type="button" className={btn} onClick={() => setPanel(panel === 'trail' ? '' : 'trail')}>History</button>
       </div>
       {paid && (
@@ -175,6 +187,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {panel === 'move' && <MoveBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'waive' && <WaiveFee b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'receipts' && <Receipts bookingId={b.id} />}
+      {panel === 'outcome' && <RecordOutcome b={b} manager={canTeleconsult(role, 'manage')} onDone={async () => { setPanel(''); await onChanged(); }} />}
     </article>
   );
 }
@@ -214,6 +227,50 @@ function MatchPatient({ b, onDone }: { b: TeleconsultBooking; onDone: () => Prom
         <Link to="/patients/new" className={btn} target="_blank" rel="noopener">Register a new patient (new tab)</Link>
       </div>
       <p className="text-xs text-gray-600">After registering a new patient, let this device sync, then search for them here.</p>
+    </div>
+  );
+}
+
+const OUTCOME_WORDS: Record<OutcomeKind, string> = {
+  no_show_patient: 'The patient did not join',
+  technical_failure: 'The call failed (technical problem)',
+  no_show_clinician: 'The clinician did not join',
+};
+
+/** No-show or technical failure. A completed consultation is recorded by signing its note, not here. */
+function RecordOutcome({ b, manager, onDone }: { b: TeleconsultBooking; manager: boolean; onDone: () => Promise<void> }) {
+  const choices = (['no_show_patient', 'technical_failure', 'no_show_clinician'] as OutcomeKind[])
+    .filter(o => o !== 'no_show_clinician' || manager)
+    .filter(o => o !== 'no_show_patient' || b.call_status === 'not_started');
+  const [pick, setPick] = useState<OutcomeKind>(choices[0] ?? 'technical_failure');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function go() {
+    setBusy(true);
+    try {
+      const r = await setOutcome(b.id, pick, note);
+      if (!r.ok) { toast.error(clinicalRefusal(r)); return; }
+      toast.success('Recorded. Decide any refund in Payments.');
+      await onDone();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="rounded-lg border border-gray-300 bg-gray-50 p-3 space-y-2" data-testid="tc-outcome-panel">
+      <fieldset className="space-y-1">
+        <legend className="text-sm font-medium">What happened?</legend>
+        {choices.map(o => (
+          <label key={o} className="flex items-center gap-2 text-sm min-h-[40px]"><input type="radio" name={`outcome-${b.id}`} checked={pick === o} onChange={() => setPick(o)} data-testid={`tc-outcome-${o}`} /> {OUTCOME_WORDS[o]}</label>
+        ))}
+      </fieldset>
+      <label className="block text-sm font-medium">{pick === 'technical_failure' ? 'What went wrong (required)' : 'Note (optional)'}
+        <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={note} maxLength={300} onChange={e => setNote(e.target.value)} data-testid="tc-outcome-note" />
+      </label>
+      <p className="text-xs text-gray-600">The patient is not told automatically. A consultation that happened is completed by signing its note.</p>
+      <button type="button" className="min-h-[44px] px-4 rounded-lg bg-gray-900 text-white text-sm font-semibold disabled:opacity-50" disabled={busy || (pick === 'technical_failure' && note.trim().length < 3)} onClick={() => void go()} data-testid="tc-outcome-save">Record it</button>
     </div>
   );
 }
@@ -349,6 +406,9 @@ const EVENT_LABEL: Record<string, string> = {
   payment_rejected: 'Receipt not accepted', payment_for_refund: 'Money received, to pay back', refunded: 'Refund paid back', fee_waived: 'Fee waived',
   patient_waiting: 'Patient entered the waiting room', clinician_joined: 'Clinician opened the call', patient_admitted: 'Patient let into the call',
   call_mode: 'Call switched', call_ended: 'Consultation ended',
+  recording_allowed: 'Patient agreed to recording for the note', recording_declined: 'Patient said no to recording (or stopped it)',
+  transcript_started: 'Recording for the note started', identity_checked: 'Identity confirmed on the call',
+  note_signed: 'Note signed into the record', summary_released: 'Summary released to the patient', outcome: 'Outcome recorded',
   video_participant_joined: 'Joined the video', video_participant_left: 'Left the video', video_room_started: 'Video room opened', video_room_finished: 'Video room closed',
 };
 
@@ -358,6 +418,8 @@ const CALL_MODE_WORDS: Record<string, string> = { video: 'video', audio: 'sound 
 function moveDetail(d: Record<string, unknown> | null): string {
   if (d && typeof d.who === 'string') return ` · ${d.who === 'patient' ? 'the patient' : d.who === 'clinician' ? 'the clinician' : 'someone else'}`;
   if (d && typeof d.mode === 'string') return ` · ${CALL_MODE_WORDS[d.mode] ?? d.mode}`;
+  if (d && typeof d.outcome === 'string') return ` · ${OUTCOME_WORDS[d.outcome as OutcomeKind] ?? d.outcome}${typeof d.note === 'string' ? ` · ${d.note}` : ''}`;
+  if (d && d.again === true) return ' · correction';
   if (!d || typeof d.from !== 'string' || typeof d.to !== 'string') return '';
   return ` · ${lagosDate(d.from)} ${lagosTime(d.from)} → ${lagosDate(d.to)} ${lagosTime(d.to)}${typeof d.reason === 'string' ? ` · ${d.reason}` : ''}`;
 }

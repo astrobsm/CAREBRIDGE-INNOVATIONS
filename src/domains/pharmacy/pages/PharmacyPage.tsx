@@ -42,6 +42,8 @@ import { getDrugDosingRecommendation, type RenalDosingResult } from '../../../se
 import MedicationTypeahead from '../../../components/pharmacy/MedicationTypeahead';
 import PatientOrdersReview from '../../../components/clinical/PatientOrdersReview';
 import type { BNFMedication } from '../../../data/bnfMedicationDatabase';
+// Opened from a teleconsultation: no controlled drugs (teleconsult plan, A9).
+import { controlledInPrescription, teleconsultControlledRefusal } from '../../teleconsult/notes/controlledDrugs';
 import { Sheet } from '../../../components/motion';
 // The drug catalogue, its categories, the routes and the quantity calculation are shared with the patient's Medications tab.
 import { medicationDatabase, calculateQuantity } from '../../../data/prescribingCatalogue';
@@ -145,6 +147,9 @@ export default function PharmacyPage() {
   const patientFilter = searchParams.get('patientId') || '';
   const filterPatient = patientFilter ? patientMap.get(patientFilter) : undefined;
   const showAllPatients = () => { const next = new URLSearchParams(searchParams); next.delete('patientId'); setSearchParams(next, { replace: true }); };
+  // ?from=teleconsult&encounter=<id>: prescribing during a video consultation.
+  const fromTeleconsult = searchParams.get('from') === 'teleconsult';
+  const teleEncounter = fromTeleconsult && /^[A-Za-z0-9_-]{8,64}$/.test(searchParams.get('encounter') || '') ? searchParams.get('encounter')! : '';
 
   // Track selected patient's GFR for renal dosing
   const [patientGFR, setPatientGFR] = useState<GFRResult | null>(null);
@@ -365,6 +370,13 @@ export default function PharmacyPage() {
       toast.error('Tick each prescribing safety caution to acknowledge it');
       return;
     }
+    if (fromTeleconsult) {
+      const controlled = controlledInPrescription(medications);
+      if (controlled.length) {
+        toast.error(teleconsultControlledRefusal(controlled));
+        return;
+      }
+    }
 
     try {
       const now = new Date();
@@ -392,7 +404,8 @@ export default function PharmacyPage() {
         status: 'pending',
         prescribedBy: user.id,
         prescribedAt: new Date(),
-        notes: [data.notes?.trim(), confirmNote(rxSafety.alerts.filter(a => !a.uncertain).map(a => a.text))].filter(Boolean).join('\n'),
+        ...(teleEncounter ? { encounterId: teleEncounter } : {}),
+        notes: [fromTeleconsult ? 'Prescribed during a teleconsultation.' : '', data.notes?.trim(), confirmNote(rxSafety.alerts.filter(a => !a.uncertain).map(a => a.text))].filter(Boolean).join('\n'),
       };
 
       await db.prescriptions.add(prescription);
@@ -996,6 +1009,11 @@ export default function PharmacyPage() {
           <span>Showing <Link to={`/patients/${encodeURIComponent(patientFilter)}`} className="font-semibold underline">{filterPatient ? patientFullName(filterPatient) : 'one patient'}</Link>{filterPatient?.hospitalNumber ? ` (${filterPatient.hospitalNumber})` : ''} only</span>
           <button type="button" onClick={showAllPatients} className="ml-auto px-3 py-1 rounded-full border border-violet-300 bg-white text-violet-800 text-xs font-medium">Show all patients</button>
         </div>
+      )}
+      {fromTeleconsult && (
+        <p className="rounded-lg border border-cyan-300 bg-cyan-50 px-3 py-2 text-sm text-cyan-900" data-testid="pharmacy-teleconsult">
+          Prescribing from a teleconsultation: controlled drugs (opioids, benzodiazepines and others marked controlled) cannot be prescribed here. Keep the call open in its own tab.
+        </p>
       )}
 
       {/* Prescriptions and consumables: the in-hospital pharmacy's two queues */}

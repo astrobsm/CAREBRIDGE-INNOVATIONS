@@ -90,6 +90,14 @@ export interface TeleconsultBooking {
   /** The call (Phase 1 columns, filled by the video functions). */
   call_mode?: 'video' | 'audio' | 'phone' | null;
   ended_at?: string | null;
+  /** Phase 4 (20270111100000_teleconsult_clinical.sql). */
+  encounter_id?: string | null;
+  recording_consent?: boolean | null;
+  signed_at?: string | null;
+  signed_by_name?: string | null;
+  summary_released_at?: string | null;
+  outcome_note?: string | null;
+  outcome_by_name?: string | null;
   created_at: string;
   updated_at: string;
 }
