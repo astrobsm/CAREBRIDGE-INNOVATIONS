@@ -73,9 +73,12 @@ Phase 5 also tested:
 ## 3. What the owner must do before launch (§14)
 
 None of these can be done in code. All are **not done** until the owner says so.
+Settings → Video consultations → **Ready to open?** checks the items marked
+(✓ in the app) and says what is missing (file `20270114100000_teleconsult_readiness.sql`).
 
-- [ ] Set the fee, bank account, clinicians and availability.
-- [ ] Decide who checks payments, and cover evenings and weekends.
+- [ ] Set the fee, bank account, clinicians and availability. (✓ in the app)
+- [ ] Decide who checks payments, and cover evenings and weekends. (The app
+  checks that at least one active member of staff can; the rota is yours.)
 - [ ] Approve the consent, emergency and refund wording, with legal review.
   This includes the new Phase 5 wording:
   - the new-link message;
@@ -87,9 +90,10 @@ None of these can be done in code. All are **not done** until the owner says so.
   agreements (LiveKit, Deepgram). Answer the lawyer questions in
   `TELECONSULT_DATA_PROTECTION.md`.
 - [ ] Confirm professional indemnity cover includes teleconsultation.
-- [ ] Add the server secrets in Vercel. The runbook lists each name.
+- [ ] Add the server secrets in Vercel. The runbook lists each name. (✓ in the
+  app, except `ANTHROPIC_API_KEY`)
 - [ ] Review and merge the migrations. Run the SQL first, in the runbook's
   order.
-- [ ] Confirm the RLS lockdown is in force in production.
+- [ ] Confirm the RLS lockdown is in force in production. (✓ in the app)
 - [ ] Run the manual test sheet on real phones, including steps 38–47.
 - [ ] Pilot with 10 to 20 known follow-up patients before opening to the public.
