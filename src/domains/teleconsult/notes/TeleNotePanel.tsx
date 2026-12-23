@@ -19,7 +19,7 @@ import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, Phone, Pill, 
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import {
-  clinicalRefusal, explainTeleconsultError, getSettings, getTranscript, logCallEvent, markIdentityChecked, releaseSummary, saveNoteDraft, signTeleconsult,
+  clinicalRefusal, explainTeleconsultError, getSettings, getTranscript, logCallEvent, markIdentityChecked, releaseSummary, saveNoteDraft, signTeleconsult, TRANSCRIPT_KEEP_DAYS, transcriptDeleted,
   type ClinicalResult, type ClinicalState,
 } from '../teleconsultService';
 import type { TeleconsultBooking } from '../types';
@@ -350,7 +350,9 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
 
       <details className="rounded-lg border border-gray-200 p-2" onToggle={e => { if ((e.target as HTMLDetailsElement).open) void showTranscript(); }}>
         <summary className="cursor-pointer text-sm font-medium min-h-[36px]">Read the transcript{clinical.transcript_parts ? ` (${clinical.transcript_parts} min)` : ''}</summary>
-        <pre className="whitespace-pre-wrap break-words text-xs max-h-72 overflow-y-auto pt-2" data-testid="tc-transcript">{transcript ?? 'Loading…'}</pre>
+        {transcriptDeleted(clinical.signed_at, clinical.transcript_parts)
+          ? <p className="text-xs text-gray-700 pt-2" data-testid="tc-transcript-deleted">No transcript is kept now: transcripts are deleted {TRANSCRIPT_KEEP_DAYS} days after the note is signed. The signed note is in the record.</p>
+          : <pre className="whitespace-pre-wrap break-words text-xs max-h-72 overflow-y-auto pt-2" data-testid="tc-transcript">{transcript ?? 'Loading…'}</pre>}
       </details>
 
       {/* 4. Sign */}

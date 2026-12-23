@@ -82,8 +82,11 @@ describe('the hardening migration', () => {
     expect(HARD).toContain('REVOKE SELECT ON public.teleconsult_payment_proofs FROM authenticated;');
     const cols = /GRANT SELECT \(([^)]+)\)\s+ON public\.teleconsult_payment_proofs/.exec(HARD)?.[1].split(',').map(s => s.trim()) ?? [];
     for (const hidden of ['data', 'ip', 'user_agent']) expect(cols).not.toContain(hidden);
-    // Every column the app lists is still granted.
-    for (const c of PROOF_COLUMNS.split(',').map(s => s.trim())) expect(cols, c).toContain(c);
+    // Every column the app lists is granted by the last grant (a later file may widen it).
+    const grants = TELE_FILES.flatMap(f => [...readFileSync(join(MIG, f), 'utf8').matchAll(/GRANT SELECT \(([^)]+)\)\s+ON public\.teleconsult_payment_proofs/g)].map(m => m[1]));
+    const last = grants[grants.length - 1].split(',').map(s => s.trim());
+    for (const hidden of ['data', 'ip', 'user_agent']) expect(last).not.toContain(hidden);
+    for (const c of PROOF_COLUMNS.split(',').map(s => s.trim())) expect(last, c).toContain(c);
   });
   it('the new link and PIN are returned once and never logged', () => {
     const defs = finalDefinitions();

@@ -60,6 +60,8 @@ export function icsFor(v: Pick<VisitView, 'reference' | 'starts_at' | 'ends_at' 
     // No patient details in the calendar entry: only the reference and the private link.
     `SUMMARY:Video consultation ${v.reference}`,
     `DESCRIPTION:Open your private page 10 minutes before: ${link}`,
+    // The patient's own phone reminds them: the practice never messages them automatically.
+    'BEGIN:VALARM', 'TRIGGER:-P1D', 'ACTION:DISPLAY', 'DESCRIPTION:Video consultation tomorrow', 'END:VALARM',
     'BEGIN:VALARM', 'TRIGGER:-PT15M', 'ACTION:DISPLAY', 'DESCRIPTION:Video consultation in 15 minutes', 'END:VALARM',
     'END:VEVENT', 'END:VCALENDAR',
   ].join('\r\n');

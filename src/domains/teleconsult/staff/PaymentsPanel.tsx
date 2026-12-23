@@ -151,7 +151,9 @@ function ProofCard({ p, b, onDone }: { p: TeleconsultProof; b?: TeleconsultBooki
           <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" /> The same picture was sent for booking {p.same_image_as}. Check the bank statement carefully.
         </p>
       )}
-      {img === undefined ? (
+      {p.image_deleted_at ? (
+        <p className="text-sm text-gray-700" data-testid="tc-pay-image-deleted">The picture was deleted on {lagosDate(p.image_deleted_at)}, 90 days after the decision. The details above are kept.</p>
+      ) : img === undefined ? (
         <button type="button" className={btn} onClick={() => void showImage()} data-testid="tc-pay-show"><ImageIcon size={16} aria-hidden="true" /> Show the receipt</button>
       ) : img === null ? <p className="text-sm text-gray-700">The picture could not be shown.</p> : (
         <img src={img} alt={`Receipt sent by ${p.payer_name}`} className="block h-auto max-h-[28rem] w-full max-w-md rounded-lg border border-gray-200 object-contain object-left" data-testid="tc-pay-image" />

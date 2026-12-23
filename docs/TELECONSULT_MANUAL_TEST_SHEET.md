@@ -96,5 +96,5 @@ Use a new test booking. Speak made-up symptoms only.
 ## Not part of this phase
 
 - Sending messages: WhatsApp messages are still prepared for staff to send themselves.
-- Push notifications and automatic reminders (§11): not built.
+- Push notifications (§11): built later in 20270113100000 (staff alerts and automatic deletion); test them on real phones.
 - Load testing: not done.

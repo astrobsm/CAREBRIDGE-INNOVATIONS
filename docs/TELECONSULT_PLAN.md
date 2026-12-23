@@ -176,6 +176,7 @@ The owner's choices (23 Dec 2026):
 - **A4** The receipt checker roles are the home-care `payments` roles: hospital_admin, accountant, surgeon, plastic_surgeon, consultant, plus super_admin. "Clinicians" who may view are every doctor role plus nurse.
 - **A5** A follow-up fee needs the patient to be matched to an existing record by staff. If they are not, staff use "Record a different amount" or waive the difference.
 - **A6** Version 1 has no push on "receipt uploaded" (D10); the queue badge is the signal.
+  *Update 23 Dec 2026 (20270113100000):* the first open staff device now claims each patient action and pushes it once to the staff concerned through the same Edge Function. No new keys; nothing is pushed while every staff device is closed.
 - **A7** Nigerian phone numbers only in version 1 (D12).
 - **A8** `teleconsultEnabled` is the `enabled` column of the settings row, off by default. The staff menu entry is visible only to the roles in §6 of the prompt.
 - **A9** Prescribing opens the existing prescription screen from the call page. The controlled-drug block is checked when the prescription is saved from a teleconsultation encounter.

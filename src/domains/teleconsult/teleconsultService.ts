@@ -9,6 +9,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase as defaultSupabase } from '../../services/supabaseClient';
 import type { TeleconsultAvailability, TeleconsultBooking, TeleconsultClinician, TeleconsultProof, TeleconsultSettings } from './types';
 import type { StaffCallView } from './video/callApi';
+import type { PushNotificationPayload } from '../../services/webPushService';
+import { isTeleAlert, type TeleAlert } from './alerts/alerts';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
@@ -16,6 +18,7 @@ export const RESCHEDULE_MIGRATION_FILE = 'supabase/migrations/20270109100000_tel
 export const VIDEO_MIGRATION_FILE = 'supabase/migrations/20270110100000_teleconsult_video.sql';
 export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_teleconsult_clinical.sql';
 export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
+export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -44,7 +47,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
+    const file = /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
+      : /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
       : /recording|signed_at|signed_by|summary_|outcome_|transcript|note_draft|identity_checked|clinical_state|release_summary|set_outcome|app_teleconsult_sign/i.test(msg) ? CLINICAL_MIGRATION_FILE
       : /moved_from|staff_reschedule|reschedule|move_slots/i.test(msg) ? RESCHEDULE_MIGRATION_FILE
       : /payment|proof|amount_received|refund|waive|invoice_id/i.test(msg) ? PAYMENT_MIGRATION_FILE : TELECONSULT_MIGRATION_FILE;
@@ -99,7 +103,7 @@ export async function listRefundsDue(hospitalId: string, deps: Partial<Deps> = {
   return ((rows ?? []) as unknown as TeleconsultBooking[]).map(numbers);
 }
 
-export const PROOF_COLUMNS = 'id, booking_id, hospital_id, payer_name, amount_claimed, paid_on, reference, note, mime, bytes, same_image_as, late, status, decided_amount, for_refund, decided_at, decided_by_name, decision_note, created_at';
+export const PROOF_COLUMNS = 'id, booking_id, hospital_id, payer_name, amount_claimed, paid_on, reference, note, mime, bytes, same_image_as, late, status, decided_amount, for_refund, decided_at, decided_by_name, decision_note, created_at, image_deleted_at';
 const proofNumbers = (p: TeleconsultProof): TeleconsultProof => ({ ...p, amount_claimed: Number(p.amount_claimed), decided_amount: p.decided_amount == null ? null : Number(p.decided_amount) });
 
 /** Receipts waiting to be checked, oldest first (the queue). */
@@ -122,7 +126,8 @@ export async function listProofs(bookingId: string, deps: Partial<Deps> = {}): P
 export async function proofImage(id: string, deps: Partial<Deps> = {}): Promise<string | null> {
   const sb = ready({ ...defaultDeps(), ...deps });
   // The payments roles only: the server checks the role and logs the view (Phase 5).
-  const r = (await check(sb.rpc('app_teleconsult_proof_image', { p_proof: id }))) as unknown as { ok: boolean; mime: string; data: string } | null;
+  const r = (await check(sb.rpc('app_teleconsult_proof_image', { p_proof: id }))) as unknown as { ok: boolean; mime: string; data: string; error?: string } | null;
+  if (r && !r.ok && r.error === 'deleted') throw new TeleconsultError(RECEIPT_PICTURE_DELETED, 'server');
   if (!r?.ok) return null;
   if (!r || !['image/jpeg', 'image/png', 'image/webp'].includes(r.mime) || !/^[A-Za-z0-9+/]+={0,2}$/.test(r.data)) return null;
   return `data:${r.mime};base64,${r.data}`;
@@ -354,4 +359,49 @@ export function clinicalRefusal(r: { error: string; booking_status?: string }): 
     case 'status': return `Nothing was changed: the booking is already "${(r.booking_status ?? 'closed').replace(/_/g, ' ')}".`;
     default: return 'Nothing was changed. Refresh and try again.';
   }
+}
+
+// ── Staff alerts and the keeping periods (20270113100000) ─────────────────────
+
+export const RECEIPT_PICTURE_DELETED = 'This receipt picture was deleted 90 days after the payment was decided, as the practice keeps them. The payer, amount, date and bank reference are kept.';
+
+/** Recent patient actions this person should know about (newer than `after`). */
+export async function fetchAlerts(after: number, deps: Partial<Deps> = {}): Promise<TeleAlert[]> {
+  const r = await rpc<{ ok: boolean; items?: unknown[] }>('app_teleconsult_alerts', { p_after: Math.max(0, Math.floor(after || 0)) }, deps);
+  return (r?.items ?? []).filter(isTeleAlert);
+}
+
+/** The first device to claim an alert pushes it; everyone else gets ok: false. */
+export const claimAlert = (eventId: number, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; recipients: string[] } | { ok: false; error: string }>('app_teleconsult_claim_alert', { p_event: eventId }, deps);
+
+/** Push to staff phones through the existing push function. Never to patients. Failure is silent: the bell still shows it. */
+export async function pushToStaff(userIds: string[], payload: PushNotificationPayload, deps: Partial<Deps> = {}): Promise<boolean> {
+  const d = { ...defaultDeps(), ...deps };
+  if (!d.supabase || !d.online() || userIds.length === 0) return false;
+  try {
+    const { error } = await d.supabase.functions.invoke('send-push-notification', { body: { userIds: userIds.slice(0, 100), payload } });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+export interface RetentionStatus {
+  ok: true;
+  receipt_picture_days: number;
+  transcript_days: number;
+  unfinished_days: number;
+  last_run_at: string | null;
+  last_run: { receipt_pictures: number; transcripts: number; bookings: number } | null;
+  nightly: boolean;
+}
+export const retentionStatus = (hospitalId: string, deps: Partial<Deps> = {}) =>
+  rpc<RetentionStatus>('app_teleconsult_retention_status', { p_hospital: hospitalId }, deps);
+
+/** Days after signing that the transcript is kept (mirrors app_teleconsult_keep). */
+export const TRANSCRIPT_KEEP_DAYS = 30;
+export function transcriptDeleted(signedAt: string | null | undefined, parts: number, now: number = Date.now()): boolean {
+  if (!signedAt || parts > 0) return false;
+  return now - new Date(signedAt).getTime() > TRANSCRIPT_KEEP_DAYS * 86_400_000;
 }

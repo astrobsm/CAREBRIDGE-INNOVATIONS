@@ -103,8 +103,12 @@ Open the booking → **Start the video call**.
 
 ## 6. Good practice
 
-- Keep the Video consultations page open during clinic. It refreshes every
-  minute; there is no alert sound.
+- The bell at the top of the app shows new bookings, receipts to check,
+  cancellations, moved times and a patient waiting for you. Tap one to open it.
+  Switch on push notifications in Settings to get them on your phone; they
+  arrive when at least one staff member has the app open.
+- Receipt pictures are deleted 90 days after the payment is decided, and
+  transcripts 30 days after the note is signed. Check anything you need first.
 - Never discuss a patient's details in the WhatsApp message beyond what the
   prepared message says.
 - If a patient seems very unwell on a call, use **Emergency**. Do not end the
