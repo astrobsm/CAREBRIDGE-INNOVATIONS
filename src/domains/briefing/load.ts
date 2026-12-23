@@ -4,6 +4,8 @@
  */
 import { db } from '../../database/db';
 import type { BriefingData } from './buildBriefing';
+import { RECORD_TABLES } from './record/recordSlides';
+import type { Row } from './record/describe';
 
 /**
  * 'ward' is any hospital patient: admitted (the active admission's briefing),
@@ -11,6 +13,32 @@ import type { BriefingData } from './buildBriefing';
  * database knows only 'ward' and 'home_care', so outpatients stay 'ward'.
  */
 export type BriefingTarget = { setting: 'home_care'; enrolmentId: string } | { setting: 'ward'; patientId: string };
+
+/**
+ * Every entry made for the patient, table by table (record/tables.ts). A table
+ * this device cannot read (an older database, a table not yet synced) is left
+ * out rather than the deck.
+ */
+export async function loadRecord(patientId: string): Promise<NonNullable<BriefingData['record']>> {
+  const rows: Record<string, Row[]> = {};
+  const tableOf = (name: string) => { try { return db.table(name); } catch { return null; } };
+  const byPatient = async (name: string): Promise<Row[]> => {
+    const t = tableOf(name);
+    if (!t) return [];
+    try { return (await t.where('patientId').equals(patientId).toArray()) as Row[]; } catch { return []; }
+  };
+  await Promise.all(RECORD_TABLES.filter(t => t.by === 'patientId').map(async t => { rows[t.table] = await byPatient(t.table); }));
+  const ids = (name: string) => (rows[name] ?? []).map(r => String(r.id ?? '')).filter(Boolean);
+  const byParent = async (name: string, key: string, parents: string[]): Promise<Row[]> => {
+    const t = tableOf(name);
+    if (!t || !parents.length) return [];
+    try { return (await t.where(key).anyOf(parents).toArray()) as Row[]; } catch { return []; }
+  };
+  rows.admissionNotes = await byParent('admissionNotes', 'admissionId', ids('admissions'));
+  rows.treatmentProgress = await byParent('treatmentProgress', 'treatmentPlanId', ids('treatmentPlans'));
+  const [scannedDocuments, visitPhotos] = await Promise.all([byPatient('scannedDocuments'), byPatient('homeCareVisitPhotos')]);
+  return { rows, scannedDocuments, visitPhotos };
+}
 
 /** null when the patient (or the home care enrolment) is not found. */
 export async function loadBriefingData(target: BriefingTarget): Promise<BriefingData | null> {
@@ -45,15 +73,16 @@ export async function loadBriefingData(target: BriefingTarget): Promise<Briefing
     read(() => db.problemProgress.where('patientId').equals(patientId).toArray()),
     read(() => db.investigations.where('patientId').equals(patientId).toArray()),
   ]);
-  const clinicianIds = [...new Set(encounters.map(x => x.attendingClinician).filter(Boolean))];
-  const users = clinicianIds.length ? await read(() => db.users.bulkGet(clinicianIds).then(us => us.filter(Boolean) as NonNullable<typeof us[number]>[])) : [];
+  const record = await loadRecord(patientId);
+  // Names for entries that keep only a user id (every staff member: a short list).
+  const users = await read(() => db.users.toArray());
   const clinicianNames = Object.fromEntries(users.map(u => [u.id, [u.firstName, u.lastName].filter(Boolean).join(' ')]));
   const hospitalId = admission?.hospitalId ?? enrolment?.hospitalId ?? patient.registeredHospitalId;
   const hospital = hospitalId ? await db.hospitals.get(hospitalId) : undefined;
   return {
     setting: target.setting, patient, admission, enrolment,
     problems, treatmentPlans, prescriptions, vitals, labRequests, surgeries, wounds, nutritionPlans,
-    woundAssessments, investigations, photos, mdtEntries, encounters, progress, clinicianNames,
+    woundAssessments, investigations, photos, mdtEntries, encounters, progress, clinicianNames, record,
     hospitalName: hospital?.name,
   };
 }

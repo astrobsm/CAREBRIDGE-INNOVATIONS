@@ -30,7 +30,10 @@ import type { WoundAssessment } from '../wounds/monitorTypes';
 import type { PatientPhoto } from '../photos/records';
 import type { ProblemProgressEntry } from '../clinical/clerking/records';
 import type { MdtEntry } from '../mdt/records';
-import { clinicalPhotoSlides, labSlides, reviewSlides, vitalsSince, vitalsSlides, woundMonitorSlides, HOME_CARE_VITALS_DAYS } from './extraSlides';
+import { clinicalPhotoSlides, labSlides, reviewSlides, vitalsSince, vitalsSlides, woundMonitorSlides, HOME_CARE_VITALS_DAYS, CLINICAL_PHOTOS } from './extraSlides';
+import { courseSlides, documentSlides, fullRecordSlides, otherPhotoSlides, recordEntries, reportSlides } from './record/recordSlides';
+import { isWrittenReport } from './record/tables';
+import type { Row } from './record/describe';
 
 export interface BriefingData {
   setting: 'home_care' | 'ward';
@@ -55,6 +58,12 @@ export interface BriefingData {
   progress?: ProblemProgressEntry[];
   /** User id → name, for the doctors on the encounters. */
   clinicianNames?: Record<string, string>;
+  /**
+   * Every other entry made for the patient (owner, 23 Dec 2026: the briefing
+   * includes all entries): rows by table name (record/tables.ts), the scanned
+   * documents and the home visit photographs.
+   */
+  record?: { rows: Record<string, Row[]>; scannedDocuments?: Row[]; visitPhotos?: Row[] };
   hospitalName?: string;
   /**
    * false: leave out everything that mentions HIV (HIV medicines, diagnoses,
@@ -189,15 +198,18 @@ export function withoutHiv(slides: Slide[]): Slide[] {
   for (const s of slides) {
     const blocks = s.blocks.map((b): SlideBlock | null => {
       switch (b.kind) {
-        case 'bullets': case 'steps': { const items = b.items.filter(keep); return items.length ? { ...b, items } : null; }
-        case 'kv': { const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
-        case 'table': { const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
+        case 'bullets': case 'steps': { if (!keep(b.heading ?? '')) return null; const items = b.items.filter(keep); return items.length ? { ...b, items } : null; }
+        case 'kv': { if (!keep(b.heading ?? '')) return null; const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
+        case 'table': { if (!keep(b.heading ?? '')) return null; const rows = b.rows.filter(r => keep(r.join(' '))); return rows.length ? { ...b, rows } : null; }
         case 'callout': return keep(b.text) ? b : null;
         case 'chart': return keep(`${b.heading ?? ''} ${b.series.map(x => x.name).join(' ')}`) ? b : null;
         case 'photos': { const photos = b.photos.filter(p => keep(p.caption)); return photos.length ? { ...b, photos } : null; }
       }
     }).filter((b): b is SlideBlock => !!b);
-    if (blocks.length || s.section === 'title') out.push({ ...s, title: keep(s.title) ? s.title : 'Care plan', blocks });
+    if (blocks.length || s.section === 'title') {
+      const { subtitle, ...rest } = s;
+      out.push({ ...rest, ...(subtitle && keep(subtitle) ? { subtitle } : {}), title: keep(s.title) ? s.title : 'Care plan', blocks });
+    }
   }
   return out;
 }
@@ -391,6 +403,10 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   add(...labSlides(d.investigations ?? [], labs, { sex: p.gender === 'male' || p.gender === 'female' ? p.gender : undefined, now, hiv }));
   if (invBlocks.length) add({ id: 'investigations', section: 'investigations', title: 'Investigations', blocks: invBlocks, notes: ['Say who will chase each pending result.'] });
   add(...paged({ id: 'investigations-plan', section: 'investigations', title: 'Planned tests', notes: [] }, scheduled, part => [{ kind: 'bullets', items: part }]));
+  // Written reports (ultrasound, Doppler, X-ray, echo, ECG...) and scanned documents, as written.
+  add(...reportSlides(d.investigations ?? [], d.photos ?? []));
+  add(...documentSlides(d.record?.scannedDocuments ?? [], d.photos ?? [],
+    new Set((d.investigations ?? []).filter(i => isWrittenReport(i as unknown as Row)).map(i => i.id))));
 
   // ── Monitoring and review ───────────────────────────────────────────────
   const v = vitals[0];
@@ -544,7 +560,20 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
     nextProc ? `Next procedure: ${fmtDate(nextProc)}` : '',
     e?.schedule?.reviewDate ? `Next review: ${fmtDate(e.schedule.reviewDate)}` : '',
   ]);
+  // ── The whole record ────────────────────────────────────────────────────
+  const entries = d.record ? recordEntries({ rows: d.record.rows, names: d.clinicianNames, sensitive: hiv }) : [];
+  add(...courseSlides(entries, d.investigations ?? []));
   add({ id: 'summary', section: 'summary', title: 'Summary', blocks: [{ kind: 'bullets', items: summary }], notes: ['Ask for questions. Note anything that must be entered in the record.'] });
+  add(...fullRecordSlides(entries));
+  // Clinical photographs beyond the most recent ones shown earlier, then every other photograph.
+  const earlier = (d.photos ?? []).filter(x => (x.kind === 'clinical' || x.kind === 'wound') && (x.thumbDataUrl || x.dataUrl))
+    .sort((x, y) => (toDate(y.takenAt || y.createdAt)?.getTime() ?? 0) - (toDate(x.takenAt || x.createdAt)?.getTime() ?? 0)).slice(CLINICAL_PHOTOS);
+  for (let i = 0; i < earlier.length; i += 4) {
+    const pages = Math.ceil(earlier.length / 4);
+    add({ id: i ? `photos-earlier-${i / 4 + 1}` : 'photos-earlier', section: 'photos', title: pages > 1 ? `Earlier clinical photographs (${i / 4 + 1} of ${pages})` : 'Earlier clinical photographs',
+      blocks: [{ kind: 'photos', photos: earlier.slice(i, i + 4).map(x => ({ src: x.thumbDataUrl || x.dataUrl || '', caption: uniq([x.bodySite, x.caption, fmtDate(x.takenAt)]).join(', ') })) }], notes: [] });
+  }
+  add(...otherPhotoSlides(d.photos ?? [], d.record?.visitPhotos ?? []));
 
   return { setting: d.setting, patientName: name, where, builtAt: now, slides: hiv ? slides : withoutHiv(slides), ...(outpatient ? { outpatient: true } : {}) };
 }

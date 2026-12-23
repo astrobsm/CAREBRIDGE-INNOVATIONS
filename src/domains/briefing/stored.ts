@@ -37,6 +37,38 @@ export function withoutPhotos(b: Briefing): Briefing {
   };
 }
 
+/** Sections dropped, last slide first, when a team-link copy is too large for the server. */
+const TRIM_ORDER: BriefingSection[] = ['record', 'documents', 'course', 'reports'];
+
+/**
+ * The deck cut to the server's size limit: slides of the full record go first
+ * (from the end, so the oldest entries of each topic go before the newest),
+ * then documents, the course and the reports. A last slide says what is left out.
+ * The signed-in slideshow always shows everything.
+ */
+export function fitToSize(b: Briefing, max = MAX_STORED_BYTES): Briefing {
+  const size = (x: unknown) => new TextEncoder().encode(JSON.stringify(x)).length;
+  const base = size(toStored({ ...b, slides: [] }));
+  const sizes = b.slides.map(s => size(s) + 1);
+  let total = base + sizes.reduce((n, x) => n + x, 0);
+  if (total <= max) return b;
+  const NOTE = 400; // room for the closing note
+  const drop = new Set<number>();
+  for (const section of TRIM_ORDER) {
+    for (let i = b.slides.length - 1; i >= 0 && total + NOTE > max; i--) {
+      if (b.slides[i].section !== section || drop.has(i)) continue;
+      drop.add(i);
+      total -= sizes[i];
+    }
+    if (total + NOTE <= max) break;
+  }
+  if (!drop.size) return b;
+  const slides = b.slides.filter((_, i) => !drop.has(i));
+  slides.push({ id: 'record-trimmed', section: 'record', title: 'More in the full deck', notes: [],
+    blocks: [{ kind: 'callout', tone: 'info', text: `${drop.size} slide${drop.size === 1 ? '' : 's'} of older records did not fit in this copy. Signed-in staff see the whole record in the app.` }] });
+  return { ...b, slides };
+}
+
 export function toStored(b: Briefing): StoredBriefing {
   const s = withoutPhotos(b);
   return { v: STORED_VERSION, setting: s.setting, patientName: s.patientName, where: s.where, builtAt: s.builtAt.toISOString(), slides: s.slides, ...(s.audience ? { audience: s.audience } : {}) };

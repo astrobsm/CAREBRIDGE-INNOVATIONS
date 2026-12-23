@@ -7,7 +7,7 @@
  * with and for caregivers; the server picks which one each link gets.
  */
 import { buildBriefing, type BriefingData } from './buildBriefing';
-import { contentHash, MAX_STORED_BYTES, toStored, withoutPhotos } from './stored';
+import { contentHash, fitToSize, MAX_STORED_BYTES, toStored, withoutPhotos } from './stored';
 
 export const BRIEFINGS_TABLE = 'patient_briefings';
 export type BriefingVariant = 'full' | 'no_hiv';
@@ -32,7 +32,8 @@ export function briefingRows(data: BriefingData, now: Date = new Date()): Briefi
   const variants: BriefingVariant[] = data.setting === 'ward' ? ['full'] : ['full', 'no_hiv'];
   return variants.map(variant => {
     // Photos are staff only: the stored copy and its hash leave them out.
-    const b = withoutPhotos(buildBriefing({ ...data, hiv: variant === 'full' }, now));
+    // Cut to the server's limit (the full record can be long): older record slides go first.
+    const b = fitToSize(withoutPhotos(buildBriefing({ ...data, hiv: variant === 'full' }, now)));
     return {
       id: `${data.setting}:${scope}:${variant}`, patient_id: data.patient.id, hospital_id: hospital,
       setting: data.setting, scope_id: scope, variant, deck: toStored(b), content_hash: contentHash(b), built_at: now.toISOString(),

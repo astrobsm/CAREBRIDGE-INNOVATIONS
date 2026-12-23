@@ -8,6 +8,7 @@ export const SECTION_COLOUR: Record<BriefingSection, string> = {
   wounds: '#be123c', feeding: '#15803d', tasks: '#0f766e', physio: '#4d7c0f', procedures: '#334155',
   escalation: '#b42318', summary: '#0f3d5e', reviews: '#4338ca', vitals: '#0369a1', wound_monitor: '#be123c',
   photos: '#475467', labs: '#b45309',
+  reports: '#a15c07', documents: '#344054', course: '#1e3a8a', record: '#475467',
 };
 
 /** Line colours for the graphs (the first series, then the next). */

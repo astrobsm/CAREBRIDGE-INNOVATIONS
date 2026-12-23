@@ -33,7 +33,8 @@ export type BriefingSection =
   | 'title' | 'glance' | 'safety' | 'diagnosis' | 'problems' | 'aims' | 'team'
   | 'medicines' | 'drug_info' | 'investigations' | 'monitoring' | 'wounds'
   | 'feeding' | 'tasks' | 'physio' | 'procedures' | 'escalation' | 'summary'
-  | 'reviews' | 'vitals' | 'wound_monitor' | 'photos' | 'labs';
+  | 'reviews' | 'vitals' | 'wound_monitor' | 'photos' | 'labs'
+  | 'reports' | 'documents' | 'course' | 'record';
 
 export interface Slide {
   /** Stable across rebuilds, so the viewer stays on the same slide when the records change. */
@@ -72,4 +73,5 @@ export const SECTION_LABEL: Record<BriefingSection, string> = {
   tasks: 'Care tasks', physio: 'Physiotherapy', procedures: 'Planned procedures', escalation: 'When to call for help',
   summary: 'Summary', reviews: "Doctors' reviews", vitals: 'Vital signs', wound_monitor: 'Wound monitoring',
   photos: 'Clinical photographs', labs: 'Laboratory results',
+  reports: 'Scan and imaging reports', documents: 'Documents', course: 'Clinical course', record: 'Full record',
 };
