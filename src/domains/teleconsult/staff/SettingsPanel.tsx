@@ -121,7 +121,7 @@ function Keeping({ hospitalId }: { hospitalId: string }) {
             {s.last_run_at
               ? `Last checked ${lagosDateTime(s.last_run_at)}: ${s.last_run?.receipt_pictures ?? 0} pictures, ${s.last_run?.transcripts ?? 0} transcripts and ${s.last_run?.bookings ?? 0} bookings deleted.`
               : 'Not checked yet.'}
-            {' '}{s.nightly ? 'It runs every night.' : 'It runs while a staff member has the app open, at most every 6 hours.'}
+            {' '}{s.nightly ? 'It runs every night.' : 'It runs regularly while a staff device is open, and catches up a little at a time.'}
           </p>
         </>
       )}

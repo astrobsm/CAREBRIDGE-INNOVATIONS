@@ -43,9 +43,19 @@ Phase 5 also tested:
   - A malformed link.
   - Missing LiveKit or Deepgram keys (tested in the earlier phases).
 
+- **Load testing** (local, 23 Dec 2026; see `TELECONSULT_LOAD_TEST.md`):
+  - 400 bookings at once, receipts, a busy clinic minute, deletion while busy,
+    and 2,000 free-time reads.
+  - It found four faults that made requests pass Supabase's time limits, so
+    patients and staff would have seen errors. Fixed in
+    `20270116100000_teleconsult_load_fixes.sql`, run after
+    `20270114100000` and `20270115100000` (the pilot file; this one keeps its
+    invitation deletion).
+  - No double booking, double payment or double push in any run.
+  - Not tested against Supabase, Vercel or LiveKit themselves.
+
 **Not done:**
 
-- **Load testing.**
 - **The Phase 3 completion test:** a real phone on mobile data, calling a
   laptop on another network.
 
@@ -69,7 +79,7 @@ Phase 5 also tested:
 | Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
 | Pilot: booking by invitation only | Done (20270115100000). Per hospital, off by default. An invitation is a 64-character link (only its hash is kept), works once, for one phone number, for 14 days, and can be revoked. Tested in Postgres, both RLS states, including two bookings racing for one invitation. The page wording is **DRAFT**. |
 | Accessibility | Done for the issues found: labels added, focus moves to each new step on the booking and call pages. No automated checker (axe) was run. |
-| Automatic deletion after the retention period | Done (20270113100000), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
+| Automatic deletion after the retention period | Done (20270113100000; in batches since 20270116100000, so a backlog never stops it), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
 ## 3. What the owner must do before launch (§14)
 
