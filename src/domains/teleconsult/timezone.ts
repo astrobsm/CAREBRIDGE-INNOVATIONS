@@ -32,6 +32,11 @@ export function lagosDay(at: string | Date): string {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
+/** "Tuesday 29 December" for a Lagos calendar date ("2026-12-29"). */
+export function lagosDayLong(day: string): string {
+  return lagosLongDate(`${day}T12:00:00+01:00`);
+}
+
 /** "Tue 29 Dec 2026, 14:30" */
 export function lagosDateTime(at: string | Date): string {
   return `${lagosDate(at)}, ${lagosTime(at)}`;

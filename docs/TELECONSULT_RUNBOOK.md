@@ -25,6 +25,11 @@ to run again.
     Run it LAST, after `20270114100000_teleconsult_readiness.sql` and
     `20270115100000_teleconsult_pilot_invites.sql`: it replaces the pilot's
     deletion run (keeping its invitations step) and refuses to run before it.
+13. `20270118200000_teleconsult_followup.sql` (invite for a video follow-up
+    from the note, section 2.1). Run it after `20270117100000_teleconsult_rehearsal.sql`
+    (file 12, practice bookings): it refuses to run before it. If the live
+    captions file (`20270118100000_…`) is in the list, run that first: the
+    numbers are in running order.
 
 Then check that the older tables are locked down (master prompt, section 10):
 
@@ -91,6 +96,14 @@ and to call the clinic. Staff who may book use the **Invitations** tab:
 - Press **Let everyone book** to end the pilot. Open invitations keep working.
 - Invitations are deleted automatically one year after they were used, revoked
   or ran out. The booking keeps its own history line.
+- **Follow-up invitations (file 13):** when the doctor ticks **Follow-up by
+  video** in the note and signs it, the note offers **Invite for follow-up**.
+  The link is made on the server from that booking (the same phone number,
+  name, patient record and doctor), with a suggested date 1, 2, 4 or 6 weeks
+  ahead. It works until 14 days after that date, once, for that number, and
+  appears in the Invitations tab as "Follow-up of <reference>". The patient's
+  page offers the follow-up fee only. One open follow-up invitation per
+  booking: revoke it to make another. Never made from a practice booking.
 
 ### 2.2 Closing booking
 

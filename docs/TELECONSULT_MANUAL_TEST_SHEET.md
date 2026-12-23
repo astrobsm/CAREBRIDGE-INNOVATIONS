@@ -101,6 +101,20 @@ Use a new test booking. Speak made-up symptoms only.
 | 55 | Invite again, then **Revoke**; open that link | The same "cannot be used" message | |
 | 56 | Settings → **Let everyone book**; open the booking page without a link | The normal booking form | |
 
+## Follow-up by video, from the note (20270118200000)
+
+Number these after any steps added by other files (practice bookings, captions). Use a real test booking matched to a test patient: a practice booking never makes an invitation.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| F1 | In the note, tick **Follow-up by video**, choose **in about 2 weeks**, then sign | The signed note shows **Invite for follow-up**; the summary for the patient says "Video follow-up: in about 2 weeks" (DRAFT wording) | |
+| F2 | Press **Invite for follow-up** → **WhatsApp (you send it)** | WhatsApp opens with the message, the suggested date and the link; nothing is sent until you press send | |
+| F3 | Press **Invite for follow-up** again (reload the page first) | "An invitation for this follow-up is already open…"; no second link | |
+| F4 | Invitations tab | The invitation shows "Follow-up of <reference>, suggested around <date>" | |
+| F5 | Open the link on the test phone | "Your doctor invited you to book a follow-up, around <date>…"; the doctor is chosen; only the follow-up kind and fee are offered | |
+| F6 | Book with that phone number | Held at the follow-up fee; matched to the same test patient record; the Invitations tab shows **Booked** | |
+| F7 | On a practice booking, tick **Follow-up by video** and sign | "Practice booking: no follow-up invitation is made." | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

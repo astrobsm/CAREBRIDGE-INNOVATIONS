@@ -73,7 +73,15 @@ export interface TeleNote {
   safety?: SafetyChecks;
   /** The patient needs to be seen in person (the booking form opens after signing). */
   inPersonReview?: boolean;
+  /** Follow-up by video in about this many weeks (an invitation is offered after signing; 20270118200000). */
+  videoFollowUpWeeks?: FollowUpWeeks;
 }
+
+/** The suggested gaps for a video follow-up, in weeks. */
+export const FOLLOW_UP_WEEKS = [1, 2, 4, 6] as const;
+export type FollowUpWeeks = (typeof FOLLOW_UP_WEEKS)[number];
+export const isFollowUpWeeks = (x: unknown): x is FollowUpWeeks => FOLLOW_UP_WEEKS.includes(x as FollowUpWeeks);
+export const weeksWords = (w: FollowUpWeeks) => (w === 1 ? '1 week' : `${w} weeks`);
 
 export const TEXT_FIELDS = [
   'chiefComplaint', 'historyOfPresentIllness', 'pastMedicalHistory', 'pastSurgicalHistory', 'medicationHistory',
@@ -148,6 +156,7 @@ export function noteFromDraft(raw: unknown): TeleNote | null {
     };
   }
   if (r.inPersonReview === true) n.inPersonReview = true;
+  if (isFollowUpWeeks(r.videoFollowUpWeeks)) n.videoFollowUpWeeks = r.videoFollowUpWeeks;
   return n;
 }
 
@@ -188,6 +197,7 @@ export function buildEncounter(n: TeleNote, ctx: EncounterContext): ClinicalEnco
       + `${n.safety.privatePlace === 'yes' ? 'in a private place' : n.safety.privatePlace === 'no' ? 'NOT in a private place' : 'privacy not asked'}; `
       + `others present: ${n.safety.present.trim() || 'not asked'}; ${n.safety.consentConfirmed ? 'agreed to go ahead' : 'agreement to go ahead not recorded'}.` : '',
     n.inPersonReview ? 'In-person review needed.' : '',
+    n.videoFollowUpWeeks ? `Follow-up by video in about ${weeksWords(n.videoFollowUpWeeks)}.` : '',
     ctx.recorded
       ? 'The patient agreed to recording for the notes. This note was drafted from the transcript, then checked, edited and signed by the clinician.'
       : 'Not recorded.',
@@ -252,6 +262,7 @@ export function summaryFromNote(n: TeleNote, clinicianName: string): string {
     (n.assessment.trim() || n.diagnoses.length) && `What we think: ${n.assessment.trim() || n.diagnoses.map(d => d.description).join('; ')}.`,
     n.plan.trim() && `Your plan:\n${n.plan.trim()}`,
     n.followUp.trim() && `Next appointment: ${n.followUp.trim()}`,
+    n.videoFollowUpWeeks && `Video follow-up: in about ${weeksWords(n.videoFollowUpWeeks)}. The clinic will send you a link to book it.`,
     `Get help urgently (go to the nearest hospital or call the clinic) if: ${n.safetyNet.trim() || 'you get worse, have a high fever, bleeding that does not stop, or severe pain.'}`,
     `${clinicianName}`,
   ].filter(Boolean) as string[];

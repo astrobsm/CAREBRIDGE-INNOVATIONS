@@ -15,7 +15,7 @@ import { PatientSelector } from '../../../components/patient';
 import type { Patient } from '../../../types';
 import { inviteMessage, waLink } from '../content/messages';
 import { teleconsultInviteLink } from '../route';
-import { lagosDateTime } from '../timezone';
+import { lagosDateTime, lagosDayLong } from '../timezone';
 import {
   INVITE_DAYS, createInvite, getSettings, invitePhoneOk, listClinicians, listInvites, revokeInvite,
   type InviteStatus, type TeleInvite,
@@ -188,6 +188,11 @@ function InviteList({ items, onChanged }: { items: TeleInvite[]; onChanged: () =
             <div className="min-w-0 break-words">
               <span className="font-medium">{i.patient_name || 'No name'}</span> · {i.phone}
               {i.clinician_name && <> · {i.clinician_name}</>}
+              {i.from_booking_id && (
+                <span className="block text-xs font-medium text-teal-800" data-testid="tc-invite-followup">
+                  Follow-up of {i.from_reference || 'a booking'}{i.around ? `, suggested around ${lagosDayLong(i.around)}` : ''}
+                </span>
+              )}
               <span className="block text-xs text-gray-600">
                 By {i.created_by_name || 'staff'}, {lagosDateTime(i.created_at)}
                 {i.status === 'open' && <> · works until {lagosDateTime(i.expires_at)}</>}

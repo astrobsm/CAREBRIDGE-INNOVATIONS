@@ -12,6 +12,7 @@ import type { StaffCallView } from './video/callApi';
 import type { PushNotificationPayload } from '../../services/webPushService';
 import { isTeleAlert, type TeleAlert } from './alerts/alerts';
 import { READINESS_MIGRATION_FILE } from './readiness';
+import { lagosDateTime } from './timezone';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
@@ -21,6 +22,7 @@ export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_telec
 export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
 export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
 export const PILOT_MIGRATION_FILE = 'supabase/migrations/20270115100000_teleconsult_pilot_invites.sql';
+export const FOLLOWUP_MIGRATION_FILE = 'supabase/migrations/20270118200000_teleconsult_followup.sql';
 export { READINESS_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
@@ -50,7 +52,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
+    const file = /followup|from_booking|follow_up_around/i.test(msg) ? FOLLOWUP_MIGRATION_FILE
+      : /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
       : /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
       : /app_teleconsult_readiness/i.test(msg) ? READINESS_MIGRATION_FILE
       : /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
@@ -428,6 +431,12 @@ export interface TeleInvite {
   revoked_at: string | null;
   revoked_by_name: string | null;
   status: InviteStatus;
+  /** A follow-up invitation made from a signed booking (20270118200000); absent before that file. */
+  visit_kind?: 'follow_up' | null;
+  /** The suggested date (YYYY-MM-DD, Lagos), shown to the patient. */
+  around?: string | null;
+  from_booking_id?: string | null;
+  from_reference?: string | null;
 }
 export interface InviteInput { hospitalId: string; phone: string; patientName?: string; patientId?: string; clinicianId?: string }
 
@@ -451,6 +460,29 @@ export function createInvite(p: InviteInput, deps: Partial<Deps> = {}) {
 export async function listInvites(hospitalId: string, deps: Partial<Deps> = {}): Promise<TeleInvite[]> {
   const r = await rpc<{ ok: true; items: TeleInvite[] }>('app_teleconsult_invites', { p_hospital: hospitalId }, deps);
   return r?.items ?? [];
+}
+
+/**
+ * Invite the patient of a signed booking for a follow-up by video (20270118200000).
+ * The server takes the phone, name, record and doctor from the booking. The token
+ * comes back once: build the link from it straight away.
+ */
+export type FollowUpInviteResult =
+  | { ok: true; id: string; token: string; expires_at: string; around: string; phone: string; patient_name: string; clinician_name: string | null }
+  | { ok: false; error: 'open'; id: string; expires_at: string; around: string | null }
+  | { ok: false; error: 'practice' | 'not_signed' | 'weeks' | 'phone' };
+export const followUpInvite = (bookingId: string, weeks: number, deps: Partial<Deps> = {}) =>
+  rpc<FollowUpInviteResult>('app_teleconsult_followup_invite', { p_booking: bookingId, p_weeks: weeks }, deps);
+
+/** Why a follow-up invitation could not be made, in plain words. */
+export function followUpRefusal(r: Exclude<FollowUpInviteResult, { ok: true }>): string {
+  switch (r.error) {
+    case 'open': return `An invitation for this follow-up is already open (works until ${lagosDateTime(r.expires_at)}). Revoke it on the Invitations tab to make a new one.`;
+    case 'practice': return 'This is a practice booking: no real invitation is made.';
+    case 'not_signed': return 'Sign the note first.';
+    case 'weeks': return 'Choose 1, 2, 4 or 6 weeks.';
+    case 'phone': return 'The booking has no usable mobile number. Invite the patient from the Invitations tab instead.';
+  }
 }
 
 export const revokeInvite = (id: string, deps: Partial<Deps> = {}) =>
