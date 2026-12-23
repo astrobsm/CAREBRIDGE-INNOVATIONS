@@ -43,9 +43,17 @@ Phase 5 also tested:
   - A malformed link.
   - Missing LiveKit or Deepgram keys (tested in the earlier phases).
 
+- **Load testing** (local, 23 Dec 2026; see `TELECONSULT_LOAD_TEST.md`):
+  - 400 bookings at once, receipts, a busy clinic minute, deletion while busy,
+    and 2,000 free-time reads.
+  - It found four faults that made requests pass Supabase's time limits, so
+    patients and staff would have seen errors. Fixed in
+    `20270116100000_teleconsult_load_fixes.sql`.
+  - No double booking, double payment or double push in any run.
+  - Not tested against Supabase, Vercel or LiveKit themselves.
+
 **Not done:**
 
-- **Load testing.**
 - **The Phase 3 completion test:** a real phone on mobile data, calling a
   laptop on another network.
 
@@ -68,7 +76,7 @@ Phase 5 also tested:
 | Notifications (§11): staff alerts and push | Done (20270113100000). A bell on every open staff device, pushed once to the staff concerned by the first open device. No new keys. Nothing is sent to patients automatically; their calendar file reminds them the day before and 15 minutes before. Alerts wait if no staff device is open. |
 | Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
 | Accessibility | Done for the issues found: labels added, focus moves to each new step on the booking and call pages. No automated checker (axe) was run. |
-| Automatic deletion after the retention period | Done (20270113100000), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
+| Automatic deletion after the retention period | Done (20270113100000; in batches since 20270116100000, so a backlog never stops it), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
 ## 3. What the owner must do before launch (§14)
 

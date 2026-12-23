@@ -19,6 +19,7 @@ to run again.
 6. `20270112090000_teleconsult_free_slots_midnight.sql` (its own small fix)
 7. `20270112100000_teleconsult_hardening.sql`
 8. `20270113100000_teleconsult_notify_retention.sql` (staff alerts and automatic deletion)
+9. `20270116100000_teleconsult_load_fixes.sql` (fixes from the load test: busy times and deletion in batches)
 
 Then check that the older tables are locked down (master prompt, section 10):
 
@@ -115,8 +116,9 @@ messages lost, receipt pictures shared, or a key exposed.
 - **Automatic deletion** (owner's choice, 23 Dec 2026; the lawyer has not
   confirmed it): receipt pictures 90 days after the decision, transcripts 30
   days after signing, bookings that never became a visit 1 year after the
-  booking time. It runs while a staff device is open (at most every 6 hours),
-  and every night if pg_cron is installed in Supabase. Settings → "What is
+  booking time. It runs while a staff device is open (every 6 hours; once a
+  minute while it catches up with a backlog, a batch at a time), and every
+  night if pg_cron is installed in Supabase. Settings → "What is
   deleted automatically" shows the last run. To change a period, change
   `app_teleconsult_keep` in a new SQL file.
 - **No automatic bank confirmation.** Paystack is the optional Phase 6, built
