@@ -43,9 +43,9 @@ export function Input({ label, value, onChange, type = 'text', inputMode, autoCo
 }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-gray-800">{label}{required ? <span className="text-red-700"> *</span> : <span className="text-gray-500 font-normal"> (optional)</span>}</span>
+      <span className="text-sm font-medium text-gray-800">{label}{required ? <span className="text-red-700" aria-hidden="true"> *</span> : <span className="text-gray-500 font-normal"> (optional)</span>}</span>
       <input className={field} type={type} inputMode={inputMode} autoComplete={autoComplete} placeholder={placeholder} maxLength={maxLength}
-        value={value} onChange={e => onChange(e.target.value)} data-testid={testId} />
+        value={value} onChange={e => onChange(e.target.value)} aria-required={required || undefined} data-testid={testId} />
       {help && <span className="block text-xs text-gray-500 mt-0.5">{help}</span>}
     </label>
   );
@@ -56,8 +56,8 @@ export function TextArea({ label, value, onChange, rows = 3, placeholder, maxLen
 }) {
   return (
     <label className="block">
-      <span className="text-sm font-medium text-gray-800">{label}{required ? <span className="text-red-700"> *</span> : <span className="text-gray-500 font-normal"> (optional)</span>}</span>
-      <textarea className={field} rows={rows} placeholder={placeholder} maxLength={maxLength} value={value} onChange={e => onChange(e.target.value)} />
+      <span className="text-sm font-medium text-gray-800">{label}{required ? <span className="text-red-700" aria-hidden="true"> *</span> : <span className="text-gray-500 font-normal"> (optional)</span>}</span>
+      <textarea className={field} rows={rows} placeholder={placeholder} maxLength={maxLength} value={value} onChange={e => onChange(e.target.value)} aria-required={required || undefined} />
       {help && <span className="block text-xs text-gray-500 mt-0.5">{help}</span>}
     </label>
   );
@@ -69,7 +69,7 @@ export function Choice<T extends string>({ label, options, value, onChange, requ
 }) {
   return (
     <fieldset>
-      <legend className="text-sm font-medium text-gray-800">{label}{required && <span className="text-red-700"> *</span>}</legend>
+      <legend className="text-sm font-medium text-gray-800">{label}{required && <><span className="text-red-700" aria-hidden="true"> *</span><span className="sr-only"> (required)</span></>}</legend>
       <div className="flex flex-wrap gap-2 mt-1">
         {options.map(o => (
           <button key={o.id} type="button" onClick={() => onChange(o.id)} aria-pressed={value === o.id}
@@ -89,7 +89,7 @@ export function Chips<T extends string>({ label, options, value, onChange, requi
   const toggle = (id: T) => onChange(value.includes(id) ? value.filter(x => x !== id) : [...value, id]);
   return (
     <fieldset>
-      <legend className="text-sm font-medium text-gray-800">{label}{required && <span className="text-red-700"> *</span>}</legend>
+      <legend className="text-sm font-medium text-gray-800">{label}{required && <><span className="text-red-700" aria-hidden="true"> *</span><span className="sr-only"> (required)</span></>}</legend>
       {help && <p className="text-xs text-gray-500">{help}</p>}
       <div className="flex flex-wrap gap-2 mt-1">
         {options.map(o => (

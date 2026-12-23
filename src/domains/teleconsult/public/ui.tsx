@@ -2,7 +2,7 @@
  * Pieces shared by the two patient pages. No EMR imports.
  */
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { Copy, Video } from 'lucide-react';
 import { Card } from '../../home-care/public/intakeUi';
 import { CLINIC_ZONE_LABEL, addDays, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
@@ -85,6 +85,7 @@ export function SlotPicker({ load, today, maxDays, value, onChange, title = 'Day
   load: (from: string) => Promise<string[]>; today: string; maxDays: number; value: string; onChange: (v: string) => void; title?: string; testId?: string;
 }) {
   const [from, setFrom] = useState(today);
+  const uid = useId();
   const [slots, setSlots] = useState<string[] | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => {
@@ -111,15 +112,18 @@ export function SlotPicker({ load, today, maxDays, value, onChange, title = 'Day
       {err && <p className="text-sm text-red-800" role="alert">{err}</p>}
       {!slots && !err && <p className="text-sm text-gray-600" role="status">Finding free times…</p>}
       {slots && slots.length === 0 && <p className="text-sm text-gray-600" data-testid="tc-no-slots">No free times this week. Try later dates.</p>}
+      {/* Each day is one group of radio buttons: Tab moves day to day, the arrow keys move between its times. */}
       {[...byDay.entries()].map(([day, list]) => (
-        <div key={day}>
-          <h3 className="text-sm font-semibold text-gray-900">{lagosLongDate(`${day}T12:00:00Z`)}</h3>
+        <div key={day} role="radiogroup" aria-labelledby={`${uid}-${day}`}>
+          <h3 id={`${uid}-${day}`} className="text-sm font-semibold text-gray-900">{lagosLongDate(`${day}T12:00:00Z`)}</h3>
           <div className="mt-1 grid grid-cols-3 sm:grid-cols-5 gap-2">
             {list.map(s => (
-              <button key={s} type="button" aria-pressed={value === s} onClick={() => onChange(s)} data-testid="tc-slot"
-                className={`min-h-[48px] rounded-xl border text-sm font-medium ${value === s ? 'border-teal-700 bg-teal-700 text-white' : 'border-gray-300 bg-white text-gray-900'}`}>
-                {lagosTime(s)}
-              </button>
+              <label key={s} className="relative block cursor-pointer" data-testid="tc-slot" data-checked={value === s ? 'true' : 'false'}>
+                <input type="radio" name={`${uid}-${day}`} value={s} checked={value === s} onChange={() => onChange(s)} className="peer sr-only" data-testid="tc-slot-input" />
+                <span className={`flex min-h-[48px] items-center justify-center rounded-xl border text-sm font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-teal-700 peer-focus-visible:ring-offset-2 ${value === s ? 'border-teal-700 bg-teal-700 text-white' : 'border-gray-300 bg-white text-gray-900'}`}>
+                  {lagosTime(s)}
+                </span>
+              </label>
             ))}
           </div>
         </div>
