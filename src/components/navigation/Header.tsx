@@ -76,6 +76,19 @@ export default function Header({ onMenuClick }: HeaderProps) {
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  // Escape closes the notifications panel and puts the focus back on the bell.
+  const bellRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!showNotifications) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setShowNotifications(false);
+      bellRef.current?.focus();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [showNotifications]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (searchQuery.trim()) {
@@ -189,13 +202,17 @@ export default function Header({ onMenuClick }: HeaderProps) {
           {/* Notifications */}
           <div className="relative" ref={notificationsRef}>
             <button
+              ref={bellRef}
+              type="button"
               onClick={() => { if (!showNotifications) alerts.markRead(); setShowNotifications(!showNotifications); }}
               className="relative p-2 rounded-lg hover:bg-gray-100"
               title="Notifications"
               aria-label={alerts.unread ? `Notifications, ${alerts.unread} new` : 'Notifications'}
+              aria-expanded={showNotifications}
+              aria-controls="header-notifications-panel"
               data-testid="header-bell"
             >
-              <Bell size={20} className="text-gray-600" />
+              <Bell size={20} className="text-gray-600" aria-hidden="true" />
               {alerts.unread > 0 && (
                 <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-semibold leading-[18px] text-center" data-testid="tc-alerts-count">
                   {alerts.unread > 9 ? '9+' : alerts.unread}
@@ -210,15 +227,18 @@ export default function Header({ onMenuClick }: HeaderProps) {
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 10 }}
                   className="fixed inset-x-2 top-14 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 mt-2 sm:w-80 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden"
+                  id="header-notifications-panel"
+                  role="region"
+                  aria-label="Notifications"
                   data-testid="header-notifications"
                 >
                   <div className="px-4 py-3 border-b border-gray-200">
-                    <h3 className="font-semibold text-gray-900">Notifications</h3>
+                    <h2 className="font-semibold text-gray-900">Notifications</h2>
                   </div>
                   <div className="max-h-96 overflow-y-auto">
                     {alerts.items.length === 0 ? (
                       <div className="px-4 py-8 text-center text-gray-500">
-                        <Bell size={32} className="mx-auto mb-2 text-gray-300" />
+                        <Bell size={32} className="mx-auto mb-2 text-gray-300" aria-hidden="true" />
                         <p className="text-sm">No new notifications</p>
                       </div>
                     ) : (

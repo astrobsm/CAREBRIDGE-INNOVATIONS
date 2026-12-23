@@ -127,11 +127,13 @@ export default function DeviceCheck({ onReady, onCancel, allowAudioOnly = true, 
         <video ref={video} muted playsInline autoPlay className={`h-full w-full object-cover ${audioOnly ? 'hidden' : ''}`} style={{ transform: 'scaleX(-1)' }} data-testid="tc-preview" />
         {audioOnly && <p className="absolute inset-0 flex items-center justify-center gap-2 text-white text-sm"><VideoOff size={20} aria-hidden="true" /> Sound only</p>}
       </div>
-      <div className="flex items-center gap-2" aria-label="Microphone level">
+      <div className="flex items-center gap-2">
         {ready ? <Mic size={18} className="text-teal-700" aria-hidden="true" /> : <MicOff size={18} className="text-gray-400" aria-hidden="true" />}
-        <div className="h-2 flex-1 rounded bg-gray-200"><div className="h-2 rounded bg-teal-600 transition-[width]" style={{ width: `${Math.round(level * 100)}%` }} data-testid="tc-mic-level" /></div>
+        <div className="h-2 flex-1 rounded bg-gray-200" role="meter" aria-label="Microphone level" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(level * 100)} data-testid="tc-mic-meter">
+          <div className="h-2 rounded bg-teal-600 transition-[width] motion-reduce:transition-none" style={{ width: `${Math.round(level * 100)}%` }} data-testid="tc-mic-level" />
+        </div>
       </div>
-      {ready && <p className="text-sm text-gray-700" data-testid="tc-mic-hint">{heard ? 'Your microphone is working.' : 'Say something: the bar should move.'}</p>}
+      {ready && <p className="text-sm text-gray-700" role="status" data-testid="tc-mic-hint">{heard ? 'Your microphone is working.' : 'Say something: the bar should move.'}</p>}
       {problem && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="alert" data-testid="tc-device-problem">{problemText(problem)}</p>}
       {cameras.length > 1 && !audioOnly && (
         <label className="block text-sm">

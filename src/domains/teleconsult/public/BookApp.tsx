@@ -63,7 +63,10 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
   const [loadError, setLoadError] = useState('');
   const [step, setStep] = useState<'safety' | 'slot' | 'details' | 'consent' | 'pin' | 'done'>(draft.safety === 'none' ? 'slot' : 'safety');
   const [result, setResult] = useState<Extract<ReserveResult, { ok: true }> | null>(null);
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  // Counts each error shown, so the same error shown again is brought into view again.
+  const [errorShown, setErrorShown] = useState(0);
+  const setError = (text: string) => { setErrorText(text); if (text) setErrorShown(n => n + 1); };
   const [busy, setBusy] = useState(false);
 
   const load = (hospitalId?: string) => {
@@ -97,6 +100,15 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
     stepNow.current?.focus({ preventScroll: true });
   }, [step]);
   const stepIndex = STEP_NAMES.findIndex(([k]) => k === step);
+  // An error is shown at the top: bring it into view and move the focus there,
+  // so the next Tab goes back into the form.
+  const errorBox = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    if (!error) return;
+    const el = errorBox.current;
+    try { el?.scrollIntoView({ block: 'center' }); } catch { /* jsdom */ }
+    el?.focus({ preventScroll: true });
+  }, [error, errorShown]);
 
   async function submit() {
     const problem = bookingProblem(draft, { requireConsent: true }) ?? pinProblem(pin, pin2);
@@ -179,7 +191,7 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
       {otherZone && <p className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-sm" data-testid="tc-zone-note">All times are {CLINIC_ZONE_LABEL}.</p>}
       <Steps step={step} />
       {stepIndex >= 0 && <p ref={stepNow} tabIndex={-1} className="sr-only" data-testid="tc-step-now">Step {stepIndex + 1} of {STEP_NAMES.length}: {STEP_NAMES[stepIndex][1]}</p>}
-      {error && <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert" data-testid="tc-error">{error}</p>}
+      {error && <p ref={errorBox} tabIndex={-1} className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert" data-testid="tc-error">{error}</p>}
 
       {step === 'safety' && (
         <Card title={SAFETY_TITLE} testId="tc-safety">
@@ -243,7 +255,7 @@ export default function BookApp({ api: injected }: { api?: TeleconsultApi }) {
       {step === 'consent' && (
         <Card title={CONSENT_TITLE} testId="tc-consent">
           <p className="text-xs font-semibold text-amber-800">{CONSENT_STATUS}</p>
-          <div className="space-y-2 text-sm text-gray-800 max-h-[55vh] overflow-y-auto rounded-lg border border-gray-200 p-3" tabIndex={0} aria-label="Consent text">
+          <div className="space-y-2 text-sm text-gray-800 max-h-[55vh] overflow-y-auto rounded-lg border border-gray-200 p-3" tabIndex={0} role="region" aria-label="Consent text">
             {CONSENT_SECTIONS.map(s => <div key={s.title}><h3 className="font-semibold text-gray-900">{s.title}</h3><p>{s.text}</p></div>)}
           </div>
           <Check checked={draft.consent} onChange={v => setDraft({ consent: v })} testId="tc-consent-accept">{CONSENT_ACCEPT}</Check>
@@ -345,11 +357,11 @@ function DetailsStep({ draft, setDraft, onBack, onNext }: { draft: BookingDraft;
     <Card title="The patient" testId="tc-details">
       <Input label="Full name" value={draft.fullName} onChange={v => setDraft({ fullName: v })} autoComplete="name" maxLength={120} required testId="tc-name" />
       <label className="block">
-        <span className="text-sm font-medium text-gray-800">Date of birth<span className="text-red-700"> *</span></span>
-        <input type="date" className={field} value={draft.dateOfBirth} max={lagosDay(new Date())} onChange={e => setDraft({ dateOfBirth: e.target.value })} data-testid="tc-dob" />
+        <span className="text-sm font-medium text-gray-800">Date of birth<span className="text-red-700" aria-hidden="true"> *</span></span>
+        <input type="date" className={field} value={draft.dateOfBirth} max={lagosDay(new Date())} onChange={e => setDraft({ dateOfBirth: e.target.value })} aria-required="true" data-testid="tc-dob" />
       </label>
       <fieldset>
-        <legend className="text-sm font-medium text-gray-800">Sex<span className="text-red-700"> *</span></legend>
+        <legend className="text-sm font-medium text-gray-800">Sex<span className="text-red-700" aria-hidden="true"> *</span><span className="sr-only"> (required)</span></legend>
         <div className="mt-1 grid grid-cols-2 gap-2">
           {(['female', 'male'] as const).map(s => (
             <label key={s} className={`flex items-center gap-2 min-h-[48px] rounded-xl border px-3 ${draft.sex === s ? 'border-teal-700 bg-teal-50' : 'border-gray-300'}`}>

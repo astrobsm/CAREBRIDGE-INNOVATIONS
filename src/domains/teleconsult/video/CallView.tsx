@@ -168,14 +168,14 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
   return (
     <section className="space-y-2" data-testid={testId} data-state={state}>
       <div className="relative w-full overflow-hidden rounded-xl bg-gray-900 aspect-[3/4] sm:aspect-video">
-        <video ref={remote} autoPlay playsInline className={`h-full w-full object-contain ${peer.present && peer.video ? '' : 'invisible'}`} data-testid="tc-remote-video" />
+        <video ref={remote} autoPlay playsInline aria-label={`Video of ${peerLabel}`} className={`h-full w-full object-contain ${peer.present && peer.video ? '' : 'invisible'}`} data-testid="tc-remote-video" />
         {(!peer.present || !peer.video) && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 p-4 text-center text-white" data-testid="tc-peer-status">
             <p className="text-base font-semibold">{peer.present ? peerLabel : waitingFor}</p>
             {peer.present && <p className="text-sm text-gray-300">Sound only</p>}
           </div>
         )}
-        <video ref={local} autoPlay playsInline muted
+        <video ref={local} autoPlay playsInline muted aria-label="Your camera"
           className={`absolute bottom-2 right-2 w-24 sm:w-40 aspect-video rounded-lg border-2 border-white/70 bg-black object-cover ${cam ? '' : 'hidden'}`}
           style={{ transform: 'scaleX(-1)' }} data-testid="tc-local-video" />
         {banner && <p className="absolute inset-x-0 top-0 bg-amber-500/95 px-3 py-2 text-sm font-semibold text-gray-900" role="status" data-testid="tc-call-banner">{banner}</p>}
@@ -184,6 +184,11 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
         </p>
       </div>
       <div ref={sink} className="hidden" aria-hidden="true" />
+      {/* For screen readers: who is in the call, and new chat messages while the chat is closed. */}
+      <p className="sr-only" role="status" data-testid="tc-call-announce">
+        {state === 'connected' ? (peer.present ? `${peerLabel} is in the call${peer.video ? '' : ', sound only'}.` : waitingFor) : ''}
+        {unread > 0 ? ` ${unread} new chat message${unread === 1 ? '' : 's'}.` : ''}
+      </p>
 
       {gaveUp && (
         <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 space-y-2" role="alert" data-testid="tc-call-fallback">
@@ -197,11 +202,13 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
       )}
       {problem && <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm" role="alert" data-testid="tc-call-problem">{problem}</p>}
 
-      <div className="flex flex-wrap items-stretch justify-center gap-2" role="toolbar" aria-label="Call controls">
-        <button type="button" className={`${ctl} ${mic ? 'bg-gray-100 text-gray-900' : 'bg-red-100 text-red-900'}`} onClick={() => void toggleMic()} aria-pressed={!mic} data-testid="tc-mic">
+      {/* A plain group, not role="toolbar": each control is its own Tab stop. The words
+          on each button say what it will do, so there is no aria-pressed as well. */}
+      <div className="flex flex-wrap items-stretch justify-center gap-2" role="group" aria-label="Call controls">
+        <button type="button" className={`${ctl} ${mic ? 'bg-gray-100 text-gray-900' : 'bg-red-100 text-red-900'}`} onClick={() => void toggleMic()} data-testid="tc-mic">
           {mic ? <Mic size={20} aria-hidden="true" /> : <MicOff size={20} aria-hidden="true" />}{mic ? 'Mute' : 'Unmute'}
         </button>
-        <button type="button" className={`${ctl} ${cam ? 'bg-gray-100 text-gray-900' : 'bg-red-100 text-red-900'}`} onClick={() => void toggleCam()} aria-pressed={!cam} data-testid="tc-cam">
+        <button type="button" className={`${ctl} ${cam ? 'bg-gray-100 text-gray-900' : 'bg-red-100 text-red-900'}`} onClick={() => void toggleCam()} data-testid="tc-cam">
           {cam ? <Video size={20} aria-hidden="true" /> : <VideoOff size={20} aria-hidden="true" />}{cam ? 'Camera off' : 'Camera on'}
         </button>
         {cam && (
@@ -210,13 +217,13 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
           </button>
         )}
         {staff && (
-          <button type="button" className={`${ctl} ${sharing ? 'bg-teal-100 text-teal-900' : 'bg-gray-100 text-gray-900'} hidden sm:inline-flex`} onClick={() => void toggleShare()} aria-pressed={sharing} data-testid="tc-share">
+          <button type="button" className={`${ctl} ${sharing ? 'bg-teal-100 text-teal-900' : 'bg-gray-100 text-gray-900'} hidden sm:inline-flex`} onClick={() => void toggleShare()} data-testid="tc-share">
             <MonitorUp size={20} aria-hidden="true" />{sharing ? 'Stop sharing' : 'Share screen'}
           </button>
         )}
         <button type="button" className={`${ctl} bg-gray-100 text-gray-900 relative`} onClick={() => { setChatOpen(o => !o); setUnread(0); }} aria-expanded={chatOpen} data-testid="tc-chat-toggle">
           <MessageSquare size={20} aria-hidden="true" />Chat
-          {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-red-600 px-1.5 text-[11px] text-white" data-testid="tc-chat-unread">{unread}</span>}
+          {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-red-600 px-1.5 text-[11px] text-white" data-testid="tc-chat-unread"><span aria-hidden="true">{unread}</span><span className="sr-only">, {unread} new</span></span>}
         </button>
         <button type="button" className={`${ctl} bg-red-700 text-white`} onClick={() => void leave()} data-testid="tc-leave">
           <PhoneOff size={20} aria-hidden="true" />Leave
@@ -229,7 +236,7 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
           <p className="text-xs text-gray-600">Messages are for this call only and are not saved. Anything clinical goes into the notes.</p>
           <ul className="max-h-48 overflow-y-auto space-y-1" aria-live="polite">
             {chat.map((m, i) => (
-              <li key={i} className={`max-w-[85%] rounded-lg px-2.5 py-1.5 text-sm break-words ${m.mine ? 'ml-auto bg-teal-700 text-white' : 'bg-gray-100'}`} data-testid={m.mine ? 'tc-chat-mine' : 'tc-chat-theirs'}>{m.text}</li>
+              <li key={i} className={`max-w-[85%] rounded-lg px-2.5 py-1.5 text-sm break-words ${m.mine ? 'ml-auto bg-teal-700 text-white' : 'bg-gray-100'}`} data-testid={m.mine ? 'tc-chat-mine' : 'tc-chat-theirs'}><span className="sr-only">{m.mine ? 'You: ' : `${peerLabel}: `}</span>{m.text}</li>
             ))}
           </ul>
           <form onSubmit={e => void send(e)} className="flex gap-2">

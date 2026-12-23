@@ -67,7 +67,7 @@ Phase 5 also tested:
 | RLS lockdown applied in production | **Not checked by me.** The owner runs `select in_force from app_private.rls_lockdown_state;` (see the runbook). Do not go live if it is not in force. |
 | Notifications (§11): staff alerts and push | Done (20270113100000). A bell on every open staff device, pushed once to the staff concerned by the first open device. No new keys. Nothing is sent to patients automatically; their calendar file reminds them the day before and 15 minutes before. Alerts wait if no staff device is open. |
 | Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
-| Accessibility | Done for the issues found: labels added, focus moves to each new step on the booking and call pages. No automated checker (axe) was run. |
+| Accessibility | Done (see `TELECONSULT_ACCESSIBILITY.md`). axe-core (WCAG 2.1 A and AA) on 62 screen states at 360 and 1280 px: 4 violations before, 0 after. A keyboard-only booking and the call controls work; reaching Continue after choosing a time went from 143 Tab presses to 7. **Not done:** live captions on the call, and a check with a phone screen reader (manual test step 48). |
 | Automatic deletion after the retention period | Done (20270113100000), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
 ## 3. What the owner must do before launch (§14)

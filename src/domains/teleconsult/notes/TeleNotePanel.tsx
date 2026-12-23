@@ -263,14 +263,14 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
             <span className="block">Are you somewhere private, where others cannot overhear?</span>
             <div className="flex flex-wrap gap-3">
               {(['yes', 'no'] as const).map(v => (
-                <label key={v} className="inline-flex min-h-[40px] items-center gap-2"><input type="radio" name={`tc-private-${booking.id}`} checked={safety.privatePlace === v} onChange={() => setSafety({ privatePlace: v })} data-testid={`tc-safety-private-${v}`} /> {v === 'yes' ? 'Yes' : 'No'}</label>
+                <label key={v} className="inline-flex min-h-[44px] items-center gap-2"><input type="radio" className="h-5 w-5" name={`tc-private-${booking.id}`} checked={safety.privatePlace === v} onChange={() => setSafety({ privatePlace: v })} data-testid={`tc-safety-private-${v}`} /> {v === 'yes' ? 'Yes' : 'No'}</label>
               ))}
             </div>
           </div>
           <label className="block text-sm">Who else is with you? (write "nobody" if alone)
             <input className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base" value={safety.present} maxLength={200} onChange={e => setSafety({ present: e.target.value })} data-testid="tc-safety-present" />
           </label>
-          <label className="flex min-h-[40px] items-center gap-2 text-sm"><input type="checkbox" checked={safety.consentConfirmed} onChange={e => setSafety({ consentConfirmed: e.target.checked })} data-testid="tc-safety-consent" /> The patient still agrees to go ahead with this consultation</label>
+          <label className="flex min-h-[44px] items-center gap-2 text-sm"><input type="checkbox" className="h-5 w-5 shrink-0" checked={safety.consentConfirmed} onChange={e => setSafety({ consentConfirmed: e.target.checked })} data-testid="tc-safety-consent" /> The patient still agrees to go ahead with this consultation</label>
           {safetyMissing.length > 0 && <ul className="list-disc pl-5 text-xs text-gray-700">{safetyMissing.map(p => <li key={p}>{p}</li>)}</ul>}
           <button type="button" className={btn} disabled={safetyMissing.length > 0 || busy !== ''} onClick={() => void saveSafety()} data-testid="tc-safety-save">Save the safety checks</button>
         </fieldset>
