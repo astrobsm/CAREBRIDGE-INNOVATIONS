@@ -1,0 +1,1 @@
+import{j as o}from"./vendor-DCP_Vr5G.js";import{u as e}from"./UnitSelect-Dpv5dJhy.js";import{U as r}from"./UnitNumberInput-B3E5kOVS.js";function a(t){const[n,i]=e(t.analyte);return o.jsx(r,{...t,unit:n,onUnitChange:i})}export{a as U};

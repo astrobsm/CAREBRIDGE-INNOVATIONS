@@ -19,6 +19,10 @@ import SyncIndicator from '../pwa/SyncIndicator';
 import { describeConnection } from '../pwa/connectionStatus';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import BackForwardButtons, { clearNavRecord } from './BackForwardButtons';
+import { canTeleconsult } from '../../domains/teleconsult/permissions';
+import { useTeleconsultAlerts } from '../../domains/teleconsult/alerts/useTeleconsultAlerts';
+import { alertLink, alertText, alertTitle } from '../../domains/teleconsult/alerts/alerts';
+import { lagosDateTime } from '../../domains/teleconsult/timezone';
 // The scan tray reaches the photo, clerking and risk engines (megabytes): it
 // loads just after the header appears instead of holding up the first paint.
 const ScanTray = lazy(() => import('../../domains/scan-queue/components/ScanTray'));
@@ -88,6 +92,9 @@ export default function Header({ onMenuClick }: HeaderProps) {
     sessionMode,
     cloudConfigured: isSupabaseConfigured(),
   });
+
+  // Teleconsultation alerts (bookings, receipts, patient waiting) for the roles that see them.
+  const alerts = useTeleconsultAlerts(user?.id ?? null, connection.kind === 'cloud' && canTeleconsult(user?.role, 'view'));
 
   const handleLogout = () => {
     // The next sign-in starts a fresh Back / Forward record in this tab.
@@ -182,13 +189,18 @@ export default function Header({ onMenuClick }: HeaderProps) {
           {/* Notifications */}
           <div className="relative" ref={notificationsRef}>
             <button
-              onClick={() => setShowNotifications(!showNotifications)}
+              onClick={() => { if (!showNotifications) alerts.markRead(); setShowNotifications(!showNotifications); }}
               className="relative p-2 rounded-lg hover:bg-gray-100"
               title="Notifications"
+              aria-label={alerts.unread ? `Notifications, ${alerts.unread} new` : 'Notifications'}
+              data-testid="header-bell"
             >
               <Bell size={20} className="text-gray-600" />
-              {/* No unread dot: it was permanent, over a panel that always
-                  says "No new notifications". */}
+              {alerts.unread > 0 && (
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[11px] font-semibold leading-[18px] text-center" data-testid="tc-alerts-count">
+                  {alerts.unread > 9 ? '9+' : alerts.unread}
+                </span>
+              )}
             </button>
 
             <AnimatePresence>
@@ -197,16 +209,36 @@ export default function Header({ onMenuClick }: HeaderProps) {
                   initial={{ opacity: 0, y: 10 }}
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: 10 }}
-                  className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden"
+                  className="fixed inset-x-2 top-14 sm:absolute sm:inset-x-auto sm:top-auto sm:right-0 mt-2 sm:w-80 bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden"
+                  data-testid="header-notifications"
                 >
                   <div className="px-4 py-3 border-b border-gray-200">
                     <h3 className="font-semibold text-gray-900">Notifications</h3>
                   </div>
                   <div className="max-h-96 overflow-y-auto">
-                    <div className="px-4 py-8 text-center text-gray-500">
-                      <Bell size={32} className="mx-auto mb-2 text-gray-300" />
-                      <p className="text-sm">No new notifications</p>
-                    </div>
+                    {alerts.items.length === 0 ? (
+                      <div className="px-4 py-8 text-center text-gray-500">
+                        <Bell size={32} className="mx-auto mb-2 text-gray-300" />
+                        <p className="text-sm">No new notifications</p>
+                      </div>
+                    ) : (
+                      <ul className="divide-y divide-gray-100">
+                        {alerts.items.map((a) => (
+                          <li key={a.id}>
+                            <button
+                              type="button"
+                              className={`block w-full text-left px-4 py-3 hover:bg-gray-50 ${a.for_me ? 'bg-teal-50/50' : ''}`}
+                              onClick={() => { setShowNotifications(false); navigate(alertLink(a)); }}
+                              data-testid="tc-alert-item"
+                            >
+                              <span className="block text-sm font-medium text-gray-900">{alertTitle(a)}</span>
+                              <span className="block text-sm text-gray-700 break-words">{alertText(a)}</span>
+                              <span className="block text-xs text-gray-500 mt-0.5">{lagosDateTime(a.at)}</span>
+                            </button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </div>
                 </motion.div>
               )}

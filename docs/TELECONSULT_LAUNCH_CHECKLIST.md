@@ -65,10 +65,10 @@ Phase 5 also tested:
 | "In-person review needed" outcome opening the booking form | Done (Phase 5) |
 | Controlled drugs blocked | Done (Phase 4) |
 | RLS lockdown applied in production | **Not checked by me.** The owner runs `select in_force from app_private.rls_lockdown_state;` (see the runbook). Do not go live if it is not in force. |
-| Notifications (§11): Notifier interface, staff push | **Not built.** Status on the patient's page and staff-sent WhatsApp only. |
+| Notifications (§11): staff alerts and push | Done (20270113100000). A bell on every open staff device, pushed once to the staff concerned by the first open device. No new keys. Nothing is sent to patients automatically; their calendar file reminds them the day before and 15 minutes before. Alerts wait if no staff device is open. |
 | Feature flag | Online booking is closed for each hospital until opened in Settings (Phase 1). There is no separate global switch. |
 | Accessibility | Done for the issues found: labels added, focus moves to each new step on the booking and call pages. No automated checker (axe) was run. |
-| Automatic deletion after the retention period | **Not built**; see the data protection document. |
+| Automatic deletion after the retention period | Done (20270113100000), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
 ## 3. What the owner must do before launch (§14)
 

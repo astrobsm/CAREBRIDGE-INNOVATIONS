@@ -10,9 +10,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
 import { db } from '../../../database/db';
 import { useSharedSettings } from '../../home-care/settingsService';
-import { getSettings, listClinicians, saveClinician, saveSettings, type SettingsInput } from '../teleconsultService';
+import { getSettings, listClinicians, retentionStatus, saveClinician, saveSettings, type RetentionStatus, type SettingsInput } from '../teleconsultService';
 import { canTeleconsult } from '../permissions';
-import { nairaAmount } from '../timezone';
+import { lagosDateTime, nairaAmount } from '../timezone';
 import type { TeleconsultClinician, TeleconsultSettings } from '../types';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50';
@@ -50,7 +50,38 @@ export default function SettingsPanel({ hospitalId }: { hospitalId: string }) {
     <div className="space-y-4" data-testid="tc-settings">
       <SettingsForm hospitalId={hospitalId} settings={settings} onSaved={load} />
       <Clinicians hospitalId={hospitalId} clinicians={clinicians} onSaved={load} />
+      <Keeping hospitalId={hospitalId} />
     </div>
+  );
+}
+
+/** What is deleted automatically, and when it last ran (owner's choice 23 Dec 2026; the lawyer has not confirmed it). */
+function Keeping({ hospitalId }: { hospitalId: string }) {
+  const [s, setS] = useState<RetentionStatus | null | undefined>(undefined);
+  useEffect(() => { retentionStatus(hospitalId).then(setS, () => setS(null)); }, [hospitalId]);
+  if (s === undefined) return null;
+  return (
+    <section className="rounded-xl border border-gray-200 p-3 space-y-2 text-sm" data-testid="tc-keeping">
+      <h2 className="text-base font-semibold">What is deleted automatically</h2>
+      {s === null ? (
+        <p className="text-gray-700">Automatic deletion is not set up on the server yet. An administrator must run supabase/migrations/20270113100000_teleconsult_notify_retention.sql in Supabase.</p>
+      ) : (
+        <>
+          <ul className="list-disc pl-5 space-y-1 text-gray-800">
+            <li>Receipt pictures: {s.receipt_picture_days} days after the payment is decided. The payer, amount, date and bank reference are kept.</li>
+            <li>Consultation transcripts: {s.transcript_days} days after the note is signed. The signed note stays in the record.</li>
+            <li>Bookings that never became a visit (expired, cancelled, no-show, technical failure): {Math.round(s.unfinished_days / 365) === 1 ? 'one year' : `${s.unfinished_days} days`} after the booking time, with their receipts and history. Not while a refund is still owed.</li>
+            <li>Completed visits are part of the medical record and are not deleted.</li>
+          </ul>
+          <p className="text-gray-600" data-testid="tc-keeping-last">
+            {s.last_run_at
+              ? `Last checked ${lagosDateTime(s.last_run_at)}: ${s.last_run?.receipt_pictures ?? 0} pictures, ${s.last_run?.transcripts ?? 0} transcripts and ${s.last_run?.bookings ?? 0} bookings deleted.`
+              : 'Not checked yet.'}
+            {' '}{s.nightly ? 'It runs every night.' : 'It runs while a staff member has the app open, at most every 6 hours.'}
+          </p>
+        </>
+      )}
+    </section>
   );
 }
 

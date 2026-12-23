@@ -1,0 +1,1 @@
+function n(t){for(const r of[t==null?void 0:t.gender,t==null?void 0:t.sex]){const e=String(r??"").trim().toLowerCase();if(e){if(e==="f"||e.startsWith("female")||e==="woman"||e==="girl")return"Female";if(e==="m"||e.startsWith("male")||e==="man"||e==="boy")return"Male"}}return null}export{n as s};

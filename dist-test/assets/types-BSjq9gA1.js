@@ -1,0 +1,1 @@
+const l=[{id:"problems",label:"Problems"},{id:"investigations",label:"Investigations"},{id:"medications",label:"Medications"},{id:"nutrition",label:"Nutrition"},{id:"procedures",label:"Procedures and options"},{id:"counselling",label:"Counselling"},{id:"monitoring",label:"Monitoring"},{id:"follow_up",label:"Follow-up"},{id:"referrals",label:"Referrals"}];export{l as P};

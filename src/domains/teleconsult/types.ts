@@ -127,6 +127,8 @@ export interface TeleconsultProof {
   decided_by_name: string | null;
   decision_note: string | null;
   created_at: string;
+  /** Set when the picture was deleted after the keeping period (20270113100000). */
+  image_deleted_at?: string | null;
 }
 
 export interface TeleconsultSettings {

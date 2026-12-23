@@ -22,6 +22,11 @@ Last updated: Phase 5 (hardening), December 2026.
 - Only the doctor's **signed** note goes into the patient's record.
 - Patients have no account. Each booking has its own private link and a 4-digit
   PIN. The server keeps only a hash of each.
+- Old data is deleted automatically (section 2): receipt pictures after 90
+  days, transcripts 30 days after signing, bookings that never became a visit
+  after a year.
+- Staff alerts and pushes carry the booking reference, the doctor and the time,
+  never the patient's name or reason.
 
 ## 2. The data held
 
@@ -29,15 +34,15 @@ All of it is in the practice's Supabase database unless it says otherwise.
 
 | Data | Why | How long | Who can see it |
 |---|---|---|---|
-| **Booking:** name, date of birth, sex, phone, email (optional), hospital number (optional), reason for the visit, time, doctor, fee, and the consent version and time | To hold the appointment, check identity, and call back | **No deletion yet** (question 7.3) | Signed-in staff of the hospital. The booking's own clinician holds the call. |
+| **Booking:** name, date of birth, sex, phone, email (optional), hospital number (optional), reason for the visit, time, doctor, fee, and the consent version and time | To hold the appointment, check identity, and call back | Visits that took place: kept with the medical record. Bookings that never became a visit (expired, cancelled, no-show, technical failure): **deleted 1 year after the booking time**, with their receipts and history, but not while a refund is owed. | Signed-in staff of the hospital. The booking's own clinician holds the call. |
 | **Guardian** (patients under 18): name, relationship, phone | Parental consent and contact | As the booking | As the booking |
 | **Link and PIN** | Patient access without an account | As the booking. Only hashes are stored. | Nobody: staff cannot read the hashes. Staff can issue a new link or PIN, which is shown to them once. |
-| **Receipt picture**, payer name, amount, date, bank reference | To confirm the payment | **No deletion yet** (7.3) | Picture: **payments roles only**, and each view is logged. Other details: hospital staff. |
+| **Receipt picture**, payer name, amount, date, bank reference | To confirm the payment | **Picture deleted 90 days after the payment is decided.** The payer, amount, date and bank reference are kept. | Picture: **payments roles only**, and each view is logged. Other details: hospital staff. |
 | **Network address and browser** of a booking or receipt request | Rate limits and fraud checks | Booking rate-limit log: 30 days. Receipts and the history: as the booking. | Address: not readable by staff on receipts. It is in the booking history, which staff can read (7.6). |
-| **History of the booking** (who did what, when). No clinical content. | Accountability and disputes | Kept. It cannot be changed or deleted (append-only). | Hospital staff |
+| **History of the booking** (who did what, when). No clinical content. | Accountability and disputes | Kept as long as the booking. Nobody can change or delete it; only the automatic deletion removes it, with the booking. | Hospital staff |
 | **Call facts:** room name, random identities, admit/end times, call mode | To run the call | As the booking | Staff cannot read the room name or identities |
 | **Recording consent:** yes or no, version, time, every change | Proof of consent | As the booking | Hospital staff |
-| **Transcript text** (clinician and patient lines) | To draft the note | **Kept, cannot be changed** (7.4) | The booking's own clinician only (through the server) |
+| **Transcript text** (clinician and patient lines) | To draft the note | **Deleted 30 days after the note is signed.** It cannot be changed before then. | The booking's own clinician only (through the server) |
 | **Note draft**, including the pre-call safety checks (where the patient is, call-back number, privacy, who is present) | To write the note | Until signed. Then it is frozen on the booking. | The booking's own clinician |
 | **Signed note** (a "Teleconsultation" encounter) | The clinical record | As any medical record | As any medical record |
 | **Patient summary** released by the doctor | The patient's after-visit advice | As the booking | The patient (link and PIN) and hospital staff |
@@ -111,12 +116,13 @@ in Nigeria could replace LiveKit Cloud later without changing the rest.
    acceptable for health data, and on which basis?
 2. **Cross-border basis** for LiveKit, Deepgram, Anthropic and Vercel. Must
    the consent text name the countries?
-3. **Retention.** Nothing is deleted yet: not bookings, receipt pictures or the
-   history. How long should each be kept? Medical records have their own rules;
-   receipts and booking details may not need to be kept as long.
-4. **Transcripts** are kept unchanged after the note is signed, so the note can
-   be checked against what was said. Should they be deleted after signing, or
-   after a set time?
+3. **Retention.** The owner chose these periods on 23 Dec 2026, and the app
+   now deletes automatically: receipt pictures 90 days after the decision;
+   bookings that never became a visit 1 year after the booking time. Are these
+   periods acceptable? Medical records have their own rules.
+4. **Transcripts** are deleted 30 days after the note is signed (owner's
+   choice, 23 Dec 2026), so the note can be checked against what was said for a
+   month. Is that acceptable?
 5. **Impact assessment.** Is a data protection impact assessment required for
    this processing (health data, video, outside processors)? This document can
    be its starting point.

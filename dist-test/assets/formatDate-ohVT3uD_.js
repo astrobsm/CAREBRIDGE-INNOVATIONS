@@ -1,0 +1,1 @@
+import{t as r}from"./safeDate-BM2TeYZ4.js";import{f as m}from"./bootEmr-CrGa1CMV.js";function y(o,a="—"){const t=r(o);return t?m(t,"dd MMM yyyy"):a}function d(o,a="—"){const t=r(o);return t?m(t,"dd MMM yyyy, HH:mm"):a}export{d as a,y as f};
