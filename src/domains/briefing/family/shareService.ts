@@ -84,10 +84,13 @@ function ready(d: FamilyDeps) {
   return d.supabase;
 }
 
-/** The family's copy: without HIV, without photographs, without presenter notes. */
+/** Sections for the care team only: reports, documents and the full record are explained to the family by a clinician, not sent. */
+export const TEAM_ONLY_SECTIONS = new Set(['reports', 'documents', 'course', 'record']);
+
+/** The family's copy: without HIV, without photographs, without presenter notes, without the team-only record. */
 export function familyDeck(data: BriefingData, now: Date): StoredBriefing {
-  const stored = toStored(buildBriefing({ ...data, hiv: false }, now));
-  return { ...stored, audience: 'family', slides: stored.slides.map(s => ({ ...s, notes: [] })) };
+  const stored = toStored(buildBriefing({ ...data, hiv: false, record: undefined }, now));
+  return { ...stored, audience: 'family', slides: stored.slides.filter(s => !TEAM_ONLY_SECTIONS.has(s.section)).map(s => ({ ...s, notes: [] })) };
 }
 
 export interface CreateFamilyShareInput {
