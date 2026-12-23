@@ -11,6 +11,7 @@ import type { TeleconsultAvailability, TeleconsultBooking, TeleconsultClinician,
 import type { StaffCallView } from './video/callApi';
 import type { PushNotificationPayload } from '../../services/webPushService';
 import { isTeleAlert, type TeleAlert } from './alerts/alerts';
+import { READINESS_MIGRATION_FILE } from './readiness';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
@@ -19,6 +20,7 @@ export const VIDEO_MIGRATION_FILE = 'supabase/migrations/20270110100000_telecons
 export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_teleconsult_clinical.sql';
 export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
 export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
+export { READINESS_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -48,6 +50,7 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
     const file = /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
+      : /app_teleconsult_readiness/i.test(msg) ? READINESS_MIGRATION_FILE
       : /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
       : /recording|signed_at|signed_by|summary_|outcome_|transcript|note_draft|identity_checked|clinical_state|release_summary|set_outcome|app_teleconsult_sign/i.test(msg) ? CLINICAL_MIGRATION_FILE
       : /moved_from|staff_reschedule|reschedule|move_slots/i.test(msg) ? RESCHEDULE_MIGRATION_FILE
@@ -398,6 +401,10 @@ export interface RetentionStatus {
 }
 export const retentionStatus = (hospitalId: string, deps: Partial<Deps> = {}) =>
   rpc<RetentionStatus>('app_teleconsult_retention_status', { p_hospital: hospitalId }, deps);
+
+/** "Ready to open?": the lockdown and how many staff can check receipts (20270114100000). */
+export const serverReadiness = (hospitalId: string, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; lockdown: boolean | null; payment_checkers: number }>('app_teleconsult_readiness', { p_hospital: hospitalId }, deps);
 
 /** Days after signing that the transcript is kept (mirrors app_teleconsult_keep). */
 export const TRANSCRIPT_KEEP_DAYS = 30;
