@@ -10,8 +10,12 @@
  * 5. Annotated image with dimension overlay
  */
 
-import { useState, useRef, useCallback, useEffect } from 'react';
+import { useState, useRef, useCallback, useEffect, lazy, Suspense } from 'react';
+import { libraryPhotoFile, type LibraryPhoto, type LoadPatientPhotos } from '../photoLibrary';
+
+const PatientPhotoPicker = lazy(() => import('./PatientPhotoPicker'));
 import {
+  Image as ImageIcon,
   Camera,
   Upload,
   Ruler,
@@ -79,6 +83,8 @@ interface CalibratedWoundCaptureProps {
   onMeasurementComplete: (measurement: CalibratedMeasurement) => void;
   onCancel: () => void;
   patientId?: string;
+  /** EMR only: offers "From this patient's photos" (the public tool leaves it out). */
+  loadPatientPhotos?: LoadPatientPhotos;
   woundId?: string;
 }
 
@@ -86,6 +92,7 @@ export default function CalibratedWoundCapture({
   onMeasurementComplete,
   onCancel,
   patientId,
+  loadPatientPhotos,
   woundId,
 }: CalibratedWoundCaptureProps) {
   const [step, setStep] = useState<Step>('capture');
@@ -203,6 +210,17 @@ export default function CalibratedWoundCapture({
     setImageSrc(dataUrl);
     setStep('calibrate');
   }, [stopCamera]);
+
+  // A photo the app already holds for this patient (the patient photo picker).
+  const [library, setLibrary] = useState(false);
+  const pickLibraryPhoto = useCallback(async (p: LibraryPhoto) => {
+    try {
+      const file = await libraryPhotoFile(p);
+      const reader = new FileReader();
+      reader.onload = () => { setImageSrc(reader.result as string); setStep('calibrate'); };
+      reader.readAsDataURL(file);
+    } catch { /* the picker stays usable; nothing changes */ }
+  }, []);
 
   const handleFileUpload = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -616,7 +634,22 @@ export default function CalibratedWoundCapture({
                   >
                     <Upload className="w-6 h-6" /> Use live camera
                   </button>
+                  {patientId && loadPatientPhotos && (
+                    <button
+                      type="button"
+                      onClick={() => setLibrary(true)}
+                      data-testid="guided-photo-from-patient"
+                      className="sm:col-span-3 flex items-center justify-center gap-2 p-4 border-2 border-dashed border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50"
+                    >
+                      <ImageIcon className="w-6 h-6" /> From this patient's photos
+                    </button>
+                  )}
                 </div>
+                {library && patientId && loadPatientPhotos && (
+                  <Suspense fallback={null}>
+                    <PatientPhotoPicker patientId={patientId} load={loadPatientPhotos} onClose={() => setLibrary(false)} onPick={p => { void pickLibraryPhoto(p); }} />
+                  </Suspense>
+                )}
                 <p className="mt-2 text-xs text-gray-500 text-center">
                   An uploaded photo must show the reference marker (ruler, card or green bar) beside the wound; you mark its two ends next.
                 </p>

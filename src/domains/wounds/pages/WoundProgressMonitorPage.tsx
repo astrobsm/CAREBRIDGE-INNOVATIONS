@@ -80,6 +80,7 @@ import { useRegistrationHospital } from '../../patients/components/useRegistrati
 
 import { StoredWoundImage, pickImageSrc } from '../components/StoredWoundImage';
 import { PhotoSourceButtons } from '../components/PhotoSourceButtons';
+import { loadPatientPhotoLibrary } from '../photoLibraryLoad';
 import { AssessmentPhotoThumb } from '../components/AssessmentPhotoThumb';
 import {
   buildRawFramePhoto, buildTracedPhoto, canRetrace, decideTracePhoto, describeChange,
@@ -2613,6 +2614,8 @@ const CaptureAssessmentModal: React.FC<{
             <PhotoSourceButtons
               onFile={prepareTraceImage}
               beforePick={consent.ensure}
+              patientId={wound.patientId}
+              loadPatientPhotos={loadPatientPhotoLibrary}
               busy={analyzing}
               busyText="Reading the marker…"
               takeLabel={editing && savedPhoto ? 'Take a new photo' : 'Take photo'}
@@ -2639,6 +2642,7 @@ const CaptureAssessmentModal: React.FC<{
           <Suspense fallback={<div className="h-48 bg-gray-50 rounded-xl animate-pulse" />}>
             <CalibratedWoundCapture
               patientId={wound.patientId}
+              loadPatientPhotos={loadPatientPhotoLibrary}
               woundId={wound.id}
               onCancel={() => setMode('photo')}
               onMeasurementComplete={applyGuidedMeasurement}
@@ -2652,6 +2656,8 @@ const CaptureAssessmentModal: React.FC<{
           <PhotoSourceButtons
             onFile={f => { void analyzePhoto(f); }}
             beforePick={consent.ensure}
+            patientId={wound.patientId}
+            loadPatientPhotos={loadPatientPhotoLibrary}
             busy={analyzing}
             busyText="Analysing…"
             hint="The photo must show the printed green marker flat beside the wound: it is what gives an accurate size."
