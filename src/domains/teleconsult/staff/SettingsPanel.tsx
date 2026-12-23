@@ -14,6 +14,8 @@ import { PILOT_MIGRATION_FILE, getSettings, listClinicians, retentionStatus, sav
 import { canTeleconsult } from '../permissions';
 import { lagosDateTime, nairaAmount } from '../timezone';
 import type { TeleconsultClinician, TeleconsultSettings } from '../types';
+import type { ReadinessItem } from '../readiness';
+import { ReadinessPanel, useReadiness } from './ReadinessPanel';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -44,11 +46,13 @@ export default function SettingsPanel({ hospitalId }: { hospitalId: string }) {
     } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
   }, [hospitalId]);
   useEffect(() => { void load(); }, [load]);
+  const readiness = useReadiness(hospitalId, settings ?? null, clinicians);
   if (error) return <p className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-900" role="alert">{error}</p>;
   if (settings === undefined) return <p className="text-sm text-gray-600" role="status">Loading…</p>;
   return (
     <div className="space-y-4" data-testid="tc-settings">
-      <SettingsForm hospitalId={hospitalId} settings={settings} onSaved={load} />
+      <ReadinessPanel items={readiness.items} onRecheck={readiness.recheck} />
+      <SettingsForm hospitalId={hospitalId} settings={settings} onSaved={load} notReady={readiness.items?.filter(i => i.ok !== true) ?? null} />
       <InviteOnly hospitalId={hospitalId} settings={settings} onSaved={load} />
       <Clinicians hospitalId={hospitalId} clinicians={clinicians} onSaved={load} />
       <Keeping hospitalId={hospitalId} />
@@ -125,16 +129,27 @@ function Keeping({ hospitalId }: { hospitalId: string }) {
   );
 }
 
-function SettingsForm({ hospitalId, settings, onSaved }: { hospitalId: string; settings: TeleconsultSettings | null; onSaved: () => Promise<void> }) {
+function SettingsForm({ hospitalId, settings, onSaved, notReady }: {
+  hospitalId: string; settings: TeleconsultSettings | null; onSaved: () => Promise<void>;
+  /** Items not ready (null while still checking). Opening with any of these needs a second tap. */
+  notReady: ReadinessItem[] | null;
+}) {
   const { settings: homeCare } = useSharedSettings(hospitalId);
   const [bank, setBank] = useState({ bankName: settings?.bank_name ?? '', accountName: settings?.account_name ?? '', accountNumber: settings?.account_number ?? '' });
   const [rules, setRules] = useState<Record<string, string>>(() => Object.fromEntries(RULES.map(r => [r.key, String(settings?.[r.col] ?? '')])));
   const [emergency, setEmergency] = useState(settings?.emergency_number ?? '112');
   const [busy, setBusy] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const suggestion = homeCare?.accountNumber ? homeCare : null;
   const bankOk = bank.bankName.trim().length >= 2 && bank.accountName.trim().length >= 2 && /^\d{10}$/.test(bank.accountNumber.replace(/\s/g, ''));
 
+  function askOpen() {
+    if (notReady === null || notReady.length > 0) { setConfirmOpen(true); return; }
+    void save(true);
+  }
+
   async function save(enabled?: boolean) {
+    setConfirmOpen(false);
     setBusy(true);
     try {
       const numeric = Object.fromEntries(Object.entries(rules).filter(([, v]) => v !== '').map(([k, v]) => [k, Number(v)]));
@@ -157,8 +172,24 @@ function SettingsForm({ hospitalId, settings, onSaved }: { hospitalId: string; s
         </span>
         {settings?.enabled
           ? <button type="button" className={btn} disabled={busy} onClick={() => void save(false)} data-testid="tc-close">Close booking</button>
-          : <button type="button" className={btnPrimary} disabled={busy || !bankOk} onClick={() => void save(true)} data-testid="tc-open">Open booking</button>}
+          : <button type="button" className={btnPrimary} disabled={busy || !bankOk} onClick={askOpen} data-testid="tc-open">Open booking</button>}
       </div>
+      {confirmOpen && !settings?.enabled && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 space-y-2 text-sm" role="alertdialog" aria-labelledby="tc-open-warn-h" data-testid="tc-open-warning">
+          <p id="tc-open-warn-h" className="font-semibold text-amber-900">
+            {notReady === null ? 'The ready list is still being checked.' : `${notReady.length} ${notReady.length === 1 ? 'item is' : 'items are'} not ready yet.`} Open booking anyway?
+          </p>
+          {notReady && notReady.length > 0 && (
+            <ul className="list-disc pl-5 text-amber-900">
+              {notReady.map(i => <li key={i.id}>{i.label}{i.required ? '' : ' (recommended)'}</li>)}
+            </ul>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btn} onClick={() => setConfirmOpen(false)} data-testid="tc-open-cancel" autoFocus>Not yet</button>
+            <button type="button" className={btnPrimary} disabled={busy} onClick={() => void save(true)} data-testid="tc-open-anyway">Open anyway</button>
+          </div>
+        </div>
+      )}
       <h3 className="text-sm font-semibold">Bank account patients pay into</h3>
       {suggestion && !bank.accountNumber && (
         <button type="button" className={btn} onClick={() => setBank({ bankName: suggestion.bankName ?? '', accountName: suggestion.accountName ?? '', accountNumber: suggestion.accountNumber ?? '' })}>

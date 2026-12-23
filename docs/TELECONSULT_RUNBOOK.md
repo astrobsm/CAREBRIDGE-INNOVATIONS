@@ -19,7 +19,8 @@ to run again.
 6. `20270112090000_teleconsult_free_slots_midnight.sql` (its own small fix)
 7. `20270112100000_teleconsult_hardening.sql`
 8. `20270113100000_teleconsult_notify_retention.sql` (staff alerts and automatic deletion)
-9. `20270115100000_teleconsult_pilot_invites.sql` (pilot: booking by invitation only)
+9. `20270114100000_teleconsult_readiness.sql` (the "Ready to open?" list in Settings; changes no data)
+10. `20270115100000_teleconsult_pilot_invites.sql` (pilot: booking by invitation only)
 
 Then check that the older tables are locked down (master prompt, section 10):
 
@@ -28,7 +29,8 @@ select in_force from app_private.rls_lockdown_state;
 ```
 
 It must say `true`. If it says `false`, or the table does not exist, **do not
-open bookings**. Ask the developer.
+open bookings**. Ask the developer. After file 9, the **Ready to open?** list in
+Settings shows the same answer.
 
 ### 1.2 Server settings (Vercel → Project → Settings → Environment Variables)
 
@@ -54,8 +56,16 @@ Menu → **Video consultations**:
 2. **Availability** tab: each clinician's weekly hours.
    - **End times of 23:50 to 23:59** were a known hang. They are fixed by file 6
      above, but use 23:30 or earlier until that file has been run.
-3. **Settings** tab → **Open booking**. Booking is closed by default.
-4. **For the pilot:** Settings tab → **Invitation only**, then invite each pilot
+3. **Settings** tab → **Ready to open?** Every line should have a tick. A cross
+   says what to do; a question mark means the server could not be asked (run
+   file 9, or check the connection). It checks the bank account, a fee, MDCN
+   number and bookable times for each clinician, someone who can check
+   receipts, the lockdown, and whether the video, transcription and
+   call-history keys are set in Vercel (yes or no only; it never shows a key).
+4. **Settings** tab → **Open booking**. Booking is closed by default. If any
+   line on the ready list is not ticked, the app lists them and asks you to
+   tap **Open anyway**. It does not stop you.
+5. **For the pilot:** Settings tab → **Invitation only**, then invite each pilot
    patient from the **Invitations** tab (section 2.1).
 
 ## 2. Switching off
