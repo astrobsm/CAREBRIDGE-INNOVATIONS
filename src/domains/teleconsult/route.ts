@@ -28,3 +28,14 @@ export function teleconsultVisitLink(origin: string, token: string): string {
 export function teleconsultBookLink(origin: string): string {
   return `${origin.replace(/\/+$/, '')}${TELECONSULT_BOOK_PATH}`;
 }
+
+/** A pilot invitation: the booking page with ?invite=<64 hex>. */
+export function teleconsultInviteLink(origin: string, token: string): string {
+  return `${teleconsultBookLink(origin)}?invite=${token}`;
+}
+
+export function inviteTokenFromSearch(search: string): string | null {
+  let v: string | null = null;
+  try { v = new URLSearchParams(search || '').get('invite'); } catch { v = null; }
+  return v && /^[0-9a-f]{64}$/i.test(v) ? v.toLowerCase() : null;
+}

@@ -19,6 +19,7 @@ export const VIDEO_MIGRATION_FILE = 'supabase/migrations/20270110100000_telecons
 export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_teleconsult_clinical.sql';
 export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
 export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
+export const PILOT_MIGRATION_FILE = 'supabase/migrations/20270115100000_teleconsult_pilot_invites.sql';
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
 type Sb = SupabaseClient;
@@ -47,7 +48,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
+    const file = /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
+      : /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
       : /revoke_link|reissue_link|reset_pin|call_event|proof_image/i.test(msg) ? HARDENING_MIGRATION_FILE
       : /recording|signed_at|signed_by|summary_|outcome_|transcript|note_draft|identity_checked|clinical_state|release_summary|set_outcome|app_teleconsult_sign/i.test(msg) ? CLINICAL_MIGRATION_FILE
       : /moved_from|staff_reschedule|reschedule|move_slots/i.test(msg) ? RESCHEDULE_MIGRATION_FILE
@@ -398,6 +400,54 @@ export interface RetentionStatus {
 }
 export const retentionStatus = (hospitalId: string, deps: Partial<Deps> = {}) =>
   rpc<RetentionStatus>('app_teleconsult_retention_status', { p_hospital: hospitalId }, deps);
+
+// ── Pilot: booking by invitation (20270115100000) ──────────────────────────
+
+export const INVITE_DAYS = 14;
+export type InviteStatus = 'open' | 'used' | 'expired' | 'revoked';
+export interface TeleInvite {
+  id: string;
+  phone: string;
+  patient_name: string | null;
+  patient_id: string | null;
+  clinician_id: string | null;
+  clinician_name: string | null;
+  created_by_name: string | null;
+  created_at: string;
+  expires_at: string;
+  used_at: string | null;
+  booking_id: string | null;
+  booking_reference: string | null;
+  revoked_at: string | null;
+  revoked_by_name: string | null;
+  status: InviteStatus;
+}
+export interface InviteInput { hospitalId: string; phone: string; patientName?: string; patientId?: string; clinicianId?: string }
+
+/** A Nigerian mobile number, as the server checks it (app_teleconsult_phone_key). */
+export function invitePhoneOk(phone: string): boolean {
+  return /^(\+234|234|0)?[789][01]\d{8}$/.test((phone || '').replace(/[\s().-]/g, ''));
+}
+
+export const setInviteOnly = (hospitalId: string, on: boolean, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; invite_only: boolean }>('app_teleconsult_set_invite_only', { p_hospital: hospitalId, p_on: on }, deps);
+
+/** The token comes back once: build the link from it straight away. */
+export function createInvite(p: InviteInput, deps: Partial<Deps> = {}) {
+  const body: Record<string, string> = { hospitalId: p.hospitalId, phone: p.phone.trim() };
+  if (p.patientName?.trim()) body.patientName = p.patientName.trim();
+  if (p.patientId) body.patientId = p.patientId;
+  if (p.clinicianId) body.clinicianId = p.clinicianId;
+  return rpc<{ ok: true; id: string; token: string; expires_at: string }>('app_teleconsult_create_invite', { p: body }, deps);
+}
+
+export async function listInvites(hospitalId: string, deps: Partial<Deps> = {}): Promise<TeleInvite[]> {
+  const r = await rpc<{ ok: true; items: TeleInvite[] }>('app_teleconsult_invites', { p_hospital: hospitalId }, deps);
+  return r?.items ?? [];
+}
+
+export const revokeInvite = (id: string, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: true; already?: boolean } | { ok: false; error: 'used' }>('app_teleconsult_revoke_invite', { p_id: id }, deps);
 
 /** Days after signing that the transcript is kept (mirrors app_teleconsult_keep). */
 export const TRANSCRIPT_KEEP_DAYS = 30;

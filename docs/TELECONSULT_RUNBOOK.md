@@ -19,6 +19,7 @@ to run again.
 6. `20270112090000_teleconsult_free_slots_midnight.sql` (its own small fix)
 7. `20270112100000_teleconsult_hardening.sql`
 8. `20270113100000_teleconsult_notify_retention.sql` (staff alerts and automatic deletion)
+9. `20270115100000_teleconsult_pilot_invites.sql` (pilot: booking by invitation only)
 
 Then check that the older tables are locked down (master prompt, section 10):
 
@@ -54,8 +55,30 @@ Menu → **Video consultations**:
    - **End times of 23:50 to 23:59** were a known hang. They are fixed by file 6
      above, but use 23:30 or earlier until that file has been run.
 3. **Settings** tab → **Open booking**. Booking is closed by default.
+4. **For the pilot:** Settings tab → **Invitation only**, then invite each pilot
+   patient from the **Invitations** tab (section 2.1).
 
 ## 2. Switching off
+
+### 2.1 Pilot: booking by invitation only
+
+Settings tab → **Invitation only** (off by default). While it is on, the
+booking page tells anyone without an invitation that booking is by invitation
+and to call the clinic. Staff who may book use the **Invitations** tab:
+
+- Enter the patient's mobile number; optionally pick the patient record (the
+  booking is then matched to it), a name and a doctor (both filled in for the
+  patient).
+- **Make the invitation link**, then **WhatsApp (you send it)** or **Copy
+  message**. The link is shown only once.
+- The link works once, for that phone number, for 14 days. **Revoke** stops an
+  unused link. A spent, revoked, expired or wrong-number link gets the same
+  answer, so the page never says which.
+- Press **Let everyone book** to end the pilot. Open invitations keep working.
+- Invitations are deleted automatically one year after they were used, revoked
+  or ran out. The booking keeps its own history line.
+
+### 2.2 Closing booking
 
 Settings tab → **Close booking**. New bookings stop at once. Existing bookings,
 private pages and calls keep working. To stop calls too, remove the three

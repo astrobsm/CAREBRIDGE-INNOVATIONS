@@ -44,7 +44,14 @@ export interface PublicOptions {
   emergency_number?: string;
   today?: string;
   server_now?: string;
+  /** Booking by invitation only (absent until 20270115100000_teleconsult_pilot_invites.sql is run). */
+  invite_only?: boolean;
 }
+
+/** What an invitation link fills in. Never the phone number: only its last 4 digits. */
+export type InviteResult =
+  | { ok: true; hospital_id: string; clinician_id: string | null; patient_name: string | null; phone_end: string; expires_at: string }
+  | { ok: false; error: 'invalid' | 'closed' | 'rate_limited' };
 
 export type SlotsResult =
   | { ok: true; from: string; to: string; slots: string[]; server_now: string }
@@ -70,6 +77,8 @@ export interface ReservePayload {
   pin: string;
   website: string;
   fillSeconds: number;
+  /** A pilot invitation's token (?invite=), when the patient came from one. */
+  invite?: string;
 }
 
 export type ReserveResult =
@@ -77,7 +86,7 @@ export type ReserveResult =
       ok: true; reference: string; token: string; hold_expires_at: string;
       starts_at?: string; ends_at?: string; amount?: number; clinician_name?: string; bank?: BankDetails;
     }
-  | { ok: false; error: 'closed' | 'rate_limited' | 'bad_payload' | 'slot_taken' | 'too_many_holds' | 'not_offered'; detail?: string };
+  | { ok: false; error: 'closed' | 'rate_limited' | 'bad_payload' | 'slot_taken' | 'too_many_holds' | 'not_offered' | 'invite_required' | 'invite_invalid'; detail?: string };
 
 export interface VisitView {
   ok: true;
@@ -174,6 +183,7 @@ export const RPC = {
   reschedule: 'app_teleconsult_patient_reschedule',
   recording: 'app_teleconsult_patient_recording',
   summary: 'app_teleconsult_patient_summary',
+  invite: 'app_teleconsult_public_invite',
 } as const;
 
 /** The patient's recording choice (null: not answered yet). */
@@ -241,10 +251,15 @@ export function createTeleconsultApi(cfg: ApiConfig) {
     recording: (token: string, pin: string, allow: boolean | null, version: string | null = null) =>
       rpc<RecordingResult>(RPC.recording, { p_token: token, p_pin: pin, p_allow: allow, p_version: version }),
     summary: (token: string, pin: string) => rpc<SummaryResult>(RPC.summary, { p_token: token, p_pin: pin }),
+    invite: (token: string) => rpc<InviteResult>(RPC.invite, { p_token: token }),
   };
 }
 
 export type TeleconsultApi = ReturnType<typeof createTeleconsultApi>;
+
+/** DRAFT wording (pilot invitations), for the owner's review. */
+export const INVITE_ONLY_TEXT = 'Video consultations are by invitation only at the moment. If the clinic has invited you, open the link they sent you. Otherwise, please call the clinic.';
+export const INVITE_INVALID_TEXT = 'This invitation link cannot be used: it has been used already, has run out, or was for a different phone number. Use the phone number the clinic has for you, or ask the clinic for a new link.';
 
 /** Plain-English reasons for the server's refusals. */
 export function reserveErrorText(r: Extract<ReserveResult, { ok: false }>, emergency = '112'): string {
@@ -254,6 +269,8 @@ export function reserveErrorText(r: Extract<ReserveResult, { ok: false }>, emerg
     case 'slot_taken': return 'Someone has just taken that time. Choose another time; everything else you typed is kept.';
     case 'too_many_holds': return 'This phone number already has two bookings waiting for payment. Pay for one, or wait for a hold to end, before booking another.';
     case 'not_offered': return 'This doctor does not offer that kind of consultation by video. Choose the other kind, or another doctor.';
+    case 'invite_required': return INVITE_ONLY_TEXT;
+    case 'invite_invalid': return INVITE_INVALID_TEXT;
     case 'bad_payload': return detailText(r.detail, emergency);
     default: return 'The booking could not be made. Try again.';
   }

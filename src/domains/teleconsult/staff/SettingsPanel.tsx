@@ -10,7 +10,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
 import { db } from '../../../database/db';
 import { useSharedSettings } from '../../home-care/settingsService';
-import { getSettings, listClinicians, retentionStatus, saveClinician, saveSettings, type RetentionStatus, type SettingsInput } from '../teleconsultService';
+import { PILOT_MIGRATION_FILE, getSettings, listClinicians, retentionStatus, saveClinician, saveSettings, setInviteOnly, type RetentionStatus, type SettingsInput } from '../teleconsultService';
 import { canTeleconsult } from '../permissions';
 import { lagosDateTime, nairaAmount } from '../timezone';
 import type { TeleconsultClinician, TeleconsultSettings } from '../types';
@@ -49,9 +49,48 @@ export default function SettingsPanel({ hospitalId }: { hospitalId: string }) {
   return (
     <div className="space-y-4" data-testid="tc-settings">
       <SettingsForm hospitalId={hospitalId} settings={settings} onSaved={load} />
+      <InviteOnly hospitalId={hospitalId} settings={settings} onSaved={load} />
       <Clinicians hospitalId={hospitalId} clinicians={clinicians} onSaved={load} />
       <Keeping hospitalId={hospitalId} />
     </div>
+  );
+}
+
+/** Pilot: booking by invitation only (20270115100000). */
+function InviteOnly({ hospitalId, settings, onSaved }: { hospitalId: string; settings: TeleconsultSettings | null; onSaved: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  // The column is missing until the pilot SQL is run (a saved row without it).
+  const installed = settings === null || settings.invite_only !== undefined;
+  const on = settings?.invite_only === true;
+  async function toggle() {
+    setBusy(true);
+    try {
+      await setInviteOnly(hospitalId, !on);
+      toast.success(!on ? 'Booking is now by invitation only.' : 'Booking is open to everyone again.');
+      await onSaved();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="rounded-xl border border-gray-200 p-3 space-y-2 text-sm" data-testid="tc-invite-only-setting">
+      <div className="flex flex-wrap items-center gap-2">
+        <h2 className="text-base font-semibold flex-1">Invitation only (pilot)</h2>
+        {installed && (
+          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${on ? 'bg-teal-100 text-teal-900' : 'bg-gray-100 text-gray-700'}`} data-testid="tc-invite-only-state">{on ? 'On' : 'Off'}</span>
+        )}
+        {installed && (
+          <button type="button" className={on ? btn : btnPrimary} disabled={busy} onClick={() => void toggle()} data-testid="tc-invite-only-toggle">
+            {on ? 'Let everyone book' : 'Invitation only'}
+          </button>
+        )}
+      </div>
+      {installed
+        ? <p className="text-gray-700">When on, only patients you invite (Invitations tab) can book; the booking page tells everyone else to call the clinic. Use it for the pilot with known follow-up patients.</p>
+        : <p className="text-gray-700">Not set up on the server yet. An administrator must run {PILOT_MIGRATION_FILE} in Supabase.</p>}
+    </section>
   );
 }
 
@@ -71,6 +110,7 @@ function Keeping({ hospitalId }: { hospitalId: string }) {
             <li>Receipt pictures: {s.receipt_picture_days} days after the payment is decided. The payer, amount, date and bank reference are kept.</li>
             <li>Consultation transcripts: {s.transcript_days} days after the note is signed. The signed note stays in the record.</li>
             <li>Bookings that never became a visit (expired, cancelled, no-show, technical failure): {Math.round(s.unfinished_days / 365) === 1 ? 'one year' : `${s.unfinished_days} days`} after the booking time, with their receipts and history. Not while a refund is still owed.</li>
+            <li>Patient invitations: one year after they were used, revoked or ran out.</li>
             <li>Completed visits are part of the medical record and are not deleted.</li>
           </ul>
           <p className="text-gray-600" data-testid="tc-keeping-last">
