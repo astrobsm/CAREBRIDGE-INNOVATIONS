@@ -1,1 +1,0 @@
-import{j as r}from"./vendor-DCP_Vr5G.js";import{D as o}from"./referenceRanges-DkIaycTM.js";const s="unit-wound-formulary";function m({id:t=s}){return r.jsx("datalist",{id:t,children:o.map(a=>r.jsx("option",{value:a.name,children:a.use},a.id))})}export{m as F,s as a};

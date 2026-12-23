@@ -1,1 +1,0 @@
-import{a7 as a}from"./bootEmr-CrGa1CMV.js";async function s(){var t;if(!a)return null;try{const{data:n}=await a.auth.getSession();return((t=n.session)==null?void 0:t.access_token)??null}catch{return null}}async function r(t={}){const n=await s();return n?{...t,Authorization:`Bearer ${n}`}:{...t}}export{s as g,r as w};

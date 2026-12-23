@@ -1,1 +1,0 @@
-import{d as f,g as i}from"./differenceInMilliseconds-CrFINgOh.js";import{K as o}from"./bootEmr-CrGa1CMV.js";function u(r,d,e){const n=f(r,d)/o;return i(e==null?void 0:e.roundingMethod)(n)}export{u as d};

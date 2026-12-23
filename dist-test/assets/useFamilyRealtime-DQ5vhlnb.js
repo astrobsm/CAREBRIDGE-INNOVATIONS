@@ -1,1 +1,0 @@
-import{a7 as n}from"./bootEmr-CrGa1CMV.js";function c(s,a){if(!n||!s)return()=>{};const t=n.channel(`family-${s}`).on("postgres_changes",{event:"*",schema:"family"},e=>{a({table:e.table||"unknown",eventType:e.eventType||"change"})}).subscribe();return()=>{var e;(e=n)==null||e.removeChannel(t)}}export{c as s};

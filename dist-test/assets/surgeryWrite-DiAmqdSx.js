@@ -1,1 +1,0 @@
-import{d as r,e as s}from"./bootEmr-CrGa1CMV.js";async function o(e,t){await r.surgeries.update(e,{...t,updatedAt:new Date});const a=await r.surgeries.get(e);return a&&s("surgeries",a),a}const d=e=>`${(e==null?void 0:e.firstName)??""} ${(e==null?void 0:e.lastName)??""}`.trim()||void 0;export{d as a,o as u};

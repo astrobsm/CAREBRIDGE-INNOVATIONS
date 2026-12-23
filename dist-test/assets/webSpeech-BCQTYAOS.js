@@ -1,1 +1,0 @@
-const e=()=>typeof window<"u"&&("SpeechRecognition"in window||"webkitSpeechRecognition"in window),n=()=>typeof window<"u"?window.SpeechRecognition||window.webkitSpeechRecognition:null;export{n as g,e as i};
