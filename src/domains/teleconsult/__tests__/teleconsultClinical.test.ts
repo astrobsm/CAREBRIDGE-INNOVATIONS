@@ -459,6 +459,8 @@ describe('words', () => {
     expect(t).toMatch(/outside Nigeria/);
     expect(t).toMatch(/do not have to agree/);
     expect(t).toMatch(/stop the recording at any time/);
+    expect(t).toMatch(/deleted 30 days later/);
+    expect(t).not.toMatch(/only the text is kept/);
   });
   it('nothing the patient or clinician sees names the AI or the transcription company', () => {
     const shown = [...RECORDING_CONSENT_PARAGRAPHS, ...['no_consent', 'phone', 'signed', 'transcription_not_configured', 'x'].map(e => transcribeProblemText({ error: e }))].join(' ');
