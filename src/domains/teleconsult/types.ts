@@ -193,6 +193,15 @@ export function holdLapsed(b: HoldFacts, now = new Date()): boolean {
   return b.booking_status === 'held' && ['unpaid', 'rejected', 'underpaid'].includes(b.payment_status) && new Date(b.hold_expires_at) <= now;
 }
 
+/**
+ * Should the patient's page show the cancel / change-the-time rules? Only
+ * while the booking can still change (held or confirmed): a finished,
+ * cancelled, moved or missed booking showed "0 changes left" before.
+ */
+export function showsChangeRules(status: BookingStatus): boolean {
+  return status === 'held' || status === 'confirmed';
+}
+
 /** Is this booking still holding its slot (app_teleconsult_is_active)? A receipt being checked keeps it. */
 export function isActiveBooking(b: HoldFacts, now = new Date()): boolean {
   if (b.booking_status === 'confirmed') return true;
