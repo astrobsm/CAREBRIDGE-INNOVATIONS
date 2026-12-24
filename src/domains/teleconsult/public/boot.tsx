@@ -3,14 +3,16 @@
  * src/main.tsx instead of the EMR:
  *   /teleconsult/book            BookApp
  *   /teleconsult/visit/<token>   VisitApp
+ *   /teleconsult/help            HelpApp
  * No AuthProvider, no supabase-js, no device database, no sync: the pages
  * talk to the server only through ./api.ts (anonymous RPCs, plain fetch).
  */
 
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import { teleconsultTokenFromPath } from '../route';
+import { isTeleconsultHelpPath, teleconsultTokenFromPath } from '../route';
 import BookApp, { BOOK_TITLE } from './BookApp';
+import HelpApp, { HELP_PAGE_TITLE } from './HelpApp';
 import VisitApp, { VISIT_TITLE } from './VisitApp';
 import '../../../index.css';
 
@@ -45,14 +47,15 @@ class TeleconsultErrorBoundary extends React.Component<{ title: string; children
   }
 }
 
-const isVisit = teleconsultTokenFromPath(window.location.pathname) !== null || window.location.pathname.toLowerCase().startsWith('/teleconsult/visit');
-const title = isVisit ? VISIT_TITLE : BOOK_TITLE;
+const isHelp = isTeleconsultHelpPath(window.location.pathname);
+const isVisit = !isHelp && (teleconsultTokenFromPath(window.location.pathname) !== null || window.location.pathname.toLowerCase().startsWith('/teleconsult/visit'));
+const title = isHelp ? HELP_PAGE_TITLE : isVisit ? VISIT_TITLE : BOOK_TITLE;
 applyTeleconsultHead(title);
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <TeleconsultErrorBoundary title={title}>
-      {isVisit ? <VisitApp /> : <BookApp />}
+      {isHelp ? <HelpApp /> : isVisit ? <VisitApp /> : <BookApp />}
     </TeleconsultErrorBoundary>
   </React.StrictMode>,
 );

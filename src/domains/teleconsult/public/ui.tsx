@@ -3,21 +3,31 @@
  */
 
 import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
-import { Copy, Video } from 'lucide-react';
+import { Copy, HelpCircle, Video } from 'lucide-react';
 import { Card } from '../../home-care/public/intakeUi';
+import { HELP_LINK_LABEL } from '../content/help';
+import { TELECONSULT_HELP_PATH } from '../route';
 import { CLINIC_ZONE_LABEL, addDays, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import type { BankDetails } from './api';
 
 export const btnPrimary = 'min-h-[48px] px-4 rounded-xl bg-teal-700 text-white font-semibold disabled:opacity-50';
 export const btnPlain = 'min-h-[48px] px-4 rounded-xl border border-gray-300 bg-white text-gray-900 font-medium disabled:opacity-50';
 
-export function PageShell({ title, children }: { title: string; children: ReactNode }) {
+/** `help`: the Help link (new tab, so a half-filled form or an open booking is kept). Off on the help page itself. */
+export function PageShell({ title, children, help = true }: { title: string; children: ReactNode; help?: boolean }) {
   return (
     <main className="min-h-screen bg-white text-gray-900">
       <div className="mx-auto max-w-xl px-3 py-4 space-y-3">
         <header className="flex items-center gap-2">
           <Video size={22} className="text-teal-700" aria-hidden="true" />
           <h1 className="text-xl font-bold">{title}</h1>
+          {help && (
+            <a href={TELECONSULT_HELP_PATH} target="_blank" rel="noopener noreferrer"
+              className="ml-auto inline-flex min-h-[44px] items-center gap-1 rounded-lg px-2 text-sm font-medium text-teal-800 underline"
+              aria-label={`${HELP_LINK_LABEL} (opens in a new tab)`} data-testid="tc-help-link">
+              <HelpCircle size={18} aria-hidden="true" /> {HELP_LINK_LABEL}
+            </a>
+          )}
         </header>
         {children}
       </div>

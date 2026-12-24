@@ -110,6 +110,15 @@ A practice booking:
 Use practice bookings for the manual test sheet and for training each new
 member of staff.
 
+### 1.5 Printables for launch day
+
+Print `docs/TELECONSULT_QUICK_GUIDE.html` (one A4 page each for payments, the
+front desk, doctors and the hospital admin; open it in a browser, print at
+A4). It is made from `docs/TELECONSULT_QUICK_GUIDE.md`: after changing the
+.md, run `node scripts/teleconsult-print-guide.mjs`. Patients have a help page
+at `/teleconsult/help`, linked as **Help** from the booking, invitation and
+private visit pages. Both are DRAFT wording for the owner.
+
 ## 2. Switching off
 
 ### 2.1 Pilot: booking by invitation only
