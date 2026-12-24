@@ -28,7 +28,7 @@ Last updated: Phase 5 (hardening), December 2026.
   PIN. The server keeps only a hash of each.
 - Old data is deleted automatically (section 2): receipt pictures after 90
   days, transcripts 30 days after signing, bookings that never became a visit
-  after a year.
+  after a year, patient feedback a year after it is given.
 - Staff alerts and pushes carry the booking reference, the doctor and the time,
   never the patient's name or reason.
 
@@ -41,6 +41,7 @@ All of it is in the practice's Supabase database unless it says otherwise.
 | **Booking:** name, date of birth, sex, phone, email (optional), hospital number (optional), reason for the visit, time, doctor, fee, and the consent version and time | To hold the appointment, check identity, and call back | Visits that took place: kept with the medical record. Bookings that never became a visit (expired, cancelled, no-show, technical failure): **deleted 1 year after the booking time**, with their receipts and history, but not while a refund is owed. | Signed-in staff of the hospital. The booking's own clinician holds the call. |
 | **Guardian** (patients under 18): name, relationship, phone | Parental consent and contact | As the booking | As the booking |
 | **Pilot invitation:** mobile number, optional name, optional patient record and doctor, who made or revoked it, when it was used | To let only invited patients book during the pilot | **Deleted 1 year after it was used, revoked or ran out.** The booking keeps a line saying it came from an invitation. Only the link's hash is stored. | Staff who may book, at that hospital. The link shows the patient only the name, the doctor and the last 4 digits of the number. |
+| **Feedback after the call** (optional): video and sound 1 to 5, problem dealt with (yes / partly / no), would use video again (yes / maybe / no), an optional comment of up to 500 characters, or that the patient said no thanks | To improve the service | **Deleted 1 year after it was given** (DRAFT period). The booking keeps a line saying feedback was given or declined, without the answers. | Staff with the payments roles, in the Report tab: counts, and comments with the date and the doctor only, never the patient's name, phone or booking reference. No direct table access. |
 | **Link and PIN** | Patient access without an account | As the booking. Only hashes are stored. | Nobody: staff cannot read the hashes. Staff can issue a new link or PIN, which is shown to them once. |
 | **Receipt picture**, payer name, amount, date, bank reference | To confirm the payment | **Picture deleted 90 days after the payment is decided.** The payer, amount, date and bank reference are kept. | Picture: **payments roles only**, and each view is logged. Other details: hospital staff. |
 | **Network address and browser** of a booking or receipt request | Rate limits and fraud checks | Booking rate-limit log: 30 days. Receipts and the history: as the booking. | Address: not readable by staff on receipts. It is in the booking history, which staff can read (7.6). |
@@ -130,6 +131,10 @@ in Nigeria could replace LiveKit Cloud later without changing the rest.
 4. **Transcripts** are deleted 30 days after the note is signed (owner's
    choice, 23 Dec 2026), so the note can be checked against what was said for a
    month. Is that acceptable?
+4a. **Feedback after the call** is kept 1 year after it is given (a DRAFT
+   period, not yet the owner's choice). A comment may contain health details
+   even though the page asks patients not to write medical questions there.
+   Is 1 year acceptable, and is the comment's wording enough?
 5. **Impact assessment.** Is a data protection impact assessment required for
    this processing (health data, video, outside processors)? This document can
    be its starting point.

@@ -41,6 +41,12 @@ to run again.
     that doctor's follow-up fee, whatever the page sent). Run it after file 14:
     it refuses to run before the report and follow-up files. It changes only
     the booking function; no table or data changes.
+17. `20270122100000_teleconsult_feedback.sql` (feedback after the call: three
+    short questions on the patient's private page once the note is signed,
+    shown in the **Report** tab without patient names, and deleted 1 year after
+    they are given). Run it after file 16: it refuses to run before the tidy
+    and visit-summary files. It adds one table and replaces the deletion run (every earlier step
+    is kept) and the report function. The 1-year period is a DRAFT for the owner.
 
 Then check that the older tables are locked down (master prompt, section 10):
 

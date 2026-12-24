@@ -23,6 +23,7 @@ import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL } from '..
 import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type SummaryResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
 import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary, useNow } from './ui';
 import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
+import FeedbackCard from './FeedbackCard';
 
 // The call (camera check, waiting room, video) loads only when Join is pressed.
 const PatientCall = lazy(() => import('../video/PatientCall'));
@@ -287,6 +288,9 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
           <button type="button" className={btnPlain} onClick={() => window.print()}><Printer size={16} className="inline mr-1" aria-hidden="true" />Print or save</button>
         </section>
       )}
+
+      {/* Feedback after the call (20270122100000): the server decides whether it is due. */}
+      {token && view.booking_status === 'completed' && !view.practice && <FeedbackCard api={api} token={token} pin={pin} />}
 
       {view.booking_status === 'held' && view.bank && view.payment_status !== 'proof_submitted' && (
         <BankCard amount={view.balance && view.balance > 0 ? view.balance : view.amount} bank={view.bank} reference={view.reference} holdUntil={view.hold_expires_at} offsetMs={offset} />

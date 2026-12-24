@@ -143,6 +143,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       'The picture of your payment receipt is deleted 90 days after the clinic checks it. The payer\'s name, amount, date and bank reference are kept for the accounts.',
       'The text made from the sound of the call is deleted 30 days after the doctor signs the note. The signed note stays in your record.',
       'Bookings that never became a consultation (for example cancelled or not paid) are deleted after 1 year.',
+      'If you answer the three short questions after your consultation, staff see the answers without your name or phone number, and they are deleted 1 year after you send them.',
       'The services that carry the call and turn the sound into text may process it on servers outside Nigeria. They do not keep the video.',
     ],
   },
