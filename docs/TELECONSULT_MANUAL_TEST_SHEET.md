@@ -147,6 +147,18 @@ Use a real test booking matched to a test patient: a practice booking never make
 | 76 | **Download PDF**, on a phone and on a laptop | The same numbers; "NGN" for naira; no patient names or phone numbers; page numbers at the foot | |
 | 77 | On a phone (360 px wide) | The tables show as cards; nothing runs off the screen | |
 
+## Video consultations in the patient record
+
+Use a test patient with a matched, signed video consultation and one upcoming.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 78 | Open the test patient → **Visits** | **Video consultations** lists the upcoming one first, then the signed one ("Note signed by …"); the signed note is also with the visit notes as Telemedicine | |
+| 79 | **Open the booking** on a row | The Teleconsultations page opens on that booking | |
+| 80 | Turn the phone's data off, reload the Visits tab | "Needs internet: video consultations are kept online…"; the rest of the record still shows | |
+| 81 | Make a practice booking and match nothing; reload the Visits tab | The practice booking never appears | |
+| 82 | Open the patient's team briefing → all slides | A **Video consultations** slide with the next visit and the recent ones; no money, phone number or reference | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

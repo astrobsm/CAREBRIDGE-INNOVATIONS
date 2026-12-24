@@ -6,6 +6,7 @@
 import { useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { loadBriefingData, type BriefingTarget } from './load';
+import { useVideoVisitsForBriefing } from '../teleconsult/record/usePatientVideoVisits';
 
 export const PUBLISH_DELAY_MS = 4000;
 
@@ -14,11 +15,12 @@ export function useBriefingPublisher(target: BriefingTarget | null): void {
   const data = useLiveQuery(async () => (target ? loadBriefingData(target) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [key]);
+  const videoVisits = useVideoVisitsForBriefing(data?.patient.id);
   useEffect(() => {
     if (!data) return;
     const t = setTimeout(() => {
-      import('./publish').then(m => m.publishBriefings(data)).catch(() => undefined);
+      import('./publish').then(m => m.publishBriefings({ ...data, videoVisits })).catch(() => undefined);
     }, PUBLISH_DELAY_MS);
     return () => clearTimeout(t);
-  }, [data]);
+  }, [data, videoVisits]);
 }
