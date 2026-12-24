@@ -10,11 +10,11 @@
 import { useState } from 'react';
 import { Circle, MicOff } from 'lucide-react';
 
-export const RECORDING_CONSENT_VERSION = 'rec-v1-draft';
+export const RECORDING_CONSENT_VERSION = 'rec-v2-draft';
 
 export const RECORDING_CONSENT_PARAGRAPHS = [
   'To help your doctor write accurate notes, the sound of this consultation can be recorded. The video is never recorded.',
-  'The sound is sent securely to a transcription service outside Nigeria, which turns it into text. The sound is then deleted; only the text is kept, in your medical record. Your doctor checks the notes before they are saved.',
+  'The sound is sent securely to a transcription service outside Nigeria, which turns it into text. The sound is then deleted. Your doctor checks the notes before signing them. The text is kept until your doctor has signed the notes, and is deleted 30 days later; the signed notes stay in your medical record.',
   'You do not have to agree. If you say no, your consultation goes ahead in exactly the same way. You can stop the recording at any time during the call.',
   'If you are a parent or guardian joining for a child, you answer for them.',
 ];

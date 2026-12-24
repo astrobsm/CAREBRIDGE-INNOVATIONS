@@ -142,7 +142,8 @@ in Nigeria could replace LiveKit Cloud later without changing the rest.
    booking page enough?
 9. **Professional indemnity:** does the cover include teleconsultation?
 10. **Captions and the recording consent.** The patient's yes (wording
-    `rec-v1-draft`) speaks of the sound being turned into text for the notes.
+    `rec-v2-draft`; `rec-v1-draft` before 24 Dec 2026, which did not mention
+    the 30-day text deletion) speaks of the sound being turned into text for the notes.
     Live captions use the same yes and the same company, but stream the sound
     from the patient's or doctor's browser while the call is on. Does the
     consent text need a sentence about captions?
