@@ -42,6 +42,7 @@ import { format } from 'date-fns';
 import ScannedDocumentsPanel from '../../document-scanner/components/ScannedDocumentsPanel';
 import { filterHiddenScanPages } from '../../scan-queue/hiddenPages';
 import StructuredEncountersPanel from '../../clinical/components/clerking/StructuredEncounters';
+import PatientVideoVisits from '../../teleconsult/record/PatientVideoVisits';
 import { ProgressSheet } from '../../clinical/components/clerking/ProblemTracker';
 import { patientContext, patientIdentifiers, patientLabelOf } from '../../clinical/services/clerkingService';
 import AIClinicalAssistant from '../../ai-assistant/components/AIClinicalAssistant';
@@ -1101,6 +1102,9 @@ export default function PatientDetailsPage() {
                       </ul>
                     </div>
                   )}
+
+                  {/* Video consultations: kept online; staff who may see teleconsultations only. */}
+                  <PatientVideoVisits patientId={patient.id} />
 
                   <div className="rounded-xl border border-gray-200">
                     <p className="px-4 pt-3 text-sm font-semibold text-gray-900">Clerkings, reviews, admissions and prescriptions</p>
