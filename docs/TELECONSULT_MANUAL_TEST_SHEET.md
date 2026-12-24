@@ -188,6 +188,12 @@ Needs 20270122100000. Use one real test booking whose note is signed, and one pr
 | 96 | As an accountant, open **Report** for this month, then **Download PDF** | **Patient feedback** counts and the comment with the date and the doctor only; no patient name, phone or reference, on screen and in the PDF | |
 | 97 | With a screen reader, go through the questions | Each group is read with its question; the comment box reads the hint and the characters left | |
 
+## Finished bookings
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 98 | Open the private page of a completed booking, then of a cancelled one | No cancel or change-the-time rules and no "changes left" at the bottom; the emergency note is still shown | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.
