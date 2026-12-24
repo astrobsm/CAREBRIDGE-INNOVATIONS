@@ -19,7 +19,7 @@ import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, Phone, Pill, 
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import {
-  clinicalRefusal, explainTeleconsultError, getSettings, getTranscript, logCallEvent, markIdentityChecked, releaseSummary, saveNoteDraft, signTeleconsult, TRANSCRIPT_KEEP_DAYS, transcriptDeleted,
+  clinicalRefusal, explainTeleconsultError, getSettings, getTranscript, logCallEvent, markIdentityChecked, practiceNoteId, releaseSummary, saveNoteDraft, signTeleconsult, TRANSCRIPT_KEEP_DAYS, transcriptDeleted,
   type ClinicalResult, type ClinicalState,
 } from '../teleconsultService';
 import type { TeleconsultBooking } from '../types';
@@ -165,11 +165,20 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
 
   const problems = useMemo(() => [
     ...(clinical.identity_checked_at ? [] : ['Confirm the patient\'s identity (step 1).']),
-    ...(booking.patient_id ? [] : ['Match this booking to the patient\'s record first.']),
+    ...(booking.patient_id || booking.is_rehearsal ? [] : ['Match this booking to the patient\'s record first.']),
     ...signProblems(note),
-  ], [clinical.identity_checked_at, booking.patient_id, note]);
+  ], [clinical.identity_checked_at, booking.patient_id, booking.is_rehearsal, note]);
 
   const sign = () => run('sign', async () => {
+    // Practice (staff training): signed on the server only, written to no record.
+    if (booking.is_rehearsal) {
+      if (!(await saveNow(noteRef.current))) return;
+      if (take(await signTeleconsult(booking.id, practiceNoteId(noteRef.current.encounterId)))) {
+        setConfirmSign(false);
+        setSummary(s => s || summaryFromNote(noteRef.current, clinicianName));
+      }
+      return;
+    }
     if (!booking.patient_id) return;
     if (!(await saveNow(noteRef.current))) return;
     const enc = buildEncounter(noteRef.current, {
@@ -364,14 +373,14 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
             <ul className="list-disc pl-5 text-sm" data-testid="tc-sign-problems">{problems.map(p => <li key={p}>{p}</li>)}</ul>
           ) : confirmSign ? (
             <div className="space-y-2">
-              <p className="text-sm">Sign and save this note to {booking.patient_name}'s record? It cannot be changed afterwards (add later notes as new entries).</p>
+              <p className="text-sm">{booking.is_rehearsal ? 'Sign this practice note? It is not put in any patient record.' : `Sign and save this note to ${booking.patient_name}'s record? It cannot be changed afterwards (add later notes as new entries).`}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={btn} onClick={() => setConfirmSign(false)} disabled={busy !== ''}>Not yet</button>
                 <button type="button" className={btnTeal} onClick={() => void sign()} disabled={busy !== ''} data-testid="tc-sign-yes"><ClipboardSignature size={18} aria-hidden="true" /> {busy === 'sign' ? 'Signing…' : 'Yes, sign'}</button>
               </div>
             </div>
           ) : (
-            <button type="button" className={btnTeal} onClick={() => setConfirmSign(true)} data-testid="tc-sign-open"><ClipboardSignature size={18} aria-hidden="true" /> Sign and save to the record</button>
+            <button type="button" className={btnTeal} onClick={() => setConfirmSign(true)} data-testid="tc-sign-open"><ClipboardSignature size={18} aria-hidden="true" /> {booking.is_rehearsal ? 'Sign the practice note' : 'Sign and save to the record'}</button>
           )}
         </div>
       )}
@@ -379,7 +388,7 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
       {/* 5. Summary for the patient */}
       {signed && (
         <div className="space-y-2" data-testid="tc-signed">
-          <p className="flex items-center gap-2 text-sm text-emerald-800"><CheckCircle2 size={16} aria-hidden="true" /> Signed by {clinical.signed_by_name ?? clinicianName} at {lagosTime(clinical.signed_at!)} and saved to the record.</p>
+          <p className="flex items-center gap-2 text-sm text-emerald-800"><CheckCircle2 size={16} aria-hidden="true" /> Signed by {clinical.signed_by_name ?? clinicianName} at {lagosTime(clinical.signed_at!)}{booking.is_rehearsal ? ' (practice: not in any patient record).' : ' and saved to the record.'}</p>
           <div className="flex flex-wrap gap-2">
             {booking.patient_id && <Link to={`/patients/${booking.patient_id}`} className={btn} data-testid="tc-note-record">Open the patient's record</Link>}
             {booking.patient_id && note.inPersonReview && (

@@ -83,7 +83,8 @@ function BookingLine({ b }: { b?: TeleconsultBooking }) {
   const received = Number(b.amount_received ?? 0);
   return (
     <div>
-      <p className="font-semibold">{b.patient_name} <span className="text-sm font-normal text-gray-600">· {b.reference}</span></p>
+      <p className="font-semibold">{b.is_rehearsal && <span className="mr-1.5 rounded-full bg-purple-700 px-2 py-0.5 text-xs font-bold tracking-wide text-white" data-testid="tc-pay-practice">PRACTICE</span>}{b.patient_name} <span className="text-sm font-normal text-gray-600">· {b.reference}</span></p>
+      {b.is_rehearsal && <p className="text-sm text-purple-900">Practice booking for staff training: no real money, no invoice and no receipt.</p>}
       <p className="text-sm text-gray-800">{lagosDate(b.starts_at)}, {lagosTime(b.starts_at)} · {b.clinician_name} · {VISIT_KIND_LABEL[b.visit_kind]}</p>
       <p className="text-sm text-gray-800">Fee {nairaAmount(b.fee_quoted)}{received > 0 ? ` · already received ${nairaAmount(received)}` : ''} · {PAYMENT_STATUS_LABEL[b.payment_status]}</p>
     </div>

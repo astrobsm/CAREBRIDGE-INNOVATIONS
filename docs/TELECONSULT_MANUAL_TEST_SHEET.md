@@ -2,7 +2,13 @@
 
 Use this sheet to check the video call on real phones and networks before opening bookings to patients.
 
-- Use a **test booking for a fictional patient**, never a real patient.
+- Use a **test booking for a fictional patient**, never a real patient. The
+  easiest is a **practice booking** (Bookings tab → **Practice booking**, file
+  20270117100000): it starts a few minutes from now, needs no free time and no
+  patient record, and is deleted after 7 days. It suits steps 1 to 47 (the
+  signed note goes to no record, so check the record steps with a real
+  test booking matched to a test patient). Steps 49 to 56 (invitations) use
+  the public booking page, so they need real test bookings.
 - You need two devices: one for the "patient" (a phone on mobile data) and one for the clinician (a laptop or phone, signed in to the app).
 
 ## Before you start (one-time set-up)
@@ -111,4 +117,4 @@ Use a new test booking. Speak made-up symptoms only.
 
 - Sending messages: WhatsApp messages are still prepared for staff to send themselves.
 - Push notifications (§11): built later in 20270113100000 (staff alerts and automatic deletion); test them on real phones.
-- Load testing: not done.
+- Load testing: done locally on 23 Dec 2026 (`TELECONSULT_LOAD_TEST.md`).

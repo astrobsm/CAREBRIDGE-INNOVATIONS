@@ -177,6 +177,11 @@ export default function ClinicianCallPage({ api: injectedApi, provider, recorder
       <h1 className="flex items-center gap-2 text-xl font-bold"><Video size={22} className="text-teal-700" aria-hidden="true" /> {booking.patient_name}</h1>
       <p className="text-sm text-gray-700">{booking.reference} · {lagosLongDate(booking.starts_at)}, {lagosTime(booking.starts_at)}–{lagosTime(booking.ends_at)} ({CLINIC_ZONE_LABEL})</p>
       <p className="text-sm text-gray-700 break-words">Reason: {booking.reason}</p>
+      {booking.is_rehearsal && (
+        <p className="rounded-lg border-2 border-dashed border-purple-400 bg-purple-50 p-2.5 text-sm font-semibold text-purple-900" role="note" data-testid="tc-call-practice">
+          PRACTICE: staff training with a made-up patient. The note is not put in any patient record.
+        </p>
+      )}
     </header>
   );
 
