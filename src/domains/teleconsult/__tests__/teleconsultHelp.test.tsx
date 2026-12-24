@@ -152,6 +152,7 @@ describe('staff quick guide', () => {
       'src/domains/teleconsult/staff/TeleconsultPage.tsx',
       'src/domains/teleconsult/notes/TeleNotePanel.tsx',
       'src/domains/teleconsult/notes/FollowUpInvite.tsx',
+      'src/domains/teleconsult/notes/SummaryHistory.tsx',
       'src/domains/teleconsult/video/CallView.tsx',
       'src/domains/teleconsult/video/DeviceCheck.tsx',
       'src/components/navigation/Header.tsx',

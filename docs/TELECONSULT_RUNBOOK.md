@@ -41,6 +41,11 @@ to run again.
     that doctor's follow-up fee, whatever the page sent). Run it after file 14:
     it refuses to run before the report and follow-up files. It changes only
     the booking function; no table or data changes.
+16. `20270121100000_teleconsult_visit_summary.sql` (every summary released to
+    a patient is kept, with a check code, as version 1, 2, ...; the patient
+    still sees only the latest). Run it after file 15: it refuses to run
+    before the tidy-up file. It adds one table and a trigger and copies in
+    the summaries already released; it redefines no existing function.
 
 Then check that the older tables are locked down (master prompt, section 10):
 

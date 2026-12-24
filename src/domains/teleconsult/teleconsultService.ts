@@ -26,6 +26,8 @@ export const PILOT_MIGRATION_FILE = 'supabase/migrations/20270115100000_telecons
 export const FOLLOWUP_MIGRATION_FILE = 'supabase/migrations/20270118200000_teleconsult_followup.sql';
 /** The server enforces the follow-up kind and fee for follow-up invitations (reserve only; no new names to report). */
 export const TIDY_MIGRATION_FILE = 'supabase/migrations/20270120100000_teleconsult_tidy.sql';
+/** Every released summary kept, with its sha256 (teleconsult_summary_releases, app_teleconsult_summary_history). */
+export const VISIT_SUMMARY_MIGRATION_FILE = 'supabase/migrations/20270121100000_teleconsult_visit_summary.sql';
 export const REHEARSAL_MIGRATION_FILE = 'supabase/migrations/20270117100000_teleconsult_rehearsal.sql';
 export { READINESS_MIGRATION_FILE, REPORT_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
@@ -56,7 +58,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /app_teleconsult_report/i.test(msg) ? REPORT_MIGRATION_FILE
+    const file = /summary_history|summary_releases/i.test(msg) ? VISIT_SUMMARY_MIGRATION_FILE
+      : /app_teleconsult_report/i.test(msg) ? REPORT_MIGRATION_FILE
       : /followup|from_booking|follow_up_around/i.test(msg) ? FOLLOWUP_MIGRATION_FILE
       : /is_rehearsal|create_rehearsal/i.test(msg) ? REHEARSAL_MIGRATION_FILE
       : /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
@@ -350,6 +353,22 @@ export const signTeleconsult = (bookingId: string, encounterId: string, deps: Pa
   rpc<ClinicalResult>('app_teleconsult_sign', { p_booking: bookingId, p_encounter: encounterId }, deps);
 export const releaseSummary = (bookingId: string, text: string, deps: Partial<Deps> = {}) =>
   rpc<ClinicalResult>('app_teleconsult_release_summary', { p_booking: bookingId, p_text: text }, deps);
+
+/** One release of the patient's summary (20270121100000). */
+export interface SummaryVersion {
+  version: number;
+  text: string;
+  sha256: string;
+  released_at: string;
+  released_by_name: string | null;
+  /** Released before the history was kept: copied in when the file ran. */
+  backfilled: boolean;
+}
+/** Every summary released for a booking, newest first (the booking's clinician or a hospital admin). */
+export async function getSummaryHistory(bookingId: string, deps: Partial<Deps> = {}): Promise<SummaryVersion[]> {
+  const r = await rpc<{ ok: true; versions: SummaryVersion[] }>('app_teleconsult_summary_history', { p_booking: bookingId }, deps);
+  return Array.isArray(r.versions) ? r.versions : [];
+}
 
 export type OutcomeKind = 'no_show_patient' | 'no_show_clinician' | 'technical_failure';
 export const setOutcome = (bookingId: string, outcome: OutcomeKind, note: string, deps: Partial<Deps> = {}) =>

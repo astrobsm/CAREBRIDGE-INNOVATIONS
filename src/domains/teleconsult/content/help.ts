@@ -108,6 +108,15 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
     ],
   },
   {
+    id: 'after',
+    title: 'After the consultation',
+    items: [
+      'Your doctor may send you a written summary: what you talked about, your plan, your medicines and when to get help. Open your private page with your PIN to read it.',
+      'Press "Print or save as PDF" on that page to keep a copy.',
+      'If the doctor corrects the summary, the new version replaces it on your page.',
+    ],
+  },
+  {
     id: 'recording',
     title: 'Recording for the notes, and captions',
     items: [
