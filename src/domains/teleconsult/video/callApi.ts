@@ -43,6 +43,9 @@ export type StaffCallResult =
   | { ok: false; error: JoinRefusal | 'not_matched' | 'not_waiting' | 'not_started' | 'mode'; call?: StaffCallView }
   | { ok: false; error: 'not_allowed' | 'sign_in' | 'not_found' | 'video_not_configured' | 'not_installed' | 'server' | 'not_configured' | 'action' | 'booking'; message?: string };
 
+export type { CaptionResult } from './captions';
+import type { CaptionResult } from './captions';
+
 export class CallApiError extends Error {
   constructor(message: string, readonly offline: boolean) {
     super(message);
@@ -81,6 +84,13 @@ async function post<T>(cfg: CallApiConfig, body: Record<string, unknown>, bearer
 export function createCallApi(cfg: CallApiConfig = {}) {
   return {
     patient: (token: string, pin: string) => post<PatientCallResult>(cfg, { who: 'patient', token, pin }),
+    /** Live captions: a 30-second streaming token, only while the patient's yes stands and the call is on. */
+    patientCaptions: (token: string, pin: string) => post<CaptionResult>(cfg, { who: 'patient', token, pin, captions: true }),
+    staffCaptions: async (bookingId: string) => {
+      const bearer = cfg.bearer ? await cfg.bearer() : null;
+      if (!bearer) return { ok: false, error: 'sign_in', message: 'Sign in online to use captions.' } as CaptionResult;
+      return post<CaptionResult>(cfg, { who: 'staff', action: 'captions', bookingId }, bearer);
+    },
     staff: async (action: 'join' | 'state' | 'admit' | 'end' | 'mode', bookingId: string, mode?: CallMode) => {
       const bearer = cfg.bearer ? await cfg.bearer() : null;
       if (!bearer) return { ok: false, error: 'sign_in', message: 'Sign in online to hold a video consultation.' } as StaffCallResult;

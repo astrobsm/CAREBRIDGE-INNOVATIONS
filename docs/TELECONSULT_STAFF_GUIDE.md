@@ -91,6 +91,14 @@ Open the booking → **Start the video call**.
    any time, and the line at the top of your page shows whether it is on. If
    they said yes, press **Fill the note from the conversation**. It fills only
    empty sections. **Read every section**: speech can be misheard.
+
+   **Captions:** with the same yes, either of you can press **Captions** to see
+   the words on your own screen, labelled with who spoke (your screen shows the
+   patient's first name and "You"). Useful when the sound is poor or the
+   patient is hard of hearing. Captions are made automatically, may be wrong,
+   and are not saved: they never go into the note. If the patient stops the
+   recording, captions stop on both screens. Each screen with captions on uses
+   extra transcription time, so turn them off when they are not needed.
 6. **Prescribe** opens the prescription screen in a new tab. Controlled drugs
    cannot be prescribed from a teleconsultation.
 7. If the video fails, press **Continue by phone** and call the number shown.
