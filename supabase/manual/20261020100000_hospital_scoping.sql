@@ -407,6 +407,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('teleconsult_purge_log',             'service_only',  NULL,         NULL,          NULL,                NULL),
   -- 20270115100000_teleconsult_pilot_invites.sql: pilot invitations (no client access; the functions check role and hospital).
   ('teleconsult_invitations',           'service_only',  NULL,         NULL,          NULL,                NULL),
+  -- 20270121100000_teleconsult_visit_summary.sql: every summary released to a patient (append-only; the functions check role and hospital).
+  ('teleconsult_summary_releases',      'service_only',  NULL,         NULL,          NULL,                NULL),
   -- 20270122100000_teleconsult_feedback.sql: patient feedback (no client access; the patient's page and the report functions only).
   ('teleconsult_feedback',              'service_only',  NULL,         NULL,          NULL,                NULL),
   ('app_secrets',                       'service_only',  NULL,         NULL,          NULL,                NULL);

@@ -27,6 +27,7 @@ import { cancelledMessage, confirmedMessage, heldMessage, newLinkMessage, resche
 import { teleconsultVisitLink } from '../route';
 import { SlotPicker } from '../public/ui';
 import { canStartCall } from '../video/joinRules';
+import SummaryHistory from '../notes/SummaryHistory';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultClinician, type TeleconsultProof } from '../types';
 import { cancelBooking, clinicalRefusal, createPractice, linkPatient, listBookings, listClinicians, listEvents, listProofs, practiceRefusal, reissueLink, resetPin, revokeLink, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type PracticeResult, type TeleconsultEvent } from '../teleconsultService';
@@ -170,6 +171,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {b.signed_at && (
         <p className="text-sm text-emerald-800" data-testid="tc-staff-note-signed"><FileText size={14} className="inline mr-1" aria-hidden="true" />Note signed{b.signed_by_name ? ` by ${b.signed_by_name}` : ''}, {lagosDate(b.signed_at)} {lagosTime(b.signed_at)}{b.summary_released_at ? ' · summary released to the patient' : ' · summary not released yet'}{b.recording_consent ? ' · recorded for the note (patient agreed)' : ''}</p>
       )}
+      {b.summary_released_at && (isClinician || canTeleconsult(role, 'manage')) && <SummaryHistory bookingId={b.id} refreshKey={b.summary_released_at} />}
       {b.call_status === 'ended' && !b.signed_at && <p className="text-sm text-amber-900" data-testid="tc-staff-note-unsigned">The consultation note is not signed yet.</p>}
       {b.outcome_note && <p className="text-sm text-gray-700">Outcome note: {b.outcome_note}{b.outcome_by_name ? ` (${b.outcome_by_name})` : ''}</p>}
       {b.moved_from && (
