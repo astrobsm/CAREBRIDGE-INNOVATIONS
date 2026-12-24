@@ -7,6 +7,7 @@
 
 import type { ProofPayload } from '../../home-care/paymentProof';
 import type { BookingStatus, CallStatus, PaymentStatus, ProofStatus, VisitKind } from '../types';
+import type { LateNotice } from '../content/runningLate';
 
 export class TeleconsultApiError extends Error {
   constructor(message: string, readonly offline: boolean) {
@@ -192,6 +193,7 @@ export const RPC = {
   invite: 'app_teleconsult_public_invite',
   feedbackStatus: 'app_teleconsult_public_feedback_status',
   feedback: 'app_teleconsult_public_feedback',
+  late: 'app_teleconsult_public_late',
 } as const;
 
 /** The patient's recording choice (null: not answered yet). */
@@ -218,6 +220,11 @@ export type FeedbackPayload =
 export type FeedbackResult =
   | { ok: true; state: 'given' | 'skipped' }
   | { ok: false; error: string; detail?: string; state?: FeedbackState };
+
+/** "The doctor is running late" (20270123100000): late null means no notice. */
+export type LateResult =
+  | { ok: true; late: (LateNotice & { clinician_name: string }) | null }
+  | { ok: false; error: string; attempts_left?: number; locked_until?: string };
 
 export function envConfig(): ApiConfig {
   return {
@@ -275,6 +282,7 @@ export function createTeleconsultApi(cfg: ApiConfig) {
     feedbackStatus: (token: string, pin: string) => rpc<FeedbackStatusResult>(RPC.feedbackStatus, { p_token: token, p_pin: pin }),
     sendFeedback: (token: string, pin: string, payload: FeedbackPayload) =>
       rpc<FeedbackResult>(RPC.feedback, { p_token: token, p_pin: pin, p_payload: payload }),
+    late: (token: string, pin: string) => rpc<LateResult>(RPC.late, { p_token: token, p_pin: pin }),
   };
 }
 

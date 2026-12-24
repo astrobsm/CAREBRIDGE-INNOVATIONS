@@ -24,6 +24,7 @@ import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsRes
 import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary, useNow } from './ui';
 import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
 import FeedbackCard from './FeedbackCard';
+import RunningLateNotice from './RunningLateNotice';
 
 // The call (camera check, waiting room, video) loads only when Join is pressed.
 const PatientCall = lazy(() => import('../video/PatientCall'));
@@ -269,7 +270,9 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
         <Suspense fallback={<p className="text-sm text-gray-600" role="status">Loading…</p>}>
           <PatientCall token={token} pin={pin} clinicianName={view.clinician.name}
             clock={iso => `${lagosTime(iso)} (${CLINIC_ZONE_LABEL})`}
-            onClose={() => { setInCall(false); void open(); }} recording={recording} />
+            onClose={() => { setInCall(false); void open(); }} recording={recording}
+            waitingExtra={<RunningLateNotice api={api} token={token} pin={pin} enabled intervalMs={15_000}
+              doctor={view.clinician.name} clock={iso => `${lagosTime(iso)} (${CLINIC_ZONE_LABEL})`} where="waiting" />} />
         </Suspense>
         <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="note">
           <AlertTriangle size={18} className="flex-none" aria-hidden="true" /> A video consultation is not for emergencies. If you become very unwell, call {view.emergency_number} or go to the nearest emergency department.
@@ -376,6 +379,9 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
         </p>
       )}
 
+      {/* "The doctor is running late" (20270123100000): only while the booking is confirmed. */}
+      {token && <RunningLateNotice api={api} token={token} pin={pin} enabled={view.booking_status === 'confirmed'} intervalMs={30_000}
+        doctor={view.clinician.name} clock={iso => `${lagosTime(iso)} (${CLINIC_ZONE_LABEL})`} where="page" />}
       <JoinCard view={view} offset={offset} onJoin={() => setInCall(true)} />
 
       {view.booking_status === 'confirmed' && (

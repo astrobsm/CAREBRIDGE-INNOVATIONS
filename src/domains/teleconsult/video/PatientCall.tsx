@@ -5,7 +5,7 @@
  * video library only once the call itself starts.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Clock, Phone } from 'lucide-react';
 import DeviceCheck, { type DeviceChoice } from './DeviceCheck';
 import CallView, { type TokenAnswer } from './CallView';
@@ -29,7 +29,7 @@ type Step =
 const btnPrimary = 'min-h-[48px] px-4 rounded-xl bg-teal-700 text-white font-semibold disabled:opacity-50';
 const btnPlain = 'min-h-[48px] px-4 rounded-xl border border-gray-300 bg-white text-gray-900 font-medium disabled:opacity-50';
 
-export default function PatientCall({ token, pin, clinicianName, clock, onClose, api: injectedApi, provider = livekitProvider, recording, captionEnv }: {
+export default function PatientCall({ token, pin, clinicianName, clock, onClose, api: injectedApi, provider = livekitProvider, recording, captionEnv, waitingExtra }: {
   token: string; pin: string; clinicianName: string;
   /** "10:45" in clinic time. */
   clock: (iso: string) => string;
@@ -40,6 +40,8 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
   recording?: RecordingControls;
   /** Tests only: a fake captions stream. */
   captionEnv?: CaptionEnv | null;
+  /** Shown in the waiting room only (the "running late" notice). */
+  waitingExtra?: ReactNode;
 }) {
   const api = useMemo(() => injectedApi ?? createCallApi(), [injectedApi]);
   const [step, setStepRaw] = useState<Step>({ s: 'check' });
@@ -182,6 +184,7 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
           <p className="text-sm" data-testid="tc-waiting-words">
             {step.clinicianHere ? `${clinicianName} is online and will let you in shortly.` : `${clinicianName} will let you in when they are ready. Please keep this page open.`}
           </p>
+          {waitingExtra}
           <p className="text-xs text-gray-600">Find a quiet, private place with good light. You can leave and come back with the same link.</p>
           {note && <p className="text-sm text-amber-900" role="status" data-testid="tc-waiting-note">{note}</p>}
           <button type="button" className={btnPlain} onClick={onClose}>Leave the waiting room</button>

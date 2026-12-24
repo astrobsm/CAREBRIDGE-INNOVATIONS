@@ -188,6 +188,23 @@ Needs 20270122100000. Use one real test booking whose note is signed, and one pr
 | 96 | As an accountant, open **Report** for this month, then **Download PDF** | **Patient feedback** counts and the comment with the date and the doctor only; no patient name, phone or reference, on screen and in the PDF | |
 | 97 | With a screen reader, go through the questions | Each group is read with its question; the comment box reads the hint and the characters left | |
 
+## Running late, and today's clinic board
+
+Needs 20270123100000. Use a confirmed test booking for today (or a practice booking starting in 15 minutes), the patient's page open on a phone, and a second member of staff.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 99 | As the doctor, open the booking's call page before starting; under **Tell the patient** press **Running 20 min late** | "The patient sees: Running 20 min late" with the time and your name | |
+| 100 | Look at the patient's private page (wait up to 30 seconds) | "… is running about 20 minutes late …" with the time it was set (DRAFT wording) | |
+| 101 | The patient presses Join and waits; the front desk opens the booking card → **Running late?** → **Ready now** | Within 15 seconds the waiting room says the doctor is ready now; no WhatsApp or SMS is sent | |
+| 102 | As an accountant (view only), open the booking card | No **Running late?** button | |
+| 103 | Start the call and let the patient in | The notice is gone from the patient's screen; **Running late?** is gone from the card | |
+| 104 | Open the booking's **History** | Each change with who made it: running late, ready now (and cleared, if you cleared it) | |
+| 105 | Open the **Today** tab at 360 px wide (phone) and on a laptop | Every video consultation of today by time: patient, doctor, payment, call state, notices; practice bookings tagged PRACTICE; nothing cut off | |
+| 106 | Leave a confirmed booking unstarted 10 minutes past its time | Within 30 seconds its row is marked **Overdue** and the count at the top says so | |
+| 107 | Tap a row (also a practice one) | The Bookings tab opens with that booking's card highlighted | |
+| 108 | With a screen reader, go through the board and the **Tell the patient** buttons | Each row reads as one link with its time, patient and states; the buttons say whether they are pressed | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.
