@@ -33,6 +33,8 @@ import type { MdtEntry } from '../mdt/records';
 import { clinicalPhotoSlides, labSlides, reviewSlides, vitalsSince, vitalsSlides, woundMonitorSlides, HOME_CARE_VITALS_DAYS, CLINICAL_PHOTOS } from './extraSlides';
 import { courseSlides, documentSlides, fullRecordSlides, otherPhotoSlides, recordEntries, reportSlides } from './record/recordSlides';
 import { isWrittenReport } from './record/tables';
+import { videoVisitSlides } from './videoSlides';
+import type { PatientVideoVisit } from '../teleconsult/record/patientVisits';
 import type { Row } from './record/describe';
 
 export interface BriefingData {
@@ -65,6 +67,12 @@ export interface BriefingData {
    */
   record?: { rows: Record<string, Row[]>; scannedDocuments?: Row[]; visitPhotos?: Row[] };
   hospitalName?: string;
+  /**
+   * The patient's video consultations (cloud only, loaded by the page when
+   * online: usePatientVideoVisits). Absent offline or for staff who may not
+   * see teleconsultations; the deck is built without them.
+   */
+  videoVisits?: PatientVideoVisit[];
   /**
    * false: leave out everything that mentions HIV (HIV medicines, diagnoses,
    * tests), for team members HIV is not shared with and for caregivers, the
@@ -329,6 +337,7 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
     mdt: d.mdtEntries ?? [], encounters: d.encounters ?? [], progress: d.progress ?? [], problems: d.problems ?? [],
     names: d.clinicianNames ?? {}, since: careSince, hiv,
   }));
+  add(...videoVisitSlides(d.videoVisits ?? [], { hiv }));
 
   // ── Aims of treatment ───────────────────────────────────────────────────
   const aims = uniq([

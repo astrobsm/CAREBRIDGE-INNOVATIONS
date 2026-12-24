@@ -123,6 +123,26 @@ Open the booking → **Start the video call**.
 10. **Release to the patient**: a plain-language summary they read on their
     page. Read it as the patient would.
 
+### 5.1 In the patient's record and the team briefing
+
+Once a booking is matched to a patient record, the patient's **Visits** tab
+shows **Video consultations**: upcoming ones first, then past ones with their
+result (completed, missed, call failed, cancelled), payment, any in-person
+review asked for, and any follow-up invitation. **Open the booking** goes to it
+on the Teleconsultations page. The signed note itself is with the visit notes
+(Telemedicine), like any clinic visit.
+
+- Only staff who may see video consultations see the list, and only while
+  online: video consultations are kept online, never on the device. Offline,
+  it says **Needs internet**.
+- Practice bookings never appear. Moved bookings and holds that ran out are
+  left out too.
+- The team briefing has a **Video consultations** slide with the doctors'
+  reviews: the next visit, missed visits and their outcome, an in-person
+  review asked for, and follow-up invitations. It shows no money, phone number
+  or booking reference, because it also goes to the team links. The family
+  copy does not have it.
+
 ## 6. Good practice
 
 - **Practice first:** before your first real video consultation, make a
