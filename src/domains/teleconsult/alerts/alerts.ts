@@ -28,6 +28,8 @@ export interface TeleAlert {
   clinician_id: string;
   clinician_name: string;
   for_me: boolean;
+  /** A practice booking (staff training, 20270117100000). */
+  practice?: boolean;
 }
 
 /** How often an open staff device asks for new alerts. */
@@ -51,6 +53,10 @@ export function isTeleAlert(x: unknown): x is TeleAlert {
 }
 
 export function alertTitle(a: TeleAlert): string {
+  return a.practice ? `Practice: ${baseTitle(a)}` : baseTitle(a);
+}
+
+function baseTitle(a: TeleAlert): string {
   switch (a.event) {
     case 'reserved': return 'New teleconsultation booking';
     case 'proof_submitted': return 'Receipt to check';
@@ -61,6 +67,10 @@ export function alertTitle(a: TeleAlert): string {
 }
 
 export function alertText(a: TeleAlert): string {
+  return a.practice ? `Practice booking. ${baseText(a)}` : baseText(a);
+}
+
+function baseText(a: TeleAlert): string {
   const when = a.starts_at ? lagosDateTime(a.starts_at) : '';
   const doctor = a.for_me ? 'with you' : `with ${a.clinician_name}`;
   switch (a.event) {

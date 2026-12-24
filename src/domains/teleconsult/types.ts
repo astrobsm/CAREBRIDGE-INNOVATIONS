@@ -98,6 +98,8 @@ export interface TeleconsultBooking {
   signed_at?: string | null;
   signed_by_name?: string | null;
   summary_released_at?: string | null;
+  /** A practice booking for staff training (20270117100000): never a real patient. */
+  is_rehearsal?: boolean;
   outcome_note?: string | null;
   outcome_by_name?: string | null;
   created_at: string;

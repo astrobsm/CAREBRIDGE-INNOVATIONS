@@ -111,6 +111,13 @@ Open the booking → **Start the video call**.
 
 ## 6. Good practice
 
+- **Practice first:** before your first real video consultation, make a
+  **Practice booking** (Bookings tab) and go through it on your own phone:
+  pay with any picture, wait, join the call, sign the note. It is marked
+  PRACTICE, never reaches a patient record or the accounts, and is deleted
+  after 7 days. Tick **Show practice bookings** to see it in the list. Never
+  use a practice booking for a real patient: their note would not be saved.
+
 - **Pilot (invitation only):** invite a patient from the **Invitations** tab
   with their mobile number. Send the link yourself straight away: it is shown
   only once. It works once, for that number, for 14 days. If the patient

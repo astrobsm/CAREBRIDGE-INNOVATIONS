@@ -5,13 +5,16 @@
  * Change the time (same clinician, with a reason; staff are not limited by
  * the patient's changes). Payments role: waive the fee, see the receipts, the acknowledgement of
  * payment. A paid booking matched to a patient gets its invoice (invoice.ts).
+ * Practice bookings (staff training, 20270117100000) are hidden unless "Show
+ * practice bookings" is on, carry a PRACTICE label, and never touch a
+ * patient record, an invoice or a receipt.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { BadgePercent, CalendarClock, ClipboardCheck, FileText, KeyRound, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
+import { BadgePercent, CalendarClock, ClipboardCheck, Copy, FileText, GraduationCap, KeyRound, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
 import AckButtons from '../../home-care/components/AckButtons';
@@ -25,8 +28,8 @@ import { teleconsultVisitLink } from '../route';
 import { SlotPicker } from '../public/ui';
 import { canStartCall } from '../video/joinRules';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
-import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultProof } from '../types';
-import { cancelBooking, clinicalRefusal, linkPatient, listBookings, listEvents, listProofs, reissueLink, resetPin, revokeLink, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type TeleconsultEvent } from '../teleconsultService';
+import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultClinician, type TeleconsultProof } from '../types';
+import { cancelBooking, clinicalRefusal, createPractice, linkPatient, listBookings, listClinicians, listEvents, listProofs, practiceRefusal, reissueLink, resetPin, revokeLink, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type PracticeResult, type TeleconsultEvent } from '../teleconsultService';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -38,19 +41,21 @@ export default function BookingsPanel({ hospitalId, role, focusId }: { hospitalI
   const { user } = useAuth();
   const writesInvoices = canTeleconsult(role, 'payments') || canTeleconsult(role, 'book');
   const userId = user?.id;
+  const [showPractice, setShowPractice] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
   const load = useCallback(async () => {
     setError('');
     try {
       const from = new Date(Date.now() - 30 * 864e5).toISOString();
       const to = new Date(Date.now() + 120 * 864e5).toISOString();
-      const list = await listBookings({ hospitalId, fromIso: from, toIso: to });
+      const list = await listBookings({ hospitalId, fromIso: from, toIso: to, includePractice: showPractice });
       setRows(list);
       // Paid and matched: make sure the invoice exists (once, under the server's id).
       if (writesInvoices && userId) for (const b of list) await ensureTeleconsultInvoice(b, userId).catch(() => false);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
-  }, [hospitalId, writesInvoices, userId]);
+  }, [hospitalId, writesInvoices, userId, showPractice]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 30_000); return () => clearInterval(t); }, []);
   useEffect(() => { const t = setInterval(() => void load(), 60_000); return () => clearInterval(t); }, [load]);
@@ -68,7 +73,14 @@ export default function BookingsPanel({ hospitalId, role, focusId }: { hospitalI
 
   return (
     <div className="space-y-4" data-testid="tc-bookings">
-      <div className="flex justify-end"><button type="button" className={btn} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /> Refresh</button></div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <label className="mr-auto flex min-h-[44px] items-center gap-2 text-sm">
+          <input type="checkbox" checked={showPractice} onChange={e => setShowPractice(e.target.checked)} data-testid="tc-show-practice" /> Show practice bookings
+        </label>
+        {canTeleconsult(role, 'book') && <button type="button" className={btn} aria-expanded={practiceOpen} onClick={() => setPracticeOpen(o => !o)} data-testid="tc-practice-open"><GraduationCap size={16} aria-hidden="true" /> Practice booking</button>}
+        <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /> Refresh</button>
+      </div>
+      {practiceOpen && <PracticeBooking hospitalId={hospitalId} onMade={() => setShowPractice(true)} onClose={async () => { setPracticeOpen(false); await load(); }} />}
       <Group title="Waiting for payment" empty="No holds waiting for payment." list={groups.held} now={now} role={role} onChanged={load} focusId={focusId} testId="tc-group-held" />
       <Group title="Confirmed, coming up" empty="No confirmed video consultations coming up." list={groups.upcoming} now={now} role={role} onChanged={load} focusId={focusId} testId="tc-group-upcoming" />
       <Group title="Past, expired and cancelled (last 30 days)" empty="Nothing here." list={groups.rest} now={now} role={role} onChanged={load} focusId={focusId} collapsed testId="tc-group-rest" />
@@ -122,9 +134,11 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
   const active = b.booking_status === 'held' || b.booking_status === 'confirmed';
   const facts = { patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at };
   const msg = b.booking_status === 'confirmed' ? confirmedMessage(facts, b.payment_status === 'waived') : heldMessage({ ...facts, amount: balance || Number(b.fee_quoted) });
-  const wa = waLink(b.phone, msg);
+  const practice = !!b.is_rehearsal;
+  // A practice booking has a made-up phone: no WhatsApp message.
+  const wa = practice ? null : waLink(b.phone, msg);
   return (
-    <article className={`rounded-xl border p-3 space-y-2 ${open ? 'border-teal-600 ring-2 ring-teal-200' : 'border-gray-200'}`} data-testid="tc-booking">
+    <article className={`rounded-xl border p-3 space-y-2 ${open ? 'border-teal-600 ring-2 ring-teal-200' : practice ? 'border-dashed border-purple-400 bg-purple-50/40' : 'border-gray-200'}`} data-testid="tc-booking" data-practice={practice ? 'true' : undefined}>
       <div className="flex flex-wrap items-start gap-2">
         <Video size={18} className="mt-0.5 text-teal-700" aria-hidden="true" />
         <div className="flex-1 min-w-[12rem]">
@@ -134,13 +148,15 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
           <p className="text-sm text-gray-700">Reason: {b.reason}</p>
         </div>
         <div className="flex flex-wrap gap-1">
+          {practice && <span className="rounded-full bg-purple-700 px-2 py-0.5 text-xs font-bold tracking-wide text-white" data-testid="tc-practice-badge">PRACTICE</span>}
           <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold" data-testid="tc-staff-booking-status">{BOOKING_STATUS_LABEL[status]}</span>
           <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${b.payment_status === 'confirmed' || b.payment_status === 'waived' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>{PAYMENT_STATUS_LABEL[b.payment_status]}</span>
-          {b.patient_id ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">Patient matched</span>
+          {practice ? null : b.patient_id ? <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-semibold text-sky-900">Patient matched</span>
             : <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-700">Not matched</span>}
           {CALL_LABEL[b.call_status] && <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${b.call_status === 'ended' ? 'bg-gray-100 text-gray-700' : 'bg-teal-100 text-teal-900'}`} data-testid="tc-staff-call-status">{CALL_LABEL[b.call_status]}{b.call_status === 'ended' && b.call_mode && b.call_mode !== 'video' ? ` (${b.call_mode === 'phone' ? 'by phone' : 'sound only'})` : ''}</span>}
         </div>
       </div>
+      {practice && <p className="text-sm text-purple-900" data-testid="tc-practice-note">Practice booking for staff training, not a real patient. It is never put in a patient record, the accounts or the diary, and it is deleted automatically 7 days after its time.</p>}
       {b.booking_status === 'held' && ['unpaid', 'rejected', 'underpaid'].includes(b.payment_status) && holdLeft > 0 && (
         <p className="text-sm text-amber-900">Hold ends in {countdown(holdLeft)}.</p>
       )}
@@ -149,7 +165,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       )}
       {b.payment_status === 'waived' && b.waive_reason && <p className="text-sm text-gray-700">Fee waived: {b.waive_reason}{b.payment_confirmed_by_name ? ` (${b.payment_confirmed_by_name})` : ''}</p>}
       {b.payment_status === 'refunded' && b.refund_note && <p className="text-sm text-gray-700">Refunded: {b.refund_note}{b.refunded_by_name ? ` (${b.refunded_by_name})` : ''}</p>}
-      {paid && b.invoice_id && !b.patient_id && <p className="text-sm text-gray-700" data-testid="tc-invoice-waiting">The invoice is made when the booking is matched to a patient record.</p>}
+      {paid && !practice && b.invoice_id && !b.patient_id && <p className="text-sm text-gray-700" data-testid="tc-invoice-waiting">The invoice is made when the booking is matched to a patient record.</p>}
       {b.cancel_reason && <p className="text-sm text-gray-700">Cancelled: {b.cancel_reason}</p>}
       {b.signed_at && (
         <p className="text-sm text-emerald-800" data-testid="tc-staff-note-signed"><FileText size={14} className="inline mr-1" aria-hidden="true" />Note signed{b.signed_by_name ? ` by ${b.signed_by_name}` : ''}, {lagosDate(b.signed_at)} {lagosTime(b.signed_at)}{b.summary_released_at ? ' · summary released to the patient' : ' · summary not released yet'}{b.recording_consent ? ' · recorded for the note (patient agreed)' : ''}</p>
@@ -166,7 +182,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
         {startCall && <Link to={`/teleconsultations/call/${b.id}`} className="min-h-[44px] px-3 rounded-lg bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-1.5" data-testid="tc-start-call"><Video size={16} aria-hidden="true" /> {b.call_status === 'in_progress' ? 'Back to the call' : 'Start the video call'}</Link>}
         {noteToSign && <Link to={`/teleconsultations/call/${b.id}`} className="min-h-[44px] px-3 rounded-lg bg-teal-700 text-white text-sm font-semibold inline-flex items-center gap-1.5" data-testid="tc-open-note"><FileText size={16} aria-hidden="true" /> Finish and sign the note</Link>}
         {b.patient_id && <Link to={`/patients/${b.patient_id}`} className={btn}>Open patient</Link>}
-        {canTeleconsult(role, 'book') && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'match' ? '' : 'match')} data-testid="tc-match"><UserCheck size={16} aria-hidden="true" /> {b.patient_id ? 'Change patient' : 'Match patient'}</button>}
+        {canTeleconsult(role, 'book') && active && !practice && <button type="button" className={btn} onClick={() => setPanel(panel === 'match' ? '' : 'match')} data-testid="tc-match"><UserCheck size={16} aria-hidden="true" /> {b.patient_id ? 'Change patient' : 'Match patient'}</button>}
         {wa && active && <a className={btn} href={wa} target="_blank" rel="noopener noreferrer" data-testid="tc-wa"><MessageCircle size={16} aria-hidden="true" /> Prepare WhatsApp message (you send it)</a>}
         {canMove && <button type="button" className={btn} onClick={() => setPanel(panel === 'move' ? '' : 'move')} data-testid="tc-staff-move"><CalendarClock size={16} aria-hidden="true" /> Change time</button>}
         {canAct && active && <button type="button" className={btn} onClick={() => setPanel(panel === 'cancel' ? '' : 'cancel')} data-testid="tc-staff-cancel"><X size={16} aria-hidden="true" /> Cancel</button>}
@@ -176,14 +192,14 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
         {canOutcome && <button type="button" className={btn} onClick={() => setPanel(panel === 'outcome' ? '' : 'outcome')} data-testid="tc-outcome"><ClipboardCheck size={16} aria-hidden="true" /> Did not happen?</button>}
         <button type="button" className={btn} onClick={() => setPanel(panel === 'trail' ? '' : 'trail')}>History</button>
       </div>
-      {paid && (
+      {paid && !practice && (
         <AckButtons testId="tc-ack" make={() => ackFromTeleconsultFacts({
           reference: b.reference, patientName: b.patient_name, hospitalNumber: b.hospital_number, practiceName: hospital?.name,
           amount: received, confirmedAt: b.payment_confirmed_at, confirmedBy: b.payment_confirmed_by_name,
           clinicianName: b.clinician_name, startsAt: b.starts_at,
         }, new Date())} />
       )}
-      {panel === 'match' && <MatchPatient b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
+      {panel === 'match' && !practice && <MatchPatient b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'cancel' && <CancelBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'trail' && <Trail bookingId={b.id} />}
       {panel === 'move' && <MoveBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
@@ -192,6 +208,105 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {panel === 'link' && <LinkAndPin b={b} onChanged={onChanged} />}
       {panel === 'outcome' && <RecordOutcome b={b} manager={canTeleconsult(role, 'manage')} onDone={async () => { setPanel(''); await onChanged(); }} />}
     </article>
+  );
+}
+
+/**
+ * A practice booking: staff walk the whole patient path on a phone (pay, the
+ * waiting room, the call) and the clinician writes and signs a note, with a
+ * made-up patient. Its time can be any minute; it never takes a real time.
+ */
+function PracticeBooking({ hospitalId, onMade, onClose }: { hospitalId: string; onMade: () => void; onClose: () => Promise<void> }) {
+  const { user } = useAuth();
+  const [clinicians, setClinicians] = useState<TeleconsultClinician[] | null>(null);
+  const [clinicianId, setClinicianId] = useState('');
+  const [minutes, setMinutes] = useState('5');
+  const [name, setName] = useState('Practice Patient');
+  const [phone, setPhone] = useState('08000000000');
+  const [kind, setKind] = useState<'new' | 'follow_up'>('new');
+  const [busy, setBusy] = useState(false);
+  const [made, setMade] = useState<Extract<PracticeResult, { ok: true }> | null>(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    listClinicians(hospitalId).then(list => {
+      const active = list.filter(c => c.active);
+      setClinicians(active);
+      setClinicianId(cur => cur || (active.find(c => c.user_id === user?.id) ?? active[0])?.user_id || '');
+    }).catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)));
+  }, [hospitalId, user?.id]);
+  const n = Number(minutes);
+  const minutesOk = Number.isInteger(n) && n >= 1 && n <= 240;
+  async function go() {
+    setBusy(true);
+    setError('');
+    try {
+      const r = await createPractice({ hospitalId, clinicianId, inMinutes: n, patientName: name, phone, visitKind: kind });
+      if (!r.ok) { setError(practiceRefusal(r)); return; }
+      setMade(r);
+      onMade();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  if (made) {
+    const link = teleconsultVisitLink(window.location.origin, made.token);
+    return (
+      <section className="rounded-xl border-2 border-dashed border-purple-400 bg-purple-50 p-3 space-y-2" data-testid="tc-practice-done" aria-labelledby="tc-practice-done-title">
+        <h2 id="tc-practice-done-title" className="text-base font-semibold">Practice booking {made.reference}: {lagosTime(made.starts_at)} today</h2>
+        <p className="text-sm">On the phone you are testing with, open this link and enter the PIN. Both are shown only now.</p>
+        <p className="break-all rounded bg-white p-2 font-mono text-xs" data-testid="tc-practice-link">{link}</p>
+        <p className="text-sm" data-testid="tc-practice-pin">PIN: <strong className="font-mono text-lg tracking-widest">{made.pin}</strong></p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btn} onClick={() => { void navigator.clipboard?.writeText(link).then(() => toast.success('Link copied.'), () => toast.error('Could not copy: select the link and copy it.')); }} data-testid="tc-practice-copy"><Copy size={16} aria-hidden="true" /> Copy the link</button>
+          <a className={btn} href={link} target="_blank" rel="noopener noreferrer" data-testid="tc-practice-visit">Open the patient's page (new tab)</a>
+        </div>
+        <ol className="list-decimal space-y-1 pl-5 text-sm">
+          <li>On the patient's page, send any picture as the receipt (amount {nairaAmount(made.amount)}).</li>
+          <li>Someone who checks payments confirms it under Payments (it is marked PRACTICE).</li>
+          <li>From a few minutes before {lagosTime(made.starts_at)}, the patient enters the waiting room and the doctor starts the call from this list.</li>
+          <li>After the call the doctor writes and signs the note. It is not put in any patient record.</li>
+        </ol>
+        <p className="text-xs text-gray-700">Practice bookings never take a real time, never reach a patient record, the accounts or the diary, and are deleted automatically 7 days after their time.</p>
+        <button type="button" className={btnPrimary} onClick={() => void onClose()} data-testid="tc-practice-close">Done</button>
+      </section>
+    );
+  }
+  const field = 'mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-base';
+  return (
+    <section className="rounded-xl border-2 border-dashed border-purple-400 bg-purple-50 p-3 space-y-3" data-testid="tc-practice-form" aria-labelledby="tc-practice-title">
+      <h2 id="tc-practice-title" className="text-base font-semibold">Practice booking (staff training)</h2>
+      <p className="text-sm">A made-up patient, for trying the whole booking, payment, call and note on a real phone before patients do. It never takes a real time and is deleted after 7 days.</p>
+      {error && <p className="rounded-lg border border-red-300 bg-red-50 p-2 text-sm text-red-900" role="alert" data-testid="tc-practice-error">{error}</p>}
+      {clinicians && clinicians.length === 0 && <p className="text-sm text-amber-900">Add a doctor who takes video consultations under Settings first.</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm font-medium">Doctor
+          <select className={field} value={clinicianId} onChange={e => setClinicianId(e.target.value)} disabled={!clinicians} data-testid="tc-practice-clinician">
+            {(clinicians ?? []).map(c => <option key={c.user_id} value={c.user_id}>{c.display_name}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm font-medium">Starts in (minutes)
+          <input className={field} type="number" inputMode="numeric" min={1} max={240} value={minutes} onChange={e => setMinutes(e.target.value)} aria-invalid={!minutesOk} data-testid="tc-practice-minutes" />
+        </label>
+        <label className="block text-sm font-medium">Patient name (made up)
+          <input className={field} value={name} maxLength={120} onChange={e => setName(e.target.value)} data-testid="tc-practice-name" />
+        </label>
+        <label className="block text-sm font-medium">Phone (made up; nothing is sent to it)
+          <input className={field} value={phone} inputMode="tel" maxLength={20} onChange={e => setPhone(e.target.value)} data-testid="tc-practice-phone" />
+        </label>
+        <label className="block text-sm font-medium">Visit
+          <select className={field} value={kind} onChange={e => setKind(e.target.value === 'follow_up' ? 'follow_up' : 'new')} data-testid="tc-practice-kind">
+            <option value="new">{VISIT_KIND_LABEL.new}</option>
+            <option value="follow_up">{VISIT_KIND_LABEL.follow_up}</option>
+          </select>
+        </label>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btnPrimary} disabled={busy || !clinicianId || !minutesOk || name.trim().length < 2} onClick={() => void go()} data-testid="tc-practice-create">Make the practice booking</button>
+        <button type="button" className={btn} onClick={() => void onClose()}>Cancel</button>
+      </div>
+    </section>
   );
 }
 
@@ -313,7 +428,7 @@ function LinkAndPin({ b, onChanged }: { b: TeleconsultBooking; onChanged: () => 
     }
   }
   if (shown) {
-    const wa = shown.link ? waLink(b.phone, newLinkMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at, link: shown.link })) : null;
+    const wa = shown.link && !b.is_rehearsal ? waLink(b.phone, newLinkMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at, link: shown.link })) : null;
     return (
       <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-2" data-testid="tc-link-done">
         {shown.closed && <p className="text-sm">The link is closed. Whoever has it now sees the same answer as for a wrong link. Issue a new link when the patient needs one.</p>}
@@ -355,7 +470,7 @@ function LinkAndPin({ b, onChanged }: { b: TeleconsultBooking; onChanged: () => 
 function CancelBooking({ b, onDone }: { b: TeleconsultBooking; onDone: () => Promise<void> }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
-  const wa = waLink(b.phone, cancelledMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at }, reason));
+  const wa = b.is_rehearsal ? null : waLink(b.phone, cancelledMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: b.starts_at }, reason));
   async function go() {
     setBusy(true);
     try {
@@ -401,7 +516,7 @@ function MoveBooking({ b, onDone }: { b: TeleconsultBooking; onDone: () => Promi
     }
   }
   if (moved) {
-    const wa = waLink(b.phone, rescheduledMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: moved.to }, moved.from));
+    const wa = b.is_rehearsal ? null : waLink(b.phone, rescheduledMessage({ patientName: b.patient_name, reference: b.reference, clinicianName: b.clinician_name, startsAt: moved.to }, moved.from));
     return (
       <div className="rounded-lg border border-emerald-300 bg-emerald-50 p-3 space-y-2" data-testid="tc-move-done">
         <p className="text-sm">Moved to <strong>{lagosLongDate(moved.to)} at {lagosTime(moved.to)}</strong>. The patient's page shows the new time. Tell the patient:</p>
@@ -488,6 +603,7 @@ const EVENT_LABEL: Record<string, string> = {
   note_signed: 'Note signed into the record', summary_released: 'Summary released to the patient', outcome: 'Outcome recorded',
   link_revoked_by_staff: 'Link closed by staff', link_reissued: 'New link and PIN issued', pin_reset: 'New PIN issued',
   receipt_viewed: 'Receipt picture viewed', safety_checked: 'Safety checks done on the call', emergency_opened: 'Emergency details opened during the call', in_person_needed: 'In-person review needed',
+  practice_created: 'Practice booking made (staff training)',
   video_participant_joined: 'Joined the video', video_participant_left: 'Left the video', video_room_started: 'Video room opened', video_room_finished: 'Video room closed',
 };
 
