@@ -114,6 +114,7 @@ export const HELP_SECTIONS: readonly HelpSection[] = [
       'Your doctor may send you a written summary: what you talked about, your plan, your medicines and when to get help. Open your private page with your PIN to read it.',
       'Press "Print or save as PDF" on that page to keep a copy.',
       'If the doctor corrects the summary, the new version replaces it on your page.',
+      'Your doctor may also put your prescriptions and test requests on the same page. Show them to a pharmacy or laboratory on your phone, or print them. They may call the clinic to confirm them first.',
     ],
   },
   {

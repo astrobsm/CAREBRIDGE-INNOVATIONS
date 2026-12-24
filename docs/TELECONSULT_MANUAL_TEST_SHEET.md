@@ -188,6 +188,30 @@ Needs 20270122100000. Use one real test booking whose note is signed, and one pr
 | 96 | As an accountant, open **Report** for this month, then **Download PDF** | **Patient feedback** counts and the comment with the date and the doctor only; no patient name, phone or reference, on screen and in the PDF | |
 | 97 | With a screen reader, go through the questions | Each group is read with its question; the comment box reads the hint and the characters left | |
 
+## Prescriptions and test requests on the patient's page
+
+Needs 20270125100000. Use a matched test booking.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 120 | During the call, **Prescribe (opens a new tab)** two medicines and save; then **Request tests (opens a new tab)**, tick one test and submit | Both save as usual | |
+| 121 | Sign the note; look at **Prescriptions and test requests for the patient's page** | The prescription and the test request are listed, ticked, "Not on the patient's page yet" | |
+| 122 | Open the patient's private page before releasing | No papers shown | |
+| 123 | **Release to the patient**, reload the patient's page | Both papers, each with the patient's name, the doctor, the MDCN number and the reference; **Print or save as PDF** prints only that paper | |
+| 124 | Press **Release to the patient** again with nothing changed | "Those papers are already on the patient's page, unchanged." | |
+| 125 | **Take off the patient's page** for the test request; reload the patient's page; open **Versions of the papers** | The test request is gone from the patient's page; the versions list shows it taken off | |
+| 126 | As a hospital admin, open the booking in **Bookings** → **Versions of the papers** | The same versions; no release button | |
+| 127 | As a nurse or accountant, open the same booking | No versions button | |
+
+## A follow-up stays with the same doctor
+
+Needs 20270126100000. Use a signed test booking and two doctors taking video consultations.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 128 | Make a follow-up invitation and open its link | Only the doctor who saw the patient is offered | |
+| 129 | Untick that doctor's **Taking bookings**, reload the link; then tick it again | While unticked, every doctor is offered | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

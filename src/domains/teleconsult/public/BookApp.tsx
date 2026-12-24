@@ -21,7 +21,7 @@ import { CLINIC_ZONE_LABEL, addDays, deviceUsesClinicTime, lagosDate, lagosDay, 
 import { EMERGENCY_SIGNS, SAFETY_CONTENT_STATUS, SAFETY_INTRO, SAFETY_NONE_APPLY, SAFETY_SOME_APPLY, SAFETY_STOP_TEXT, SAFETY_STOP_TITLE, SAFETY_TITLE, withEmergency } from '../content/safety';
 import { CONSENT_ACCEPT, CONSENT_SECTIONS, CONSENT_STATUS, CONSENT_TITLE, CONSENT_VERSION, consentHash } from '../content/consent';
 import { VISIT_KIND_LABEL, type VisitKind } from '../types';
-import { createTeleconsultApi, envConfig, INVITE_INVALID_TEXT, INVITE_ONLY_TEXT, reserveErrorText, TeleconsultApiError, type InviteResult, type PublicClinician, type PublicOptions, type ReserveResult, type TeleconsultApi } from './api';
+import { createTeleconsultApi, envConfig, INVITE_INVALID_TEXT, INVITE_ONLY_TEXT, cliniciansForInvite, reserveErrorText, TeleconsultApiError, type InviteResult, type PublicClinician, type PublicOptions, type ReserveResult, type TeleconsultApi } from './api';
 import { BankCard, PageShell, SlotPicker, rememberBooking, savedBookings, btnPrimary, btnPlain } from './ui';
 import { bookingProblem, isMinorOn, pinProblem, type BookingDraft } from './validate';
 
@@ -282,7 +282,7 @@ export default function BookApp({ api: injected, search }: { api?: TeleconsultAp
             </Card>
           )}
           {options.hospital_id && (
-            <ClinicianPicker clinicians={options.clinicians ?? []} draft={draft} setDraft={setDraft} followUp={invite?.visit_kind === 'follow_up'} />
+            <ClinicianPicker clinicians={cliniciansForInvite(options.clinicians ?? [], invite)} draft={draft} setDraft={setDraft} followUp={invite?.visit_kind === 'follow_up'} />
           )}
           {clinician && draft.visitKind && fee != null && (
             <>

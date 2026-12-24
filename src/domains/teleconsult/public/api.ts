@@ -7,6 +7,7 @@
 
 import type { ProofPayload } from '../../home-care/paymentProof';
 import type { BookingStatus, CallStatus, PaymentStatus, ProofStatus, VisitKind } from '../types';
+import type { PaperContent, PaperKind } from '../content/papers';
 
 export class TeleconsultApiError extends Error {
   constructor(message: string, readonly offline: boolean) {
@@ -90,7 +91,7 @@ export type ReserveResult =
       ok: true; reference: string; token: string; hold_expires_at: string;
       starts_at?: string; ends_at?: string; amount?: number; clinician_name?: string; bank?: BankDetails;
     }
-  | { ok: false; error: 'closed' | 'rate_limited' | 'bad_payload' | 'slot_taken' | 'too_many_holds' | 'not_offered' | 'invite_required' | 'invite_invalid'; detail?: string };
+  | { ok: false; error: 'closed' | 'rate_limited' | 'bad_payload' | 'slot_taken' | 'too_many_holds' | 'not_offered' | 'invite_required' | 'invite_invalid' | 'invite_clinician'; detail?: string };
 
 export interface VisitView {
   ok: true;
@@ -192,7 +193,17 @@ export const RPC = {
   invite: 'app_teleconsult_public_invite',
   feedbackStatus: 'app_teleconsult_public_feedback_status',
   feedback: 'app_teleconsult_public_feedback',
+  papers: 'app_teleconsult_patient_papers',
 } as const;
+
+/** The prescriptions and test requests released to the patient's page (20270125100000). */
+export type PapersResult =
+  | {
+      ok: true; patient_name: string; date_of_birth: string | null; clinician_name: string; clinician_title: string | null;
+      mdcn_number: string | null; reference: string; starts_at: string;
+      papers: { key: string; kind: PaperKind; version: number; content: PaperContent; sha256: string; released_at: string }[];
+    }
+  | { ok: false; error: string };
 
 /** The patient's recording choice (null: not answered yet). */
 export type RecordingResult =
@@ -271,6 +282,7 @@ export function createTeleconsultApi(cfg: ApiConfig) {
     recording: (token: string, pin: string, allow: boolean | null, version: string | null = null) =>
       rpc<RecordingResult>(RPC.recording, { p_token: token, p_pin: pin, p_allow: allow, p_version: version }),
     summary: (token: string, pin: string) => rpc<SummaryResult>(RPC.summary, { p_token: token, p_pin: pin }),
+    papers: (token: string, pin: string) => rpc<PapersResult>(RPC.papers, { p_token: token, p_pin: pin }),
     invite: (token: string) => rpc<InviteResult>(RPC.invite, { p_token: token }),
     feedbackStatus: (token: string, pin: string) => rpc<FeedbackStatusResult>(RPC.feedbackStatus, { p_token: token, p_pin: pin }),
     sendFeedback: (token: string, pin: string, payload: FeedbackPayload) =>
@@ -283,6 +295,19 @@ export type TeleconsultApi = ReturnType<typeof createTeleconsultApi>;
 /** DRAFT wording (pilot invitations), for the owner's review. */
 export const INVITE_ONLY_TEXT = 'Video consultations are by invitation only at the moment. If the clinic has invited you, open the link they sent you. Otherwise, please call the clinic.';
 export const INVITE_INVALID_TEXT = 'This invitation link cannot be used: it has been used already, has run out, or was for a different phone number. Use the phone number the clinic has for you, or ask the clinic for a new link.';
+/** A follow-up invitation is with the doctor who saw the patient (20270126100000). DRAFT wording. */
+export const INVITE_CLINICIAN_TEXT = 'This follow-up is with the doctor who saw you. Choose a time with that doctor. To see a different doctor, please call the clinic.';
+
+/**
+ * The doctors a booking page offers. A follow-up invitation offers only the
+ * doctor who saw the patient, while that doctor still takes video
+ * consultations (the server refuses another doctor then); otherwise everyone.
+ */
+export function cliniciansForInvite<T extends { id: string }>(clinicians: readonly T[], invite: { visit_kind?: string | null; clinician_id: string | null } | null | undefined): T[] {
+  if (invite?.visit_kind !== 'follow_up' || !invite.clinician_id) return [...clinicians];
+  const theirs = clinicians.filter(c => c.id === invite.clinician_id);
+  return theirs.length ? theirs : [...clinicians];
+}
 
 /** Plain-English reasons for the server's refusals. */
 export function reserveErrorText(r: Extract<ReserveResult, { ok: false }>, emergency = '112'): string {
@@ -294,6 +319,7 @@ export function reserveErrorText(r: Extract<ReserveResult, { ok: false }>, emerg
     case 'not_offered': return 'This doctor does not offer that kind of consultation by video. Choose the other kind, or another doctor.';
     case 'invite_required': return INVITE_ONLY_TEXT;
     case 'invite_invalid': return INVITE_INVALID_TEXT;
+    case 'invite_clinician': return INVITE_CLINICIAN_TEXT;
     case 'bad_payload': return detailText(r.detail, emergency);
     default: return 'The booking could not be made. Try again.';
   }

@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { teleconsultEncounterFromSearch } from '../../teleconsult/notes/papers';
 import { useLiveQuery } from 'dexie-react-hooks';
 import toast from 'react-hot-toast';
 import { v4 as uuidv4 } from 'uuid';
@@ -63,6 +64,9 @@ const InvestigationRequestForm = () => {
   const [searchParams] = useSearchParams();
   const sourceModule = (searchParams.get('source') as InvestigationRequestBundle['sourceModule']) || 'general';
   const sourceAssessmentId = searchParams.get('assessmentId') || undefined;
+  // ?from=teleconsult&encounter=<id>: requested during a video consultation, so the
+  // form can be released to the patient's page with the call's papers.
+  const teleEncounter = teleconsultEncounterFromSearch(searchParams);
   const { user } = useAuth();
 
   // --- Load existing bundle (view/edit) ----------------------------------
@@ -197,6 +201,7 @@ const InvestigationRequestForm = () => {
       hospitalId: patient?.hospitalId || patient?.registeredHospitalId || 'global',
       sourceModule,
       sourceAssessmentId,
+      ...(existingBundle?.encounterId ? { encounterId: existingBundle.encounterId } : teleEncounter ? { encounterId: teleEncounter } : {}),
       requestDate: existingBundle?.requestDate || new Date(),
       requestedBy: user?.id || 'unknown',
       requestedByName: user ? `${(user as any).firstName || ''} ${(user as any).lastName || ''}`.trim() || (user as any).name || (user as any).email : undefined,

@@ -11,11 +11,12 @@
  *   4. After the call: sign. Only then is the note written to the record, as
  *      a 'telemedicine' encounter.
  *   5. Release a plain-language summary to the patient's booking page.
+ *   6. Release the prescriptions and test requests to the same page (PapersPanel).
  */
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, Phone, Pill, RotateCcw, Send, ShieldAlert, Sparkles, Trash2, UserCheck } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, FlaskConical, Phone, Pill, RotateCcw, Send, ShieldAlert, Sparkles, Trash2, UserCheck } from 'lucide-react';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import {
@@ -30,6 +31,8 @@ import {
 } from './noteModel';
 import FollowUpInvite from './FollowUpInvite';
 import SummaryHistory from './SummaryHistory';
+import PapersPanel from './PapersPanel';
+import { teleconsultTestRequestLink } from './papers';
 import { mergeDraft, requestDraft } from './draftFromConversation';
 import { teleconsultPharmacyLink } from './controlledDrugs';
 
@@ -376,6 +379,11 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
             <Pill size={16} aria-hidden="true" /> Prescribe (opens a new tab)
           </a>
         )}
+        {booking.patient_id && !signed && (
+          <a href={teleconsultTestRequestLink(booking.patient_id, note.encounterId)} target="_blank" rel="noopener noreferrer" className={btn} data-testid="tc-request-tests">
+            <FlaskConical size={16} aria-hidden="true" /> Request tests (opens a new tab)
+          </a>
+        )}
         <span className="text-xs text-gray-600" role="status" data-testid="tc-note-saved">
           {signed ? '' : saved === 'saving' ? 'Saving…' : saved === 'unsaved' ? 'Not saved yet' : saved === 'failed' ? 'Not saved: see the message above' : 'Draft saved'}
         </span>
@@ -435,6 +443,7 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
             {clinical.summary_released_at && <p className="text-sm text-emerald-800" data-testid="tc-summary-released">Released at {lagosTime(clinical.summary_released_at)}. The patient sees it when they open their booking link. Each release is kept; the patient sees only the latest.</p>}
             {clinical.summary_released_at && <SummaryHistory bookingId={booking.id} refreshKey={clinical.summary_released_at} />}
           </div>
+          <PapersPanel booking={booking} encounterId={note.encounterId} />
         </div>
       )}
     </section>

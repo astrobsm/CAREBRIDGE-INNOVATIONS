@@ -52,6 +52,16 @@ to run again.
     they are given). Run it after file 16: it refuses to run before the tidy
     and visit-summary files. It adds one table and replaces the deletion run (every earlier step
     is kept) and the report function. The 1-year period is a DRAFT for the owner.
+20. `20270125100000_teleconsult_patient_papers.sql` (prescriptions and test
+    requests on the patient's private page: the signing doctor releases the
+    papers written in the consultation; every version is kept, with a check
+    code). Run it after file 17: it refuses to run before the feedback file.
+    It adds one table and seven functions; it redefines no existing function.
+21. `20270126100000_teleconsult_followup_lock.sql` (a follow-up invitation
+    books only with the doctor who saw the patient, while that doctor still
+    takes video consultations). Run it after file 17: it refuses to run before
+    the feedback file. It changes only the booking function; no table or data
+    changes.
 
 Then check that the older tables are locked down (master prompt, section 10):
 
