@@ -173,6 +173,21 @@ Use a matched test booking. During the call, prescribe two medicines with **Pres
 | 88 | As a nurse or accountant, open the same booking | No versions button | |
 | 89 | Tick **In-person review needed** on another test call, sign | The draft says the doctor needs to see the patient in person | |
 
+## Feedback after the call
+
+Needs 20270122100000. Use one real test booking whose note is signed, and one practice booking.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 90 | Before the note is signed, open the patient's private page | No feedback questions | |
+| 91 | Sign the note, then reload the private page with the PIN | **How was your video consultation?** with three questions, a comment box and **No thanks** | |
+| 92 | Press **Send** without answering | "Choose how good the video and sound were." Nothing is sent | |
+| 93 | Answer all three, type a comment, press **Send** | "Thank you. Your answers have been sent." Reloading the page does not ask again | |
+| 94 | On a second signed booking, press **No thanks** | "No problem. We will not ask again for this consultation." Not asked again after reloading | |
+| 95 | Sign a practice booking's note and open its private page | No feedback questions | |
+| 96 | As an accountant, open **Report** for this month, then **Download PDF** | **Patient feedback** counts and the comment with the date and the doctor only; no patient name, phone or reference, on screen and in the PDF | |
+| 97 | With a screen reader, go through the questions | Each group is read with its question; the comment box reads the hint and the characters left | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

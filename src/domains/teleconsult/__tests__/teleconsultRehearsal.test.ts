@@ -59,9 +59,34 @@ describe('the migration', () => {
     const mine = all.indexOf('20270117100000_teleconsult_rehearsal.sql');
     expect(mine).toBeGreaterThan(all.indexOf('20270116100000_teleconsult_load_fixes.sql'));
     const changed = [...SQL.matchAll(/CREATE OR REPLACE FUNCTION (public\.app_teleconsult_[a-z_]+)\(/g)].map(m => m[1]);
+    // The deletion run may be redefined later (20270122100000 adds a step), but
+    // only if the later version still deletes practice bookings 7 days after
+    // their start: the key lines of this file's step 5b must be in it.
+    const mayRedefine: Record<string, string[]> = {
+      'public.app_teleconsult_purge': [
+        'WHERE b.is_rehearsal',
+        "AND b.starts_at < now() - public.app_teleconsult_keep('practice')",
+        "LIMIT public.app_teleconsult_purge_batch('practice')) x;",
+        'GET DIAGNOSTICS v_practice = ROW_COUNT;',
+        "OR v_practice >= public.app_teleconsult_purge_batch('practice')",
+        "'practice', v_practice",
+      ],
+      'public.app_teleconsult_purge_batch': ["WHEN 'practice'        THEN 300"],
+      'public.app_teleconsult_purge_due': ["OR l.practice >= public.app_teleconsult_purge_batch('practice')"],
+    };
+    expect(Object.keys(mayRedefine).every(fn => changed.includes(fn))).toBe(true);
+    // The 7-day period itself stays in app_teleconsult_keep, which no later file may change.
+    expect(SQL).toContain("WHEN 'practice'        THEN interval '7 days'");
     for (const later of all.slice(mine + 1)) {
-      const text = readFileSync(`${MIG}/${later}`, 'utf8');
-      for (const fn of changed) expect(text.includes(`CREATE OR REPLACE FUNCTION ${fn}(`), `${later} redefines ${fn}`).toBe(false);
+      const text = readFileSync(`${MIG}/${later}`, 'utf8').replace(/\r\n/g, '\n');
+      for (const fn of changed) {
+        const header = `CREATE OR REPLACE FUNCTION ${fn}(`;
+        if (!text.includes(header)) continue;
+        expect(mayRedefine[fn], `${later} redefines ${fn}`).toBeDefined();
+        const start = text.indexOf(header);
+        const body = text.slice(start, text.indexOf('\n$$;', start));
+        for (const line of mayRedefine[fn]) expect(body, `${later}: ${fn} must keep the practice-booking step (${line})`).toContain(line);
+      }
     }
   });
   it('every function fixes its search_path', () => {

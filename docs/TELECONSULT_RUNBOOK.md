@@ -46,6 +46,12 @@ to run again.
     still sees only the latest). Run it after file 15: it refuses to run
     before the tidy-up file. It adds one table and a trigger and copies in
     the summaries already released; it redefines no existing function.
+17. `20270122100000_teleconsult_feedback.sql` (feedback after the call: three
+    short questions on the patient's private page once the note is signed,
+    shown in the **Report** tab without patient names, and deleted 1 year after
+    they are given). Run it after file 16: it refuses to run before the tidy
+    and visit-summary files. It adds one table and replaces the deletion run (every earlier step
+    is kept) and the report function. The 1-year period is a DRAFT for the owner.
 
 Then check that the older tables are locked down (master prompt, section 10):
 

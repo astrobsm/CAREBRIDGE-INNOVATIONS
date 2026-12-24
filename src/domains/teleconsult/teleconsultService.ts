@@ -28,6 +28,7 @@ export const FOLLOWUP_MIGRATION_FILE = 'supabase/migrations/20270118200000_telec
 export const TIDY_MIGRATION_FILE = 'supabase/migrations/20270120100000_teleconsult_tidy.sql';
 /** Every released summary kept, with its sha256 (teleconsult_summary_releases, app_teleconsult_summary_history). */
 export const VISIT_SUMMARY_MIGRATION_FILE = 'supabase/migrations/20270121100000_teleconsult_visit_summary.sql';
+export const FEEDBACK_MIGRATION_FILE = 'supabase/migrations/20270122100000_teleconsult_feedback.sql';
 export const REHEARSAL_MIGRATION_FILE = 'supabase/migrations/20270117100000_teleconsult_rehearsal.sql';
 export { READINESS_MIGRATION_FILE, REPORT_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
@@ -58,7 +59,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /summary_history|summary_releases/i.test(msg) ? VISIT_SUMMARY_MIGRATION_FILE
+    const file = /feedback/i.test(msg) ? FEEDBACK_MIGRATION_FILE
+      : /summary_history|summary_releases/i.test(msg) ? VISIT_SUMMARY_MIGRATION_FILE
       : /app_teleconsult_report/i.test(msg) ? REPORT_MIGRATION_FILE
       : /followup|from_booking|follow_up_around/i.test(msg) ? FOLLOWUP_MIGRATION_FILE
       : /is_rehearsal|create_rehearsal/i.test(msg) ? REHEARSAL_MIGRATION_FILE

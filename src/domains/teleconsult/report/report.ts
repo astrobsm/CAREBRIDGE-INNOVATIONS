@@ -16,6 +16,14 @@ export interface ReportMoneyRow { clinician_id: string; clinician_name: string; 
 export interface ReportWeek { week_start: string; received: number; refunds_paid: number }
 export interface ReportMonth { month: string; received: number; refunds_paid: number }
 export interface ReportOwed { reference: string; clinician_name: string; amount: number; starts_at: string }
+/** One patient comment: the day and the doctor only (20270122100000). */
+export interface ReportComment { day: string; clinician_name: string; comment: string }
+export interface ReportFeedback {
+  answered: number; skipped: number; quality_average: number | string | null; quality_low: number;
+  dealt_yes: number; dealt_partly: number; dealt_no: number;
+  again_yes: number; again_maybe: number; again_no: number;
+  comments: ReportComment[];
+}
 
 export interface TeleReport {
   ok: true;
@@ -45,6 +53,8 @@ export interface TeleReport {
     emergency_panel: number; in_person_review: number;
   };
   invitations: { sent: number; used: number; revoked: number; ran_out: number; open: number; follow_up_bookings: number; from_calls?: number } | null;
+  /** Patient feedback given in the period (absent until 20270122100000_teleconsult_feedback.sql is run). */
+  feedback?: ReportFeedback | null;
 }
 
 export type PeriodPreset = 'this_month' | 'last_month' | 'custom';
@@ -166,6 +176,18 @@ export function reportSections(r: TeleReport): ReportSection[] {
       ...(i.from_calls !== undefined ? [['Sent from a call for follow-up', n(i.from_calls)] as [string, string]] : []),
     ] });
   }
+  if (r.feedback) {
+    const f = r.feedback;
+    const avg = f.quality_average === null || f.quality_average === undefined ? null : Number(f.quality_average);
+    out.push({ id: 'feedback', title: 'Patient feedback given in the period', rows: [
+      ['Answered', n(f.answered)],
+      ['Said no thanks', n(f.skipped)],
+      ['Video and sound, average (1 to 5)', avg === null || Number.isNaN(avg) ? '-' : avg.toFixed(1)],
+      ['Video and sound poor or very poor', n(f.quality_low)],
+      ['Problem dealt with: yes / partly / no', `${n(f.dealt_yes)} / ${n(f.dealt_partly)} / ${n(f.dealt_no)}`],
+      ['Would use video again: yes / maybe / no', `${n(f.again_yes)} / ${n(f.again_maybe)} / ${n(f.again_no)}`],
+    ] });
+  }
   return out;
 }
 
@@ -190,6 +212,9 @@ export function reportTables(r: TeleReport): ReportTable[] {
     { id: 'owed', title: 'Refunds still owed', head: ['Booking', 'Clinician', 'Appointment', 'Amount'],
       rows: m.refunds_owed.map(o => [o.reference, o.clinician_name, lagosDate(o.starts_at), money(o.amount)]),
       empty: 'No refunds owed.' },
+    ...(r.feedback ? [{ id: 'comments', title: 'Patient comments (newest first, at most 200)', head: ['Date', 'Clinician', 'Comment'],
+      rows: r.feedback.comments.map(x => [dayLabel(x.day), x.clinician_name, x.comment]),
+      empty: 'No comments in this period.' }] : []),
   ];
 }
 

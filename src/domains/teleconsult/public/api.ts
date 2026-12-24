@@ -190,6 +190,8 @@ export const RPC = {
   recording: 'app_teleconsult_patient_recording',
   summary: 'app_teleconsult_patient_summary',
   invite: 'app_teleconsult_public_invite',
+  feedbackStatus: 'app_teleconsult_public_feedback_status',
+  feedback: 'app_teleconsult_public_feedback',
 } as const;
 
 /** The patient's recording choice (null: not answered yet). */
@@ -204,6 +206,18 @@ export type SummaryResult =
   | { ok: true; summary: null }
   | { ok: true; summary: string; released_at: string; clinician_name: string; reference: string; starts_at: string }
   | { ok: false; error: string };
+
+/** Feedback after the call (20270122100000): whether to ask, and the answer. */
+export type FeedbackState = 'due' | 'given' | 'skipped' | 'not_offered';
+export type FeedbackStatusResult =
+  | { ok: true; state: FeedbackState }
+  | { ok: false; error: string; attempts_left?: number; locked_until?: string };
+export type FeedbackPayload =
+  | { skip: true }
+  | { quality: number; dealtWith: 'yes' | 'partly' | 'no'; useAgain: 'yes' | 'maybe' | 'no'; comment?: string };
+export type FeedbackResult =
+  | { ok: true; state: 'given' | 'skipped' }
+  | { ok: false; error: string; detail?: string; state?: FeedbackState };
 
 export function envConfig(): ApiConfig {
   return {
@@ -258,6 +272,9 @@ export function createTeleconsultApi(cfg: ApiConfig) {
       rpc<RecordingResult>(RPC.recording, { p_token: token, p_pin: pin, p_allow: allow, p_version: version }),
     summary: (token: string, pin: string) => rpc<SummaryResult>(RPC.summary, { p_token: token, p_pin: pin }),
     invite: (token: string) => rpc<InviteResult>(RPC.invite, { p_token: token }),
+    feedbackStatus: (token: string, pin: string) => rpc<FeedbackStatusResult>(RPC.feedbackStatus, { p_token: token, p_pin: pin }),
+    sendFeedback: (token: string, pin: string, payload: FeedbackPayload) =>
+      rpc<FeedbackResult>(RPC.feedback, { p_token: token, p_pin: pin, p_payload: payload }),
   };
 }
 
