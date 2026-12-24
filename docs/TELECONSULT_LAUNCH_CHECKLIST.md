@@ -83,6 +83,7 @@ Phase 5 also tested:
 | Accessibility | Done (see `TELECONSULT_ACCESSIBILITY.md`). axe-core (WCAG 2.1 A and AA) on 62 screen states at 360 and 1280 px: 4 violations before, 0 after. A keyboard-only booking and the call controls work; reaching Continue after choosing a time went from 143 Tab presses to 7. Live captions added (see the row below). **Not done:** a check with a phone screen reader (manual test steps 48 and 63). |
 | Live captions on the call | Done (no SQL). Either person turns them on for their own screen, only while the patient's yes to transcription stands, never in a phone call. The server checks the yes and the call before giving the browser a 30-second streaming token; the account key never leaves the server. Captions are not stored. **Cost:** every screen with captions on uses live transcription for as long as they are on (a 20-minute call with captions on both screens adds 40 minutes, on top of the 20 minutes for the notes), at the service's streaming rate. Untested with the real service: manual test steps 57–63. The wording is **DRAFT**. |
 | Follow-up by video, invited from the note | Done (20270118200000). After signing, the doctor (or a hospital admin) makes a follow-up invitation from the booking: same phone, name, patient record and doctor, a suggested date 1 to 6 weeks ahead, valid until 14 days after it. One open per booking; never from a practice booking; staff send it themselves. Tested in Postgres, both RLS states. The message and patient-page wording are **DRAFT**. |
+| Follow-up fee enforced by the server | Done (20270120100000). A booking made through a follow-up invitation is always a follow-up at that doctor's follow-up fee, even if the page sends "new". Tested in Postgres, both RLS states, and with a short load run. **Unchanged, by policy (plan A5):** without an invitation a patient may still choose a follow-up; staff check it when matching the patient. **Also unchanged:** the patient may pick another doctor on a follow-up link (that doctor's follow-up fee applies). |
 | Automatic deletion after the retention period | Done (20270113100000; in batches since 20270116100000, so a backlog never stops it), with the owner's periods: receipt pictures 90 days, transcripts 30 days after signing, unfinished bookings 1 year. **The lawyer has not confirmed them.** |
 
 ## 3. What the owner must do before launch (§14)
@@ -111,7 +112,8 @@ Settings → Video consultations → **Ready to open?** checks the items marked
   order.
 - [ ] Confirm the RLS lockdown is in force in production. (✓ in the app)
 - [ ] Run the manual test sheet on real phones, including steps 38–47. Use
-  practice bookings (Bookings tab → **Practice booking**) for most steps.
+  practice bookings (Bookings tab → **Practice booking**) for most steps. Print
+  `docs/TELECONSULT_MANUAL_TEST_SHEET.html` (tick boxes for each step).
 - [ ] Pilot with 10 to 20 known follow-up patients before opening to the public.
   The tools exist (20270115100000): Settings → **Invitation only**, then the
   **Invitations** tab. Turn it off to open to the public.
