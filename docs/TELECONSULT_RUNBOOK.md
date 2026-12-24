@@ -32,6 +32,10 @@ to run again.
     from the note, section 2.1). Run it after `20270117100000_teleconsult_rehearsal.sql`
     (file 12, practice bookings): it refuses to run before it. Live captions
     need no SQL.
+14. `20270119100000_teleconsult_report.sql` (the **Report** tab; read-only, changes no data).
+    Run it after `20270117100000_teleconsult_rehearsal.sql` (step 12, practice
+    bookings) and the follow-up file (step 13): it refuses to run before the
+    practice-bookings file, because the report must leave practice bookings out.
 
 Then check that the older tables are locked down (master prompt, section 10):
 
@@ -148,6 +152,9 @@ private pages and calls keep working. To stop calls too, remove the three
 - **Bookings** tab: holds waiting for payment, today's calls, and notes not yet
   signed ("The consultation note is not signed yet").
 - Refunds due (cancelled after payment), in Payments.
+- Once a month, **Report** tab → **Last month** → **Download PDF** for the
+  accounts. It counts money on the day a receipt was accepted or a refund paid
+  back, and lists refunds still owed by booking reference.
 
 ## 4. When something goes wrong
 

@@ -135,6 +135,18 @@ Use a real test booking matched to a test patient: a practice booking never make
 | 69 | Book with that phone number | Held at the follow-up fee; matched to the same test patient record; the Invitations tab shows **Booked** | |
 | 70 | On a practice booking, tick **Follow-up by video** and sign | "Practice booking: no follow-up invitation is made." | |
 
+## Report tab (20270119100000)
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 71 | Sign in as a nurse | No **Report** tab | |
+| 72 | Sign in as the accountant → **Report** | This month's report loads; the money matches the Payments tab for the receipts you accepted | |
+| 73 | **Last month**, then **Choose dates** with the end before the start | Last month loads; the wrong dates say "Choose a start date on or before the end date" and nothing loads | |
+| 74 | Make a practice booking, pay and accept its receipt; reload the report | Nothing changes: practice bookings are never counted | |
+| 75 | Choose one clinician | Only their appointments and money | |
+| 76 | **Download PDF**, on a phone and on a laptop | The same numbers; "NGN" for naira; no patient names or phone numbers; page numbers at the foot | |
+| 77 | On a phone (360 px wide) | The tables show as cards; nothing runs off the screen | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.
