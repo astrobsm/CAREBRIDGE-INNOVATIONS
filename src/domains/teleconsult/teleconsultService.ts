@@ -15,6 +15,7 @@ import { READINESS_MIGRATION_FILE } from './readiness';
 import { REPORT_MIGRATION_FILE, isTeleReport, type TeleReport } from './report/report';
 import { lagosDateTime } from './timezone';
 import type { LateMinutes, LateNotice } from './content/runningLate';
+import type { PaperContent, PaperKind, ReleasePaper } from './content/papers';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
@@ -32,6 +33,10 @@ export const VISIT_SUMMARY_MIGRATION_FILE = 'supabase/migrations/20270121100000_
 export const FEEDBACK_MIGRATION_FILE = 'supabase/migrations/20270122100000_teleconsult_feedback.sql';
 /** "The doctor is running late" (teleconsult_running_late, app_teleconsult_set_late / late_list / public_late). */
 export const LATE_MIGRATION_FILE = 'supabase/migrations/20270123100000_teleconsult_running_late.sql';
+/** Prescriptions and test requests released to the patient's page (teleconsult_paper_releases, app_teleconsult_*_paper*). */
+export const PAPERS_MIGRATION_FILE = 'supabase/migrations/20270125100000_teleconsult_patient_papers.sql';
+/** A follow-up invitation books only with the same doctor (reserve only; refusal 'invite_clinician'). */
+export const FOLLOWUP_LOCK_MIGRATION_FILE = 'supabase/migrations/20270126100000_teleconsult_followup_lock.sql';
 export const REHEARSAL_MIGRATION_FILE = 'supabase/migrations/20270117100000_teleconsult_rehearsal.sql';
 export { READINESS_MIGRATION_FILE, REPORT_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
@@ -62,7 +67,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /running_late|set_late|late_list|public_late/i.test(msg) ? LATE_MIGRATION_FILE
+    const file = /paper_releases|release_papers|withdraw_paper|paper_history|patient_papers/i.test(msg) ? PAPERS_MIGRATION_FILE
+      : /running_late|set_late|late_list|public_late/i.test(msg) ? LATE_MIGRATION_FILE
       : /feedback/i.test(msg) ? FEEDBACK_MIGRATION_FILE
       : /summary_history|summary_releases/i.test(msg) ? VISIT_SUMMARY_MIGRATION_FILE
       : /app_teleconsult_report/i.test(msg) ? REPORT_MIGRATION_FILE
@@ -398,6 +404,40 @@ export interface SummaryVersion {
   /** Released before the history was kept: copied in when the file ran. */
   backfilled: boolean;
 }
+/** One paper as it stands now, or one version of it (20270125100000). */
+export interface PaperRelease {
+  key: string;
+  kind: PaperKind;
+  version: number;
+  withdrawn: boolean;
+  content: PaperContent | null;
+  sha256: string | null;
+  released_at: string;
+  released_by_name: string | null;
+}
+export type PapersResult = { ok: true; papers: PaperRelease[]; released?: number } | { ok: false; error: string; detail?: string };
+/** Release papers to the patient's page (the signing clinician, after signing). Unchanged papers are not released again. */
+export const releasePapers = (bookingId: string, papers: ReleasePaper[], deps: Partial<Deps> = {}) =>
+  rpc<PapersResult>('app_teleconsult_release_papers', { p_booking: bookingId, p_papers: papers }, deps);
+/** Take a paper off the patient's page (the history keeps it). */
+export const withdrawPaper = (bookingId: string, key: string, deps: Partial<Deps> = {}) =>
+  rpc<PapersResult>('app_teleconsult_withdraw_paper', { p_booking: bookingId, p_key: key }, deps);
+/** Every version of every paper, newest first (the booking's clinician or a hospital admin). */
+export async function getPaperHistory(bookingId: string, deps: Partial<Deps> = {}): Promise<PaperRelease[]> {
+  const r = await rpc<{ ok: true; versions: PaperRelease[] }>('app_teleconsult_paper_history', { p_booking: bookingId }, deps);
+  return Array.isArray(r.versions) ? r.versions : [];
+}
+/** A refusal of the papers functions, in words for the clinician. */
+export function papersRefusal(r: { error: string; detail?: string }): string {
+  switch (r.error) {
+    case 'not_signed': return 'Sign the note first; then release the papers.';
+    case 'too_many': return 'At most 20 papers can be on the patient\'s page for one consultation. Take one off first.';
+    case 'not_released': return 'That paper is not on the patient\'s page.';
+    case 'bad_payload': return `A paper could not be released (${r.detail ?? 'damaged'}). Check it has at least one line, and try again.`;
+    default: return 'The papers could not be released. Try again.';
+  }
+}
+
 /** Every summary released for a booking, newest first (the booking's clinician or a hospital admin). */
 export async function getSummaryHistory(bookingId: string, deps: Partial<Deps> = {}): Promise<SummaryVersion[]> {
   const r = await rpc<{ ok: true; versions: SummaryVersion[] }>('app_teleconsult_summary_history', { p_booking: bookingId }, deps);

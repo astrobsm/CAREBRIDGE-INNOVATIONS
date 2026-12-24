@@ -20,7 +20,8 @@ import { ackFromTeleconsultFacts } from '../receipt';
 import { teleconsultTokenFromPath } from '../route';
 import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, showsChangeRules } from '../types';
-import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type SummaryResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
+import PatientPapers from './PatientPapers';
+import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type PapersResult, type SummaryResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
 import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary, useNow } from './ui';
 import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
 import FeedbackCard from './FeedbackCard';
@@ -145,6 +146,7 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
   const [movedNote, setMovedNote] = useState('');
   const [inCall, setInCall] = useState(false);
   const [summary, setSummary] = useState<Extract<SummaryResult, { summary: string }> | null>(null);
+  const [papers, setPapers] = useState<Extract<PapersResult, { ok: true }> | null>(null);
   // The recording question in the call (the server keeps the answer and its wording version).
   const recording = useMemo(() => ({
     ask: async () => { const r = await api.recording(token ?? '', pin, null); return r.ok ? r.recording : null; },
@@ -182,6 +184,8 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       if (r.ok) setView(r); else { setView(null); setMessage(explain(r)); }
       // The clinician's summary, once released (older servers without it: nothing shown).
       if (r.ok) void api.summary(token, pin).then(s => setSummary(s.ok && s.summary ? s as Extract<SummaryResult, { summary: string }> : null)).catch(() => undefined);
+      // Prescriptions and test requests, once released (older servers without them: nothing shown).
+      if (r.ok) void api.papers(token, pin).then(p => setPapers(p.ok && p.papers.length ? p : null)).catch(() => undefined);
     } catch (err) {
       setMessage(err instanceof TeleconsultApiError ? err.message : 'The page could not load. Try again.');
     } finally {
@@ -311,6 +315,8 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
           <button type="button" className={`${btnPlain} print:hidden`} onClick={printSummary} data-testid="tc-patient-summary-print"><Printer size={16} className="inline mr-1" aria-hidden="true" />Print or save as PDF</button>
         </section>
       )}
+
+      {papers && <PatientPapers data={papers} fallbackReference={view.reference} />}
 
       {/* Feedback after the call (20270122100000): the server decides whether it is due. */}
       {token && view.booking_status === 'completed' && !view.practice && <FeedbackCard api={api} token={token} pin={pin} />}

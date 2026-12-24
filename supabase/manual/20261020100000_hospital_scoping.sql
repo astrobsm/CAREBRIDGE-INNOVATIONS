@@ -413,6 +413,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('teleconsult_feedback',              'service_only',  NULL,         NULL,          NULL,                NULL),
   -- 20270123100000_teleconsult_running_late.sql: the "running late" notice (no client access; the staff and patient functions only).
   ('teleconsult_running_late',          'service_only',  NULL,         NULL,          NULL,                NULL),
+  -- 20270125100000_teleconsult_patient_papers.sql: prescriptions and test requests released to a patient (append-only; the functions check role, hospital and PIN).
+  ('teleconsult_paper_releases',        'service_only',  NULL,         NULL,          NULL,                NULL),
   ('app_secrets',                       'service_only',  NULL,         NULL,          NULL,                NULL);
 
 -- ── Links that make a patient visible beyond their registered hospital ──────

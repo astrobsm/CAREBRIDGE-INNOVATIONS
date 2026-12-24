@@ -59,6 +59,16 @@ to run again.
     Run it after file 17: it refuses to run before the feedback file. It adds
     one table and four functions and replaces none. Today's clinic board
     needs no SQL.
+19. `20270125100000_teleconsult_patient_papers.sql` (prescriptions and test
+    requests on the patient's private page: the signing doctor releases the
+    papers written in the consultation; every version is kept, with a check
+    code). Run it after file 18: it refuses to run before the feedback file.
+    It adds one table and seven functions; it redefines no existing function.
+20. `20270126100000_teleconsult_followup_lock.sql` (a follow-up invitation
+    books only with the doctor who saw the patient, while that doctor still
+    takes video consultations). Run it after file 19: it refuses to run before
+    the feedback file. It changes only the booking function; no table or data
+    changes.
 
 Then check that the older tables are locked down (master prompt, section 10):
 
