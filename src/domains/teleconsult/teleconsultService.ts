@@ -14,6 +14,7 @@ import { isTeleAlert, type TeleAlert } from './alerts/alerts';
 import { READINESS_MIGRATION_FILE } from './readiness';
 import { REPORT_MIGRATION_FILE, isTeleReport, type TeleReport } from './report/report';
 import { lagosDateTime } from './timezone';
+import type { LateMinutes, LateNotice } from './content/runningLate';
 import type { PaperContent, PaperKind, ReleasePaper } from './content/papers';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
@@ -30,6 +31,8 @@ export const TIDY_MIGRATION_FILE = 'supabase/migrations/20270120100000_teleconsu
 /** Every released summary kept, with its sha256 (teleconsult_summary_releases, app_teleconsult_summary_history). */
 export const VISIT_SUMMARY_MIGRATION_FILE = 'supabase/migrations/20270121100000_teleconsult_visit_summary.sql';
 export const FEEDBACK_MIGRATION_FILE = 'supabase/migrations/20270122100000_teleconsult_feedback.sql';
+/** "The doctor is running late" (teleconsult_running_late, app_teleconsult_set_late / late_list / public_late). */
+export const LATE_MIGRATION_FILE = 'supabase/migrations/20270123100000_teleconsult_running_late.sql';
 /** Prescriptions and test requests released to the patient's page (teleconsult_paper_releases, app_teleconsult_*_paper*). */
 export const PAPERS_MIGRATION_FILE = 'supabase/migrations/20270125100000_teleconsult_patient_papers.sql';
 /** A follow-up invitation books only with the same doctor (reserve only; refusal 'invite_clinician'). */
@@ -65,6 +68,7 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
     const file = /paper_releases|release_papers|withdraw_paper|paper_history|patient_papers/i.test(msg) ? PAPERS_MIGRATION_FILE
+      : /running_late|set_late|late_list|public_late/i.test(msg) ? LATE_MIGRATION_FILE
       : /feedback/i.test(msg) ? FEEDBACK_MIGRATION_FILE
       : /summary_history|summary_releases/i.test(msg) ? VISIT_SUMMARY_MIGRATION_FILE
       : /app_teleconsult_report/i.test(msg) ? REPORT_MIGRATION_FILE
@@ -113,6 +117,19 @@ export async function listBookings(q: { hospitalId: string; fromIso: string; toI
 }
 
 const numbers = (b: TeleconsultBooking): TeleconsultBooking => ({ ...b, fee_quoted: Number(b.fee_quoted), amount_received: Number(b.amount_received ?? 0) });
+
+/** The clinic board also needs when the patient started waiting and when the call began. */
+export const BOARD_COLUMNS = `${BOOKING_COLUMNS}, patient_waiting_at, admitted_at`;
+export type BoardBooking = TeleconsultBooking & { patient_waiting_at: string | null; admitted_at: string | null };
+
+/** One clinic day's video consultations (practice ones included; the board tags them). */
+export async function listBoardBookings(q: { hospitalId: string; fromIso: string; toIso: string }, deps: Partial<Deps> = {}): Promise<BoardBooking[]> {
+  const sb = ready({ ...defaultDeps(), ...deps });
+  const rows = await check(sb.from('teleconsult_bookings').select(BOARD_COLUMNS)
+    .eq('hospital_id', q.hospitalId).gte('starts_at', q.fromIso).lt('starts_at', q.toIso)
+    .order('starts_at', { ascending: true }).limit(300));
+  return ((rows ?? []) as unknown as BoardBooking[]).map(b => numbers(b) as BoardBooking);
+}
 
 /** Bookings by id (for the receipts queue). */
 export async function getBookings(ids: string[], deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
@@ -186,6 +203,21 @@ export async function listEvents(bookingId: string, deps: Partial<Deps> = {}): P
   const sb = ready({ ...defaultDeps(), ...deps });
   const rows = await check(sb.from('teleconsult_events').select('id, at, actor_kind, actor_name, event, detail').eq('booking_id', bookingId).order('id'));
   return (rows ?? []) as unknown as TeleconsultEvent[];
+}
+
+export type StaffLate = LateNotice & { booking_id: string };
+export type SetLateResult = { ok: true; late: StaffLate | null } | { ok: false; error: string };
+
+/** Running late: 10, 20 or 30 minutes, 0 for "ready now", null to clear. The doctor, or staff who may book. */
+export function setRunningLate(bookingId: string, minutes: LateMinutes | null, deps: Partial<Deps> = {}): Promise<SetLateResult> {
+  return rpc<SetLateResult>('app_teleconsult_set_late', { p_booking: bookingId, p_minutes: minutes }, deps);
+}
+
+/** The notices that still apply, for some bookings of one hospital. */
+export async function listRunningLate(hospitalId: string, bookingIds: string[], deps: Partial<Deps> = {}): Promise<Map<string, StaffLate>> {
+  if (bookingIds.length === 0) return new Map();
+  const rows = await rpc<StaffLate[] | null>('app_teleconsult_late_list', { p_hospital: hospitalId, p_bookings: bookingIds.slice(0, 500) }, deps);
+  return new Map((rows ?? []).map(r => [r.booking_id, r]));
 }
 
 async function rpc<T>(fn: string, args: Record<string, unknown>, deps: Partial<Deps>): Promise<T> {

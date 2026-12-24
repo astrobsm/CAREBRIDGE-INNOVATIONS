@@ -25,6 +25,7 @@ import type { TokenAnswer } from '../video/CallView';
 import { captionCredential } from '../video/captions';
 import type { VideoCall, VideoProvider } from '../video/VideoProvider';
 import { useNotesRecorder, type NotesRecorderState } from '../notes/useNotesRecorder';
+import RunningLateControls from './RunningLateControls';
 import { createTranscribeSender, transcribeProblemText } from '../notes/transcribeQueue';
 import type { RecorderEnv } from '../notes/callRecorder';
 
@@ -244,6 +245,9 @@ export default function ClinicianCallPage({ api: injectedApi, provider, recorder
             <a href={tel} className={btn} data-testid="tc-tel"><Phone size={16} aria-hidden="true" /> Phone {booking.phone}</a>
           </div>
           <p className="text-xs text-gray-600">The patient waits until you let them in. The video is never recorded; the sound is turned into text for the note only if the patient agrees.</p>
+          {booking.booking_status === 'confirmed' && call && (call.call_status === 'not_started' || call.call_status === 'patient_waiting') && (
+            <RunningLateControls bookingId={booking.id} hospitalId={booking.hospital_id} />
+          )}
         </section>
       )}
 

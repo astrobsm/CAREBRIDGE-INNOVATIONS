@@ -194,20 +194,37 @@ Needs 20270122100000. Use one real test booking whose note is signed, and one pr
 |---|---|---|---|
 | 98 | Open the private page of a completed booking, then of a cancelled one | No cancel or change-the-time rules and no "changes left" at the bottom; the emergency note is still shown | |
 
+## Running late, and today's clinic board
+
+Needs 20270123100000. Use a confirmed test booking for today (or a practice booking starting in 15 minutes), the patient's page open on a phone, and a second member of staff.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 99 | As the doctor, open the booking's call page before starting; under **Tell the patient** press **Running 20 min late** | "The patient sees: Running 20 min late" with the time and your name | |
+| 100 | Look at the patient's private page (wait up to 30 seconds) | "… is running about 20 minutes late …" with the time it was set (DRAFT wording) | |
+| 101 | The patient presses Join and waits; the front desk opens the booking card → **Running late?** → **Ready now** | Within 15 seconds the waiting room says the doctor is ready now; no WhatsApp or SMS is sent | |
+| 102 | As an accountant (view only), open the booking card | No **Running late?** button | |
+| 103 | Start the call and let the patient in | The notice is gone from the patient's screen; **Running late?** is gone from the card | |
+| 104 | Open the booking's **History** | Each change with who made it: running late, ready now (and cleared, if you cleared it) | |
+| 105 | Open the **Today** tab at 360 px wide (phone) and on a laptop | Every video consultation of today by time: patient, doctor, payment, call state, notices; practice bookings tagged PRACTICE; nothing cut off | |
+| 106 | Leave a confirmed booking unstarted 10 minutes past its time | Within 30 seconds its row is marked **Overdue** and the count at the top says so | |
+| 107 | Tap a row (also a practice one) | The Bookings tab opens with that booking's card highlighted | |
+| 108 | With a screen reader, go through the board and the **Tell the patient** buttons | Each row reads as one link with its time, patient and states; the buttons say whether they are pressed | |
+
 ## Prescriptions and test requests on the patient's page
 
 Needs 20270125100000. Use a matched test booking.
 
 | # | Do | Expect | OK? |
 |---|---|---|---|
-| 120 | During the call, **Prescribe (opens a new tab)** two medicines and save; then **Request tests (opens a new tab)**, tick one test and submit | Both save as usual | |
-| 121 | Sign the note; look at **Prescriptions and test requests for the patient's page** | The prescription and the test request are listed, ticked, "Not on the patient's page yet" | |
-| 122 | Open the patient's private page before releasing | No papers shown | |
-| 123 | **Release to the patient**, reload the patient's page | Both papers, each with the patient's name, the doctor, the MDCN number and the reference; **Print or save as PDF** prints only that paper | |
-| 124 | Press **Release to the patient** again with nothing changed | "Those papers are already on the patient's page, unchanged." | |
-| 125 | **Take off the patient's page** for the test request; reload the patient's page; open **Versions of the papers** | The test request is gone from the patient's page; the versions list shows it taken off | |
-| 126 | As a hospital admin, open the booking in **Bookings** → **Versions of the papers** | The same versions; no release button | |
-| 127 | As a nurse or accountant, open the same booking | No versions button | |
+| 109 | During the call, **Prescribe (opens a new tab)** two medicines and save; then **Request tests (opens a new tab)**, tick one test and submit | Both save as usual | |
+| 110 | Sign the note; look at **Prescriptions and test requests for the patient's page** | The prescription and the test request are listed, ticked, "Not on the patient's page yet" | |
+| 111 | Open the patient's private page before releasing | No papers shown | |
+| 112 | **Release to the patient**, reload the patient's page | Both papers, each with the patient's name, the doctor, the MDCN number and the reference; **Print or save as PDF** prints only that paper | |
+| 113 | Press **Release to the patient** again with nothing changed | "Those papers are already on the patient's page, unchanged." | |
+| 114 | **Take off the patient's page** for the test request; reload the patient's page; open **Versions of the papers** | The test request is gone from the patient's page; the versions list shows it taken off | |
+| 115 | As a hospital admin, open the booking in **Bookings** → **Versions of the papers** | The same versions; no release button | |
+| 116 | As a nurse or accountant, open the same booking | No versions button | |
 
 ## A follow-up stays with the same doctor
 
@@ -215,8 +232,8 @@ Needs 20270126100000. Use a signed test booking and two doctors taking video con
 
 | # | Do | Expect | OK? |
 |---|---|---|---|
-| 128 | Make a follow-up invitation and open its link | Only the doctor who saw the patient is offered | |
-| 129 | Untick that doctor's **Taking bookings**, reload the link; then tick it again | While unticked, every doctor is offered | |
+| 117 | Make a follow-up invitation and open its link | Only the doctor who saw the patient is offered | |
+| 118 | Untick that doctor's **Taking bookings**, reload the link; then tick it again | While unticked, every doctor is offered | |
 
 ## Write down
 

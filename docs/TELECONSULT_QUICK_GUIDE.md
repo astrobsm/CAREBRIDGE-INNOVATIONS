@@ -37,6 +37,8 @@ Open the menu, then **Video consultations**. Alerts show under **Notifications**
 - Lost PIN: **Patient's link and PIN**, then **New PIN, same link**. Say the PIN on a phone call. Never write a PIN in a message.
 - Lost link: **New link and PIN**, then **Prepare WhatsApp message with the link (you send it)**. A link someone else may have: **Close the link**.
 - Move the time: **Change time**, **Change the time**, then **Prepare WhatsApp message (you send it)**.
+- Today's clinic: tab **Today** lists each video consultation live (paid, patient waiting, in the call, overdue). Tap one to open it.
+- Doctor running behind: **Running late?** on the booking, choose the minutes or **Ready now**. The patient's page shows it; nothing is sent. **Clear the notice** when done.
 - Did not take place: **Did not happen?**, choose **The patient did not join**, **The call failed (technical problem)** or **The clinician did not join**, then **Record it**.
 
 ### Invite a patient (tab **Invitations**)
@@ -58,6 +60,7 @@ Open the menu, then **Video consultations**. Alerts show under **Notifications**
 1. Tap the **Notifications** alert that the patient is waiting, or open the booking in **Bookings** and press **Start the video call**.
 2. Press **Start the call**. In **Check your camera and microphone**, choose **Camera** or **Sound only** (**Try again** if needed).
 3. When the patient is in the waiting room: **Let the patient in**.
+4. Running behind? Before you start, under **Tell the patient**, choose the minutes late or **Ready now**. The patient sees it on their page.
 
 ### At the start of every call
 
