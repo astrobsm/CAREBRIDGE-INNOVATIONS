@@ -1,5 +1,6 @@
 /**
  * /teleconsultations — the staff screen for video consultations.
+ *   Today         the clinic day's video consultations, live (the front desk's board)
  *   Bookings      held (waiting for payment), upcoming, past; match the patient, cancel, waive
  *   Payments      receipts to check, refunds to pay back (payments role)
  *   Invitations   pilot: invite a patient by link (book role)
@@ -25,8 +26,9 @@ import AvailabilityPanel from './AvailabilityPanel';
 import SettingsPanel from './SettingsPanel';
 import InvitesPanel from './InvitesPanel';
 import ReportPanel from './ReportPanel';
+import ClinicBoard from './ClinicBoard';
 
-type Tab = 'bookings' | 'payments' | 'invitations' | 'availability' | 'settings' | 'report';
+type Tab = 'today' | 'bookings' | 'payments' | 'invitations' | 'availability' | 'settings' | 'report';
 
 export default function TeleconsultPage() {
   const { user } = useAuth();
@@ -38,9 +40,10 @@ export default function TeleconsultPage() {
   useEffect(() => { if (!hospitalId && user?.hospitalId) setHospitalId(user.hospitalId); }, [user?.hospitalId, hospitalId]);
   useEffect(() => { if (!hospitalId && hospitals.length === 1) setHospitalId(hospitals[0].id); }, [hospitals, hospitalId]);
 
-  const tab: Tab = (['bookings', 'payments', 'invitations', 'availability', 'settings', 'report'] as const).find(t => t === params.get('tab')) ?? 'bookings';
+  const tab: Tab = (['today', 'bookings', 'payments', 'invitations', 'availability', 'settings', 'report'] as const).find(t => t === params.get('tab')) ?? 'bookings';
   const setTab = (t: Tab) => { const p = new URLSearchParams(params); p.set('tab', t); setParams(p, { replace: true }); };
   const tabs = useMemo(() => ([
+    ['today', 'Today', canTeleconsult(role, 'view')],
     ['bookings', 'Bookings', canTeleconsult(role, 'view')],
     ['payments', 'Payments', canTeleconsult(role, 'payments')],
     ['invitations', 'Invitations', canTeleconsult(role, 'book')],
@@ -96,7 +99,8 @@ export default function TeleconsultPage() {
         <p className="text-sm text-gray-700">Choose the hospital.</p>
       ) : online && (
         <>
-          {tab === 'bookings' && <BookingsPanel hospitalId={hospitalId} role={role ?? ''} focusId={params.get('booking')} />}
+          {tab === 'today' && <ClinicBoard hospitalId={hospitalId} />}
+          {tab === 'bookings' && <BookingsPanel hospitalId={hospitalId} role={role ?? ''} focusId={params.get('booking')} practice={params.get('practice') === '1'} />}
           {tab === 'payments' && canPay && <PaymentsPanel hospitalId={hospitalId} onCount={setPending} />}
           {tab === 'invitations' && canTeleconsult(role, 'book') && <InvitesPanel hospitalId={hospitalId} />}
           {tab === 'availability' && <AvailabilityPanel hospitalId={hospitalId} role={role ?? ''} userId={user.id} />}

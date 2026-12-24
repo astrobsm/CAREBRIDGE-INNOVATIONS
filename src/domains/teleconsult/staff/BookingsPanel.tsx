@@ -28,6 +28,7 @@ import { teleconsultVisitLink } from '../route';
 import { SlotPicker } from '../public/ui';
 import { canStartCall } from '../video/joinRules';
 import SummaryHistory from '../notes/SummaryHistory';
+import RunningLateControls from './RunningLateControls';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultClinician, type TeleconsultProof } from '../types';
 import { cancelBooking, clinicalRefusal, createPractice, linkPatient, listBookings, listClinicians, listEvents, listProofs, practiceRefusal, reissueLink, resetPin, revokeLink, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type PracticeResult, type TeleconsultEvent } from '../teleconsultService';
@@ -35,14 +36,14 @@ import { cancelBooking, clinicalRefusal, createPractice, linkPatient, listBookin
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
 
-export default function BookingsPanel({ hospitalId, role, focusId }: { hospitalId: string; role: string; focusId?: string | null }) {
+export default function BookingsPanel({ hospitalId, role, focusId, practice = false }: { hospitalId: string; role: string; focusId?: string | null; practice?: boolean }) {
   const [rows, setRows] = useState<TeleconsultBooking[] | null>(null);
   const [error, setError] = useState('');
   const [now, setNow] = useState(() => new Date());
   const { user } = useAuth();
   const writesInvoices = canTeleconsult(role, 'payments') || canTeleconsult(role, 'book');
   const userId = user?.id;
-  const [showPractice, setShowPractice] = useState(false);
+  const [showPractice, setShowPractice] = useState(practice);
   const [practiceOpen, setPracticeOpen] = useState(false);
   const load = useCallback(async () => {
     setError('');
@@ -116,12 +117,15 @@ const CALL_LABEL: Record<string, string> = { patient_waiting: 'Patient in the wa
 function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
   const { user } = useAuth();
   const startCall = canStartCall(b, user?.id, now);
-  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move' | 'outcome' | 'link'>(open ? 'match' : '');
+  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move' | 'outcome' | 'link' | 'late'>(open ? 'match' : '');
   const isClinician = !!user?.id && b.clinician_id === user.id;
   // No-show / technical failure: the clinician or a hospital admin, from 15 minutes before the start.
   const canOutcome = b.booking_status === 'confirmed' && (isClinician || canTeleconsult(role, 'manage'))
     && now.getTime() >= new Date(b.starts_at).getTime() - 15 * 60_000;
   const noteToSign = isClinician && b.call_status === 'ended' && !b.signed_at;
+  // Running late (20270123100000): the doctor, or staff who may book, before the call starts.
+  const canLate = b.booking_status === 'confirmed' && (b.call_status === 'not_started' || b.call_status === 'patient_waiting')
+    && (isClinician || canTeleconsult(role, 'book'));
   const hospital = useLiveQuery(() => db.hospitals.get(b.hospital_id), [b.hospital_id]);
   const received = Number(b.amount_received ?? 0);
   const balance = Math.max(Number(b.fee_quoted) - received, 0);
@@ -191,6 +195,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
         {canWaive && <button type="button" className={btn} onClick={() => setPanel(panel === 'waive' ? '' : 'waive')} data-testid="tc-waive"><BadgePercent size={16} aria-hidden="true" /> Waive the fee</button>}
         {(canTeleconsult(role, 'payments') || received > 0) && <button type="button" className={btn} onClick={() => setPanel(panel === 'receipts' ? '' : 'receipts')} data-testid="tc-receipts"><Receipt size={16} aria-hidden="true" /> Receipts sent</button>}
         {canAct && <button type="button" className={btn} onClick={() => setPanel(panel === 'link' ? '' : 'link')} data-testid="tc-link"><KeyRound size={16} aria-hidden="true" /> Patient's link and PIN</button>}
+        {canLate && <button type="button" className={btn} aria-expanded={panel === 'late'} onClick={() => setPanel(panel === 'late' ? '' : 'late')} data-testid="tc-late-open"><CalendarClock size={16} aria-hidden="true" /> Running late?</button>}
         {canOutcome && <button type="button" className={btn} onClick={() => setPanel(panel === 'outcome' ? '' : 'outcome')} data-testid="tc-outcome"><ClipboardCheck size={16} aria-hidden="true" /> Did not happen?</button>}
         <button type="button" className={btn} onClick={() => setPanel(panel === 'trail' ? '' : 'trail')}>History</button>
       </div>
@@ -208,6 +213,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {panel === 'waive' && <WaiveFee b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'receipts' && <Receipts bookingId={b.id} />}
       {panel === 'link' && <LinkAndPin b={b} onChanged={onChanged} />}
+      {panel === 'late' && canLate && <RunningLateControls bookingId={b.id} hospitalId={b.hospital_id} />}
       {panel === 'outcome' && <RecordOutcome b={b} manager={canTeleconsult(role, 'manage')} onDone={async () => { setPanel(''); await onChanged(); }} />}
     </article>
   );
