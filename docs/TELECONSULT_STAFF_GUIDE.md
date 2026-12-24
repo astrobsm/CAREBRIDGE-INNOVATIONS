@@ -124,6 +124,14 @@ Open the booking → **Start the video call**.
   books with a different number, the link is refused: make a new one with the
   right number. Revoke a link you sent to the wrong person.
 
+- **Follow-up by video:** in the note, tick **Follow-up by video** and choose
+  about when (1, 2, 4 or 6 weeks). After signing, press **Invite for
+  follow-up**: the app makes a link for the same patient, number and doctor.
+  Send it yourself (WhatsApp or copy) straight away: it is shown only once.
+  The patient sees the suggested date and books any time that suits them, at
+  the follow-up fee. It shows in the **Invitations** tab as "Follow-up of
+  <reference>"; revoke it there if needed, then make a new one.
+
 - The bell at the top of the app shows new bookings, receipts to check,
   cancellations, moved times and a patient waiting for you. Tap one to open it.
   Switch on push notifications in Settings to get them on your phone; they

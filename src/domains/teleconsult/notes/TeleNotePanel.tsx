@@ -25,9 +25,10 @@ import {
 import type { TeleconsultBooking } from '../types';
 import { lagosLongDate, lagosTime } from '../timezone';
 import {
-  buildEncounter, DIAGNOSES_MAX, emptyNote, emptySafety, FIELD_LABELS, noteFromDraft, safetyProblems, signProblems, summaryFromNote, transcriptText,
+  buildEncounter, DIAGNOSES_MAX, emptyNote, emptySafety, FIELD_LABELS, FOLLOW_UP_WEEKS, isFollowUpWeeks, noteFromDraft, safetyProblems, signProblems, summaryFromNote, transcriptText, weeksWords,
   type DiagnosisKind, type SafetyChecks, type TeleNote, type TextField,
 } from './noteModel';
+import FollowUpInvite from './FollowUpInvite';
 import { mergeDraft, requestDraft } from './draftFromConversation';
 import { teleconsultPharmacyLink } from './controlledDrugs';
 
@@ -345,6 +346,20 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
         <input type="checkbox" checked={!!note.inPersonReview} disabled={signed} onChange={e => setInPerson(e.target.checked)} data-testid="tc-in-person" />
         In-person review needed (book it after signing)
       </label>
+      <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="tc-video-followup">
+        <label className="flex min-h-[44px] items-center gap-2 font-medium">
+          <input type="checkbox" checked={!!note.videoFollowUpWeeks} disabled={signed}
+            onChange={e => change({ videoFollowUpWeeks: e.target.checked ? 2 : undefined })} data-testid="tc-video-followup-on" />
+          Follow-up by video (invite after signing)
+        </label>
+        {note.videoFollowUpWeeks && (
+          <select className="min-h-[44px] rounded-lg border border-gray-300 px-2 text-sm" value={note.videoFollowUpWeeks} disabled={signed}
+            onChange={e => { const w = Number(e.target.value); if (isFollowUpWeeks(w)) change({ videoFollowUpWeeks: w }); }}
+            aria-label="Follow-up by video in about" data-testid="tc-video-followup-weeks">
+            {FOLLOW_UP_WEEKS.map(w => <option key={w} value={w}>in about {weeksWords(w)}</option>)}
+          </select>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         {booking.patient_id && !signed && (
@@ -395,6 +410,7 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
               <Link to={`/appointments/new?patientId=${encodeURIComponent(booking.patient_id)}`} className={btn} data-testid="tc-book-in-person"><CalendarPlus size={16} aria-hidden="true" /> Book the in-person review</Link>
             )}
           </div>
+          {note.videoFollowUpWeeks && <FollowUpInvite booking={booking} weeks={note.videoFollowUpWeeks} />}
           <div className="rounded-lg border border-teal-200 bg-teal-50 p-2.5 space-y-2" data-testid="tc-summary">
             <p className="text-sm font-medium">Summary for the patient (they read it on their booking page)</p>
             <textarea className={area} rows={8} value={summary || summaryFromNote(note, clinicianName)} onChange={e => setSummary(e.target.value)} aria-label="Summary for the patient" data-testid="tc-summary-text" />

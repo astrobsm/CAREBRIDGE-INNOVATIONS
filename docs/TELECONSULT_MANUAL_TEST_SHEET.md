@@ -121,6 +121,20 @@ Needs `DEEPGRAM_API_KEY` in Vercel, and a key that may make temporary tokens (ru
 | 62 | Captions on for 10 minutes on mobile data | The call stays usable; note the data used: captions add about 15 MB an hour on most phones; a browser that cannot record Opus sound (some older iPhones) sends raw sound, about 230 MB an hour | |
 | 63 | TalkBack or VoiceOver with captions on | Finished lines are read out; words still being heard are not | |
 
+## Follow-up by video, from the note (20270118200000)
+
+Use a real test booking matched to a test patient: a practice booking never makes an invitation.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 64 | In the note, tick **Follow-up by video**, choose **in about 2 weeks**, then sign | The signed note shows **Invite for follow-up**; the summary for the patient says "Video follow-up: in about 2 weeks" (DRAFT wording) | |
+| 65 | Press **Invite for follow-up** → **WhatsApp (you send it)** | WhatsApp opens with the message, the suggested date and the link; nothing is sent until you press send | |
+| 66 | Press **Invite for follow-up** again (reload the page first) | "An invitation for this follow-up is already open…"; no second link | |
+| 67 | Invitations tab | The invitation shows "Follow-up of <reference>, suggested around <date>" | |
+| 68 | Open the link on the test phone | "Your doctor invited you to book a follow-up, around <date>…"; the doctor is chosen; only the follow-up kind and fee are offered | |
+| 69 | Book with that phone number | Held at the follow-up fee; matched to the same test patient record; the Invitations tab shows **Booked** | |
+| 70 | On a practice booking, tick **Follow-up by video** and sign | "Practice booking: no follow-up invitation is made." | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

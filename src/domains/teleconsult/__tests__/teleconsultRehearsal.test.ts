@@ -54,9 +54,15 @@ describe('the migration', () => {
     expect(SQL).not.toMatch(/CREATE EXTENSION/i);
     expect(SQL).not.toMatch(/\bDROP TABLE\b|\bTRUNCATE\b/i);
   });
-  it('is the newest teleconsult file', () => {
+  it('runs after the load fixes, and no later file redefines the functions it changed', () => {
     const all = readdirSync(MIG).filter(x => /^2027\d+_teleconsult_.+\.sql$/.test(x)).sort();
-    expect(all[all.length - 1]).toBe('20270117100000_teleconsult_rehearsal.sql');
+    const mine = all.indexOf('20270117100000_teleconsult_rehearsal.sql');
+    expect(mine).toBeGreaterThan(all.indexOf('20270116100000_teleconsult_load_fixes.sql'));
+    const changed = [...SQL.matchAll(/CREATE OR REPLACE FUNCTION (public\.app_teleconsult_[a-z_]+)\(/g)].map(m => m[1]);
+    for (const later of all.slice(mine + 1)) {
+      const text = readFileSync(`${MIG}/${later}`, 'utf8');
+      for (const fn of changed) expect(text.includes(`CREATE OR REPLACE FUNCTION ${fn}(`), `${later} redefines ${fn}`).toBe(false);
+    }
   });
   it('every function fixes its search_path', () => {
     const fns = SQL.split('CREATE OR REPLACE FUNCTION ').slice(1);
