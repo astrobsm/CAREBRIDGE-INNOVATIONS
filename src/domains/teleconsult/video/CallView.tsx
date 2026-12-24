@@ -5,15 +5,37 @@
  *
  * When the connection drops, it keeps asking for a fresh token and rejoining
  * for up to 5 minutes; after that it shows `fallback` (continue by phone).
+ *
+ * Live captions (captions.ts): each person can turn them on for their own
+ * screen, only while the patient's yes to turning the sound into text stands.
  */
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, RefreshCw, SwitchCamera, Video, VideoOff, Wifi, WifiOff } from 'lucide-react';
+import { Mic, MicOff, MessageSquare, MonitorUp, PhoneOff, RefreshCw, Subtitles, SwitchCamera, Video, VideoOff, Wifi, WifiOff } from 'lucide-react';
 import { CHAT_MAX, RECONNECT_GIVE_UP_MS, type CallQuality, type CallState, type VideoCall, type VideoProvider } from './VideoProvider';
+import { captionAvailability, type CaptionCredential } from './captions';
+import type { CaptionEnv } from './captionStream';
+import { CaptionBox, useLiveCaptions } from './CaptionBox';
 
 export type TokenAnswer = { url: string; token: string } | { stop: string };
 
 export interface ChatLine { mine: boolean; text: string; at: number }
+
+/** Live captions for this screen (absent: no captions button). */
+export interface CallCaptions {
+  /** The patient's yes to turning the sound into text (null: not answered). */
+  consent: boolean | null | undefined;
+  /** The consultation moved to the phone. */
+  phone?: boolean;
+  /** The patient's own screen (the reason is worded for them). */
+  patient?: boolean;
+  /** The other person, as the captions label them: "Doctor", or the patient's first name. */
+  peerShort: string;
+  /** A short-lived streaming token (the server checks the yes again). */
+  getCredential: () => Promise<CaptionCredential>;
+  /** Tests only. */
+  env?: CaptionEnv | null;
+}
 
 const QUALITY_WORDS: Record<CallQuality, string> = {
   excellent: 'Connection: very good', good: 'Connection: good', poor: 'Connection: weak', lost: 'Connection lost', unknown: 'Connection: checking',
@@ -21,7 +43,7 @@ const QUALITY_WORDS: Record<CallQuality, string> = {
 
 const ctl = 'inline-flex flex-col items-center justify-center gap-0.5 min-h-[56px] min-w-[64px] px-2 rounded-xl text-xs font-medium';
 
-export default function CallView({ provider, getToken, audioOnly, cameraId, microphoneId, peerLabel, waitingFor, staff, onLeave, onEnded, fallback, extra, onCall, testId = 'tc-call' }: {
+export default function CallView({ provider, getToken, audioOnly, cameraId, microphoneId, peerLabel, waitingFor, staff, onLeave, onEnded, fallback, extra, onCall, captions, testId = 'tc-call' }: {
   provider: VideoProvider;
   /** A fresh token (asked for again after a drop), or a reason to stop. */
   getToken: () => Promise<TokenAnswer>;
@@ -43,6 +65,7 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
   extra?: ReactNode;
   /** The live call (null when there is none): the clinician's notes recorder listens to it. */
   onCall?: (c: VideoCall | null) => void;
+  captions?: CallCaptions;
   testId?: string;
 }) {
   const remote = useRef<HTMLVideoElement>(null);
@@ -69,6 +92,31 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
   const [attempt, setAttempt] = useState(0);
   const chatOpenRef = useRef(chatOpen);
   chatOpenRef.current = chatOpen;
+  const [capOn, setCapOn] = useState(false);
+  const [capReason, setCapReason] = useState('');
+  const capRef = useRef(captions);
+  capRef.current = captions;
+  const capAvail = captions ? captionAvailability(captions) : null;
+  const capAllowed = !!capAvail?.available;
+  // The patient withdrew their yes, or the call went to the phone: captions stop at once.
+  useEffect(() => {
+    if (capOn && capAvail && !capAvail.available) { setCapOn(false); setCapReason(capAvail.reason); }
+  }, [capOn, capAvail]);
+  const live = useLiveCaptions({
+    on: capOn && capAllowed,
+    getTracks: () => call.current?.audioTracks?.() ?? { local: null, remote: null },
+    getCredential: () => {
+      const c = capRef.current;
+      return c ? c.getCredential() : Promise.reject(new Error('no captions'));
+    },
+    env: captions?.env,
+  });
+  const toggleCaptions = () => {
+    if (!capAvail) return;
+    if (!capAvail.available) { setCapReason(capAvail.reason); return; }
+    setCapReason('');
+    setCapOn(o => !o);
+  };
 
   const join = useCallback(async () => {
     if (!remote.current || !local.current || !sink.current) return;
@@ -183,6 +231,9 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
           {quality === 'lost' || quality === 'poor' ? <WifiOff size={14} aria-hidden="true" /> : <Wifi size={14} aria-hidden="true" />} {QUALITY_WORDS[quality]}
         </p>
       </div>
+      {captions && capOn && capAllowed && (
+        <CaptionBox captions={live.captions} status={live.status} label={who => (who === 'me' ? 'You' : captions.peerShort)} />
+      )}
       <div ref={sink} className="hidden" aria-hidden="true" />
       {/* For screen readers: who is in the call, and new chat messages while the chat is closed. */}
       <p className="sr-only" role="status" data-testid="tc-call-announce">
@@ -225,11 +276,19 @@ export default function CallView({ provider, getToken, audioOnly, cameraId, micr
           <MessageSquare size={20} aria-hidden="true" />Chat
           {unread > 0 && <span className="absolute -top-1 -right-1 rounded-full bg-red-600 px-1.5 text-[11px] text-white" data-testid="tc-chat-unread"><span aria-hidden="true">{unread}</span><span className="sr-only">, {unread} new</span></span>}
         </button>
+        {captions && (
+          <button type="button" className={`${ctl} ${capOn ? 'bg-teal-100 text-teal-900' : 'bg-gray-100 text-gray-900'}`} onClick={toggleCaptions}
+            aria-disabled={capAllowed ? undefined : true} data-testid="tc-captions-toggle" data-on={capOn ? 'yes' : 'no'}>
+            <Subtitles size={20} aria-hidden="true" />{capOn ? 'Captions off' : 'Captions'}
+          </button>
+        )}
         <button type="button" className={`${ctl} bg-red-700 text-white`} onClick={() => void leave()} data-testid="tc-leave">
           <PhoneOff size={20} aria-hidden="true" />Leave
         </button>
         {extra}
       </div>
+
+      {capReason && <p className="rounded-lg border border-gray-200 bg-gray-50 p-2.5 text-sm text-gray-900" role="status" data-testid="tc-captions-reason">{capReason}</p>}
 
       {chatOpen && (
         <div className="rounded-xl border border-gray-200 p-2 space-y-2" data-testid="tc-chat">

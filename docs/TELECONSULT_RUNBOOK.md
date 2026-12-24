@@ -25,6 +25,13 @@ to run again.
     Run it LAST, after `20270114100000_teleconsult_readiness.sql` and
     `20270115100000_teleconsult_pilot_invites.sql`: it replaces the pilot's
     deletion run (keeping its invitations step) and refuses to run before it.
+12. `20270117100000_teleconsult_rehearsal.sql` (practice bookings for staff
+    training, section 1.4). Run it after file 11: it replaces the deletion run
+    again (keeping every step) and refuses to run before file 11.
+13. `20270118200000_teleconsult_followup.sql` (invite for a video follow-up
+    from the note, section 2.1). Run it after `20270117100000_teleconsult_rehearsal.sql`
+    (file 12, practice bookings): it refuses to run before it. Live captions
+    need no SQL.
 14. `20270119100000_teleconsult_report.sql` (the **Report** tab; read-only, changes no data).
     Run it after `20270117100000_teleconsult_rehearsal.sql` (step 12, practice
     bookings) and the follow-up file (step 13): it refuses to run before the
@@ -76,6 +83,33 @@ Menu → **Video consultations**:
 5. **For the pilot:** Settings tab → **Invitation only**, then invite each pilot
    patient from the **Invitations** tab (section 2.1).
 
+### 1.4 Rehearse before patients book (practice bookings, file 12)
+
+Staff who may book press **Bookings** tab → **Practice booking**. Choose the
+doctor and how many minutes from now it starts (5 by default). The name and
+phone are made up already; nothing is ever sent to that phone. The app shows
+the patient's private link and PIN once. Open the link on a test phone and go
+through everything a patient does: send any picture as the receipt, wait in
+the waiting room, have the call. Payments staff confirm the receipt; the
+doctor starts the call, then writes and signs the note.
+
+A practice booking:
+
+- works while booking is still closed, at any minute, outside the doctor's
+  hours, and never takes or blocks a time a patient could book;
+- is marked **PRACTICE** everywhere (the list, Payments, the call page, the
+  patient's page and the alerts), and is hidden from the Bookings list unless
+  **Show practice bookings** is ticked, and from the diary;
+- is never matched to a patient record, never gets an invoice or receipt,
+  and its signed note is not put in any record;
+- still sends staff alerts and phone notifications (marked "Practice"), so
+  they can be tested;
+- is deleted automatically 7 days after its time, with its history,
+  receipts and transcript. At most 50 can be made a day.
+
+Use practice bookings for the manual test sheet and for training each new
+member of staff.
+
 ## 2. Switching off
 
 ### 2.1 Pilot: booking by invitation only
@@ -95,6 +129,14 @@ and to call the clinic. Staff who may book use the **Invitations** tab:
 - Press **Let everyone book** to end the pilot. Open invitations keep working.
 - Invitations are deleted automatically one year after they were used, revoked
   or ran out. The booking keeps its own history line.
+- **Follow-up invitations (file 13):** when the doctor ticks **Follow-up by
+  video** in the note and signs it, the note offers **Invite for follow-up**.
+  The link is made on the server from that booking (the same phone number,
+  name, patient record and doctor), with a suggested date 1, 2, 4 or 6 weeks
+  ahead. It works until 14 days after that date, once, for that number, and
+  appears in the Invitations tab as "Follow-up of <reference>". The patient's
+  page offers the follow-up fee only. One open follow-up invitation per
+  booking: revoke it to make another. Never made from a practice booking.
 
 ### 2.2 Closing booking
 
@@ -123,6 +165,8 @@ private pages and calls keep working. To stop calls too, remove the three
 | Video: "The call service did not answer" | LiveKit or the server function is down | Press **Continue by phone** on the call page. The call-back number is on the booking and in the safety checks. |
 | Call page: "Recording for notes is not set up yet" | No `DEEPGRAM_API_KEY` | Add it (1.2) or type the note |
 | "The transcription service is busy / could not be reached" | Deepgram is slow or down | Nothing: each minute is tried again. Minutes that fail for good are missing from the transcript; type what is missing. |
+| "Captions are not set up yet" while the notes transcription works | The Deepgram key may not make temporary tokens | In Deepgram's console, make a key with the **Member** role or higher, put it in `DEEPGRAM_API_KEY` and redeploy. Captions are optional: the call works without them. |
+| Captions keep saying "reconnecting", then stop | The phone's connection to the captions service drops | Turn captions off and on again, or carry on without them |
 | "Your session has expired" | The staff sign-in ran out | Sign in again; the call and the draft note are kept |
 | A patient cannot open their page (wrong PIN, locked, lost link) | | Bookings → the booking → **Patient's link and PIN** (staff guide, section 4) |
 | A patient says someone else has their link | | **Close the link**, then **New link and PIN** after checking who you are speaking to |

@@ -50,7 +50,11 @@ export interface PublicOptions {
 
 /** What an invitation link fills in. Never the phone number: only its last 4 digits. */
 export type InviteResult =
-  | { ok: true; hospital_id: string; clinician_id: string | null; patient_name: string | null; phone_end: string; expires_at: string }
+  | {
+      ok: true; hospital_id: string; clinician_id: string | null; patient_name: string | null; phone_end: string; expires_at: string;
+      /** A follow-up invitation from the doctor (20270118200000), with the suggested date (YYYY-MM-DD). */
+      visit_kind?: 'follow_up' | null; around?: string | null;
+    }
   | { ok: false; error: 'invalid' | 'closed' | 'rate_limited' };
 
 export type SlotsResult =
@@ -90,6 +94,8 @@ export type ReserveResult =
 
 export interface VisitView {
   ok: true;
+  /** A practice booking (staff training, 20270117100000). */
+  practice?: boolean;
   reference: string;
   patient_name: string;
   hospital_name: string | null;

@@ -62,7 +62,7 @@ Notes:
 **Left for review by a person (axe "incomplete").** These were checked by eye, not by the tool:
 - **Colour contrast (474 nodes).** Most are text that axe could not measure because a sticky bar overlapped it, a scroll area covered it, or it sat on a gradient. The gradient is the user's initials circle in the app header, which is outside teleconsultation. Others were empty inputs.
 - **Video overlays.** The connection-quality label is white text on black at 60%, which is at least 5.7:1 even over a white picture. The reconnecting banner is dark text on amber.
-- **Captions (`video-caption`, 10 nodes).** The video elements of a live call have no captions. See section 4.
+- **Captions (`video-caption`, 10 nodes).** The video elements of a live call have no caption track. Live captions are now shown beside the video instead (section 4).
 
 ### Keyboard
 
@@ -119,7 +119,7 @@ These are small changes outside teleconsultation:
 
 ## 4. What remains, and why
 
-- **No live captions on the video call.** WCAG 1.2.4 (captions for live audio) is not met. The consultation is a private two-way call, not broadcast media. When the patient agrees to recording, the sound is turned into text for the note, but only after the fact and only for the clinician. Showing live captions to both people would need a new feature and a decision about what the patient sees. This is listed for the owner, not built.
+- **Live captions: added (owner's decision, 23 Dec 2026).** Each person can press **Captions** to see both people's words on their own screen: 18 px text on near-black, labelled with who spoke, the last three lines, between the video and the call buttons (never over the buttons at 360 px). Finished lines are announced politely to a screen reader; words still being heard are shown but not announced. Nothing animates. axe found no violations on the call page with captions on (360 and 1280 px). **Limit:** captions use the same transcription as the notes, so they are only available when the patient has said yes to it. In a call where the patient said no, WCAG 1.2.4 (captions for live audio) is still not met. Captions are automatic and may contain mistakes.
 - **Screen reader testing on real devices.** Nobody has run the pages with TalkBack (Android) or VoiceOver (iPhone). The checks above use the accessibility tree and keyboard behaviour in a desktop browser. Step 47 of the manual test sheet is the place to add this.
 - **The rest of the app.** The EMR pages around the staff screens were not audited beyond what axe saw on the same pages, which was no violations apart from the loading screen above.
 - **The video picture itself** (contrast of what the camera shows, lighting) cannot be checked automatically.

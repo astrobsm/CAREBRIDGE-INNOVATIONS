@@ -105,6 +105,14 @@ Open the booking → **Start the video call**.
    any time, and the line at the top of your page shows whether it is on. If
    they said yes, press **Fill the note from the conversation**. It fills only
    empty sections. **Read every section**: speech can be misheard.
+
+   **Captions:** with the same yes, either of you can press **Captions** to see
+   the words on your own screen, labelled with who spoke (your screen shows the
+   patient's first name and "You"). Useful when the sound is poor or the
+   patient is hard of hearing. Captions are made automatically, may be wrong,
+   and are not saved: they never go into the note. If the patient stops the
+   recording, captions stop on both screens. Each screen with captions on uses
+   extra transcription time, so turn them off when they are not needed.
 6. **Prescribe** opens the prescription screen in a new tab. Controlled drugs
    cannot be prescribed from a teleconsultation.
 7. If the video fails, press **Continue by phone** and call the number shown.
@@ -117,11 +125,26 @@ Open the booking → **Start the video call**.
 
 ## 6. Good practice
 
+- **Practice first:** before your first real video consultation, make a
+  **Practice booking** (Bookings tab) and go through it on your own phone:
+  pay with any picture, wait, join the call, sign the note. It is marked
+  PRACTICE, never reaches a patient record or the accounts, and is deleted
+  after 7 days. Tick **Show practice bookings** to see it in the list. Never
+  use a practice booking for a real patient: their note would not be saved.
+
 - **Pilot (invitation only):** invite a patient from the **Invitations** tab
   with their mobile number. Send the link yourself straight away: it is shown
   only once. It works once, for that number, for 14 days. If the patient
   books with a different number, the link is refused: make a new one with the
   right number. Revoke a link you sent to the wrong person.
+
+- **Follow-up by video:** in the note, tick **Follow-up by video** and choose
+  about when (1, 2, 4 or 6 weeks). After signing, press **Invite for
+  follow-up**: the app makes a link for the same patient, number and doctor.
+  Send it yourself (WhatsApp or copy) straight away: it is shown only once.
+  The patient sees the suggested date and books any time that suits them, at
+  the follow-up fee. It shows in the **Invitations** tab as "Follow-up of
+  <reference>"; revoke it there if needed, then make a new one.
 
 - The bell at the top of the app shows new bookings, receipts to check,
   cancellations, moved times and a patient waiting for you. Tap one to open it.

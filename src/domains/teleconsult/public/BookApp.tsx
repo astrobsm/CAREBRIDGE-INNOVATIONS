@@ -17,7 +17,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CalendarClock, Check as CheckIcon, Video } from 'lucide-react';
 import { Card, Check, Honeypot, Input, TextArea, field, useDraft } from '../../home-care/public/intakeUi';
 import { inviteTokenFromSearch, teleconsultVisitLink } from '../route';
-import { CLINIC_ZONE_LABEL, addDays, deviceUsesClinicTime, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
+import { CLINIC_ZONE_LABEL, addDays, deviceUsesClinicTime, lagosDate, lagosDay, lagosDayLong, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { EMERGENCY_SIGNS, SAFETY_CONTENT_STATUS, SAFETY_INTRO, SAFETY_NONE_APPLY, SAFETY_SOME_APPLY, SAFETY_STOP_TEXT, SAFETY_STOP_TITLE, SAFETY_TITLE, withEmergency } from '../content/safety';
 import { CONSENT_ACCEPT, CONSENT_SECTIONS, CONSENT_STATUS, CONSENT_TITLE, CONSENT_VERSION, consentHash } from '../content/consent';
 import { VISIT_KIND_LABEL, type VisitKind } from '../types';
@@ -235,7 +235,10 @@ export default function BookApp({ api: injected, search }: { api?: TeleconsultAp
       {otherZone && <p className="rounded-lg border border-sky-200 bg-sky-50 p-2.5 text-sm" data-testid="tc-zone-note">All times are {CLINIC_ZONE_LABEL}.</p>}
       {invite && (
         <p className="rounded-lg border border-teal-300 bg-teal-50 p-2.5 text-sm" data-testid="tc-invited">
-          The clinic invited you to book. Use the mobile number ending <strong>{invite.phone_end}</strong>; the invitation works once.
+          {invite.visit_kind === 'follow_up'
+            ? <span data-testid="tc-invited-followup">Your doctor invited you to book a follow-up{invite.around ? <>, around <strong>{lagosDayLong(invite.around)}</strong> (a suggestion: choose any time that suits you)</> : ''}. </span>
+            : 'The clinic invited you to book. '}
+          Use the mobile number ending <strong>{invite.phone_end}</strong>; the invitation works once.
         </p>
       )}
       {!invite && inviteNote && <p className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm" role="status" data-testid="tc-invite-note">{inviteNote}</p>}
@@ -279,7 +282,7 @@ export default function BookApp({ api: injected, search }: { api?: TeleconsultAp
             </Card>
           )}
           {options.hospital_id && (
-            <ClinicianPicker clinicians={options.clinicians ?? []} draft={draft} setDraft={setDraft} />
+            <ClinicianPicker clinicians={options.clinicians ?? []} draft={draft} setDraft={setDraft} followUp={invite?.visit_kind === 'follow_up'} />
           )}
           {clinician && draft.visitKind && fee != null && (
             <>
@@ -355,7 +358,18 @@ function Steps({ step }: { step: string }) {
   );
 }
 
-function ClinicianPicker({ clinicians, draft, setDraft }: { clinicians: PublicClinician[]; draft: BookingDraft; setDraft: (p: Partial<BookingDraft>) => void }) {
+/** The kind of visit when a doctor is picked: one they offer; a follow-up invitation picks follow-up. */
+export function pickKind(c: Pick<PublicClinician, 'fee_new' | 'fee_follow_up'>, current: string, followUp: boolean): VisitKind {
+  if (c.fee_follow_up == null) return 'new';
+  if (c.fee_new == null || followUp) return 'follow_up';
+  return current === 'follow_up' ? 'follow_up' : 'new';
+}
+
+function ClinicianPicker({ clinicians, draft, setDraft, followUp = false }: {
+  clinicians: PublicClinician[]; draft: BookingDraft; setDraft: (p: Partial<BookingDraft>) => void;
+  /** A follow-up invitation: only the follow-up kind, when the doctor offers it. */
+  followUp?: boolean;
+}) {
   return (
     <Card title="Doctor" testId="tc-clinicians">
       {clinicians.length === 0 && <p className="text-sm text-gray-600">No doctor has video times at the moment. Please call the clinic.</p>}
@@ -364,7 +378,7 @@ function ClinicianPicker({ clinicians, draft, setDraft }: { clinicians: PublicCl
           <label key={c.id} className={`block rounded-xl border p-3 cursor-pointer ${draft.clinicianId === c.id ? 'border-teal-700 bg-teal-50' : 'border-gray-300'}`}>
             <span className="flex items-start gap-3">
               <input type="radio" name="clinician" className="mt-1 h-5 w-5" checked={draft.clinicianId === c.id}
-                onChange={() => setDraft({ clinicianId: c.id, startsAt: '', visitKind: c.fee_new != null ? (draft.visitKind || 'new') : 'follow_up' })} data-testid="tc-clinician" />
+                onChange={() => setDraft({ clinicianId: c.id, startsAt: '', visitKind: pickKind(c, draft.visitKind, followUp) })} data-testid="tc-clinician" />
               <span className="text-sm">
                 <span className="block font-semibold text-gray-900">{c.name}</span>
                 {c.title && <span className="block text-gray-700">{c.title}</span>}
@@ -381,7 +395,8 @@ function ClinicianPicker({ clinicians, draft, setDraft }: { clinicians: PublicCl
       {draft.clinicianId && (() => {
         const c = clinicians.find(x => x.id === draft.clinicianId);
         if (!c) return null;
-        const kinds = ([['new', c.fee_new], ['follow_up', c.fee_follow_up]] as const).filter(([, f]) => f != null);
+        const kinds = ([['new', c.fee_new], ['follow_up', c.fee_follow_up]] as const)
+          .filter(([k, f]) => f != null && !(followUp && c.fee_follow_up != null && k === 'new'));
         return (
           <fieldset>
             <legend className="text-sm font-medium text-gray-800">Kind of consultation</legend>

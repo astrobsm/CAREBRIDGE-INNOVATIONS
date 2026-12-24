@@ -19,15 +19,16 @@ import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, Phone, Pill, 
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import {
-  clinicalRefusal, explainTeleconsultError, getSettings, getTranscript, logCallEvent, markIdentityChecked, releaseSummary, saveNoteDraft, signTeleconsult, TRANSCRIPT_KEEP_DAYS, transcriptDeleted,
+  clinicalRefusal, explainTeleconsultError, getSettings, getTranscript, logCallEvent, markIdentityChecked, practiceNoteId, releaseSummary, saveNoteDraft, signTeleconsult, TRANSCRIPT_KEEP_DAYS, transcriptDeleted,
   type ClinicalResult, type ClinicalState,
 } from '../teleconsultService';
 import type { TeleconsultBooking } from '../types';
 import { lagosLongDate, lagosTime } from '../timezone';
 import {
-  buildEncounter, DIAGNOSES_MAX, emptyNote, emptySafety, FIELD_LABELS, noteFromDraft, safetyProblems, signProblems, summaryFromNote, transcriptText,
+  buildEncounter, DIAGNOSES_MAX, emptyNote, emptySafety, FIELD_LABELS, FOLLOW_UP_WEEKS, isFollowUpWeeks, noteFromDraft, safetyProblems, signProblems, summaryFromNote, transcriptText, weeksWords,
   type DiagnosisKind, type SafetyChecks, type TeleNote, type TextField,
 } from './noteModel';
+import FollowUpInvite from './FollowUpInvite';
 import { mergeDraft, requestDraft } from './draftFromConversation';
 import { teleconsultPharmacyLink } from './controlledDrugs';
 
@@ -165,11 +166,20 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
 
   const problems = useMemo(() => [
     ...(clinical.identity_checked_at ? [] : ['Confirm the patient\'s identity (step 1).']),
-    ...(booking.patient_id ? [] : ['Match this booking to the patient\'s record first.']),
+    ...(booking.patient_id || booking.is_rehearsal ? [] : ['Match this booking to the patient\'s record first.']),
     ...signProblems(note),
-  ], [clinical.identity_checked_at, booking.patient_id, note]);
+  ], [clinical.identity_checked_at, booking.patient_id, booking.is_rehearsal, note]);
 
   const sign = () => run('sign', async () => {
+    // Practice (staff training): signed on the server only, written to no record.
+    if (booking.is_rehearsal) {
+      if (!(await saveNow(noteRef.current))) return;
+      if (take(await signTeleconsult(booking.id, practiceNoteId(noteRef.current.encounterId)))) {
+        setConfirmSign(false);
+        setSummary(s => s || summaryFromNote(noteRef.current, clinicianName));
+      }
+      return;
+    }
     if (!booking.patient_id) return;
     if (!(await saveNow(noteRef.current))) return;
     const enc = buildEncounter(noteRef.current, {
@@ -336,6 +346,20 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
         <input type="checkbox" checked={!!note.inPersonReview} disabled={signed} onChange={e => setInPerson(e.target.checked)} data-testid="tc-in-person" />
         In-person review needed (book it after signing)
       </label>
+      <div className="flex flex-wrap items-center gap-2 text-sm" data-testid="tc-video-followup">
+        <label className="flex min-h-[44px] items-center gap-2 font-medium">
+          <input type="checkbox" checked={!!note.videoFollowUpWeeks} disabled={signed}
+            onChange={e => change({ videoFollowUpWeeks: e.target.checked ? 2 : undefined })} data-testid="tc-video-followup-on" />
+          Follow-up by video (invite after signing)
+        </label>
+        {note.videoFollowUpWeeks && (
+          <select className="min-h-[44px] rounded-lg border border-gray-300 px-2 text-sm" value={note.videoFollowUpWeeks} disabled={signed}
+            onChange={e => { const w = Number(e.target.value); if (isFollowUpWeeks(w)) change({ videoFollowUpWeeks: w }); }}
+            aria-label="Follow-up by video in about" data-testid="tc-video-followup-weeks">
+            {FOLLOW_UP_WEEKS.map(w => <option key={w} value={w}>in about {weeksWords(w)}</option>)}
+          </select>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         {booking.patient_id && !signed && (
@@ -364,14 +388,14 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
             <ul className="list-disc pl-5 text-sm" data-testid="tc-sign-problems">{problems.map(p => <li key={p}>{p}</li>)}</ul>
           ) : confirmSign ? (
             <div className="space-y-2">
-              <p className="text-sm">Sign and save this note to {booking.patient_name}'s record? It cannot be changed afterwards (add later notes as new entries).</p>
+              <p className="text-sm">{booking.is_rehearsal ? 'Sign this practice note? It is not put in any patient record.' : `Sign and save this note to ${booking.patient_name}'s record? It cannot be changed afterwards (add later notes as new entries).`}</p>
               <div className="flex flex-wrap gap-2">
                 <button type="button" className={btn} onClick={() => setConfirmSign(false)} disabled={busy !== ''}>Not yet</button>
                 <button type="button" className={btnTeal} onClick={() => void sign()} disabled={busy !== ''} data-testid="tc-sign-yes"><ClipboardSignature size={18} aria-hidden="true" /> {busy === 'sign' ? 'Signing…' : 'Yes, sign'}</button>
               </div>
             </div>
           ) : (
-            <button type="button" className={btnTeal} onClick={() => setConfirmSign(true)} data-testid="tc-sign-open"><ClipboardSignature size={18} aria-hidden="true" /> Sign and save to the record</button>
+            <button type="button" className={btnTeal} onClick={() => setConfirmSign(true)} data-testid="tc-sign-open"><ClipboardSignature size={18} aria-hidden="true" /> {booking.is_rehearsal ? 'Sign the practice note' : 'Sign and save to the record'}</button>
           )}
         </div>
       )}
@@ -379,13 +403,14 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
       {/* 5. Summary for the patient */}
       {signed && (
         <div className="space-y-2" data-testid="tc-signed">
-          <p className="flex items-center gap-2 text-sm text-emerald-800"><CheckCircle2 size={16} aria-hidden="true" /> Signed by {clinical.signed_by_name ?? clinicianName} at {lagosTime(clinical.signed_at!)} and saved to the record.</p>
+          <p className="flex items-center gap-2 text-sm text-emerald-800"><CheckCircle2 size={16} aria-hidden="true" /> Signed by {clinical.signed_by_name ?? clinicianName} at {lagosTime(clinical.signed_at!)}{booking.is_rehearsal ? ' (practice: not in any patient record).' : ' and saved to the record.'}</p>
           <div className="flex flex-wrap gap-2">
             {booking.patient_id && <Link to={`/patients/${booking.patient_id}`} className={btn} data-testid="tc-note-record">Open the patient's record</Link>}
             {booking.patient_id && note.inPersonReview && (
               <Link to={`/appointments/new?patientId=${encodeURIComponent(booking.patient_id)}`} className={btn} data-testid="tc-book-in-person"><CalendarPlus size={16} aria-hidden="true" /> Book the in-person review</Link>
             )}
           </div>
+          {note.videoFollowUpWeeks && <FollowUpInvite booking={booking} weeks={note.videoFollowUpWeeks} />}
           <div className="rounded-lg border border-teal-200 bg-teal-50 p-2.5 space-y-2" data-testid="tc-summary">
             <p className="text-sm font-medium">Summary for the patient (they read it on their booking page)</p>
             <textarea className={area} rows={8} value={summary || summaryFromNote(note, clinicianName)} onChange={e => setSummary(e.target.value)} aria-label="Summary for the patient" data-testid="tc-summary-text" />

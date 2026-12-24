@@ -71,6 +71,18 @@ export function inviteMessage(f: { patientName?: string | null; clinicianName?: 
   ].join('\n\n');
 }
 
+/**
+ * A follow-up invitation from the call (20270118200000). DRAFT wording, for the
+ * owner to approve. The suggested date is only a suggestion.
+ */
+export function followUpInviteMessage(f: { patientName?: string | null; clinicianName?: string | null; link: string; aroundText: string; untilText: string }): string {
+  return [
+    `Hello ${firstName(f.patientName || '')}, ${f.clinicianName ? `${f.clinicianName} would` : 'the doctor would'} like to see you again by video for a follow-up, around ${f.aroundText}.`,
+    `Book a time that suits you here: ${f.link}`,
+    `Use this phone number when you book. The link works once, until ${f.untilText}. You will choose your own 4-digit PIN; we will never ask you for it.`,
+  ].join('\n\n');
+}
+
 /** A wa.me link for a Nigerian number (0803..., +234...). */
 export function waLink(phone: string, text: string): string | null {
   const digits = (phone || '').replace(/\D/g, '');

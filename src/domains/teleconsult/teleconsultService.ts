@@ -13,6 +13,7 @@ import type { PushNotificationPayload } from '../../services/webPushService';
 import { isTeleAlert, type TeleAlert } from './alerts/alerts';
 import { READINESS_MIGRATION_FILE } from './readiness';
 import { REPORT_MIGRATION_FILE, isTeleReport, type TeleReport } from './report/report';
+import { lagosDateTime } from './timezone';
 
 export const TELECONSULT_MIGRATION_FILE = 'supabase/migrations/20270107100000_teleconsult_booking.sql';
 export const PAYMENT_MIGRATION_FILE = 'supabase/migrations/20270108100000_teleconsult_payment.sql';
@@ -22,6 +23,8 @@ export const CLINICAL_MIGRATION_FILE = 'supabase/migrations/20270111100000_telec
 export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_teleconsult_hardening.sql';
 export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
 export const PILOT_MIGRATION_FILE = 'supabase/migrations/20270115100000_teleconsult_pilot_invites.sql';
+export const FOLLOWUP_MIGRATION_FILE = 'supabase/migrations/20270118200000_teleconsult_followup.sql';
+export const REHEARSAL_MIGRATION_FILE = 'supabase/migrations/20270117100000_teleconsult_rehearsal.sql';
 export { READINESS_MIGRATION_FILE, REPORT_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
 
@@ -52,6 +55,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
     const file = /app_teleconsult_report/i.test(msg) ? REPORT_MIGRATION_FILE
+      : /followup|from_booking|follow_up_around/i.test(msg) ? FOLLOWUP_MIGRATION_FILE
+      : /is_rehearsal|create_rehearsal/i.test(msg) ? REHEARSAL_MIGRATION_FILE
       : /invite|invitation/i.test(msg) ? PILOT_MIGRATION_FILE
       : /alerts|claim_alert|retention_status|image_deleted_at|alert_pushes|purge/i.test(msg) ? NOTIFY_MIGRATION_FILE
       : /app_teleconsult_readiness/i.test(msg) ? READINESS_MIGRATION_FILE
@@ -82,13 +87,15 @@ async function check<T>(p: PromiseLike<{ data: T; error: unknown }>): Promise<T>
   return res.data;
 }
 
-export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, revoked_reason, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, encounter_id, recording_consent, signed_at, signed_by_name, summary_released_at, outcome_note, outcome_by_name, created_at, updated_at';
+export const BOOKING_COLUMNS = 'id, reference, hospital_id, clinician_id, clinician_name, patient_id, appointment_id, visit_kind, patient_name, date_of_birth, sex, phone, email, hospital_number, guardian_name, guardian_relationship, guardian_phone, reason, starts_at, ends_at, fee_quoted, hold_expires_at, booking_status, payment_status, call_status, cancel_reason, revoked_at, revoked_reason, locked_until, amount_received, payment_confirmed_at, payment_confirmed_by_name, waive_reason, invoice_id, refund_note, refunded_at, refunded_by_name, reschedule_count, staff_reschedule_count, moved_from, call_mode, ended_at, encounter_id, recording_consent, signed_at, signed_by_name, summary_released_at, outcome_note, outcome_by_name, created_at, updated_at, is_rehearsal';
 
-export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
+/** Practice bookings (staff training) are left out unless asked for: the diary never shows them. */
+export async function listBookings(q: { hospitalId: string; fromIso: string; toIso: string; includePractice?: boolean }, deps: Partial<Deps> = {}): Promise<TeleconsultBooking[]> {
   const sb = ready({ ...defaultDeps(), ...deps });
-  const rows = await check(sb.from('teleconsult_bookings').select(BOOKING_COLUMNS)
-    .eq('hospital_id', q.hospitalId).gte('starts_at', q.fromIso).lte('starts_at', q.toIso)
-    .order('starts_at', { ascending: true }).limit(500));
+  let query = sb.from('teleconsult_bookings').select(BOOKING_COLUMNS)
+    .eq('hospital_id', q.hospitalId).gte('starts_at', q.fromIso).lte('starts_at', q.toIso);
+  if (!q.includePractice) query = query.eq('is_rehearsal', false);
+  const rows = await check(query.order('starts_at', { ascending: true }).limit(500));
   return ((rows ?? []) as unknown as TeleconsultBooking[]).map(numbers);
 }
 
@@ -410,6 +417,36 @@ export const retentionStatus = (hospitalId: string, deps: Partial<Deps> = {}) =>
 export const serverReadiness = (hospitalId: string, deps: Partial<Deps> = {}) =>
   rpc<{ ok: true; lockdown: boolean | null; payment_checkers: number }>('app_teleconsult_readiness', { p_hospital: hospitalId }, deps);
 
+// ── Practice bookings (20270117100000) ────────────────────────────────────
+
+export interface PracticeInput { hospitalId: string; clinicianId: string; inMinutes: number; patientName?: string; phone?: string; visitKind?: 'new' | 'follow_up' }
+export type PracticeResult =
+  | { ok: true; id: string; reference: string; token: string; pin: string; starts_at: string; ends_at: string; amount: number }
+  | { ok: false; error: 'payload' | 'not_set_up' | 'clinician' | 'too_many'; detail?: string };
+
+/** A practice booking: the link token and PIN come back once. */
+export function createPractice(p: PracticeInput, deps: Partial<Deps> = {}) {
+  const body: Record<string, string | number> = { hospitalId: p.hospitalId, clinicianId: p.clinicianId, inMinutes: p.inMinutes };
+  if (p.patientName?.trim()) body.patientName = p.patientName.trim();
+  if (p.phone?.trim()) body.phone = p.phone.trim();
+  if (p.visitKind) body.visitKind = p.visitKind;
+  return rpc<PracticeResult>('app_teleconsult_create_rehearsal', { p: body }, deps);
+}
+
+export function practiceRefusal(r: Extract<PracticeResult, { ok: false }>): string {
+  switch (r.error) {
+    case 'not_set_up': return 'Save the video consultation settings first (Settings tab).';
+    case 'clinician': return 'That doctor does not take video consultations. Add them under Settings first.';
+    case 'too_many': return 'Fifty practice bookings have been made today. Use one of those, or try again tomorrow.';
+    default: return r.detail === 'phone' ? 'Enter a Nigerian mobile number, or leave the made-up one.'
+      : r.detail === 'patientName' ? 'Enter a name of 2 to 120 letters.'
+      : r.detail === 'inMinutes' ? 'Choose a start from 1 to 240 minutes from now.' : 'Check the form and try again.';
+  }
+}
+
+/** The mark a signed practice note carries instead of a record entry (the server checks it). */
+export const practiceNoteId = (encounterId: string) => `practice-${encounterId}`.slice(0, 64);
+
 // ── Pilot: booking by invitation (20270115100000) ──────────────────────────
 
 export const INVITE_DAYS = 14;
@@ -430,6 +467,12 @@ export interface TeleInvite {
   revoked_at: string | null;
   revoked_by_name: string | null;
   status: InviteStatus;
+  /** A follow-up invitation made from a signed booking (20270118200000); absent before that file. */
+  visit_kind?: 'follow_up' | null;
+  /** The suggested date (YYYY-MM-DD, Lagos), shown to the patient. */
+  around?: string | null;
+  from_booking_id?: string | null;
+  from_reference?: string | null;
 }
 export interface InviteInput { hospitalId: string; phone: string; patientName?: string; patientId?: string; clinicianId?: string }
 
@@ -453,6 +496,29 @@ export function createInvite(p: InviteInput, deps: Partial<Deps> = {}) {
 export async function listInvites(hospitalId: string, deps: Partial<Deps> = {}): Promise<TeleInvite[]> {
   const r = await rpc<{ ok: true; items: TeleInvite[] }>('app_teleconsult_invites', { p_hospital: hospitalId }, deps);
   return r?.items ?? [];
+}
+
+/**
+ * Invite the patient of a signed booking for a follow-up by video (20270118200000).
+ * The server takes the phone, name, record and doctor from the booking. The token
+ * comes back once: build the link from it straight away.
+ */
+export type FollowUpInviteResult =
+  | { ok: true; id: string; token: string; expires_at: string; around: string; phone: string; patient_name: string; clinician_name: string | null }
+  | { ok: false; error: 'open'; id: string; expires_at: string; around: string | null }
+  | { ok: false; error: 'practice' | 'not_signed' | 'weeks' | 'phone' };
+export const followUpInvite = (bookingId: string, weeks: number, deps: Partial<Deps> = {}) =>
+  rpc<FollowUpInviteResult>('app_teleconsult_followup_invite', { p_booking: bookingId, p_weeks: weeks }, deps);
+
+/** Why a follow-up invitation could not be made, in plain words. */
+export function followUpRefusal(r: Exclude<FollowUpInviteResult, { ok: true }>): string {
+  switch (r.error) {
+    case 'open': return `An invitation for this follow-up is already open (works until ${lagosDateTime(r.expires_at)}). Revoke it on the Invitations tab to make a new one.`;
+    case 'practice': return 'This is a practice booking: no real invitation is made.';
+    case 'not_signed': return 'Sign the note first.';
+    case 'weeks': return 'Choose 1, 2, 4 or 6 weeks.';
+    case 'phone': return 'The booking has no usable mobile number. Invite the patient from the Invitations tab instead.';
+  }
 }
 
 export const revokeInvite = (id: string, deps: Partial<Deps> = {}) =>

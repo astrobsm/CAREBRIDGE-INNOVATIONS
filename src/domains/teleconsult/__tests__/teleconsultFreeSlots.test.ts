@@ -50,12 +50,14 @@ describe('free times near midnight', () => {
     // The load-test fix (20270116100000) adds only the window that lets the index find nearby bookings.
     const withoutWindow = withoutGuard
       .replace(/\n {2}-- The longest a booking can be[^\n]*\n {2}c_longest CONSTANT INTERVAL := interval '3 hours';/, '')
-      .replace(/\n {16}-- Only bookings that could touch this slot[^\n]*\n {16}AND o\.starts_at > s - v_gap - c_longest\n {16}AND o\.starts_at < e \+ v_gap/, '');
+      .replace(/\n {16}-- Only bookings that could touch this slot[^\n]*\n {16}AND o\.starts_at > s - v_gap - c_longest\n {16}AND o\.starts_at < e \+ v_gap/, '')
+      // Practice bookings (20270117100000) never take a real time: the only line that file adds.
+      .replace(/\n {16}AND NOT o\.is_rehearsal {2}-- practice bookings never take a real time \(20270117100000\)/, '');
     expect('CREATE OR REPLACE FUNCTION ' + withoutWindow).toBe(orig);
   });
   it('the load-test window can never hide a booking that overlaps the slot', () => {
     const { file, body } = finalFreeSlots();
-    expect(file).toBe('20270116100000_teleconsult_load_fixes.sql');
+    expect(file).toBe('20270117100000_teleconsult_rehearsal.sql');
     // A booking overlaps [s, e) with its gap when starts - gap < e and ends + gap > s. Bookings last at most
     // 3 hours (CHECK teleconsult_bookings_times), so ends > s - gap means starts > s - gap - 3 hours.
     expect(body).toContain("c_longest CONSTANT INTERVAL := interval '3 hours';");
