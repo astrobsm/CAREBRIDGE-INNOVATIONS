@@ -22,6 +22,7 @@ import type { TeleconsultBooking } from '../types';
 import { createCallApi, staffRefusalText, CallApiError, type CallApi, type StaffCallResult, type StaffCallView } from '../video/callApi';
 import type { DeviceChoice } from '../video/DeviceCheck';
 import type { TokenAnswer } from '../video/CallView';
+import { captionCredential } from '../video/captions';
 import type { VideoCall, VideoProvider } from '../video/VideoProvider';
 import { useNotesRecorder, type NotesRecorderState } from '../notes/useNotesRecorder';
 import { createTranscribeSender, transcribeProblemText } from '../notes/transcribeQueue';
@@ -267,6 +268,12 @@ export default function ClinicianCallPage({ api: injectedApi, provider, recorder
             onLeave={() => setStage('lobby')}
             onEnded={why => { if (why && why !== 'ended') setMessage(why); setStage(why && why !== 'ended' ? 'lobby' : 'ended'); }}
             onCall={onCall}
+            captions={{
+              consent: clinical?.recording_consent ?? null,
+              phone: call?.call_mode === 'phone',
+              peerShort: booking.patient_name.trim().split(/\s+/)[0] || 'Patient',
+              getCredential: async () => captionCredential(await api.staffCaptions(bookingId)),
+            }}
             fallback={
               <div className="flex flex-wrap gap-2">
                 <a href={tel} className={btn} onClick={() => void toPhone()} data-testid="tc-fallback-tel"><Phone size={16} aria-hidden="true" /> Continue by phone: {booking.phone}</a>

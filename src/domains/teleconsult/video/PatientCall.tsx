@@ -13,6 +13,8 @@ import { createCallApi, patientRefusalText, CallApiError, type CallApi, type Pat
 import { livekitProvider } from './livekitProvider';
 import type { VideoProvider } from './VideoProvider';
 import { RECORDING_CONSENT_VERSION, RecordingBar, RecordingQuestion, type RecordingControls } from './RecordingChoice';
+import { captionCredential } from './captions';
+import type { CaptionEnv } from './captionStream';
 
 type Step =
   | { s: 'check' }
@@ -27,7 +29,7 @@ type Step =
 const btnPrimary = 'min-h-[48px] px-4 rounded-xl bg-teal-700 text-white font-semibold disabled:opacity-50';
 const btnPlain = 'min-h-[48px] px-4 rounded-xl border border-gray-300 bg-white text-gray-900 font-medium disabled:opacity-50';
 
-export default function PatientCall({ token, pin, clinicianName, clock, onClose, api: injectedApi, provider = livekitProvider, recording }: {
+export default function PatientCall({ token, pin, clinicianName, clock, onClose, api: injectedApi, provider = livekitProvider, recording, captionEnv }: {
   token: string; pin: string; clinicianName: string;
   /** "10:45" in clinic time. */
   clock: (iso: string) => string;
@@ -36,6 +38,8 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
   api?: CallApi; provider?: VideoProvider;
   /** The recording question (absent: not asked, nothing recorded). */
   recording?: RecordingControls;
+  /** Tests only: a fake captions stream. */
+  captionEnv?: CaptionEnv | null;
 }) {
   const api = useMemo(() => injectedApi ?? createCallApi(), [injectedApi]);
   const [step, setStepRaw] = useState<Step>({ s: 'check' });
@@ -204,6 +208,13 @@ export default function PatientCall({ token, pin, clinicianName, clock, onClose,
           onLeave={() => setStep({ s: 'left' })}
           onEnded={why => { if (why === 'phone') setStep({ s: 'phone' }); else if (why && why !== 'ended') setStep({ s: 'stopped', words: why }); else void settle(); }}
           fallback={<p className="text-sm" data-testid="tc-patient-fallback"><Phone size={16} className="inline mr-1" aria-hidden="true" />{phoneWords}</p>}
+          captions={recording ? {
+            consent: recChoice,
+            patient: true,
+            peerShort: 'Doctor',
+            getCredential: async () => captionCredential(await api.patientCaptions(token, pin)),
+            env: captionEnv,
+          } : undefined}
         />
         </>
       );

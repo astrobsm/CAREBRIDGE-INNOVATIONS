@@ -146,6 +146,8 @@ private pages and calls keep working. To stop calls too, remove the three
 | Video: "The call service did not answer" | LiveKit or the server function is down | Press **Continue by phone** on the call page. The call-back number is on the booking and in the safety checks. |
 | Call page: "Recording for notes is not set up yet" | No `DEEPGRAM_API_KEY` | Add it (1.2) or type the note |
 | "The transcription service is busy / could not be reached" | Deepgram is slow or down | Nothing: each minute is tried again. Minutes that fail for good are missing from the transcript; type what is missing. |
+| "Captions are not set up yet" while the notes transcription works | The Deepgram key may not make temporary tokens | In Deepgram's console, make a key with the **Member** role or higher, put it in `DEEPGRAM_API_KEY` and redeploy. Captions are optional: the call works without them. |
+| Captions keep saying "reconnecting", then stop | The phone's connection to the captions service drops | Turn captions off and on again, or carry on without them |
 | "Your session has expired" | The staff sign-in ran out | Sign in again; the call and the draft note are kept |
 | A patient cannot open their page (wrong PIN, locked, lost link) | | Bookings → the booking → **Patient's link and PIN** (staff guide, section 4) |
 | A patient says someone else has their link | | **Close the link**, then **New link and PIN** after checking who you are speaking to |

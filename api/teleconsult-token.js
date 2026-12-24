@@ -11,6 +11,11 @@
 //   { who: 'staff', action: 'join' | 'state' | 'admit' | 'mode' | 'end', bookingId, mode? }
 //       The booking's own clinician, signed in (Authorization: Bearer). 'end'
 //       also closes the room so nobody can stay on.
+//   { who: 'patient', token, pin, captions: true } / { who: 'staff', action: 'captions', bookingId }
+//       Live captions: a 30-second Deepgram token for opening one caption
+//       stream from this browser, ONLY while the patient's yes to
+//       transcription stands and the call is on (not by phone). The account
+//       key itself never leaves this server.
 //
 // No recording. Never logs the PIN, the link token or a call token.
 // ---------------------------------------------------------------------------
@@ -19,16 +24,42 @@ import { createClient } from '@supabase/supabase-js';
 import { guardSameOrigin } from './_lib/sameOrigin.js';
 import { bearerToken, getCallerClient, supabaseUrl } from './_lib/supabaseServer.js';
 import { callToken, closeRoom, livekitConfig, TOKEN_TTL_SECONDS } from './_lib/livekit.js';
+import { deepgramKey, grantCaptionToken, TranscribeError } from './_lib/deepgram.js';
 
 const NO_SESSION = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
-const STAFF_ACTIONS = new Set(['join', 'state', 'admit', 'mode', 'end']);
+const STAFF_ACTIONS = new Set(['join', 'state', 'admit', 'mode', 'end', 'captions']);
 const STAFF_RPC = {
   join: 'app_teleconsult_staff_join',
   state: 'app_teleconsult_staff_call_state',
   admit: 'app_teleconsult_admit',
   mode: 'app_teleconsult_set_call_mode',
   end: 'app_teleconsult_end_call',
+  // Same check as the notes transcription: the clinician, the patient's yes, the call on.
+  captions: 'app_teleconsult_recording_ok',
 };
+
+const CAPTION_WORDS = {
+  no_consent: 'Captions need the patient\'s yes to turning the sound into text.',
+  phone: 'Captions are not available during a phone call.',
+  not_in_call: 'Captions start when the call is on.',
+  signed: 'The note is signed, so the sound is no longer turned into text.',
+  not_configured: 'Captions are not set up yet (no transcription account).',
+  provider: 'Captions are not available right now. Try again in a moment.',
+};
+
+/** The yes has been checked: a temporary token from the transcription service. */
+async function captionGrant(env, deps) {
+  const key = deepgramKey(env);
+  if (!key) return reply(503, { ok: false, error: 'captions_not_configured', message: CAPTION_WORDS.not_configured });
+  try {
+    const g = await grantCaptionToken(key, deps);
+    return reply(200, { ok: true, captions: { token: g.token, expires_in: g.expires_in } });
+  } catch (e) {
+    const kind = e instanceof TranscribeError ? e.kind : 'provider';
+    return reply(kind === 'key' ? 503 : 502, { ok: false, error: kind === 'key' ? 'captions_not_configured' : 'captions_unavailable',
+      message: kind === 'key' ? CAPTION_WORDS.not_configured : CAPTION_WORDS.provider });
+  }
+}
 
 function anonClient(env) {
   const url = supabaseUrl(env);
@@ -69,6 +100,20 @@ export async function handleTokenRequest(body, headers, deps = {}) {
     if (!/^[0-9a-f]{64}$/.test(token)) return reply(400, { ok: false, error: 'invalid' });
     const db = deps.anon ?? anonClient(env);
     if (!db) return reply(503, { ok: false, error: 'not_configured' });
+    if (b.captions === true) {
+      // The patient's own yes to transcription (read only: p_allow NULL)…
+      const rec = await db.rpc('app_teleconsult_patient_recording', { p_token: token, p_pin: pin, p_allow: null });
+      if (rec.error) return dbRefusal(rec.error);
+      if (!rec.data || rec.data.ok !== true) return reply(200, rec.data || { ok: false, error: 'invalid' });
+      if (rec.data.recording !== true) return reply(200, { ok: false, error: 'no_consent', message: CAPTION_WORDS.no_consent });
+      // …and the call is on, by video or sound (the join check, which also re-checks the PIN).
+      const live = await db.rpc('app_teleconsult_patient_join', { p_token: token, p_pin: pin });
+      if (live.error) return dbRefusal(live.error);
+      if (!live.data || live.data.ok !== true) return reply(200, live.data || { ok: false, error: 'invalid' });
+      if (live.data.state !== 'admitted') return reply(200, { ok: false, error: 'not_in_call', message: CAPTION_WORDS.not_in_call });
+      if (live.data.call_mode === 'phone') return reply(200, { ok: false, error: 'phone', message: CAPTION_WORDS.phone });
+      return captionGrant(env, deps);
+    }
     const { data, error } = await db.rpc('app_teleconsult_patient_join', { p_token: token, p_pin: pin });
     if (error) return dbRefusal(error);
     if (!data || data.ok !== true) return reply(200, data || { ok: false, error: 'invalid' });
@@ -103,7 +148,11 @@ export async function handleTokenRequest(body, headers, deps = {}) {
       }
       return dbRefusal(error);
     }
-    if (!data || data.ok !== true) return reply(200, data || { ok: false, error: 'server' });
+    if (!data || data.ok !== true) {
+      if (action === 'captions' && data && CAPTION_WORDS[data.error]) return reply(200, { ok: false, error: data.error, message: CAPTION_WORDS[data.error] });
+      return reply(200, data || { ok: false, error: 'server' });
+    }
+    if (action === 'captions') return captionGrant(env, deps);
     if (action === 'join') {
       const jwt = await callToken(cfg, { room: data.room, identity: data.identity, name: data.name, staff: true });
       return reply(200, { ok: true, url: cfg.url, token: jwt, ttl: TOKEN_TTL_SECONDS, call: data.call });
