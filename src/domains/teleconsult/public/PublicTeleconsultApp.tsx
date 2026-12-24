@@ -5,12 +5,14 @@
  */
 
 import { useLocation } from 'react-router-dom';
-import { teleconsultTokenFromPath } from '../route';
+import { isTeleconsultHelpPath, teleconsultTokenFromPath } from '../route';
 import BookApp from './BookApp';
+import HelpApp from './HelpApp';
 import VisitApp from './VisitApp';
 
 export default function PublicTeleconsultApp() {
   const { pathname } = useLocation();
+  if (isTeleconsultHelpPath(pathname)) return <HelpApp />;
   const token = teleconsultTokenFromPath(pathname);
   return token || pathname.toLowerCase().startsWith('/teleconsult/visit') ? <VisitApp token={token ?? undefined} /> : <BookApp />;
 }

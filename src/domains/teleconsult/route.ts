@@ -2,6 +2,7 @@
  * Where the patient's teleconsultation pages live (no sign-in):
  *   /teleconsult/book            the booking form
  *   /teleconsult/visit/<token>   the private page for one booking (link + PIN)
+ *   /teleconsult/help            plain-words help (no server call)
  * The token is 64 hex characters made by the server, which keeps only its
  * sha256. No imports: src/main.tsx reads this before anything else loads.
  */
@@ -9,6 +10,12 @@
 export const TELECONSULT_PATH = '/teleconsult';
 export const TELECONSULT_BOOK_PATH = '/teleconsult/book';
 export const TELECONSULT_VISIT_PATH = '/teleconsult/visit';
+export const TELECONSULT_HELP_PATH = '/teleconsult/help';
+
+/** /teleconsult/help (a trailing slash too). */
+export function isTeleconsultHelpPath(pathname: string): boolean {
+  return /^\/teleconsult\/help\/?$/i.test(pathname || '');
+}
 
 /** The two public pages. The staff screen is /teleconsultations (signed in). */
 export function isPublicTeleconsultPath(pathname: string): boolean {
