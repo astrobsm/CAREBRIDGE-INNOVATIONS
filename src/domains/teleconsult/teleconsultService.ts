@@ -24,6 +24,8 @@ export const HARDENING_MIGRATION_FILE = 'supabase/migrations/20270112100000_tele
 export const NOTIFY_MIGRATION_FILE = 'supabase/migrations/20270113100000_teleconsult_notify_retention.sql';
 export const PILOT_MIGRATION_FILE = 'supabase/migrations/20270115100000_teleconsult_pilot_invites.sql';
 export const FOLLOWUP_MIGRATION_FILE = 'supabase/migrations/20270118200000_teleconsult_followup.sql';
+/** The server enforces the follow-up kind and fee for follow-up invitations (reserve only; no new names to report). */
+export const TIDY_MIGRATION_FILE = 'supabase/migrations/20270120100000_teleconsult_tidy.sql';
 export const REHEARSAL_MIGRATION_FILE = 'supabase/migrations/20270117100000_teleconsult_rehearsal.sql';
 export { READINESS_MIGRATION_FILE, REPORT_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';

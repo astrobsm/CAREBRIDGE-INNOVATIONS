@@ -133,3 +133,46 @@ The scripts are not part of the repository. They use a local Postgres, a local L
 4. Run axe with the tags `wcag2a`, `wcag2aa`, `wcag21a`, `wcag21aa` and `wcag22aa`.
 
 Ask for the script if the audit needs repeating after a large change to these screens.
+
+## 6. Round 2: the screens added after this audit (24 December 2026)
+
+Same tool, rules, browser and widths as above, against a local Postgres with
+every teleconsultation SQL file applied (to `20270120100000`), and fictional
+data only.
+
+**Screens audited (18 states at each width, 36 in all)**
+- **Patient:** the invitation-only page without a link; the booking page with
+  an ordinary invitation, with a follow-up invitation, and its time step; an
+  unusable invitation link; the practice-booking banner on the private page.
+- **Staff:** the Bookings tab with practice bookings shown (PRACTICE badges);
+  the practice booking form and its link-and-PIN panel; the Invitations tab
+  and a new invitation; the Report tab; the **Ready to open?** list (hospital
+  admin); the note's "Follow-up by video" tick, the **Invite for follow-up**
+  card before and after making the link, and the practice-booking version.
+- **Call:** the captions box with captions on (patient side, mocked caption
+  stream).
+
+**Result**
+
+| Check | Before | After |
+|---|---|---|
+| axe violations (WCAG 2.0/2.1 A and AA, 2.2 AA) in these screens | 0 | 0 (nothing to fix) |
+| axe best-practice findings in these screens | 0 | 0 |
+
+**Keyboard pass (360 and 1280 px):** every control below is reached with Tab,
+shows a focus ring and ends up on screen.
+- Practice booking: **Show practice bookings**, **Practice booking**, then the
+  clinician, minutes, name and **Make the practice booking**.
+- Invitations: phone, name, clinician, **Make the invitation link** (Enter
+  makes it).
+- Report: **This month**, **Last month**, **Choose dates**, clinician,
+  **Refresh**, **Download PDF**.
+- Ready to open?: **Check again**.
+- Follow-up: the weeks come straight after the tick; **Invite for follow-up**
+  (Enter makes it), then **WhatsApp (you send it)** and **Copy message**.
+- Follow-up booking page: a time with the arrow keys, then **Continue**.
+  The page scrolls smoothly, so Continue arrives on screen a moment after it
+  takes the focus.
+
+**Still not done:** the phone screen-reader check (manual test steps 48 and 63)
+and live captions with the real transcription service (steps 57 to 63).
