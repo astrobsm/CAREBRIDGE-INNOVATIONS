@@ -97,7 +97,7 @@ Settings → Video consultations → **Ready to open?** checks the items marked
 - [ ] Set the fee, bank account, clinicians and availability. (✓ in the app)
 - [ ] Decide who checks payments, and cover evenings and weekends. (The app
   checks that at least one active member of staff can; the rota is yours.)
-- [ ] Approve the consent, emergency and refund wording, with legal review.
+- [ ] Approve the consent, emergency and refund wording, with legal review. The booking consent is now `tc-consent-2026-12-24-draft2`: it explains the optional sound recording for the notes, the 30-day text deletion, captions, the 12-hour / 2-change rule (a test keeps these equal to the settings defaults) and that the text service may process the sound outside Nigeria. If the free-change hours or changes allowed are altered in Settings, the consent must be updated too.
   This includes the new Phase 5 wording:
   - the new-link message;
   - the safety-check questions;

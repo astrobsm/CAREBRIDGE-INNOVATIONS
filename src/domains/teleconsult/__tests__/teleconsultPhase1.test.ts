@@ -205,7 +205,26 @@ describe('content', () => {
     const want = createHash('sha256').update(consentText(), 'utf8').digest('hex');
     expect(await consentHash()).toBe(want);
     expect(consentText()).toMatch(/not for emergencies|Not for emergencies/);
-    expect(consentText()).toMatch(/not recorded/);
+    expect(consentText()).toMatch(/The video is never recorded\./);
+    expect(consentText()).toMatch(/You do not have to agree/);
+    expect(consentText()).toMatch(/30 days after the doctor signs/);
+    expect(consentText()).not.toMatch(/one move|not recorded by the clinic/);
+  });
+  it('the consent states the same free-change hours and number of changes as the settings defaults', () => {
+    const dir = 'supabase/migrations';
+    const files = readdirSync(dir).filter(f => /_teleconsult_.+\.sql$/.test(f)).sort();
+    const latest = (col: string) => {
+      let v: number | null = null;
+      const re = new RegExp(`${col}\\s+(?:INTEGER\\s+NOT\\s+NULL\\s+|SET\\s+)DEFAULT\\s+(\\d+)`, 'gi');
+      for (const f of files) for (const m of readFileSync(`${dir}/${f}`, 'utf8').matchAll(re)) v = Number(m[1]);
+      return v;
+    };
+    const hours = latest('free_change_hours');
+    const changes = latest('max_reschedules');
+    expect(hours).toBe(12);
+    expect(changes).toBe(2);
+    expect(consentText()).toContain(`up to ${hours} hours before the appointment starts`);
+    expect(consentText()).toContain(`You can change the time up to ${changes} times`);
   });
   it('the safety check is a DRAFT and names the emergency number', () => {
     expect(SAFETY_CONTENT_STATUS).toMatch(/DRAFT/);

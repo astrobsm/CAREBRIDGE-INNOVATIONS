@@ -6,11 +6,13 @@
  * DRAFT: for clinical and legal review. Not to be used with the public until
  * the owner (and the practice's lawyer) have approved it. Changing a word
  * changes the hash; bump CONSENT_VERSION when the text changes.
+ * The 12 hours and 2 changes below are the settings' defaults
+ * (free_change_hours, max_reschedules); a test fails if they drift.
  * No EMR imports: the patient's pages use this file.
  */
 
 export const CONSENT_STATUS = 'DRAFT: for clinical and legal review' as const;
-export const CONSENT_VERSION = 'tc-consent-2026-12-22-draft1';
+export const CONSENT_VERSION = 'tc-consent-2026-12-24-draft2';
 
 export const CONSENT_TITLE = 'Consent to a video consultation';
 
@@ -33,11 +35,15 @@ export const CONSENT_SECTIONS: readonly { title: string; text: string }[] = [
   },
   {
     title: 'Fees and refunds',
-    text: 'The fee is shown before you book and must be paid by bank transfer before the appointment is confirmed. You can cancel or move the appointment free of charge up to 12 hours before it starts (one move per booking). If the doctor does not join, or the clinic cancels, you can choose a full refund or a free new appointment.',
+    text: 'The fee is shown before you book and must be paid by bank transfer before the appointment is confirmed. On your private booking page you can change the time (with the same doctor) or cancel, free of charge, up to 12 hours before the appointment starts. You can change the time up to 2 times. Your page shows the exact limits for your booking. If the doctor does not join, or the clinic cancels, you can choose a full refund or a free new appointment.',
+  },
+  {
+    title: 'Sound recording for your notes',
+    text: 'The video is never recorded. Before the call you will be asked whether the sound of the call may be recorded to help the doctor write accurate notes. You do not have to agree, and your consultation is the same if you say no. You can stop it at any time during the call. If you agree, the sound is turned into text and the sound is then deleted. The doctor checks and corrects the notes before signing them. The text is deleted 30 days after the doctor signs the note; the signed note stays in your medical record. If you agree, you may also turn on captions, which show the words on your screen during the call and are not saved.',
   },
   {
     title: 'Privacy',
-    text: 'Join from a private place where you cannot be overheard, if you can. The call is not recorded by the clinic, and you must not record it without the doctor\'s agreement. Your details and the doctor\'s notes are kept in your medical record at the clinic and protected under the Nigeria Data Protection Act 2023. The video service that carries the call may process it on servers outside Nigeria; it does not keep the video.',
+    text: 'Join from a private place where you cannot be overheard, if you can. Apart from the sound recording described above, which happens only if you agree, the clinic does not record the call. You must not record it without the doctor\'s agreement. Your details and the doctor\'s notes are kept in your medical record at the clinic and protected under the Nigeria Data Protection Act 2023. The services that carry the video and turn the sound into text may process it on servers outside Nigeria. The video service does not keep the video, and the text service is not allowed to use your sound to improve its own systems.',
   },
   {
     title: 'Who may be present',
