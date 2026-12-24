@@ -255,15 +255,100 @@ export function transcriptText(parts: TranscriptPart[]): string {
   return out.join('\n');
 }
 
-/** The plain-language summary for the patient's page, from the signed note (the clinician edits it before release). */
-export function summaryFromNote(n: TeleNote, clinicianName: string): string {
+/** A medicine prescribed during the consultation, as the summary lists it. */
+export interface SummaryMedicine {
+  name: string;
+  dosage: string;
+  frequency: string;
+  route?: string;
+  duration?: string;
+  instructions?: string;
+}
+
+/** The prescription fields the summary reads (src/types Prescription, kept loose for tests). */
+export interface PrescriptionLike {
+  patientId: string;
+  encounterId?: string;
+  status: string;
+  supersededAt?: unknown;
+  medications: { name: string; dosage: string; frequency: string; route?: string; duration?: string; instructions?: string; withdrawnAt?: string }[];
+}
+
+/**
+ * The medicines prescribed in this consultation (the pharmacy page saves the
+ * call's encounter id on the prescription): not cancelled, not replaced, and
+ * no line a doctor has since stopped.
+ */
+export function medicinesForSummary(list: readonly PrescriptionLike[], patientId: string | null | undefined, encounterId: string): SummaryMedicine[] {
+  if (!patientId || !encounterId) return [];
+  const out: SummaryMedicine[] = [];
+  for (const p of list) {
+    if (p.patientId !== patientId || p.encounterId !== encounterId || p.status === 'cancelled' || p.supersededAt) continue;
+    for (const m of p.medications ?? []) {
+      if (m.withdrawnAt || !m.name?.trim()) continue;
+      out.push({ name: m.name.trim(), dosage: (m.dosage ?? '').trim(), frequency: (m.frequency ?? '').trim(), route: m.route, duration: (m.duration ?? '').trim(), instructions: (m.instructions ?? '').trim() });
+    }
+  }
+  return out.slice(0, 20);
+}
+
+const ROUTE_WORDS: Record<string, string> = {
+  oral: 'by mouth', topical: 'on the skin', sublingual: 'under the tongue', rectal: 'into the back passage',
+  inhalation: 'breathed in', ophthalmic: 'in the eye', otic: 'in the ear', nasal: 'in the nose', vaginal: 'into the vagina',
+};
+
+/** A prescription frequency in plain words ("8 hourly" → "every 8 hours (3 times a day)"). */
+export function plainFrequency(f: string): string {
+  const s = f.trim();
+  if (!s) return '';
+  const low = s.toLowerCase();
+  const times: Record<string, string> = { '24': 'once a day', '12': 'twice a day', '8': '3 times a day', '6': '4 times a day' };
+  const h = /^(\d{1,2})\s*-?\s*hourly$/.exec(low) ?? /^every (\d{1,2}) hours?$/.exec(low);
+  if (h) return times[h[1]] ? `every ${h[1]} hours (${times[h[1]]})` : `every ${h[1]} hours`;
+  const range = /^(\d{1,2})\s*-\s*(\d{1,2})\s*hourly$/.exec(low);
+  if (range) return `every ${range[1]} to ${range[2]} hours`;
+  const words: Record<string, string> = {
+    'once daily': 'once a day', 'twice daily': 'twice a day', 'three times daily': '3 times a day', 'four times daily': '4 times a day',
+    'once daily at night': 'once a day, at night', 'at bedtime': 'at bedtime', nocte: 'at night',
+    od: 'once a day', bd: 'twice a day', bid: 'twice a day', tds: '3 times a day', tid: '3 times a day', qds: '4 times a day', qid: '4 times a day',
+    prn: 'only when needed', 'as required': 'only when needed', 'as needed': 'only when needed', 'as needed (prn)': 'only when needed',
+    stat: 'once, straight away', 'single dose': 'once only', 'once only': 'once only',
+    'once weekly': 'once a week', weekly: 'once a week', 'alternate days': 'every other day',
+    'with meals': 'with meals', 'before meals': 'before meals', 'after meals': 'after meals',
+  };
+  return words[low] ?? s;
+}
+
+/** One medicine as a line for the patient. */
+export function medicineLine(m: SummaryMedicine): string {
+  const route = m.route ? ROUTE_WORDS[m.route] : undefined;
+  const freq = plainFrequency(m.frequency);
+  const how = [m.dosage, route, freq].filter(Boolean).join(', ');
+  const long = m.duration ? `for ${m.duration.replace(/^for\s+/i, '')}` : '';
+  const main = [how, long].filter(Boolean).join(', ');
+  return `- ${m.name}${main ? `: ${main}` : ''}.${m.instructions ? ` ${m.instructions.replace(/\.?$/, '.')}` : ''}`.replace(/\.\./g, '.');
+}
+
+/** What the summary always says about emergencies (DRAFT wording); the number is the clinic's setting (112 by default). */
+export const emergencyLine = (num = '112') => `In an emergency, call ${num.trim() || '112'} or go to the nearest emergency department.`;
+
+/**
+ * The plain-language summary for the patient's page, from the signed note and
+ * the medicines prescribed in the consultation. Built by fixed rules (no
+ * outside service); the clinician reads and edits it before release.
+ * DRAFT wording for the owner.
+ */
+export function summaryFromNote(n: TeleNote, clinicianName: string, medicines: readonly SummaryMedicine[] = [], emergencyNumber = '112'): string {
   const parts = [
     n.chiefComplaint.trim() && `What we talked about: ${n.chiefComplaint.trim()}.`,
     (n.assessment.trim() || n.diagnoses.length) && `What we think: ${n.assessment.trim() || n.diagnoses.map(d => d.description).join('; ')}.`,
     n.plan.trim() && `Your plan:\n${n.plan.trim()}`,
+    medicines.length > 0 && `Your medicines:\n${medicines.map(medicineLine).join('\n')}\nTake them as written on the label. Ask the pharmacist if anything is unclear.`,
+    n.inPersonReview && 'The doctor needs to see you in person. The clinic will contact you to book a visit; if you have not heard within 2 days, call the clinic.',
     n.followUp.trim() && `Next appointment: ${n.followUp.trim()}`,
     n.videoFollowUpWeeks && `Video follow-up: in about ${weeksWords(n.videoFollowUpWeeks)}. The clinic will send you a link to book it.`,
     `Get help urgently (go to the nearest hospital or call the clinic) if: ${n.safetyNet.trim() || 'you get worse, have a high fever, bleeding that does not stop, or severe pain.'}`,
+    emergencyLine(emergencyNumber),
     `${clinicianName}`,
   ].filter(Boolean) as string[];
   return parts.join('\n\n').replace(/\.\./g, '.').slice(0, 6000);

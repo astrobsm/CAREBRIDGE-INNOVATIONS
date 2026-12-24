@@ -159,6 +159,20 @@ Use a test patient with a matched, signed video consultation and one upcoming.
 | 81 | Make a practice booking and match nothing; reload the Visits tab | The practice booking never appears | |
 | 82 | Open the patient's team briefing → all slides | A **Video consultations** slide with the next visit and the recent ones; no money, phone number or reference | |
 
+## The after-visit summary (needs 20270121100000)
+
+Use a matched test booking. During the call, prescribe two medicines with **Prescribe (opens a new tab)** and save the prescription.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 83 | Sign the note, look at the summary box | The draft lists both medicines in plain words ("every 8 hours (3 times a day)"), the plan, when to get help urgently and "In an emergency, call 112…" (DRAFT wording) | |
+| 84 | Open the patient's private page before releasing | No summary is shown | |
+| 85 | Edit one sentence, **Release to the patient**; reload the patient's page | The edited summary shows; **Print or save as PDF** prints only the summary (one page, with the reference) | |
+| 86 | Change a word, **Send the corrected summary**; open **Versions released to the patient** | Version 2 (what the patient sees now) and version 1, each with the time, who released it and a check code; the patient's page shows only version 2 | |
+| 87 | As a hospital admin, open the booking in the Bookings tab → **Versions released to the patient** | The same two versions | |
+| 88 | As a nurse or accountant, open the same booking | No versions button | |
+| 89 | Tick **In-person review needed** on another test call, sign | The draft says the doctor needs to see the patient in person | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.

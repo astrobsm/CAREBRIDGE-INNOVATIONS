@@ -27,6 +27,23 @@ import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
 // The call (camera check, waiting room, video) loads only when Join is pressed.
 const PatientCall = lazy(() => import('../video/PatientCall'));
 
+/**
+ * Printing the summary: only the summary section is shown on paper (or in the
+ * PDF the phone's print dialog saves). The class is set just before printing
+ * and removed after printing (it affects only print, so if a browser never
+ * says printing ended, the screen is unchanged).
+ */
+export const SUMMARY_PRINT_CSS = '@media print { body.tc-printing-summary * { visibility: hidden; } '
+  + 'body.tc-printing-summary [data-print-summary], body.tc-printing-summary [data-print-summary] * { visibility: visible; } '
+  + 'body.tc-printing-summary [data-print-summary] { position: absolute; left: 0; top: 0; width: 100%; border: 0; background: #fff; } }';
+export function printSummary() {
+  const body = document.body;
+  body.classList.add('tc-printing-summary');
+  const done = () => { body.classList.remove('tc-printing-summary'); window.removeEventListener('afterprint', done); };
+  window.addEventListener('afterprint', done);
+  window.print();
+}
+
 
 function JoinCard({ view, offset, onJoin }: { view: VisitView; offset: number; onJoin: () => void }) {
   const now = useNow(offset).getTime();
@@ -280,11 +297,14 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       </section>
 
       {summary && (
-        <section className="rounded-xl border border-teal-300 bg-teal-50 p-3 space-y-2" data-testid="tc-patient-summary">
+        <section className="rounded-xl border border-teal-300 bg-teal-50 p-3 space-y-2" data-testid="tc-patient-summary" data-print-summary="">
+          {/* Printing from this button shows only this section (the rest of the page is hidden on paper). */}
+          <style>{SUMMARY_PRINT_CSS}</style>
           <h2 className="flex items-center gap-2 text-base font-semibold"><FileText size={18} aria-hidden="true" /> Your consultation summary</h2>
-          <p className="text-xs text-gray-700">From {summary.clinician_name}, {lagosLongDate(summary.released_at)} at {lagosTime(summary.released_at)}.</p>
+          <p className="text-xs text-gray-700">From {summary.clinician_name}, {lagosLongDate(summary.released_at)} at {lagosTime(summary.released_at)}. Video consultation {summary.reference || view.reference}.</p>
           <p className="whitespace-pre-wrap break-words text-sm" data-testid="tc-patient-summary-text">{summary.summary}</p>
-          <button type="button" className={btnPlain} onClick={() => window.print()}><Printer size={16} className="inline mr-1" aria-hidden="true" />Print or save</button>
+          <p className="text-xs text-gray-700">If the doctor corrects this summary, the new version replaces it here.</p>
+          <button type="button" className={`${btnPlain} print:hidden`} onClick={printSummary} data-testid="tc-patient-summary-print"><Printer size={16} className="inline mr-1" aria-hidden="true" />Print or save as PDF</button>
         </section>
       )}
 

@@ -15,7 +15,7 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, Phone, Pill, Send, ShieldAlert, Sparkles, Trash2, UserCheck } from 'lucide-react';
+import { CalendarPlus, CheckCircle2, ClipboardSignature, FileText, Phone, Pill, RotateCcw, Send, ShieldAlert, Sparkles, Trash2, UserCheck } from 'lucide-react';
 import { db } from '../../../database';
 import { syncRecord } from '../../../services/cloudSyncService';
 import {
@@ -25,10 +25,11 @@ import {
 import type { TeleconsultBooking } from '../types';
 import { lagosLongDate, lagosTime } from '../timezone';
 import {
-  buildEncounter, DIAGNOSES_MAX, emptyNote, emptySafety, FIELD_LABELS, FOLLOW_UP_WEEKS, isFollowUpWeeks, noteFromDraft, safetyProblems, signProblems, summaryFromNote, transcriptText, weeksWords,
-  type DiagnosisKind, type SafetyChecks, type TeleNote, type TextField,
+  buildEncounter, DIAGNOSES_MAX, emptyNote, emptySafety, FIELD_LABELS, FOLLOW_UP_WEEKS, isFollowUpWeeks, medicinesForSummary, noteFromDraft, safetyProblems, signProblems, summaryFromNote, transcriptText, weeksWords,
+  type DiagnosisKind, type PrescriptionLike, type SafetyChecks, type SummaryMedicine, type TeleNote, type TextField,
 } from './noteModel';
 import FollowUpInvite from './FollowUpInvite';
+import SummaryHistory from './SummaryHistory';
 import { mergeDraft, requestDraft } from './draftFromConversation';
 import { teleconsultPharmacyLink } from './controlledDrugs';
 
@@ -72,6 +73,16 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
   const [dxText, setDxText] = useState('');
   const [dxType, setDxType] = useState<DiagnosisKind>('primary');
   const [summary, setSummary] = useState(clinical.summary_text ?? '');
+  /** Medicines prescribed for this consultation (pharmacy page, saved with the call's encounter id). */
+  const [medicines, setMedicines] = useState<SummaryMedicine[]>([]);
+  const loadMedicines = useCallback(async () => {
+    if (!booking.patient_id || booking.is_rehearsal) { setMedicines([]); return; }
+    try {
+      const list = await db.prescriptions.where('patientId').equals(booking.patient_id).toArray();
+      setMedicines(medicinesForSummary(list as unknown as PrescriptionLike[], booking.patient_id, note.encounterId));
+    } catch { setMedicines([]); }
+  }, [booking.patient_id, booking.is_rehearsal, note.encounterId]);
+  useEffect(() => { if (signed) void loadMedicines(); }, [signed, loadMedicines]);
   const [emergencyOpen, setEmergencyOpen] = useState(false);
   const [emergencyNumber, setEmergencyNumber] = useState('112');
   useEffect(() => {
@@ -176,7 +187,6 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
       if (!(await saveNow(noteRef.current))) return;
       if (take(await signTeleconsult(booking.id, practiceNoteId(noteRef.current.encounterId)))) {
         setConfirmSign(false);
-        setSummary(s => s || summaryFromNote(noteRef.current, clinicianName));
       }
       return;
     }
@@ -198,7 +208,6 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
     await syncRecord('clinicalEncounters', enc as unknown as Record<string, unknown>);
     if (take(await signTeleconsult(booking.id, enc.id))) {
       setConfirmSign(false);
-      setSummary(s => s || summaryFromNote(noteRef.current, clinicianName));
     }
   });
 
@@ -413,12 +422,18 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
           {note.videoFollowUpWeeks && <FollowUpInvite booking={booking} weeks={note.videoFollowUpWeeks} />}
           <div className="rounded-lg border border-teal-200 bg-teal-50 p-2.5 space-y-2" data-testid="tc-summary">
             <p className="text-sm font-medium">Summary for the patient (they read it on their booking page)</p>
-            <textarea className={area} rows={8} value={summary || summaryFromNote(note, clinicianName)} onChange={e => setSummary(e.target.value)} aria-label="Summary for the patient" data-testid="tc-summary-text" />
-            <p className="text-xs text-gray-700">Plain words, no abbreviations. Read it as the patient would.</p>
-            <button type="button" className={btnTeal} onClick={() => { if (!summary) setSummary(summaryFromNote(note, clinicianName)); void releaseSummaryNow(); }} disabled={busy !== ''} data-testid="tc-summary-release">
-              <Send size={18} aria-hidden="true" /> {clinical.summary_released_at ? 'Send the corrected summary' : 'Release to the patient'}
-            </button>
-            {clinical.summary_released_at && <p className="text-sm text-emerald-800" data-testid="tc-summary-released">Released at {lagosTime(clinical.summary_released_at)}. The patient sees it when they open their booking link.</p>}
+            <textarea className={area} rows={10} value={summary || summaryFromNote(note, clinicianName, medicines, emergencyNumber)} onChange={e => setSummary(e.target.value)} aria-label="Summary for the patient" data-testid="tc-summary-text" />
+            <p className="text-xs text-gray-700">Plain words, no abbreviations. Read it as the patient would. The draft is made from the signed note{medicines.length ? `, with the ${medicines.length === 1 ? 'medicine' : `${medicines.length} medicines`} prescribed for this consultation` : ' (no medicine prescribed for this consultation was found on this device)'}. Nothing reaches the patient until you release it.</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className={btnTeal} onClick={() => { if (!summary) setSummary(summaryFromNote(note, clinicianName, medicines, emergencyNumber)); void releaseSummaryNow(); }} disabled={busy !== ''} data-testid="tc-summary-release">
+                <Send size={18} aria-hidden="true" /> {clinical.summary_released_at ? 'Send the corrected summary' : 'Release to the patient'}
+              </button>
+              <button type="button" className={btn} onClick={() => { setSummary(''); void loadMedicines(); }} disabled={busy !== ''} data-testid="tc-summary-rebuild">
+                <RotateCcw size={16} aria-hidden="true" /> Rebuild from the note
+              </button>
+            </div>
+            {clinical.summary_released_at && <p className="text-sm text-emerald-800" data-testid="tc-summary-released">Released at {lagosTime(clinical.summary_released_at)}. The patient sees it when they open their booking link. Each release is kept; the patient sees only the latest.</p>}
+            {clinical.summary_released_at && <SummaryHistory bookingId={booking.id} refreshKey={clinical.summary_released_at} />}
           </div>
         </div>
       )}
@@ -426,7 +441,7 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
   );
 
   function releaseSummaryNow() {
-    const text = (summary || summaryFromNote(noteRef.current, clinicianName)).trim();
+    const text = (summary || summaryFromNote(noteRef.current, clinicianName, medicines, emergencyNumber)).trim();
     return run('release', async () => { take(await releaseSummary(booking.id, text)); });
   }
 }

@@ -76,7 +76,7 @@ Open the menu, then **Video consultations**. Alerts show under **Notifications**
 2. Prescribe with **Prescribe (opens a new tab)**. Tick **In-person review needed (book it after signing)** or **Follow-up by video (invite after signing)** and choose the weeks.
 3. **Sign and save to the record**, then **Yes, sign**. It cannot be changed afterwards.
 4. Then **Book the in-person review**, or **Invite for follow-up** and **WhatsApp (you send it)**.
-5. Check the plain-words summary, then **Release to the patient**.
+5. Check the plain-words summary (it lists the medicines you prescribed for this consultation), then **Release to the patient**. To start the draft again: **Rebuild from the note**. Every release is kept: **Versions released to the patient**.
 
 ## Hospital admin
 
