@@ -36,6 +36,11 @@ to run again.
     Run it after `20270117100000_teleconsult_rehearsal.sql` (step 12, practice
     bookings) and the follow-up file (step 13): it refuses to run before the
     practice-bookings file, because the report must leave practice bookings out.
+15. `20270120100000_teleconsult_tidy.sql` (the server enforces the follow-up fee:
+    a booking made through a follow-up invitation is always a follow-up, at
+    that doctor's follow-up fee, whatever the page sent). Run it after file 14:
+    it refuses to run before the report and follow-up files. It changes only
+    the booking function; no table or data changes.
 
 Then check that the older tables are locked down (master prompt, section 10):
 
@@ -109,6 +114,13 @@ A practice booking:
 
 Use practice bookings for the manual test sheet and for training each new
 member of staff.
+
+**Printing the test sheet.** Open `docs/TELECONSULT_MANUAL_TEST_SHEET.html` in
+a browser and print it (or "Save as PDF"): every step has Pass and Fail boxes,
+a device column and room for notes, with the tester's name, the date and the
+devices at the top. After editing `TELECONSULT_MANUAL_TEST_SHEET.md`, run
+`node scripts/build-teleconsult-test-sheet.mjs` to rebuild the printable copy
+(a test fails if it is out of date).
 
 ## 2. Switching off
 
