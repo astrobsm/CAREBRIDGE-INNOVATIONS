@@ -19,7 +19,7 @@ import { proofProblemInWords, type ProofPayload } from '../../home-care/paymentP
 import { ackFromTeleconsultFacts } from '../receipt';
 import { teleconsultTokenFromPath } from '../route';
 import { CLINIC_ZONE_LABEL, deviceUsesClinicTime, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
-import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL } from '../types';
+import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, showsChangeRules } from '../types';
 import { createTeleconsultApi, envConfig, TeleconsultApiError, type MoveSlotsResult, type ProofResult, type RescheduleResult, type SummaryResult, type TeleconsultApi, type VisitProof, type VisitResult, type VisitView } from './api';
 import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary, useNow } from './ui';
 import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
@@ -439,12 +439,12 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       <p className="flex gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-900" role="note">
         <AlertTriangle size={18} className="flex-none" aria-hidden="true" /> A video consultation is not for emergencies. If you become very unwell, call {view.emergency_number} or go to the nearest emergency department.
       </p>
-      <p className="text-xs text-gray-500" data-testid="tc-rules">
+      {showsChangeRules(view.booking_status) && <p className="text-xs text-gray-500" data-testid="tc-rules">
         Fee {nairaAmount(view.amount)}. You can cancel here up to {view.free_change_hours ?? 12} hours before the appointment; a paid fee is then refunded.
         {view.can_reschedule === undefined
           ? ' To change the time, call the clinic.'
           : ` You can change the time here up to ${view.free_change_hours ?? 12} hours before${typeof view.reschedules_left === 'number' ? ` (${view.reschedules_left} ${view.reschedules_left === 1 ? 'change' : 'changes'} left)` : ''}. After that, call the clinic.`}
-      </p>
+      </p>}
     </PageShell>
   );
 }
