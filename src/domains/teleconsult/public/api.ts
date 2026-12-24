@@ -94,6 +94,8 @@ export type ReserveResult =
 
 export interface VisitView {
   ok: true;
+  /** A practice booking (staff training, 20270117100000). */
+  practice?: boolean;
   reference: string;
   patient_name: string;
   hospital_name: string | null;

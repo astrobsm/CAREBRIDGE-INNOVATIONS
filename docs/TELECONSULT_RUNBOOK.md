@@ -25,11 +25,13 @@ to run again.
     Run it LAST, after `20270114100000_teleconsult_readiness.sql` and
     `20270115100000_teleconsult_pilot_invites.sql`: it replaces the pilot's
     deletion run (keeping its invitations step) and refuses to run before it.
+12. `20270117100000_teleconsult_rehearsal.sql` (practice bookings for staff
+    training, section 1.4). Run it after file 11: it replaces the deletion run
+    again (keeping every step) and refuses to run before file 11.
 13. `20270118200000_teleconsult_followup.sql` (invite for a video follow-up
     from the note, section 2.1). Run it after `20270117100000_teleconsult_rehearsal.sql`
-    (file 12, practice bookings): it refuses to run before it. If the live
-    captions file (`20270118100000_…`) is in the list, run that first: the
-    numbers are in running order.
+    (file 12, practice bookings): it refuses to run before it. Live captions
+    need no SQL.
 
 Then check that the older tables are locked down (master prompt, section 10):
 
@@ -76,6 +78,33 @@ Menu → **Video consultations**:
    tap **Open anyway**. It does not stop you.
 5. **For the pilot:** Settings tab → **Invitation only**, then invite each pilot
    patient from the **Invitations** tab (section 2.1).
+
+### 1.4 Rehearse before patients book (practice bookings, file 12)
+
+Staff who may book press **Bookings** tab → **Practice booking**. Choose the
+doctor and how many minutes from now it starts (5 by default). The name and
+phone are made up already; nothing is ever sent to that phone. The app shows
+the patient's private link and PIN once. Open the link on a test phone and go
+through everything a patient does: send any picture as the receipt, wait in
+the waiting room, have the call. Payments staff confirm the receipt; the
+doctor starts the call, then writes and signs the note.
+
+A practice booking:
+
+- works while booking is still closed, at any minute, outside the doctor's
+  hours, and never takes or blocks a time a patient could book;
+- is marked **PRACTICE** everywhere (the list, Payments, the call page, the
+  patient's page and the alerts), and is hidden from the Bookings list unless
+  **Show practice bookings** is ticked, and from the diary;
+- is never matched to a patient record, never gets an invoice or receipt,
+  and its signed note is not put in any record;
+- still sends staff alerts and phone notifications (marked "Practice"), so
+  they can be tested;
+- is deleted automatically 7 days after its time, with its history,
+  receipts and transcript. At most 50 can be made a day.
+
+Use practice bookings for the manual test sheet and for training each new
+member of staff.
 
 ## 2. Switching off
 

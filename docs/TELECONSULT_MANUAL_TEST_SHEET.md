@@ -2,7 +2,13 @@
 
 Use this sheet to check the video call on real phones and networks before opening bookings to patients.
 
-- Use a **test booking for a fictional patient**, never a real patient.
+- Use a **test booking for a fictional patient**, never a real patient. The
+  easiest is a **practice booking** (Bookings tab → **Practice booking**, file
+  20270117100000): it starts a few minutes from now, needs no free time and no
+  patient record, and is deleted after 7 days. It suits steps 1 to 47 (the
+  signed note goes to no record, so check the record steps with a real
+  test booking matched to a test patient). Steps 49 to 56 (invitations) use
+  the public booking page, so they need real test bookings.
 - You need two devices: one for the "patient" (a phone on mobile data) and one for the clinician (a laptop or phone, signed in to the app).
 
 ## Before you start (one-time set-up)
@@ -107,13 +113,13 @@ Number these after any steps added by other files (practice bookings, captions).
 
 | # | Do | Expect | OK? |
 |---|---|---|---|
-| F1 | In the note, tick **Follow-up by video**, choose **in about 2 weeks**, then sign | The signed note shows **Invite for follow-up**; the summary for the patient says "Video follow-up: in about 2 weeks" (DRAFT wording) | |
-| F2 | Press **Invite for follow-up** → **WhatsApp (you send it)** | WhatsApp opens with the message, the suggested date and the link; nothing is sent until you press send | |
-| F3 | Press **Invite for follow-up** again (reload the page first) | "An invitation for this follow-up is already open…"; no second link | |
-| F4 | Invitations tab | The invitation shows "Follow-up of <reference>, suggested around <date>" | |
-| F5 | Open the link on the test phone | "Your doctor invited you to book a follow-up, around <date>…"; the doctor is chosen; only the follow-up kind and fee are offered | |
-| F6 | Book with that phone number | Held at the follow-up fee; matched to the same test patient record; the Invitations tab shows **Booked** | |
-| F7 | On a practice booking, tick **Follow-up by video** and sign | "Practice booking: no follow-up invitation is made." | |
+| 64 | In the note, tick **Follow-up by video**, choose **in about 2 weeks**, then sign | The signed note shows **Invite for follow-up**; the summary for the patient says "Video follow-up: in about 2 weeks" (DRAFT wording) | |
+| 65 | Press **Invite for follow-up** → **WhatsApp (you send it)** | WhatsApp opens with the message, the suggested date and the link; nothing is sent until you press send | |
+| 66 | Press **Invite for follow-up** again (reload the page first) | "An invitation for this follow-up is already open…"; no second link | |
+| 67 | Invitations tab | The invitation shows "Follow-up of <reference>, suggested around <date>" | |
+| 68 | Open the link on the test phone | "Your doctor invited you to book a follow-up, around <date>…"; the doctor is chosen; only the follow-up kind and fee are offered | |
+| 69 | Book with that phone number | Held at the follow-up fee; matched to the same test patient record; the Invitations tab shows **Booked** | |
+| 70 | On a practice booking, tick **Follow-up by video** and sign | "Practice booking: no follow-up invitation is made." | |
 
 ## Write down
 
@@ -125,4 +131,4 @@ Number these after any steps added by other files (practice bookings, captions).
 
 - Sending messages: WhatsApp messages are still prepared for staff to send themselves.
 - Push notifications (§11): built later in 20270113100000 (staff alerts and automatic deletion); test them on real phones.
-- Load testing: not done.
+- Load testing: done locally on 23 Dec 2026 (`TELECONSULT_LOAD_TEST.md`).
