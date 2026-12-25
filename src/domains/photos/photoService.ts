@@ -81,11 +81,14 @@ export async function syncPhotos(rows: PatientPhoto[], user: User) {
   }
 }
 
-/** Mark a photo analysed (the "To analyse" list): saved here first, then mirrored. */
+/**
+ * Mark a photo analysed, or put it back on the "To analyse" list: saved here
+ * first, then mirrored (the history travels on the row, analysis_log).
+ */
 export async function markPhotoAnalysed(photo: PatientPhoto, change: Partial<PatientPhoto>, user: User): Promise<PatientPhoto> {
   const next = { ...photo, ...change } as PatientPhoto;
   await db.patientPhotos.put(next);
   await syncRecord('patientPhotos', next as unknown as Record<string, unknown>);
-  void logAuditEvent(user.id, 'update', 'patient_photos', photo.id, { newValue: { analysisStatus: next.analysisStatus } });
+  void logAuditEvent(user.id, 'update', 'patient_photos', photo.id, { oldValue: { analysisStatus: photo.analysisStatus }, newValue: { analysisStatus: next.analysisStatus } });
   return next;
 }

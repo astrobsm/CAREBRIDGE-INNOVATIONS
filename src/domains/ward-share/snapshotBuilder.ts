@@ -54,7 +54,7 @@ export interface WardSnapshotInput {
   monitoredWounds?: MonitoredWound[];
   woundAssessments?: WoundAssessment[];
   /** Wound / clinical photos (patientPhotos rows or anything with a data URL). */
-  photos?: Array<{ dataUrl?: string; thumbDataUrl?: string; kind?: string; caption?: string; takenAt?: string }>;
+  photos?: Array<{ dataUrl?: string; thumbDataUrl?: string; kind?: string; caption?: string; takenAt?: string; seriesId?: string; consentForPhotography?: boolean }>;
   vitals?: VitalSigns[];
   investigations?: Investigation[];
   planItems?: ClinicalPlanItem[];
@@ -159,6 +159,12 @@ function resultLine(r: NonNullable<Investigation['results']>[number]): { line: s
  * The snapshot and the photo sources to compress into its thumbnails (the
  * caller compresses them and puts them in `snapshot.photos`).
  */
+/** A patient photo the ward link may show: a wound photo, or a Photo series picture taken with consent. */
+export function wardLinkPhoto(ph: { kind?: string; seriesId?: string; consentForPhotography?: boolean }): boolean {
+  if (ph.kind === 'wound') return true;
+  return !!ph.seriesId && ph.consentForPhotography === true;
+}
+
 export function buildWardShareSnapshot(input: WardSnapshotInput, now: Date = new Date()): { snapshot: WardShareSnapshot; photoSources: PhotoSource[] } {
   const L = SNAPSHOT_LIMITS;
   const p = input.patient;
@@ -194,9 +200,11 @@ export function buildWardShareSnapshot(input: WardSnapshotInput, now: Date = new
   const wounds = activeWounds.slice(0, L.wounds).map(w => woundLine(w, latestOf(w.id)));
 
   // Photo sources: wound photos first (patient photos of kind wound, then
-  // the latest assessment photos), newest first.
+  // the latest assessment photos), newest first. Photo series pictures
+  // (owner, 25 Dec 2026) count too, whatever their kind, but only with the
+  // patient's recorded consent to clinical photography.
   const sources: PhotoSource[] = [];
-  for (const ph of (input.photos ?? []).filter(x => x.kind === 'wound').sort((a, b) => time(b.takenAt) - time(a.takenAt))) {
+  for (const ph of (input.photos ?? []).filter(wardLinkPhoto).sort((a, b) => time(b.takenAt) - time(a.takenAt))) {
     const src = ph.thumbDataUrl || ph.dataUrl;
     if (src && /^data:image\//.test(src)) sources.push({ dataUrl: src, caption: ph.caption ? clip(ph.caption, 120) : undefined, takenAt: iso(ph.takenAt) });
   }

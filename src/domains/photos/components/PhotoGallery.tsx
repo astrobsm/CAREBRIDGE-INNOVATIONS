@@ -7,14 +7,17 @@
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ChevronLeft, ChevronRight, Columns2, Plus, Sparkles, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Columns3, Plus, Sparkles, X } from 'lucide-react';
 import { db } from '../../../database';
 import type { ClinicalProblem } from '../../clinical/clerking/records';
 import type { MonitoredWound, WoundAssessment } from '../../wounds/monitorTypes';
-import { PHOTO_KINDS, PHOTO_KIND_LABEL, type PhotoKind } from '../records';
+import { PHOTO_KINDS, PHOTO_KIND_LABEL, type PatientPhoto, type PhotoKind } from '../records';
 import { buildGallery, filterGallery, groupByDay, type GalleryItem } from '../gallery';
 import { AddPhotoSheet } from './PhotoCapture';
-import { ToAnalyseList } from './ToAnalyseList';
+import { AnalysisHistory, PutBackButton, ToAnalyseList } from './ToAnalyseList';
+import { SeriesCompare } from './SeriesCompare';
+import { seriesGroups } from '../series';
+import { patientFullName } from '../../../utils/patientName';
 import { visiblePatientPhotos } from '../../scan-queue/hiddenPages';
 import { AssistedReviewBadge, AssistedReviewSheet, useCurrentReviews, type AssistedReviewTarget } from '../../wounds/assisted/AssistedReviewSheet';
 import { galleryTarget, gallerySourceOf } from '../../wounds/assisted/targets';
@@ -42,6 +45,8 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
   const [viewing, setViewing] = useState<number | null>(null);
   const [comparing, setComparing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [seriesComparing, setSeriesComparing] = useState(false);
+  const seriesCount = useMemo(() => seriesGroups(photos ?? []).length, [photos]);
   // Assisted review of a wound or clinical photo (draft → edited → approved by a doctor).
   const patient = useLiveQuery(() => db.patients.get(patientId), [patientId]);
   const reviewOf = useCurrentReviews(patientId);
@@ -78,6 +83,12 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
         <button type="button" disabled={days.length < 2} onClick={() => setComparing(true)} className="px-2 py-1 text-xs rounded border border-gray-300 inline-flex items-center gap-1 disabled:opacity-40">
           <Columns2 size={14} /> Compare dates
         </button>
+        {seriesCount >= 2 && (
+          <button type="button" onClick={() => setSeriesComparing(true)} data-testid="compare-series"
+            className="px-2 py-1 text-xs rounded border border-gray-300 inline-flex items-center gap-1">
+            <Columns3 size={14} /> Compare series
+          </button>
+        )}
         <button type="button" onClick={() => setAdding(true)} className="px-2.5 py-1 text-xs rounded border border-sky-600 text-sky-700 inline-flex items-center gap-1">
           <Plus size={14} /> Add photo
         </button>
@@ -110,10 +121,15 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
       </div>
       {viewing != null && items[viewing] && (
         <PhotoViewer items={items} index={viewing} onIndex={setViewing} onClose={() => setViewing(null)} problemLabel={problemLabel}
-          onAssisted={patient ? openAssisted : undefined} reviewStatus={reviewFor} />
+          onAssisted={patient ? openAssisted : undefined} reviewStatus={reviewFor}
+          ownPhoto={i => i.source === 'patient' ? (photos ?? []).find(p => p.id === i.id) : undefined} />
       )}
       {assistTarget && <AssistedReviewSheet target={assistTarget} onClose={() => setAssistTarget(null)} zClassName="z-[80]" />}
       {comparing && <PhotoCompare days={days} onClose={() => setComparing(false)} />}
+      {seriesComparing && photos && (
+        <SeriesCompare photos={photos} patientName={patientFullName(patient, 'Patient')} hospitalNumber={patient?.hospitalNumber}
+          onClose={() => setSeriesComparing(false)} />
+      )}
       {adding && <AddPhotoSheet patientId={patientId} hospitalId={hospitalId} problems={problems} defaultProblemId={problemId || undefined} onClose={() => setAdding(false)} />}
     </div>
   );
@@ -125,7 +141,10 @@ export const PhotoViewer: React.FC<{
   /** Offer "Assisted review" for wound and clinical photos. */
   onAssisted?: (item: GalleryItem) => void;
   reviewStatus?: (item: GalleryItem) => import('../../wounds/assisted/core').WoundReview | undefined;
-}> = ({ items, index, onIndex, onClose, problemLabel, onAssisted, reviewStatus }) => {
+  /** The patient's own photo row behind an item (for its "To analyse" history and "Put back on list"). */
+  ownPhoto?: (item: GalleryItem) => PatientPhoto | undefined;
+}> = ({ items, index, onIndex, onClose, problemLabel, onAssisted, reviewStatus, ownPhoto }) => {
+  const own = ownPhoto?.(items[index]);
   const touch = useRef<number | null>(null);
   const item = items[index];
   const go = (d: number) => onIndex((index + d + items.length) % items.length);
@@ -163,6 +182,13 @@ export const PhotoViewer: React.FC<{
         {item.label && <p className="text-white/70">{item.label}</p>}
         {item.problemId && problemLabel?.get(item.problemId) && <p className="text-white/70">Problem: {problemLabel.get(item.problemId)}</p>}
         {item.caption && <p>{item.caption}</p>}
+        {own?.analysisStatus && (
+          <div className="pt-1 flex flex-wrap items-center gap-2">
+            <span className="text-xs text-white/80">{own.analysisStatus === 'to_analyse' ? 'To analyse' : 'Analysed'}</span>
+            <AnalysisHistory photo={own} className="text-xs text-white/60" />
+            <PutBackButton photo={own} className="px-2 py-1 text-xs rounded border border-amber-300 text-amber-100 inline-flex items-center gap-1 disabled:opacity-50" />
+          </div>
+        )}
         {onAssisted && REVIEWABLE.includes(item.kind) && (
           <div className="pt-2 flex items-center gap-2">
             <button type="button" onClick={() => onAssisted(item)} data-testid="photo-assisted-review"
