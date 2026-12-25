@@ -60,6 +60,19 @@ export interface PatientPhoto {
   authorId: string;
   authorName?: string;
   authorRole?: string;
+  /** The "Photo series" batch this photo was taken in (one id per save). */
+  seriesId?: string;
+  /** Waiting to be analysed (Photo series photos start as 'to_analyse'). */
+  analysisStatus?: PhotoAnalysisStatus;
+  analysedAt?: string;
+  analysedById?: string;
+  analysedByName?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export const PHOTO_ANALYSIS_STATUSES = ['to_analyse', 'analysed'] as const;
+export type PhotoAnalysisStatus = typeof PHOTO_ANALYSIS_STATUSES[number];
+
+/** Kinds the Photo series camera offers: both show the patient, so both need consent, and every photo reader takes them. */
+export const SERIES_KINDS: readonly PhotoKind[] = ['clinical', 'wound'];

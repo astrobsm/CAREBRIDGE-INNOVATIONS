@@ -14,6 +14,7 @@ import type { MonitoredWound, WoundAssessment } from '../../wounds/monitorTypes'
 import { PHOTO_KINDS, PHOTO_KIND_LABEL, type PhotoKind } from '../records';
 import { buildGallery, filterGallery, groupByDay, type GalleryItem } from '../gallery';
 import { AddPhotoSheet } from './PhotoCapture';
+import { ToAnalyseList } from './ToAnalyseList';
 import { visiblePatientPhotos } from '../../scan-queue/hiddenPages';
 import { AssistedReviewBadge, AssistedReviewSheet, useCurrentReviews, type AssistedReviewTarget } from '../../wounds/assisted/AssistedReviewSheet';
 import { galleryTarget, gallerySourceOf } from '../../wounds/assisted/targets';
@@ -81,6 +82,10 @@ export const PhotoGallery: React.FC<Props> = ({ patientId, hospitalId, problems,
           <Plus size={14} /> Add photo
         </button>
       </div>
+      {photos && (
+        <ToAnalyseList patientId={patientId} photos={photos}
+          onAssisted={patient ? p => { const item = all.find(i => i.source === 'patient' && i.id === p.id); if (item) openAssisted(item); } : undefined} />
+      )}
       {photos === undefined && <p className="px-3 py-4 text-xs text-gray-500">Loading photos…</p>}
       {photos !== undefined && days.length === 0 && <p className="px-3 py-6 text-center text-sm text-gray-500">{all.length ? 'No photos match the filter.' : 'No photographs yet.'}</p>}
       <div className="divide-y divide-gray-100">
