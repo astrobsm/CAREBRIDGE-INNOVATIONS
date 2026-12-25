@@ -4,7 +4,9 @@
 import { useMemo, useState } from 'react';
 import { Calculator, AlertTriangle, Droplets, Activity, Thermometer, Scissors } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
-import { CRISIS_TYPES, computeSickle, sickleReport, type SickleHubResult } from '../../engine/hub/sickleCell';
+import { Link } from 'react-router-dom';
+import { CRISIS_TYPES, SICKLE_ULCER_SUMMARY_HEADER, computeSickle, sickleReport, type SickleHubResult } from '../../engine/hub/sickleCell';
+import { sickleUlcerReviewHref } from '../../../clinical/procedureReview/procedures/wound/sickleUlcerLink';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
 import UnitSelect, { useAnalyteUnit, useUnitValue } from '../../../../components/common/UnitSelect';
 import { convertText } from '../../../../utils/units/analytes';
@@ -23,9 +25,11 @@ interface WoundHealingAssessment {
 
 interface Props {
   patientInfo: PatientCalculatorInfo;
+  /** The chosen patient, for the button that opens the full leg ulcer review. */
+  patientId?: string | null;
 }
 
-export default function SickleCellCalculator({ patientInfo }: Props) {
+export default function SickleCellCalculator({ patientInfo, patientId }: Props) {
   const [weight, setWeight] = useState(patientInfo.weight || '');
   const [age, setAge] = useState(patientInfo.age || '');
   // Typed in the chosen unit; computeSickle takes g/dL (the typed text unchanged when g/dL is chosen).
@@ -584,16 +588,27 @@ export default function SickleCellCalculator({ patientInfo }: Props) {
               <div className="bg-amber-50 border-l-4 border-amber-700 p-4 mt-4 rounded-r-lg">
                 <h4 className="font-bold text-amber-900 mb-2 flex items-center gap-2">
                   <Scissors className="w-5 h-5" />
-                  Wound Healing Protocol (SCD-Specific)
+                  Leg ulcer (practice protocol)
                 </h4>
                 <div className="space-y-1 text-sm text-amber-800">
                   {result.woundHealingRecommendations?.map((item, index) => {
                     if (item === '') return <div key={index} className="h-2" />;
                     if (item.startsWith('--')) return <p key={index} className="font-bold mt-2">{item.replace(/--/g, '').trim()}</p>;
-                    if (item === 'SICKLE CELL WOUND HEALING PROTOCOL') return <p key={index} className="font-bold text-lg">{item}</p>;
+                    if (item === SICKLE_ULCER_SUMMARY_HEADER) return <p key={index} className="font-bold text-lg">{item}</p>;
                     return <p key={index} className="ml-4">• {item}</p>;
                   })}
                 </div>
+                {patientId ? (
+                  <Link
+                    to={sickleUlcerReviewHref(patientId)}
+                    data-testid="calc-open-sickle-ulcer"
+                    className="mt-3 inline-flex min-h-[44px] items-center rounded-lg bg-amber-700 px-4 py-2 text-sm font-semibold text-white"
+                  >
+                    Open the full sickle cell ulcer review
+                  </Link>
+                ) : (
+                  <p className="mt-3 text-sm text-amber-900">Choose a patient above to open the full sickle cell ulcer review.</p>
+                )}
               </div>
             )}
 

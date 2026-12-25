@@ -16,6 +16,70 @@ import { emptyPlan, field, section, sections, yesNo } from '../../report/format'
 import { patientInfoToReportPatient } from '../../report/hubPatient';
 import type { CalculatorReport, DeterministicPlan, ReportSection } from '../../report/types';
 import { convertUnit } from '../../../../utils/units/analytes';
+import { evaluateSickleUlcer, type ScuInput } from '../../../wounds/sickleUlcer/engine';
+import type { ScuRedFlagId } from '../../../wounds/sickleUlcer/protocol';
+
+/** The heading line of the leg ulcer summary (the UI draws it bold; woundSections skips it). */
+export const SICKLE_ULCER_SUMMARY_HEADER = 'SICKLE CELL LEG ULCER: PRACTICE PROTOCOL SUMMARY';
+
+/**
+ * The leg ulcer part of the crisis calculator: a short summary from the
+ * sickle cell leg ulcer engine (protocol v1.0) using what this calculator
+ * asks. It has no ABPI, kidney or heart answers, so it says what the full
+ * review must still establish rather than guessing.
+ */
+export function sickleUlcerSummary(input: SickleHubInput, weightKg: number, ageYears: number, hb: number | null, now = new Date().toISOString()): string[] {
+  const w = input.wound;
+  const weeks = parseInt(w.woundDuration, 10);
+  const size = Number(w.woundSize);
+  const flags: ScuRedFlagId[] = [];
+  if (input.hasFever) flags.push('sepsis');
+  if (input.hasACS || input.crisisType === 'acs') flags.push('chest');
+  if (input.hasStroke || input.crisisType === 'stroke') flags.push('stroke');
+  if (input.hasPriapism || input.crisisType === 'priapism') flags.push('priapism_crisis');
+  const scu: ScuInput = {
+    now, ageYears, sex: null, weightKg, bmi: null, pregnant: 'unknown', breastfeeding: 'unknown',
+    allergiesAsked: false, allergies: [], penicillinAllergy: 'unknown', medicinesReviewed: false, medicines: [],
+    g6pd: 'unknown', usualHb: null, hb, symptomaticAnaemia: false,
+    kidney: { disease: 'unknown', advanced: false, dialysis: false, egfr: null, albuminuria: 'unknown' },
+    heartFailure: 'unknown', pulmonaryHypertensionOverload: false, lowSodium: false, generalisedOedema: false, fluidRestriction: false,
+    diabetes: false, liverDisease: false, ironOverload: 'unknown', swallowingProblem: false, veryLittleIntakeOver5Days: false, rapidWeightLoss: false,
+    hydroxyurea: { on: input.onHydroxyurea ? 'yes' : 'no', ulcerAfterStartOrIncrease: 'unknown' },
+    nsaidRisks: { aceOrArb: false, anticoagulant: false, pepticUlcer: false, dehydration: false },
+    redFlags: flags, temperatureC: null, abpi: { left: {}, right: {} }, venousReflux: 'not_done',
+    ulcer: {
+      site: w.woundLocation ? w.woundLocation.replace(/_/g, ' ') : null, side: null,
+      startDate: Number.isFinite(weeks) && weeks >= 0 ? new Date(new Date(now).getTime() - weeks * 7 * 86_400_000).toISOString().slice(0, 10) : null,
+      lengthCm: null, widthCm: null,
+      areaCm2: Number.isFinite(size) && size > 0 ? size : null, areaMethod: Number.isFinite(size) && size > 0 ? 'entered' : null,
+      boneExposedOrProbed: 'unknown', infectionSigns: 'unknown', painRest: null, painDressing: null, exudate: null,
+      violaceousUnderminedEdge: false, raisedFungatingEdge: false, deep: false, atypicalOrNotHealing: false, dryIschaemic: false,
+    },
+    series: [], barriers: [], currentFluidLitres: null,
+  };
+  const r = evaluateSickleUlcer(scu);
+  const out: string[] = [SICKLE_ULCER_SUMMARY_HEADER, ''];
+  out.push('-- Red flags (same-day action) --');
+  if (r.redFlags.length) for (const f of r.redFlags) out.push(`${f.finding.split(',')[0]}: ${f.action}`);
+  else out.push('None from this assessment. The full review checks every red flag first.');
+  out.push('', '-- Ulcer size --');
+  out.push(r.area ? `Area ${r.area.arithmetic}.` : 'Area not provided.');
+  out.push(r.goodOdds);
+  out.push('', '-- Compression --');
+  out.push(`ABPI not measured: do not recommend strong compression. Measure ABPI for each leg first.`);
+  out.push('', '-- Nutrition and fluids --');
+  out.push(...r.meals.arithmetic, ...r.meals.warnings);
+  out.push(...r.fluids.reasons.filter(x => !/^Ankle swelling/.test(x)));
+  out.push('Targets are for non-pregnant adults: confirm the patient is not pregnant or breastfeeding.');
+  const albRaw = parseFloat(w.albuminLevel) || 0;
+  // In g/dL: converted from the chosen unit. Without a unit (old callers) the old guess:
+  // g/L entered in a g/dL field reads as 10x too high; a value above 10 can only be g/L.
+  const albumin = w.albuminUnit ? convertUnit('albumin', albRaw, w.albuminUnit, 'g/dL') : albRaw > 10 ? albRaw / 10 : albRaw;
+  if (albumin > 0 && albumin < 3.5) out.push('', '-- Low albumin --', `Serum albumin: ${albumin} g/dL (low).`);
+  out.push('', '-- Full protocol --');
+  out.push('Open the Sickle cell leg ulcer review for this patient: red flags, ABPI for each leg, the treatment plan, the trend from the wound monitor, and the meal and fluid plans.');
+  return out;
+}
 
 export interface SickleWoundInput {
   hasWound: boolean;
@@ -283,66 +347,12 @@ export function computeSickle(input: SickleHubInput): SickleCompute {
   ];
 
   const w = input.wound;
-  const woundHealingRecommendations: string[] = [];
-  if (w.hasWound) {
-    woundHealingRecommendations.push('SICKLE CELL WOUND HEALING PROTOCOL');
-    woundHealingRecommendations.push('');
-    woundHealingRecommendations.push('-- Pathophysiology --');
-    woundHealingRecommendations.push('SCD wounds result from chronic microvascular occlusion, endothelial dysfunction, and tissue hypoxia.');
-    woundHealingRecommendations.push('Impaired nitric oxide bioavailability reduces blood flow to wound margins.');
-    woundHealingRecommendations.push('');
-    woundHealingRecommendations.push('-- Wound Care --');
-    woundHealingRecommendations.push('Moist wound healing: Hydrocolloid or foam dressings (change every 2-3 days)');
-    woundHealingRecommendations.push('Gentle debridement of necrotic tissue if present');
-    woundHealingRecommendations.push('Avoid compression bandaging if arterial insufficiency suspected');
-    woundHealingRecommendations.push('Consider topical zinc oxide preparations');
-    woundHealingRecommendations.push('Biofilm management: Apply antimicrobial dressings (silver or PHMB-based)');
-    const durationWeeks = parseInt(w.woundDuration) || 0;
-    if (durationWeeks > 12) {
-      woundHealingRecommendations.push('');
-      woundHealingRecommendations.push('-- Chronic Wound (>12 weeks) --');
-      woundHealingRecommendations.push('Consider biopsy to rule out malignant transformation (Marjolin ulcer)');
-      woundHealingRecommendations.push('Referral to wound care specialist / plastic surgeon');
-      woundHealingRecommendations.push('Consider skin grafting if wound bed prepared');
-      woundHealingRecommendations.push('Negative Pressure Wound Therapy (NPWT) if appropriate');
-    }
-    woundHealingRecommendations.push('');
-    woundHealingRecommendations.push('-- Nutrition for Wound Healing --');
-    woundHealingRecommendations.push('High-protein diet: 1.5-2g protein/kg/day');
-    woundHealingRecommendations.push('Zinc supplementation: 220mg zinc sulfate daily (contains 50mg elemental zinc)');
-    woundHealingRecommendations.push('Vitamin C: 500mg twice daily (collagen synthesis)');
-    woundHealingRecommendations.push('Vitamin A: 10,000 IU daily for 10 days (epithelial cell growth)');
-    woundHealingRecommendations.push('Iron supplementation if ferritin low and not on chronic transfusions');
-    woundHealingRecommendations.push('Folic acid: 5mg daily (cell proliferation)');
-    woundHealingRecommendations.push('Ensure adequate caloric intake: 30-35 kcal/kg/day');
-    const albRaw = parseFloat(w.albuminLevel) || 0;
-    // In g/dL: converted from the chosen unit. Without a unit (old callers) the old guess:
-    // g/L entered in a g/dL field reads as 10× too high; a value above 10 can only be g/L.
-    const albumin = w.albuminUnit ? convertUnit('albumin', albRaw, w.albuminUnit, 'g/dL') : albRaw > 10 ? albRaw / 10 : albRaw;
-    if (albumin > 0 && albumin < 3.5) {
-      woundHealingRecommendations.push('');
-      woundHealingRecommendations.push('-- Hypoalbuminemia Detected --');
-      woundHealingRecommendations.push(`Serum albumin: ${albumin} g/dL (low - impairs wound healing)`);
-      woundHealingRecommendations.push('Increase oral protein supplements (Ensure Plus, Complan)');
-      woundHealingRecommendations.push('Consider parenteral nutrition if oral intake inadequate');
-    }
-    woundHealingRecommendations.push('');
-    woundHealingRecommendations.push('-- SCD-Specific Wound Management --');
-    woundHealingRecommendations.push('Optimize hemoglobin: Target Hb 9-10 g/dL (chronic transfusion if needed)');
-    woundHealingRecommendations.push('Hydroxyurea: Increases HbF, improves microvascular flow to wound');
-    woundHealingRecommendations.push('Avoid tourniquets and tight dressings on affected limb');
-    woundHealingRecommendations.push('Leg elevation when resting to reduce edema');
-    woundHealingRecommendations.push('Ankle-brachial pressure index (ABPI) if lower limb wound');
-    woundHealingRecommendations.push('Pain management: Adequate analgesia improves wound healing');
-    woundHealingRecommendations.push('Smoking cessation counseling (further impairs microcirculation)');
-    woundHealingRecommendations.push('');
-    woundHealingRecommendations.push('-- Monitoring --');
-    woundHealingRecommendations.push('Weekly wound measurement (length x width x depth)');
-    woundHealingRecommendations.push('Wound photography for progress documentation');
-    woundHealingRecommendations.push('Wound swab if signs of infection (increasing pain, erythema, exudate)');
-    woundHealingRecommendations.push('Monthly: FBC, reticulocytes, CRP, albumin, zinc levels');
-    woundHealingRecommendations.push('Review at 4 weeks - reassess if <30% reduction in wound area');
-  }
+  // The leg ulcer part now follows the practice's sickle cell leg ulcer
+  // protocol (owner, 25 Dec 2026), from its engine: the old wound-healing
+  // protocol here (protein 1.5-2 g/kg, zinc / vitamin A / vitamin C doses, an
+  // Hb target of 9-10 with transfusion, the 30% rule) contradicted it and is
+  // gone. The full protocol is the Sickle cell leg ulcer review.
+  const woundHealingRecommendations: string[] = w.hasWound ? sickleUlcerSummary(input, wt, age, hb) : [];
 
   const referralReasons = [
     severity === 'Critical' ? 'Critical severity crisis' : '',
@@ -384,14 +394,14 @@ export function computeSickle(input: SickleHubInput): SickleCompute {
   };
 }
 
-/** The wound protocol's flat list ('' spacers, '-- Heading --' markers) as sections. */
+/** The leg ulcer summary's flat list ('' spacers, '-- Heading --' markers) as sections. */
 export function woundSections(lines: string[]): ReportSection[] {
   const out: ReportSection[] = [];
   let cur: ReportSection | null = null;
   for (const l of lines) {
-    if (!l.trim() || l === 'SICKLE CELL WOUND HEALING PROTOCOL') continue;
-    if (l.startsWith('--')) { cur = { title: `Wound healing — ${l.replace(/--/g, '').trim()}`, items: [] }; out.push(cur); continue; }
-    if (!cur) { cur = { title: 'Wound healing', items: [] }; out.push(cur); }
+    if (!l.trim() || l === SICKLE_ULCER_SUMMARY_HEADER) continue;
+    if (l.startsWith('--')) { cur = { title: `Leg ulcer — ${l.replace(/--/g, '').trim()}`, items: [] }; out.push(cur); continue; }
+    if (!cur) { cur = { title: 'Leg ulcer', items: [] }; out.push(cur); }
     cur.items.push(l);
   }
   return out.filter(s => s.items.length > 0);

@@ -15,7 +15,7 @@
  * measurements and the shared PDF / WhatsApp utilities.
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
   ArrowLeft, ArrowRight, CheckCircle2, ClipboardCheck, Download, ExternalLink, FileSignature, Loader2,
@@ -42,13 +42,16 @@ import {
 import { useRecordPrefill } from '../../procedureReview/useRecordPrefill';
 import { counsellingGaps, emptyCounselling } from '../../procedureReview/consent';
 import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureReview/pdf';
-import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment } from '../../procedureReview/woundLink';
+import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment, seriesFromAssessments } from '../../procedureReview/woundLink';
+import { ProtocolReportView } from './ProtocolReportView';
+import { SICKLE_ULCER_MODULE_ID, scuResultFor } from '../../procedureReview/procedures/wound/sickleCellUlcerReview';
+import SickleUlcerMealPlan from '../../../wounds/sickleUlcer/SickleUlcerMealPlan';
 import type { ReviewMeasurementPhoto } from '../../procedureReview/photoMeasure';
 import { ReviewPhotoMeasure } from './ReviewPhotoMeasure';
 import {
   markReviewInError, saveReview, submitReview, submitReviewPlan, type ReviewedEncounter,
 } from '../../procedureReview/procedureReviewService';
-import type { CounsellingRecord, ReviewPhase } from '../../procedureReview/types';
+import type { CounsellingRecord, ReviewPhase, WoundSeriesPoint } from '../../procedureReview/types';
 import { getWoundTimeline, listWounds } from '../../../wounds/services/woundMonitorService';
 import type { MonitoredWound, WoundAssessment } from '../../../wounds/monitorTypes';
 import { sharePDFOnWhatsApp } from '../../../../utils/whatsappShareUtils';
@@ -84,6 +87,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   patient, reviews, existing, initialPhase, initialModuleId, hospitalId, hospitalName, onSaved,
 }) => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const actor = user ? actorOf(user) : null;
   const stored = existing?.procedureReview;
 
@@ -108,6 +112,8 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   // The photo measured on in this review; null once removed, so the save drops it.
   const [measurementPhoto, setMeasurementPhoto] = useState<ReviewMeasurementPhoto | null>(stored?.measurementPhoto ?? null);
   const photoTouched = useRef(false);
+  // A module with a protocol report reads the linked wound's measurement series.
+  const [woundSeries, setWoundSeries] = useState<WoundSeriesPoint[]>([]);
 
   const module = moduleId ? getModule(moduleId) : undefined;
   const prior = useMemo(() => priorReviewsFrom(reviews, enc?.id), [reviews, enc?.id]);
@@ -126,15 +132,23 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     if (Object.keys(carried).length) setAnswers(a => ({ ...carried, ...a }));
   }, [module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    let live = true;
+    if (!module?.protocolReport || !linkedWoundId) { setWoundSeries([]); return; }
+    void getWoundTimeline(linkedWoundId).then(rows => { if (live) setWoundSeries(seriesFromAssessments(rows)); });
+    return () => { live = false; };
+  }, [module?.id, linkedWoundId]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const computed = useMemo(() => {
     if (!module || !phase || !module.phases.includes(phase)) return null;
     return computeReview({
+      ...(module.protocolReport ? { protocolExtra: { linkedWoundId, woundSeries } } : {}),
       module, phase, answers, otherText, patient: reviewPatient, prior,
       planEdits: { excluded: [...excluded], additions: additions.split('\n').map(s => s.trim()).filter(Boolean), reasons },
       counselling, pdfPatient, clinician: { id: actor?.id ?? '', name: actor?.name, role: actor?.role as string | undefined },
       hospitalName, now: new Date().toISOString(),
     });
-  }, [module, phase, answers, otherText, reviewPatient, prior, excluded, additions, reasons, counselling, pdfPatient, actor?.id, actor?.name, actor?.role, hospitalName]);
+  }, [module, phase, answers, otherText, reviewPatient, prior, excluded, additions, reasons, counselling, pdfPatient, actor?.id, actor?.name, actor?.role, hospitalName, linkedWoundId, woundSeries]);
 
   // Offer the latest WoundProgress Monitor measurement when the review asks about a wound.
   const asksWound = !!computed?.reading.template.sections.some(s => s.coreId === 'wound_assessment');
@@ -251,6 +265,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       status: review?.status ?? 'draft', signedByName: review?.signedByName, signedAt: review?.signedAt,
       createdByName: review?.createdByName ?? actor?.name,
     },
+    protocol: computed.protocol,
   } : null;
 
   // Export downloads the full clinician PDF. WhatsApp goes to the patient's
@@ -264,6 +279,15 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     surgeryForPatientPack(patient.id).then(s => { if (live) setPackSurgeryId(s?.id ?? null); }).catch(() => undefined);
     return () => { live = false; };
   }, [patient.id]);
+
+  // Save, then measure this ulcer on the WoundProgress Monitor and come back to this review.
+  const measureNow = async () => {
+    const saved = locked ? enc : await save();
+    if (!saved) return;
+    const woundId = linkedWoundId ?? latestWound?.woundId;
+    const back = `/patients/${encodeURIComponent(patient.id)}/procedure-review?encounter=${encodeURIComponent(saved.id)}`;
+    navigate(`/wound-monitor?patientId=${encodeURIComponent(patient.id)}${woundId ? `&woundId=${encodeURIComponent(woundId)}` : ''}&returnTo=${encodeURIComponent(back)}`);
+  };
 
   const sharePdf = async () => {
     const i = pdfInput();
@@ -360,6 +384,20 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       {/* 1. Assessment */}
       {step === 'assessment' && (
         <>
+          {module.protocolReport && (
+            <div className="bg-white border rounded-xl p-3 text-sm flex flex-wrap items-center justify-between gap-2" data-testid="protocol-measure">
+              <span className="flex items-center gap-1.5 text-gray-800">
+                <Ruler className="w-4 h-4 text-sky-700" />
+                {linkedWoundId
+                  ? `Measurements read from the wound monitor (${woundSeries.length} measurement${woundSeries.length === 1 ? '' : 's'} of this ulcer).`
+                  : 'Not linked to the wound monitor: the size is length × width as entered below.'}
+              </span>
+              <button type="button" onClick={() => { void measureNow(); }} disabled={!!busy}
+                className="px-3 py-1.5 rounded-lg bg-sky-700 text-white text-xs disabled:opacity-50" data-testid="protocol-measure-now">
+                {linkedWoundId || latestWound ? 'Measure now on the wound monitor' : 'Open the wound monitor'}
+              </button>
+            </div>
+          )}
           {latestWound && (
             <div className="bg-sky-50 border border-sky-200 rounded-xl p-3 text-sm text-sky-900 flex flex-wrap items-center justify-between gap-2">
               <span className="flex items-center gap-1.5"><Ruler className="w-4 h-4" /> WoundProgress Monitor: {latestWound.label} — {describeAssessment(latestWound.assessment)}</span>
@@ -449,6 +487,13 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       )}
 
       {/* 3. Plan */}
+      {step === 'plan' && computed.protocol && (
+        <ProtocolReportView report={computed.protocol}>
+          {module.id === SICKLE_ULCER_MODULE_ID && (
+            <SickleUlcerMealPlan result={scuResultFor(computed.context, computed.context.protocolExtra)} />
+          )}
+        </ProtocolReportView>
+      )}
       {step === 'plan' && (
         <div className="bg-white rounded-xl border p-4 space-y-3">
           <p className="text-sm border rounded-lg p-2.5 bg-amber-50 border-amber-200 text-amber-900">
@@ -611,7 +656,7 @@ const RecordNote: React.FC<{ field: Parameters<typeof recordDisagreement>[0]; an
   if (differs) return <p className="text-[11px] text-amber-800 mt-1">Differs from the record. {differs}</p>;
   const v = answers[field.id];
   const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
-  const hint = prefill.hints[field.id];
+  const hint = prefill.hints[field.id] ?? (field.prefillFrom ? prefill.hints[field.prefillFrom] : undefined);
   return hint && empty ? <p className="text-[11px] text-gray-500 mt-1">{hint}</p> : null;
 };
 

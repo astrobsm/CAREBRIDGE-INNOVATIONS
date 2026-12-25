@@ -656,13 +656,14 @@ export function applyRecordPrefill(
 ): { next: EncounterAnswers; marks: PrefillMarks } {
   const marks: PrefillMarks = {};
   if (!prefill) return { next: answers, marks };
-  const byId = new Map(fields.map(f => [f.id, f]));
   const next: EncounterAnswers = { ...answers };
   for (let pass = 0; pass < 3; pass++) {
     let changed = false;
-    for (const [id, c] of Object.entries(prefill.values)) {
-      const f = byId.get(id);
-      if (!f || marks[id] || skip.has(id) || !isEmptyAnswer(next[id]) || !isVisible(f, next) || !accepts(f, c.value)) continue;
+    // Each field reads the record's value for its own id, or for the id it names in prefillFrom.
+    for (const f of fields) {
+      const id = f.id;
+      const c = prefill.values[f.prefillFrom ?? id];
+      if (!c || marks[id] || skip.has(id) || !isEmptyAnswer(next[id]) || !isVisible(f, next) || !accepts(f, c.value)) continue;
       next[id] = c.value;
       marks[id] = { value: c.value, source: c.source, ...(c.at ? { at: c.at } : {}) };
       changed = true;
@@ -684,7 +685,7 @@ const optionLabel = (f: EncounterField | undefined, v: string) => f?.options?.fi
 export function recordDisagreement(
   field: EncounterField, answers: EncounterAnswers, prefill: RecordPrefill | undefined, marks: PrefillMarks | undefined, now: Date = new Date(),
 ): string | null {
-  const c = prefill?.values[field.id];
+  const c = prefill?.values[field.prefillFrom ?? field.id];
   const a = answers[field.id];
   if (!c || isEmptyAnswer(a) || isPrefilled(field.id, answers, marks) || field.kind === 'text') return null;
   const when = c.at ? ` on ${dayText(c.at, now)}` : '';

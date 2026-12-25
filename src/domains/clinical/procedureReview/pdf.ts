@@ -9,6 +9,7 @@
  * signature helpers are the surgical consent generator's own.
  */
 import type jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import {
   addBrandedFooter, addBrandedHeader, addPatientInfoBox, addSectionTitle, addSimpleTable, checkNewPage,
   type PDFPatientInfo,
@@ -19,14 +20,14 @@ import {
   PATIENT_DECLARATION, SIGNATURE_LABELS, bullets, paragraph, signatureBlock,
 } from '../../surgery/utils/surgicalDocumentGenerator';
 import type { ScribePlan } from '../scribe/scribePlan';
-import type { ProcedureModule, ReviewPhase, StoredProcedureReview } from './types';
+import type { ProcedureModule, ProtocolReport, ReviewPhase, StoredProcedureReview } from './types';
 import type { ReviewReading } from './engine';
 import { phaseDefinition } from './phases';
 import { counsellingGaps } from './consent';
 
 export type ReviewDocKind =
   | 'summary' | 'assessment' | 'scores' | 'flags' | 'barriers' | 'comparison'
-  | 'plan' | 'counselling' | 'consent' | 'declaration' | 'follow_up' | 'warning_signs';
+  | 'plan' | 'counselling' | 'consent' | 'declaration' | 'follow_up' | 'warning_signs' | 'protocol';
 
 /**
  * Who the PDF is for. 'clinician' (default) is the full record. 'patient' is
@@ -70,6 +71,8 @@ export interface ReviewDocumentInput {
   hospitalName?: string;
   date: Date;
   audience?: ReviewAudience;
+  /** The module's protocol report (clinician PDF only; never the patient copy). */
+  protocol?: ProtocolReport | null;
 }
 
 const lineText = (l: { text: string; why?: string; priority?: string; declined?: { reason: string; by?: string } }) =>
@@ -228,6 +231,13 @@ export function buildReviewDocument(input: ReviewDocumentInput): ReviewDocument 
         : 'Scores and the plan are decision support, drafted from the answers recorded and subject to clinician judgement and consultant approval.'),
   });
 
+  // A protocol report leads (its red flags come first), in the protocol's own order.
+  if (input.protocol) {
+    for (const s of input.protocol.sections) {
+      sections.push({ kind: 'protocol', title: s.title, body: s.body, bullets: s.bullets, table: s.table });
+    }
+  }
+
   for (const s of reading.narrative.sections) sections.push({ kind: 'assessment', title: s.title, body: s.text });
 
   const scored = reading.scores.filter(s => s.total != null || s.band);
@@ -311,6 +321,21 @@ export function buildReviewDocument(input: ReviewDocumentInput): ReviewDocument 
   };
 }
 
+/**
+ * A table whose cells wrap and break across pages: a protocol's plan rows
+ * and evaluation results are sentences, which the one-line simple table
+ * would cut short with "...".
+ */
+function wrappedTable(doc: jsPDF, y: number, headers: string[], rows: string[][]): number {
+  autoTable(doc, {
+    startY: y, head: [headers], body: rows, theme: 'grid',
+    styles: { fontSize: 8, cellPadding: 1.5, overflow: 'linebreak', textColor: [0, 0, 0], lineColor: [0, 0, 0], lineWidth: 0.2 },
+    headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+    margin: { left: PDF_MARGINS.left, right: PDF_MARGINS.left, bottom: 20 },
+  });
+  return (doc as unknown as { lastAutoTable?: { finalY: number } }).lastAutoTable?.finalY ?? y;
+}
+
 /** Draw a review document. */
 export function renderReviewDocument(d: ReviewDocument): jsPDF {
   const doc = createSafePDF('p', 'mm', 'a4');
@@ -322,7 +347,8 @@ export function renderReviewDocument(d: ReviewDocument): jsPDF {
     y = checkNewPage(doc, y, s.signatures ? 90 : 24);
     y = addSectionTitle(doc, y, s.title.toUpperCase());
     y += 2;
-    if (s.table) { y = addSimpleTable(doc, y, s.table.headers, s.table.rows); y += 3; }
+    if (s.table && s.kind === 'protocol') y = wrappedTable(doc, y, s.table.headers, s.table.rows) + 3;
+    else if (s.table) { y = addSimpleTable(doc, y, s.table.headers, s.table.rows); y += 3; }
     if (s.body) y = paragraph(doc, s.body, y, width);
     if (s.bullets?.length) y = bullets(doc, s.bullets, y, width);
     for (const label of s.signatures ?? []) y = signatureBlock(doc, label, y + 4);

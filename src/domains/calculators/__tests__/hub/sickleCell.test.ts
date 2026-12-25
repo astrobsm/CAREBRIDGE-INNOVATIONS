@@ -57,10 +57,10 @@ describe('/calculators sickle cell', () => {
     expect(buildCalculatorPdf(report).getNumberOfPages()).toBeGreaterThan(0);
   });
 
-  it('the wound protocol becomes headed sections', () => {
+  it('the leg ulcer summary becomes headed sections', () => {
     const r = computeSickle({ ...base, wound: { ...base.wound, hasWound: true, woundDuration: '20' } }).result!;
     const titles = sickleReport(r).plan!.sections.map(s => s.title);
-    expect(titles).toContain('Wound healing — Chronic Wound (>12 weeks)');
+    expect(titles).toContain('Leg ulcer — Full protocol');
   });
 
   it.each([

@@ -4,6 +4,7 @@
  * the clinician confirms or corrects them. Pure mapping; the form fetches.
  */
 import type { EncounterAnswers } from '../data/encounterModel';
+import type { WoundSeriesPoint } from './types';
 import type { MonitoredWound, WoundAssessment } from '../../wounds/monitorTypes';
 import { woundTypeInfo } from '../../../data/woundClassification';
 import { TISSUE_PCT_FIELDS, WOUND_CHRONICITY_FIELD, WOUND_TYPE_FIELDS, deriveWoundAetiology } from './core/wound';
@@ -58,6 +59,26 @@ export function answersFromWoundAssessment(w: WoundAssessment): EncounterAnswers
   if (typeof w.odor === 'boolean') set('core.wound_odour', w.odor ? 'present' : 'none');
   if (typeof w.painLevel === 'number') set('core.pain_score', w.painLevel);
   return out;
+}
+
+/**
+ * A monitored wound's assessments as a measurement series (for a protocol
+ * report's trend). The monitor's area is the traced (planimetry) area; an
+ * assessment with only length and width is length x width.
+ */
+export function seriesFromAssessments(rows: WoundAssessment[]): WoundSeriesPoint[] {
+  return rows
+    .map(w => ({
+      at: w.assessedAt || w.createdAt,
+      areaCm2: n(w.areaCm2) ?? null,
+      lengthCm: n(w.lengthCm) ?? null,
+      widthCm: n(w.widthCm) ?? null,
+      traced: n(w.areaCm2) != null,
+      painLevel: typeof w.painLevel === 'number' ? w.painLevel : null,
+      exudate: w.exudateAmount ?? null,
+      source: 'Wound monitor',
+    }))
+    .filter(p => !!p.at && (p.areaCm2 != null || (p.lengthCm != null && p.widthCm != null)));
 }
 
 /** "Measured 12.4 cm2 on 2 Nov" — what the form tells the clinician it pulled in. */

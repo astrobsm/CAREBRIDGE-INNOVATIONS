@@ -513,7 +513,8 @@ const nutrition: PlanRule = ctx => {
     items.push(L('Repeat MUST weekly while in hospital and at each review', 'MUST 0 — low risk (BAPEN)'));
   }
   const woundRelated = woundPhase(ctx) || ctx.module.group !== 'aesthetic';
-  if (woundRelated && (must ?? 0) >= 1) {
+  // A module that sets its own targets (with its own kidney gate) is not given a second, ungated line.
+  if (woundRelated && (must ?? 0) >= 1 && !ctx.module.ownNutritionTargets) {
     const grams = w ? ` (about ${Math.round(w * 1.25)}–${Math.round(w * 1.5)} g protein a day for ${w} kg)` : '';
     items.push(L(`Protein 1.25–1.5 g/kg/day${grams} and energy 30–35 kcal/kg/day while the wound heals`, `MUST ${must} with a wound to heal (EPUAP/NPIAP 2019)`));
     if (isOneOf(a, 'core.cost_barrier', 'no', 'with_difficulty') || isOneOf(a, 'core.funding', 'out_of_pocket')) {

@@ -76,6 +76,12 @@ export interface EncounterField {
   /** Only shown when another field holds one of these values. */
   showWhen?: { field: string; equals: string[] };
   /**
+   * Fill this field from the patient record's value for another field id
+   * (procedure reviews: recordPrefill), e.g. a module's own Hb box from the
+   * record's 'core.hb' result when the module leaves the core box out.
+   */
+  prefillFrom?: string;
+  /**
    * Whether the note is incomplete without it.
    *
    * Used to compute completeness, never to block saving. A clinician

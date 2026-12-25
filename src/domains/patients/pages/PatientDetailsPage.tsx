@@ -37,6 +37,7 @@ import {
   LogOut,
   Presentation,
 } from 'lucide-react';
+import { sickleUlcerReviewHref } from '../../clinical/procedureReview/procedures/wound/sickleUlcerLink';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
 import { format } from 'date-fns';
@@ -850,6 +851,9 @@ export default function PatientDetailsPage() {
         <button type="button" onClick={() => setTakingSeries(true)} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-rose-700 hover:bg-rose-800 text-white inline-flex items-center justify-center gap-2" data-testid="quick-photo-series">
           <GalleryHorizontal size={18} aria-hidden="true" /> Photo series (camera)
         </button>
+        <Link to={sickleUlcerReviewHref(patient.id)} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-red-800 hover:bg-red-900 text-white inline-flex items-center justify-center gap-2" data-testid="quick-sickle-ulcer">
+          <Activity size={18} aria-hidden="true" /> Sickle cell ulcer care
+        </Link>
         <button type="button" onClick={() => setInviting(true)} className="col-span-2 px-3 py-2.5 text-sm font-semibold rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white inline-flex items-center justify-center gap-2" data-testid="quick-invite-specialties">
           <Users size={18} aria-hidden="true" /> Invite specialties (consult)
         </button>
@@ -1313,6 +1317,9 @@ export default function PatientDetailsPage() {
               <button type="button" onClick={() => { setShowMore(false); setTakingSeries(true); }} className="col-span-2 px-3 py-3 text-sm font-semibold rounded-lg bg-rose-700 text-white inline-flex items-center justify-center gap-2" data-testid="more-photo-series">
                 <GalleryHorizontal size={18} aria-hidden="true" /> Photo series (camera)
               </button>
+              <Link to={sickleUlcerReviewHref(patient.id)} onClick={() => setShowMore(false)} className="col-span-2 px-3 py-3 text-sm font-semibold rounded-lg bg-red-800 text-white inline-flex items-center justify-center gap-2" data-testid="more-sickle-ulcer">
+                <Activity size={18} aria-hidden="true" /> Sickle cell ulcer care
+              </Link>
               <button type="button" onClick={() => { setShowMore(false); setInviting(true); }} className="col-span-2 px-3 py-3 text-sm font-semibold rounded-lg bg-indigo-700 text-white inline-flex items-center justify-center gap-2" data-testid="more-invite-specialties">
                 <Users size={18} aria-hidden="true" /> Invite specialties (consult)
               </button>
