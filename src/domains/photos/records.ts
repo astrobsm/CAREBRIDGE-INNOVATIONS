@@ -64,15 +64,26 @@ export interface PatientPhoto {
   seriesId?: string;
   /** Waiting to be analysed (Photo series photos start as 'to_analyse'). */
   analysisStatus?: PhotoAnalysisStatus;
-  analysedAt?: string;
-  analysedById?: string;
-  analysedByName?: string;
+  /** Who last ticked it off, and when (cleared when it is put back on the list). */
+  analysedAt?: string | null;
+  analysedById?: string | null;
+  analysedByName?: string | null;
+  /** Every tick-off and put-back, oldest first; kept on the row so it syncs with it. */
+  analysisLog?: AnalysisLogEntry[];
   createdAt: string;
   updatedAt: string;
 }
 
 export const PHOTO_ANALYSIS_STATUSES = ['to_analyse', 'analysed'] as const;
 export type PhotoAnalysisStatus = typeof PHOTO_ANALYSIS_STATUSES[number];
+
+/** One step in a photo's "To analyse" history: ticked off, or put back on the list. */
+export interface AnalysisLogEntry {
+  action: 'analysed' | 'put_back';
+  at: string;
+  byId: string;
+  byName?: string;
+}
 
 /** Kinds the Photo series camera offers: both show the patient, so both need consent, and every photo reader takes them. */
 export const SERIES_KINDS: readonly PhotoKind[] = ['clinical', 'wound'];

@@ -118,7 +118,8 @@ describe('the To analyse list', () => {
 
   it('ticking one off records who and when', () => {
     const c = analysedChange(user, '2026-12-25T15:00:00Z');
-    expect(c).toEqual({ analysisStatus: 'analysed', analysedAt: '2026-12-25T15:00:00Z', analysedById: 'u-1', analysedByName: 'Test Doctor', updatedAt: '2026-12-25T15:00:00Z' });
+    expect(c).toEqual({ analysisStatus: 'analysed', analysedAt: '2026-12-25T15:00:00Z', analysedById: 'u-1', analysedByName: 'Test Doctor', updatedAt: '2026-12-25T15:00:00Z',
+      analysisLog: [{ action: 'analysed', at: '2026-12-25T15:00:00Z', byId: 'u-1', byName: 'Test Doctor' }] });
   });
 
   it('opens the wound monitor, scar, skin-graft and burns modules with the patient chosen', () => {

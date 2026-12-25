@@ -208,7 +208,7 @@ export function SnapshotPanel({ share, snapshot }: { share: WardShareMeta; snaps
               const src = photoSrc(ph);
               return src ? (
                 <figure key={i} className="w-28">
-                  <img src={src} alt={ph.caption || 'Wound photo'} className="h-28 w-28 rounded-lg object-cover border" />
+                  <img src={src} alt={ph.caption || 'Patient photo'} className="h-28 w-28 rounded-lg object-cover border" />
                   <figcaption className="text-[11px] text-gray-500">{[ph.caption, fmt(ph.takenAt)].filter(Boolean).join(' · ')}</figcaption>
                 </figure>
               ) : null;
