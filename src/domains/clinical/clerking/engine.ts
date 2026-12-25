@@ -24,6 +24,7 @@ import type { PathwayReview } from '../stagedCare/pathwayEngine';
 import { labText, labValues, steadyHbLower, whoAnaemiaHb, type PatientLabs } from './labs';
 import { expandedValues } from './profiles';
 import { woundRowsForPrint } from './woundSites';
+import { readStatus, statusPhrase } from '../../investigations/fieldStatus';
 import { examCopyTitle, examInstances, examSectionOf } from './examCopies';
 import {
   combinationsFor, comboModule, complaintModules, isVisible, ownAnswers, sharedAnswers, sharedQuestionsFor, visibleOptions,
@@ -46,6 +47,9 @@ type Answer = string | string[] | number | undefined | null;
 
 const isAnswered = (v: Answer) =>
   v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && v.length === 0);
+
+/** Answered for the completeness counts: a value, or "Not available" / "Requested" pressed (never read as a value). */
+const accountedFor = (answers: Record<string, unknown>, id: string) => isAnswered(answers[id] as Answer) || readStatus(answers, id) !== null;
 
 const asList = (v: Answer): string[] =>
   !isAnswered(v) ? [] : Array.isArray(v) ? v.map(String) : [String(v)];
@@ -495,12 +499,12 @@ export function completeness(data: ClerkingData, ctx: PatientContext): Completen
   if (data.complaints.length === 0) out.push({ section: 'Presenting complaints', missing: 'At least one presenting complaint', essential: true });
   for (const c of data.complaints) {
     if (!c.duration?.value) out.push({ section: c.label, missing: 'Duration', essential: true });
-    const unanswered = questionsForComplaint(c).flatMap(m => m.questions).filter(q => isVisible(q, c.answers) && !isAnswered(c.answers[q.id] as Answer));
+    const unanswered = questionsForComplaint(c).flatMap(m => m.questions).filter(q => isVisible(q, c.answers) && !accountedFor(c.answers, q.id));
     if (unanswered.length) out.push({ section: c.label, missing: `${unanswered.length} question(s) not answered`, essential: false });
   }
   for (const s of sharedSections(data.complaints, data.vitals)) {
     if (s.dismissed) continue;
-    const left = s.questions.filter(q => isVisible(q, s.answers) && !isAnswered(s.answers[q.id] as Answer)).length;
+    const left = s.questions.filter(q => isVisible(q, s.answers) && !accountedFor(s.answers, q.id)).length;
     if (left) out.push({ section: s.id === 'patient' ? 'About the patient' : s.title, missing: `${left} question(s) not answered`, essential: false });
   }
   if (!data.allergyStatus || data.allergyStatus === 'not_asked') out.push({ section: 'Allergies', missing: 'Allergy status (state NKDA explicitly if none)', essential: true });
@@ -521,7 +525,7 @@ export function completeness(data: ClerkingData, ctx: PatientContext): Completen
     const child = data.history?.paediatric || {};
     if (!isAnswered(child.paed_weight as Answer) && !isAnswered(data.vitals?.weight as Answer)) out.push({ section: 'Child history', missing: 'Weight today (every dose is by weight)', essential: false });
     if (!isAnswered(child.paed_imm_status as Answer)) out.push({ section: 'Child history', missing: 'Immunisation status (NPI)', essential: false });
-    const left = PAEDIATRIC_ADDON.history.questions.filter(q => isVisible(q, child) && !isAnswered(child[q.id] as Answer)).length;
+    const left = PAEDIATRIC_ADDON.history.questions.filter(q => isVisible(q, child) && !accountedFor(child, q.id)).length;
     if (left) out.push({ section: 'Child history', missing: `${left} child history question(s) not answered`, essential: false });
   }
   return out;
@@ -533,8 +537,12 @@ const ND = 'not documented';
 
 function answeredLines(qs: Question[], answers: Record<string, any> | undefined): string[] {
   if (!answers) return [];
-  return qs.filter(q => isVisible(q, answers) && isAnswered(answers[q.id])).flatMap(q => {
+  // "Not available" / "Request" pressed on an unanswered value (investigations/fieldStatus): said, never guessed.
+  const status = (q: Question) => (isAnswered(answers[q.id]) ? null : statusPhrase(readStatus(answers, q.id)));
+  return qs.filter(q => isVisible(q, answers) && (isAnswered(answers[q.id]) || status(q))).flatMap(q => {
     const v = answers[q.id];
+    const phrase = status(q);
+    if (phrase) return [`${q.label}: ${phrase}`];
     if (q.type === 'wound_rows') {
       const w = woundRowsForPrint(v, answers);
       return w ? [`${q.label}: ${w}`] : [];

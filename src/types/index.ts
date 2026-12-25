@@ -6185,6 +6185,12 @@ export interface InvestigationRequestItem {
   modifiers?: Record<string, any>;
   /** FK to Investigation row spawned on save (one-to-one) */
   investigationId?: string;
+  /**
+   * This test's own urgency, when one request mixes routine and urgent tests
+   * (requests made from a review). Absent on older requests: the bundle's
+   * priority then applies to every test. Saved inside the items JSON, no column.
+   */
+  priority?: 'routine' | 'urgent' | 'stat';
   /** Cached result status to drive the gate */
   resultStatus?: 'pending' | 'sample_collected' | 'processing' | 'completed' | 'cancelled';
   completedAt?: Date;

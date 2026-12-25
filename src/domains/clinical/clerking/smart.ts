@@ -23,6 +23,7 @@ import { MODULES } from './modules';
 import { COMPLAINT_BY_ID } from './complaints';
 import { DUPLICATE_OF, PATIENT_LEVEL_IDS, SHARED_GROUPS, SHARED_GROUP_SUPERSEDED, profileFor } from './profiles';
 import { COMBINATION_BY_ID, COMBINATION_QUESTION_IDS, activeCombinations, type ActiveCombination } from './combinations';
+import { STATUS_PREFIX } from '../../investigations/fieldStatus';
 
 type Answer = string | string[] | number | undefined | null;
 type Answers = Record<string, any>;
@@ -195,6 +196,8 @@ export function sharedAnswers(entries: Array<{ answers?: ComplaintEntry['answers
 let SHARED_IDS: Set<string> | null = null;
 /** Is this answer key a patient-level or combination question's? */
 export function isSharedId(id: string): boolean {
+  // A "Not available" / "Request" mark (investigations/fieldStatus) goes with its question.
+  if (id.startsWith(STATUS_PREFIX)) return isSharedId(id.slice(STATUS_PREFIX.length));
   if (!SHARED_IDS) {
     SHARED_IDS = new Set([...PATIENT_LEVEL_IDS, ...COMBINATION_QUESTION_IDS]);
     for (const m of Object.values(MODULES)) for (const q of m.questions) if (q.scope === 'patient') SHARED_IDS.add(q.id);

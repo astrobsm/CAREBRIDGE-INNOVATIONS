@@ -10,6 +10,8 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 import type { EncounterAnswers, EncounterField, FieldOption } from '../data/encounterModel';
+import { FieldStatusChips } from '../../investigations/components/FieldStatusChips';
+import type { FieldStatus } from '../../investigations/fieldStatus';
 
 /** Options in their groups, in the order the groups first appear; ungrouped under ''. */
 function groupOptions(options: FieldOption[]): Array<[string, FieldOption[]]> {
@@ -30,7 +32,15 @@ export const EncounterFieldInput: React.FC<{
   onOther: (t: string) => void;
   /** For quick picks: which fit the answers (field.suggestPicks, evaluated by the form). */
   suggested?: { values: string[]; note?: string } | null;
-}> = ({ field, value, otherText, onChange, onOther, suggested }) => {
+  /**
+   * "Not available" / "Request" under a value field (investigations/fieldStatus).
+   * Offered only when the form passes onStatus, i.e. a form whose last step
+   * collects the requests.
+   */
+  status?: FieldStatus | null;
+  onStatus?: (s: FieldStatus | null) => void;
+  statusDisabled?: boolean;
+}> = ({ field, value, otherText, onChange, onOther, suggested, status, onStatus, statusDisabled }) => {
   const selected = Array.isArray(value) ? value.map(String) : value != null ? [String(value)] : [];
 
   const toggleMulti = (option: string) => {
@@ -193,6 +203,14 @@ export const EncounterFieldInput: React.FC<{
           onChange={e => onOther(e.target.value)}
           placeholder="Anything the options above do not capture"
           className="w-full mt-1.5 border rounded-lg px-3 py-1.5 text-xs"
+        />
+      )}
+
+      {onStatus && (
+        <FieldStatusChips
+          field={{ id: field.id, label: field.label, kind: field.kind, unit: field.unit, options: (field.options ?? []).map(o => o.label) }}
+          status={status ?? null} hasValue={selected.length > 0 && !(selected.length === 1 && selected[0] === '')}
+          onStatus={onStatus} disabled={statusDisabled}
         />
       )}
     </div>

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { InvestigationRequestBundle, InvestigationRequestItem, Patient } from '../../../types';
 import { INVESTIGATION_CATALOG } from '../../../services/investigationRequestService';
-import { ageText, buildInvestigationRequestPdf, departmentTitle, investigationRequestFileName, isLabSection, modifierText, requestSections } from '../requestPdf';
+import { ageText, buildInvestigationRequestPdf, departmentTitle, investigationRequestFileName, isLabSection, modifierText, requestSections, sectionPriorityWord } from '../requestPdf';
 import { categoryOfText } from '../../surgery/preop/investigationBundle';
 
 const patient = {
@@ -113,6 +113,24 @@ describe('investigation request PDF', () => {
     expect(raw.split('For laboratory use').length - 1).toBe(2);
     expect(raw).toContain('request 1 of 2');
     expect(raw).toContain('request 2 of 2');
+  });
+
+  it('one request with mixed urgency: URGENT beside each urgent test, and the badge says how many', () => {
+    const urgent = (c: string) => ({ ...item(c), priority: 'urgent' as const });
+    const routine = (c: string) => ({ ...item(c), priority: 'routine' as const });
+    const b = bundle([urgent('hb'), routine('fbc'), routine('albumin'), routine('creatinine')]);
+    const s = requestSections(b);
+    expect(s.map(x => x.title)).toEqual(['Hematology', 'Biochemistry']);
+    expect(s[0].rows.map(r => [r.name.slice(0, 4), r.urgent])).toEqual([['Full', false], ['Hemo', true]]);
+    expect(sectionPriorityWord(s[0], b)).toEqual({ word: 'URGENT: 1 OF 2', urgent: true });
+    expect(sectionPriorityWord(s[1], b)).toEqual({ word: 'ROUTINE', urgent: false });
+    const raw = buildInvestigationRequestPdf(b, patient).output();
+    expect(raw).toContain('URGENT: 1 OF 2');
+    expect(raw.split('(URGENT)').length - 1).toBe(1);
+    // An older request (no per-test urgency) prints its own priority, and no per-test mark.
+    const old = bundle([item('hb'), item('albumin')]);
+    expect(requestSections(old).every(x => x.rows.every(r => !r.urgent))).toBe(true);
+    expect(sectionPriorityWord(requestSections(old)[0], old).word).toBe('URGENT');
   });
 
   it('ultrasound and echo each get their own page, for the department (not the laboratory)', () => {

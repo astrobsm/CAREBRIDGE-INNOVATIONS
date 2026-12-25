@@ -83,6 +83,12 @@ const InvestigationRequestsPage = () => {
                 </div>
                 <div className="text-xs text-gray-500">
                   {new Date(b.requestDate).toLocaleString()} · {b.priority.toUpperCase()}
+                  {(() => {
+                    // Tests with their own urgency (requests made from a review): say how many are urgent when mixed.
+                    const ticked = b.items.filter((it) => it.ticked);
+                    const u = ticked.filter((it) => it.priority === 'urgent' || it.priority === 'stat').length;
+                    return ticked.some((it) => it.priority) && u > 0 && u < ticked.length ? ` (${u} of ${ticked.length})` : null;
+                  })()}
                 </div>
               </div>
               <span className={`text-xs px-2 py-1 rounded ${statusBadge(b.status)}`}>{b.status}</span>

@@ -44,6 +44,7 @@ import { usePatientLabs, withLabs } from './usePatientLabs';
 import { StagedCareFollowUpSection, seedPathwayReviews } from '../stagedCare/StagedCareFollowUpSection';
 import { usePatientGateInput, usePatientImplants } from '../stagedCare/useStagedCare';
 import { followUpPlanInputs, reviewEvaluation } from '../../stagedCare/pathwayEngine';
+import RequestedTestsPanel from '../../../investigations/components/RequestedTestsPanel';
 
 /** The parts a reviewing doctor accepts or rejects. */
 const REVIEW_STEPS = ['Problem and plan review', 'Interval history and new complaints', 'Vitals and examination', 'Suggestions, plan and impression'];
@@ -477,6 +478,16 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             <div className="bg-white border rounded-lg px-3.5 py-3 max-h-[28rem] overflow-auto"><ReadableClerking text={narrative} /></div>
           </Section>
         </fieldset>
+        <div className="px-4 pb-3">
+          <RequestedTestsPanel patientId={patientId} answers={data} sourceKey={encounter ? `clerking:${encounter.id}` : null}
+            ensureSaved={async () => {
+              const s = readOnly && encounter ? encounter : await save();
+              return s ? { encounterId: s.id, sourceKey: `clerking:${s.id}` } : null;
+            }}
+            context="Requested during the follow-up review"
+            diagnosis={[...data.problems.map(p => p.label), ...data.newComplaints.map(c => c.label)].filter(Boolean).join('; ') || undefined}
+            hospitalId={hospitalId} signed={readOnly} />
+        </div>
 
         {!readOnly && (
           <div className="bg-white border-t px-4 py-3 flex flex-wrap items-center justify-between gap-2 sm:rounded-b-2xl">
