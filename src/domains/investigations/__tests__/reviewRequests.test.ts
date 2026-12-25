@@ -1,6 +1,7 @@
 /**
  * Creating real investigation requests from the tests requested during a
- * review: one bundle per urgency through the existing request service, never
+ * review: ONE request per review through the existing request service (each
+ * test keeps its own urgency, printed URGENT beside it), never
  * a test still open for the patient, and found again by the review's source
  * key. Against an in-memory stand-in for the device database. Fictional data.
  */
@@ -34,7 +35,7 @@ const base = { patientId: 'p1', hospitalId: 'h1', encounterId: 'e1', sourceKey: 
 beforeEach(() => { h.stores.investigations.clear(); h.stores.investigationRequestBundles.clear(); h.synced.length = 0; });
 
 describe('createRequestsFromReview', () => {
-  it('creates one bundle per urgency, with real investigation rows, and syncs them', async () => {
+  it('creates ONE request for mixed urgencies, each test keeping its own, with real investigation rows', async () => {
     const res = await createRequestsFromReview({
       ...base,
       lines: [
@@ -43,19 +44,25 @@ describe('createRequestsFromReview', () => {
         { code: 'duplex_ven', priority: 'urgent', fieldIds: ['sickle_cell_ulcer_review.duplex'] },
       ],
     }, user);
-    expect(res.bundles.map(b => b.priority)).toEqual(['urgent', 'routine']);
+    expect(res.bundles).toHaveLength(1);
+    const b = res.bundles[0];
+    // The request is urgent because one test is; urgent tests come first.
+    expect(b.priority).toBe('urgent');
+    expect(b.items.map(i => [i.code, i.priority])).toEqual([['duplex_ven', 'urgent'], ['hb', 'routine'], ['albumin', 'routine']]);
     expect(res.skipped).toEqual([]);
-    const routine = res.bundles[1];
-    expect(routine.items.map(i => i.code)).toEqual(['hb', 'albumin']);
-    expect(routine.items[1].modifiers).toEqual({ note: 'fasting not needed' });
-    expect(routine.sourceAssessmentId).toBe('review:e1');
-    expect(routine.encounterId).toBe('e1');
-    expect(routine.clinicalNotes).toBe('Requested during: Wound review');
-    expect(routine.status).toBe('requested');
+    expect(b.items[2].modifiers).toEqual({ note: 'fasting not needed' });
+    expect(b.sourceAssessmentId).toBe('review:e1');
+    expect(b.encounterId).toBe('e1');
+    expect(b.clinicalNotes).toBe('Requested during: Wound review');
+    expect(b.status).toBe('requested');
     expect(h.stores.investigations.size).toBe(3);
-    for (const inv of h.stores.investigations.values()) expect(inv.status).toBe('requested');
+    // Each investigation row carries its own test's urgency (the Investigations page reads it).
+    const rows = [...h.stores.investigations.values()];
+    for (const inv of rows) expect(inv.status).toBe('requested');
+    expect(rows.filter(r => r.priority === 'urgent').map(r => r.name)).toEqual([b.items[0].name]);
+    expect(rows.filter(r => r.priority === 'routine')).toHaveLength(2);
     expect(h.synced.filter(t => t === 'investigations')).toHaveLength(3);
-    expect(h.synced.filter(t => t === 'investigationRequestBundles')).toHaveLength(2);
+    expect(h.synced.filter(t => t === 'investigationRequestBundles')).toHaveLength(1);
   });
 
   it('pressed twice: nothing is requested again, and each test reports when it was', async () => {

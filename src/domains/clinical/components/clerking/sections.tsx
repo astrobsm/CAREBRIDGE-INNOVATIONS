@@ -18,6 +18,7 @@ import { AiFieldsDrafter } from '../../clerkingPlan/components/AiFieldsDrafter';
 import { fieldsFromTemplate, savedTemplateFor } from '../../clerkingPlan/savedTemplates';
 import { useSavedTemplates } from '../../clerkingPlan/savedTemplateStore';
 import { PriorTreatmentEditor } from '../stagedCare/PriorTreatmentEditor';
+import { isStatusKey, readStatus, STATUS_PREFIX } from '../../../investigations/fieldStatus';
 
 const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -71,7 +72,8 @@ export const ComplaintsEditor: React.FC<{
         const modules = questionsForComplaint(c);
         const visible = modules.flatMap(m => m.questions).filter(q => isVisible(q, c.answers));
         const total = visible.length;
-        const answered = visible.filter(q => { const v = c.answers[q.id]; return v !== undefined && v !== '' && !(Array.isArray(v) && !v.length); }).length;
+        // "Not available" / "Requested" counts as answered (investigations/fieldStatus).
+        const answered = visible.filter(q => { const v = c.answers[q.id]; return (v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)) || readStatus(c.answers, q.id) !== null; }).length;
         return (
           <div key={c.uid} className="border border-gray-200 rounded-xl bg-white">
             <div className="flex flex-wrap items-center gap-2 px-3 py-2.5">
@@ -220,7 +222,10 @@ export const ExamEditor: React.FC<{
       };
       const out = keys.map((key, i) => {
         const answers = exam[key] || {};
-        const answered = Object.values(answers).filter(v => v !== undefined && v !== '' && !(Array.isArray(v) && !v.length)).length;
+        // Each question once: its value, or its "Not available" / "Requested" mark (never both counted).
+        const has = (v: unknown) => v !== undefined && v !== null && v !== '' && !(Array.isArray(v) && !v.length);
+        const answered = Object.entries(answers).filter(([k, v]) => !isStatusKey(k) && has(v)).length
+          + Object.keys(answers).filter(k => isStatusKey(k) && !has(answers[k.slice(STATUS_PREFIX.length)])).length;
         return (
           <div key={key} data-testid={rep ? `exam-copy-${sid}` : undefined}>
             <Section title={examCopyTitle(key, i + 1, answers)} subtitle={focused ? 'Focused examination for the presenting complaint' : undefined}

@@ -486,7 +486,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             }}
             context="Requested during the follow-up review"
             diagnosis={[...data.problems.map(p => p.label), ...data.newComplaints.map(c => c.label)].filter(Boolean).join('; ') || undefined}
-            hospitalId={hospitalId} />
+            hospitalId={hospitalId} signed={readOnly} />
         </div>
 
         {!readOnly && (

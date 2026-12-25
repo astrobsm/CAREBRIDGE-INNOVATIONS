@@ -107,11 +107,16 @@ export function itemFor(line: RequestLine): InvestigationRequestItem | null {
   if (line.note?.trim()) modifiers.note = line.note.trim();
   return {
     id: uuidv4(), category: entry.category, group: entry.group, code: entry.item.code, name: entry.item.name, ticked: true,
+    priority: line.priority === 'urgent' ? 'urgent' : 'routine',
     ...(Object.keys(modifiers).length ? { modifiers } : {}),
   };
 }
 
-/** Create the requests (one bundle per urgency), skipping any still open, and sync them. */
+/**
+ * Create ONE request for the review, skipping any test still open, and sync it.
+ * Each test keeps its own urgency (item.priority, printed "URGENT" beside it);
+ * the request itself is urgent when any of its tests is.
+ */
 export async function createRequestsFromReview(input: CreateRequestsInput, user: User): Promise<CreateRequestsResult> {
   const codes = [...new Set(input.lines.map(l => l.code))];
   const open = await openRequestsFor(input.patientId, codes);
@@ -119,16 +124,18 @@ export async function createRequestsFromReview(input: CreateRequestsInput, user:
   const unknown = codes.filter(c => !catalogEntry(c));
   const bundles: InvestigationRequestBundle[] = [];
   const done = new Set<string>();
-  for (const priority of ['urgent', 'routine'] as const) {
-    const items: InvestigationRequestItem[] = [];
-    for (const line of input.lines) {
-      if (line.priority !== priority || open.has(line.code) || done.has(line.code)) continue;
-      const item = itemFor(line);
-      if (!item) continue;
-      done.add(line.code);
-      items.push(item);
-    }
-    if (!items.length) continue;
+  const items: InvestigationRequestItem[] = [];
+  // Urgent tests first, so they head their department's list.
+  const ordered = [...input.lines.filter(l => l.priority === 'urgent'), ...input.lines.filter(l => l.priority !== 'urgent')];
+  for (const line of ordered) {
+    if (open.has(line.code) || done.has(line.code)) continue;
+    const item = itemFor(line);
+    if (!item) continue;
+    done.add(line.code);
+    items.push(item);
+  }
+  if (items.length) {
+    const priority = items.some(i => i.priority === 'urgent') ? 'urgent' : 'routine';
     const draft = InvestigationRequestOps.newDraftBundle({
       patientId: input.patientId, hospitalId: input.hospitalId || user.hospitalId, requestedBy: user.id,
       requestedByName: nameOf(user), encounterId: input.encounterId, sourceModule: 'general',

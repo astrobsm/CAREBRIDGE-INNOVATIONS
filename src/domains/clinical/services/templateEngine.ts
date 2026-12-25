@@ -23,6 +23,14 @@ import { TEMPLATES, getTemplate, TEMPLATE_VERSION } from '../data/encounterTempl
 import { complaintLabel } from '../data/complaints';
 import { readStatus, statusPhrase } from '../../investigations/fieldStatus';
 
+/**
+ * Answered for the completeness check: a value, or "Not available" /
+ * "Requested" pressed. The plans and engines still read no value (they never
+ * read the mark), so nothing is guessed.
+ */
+const accountedFor = (answers: EncounterAnswers, id: string) =>
+  answeredValues(answers[id]).length > 0 || readStatus(answers, id) !== null;
+
 export { TEMPLATE_VERSION };
 
 // ── Matching ────────────────────────────────────────────────────────────────
@@ -212,13 +220,8 @@ export function completeness(
   template: EncounterTemplate, answers: EncounterAnswers,
 ): Completeness {
   const fields = visibleFields(template, answers).filter(f => f.important);
-  const answered = fields.filter(f => answeredValues(answers[f.id]).length > 0);
-  const missing = fields
-    .filter(f => answeredValues(answers[f.id]).length === 0)
-    .map(f => {
-      const phrase = statusPhrase(readStatus(answers, f.id));
-      return phrase ? `${f.label} (${phrase})` : f.label;
-    });
+  const answered = fields.filter(f => accountedFor(answers, f.id));
+  const missing = fields.filter(f => !accountedFor(answers, f.id)).map(f => f.label);
 
   return {
     percent: fields.length === 0 ? 100 : Math.round((answered.length / fields.length) * 100),

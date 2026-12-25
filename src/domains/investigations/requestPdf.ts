@@ -21,7 +21,21 @@ type RGB = [number, number, number];
 export interface RequestSection {
   category: string;
   title: string;
-  rows: { name: string; group: string; notes: string }[];
+  rows: { name: string; group: string; notes: string; /** Marked URGENT beside the test (its own urgency). */ urgent: boolean }[];
+}
+
+const isUrgent = (p: string | undefined) => p === 'urgent' || p === 'stat';
+
+/**
+ * The word on a page's priority badge. A request whose tests carry their own
+ * urgency shows "URGENT" when all are urgent and "URGENT: 2 OF 3" when mixed;
+ * older requests show the request's priority.
+ */
+export function sectionPriorityWord(section: RequestSection, bundle: Pick<InvestigationRequestBundle, 'items' | 'priority'>): { word: string; urgent: boolean } {
+  if (!bundle.items.some(i => i.priority)) return { word: (bundle.priority || 'routine').toUpperCase(), urgent: isUrgent(bundle.priority) };
+  const u = section.rows.filter(r => r.urgent).length;
+  if (!u) return { word: 'ROUTINE', urgent: false };
+  return { word: u === section.rows.length ? 'URGENT' : `URGENT: ${u} OF ${section.rows.length}`, urgent: true };
 }
 
 /** "Laboratory Request — Hematology" → "Hematology". */
@@ -58,7 +72,7 @@ export function requestSections(bundle: Pick<InvestigationRequestBundle, 'items'
       sec = { category: it.category, title: cat ? departmentTitle(cat.title) : String(it.category || 'Other'), rows: [] };
       out.push(sec);
     }
-    sec.rows.push({ name: it.name, group: it.group || '', notes: modifierText(it.modifiers) });
+    sec.rows.push({ name: it.name, group: it.group || '', notes: modifierText(it.modifiers), urgent: isUrgent(it.priority) });
   }
   return out;
 }
@@ -102,10 +116,11 @@ export function buildInvestigationRequestPdf(bundle: InvestigationRequestBundle,
 
   let y = 0;
   // ── Header and patient panel (at the top of every section's first page) ──
-  const top = (subtitle: string) => {
+  const top = (subtitle: string, section?: RequestSection) => {
     y = addBrandedHeader(doc, { title: 'Investigation request', subtitle, hospitalName }, { includeDate: false });
-    const pr = PRIORITY_RGB[bundle.priority] ?? PRIORITY_RGB.routine;
-    const prWord = bundle.priority.toUpperCase();
+    const badge = section ? sectionPriorityWord(section, bundle) : { word: (bundle.priority || 'routine').toUpperCase(), urgent: isUrgent(bundle.priority) };
+    const pr = section && bundle.items.some(i => i.priority) ? (badge.urgent ? PRIORITY_RGB.urgent : PRIORITY_RGB.routine) : (PRIORITY_RGB[bundle.priority] ?? PRIORITY_RGB.routine);
+    const prWord = badge.word;
     font(10, 'bold', [255, 255, 255]);
     const bw = doc.getTextWidth(prWord) + 8;
     doc.setFillColor(...pr);
@@ -190,7 +205,7 @@ export function buildInvestigationRequestPdf(bundle: InvestigationRequestBundle,
   sections.forEach((s, si) => {
     if (si > 0) doc.addPage();
     const many = sections.length > 1 ? ` · request ${si + 1} of ${sections.length}` : '';
-    top(`${s.title}: ${s.rows.length} test${s.rows.length === 1 ? '' : 's'}${many}`);
+    top(`${s.title}: ${s.rows.length} test${s.rows.length === 1 ? '' : 's'}${many}`, s);
     font(12, 'bold'); doc.text('Tests requested', M, y); y += 4;
     tableHead();
     const deptBar = (cont: boolean) => {
@@ -207,14 +222,17 @@ export function buildInvestigationRequestPdf(bundle: InvestigationRequestBundle,
       const tl = lines(r.name, cols.group - cols.test - 3);
       font(8.5);
       const gl = lines(r.group, cols.notes - cols.group - 3);
-      const nl = r.notes ? lines(r.notes, cols.box - cols.notes - 4) : [];
+      const nl = [...(r.urgent ? ['URGENT'] : []), ...(r.notes ? lines(r.notes, cols.box - cols.notes - 4) : [])];
       const rh = Math.max(tl.length * 4, gl.length * 3.5, nl.length * 3.5) + 1.6;
       if (y + rh > BOTTOM) { newPage(); tableHead(); deptBar(true); }
       if (i % 2) { doc.setFillColor(249, 250, 251); doc.rect(M, y, CW, rh, 'F'); }
       font(8.5, 'normal', [107, 114, 128]); doc.text(String(i + 1), cols.no, y + 3.9);
       font(9.5); tl.forEach((l, j) => doc.text(l, cols.test, y + 3.9 + j * 4));
       font(8.5, 'normal', [75, 85, 99]); gl.forEach((l, j) => doc.text(l, cols.group, y + 3.8 + j * 3.5));
-      font(8.5, 'italic'); nl.forEach((l, j) => doc.text(l, cols.notes, y + 3.8 + j * 3.5));
+      nl.forEach((l, j) => {
+        if (r.urgent && j === 0) font(8.5, 'bold', PRIORITY_RGB.stat); else font(8.5, 'italic');
+        doc.text(l, cols.notes, y + 3.8 + j * 3.5);
+      });
       doc.setDrawColor(107, 114, 128); doc.setLineWidth(0.25); doc.rect(cols.box, y + 1, 3.4, 3.4);
       doc.setDrawColor(229, 231, 235); doc.setLineWidth(0.2); doc.line(M, y + rh, W - M, y + rh);
       y += rh;

@@ -411,7 +411,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
                 }}
                 context="Requested during the consultation (clerking)"
                 diagnosis={data.complaints.map(c => c.label).filter(Boolean).join('; ') || undefined}
-                hospitalId={hospitalId} />
+                hospitalId={hospitalId} signed={readOnly} />
             </div>
           )}
         </div>

@@ -7,7 +7,7 @@
 import { describe, it, expect } from 'vitest';
 import { ALL_RULE_CODES, catalogEntry, isValueField, requestTestsFor } from '../fieldRequests';
 import {
-  collectRequested, encodeStatus, parseStatus, readStatus, statusKey, withStatus, withValue,
+  collectRequested, encodeStatus, parseStatus, readStatus, statusKey, withStatus, withValue, type FieldStatus,
 } from '../fieldStatus';
 import { PROCEDURE_MODULES } from '../../clinical/procedureReview/registry';
 import { composeTemplate } from '../../clinical/procedureReview/engine';
@@ -16,7 +16,8 @@ import { completeness, renderFieldValue } from '../../clinical/services/template
 import { scuInputFrom } from '../../clinical/procedureReview/procedures/wound/sickleCellUlcerReview';
 import { adult } from '../../clinical/procedureReview/__tests__/fixtures';
 import type { EncounterField } from '../../clinical/data/encounterModel';
-import { emptyClerking, generateNarrative } from '../../clinical/clerking/engine';
+import { completeness as clerkingCompleteness, emptyClerking, generateNarrative, isVisible, questionsForComplaint, sharedSections } from '../../clinical/clerking/engine';
+import { setSharedAnswer } from '../../clinical/clerking/smart';
 
 const codesOf = (f: { id: string; label: string; kind: string; options?: string[] }) => requestTestsFor(f)?.map(t => t.code) ?? null;
 
@@ -54,6 +55,21 @@ describe('field → catalogue test', () => {
     expect(f('duplex', 'Venous duplex', 'select', ['Reflux present', 'No reflux', 'Not done'])).toEqual(['duplex_ven']);
     expect(f('albuminuria', 'Urine albumin', 'select', ['None', 'Present', 'Marked', 'Not tested'])).toEqual(['acr']);
     expect(codesOf({ id: 'core.albumin', label: 'Serum albumin', kind: 'number' })).toEqual(['albumin']);
+  });
+
+  it('the five tests added to the catalogue (owner, 25 Dec) can be requested', () => {
+    const f = (id: string, label: string) => codesOf({ id: `sickle_cell_ulcer_review.${id}`, label, kind: 'number' });
+    expect(f('retics', 'Reticulocytes')).toEqual(['reticulocytes']);
+    expect(f('ldh', 'LDH')).toEqual(['ldh']);
+    expect(f('zinc', 'Zinc')).toEqual(['zinc']);
+    expect(codesOf({ id: 'core.prealbumin', label: 'Prealbumin (if available)', kind: 'number' })).toEqual(['prealbumin']);
+    expect(codesOf({ id: 'x.cohb', label: 'Carboxyhaemoglobin (COHb)', kind: 'number' })).toEqual(['cohb']);
+    expect(catalogEntry('reticulocytes')?.category).toBe('hematology');
+    for (const c of ['ldh', 'zinc', 'prealbumin', 'cohb']) expect(catalogEntry(c)?.category).toBe('biochemistry');
+    // Not a lactate request, and not the reticulocyte index or a zinc dose.
+    expect(codesOf({ id: 'x.l', label: 'Lactate dehydrogenase', kind: 'number' })).toEqual(['ldh']);
+    expect(codesOf({ id: 'x.r', label: 'Reticulocyte production index', kind: 'number' })).toBeNull();
+    expect(codesOf({ id: 'x.z', label: 'Zinc dose', kind: 'number' })).toBeNull();
   });
 
   it('offers no Request for bedside measures, history values or things that are not tests', () => {
@@ -144,11 +160,41 @@ describe('the note and the engines', () => {
     expect(renderFieldValue(albumin, { 'core.albumin': 30 })).toBe('Serum albumin: 30 g/L');
   });
 
-  it('completeness still counts it as missing, saying why', () => {
+  it('completeness counts a requested or not-available field as answered (the engines still read no value)', () => {
     const tpl = { id: 't', name: 'T', summary: '', complaints: [], sections: [{ id: 's', title: 'S', fields: [albumin] }] } as any;
-    const c = completeness(tpl, withStatus({}, albumin.id, { kind: 'req', codes: ['albumin'] }));
-    expect(c.answered).toBe(0);
-    expect(c.missing).toEqual(['Serum albumin (requested)']);
+    const marks: FieldStatus[] = [{ kind: 'req', codes: ['albumin'] }, { kind: 'na' }];
+    for (const s of marks) {
+      const c = completeness(tpl, withStatus({}, albumin.id, s));
+      expect(c.answered).toBe(1);
+      expect(c.missing).toEqual([]);
+    }
+    expect(completeness(tpl, {}).missing).toEqual(['Serum albumin']);
+  });
+
+  it('the clerking completeness counts a marked question as answered', () => {
+    const d = emptyClerking();
+    d.complaints = [{ uid: '1', complaintId: 'rif_pain', label: 'Right lower abdominal pain', duration: { value: 2, unit: 'days' }, answers: {} }];
+    const before = clerkingCompleteness(d, {}).find(x => x.section === 'Right lower abdominal pain');
+    const qs = questionsForComplaint(d.complaints[0]).flatMap(m => m.questions).filter(q => isVisible(q, d.complaints[0].answers));
+    d.complaints[0].answers = Object.fromEntries(qs.map(q => [statusKey(q.id), 'na']));
+    const after = clerkingCompleteness(d, {}).find(x => x.section === 'Right lower abdominal pain');
+    expect(before?.missing).toMatch(/question\(s\) not answered/);
+    expect(after).toBeUndefined();
+  });
+
+  it('an "About the patient" mark is kept with every complaint and shown in the shared section', () => {
+    const two = [
+      { uid: '1', complaintId: 'limb_injury', label: 'Limb injury', duration: { value: 1, unit: 'days' }, answers: {} },
+      { uid: '2', complaintId: 'rta', label: 'Road traffic injury', duration: { value: 1, unit: 'days' }, answers: {} },
+    ] as any[];
+    const marked = setSharedAnswer(two, statusKey('ot_last_meal'), 'na');
+    for (const c of marked) expect(readStatus(c.answers, 'ot_last_meal')).toEqual({ kind: 'na' });
+    const patient = sharedSections(marked).find(s => s.id === 'patient');
+    expect(patient?.questions.some(q => q.id === 'ot_last_meal')).toBe(true);
+    expect(readStatus(patient!.answers, 'ot_last_meal')).toEqual({ kind: 'na' });
+    // Cleared again everywhere.
+    const cleared = setSharedAnswer(marked, statusKey('ot_last_meal'), undefined);
+    expect(readStatus(sharedSections(cleared).find(s => s.id === 'patient')!.answers, 'ot_last_meal')).toBeNull();
   });
 
   it('the clerking note says it too, for a condition examination question', () => {

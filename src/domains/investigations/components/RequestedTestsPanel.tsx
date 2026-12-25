@@ -5,10 +5,12 @@
  * routine / urgent and an optional note. "Create requests and print" saves the
  * review first (so the requests link to it), creates real investigation
  * requests (reviewRequests.ts) and downloads the existing A4 request PDF for
- * the patient to take to the laboratory or the scan. A test still open for
+ * the patient to take to the laboratory or the scan: one request for the whole
+ * review, urgent tests marked URGENT beside them. A test still open for
  * this patient is shown as already requested, with its date, and is not
  * requested again. Afterwards the requests made from this review are listed,
- * each with a reprint button.
+ * each with a reprint button. Once the review is signed the panel only
+ * reprints: new requests are made before signing.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
@@ -41,7 +43,9 @@ export const RequestedTestsPanel: React.FC<{
   hospitalId?: string;
   hospitalName?: string;
   disabled?: boolean;
-}> = ({ patientId, patient, answers, sourceKey, ensureSaved, context, diagnosis, hospitalId, hospitalName, disabled }) => {
+  /** The review or clerking is signed: reprint only, no new requests. */
+  signed?: boolean;
+}> = ({ patientId, patient, answers, sourceKey, ensureSaved, context, diagnosis, hospitalId, hospitalName, disabled, signed }) => {
   const { user } = useAuth();
   const requested = useMemo(() => collectRequested(answers), [answers]);
   const codesKey = requested.map(r => r.code).join(',');
@@ -78,7 +82,7 @@ export const RequestedTestsPanel: React.FC<{
   };
 
   const create = async () => {
-    if (!user || !chosen.length) return;
+    if (!user || !chosen.length || signed) return;
     setBusy(true);
     try {
       const saved = await ensureSaved();
@@ -90,7 +94,8 @@ export const RequestedTestsPanel: React.FC<{
       }, user);
       for (const b of res.bundles) await print(b);
       const n = res.bundles.reduce((k, b) => k + b.items.length, 0);
-      if (n) toast.success(`${n} test${n === 1 ? '' : 's'} requested; the request PDF is downloading`);
+      const u = res.bundles.reduce((k, b) => k + b.items.filter(i => i.priority === 'urgent').length, 0);
+      if (n) toast.success(`${n} test${n === 1 ? '' : 's'} requested${u ? ` (${u} urgent)` : ''}; the request PDF is downloading`);
       if (res.skipped.length) toast(`${res.skipped.length} already requested, not requested again`);
       setRefresh(x => x + 1);
     } catch (e) {
@@ -116,7 +121,7 @@ export const RequestedTestsPanel: React.FC<{
               <li key={r.code} className="border rounded-lg p-2" data-testid={`rq-line-${r.code}`}>
                 <div className="flex flex-wrap items-center gap-2">
                   <label className="flex items-center gap-2 text-sm text-gray-800 min-w-0 flex-1">
-                    <input type="checkbox" disabled={!!already || disabled} checked={!already && !untick.has(r.code)}
+                    <input type="checkbox" disabled={!!already || disabled || signed} checked={!already && !signed && !untick.has(r.code)}
                       onChange={() => setUntick(s => { const n = new Set(s); if (n.has(r.code)) n.delete(r.code); else n.add(r.code); return n; })} />
                     <span className="break-words">{name}</span>
                   </label>
@@ -124,6 +129,8 @@ export const RequestedTestsPanel: React.FC<{
                     <span className="text-[11px] text-gray-500" data-testid={`rq-already-${r.code}`}>
                       {done ? 'Requested from this review' : 'Already requested'} on {day(already.at)}
                     </span>
+                  ) : signed ? (
+                    <span className="text-[11px] text-gray-500">Not requested</span>
                   ) : (
                     <select aria-label={`Urgency for ${name}`} disabled={disabled} value={urgent.has(r.code) ? 'urgent' : 'routine'}
                       onChange={e => setUrgent(s => { const n = new Set(s); if (e.target.value === 'urgent') n.add(r.code); else n.delete(r.code); return n; })}
@@ -133,7 +140,7 @@ export const RequestedTestsPanel: React.FC<{
                     </select>
                   )}
                 </div>
-                {!already && (
+                {!already && !signed && (
                   <input type="text" aria-label={`Note for ${name}`} placeholder="Note (optional)" disabled={disabled}
                     value={notes[r.code] ?? ''} onChange={e => setNotes(m => ({ ...m, [r.code]: e.target.value }))}
                     className="mt-1.5 w-full border rounded-md px-2 py-1 text-xs" maxLength={200} />
@@ -143,7 +150,12 @@ export const RequestedTestsPanel: React.FC<{
           })}
         </ul>
       )}
-      {pending.length > 0 && (
+      {pending.length > 0 && signed && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1.5" data-testid="rq-signed">
+          Create requests before signing. This one is signed, so it can only reprint the requests it made.
+        </p>
+      )}
+      {pending.length > 0 && !signed && (
         <button type="button" onClick={() => { void create(); }} disabled={busy || disabled || !chosen.length || !user}
           className="px-4 py-2 bg-teal-700 text-white rounded-lg text-sm flex items-center gap-2 disabled:opacity-50" data-testid="rq-create">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />} Create requests and print ({chosen.length})
@@ -155,7 +167,7 @@ export const RequestedTestsPanel: React.FC<{
           {made.map(b => (
             <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 text-xs bg-teal-50 rounded-lg px-2 py-1.5">
               <span className="text-teal-900">
-                {day(new Date(b.requestDate))} · {b.priority === 'urgent' ? 'Urgent' : 'Routine'} · {b.items.filter(i => i.ticked).map(i => i.name).join(', ')}
+                {day(new Date(b.requestDate))} · {b.items.filter(i => i.ticked).map(i => (i.priority ?? b.priority) === 'urgent' ? `${i.name} (urgent)` : i.name).join(', ')}
               </span>
               <button type="button" onClick={() => { void print(b); }} className="px-2 py-1 rounded-md border border-teal-300 bg-white text-teal-800 flex items-center gap-1" data-testid="rq-reprint">
                 <Printer className="w-3 h-3" /> Reprint

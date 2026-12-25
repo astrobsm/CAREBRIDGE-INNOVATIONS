@@ -664,7 +664,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
             return s ? { encounterId: s.id, sourceKey: `review:${s.id}` } : null;
           }}
           context={`Requested during: ${reading.template.name}`} diagnosis={reading.template.name}
-          hospitalId={hospitalId} hospitalName={hospitalName} />
+          hospitalId={hospitalId} hospitalName={hospitalName} signed={locked} />
       )}
 
       {/* Bottom navigation */}
