@@ -553,6 +553,41 @@ export interface ProtocolReport {
   numbers?: Record<string, number | null>;
 }
 
+/** One heading of a drafted protocol plan (protocol section 13 order). */
+export interface ProtocolDraftSection {
+  heading: string;
+  text: string;
+}
+
+/**
+ * A plan drafted for a module's protocol (e.g. the sickle cell ulcer
+ * module's "Draft plan"), checked against the rules and edited by the
+ * clinician. Kept on the review; only an approved draft is printed.
+ */
+export interface ProtocolDraft {
+  /** The protocol task, e.g. PLAN, REVIEW, HANDOUT. */
+  task: string;
+  /** Handout language (HANDOUT only). */
+  language?: string;
+  /** As edited. */
+  sections: ProtocolDraftSection[];
+  /** As drafted, before any edit. */
+  original: ProtocolDraftSection[];
+  /** The rules' figures when the draft was made: a change means draft again. */
+  numbersAtDraft: Record<string, number | null>;
+  promptVersion: string;
+  status: 'draft' | 'approved';
+  requestedBy: string;
+  requestedByName?: string;
+  requestedAt: string;
+  editedByName?: string;
+  editedAt?: string;
+  approvedBy?: string;
+  approvedByName?: string;
+  approvedRole?: string;
+  approvedAt?: string;
+}
+
 // ── The composed template and the stored review ─────────────────────────────
 
 /** A section in a composed template, marked with where it came from. */
@@ -616,6 +651,8 @@ export interface StoredProcedureReview {
   linkedWoundId?: string;
   /** The module's protocol report as computed at the last save (ProcedureModule.protocolReport). */
   protocol?: ProtocolReport | null;
+  /** A drafted plan for the protocol, checked against the rules (stage 2 of the sickle cell ulcer module). */
+  protocolDraft?: ProtocolDraft;
   /**
    * The photograph the wound was measured on in this review ("Measure from a
    * photograph"): the annotated frame and the scale used, kept with the review.

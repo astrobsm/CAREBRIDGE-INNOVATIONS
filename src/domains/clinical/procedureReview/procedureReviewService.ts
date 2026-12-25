@@ -25,7 +25,7 @@ import { actorOf } from '../services/clerkingService';
 import { submitPlan } from '../scribe/scribeService';
 import type { EncounterAnswers } from '../data/encounterModel';
 import type { PDFPatientInfo } from '../../../utils/pdfUtils';
-import type { CounsellingRecord, PlanEdits, ReviewPhase, StoredProcedureReview } from './types';
+import type { CounsellingRecord, PlanEdits, ProtocolDraft, ReviewPhase, StoredProcedureReview } from './types';
 import type { ReviewMeasurementPhoto } from './photoMeasure';
 import { getModule } from './registry';
 import { computeReview, toStored, type ComputeInput } from './compute';
@@ -186,6 +186,28 @@ export async function submitReview(id: string, version: number | undefined, user
       }, uuidv4, ts));
     await putRiskRows(rows).catch(e => console.warn('[procedure review] risk rows not saved', e));
   }
+  return enc;
+}
+
+/**
+ * Keep a drafted protocol plan on the review (a new draft, an edit, or an
+ * approval). Only while the review can still be edited: a signed review is
+ * not changed; add a follow-up review instead. Drafting and editing follow the
+ * review's edit rule (the author, or a registrar / consultant); approving is
+ * checked by the caller (the approving roles) and needs only an open review.
+ */
+export async function setProtocolDraft(id: string, draft: ProtocolDraft, user: User, mode: 'edit' | 'approve' = 'edit'): Promise<ReviewedEncounter> {
+  const existing = await db.clinicalEncounters.get(id);
+  const prev = existing?.procedureReview;
+  if (!existing || !prev) throw new ClerkingError('Encounter not found', 404);
+  if (mode === 'edit') assertCanEditRecord(prev, prev.version, actorOf(user));
+  else if (!['draft', 'pending_review'].includes(prev.status)) throw new ClerkingError('This review is signed. Add a follow-up review instead.', 409);
+  const enc = {
+    ...existing, updatedAt: new Date(nowIso()),
+    procedureReview: { ...prev, protocolDraft: draft, version: prev.version + 1 },
+  } as ReviewedEncounter;
+  await write(enc);
+  if (mode === 'approve') void logAuditEvent(user.id, 'approve', 'clinical_encounters', id, { newValue: { protocolDraft: draft.task } });
   return enc;
 }
 

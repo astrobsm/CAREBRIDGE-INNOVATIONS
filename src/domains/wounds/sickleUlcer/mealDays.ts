@@ -13,7 +13,24 @@
  */
 import type { DayPlan } from '../../../data/nigerianFoods';
 import { sevenDayPlan } from '../../calculators/engine/hub/nutritionCommon';
-import type { ScuMeals } from './engine';
+import type { ScuMeals, ScuResult } from './engine';
+import { FRUIT_VEG_PORTIONS } from './protocol';
+
+export const MEALS = ['breakfast', 'midMorningSnack', 'lunch', 'afternoonSnack', 'dinner'] as const;
+
+export function shoppingList(plan: ScuMealPlan): string[] {
+  const names = new Set<string>();
+  for (const d of plan.days) for (const k of MEALS) for (const i of d[k].items) names.add(i.name);
+  return [...names].sort((a, b) => a.localeCompare(b));
+}
+
+export function weekGoals(r: ScuResult): string[] {
+  return [
+    'A protein food in every meal',
+    r.fluids.gate === 'target' && r.fluids.cups ? `${r.fluids.cups[0]} cups (250 mL) of fluid a day, spread from waking to evening` : 'Drink as the clinician advises',
+    `At least ${FRUIT_VEG_PORTIONS} portions of fruit and vegetables a day`,
+  ];
+}
 
 export interface ScuDayCheck {
   day: string;

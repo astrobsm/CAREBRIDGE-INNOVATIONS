@@ -766,7 +766,7 @@ export class AIWoundMeasurementService {
     if (aiArea && result.area > 0 && result.scaleReliable) {
       const r = aiArea / result.area;
       if (r > 2 || r < 0.5) {
-        merged.warnings.push(`AI area estimate (${aiArea.toFixed(1)} cm²) differs from the measured ${result.area} cm² — re-check the scale reference.`);
+        merged.warnings.push(`Automatic area estimate (${aiArea.toFixed(1)} cm²) differs from the measured ${result.area} cm² — re-check the scale reference.`);
       }
     }
     return merged;

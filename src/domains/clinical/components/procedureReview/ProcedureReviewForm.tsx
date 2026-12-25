@@ -44,12 +44,16 @@ import { counsellingGaps, emptyCounselling } from '../../procedureReview/consent
 import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureReview/pdf';
 import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment, seriesFromAssessments } from '../../procedureReview/woundLink';
 import { ProtocolReportView } from './ProtocolReportView';
-import { SICKLE_ULCER_MODULE_ID, scuResultFor } from '../../procedureReview/procedures/wound/sickleCellUlcerReview';
+import { SICKLE_ULCER_MODULE_ID, scuInputFrom, scuResultFor } from '../../procedureReview/procedures/wound/sickleCellUlcerReview';
 import SickleUlcerMealPlan from '../../../wounds/sickleUlcer/SickleUlcerMealPlan';
+import SickleUlcerDraftPanel from '../../../wounds/sickleUlcer/SickleUlcerDraftPanel';
+import SickleUlcerHandoutPanel from '../../../wounds/sickleUlcer/SickleUlcerHandoutPanel';
+import { scuPdfProtocol } from '../../../wounds/sickleUlcer/scuPdf';
+import type { ProtocolDraft } from '../../procedureReview/types';
 import type { ReviewMeasurementPhoto } from '../../procedureReview/photoMeasure';
 import { ReviewPhotoMeasure } from './ReviewPhotoMeasure';
 import {
-  markReviewInError, saveReview, submitReview, submitReviewPlan, type ReviewedEncounter,
+  markReviewInError, saveReview, setProtocolDraft, submitReview, submitReviewPlan, type ReviewedEncounter,
 } from '../../procedureReview/procedureReviewService';
 import type { CounsellingRecord, ReviewPhase, WoundSeriesPoint } from '../../procedureReview/types';
 import { getWoundTimeline, listWounds } from '../../../wounds/services/woundMonitorService';
@@ -245,6 +249,21 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     finally { setBusy(null); }
   };
 
+  // The sickle cell ulcer review's rules input and result, for the drafted plan and the handout.
+  const scu = useMemo(() => {
+    if (!computed || module?.id !== SICKLE_ULCER_MODULE_ID) return null;
+    const extra = computed.context.protocolExtra ?? {};
+    return { input: scuInputFrom(computed.context, extra, new Date().toISOString()), result: scuResultFor(computed.context, extra) };
+  }, [computed, module?.id]);
+
+  // Keep a drafted plan on the saved review.
+  const storeDraft = async (encounterId: string, d: ProtocolDraft, mode: 'edit' | 'approve') => {
+    if (!user) throw new Error('Sign in first');
+    const done = await setProtocolDraft(encounterId, d, user, mode);
+    setEnc(done);
+    onSaved?.(done);
+  };
+
   const markError = async () => {
     if (!user || !enc) return;
     const reason = window.prompt('Why is this review being marked entered in error?');
@@ -265,7 +284,8 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       status: review?.status ?? 'draft', signedByName: review?.signedByName, signedAt: review?.signedAt,
       createdByName: review?.createdByName ?? actor?.name,
     },
-    protocol: computed.protocol,
+    // The sickle cell ulcer review adds its approved drafted plan and the 7-day meal plan.
+    protocol: computed.protocol && scu ? scuPdfProtocol(computed.protocol, scu.result, review?.protocolDraft) : computed.protocol,
   } : null;
 
   // Export downloads the full clinician PDF. WhatsApp goes to the patient's
@@ -492,6 +512,12 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           {module.id === SICKLE_ULCER_MODULE_ID && (
             <SickleUlcerMealPlan result={scuResultFor(computed.context, computed.context.protocolExtra)} />
           )}
+          {scu && (
+            <SickleUlcerDraftPanel patient={patient} user={user ?? null} input={scu.input} result={scu.result}
+              draft={review?.protocolDraft} editable={!locked} encounterId={enc?.id}
+              ensureSaved={async () => (locked ? enc ?? null : await save())} store={storeDraft} />
+          )}
+          {scu && <SickleUlcerHandoutPanel result={scu.result} />}
         </ProtocolReportView>
       )}
       {step === 'plan' && (
