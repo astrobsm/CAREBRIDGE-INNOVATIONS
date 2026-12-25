@@ -69,6 +69,18 @@ to run again.
     takes video consultations). Run it after file 19: it refuses to run before
     the feedback file. It changes only the booking function; no table or data
     changes.
+21. `20270128100000_teleconsult_patient_photos.sql` (photos the patient sends
+    before the visit, from the private page: at most 10 per booking, while it
+    is confirmed and paid, until the call ends). Run it after file 20 **and**
+    after `20270127100000_patient_photo_analysis.sql` (the photo series
+    columns): it refuses to run before either. It adds one table, one trigger
+    on the bookings and ten functions; it redefines no existing function
+    and changes no existing data. Keeping: once the booking is matched to a
+    patient the photos are filed in that patient's record (patient_photos,
+    "to analyse") and are never deleted by the automatic deletion; the
+    booking's own copy goes only with a booking that the deletion run removes
+    (never a visit, or a practice booking), so photos of a booking that was
+    never matched go with it, 1 year after. No deletion function is changed.
 
 Then check that the older tables are locked down (master prompt, section 10):
 

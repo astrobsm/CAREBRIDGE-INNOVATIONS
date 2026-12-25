@@ -42,6 +42,7 @@ All of it is in the practice's Supabase database unless it says otherwise.
 | **Guardian** (patients under 18): name, relationship, phone | Parental consent and contact | As the booking | As the booking |
 | **Pilot invitation:** mobile number, optional name, optional patient record and doctor, who made or revoked it, when it was used | To let only invited patients book during the pilot | **Deleted 1 year after it was used, revoked or ran out.** The booking keeps a line saying it came from an invitation. Only the link's hash is stored. | Staff who may book, at that hospital. The link shows the patient only the name, the doctor and the last 4 digits of the number. |
 | **Feedback after the call** (optional): video and sound 1 to 5, problem dealt with (yes / partly / no), would use video again (yes / maybe / no), an optional comment of up to 500 characters, or that the patient said no thanks | To improve the service | **Deleted 1 year after it was given** (DRAFT period). The booking keeps a line saying feedback was given or declined, without the answers. | Staff with the payments roles, in the Report tab: counts, and comments with the date and the doctor only, never the patient's name, phone or booking reference. No direct table access. |
+| **Photos from the patient** (optional, at most 10 per booking): the photos, what they show (wound / other), an optional body site, the consent version ticked, the time, network address and browser | So the doctor can see the problem before and during the call | Once the booking is matched to a patient: **in the medical record, as any clinical photo**, marked "to analyse". The booking's own copy keeps no picture after that. A booking never matched: deleted with the booking (an unfinished one 1 year after its time, a practice booking after 7 days). | The patient (link and PIN, thumbnails only, until the call ends); hospital staff through the server; in the record, as any clinical photo. No direct table access. |
 | **Link and PIN** | Patient access without an account | As the booking. Only hashes are stored. | Nobody: staff cannot read the hashes. Staff can issue a new link or PIN, which is shown to them once. |
 | **Receipt picture**, payer name, amount, date, bank reference | To confirm the payment | **Picture deleted 90 days after the payment is decided.** The payer, amount, date and bank reference are kept. | Picture: **payments roles only**, and each view is logged. Other details: hospital staff. |
 | **Network address and browser** of a booking or receipt request | Rate limits and fraud checks | Booking rate-limit log: 30 days. Receipts and the history: as the booking. | Address: not readable by staff on receipts. It is in the booking history, which staff can read (7.6). |
@@ -152,3 +153,9 @@ in Nigeria could replace LiveKit Cloud later without changing the rest.
     Live captions use the same yes and the same company, but stream the sound
     from the patient's or doctor's browser while the call is on. Does the
     consent text need a sentence about captions?
+11. **Photos from the patient** (20270128100000). The tick on the patient's
+    page (wording `tc-photo-consent-2026-12-25-draft1`, DRAFT) says the photos
+    are kept in the medical record, seen only by staff caring for the patient,
+    and used for their care. Is that enough as consent to clinical
+    photography sent by the patient themselves, including photos a family
+    member takes of a child or an adult who cannot consent?

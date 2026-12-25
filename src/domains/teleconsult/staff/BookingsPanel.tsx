@@ -14,7 +14,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Link } from 'react-router-dom';
 import toast from 'react-hot-toast';
-import { BadgePercent, CalendarClock, ClipboardCheck, Copy, FileText, GraduationCap, KeyRound, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
+import { BadgePercent, CalendarClock, Camera, ClipboardCheck, Copy, FileText, GraduationCap, KeyRound, MessageCircle, Receipt, RefreshCw, UserCheck, Video, X } from 'lucide-react';
 import { db } from '../../../database/db';
 import { useAuth } from '../../../contexts/AuthContext';
 import AckButtons from '../../home-care/components/AckButtons';
@@ -30,9 +30,10 @@ import { canStartCall } from '../video/joinRules';
 import SummaryHistory from '../notes/SummaryHistory';
 import RunningLateControls from './RunningLateControls';
 import PaperHistory from '../notes/PaperHistory';
+import BookingPhotos from './BookingPhotos';
 import { CLINIC_ZONE_LABEL, countdown, lagosDate, lagosDay, lagosLongDate, lagosTime, nairaAmount } from '../timezone';
 import { BOOKING_STATUS_LABEL, PAYMENT_STATUS_LABEL, VISIT_KIND_LABEL, isActiveBooking, shownBookingStatus, type TeleconsultBooking, type TeleconsultClinician, type TeleconsultProof } from '../types';
-import { cancelBooking, clinicalRefusal, createPractice, linkPatient, listBookings, listClinicians, listEvents, listProofs, practiceRefusal, reissueLink, resetPin, revokeLink, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type OutcomeKind, type PracticeResult, type TeleconsultEvent } from '../teleconsultService';
+import { cancelBooking, clinicalRefusal, createPractice, linkPatient, listBookings, listClinicians, listEvents, listPhotoCounts, listProofs, practiceRefusal, reissueLink, resetPin, revokeLink, setOutcome, staffMoveSlots, staffReschedule, waiveFee, type BookingPhotoCount, type OutcomeKind, type PracticeResult, type TeleconsultEvent } from '../teleconsultService';
 
 const btn = 'min-h-[44px] px-3 rounded-lg border border-gray-300 bg-white text-sm font-medium disabled:opacity-50 inline-flex items-center gap-1.5';
 const btnPrimary = 'min-h-[44px] px-4 rounded-lg bg-teal-700 text-white text-sm font-semibold disabled:opacity-50';
@@ -46,6 +47,7 @@ export default function BookingsPanel({ hospitalId, role, focusId, practice = fa
   const userId = user?.id;
   const [showPractice, setShowPractice] = useState(practice);
   const [practiceOpen, setPracticeOpen] = useState(false);
+  const [photoCounts, setPhotoCounts] = useState<Map<string, BookingPhotoCount>>(() => new Map());
   const load = useCallback(async () => {
     setError('');
     try {
@@ -53,6 +55,8 @@ export default function BookingsPanel({ hospitalId, role, focusId, practice = fa
       const to = new Date(Date.now() + 120 * 864e5).toISOString();
       const list = await listBookings({ hospitalId, fromIso: from, toIso: to, includePractice: showPractice });
       setRows(list);
+      // Photos the patients sent (20270128100000). No badges if the server has not got that file yet.
+      listPhotoCounts(hospitalId, list.map(b => b.id)).then(setPhotoCounts, () => setPhotoCounts(new Map()));
       // Paid and matched: make sure the invoice exists (once, under the server's id).
       if (writesInvoices && userId) for (const b of list) await ensureTeleconsultInvoice(b, userId).catch(() => false);
     } catch (e) {
@@ -84,19 +88,20 @@ export default function BookingsPanel({ hospitalId, role, focusId, practice = fa
         <button type="button" className={btn} onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" /> Refresh</button>
       </div>
       {practiceOpen && <PracticeBooking hospitalId={hospitalId} onMade={() => setShowPractice(true)} onClose={async () => { setPracticeOpen(false); await load(); }} />}
-      <Group title="Waiting for payment" empty="No holds waiting for payment." list={groups.held} now={now} role={role} onChanged={load} focusId={focusId} testId="tc-group-held" />
-      <Group title="Confirmed, coming up" empty="No confirmed video consultations coming up." list={groups.upcoming} now={now} role={role} onChanged={load} focusId={focusId} testId="tc-group-upcoming" />
-      <Group title="Past, expired and cancelled (last 30 days)" empty="Nothing here." list={groups.rest} now={now} role={role} onChanged={load} focusId={focusId} collapsed testId="tc-group-rest" />
+      <Group title="Waiting for payment" empty="No holds waiting for payment." list={groups.held} now={now} role={role} onChanged={load} focusId={focusId} photoCounts={photoCounts} testId="tc-group-held" />
+      <Group title="Confirmed, coming up" empty="No confirmed video consultations coming up." list={groups.upcoming} now={now} role={role} onChanged={load} focusId={focusId} photoCounts={photoCounts} testId="tc-group-upcoming" />
+      <Group title="Past, expired and cancelled (last 30 days)" empty="Nothing here." list={groups.rest} now={now} role={role} onChanged={load} focusId={focusId} photoCounts={photoCounts} collapsed testId="tc-group-rest" />
       <p className="text-xs text-gray-500">Times are {CLINIC_ZONE_LABEL}.</p>
     </div>
   );
 }
 
-function Group({ title, empty, list, now, role, onChanged, focusId, collapsed, testId }: {
+function Group({ title, empty, list, now, role, onChanged, focusId, collapsed, testId, photoCounts }: {
   title: string; empty: string; list: TeleconsultBooking[]; now: Date; role: string; onChanged: () => Promise<void>; focusId?: string | null; collapsed?: boolean; testId: string;
+  photoCounts?: Map<string, BookingPhotoCount>;
 }) {
   const body = list.length === 0 ? <p className="text-sm text-gray-600">{empty}</p>
-    : <ul className="space-y-2">{list.map(b => <li key={b.id}><BookingCard b={b} now={now} role={role} onChanged={onChanged} open={focusId === b.id} /></li>)}</ul>;
+    : <ul className="space-y-2">{list.map(b => <li key={b.id}><BookingCard b={b} now={now} role={role} onChanged={onChanged} open={focusId === b.id} photos={photoCounts?.get(b.id)} /></li>)}</ul>;
   if (collapsed) {
     return (
       <details className="rounded-xl border border-gray-200 p-3" data-testid={testId} open={!!focusId && list.some(b => b.id === focusId)}>
@@ -115,10 +120,10 @@ function Group({ title, empty, list, now, role, onChanged, focusId, collapsed, t
 
 const CALL_LABEL: Record<string, string> = { patient_waiting: 'Patient in the waiting room', in_progress: 'Call in progress', ended: 'Consultation ended' };
 
-function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean }) {
+function BookingCard({ b, now, role, onChanged, open, photos }: { b: TeleconsultBooking; now: Date; role: string; onChanged: () => Promise<void>; open?: boolean; photos?: BookingPhotoCount }) {
   const { user } = useAuth();
   const startCall = canStartCall(b, user?.id, now);
-  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move' | 'outcome' | 'link' | 'late'>(open ? 'match' : '');
+  const [panel, setPanel] = useState<'' | 'match' | 'cancel' | 'trail' | 'waive' | 'receipts' | 'move' | 'outcome' | 'link' | 'late' | 'photos'>(open ? 'match' : '');
   const isClinician = !!user?.id && b.clinician_id === user.id;
   // No-show / technical failure: the clinician or a hospital admin, from 15 minutes before the start.
   const canOutcome = b.booking_status === 'confirmed' && (isClinician || canTeleconsult(role, 'manage'))
@@ -199,8 +204,17 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
         {canAct && <button type="button" className={btn} onClick={() => setPanel(panel === 'link' ? '' : 'link')} data-testid="tc-link"><KeyRound size={16} aria-hidden="true" /> Patient's link and PIN</button>}
         {canLate && <button type="button" className={btn} aria-expanded={panel === 'late'} onClick={() => setPanel(panel === 'late' ? '' : 'late')} data-testid="tc-late-open"><CalendarClock size={16} aria-hidden="true" /> Running late?</button>}
         {canOutcome && <button type="button" className={btn} onClick={() => setPanel(panel === 'outcome' ? '' : 'outcome')} data-testid="tc-outcome"><ClipboardCheck size={16} aria-hidden="true" /> Did not happen?</button>}
+        {photos && photos.count > 0 && (
+          <button type="button" className={`${btn} border-teal-600 text-teal-900`} aria-expanded={panel === 'photos'} onClick={() => setPanel(panel === 'photos' ? '' : 'photos')} data-testid="tc-photos-badge">
+            <Camera size={16} aria-hidden="true" /> Photos from the patient
+            <span className="rounded-full bg-teal-700 px-2 py-0.5 text-xs font-bold text-white" data-testid="tc-photos-badge-count">{photos.count}</span>
+          </button>
+        )}
         <button type="button" className={btn} onClick={() => setPanel(panel === 'trail' ? '' : 'trail')}>History</button>
       </div>
+      {photos && photos.not_filed > 0 && !b.patient_id && !practice && (
+        <p className="text-sm text-amber-900" data-testid="tc-photos-unfiled">The patient sent {photos.not_filed} {photos.not_filed === 1 ? 'photo' : 'photos'}. Match the patient to put {photos.not_filed === 1 ? 'it' : 'them'} in their record.</p>
+      )}
       {paid && !practice && (
         <AckButtons testId="tc-ack" make={() => ackFromTeleconsultFacts({
           reference: b.reference, patientName: b.patient_name, hospitalNumber: b.hospital_number, practiceName: hospital?.name,
@@ -211,6 +225,7 @@ function BookingCard({ b, now, role, onChanged, open }: { b: TeleconsultBooking;
       {panel === 'match' && !practice && <MatchPatient b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'cancel' && <CancelBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'trail' && <Trail bookingId={b.id} />}
+      {panel === 'photos' && <BookingPhotos bookingId={b.id} />}
       {panel === 'move' && <MoveBooking b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'waive' && <WaiveFee b={b} onDone={async () => { setPanel(''); await onChanged(); }} />}
       {panel === 'receipts' && <Receipts bookingId={b.id} />}

@@ -26,6 +26,8 @@ import { BankCard, PageShell, SlotPicker, btnPlain, btnPrimary, useNow } from '.
 import { joinWindow, JOIN_OPENS_MIN } from '../video/joinRules';
 import FeedbackCard from './FeedbackCard';
 import RunningLateNotice from './RunningLateNotice';
+import PatientPhotosCard from './PatientPhotosCard';
+import { showsPatientPhotos } from '../content/patientPhotos';
 
 // The call (camera check, waiting room, video) loads only when Join is pressed.
 const PatientCall = lazy(() => import('../video/PatientCall'));
@@ -389,6 +391,9 @@ export default function VisitApp({ api: injected, token: givenToken }: { api?: T
       {token && <RunningLateNotice api={api} token={token} pin={pin} enabled={view.booking_status === 'confirmed'} intervalMs={30_000}
         doctor={view.clinician.name} clock={iso => `${lagosTime(iso)} (${CLINIC_ZONE_LABEL})`} where="page" />}
       <JoinCard view={view} offset={offset} onJoin={() => setInCall(true)} />
+
+      {/* Photos before the visit (20270128100000): confirmed, paid and not ended; the server decides again. */}
+      {token && showsPatientPhotos(view) && <PatientPhotosCard api={api} token={token} pin={pin} emergencyNumber={view.emergency_number} />}
 
       {view.booking_status === 'confirmed' && (
         <a className={`${btnPlain} inline-flex items-center justify-center gap-2 w-full`} data-testid="tc-ics"
