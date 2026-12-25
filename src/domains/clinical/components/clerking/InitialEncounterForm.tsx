@@ -47,6 +47,7 @@ import { useRiskContext } from '../../../riskScores/components/useRiskContext';
 import { clerkingVteFacts, riskNarrative, riskSummary } from '../../../riskScores/clerkingRisk';
 import { bradenPrefill, capriniPrefill } from '../../../riskScores/scoring';
 import { usePatientLabs, withLabs } from './usePatientLabs';
+import RequestedTestsPanel from '../../../investigations/components/RequestedTestsPanel';
 
 const STEPS = ['Complaints & HPC', 'History', 'Examination', 'Assessment & plan'];
 
@@ -401,6 +402,18 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
               </>
             )}
           </fieldset>
+          {step === 3 && (
+            <div className="mt-3">
+              <RequestedTestsPanel patientId={patientId} answers={data} sourceKey={encounter ? `clerking:${encounter.id}` : null}
+                ensureSaved={async () => {
+                  const s = readOnly && encounter ? encounter : await save();
+                  return s ? { encounterId: s.id, sourceKey: `clerking:${s.id}` } : null;
+                }}
+                context="Requested during the consultation (clerking)"
+                diagnosis={data.complaints.map(c => c.label).filter(Boolean).join('; ') || undefined}
+                hospitalId={hospitalId} />
+            </div>
+          )}
         </div>
         {/* The live plan: beside the form on a wide screen, a bottom sheet on a phone. */}
         <aside className={`${planOpen ? 'fixed inset-x-0 bottom-0 top-16 z-[60] rounded-t-2xl shadow-2xl' : 'hidden'} lg:static lg:block lg:z-auto lg:rounded-none lg:shadow-none lg:w-[27rem] lg:shrink-0 bg-white border-l overflow-y-auto px-3 py-3`} aria-label="Treatment plan">

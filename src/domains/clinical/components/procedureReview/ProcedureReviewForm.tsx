@@ -62,6 +62,8 @@ import { sharePDFOnWhatsApp } from '../../../../utils/whatsappShareUtils';
 import PatientPackPanel from '../../../patient-pack/components/PatientPackPanel';
 import { surgeryForPatientPack } from '../../../patient-pack/patientPackService';
 import { patientFullName } from '../../../../utils/patientName';
+import { readStatus, withStatus, withValue } from '../../../investigations/fieldStatus';
+import RequestedTestsPanel from '../../../investigations/components/RequestedTestsPanel';
 
 type Step = 'assessment' | 'scores' | 'plan' | 'consent' | 'review';
 const STEPS: { id: Step; label: string }[] = [
@@ -175,7 +177,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   // A change also brings derived answers up to date (the wound aetiology from the wound type).
   const fields = useMemo(() => computed?.reading.template.sections.flatMap(s => s.fields) ?? [], [computed]);
   const setAnswer = (id: string, v: EncounterAnswers[string]) =>
-    setAnswers(a => applyDerived(fields, a, { ...a, [id]: v }));
+    setAnswers(a => applyDerived(fields, a, withValue(a, id, v)));
 
   // Fill the empty fields from the patient's record (results, measurements,
   // conditions, medicines, the clerking, stored risk assessments): never a
@@ -453,7 +455,9 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
                   <div key={field.id}>
                     <EncounterFieldInput field={field} value={answers[field.id]} otherText={otherText[field.id]}
                       suggested={field.suggestPicks?.(answers)}
-                      onChange={v => setAnswer(field.id, v)} onOther={t => setOtherText(o => ({ ...o, [field.id]: t }))} />
+                      onChange={v => setAnswer(field.id, v)} onOther={t => setOtherText(o => ({ ...o, [field.id]: t }))}
+                      status={readStatus(answers, field.id)} statusDisabled={locked}
+                      onStatus={s => setAnswers(a => withStatus(a, field.id, s))} />
                     <RecordNote field={field} answers={answers} prefill={recordPrefill} marks={prefillMarks} />
                   </div>
                 ))}
@@ -652,6 +656,15 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           {locked && <p className="text-xs text-gray-500">This review is {review?.status.replace(/_/g, ' ')}. Record changes in a new follow-up review.</p>}
           {packSurgeryId && <PatientPackPanel surgeryId={packSurgeryId} compact />}
         </div>
+      )}
+      {step === 'review' && (
+        <RequestedTestsPanel patientId={patient.id} patient={patient} answers={answers} sourceKey={enc ? `review:${enc.id}` : null}
+          ensureSaved={async () => {
+            const s = locked ? enc : await save();
+            return s ? { encounterId: s.id, sourceKey: `review:${s.id}` } : null;
+          }}
+          context={`Requested during: ${reading.template.name}`} diagnosis={reading.template.name}
+          hospitalId={hospitalId} hospitalName={hospitalName} />
       )}
 
       {/* Bottom navigation */}

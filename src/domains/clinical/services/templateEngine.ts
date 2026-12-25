@@ -21,6 +21,7 @@ import type {
 } from '../data/encounterModel';
 import { TEMPLATES, getTemplate, TEMPLATE_VERSION } from '../data/encounterTemplates';
 import { complaintLabel } from '../data/complaints';
+import { readStatus, statusPhrase } from '../../investigations/fieldStatus';
 
 export { TEMPLATE_VERSION };
 
@@ -214,7 +215,10 @@ export function completeness(
   const answered = fields.filter(f => answeredValues(answers[f.id]).length > 0);
   const missing = fields
     .filter(f => answeredValues(answers[f.id]).length === 0)
-    .map(f => f.label);
+    .map(f => {
+      const phrase = statusPhrase(readStatus(answers, f.id));
+      return phrase ? `${f.label} (${phrase})` : f.label;
+    });
 
   return {
     percent: fields.length === 0 ? 100 : Math.round((answered.length / fields.length) * 100),
@@ -248,7 +252,11 @@ function renderValue(
   otherText?: Record<string, string>,
 ): string | null {
   const raw = answers[field.id];
-  if (raw == null || raw === '') return null;
+  if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) {
+    // "Not available" / "Request" pressed (investigations/fieldStatus): said, never guessed.
+    const phrase = statusPhrase(readStatus(answers, field.id));
+    return phrase ? `${proseLabel(field)}: ${phrase}` : null;
+  }
 
   if (field.kind === 'boolean') {
     // Only worth a sentence when it is true; "no compartment syndrome concern"

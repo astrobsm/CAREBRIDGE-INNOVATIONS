@@ -24,6 +24,7 @@ import type { PathwayReview } from '../stagedCare/pathwayEngine';
 import { labText, labValues, steadyHbLower, whoAnaemiaHb, type PatientLabs } from './labs';
 import { expandedValues } from './profiles';
 import { woundRowsForPrint } from './woundSites';
+import { readStatus, statusPhrase } from '../../investigations/fieldStatus';
 import { examCopyTitle, examInstances, examSectionOf } from './examCopies';
 import {
   combinationsFor, comboModule, complaintModules, isVisible, ownAnswers, sharedAnswers, sharedQuestionsFor, visibleOptions,
@@ -533,8 +534,12 @@ const ND = 'not documented';
 
 function answeredLines(qs: Question[], answers: Record<string, any> | undefined): string[] {
   if (!answers) return [];
-  return qs.filter(q => isVisible(q, answers) && isAnswered(answers[q.id])).flatMap(q => {
+  // "Not available" / "Request" pressed on an unanswered value (investigations/fieldStatus): said, never guessed.
+  const status = (q: Question) => (isAnswered(answers[q.id]) ? null : statusPhrase(readStatus(answers, q.id)));
+  return qs.filter(q => isVisible(q, answers) && (isAnswered(answers[q.id]) || status(q))).flatMap(q => {
     const v = answers[q.id];
+    const phrase = status(q);
+    if (phrase) return [`${q.label}: ${phrase}`];
     if (q.type === 'wound_rows') {
       const w = woundRowsForPrint(v, answers);
       return w ? [`${q.label}: ${w}`] : [];

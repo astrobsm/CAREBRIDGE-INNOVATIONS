@@ -11,13 +11,19 @@ import { analyteForQuestion } from '../../clerking/questionUnits';
 import { ClerkingUnitInput } from './ClerkingUnitInput';
 import { WoundRowsField } from './WoundRowsField';
 import { searchSavedTemplates, templateSlug, type SavedClerkingTemplate } from '../../clerkingPlan/savedTemplates';
+import { FieldStatusChips } from '../../../investigations/components/FieldStatusChips';
+import { encodeStatus, readStatus, statusKey, type FieldStatus } from '../../../investigations/fieldStatus';
 
 type Answers = Record<string, any>;
 
 const isRed = (q: Question, v: any) =>
   !!q.redFlags && (Array.isArray(v) ? v : [v]).some(x => q.redFlags!.includes(String(x)));
 
-export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: any) => void; options?: string[] }> = ({ q, value, onChange, options = q.options ?? [] }) => {
+export const QuestionField: React.FC<{
+  q: Question; value: any; onChange: (v: any) => void; options?: string[];
+  /** "Not available" / "Request" under a value question (investigations/fieldStatus); only when passed. */
+  status?: FieldStatus | null; onStatus?: (s: FieldStatus | null) => void;
+}> = ({ q, value, onChange, options = q.options ?? [], status, onStatus }) => {
   const red = isRed(q, value);
   const answered = value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0);
   const base = `w-full rounded-lg border px-2.5 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-green-500 ${red ? 'border-red-400 bg-red-50 text-red-800' : answered ? 'border-green-300 bg-white' : 'border-gray-300 bg-white'}`;
@@ -83,6 +89,10 @@ export const QuestionField: React.FC<{ q: Question; value: any; onChange: (v: an
       </span>
       {control}
       {q.hint && <span className="block text-[11px] text-gray-400 mt-0.5">{q.hint}</span>}
+      {onStatus && (
+        <FieldStatusChips field={{ id: q.id, label: q.label, kind: q.type, unit: q.unit, options }}
+          status={status ?? null} hasValue={answered} onStatus={onStatus} />
+      )}
     </label>
   );
 };
@@ -100,7 +110,8 @@ export const QuestionGrid: React.FC<{ questions: Question[]; answers: Answers; o
             offeredSites={siteQ ? visibleOptions(siteQ, answers) : []} />
         );
       }
-      return <QuestionField key={q.id} q={q} value={answers[q.id]} onChange={v => onChange(q.id, v)} options={visibleOptions(q, answers)} />;
+      return <QuestionField key={q.id} q={q} value={answers[q.id]} onChange={v => onChange(q.id, v)} options={visibleOptions(q, answers)}
+        status={readStatus(answers, q.id)} onStatus={s => onChange(statusKey(q.id), encodeStatus(s) ?? undefined)} />;
     })}
   </div>
 );
