@@ -269,7 +269,7 @@ const WoundProgressMonitorPage: React.FC = () => {
             </div>
             <div>
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900">WoundProgress Monitor</h1>
-              <p className="text-sm text-gray-500">AI wound assessment & longitudinal healing analytics</p>
+              <p className="text-sm text-gray-500">Assisted wound assessment & longitudinal healing analytics</p>
             </div>
           </div>
         </header>
@@ -2743,7 +2743,7 @@ const CaptureAssessmentModal: React.FC<{
           {vision && (
             <div className="rounded-lg border border-teal-200 bg-teal-50/60 p-3 space-y-1" data-testid="wound-photo-reading-panel">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-teal-800">Clinical assessment (AI — confirm before saving)</span>
+                <span className="text-xs font-semibold text-teal-800">Clinical assessment (assisted draft — confirm before saving)</span>
                 {vision.confidence != null && (
                   <span className="text-xs text-teal-700">{Math.round(Number(vision.confidence) * 100)}% confidence</span>
                 )}

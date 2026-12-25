@@ -7,24 +7,10 @@
 import React, { useMemo, useState } from 'react';
 import { Utensils } from 'lucide-react';
 import type { ScuResult } from './engine';
-import { scuMealPlan, type ScuMealPlan } from './mealDays';
-import { CHEAPER_SWAPS, FRUIT_VEG_PORTIONS } from './protocol';
+import { MEALS, scuMealPlan, shoppingList, weekGoals } from './mealDays';
+import { CHEAPER_SWAPS } from './protocol';
 
-const MEALS = ['breakfast', 'midMorningSnack', 'lunch', 'afternoonSnack', 'dinner'] as const;
-
-export function shoppingList(plan: ScuMealPlan): string[] {
-  const names = new Set<string>();
-  for (const d of plan.days) for (const k of MEALS) for (const i of d[k].items) names.add(i.name);
-  return [...names].sort((a, b) => a.localeCompare(b));
-}
-
-export function weekGoals(r: ScuResult): string[] {
-  return [
-    'A protein food in every meal',
-    r.fluids.gate === 'target' && r.fluids.cups ? `${r.fluids.cups[0]} cups (250 mL) of fluid a day, spread from waking to evening` : 'Drink as the clinician advises',
-    `At least ${FRUIT_VEG_PORTIONS} portions of fruit and vegetables a day`,
-  ];
-}
+export { shoppingList, weekGoals };
 
 export const SickleUlcerMealPlan: React.FC<{ result: ScuResult }> = ({ result }) => {
   const [show, setShow] = useState(false);

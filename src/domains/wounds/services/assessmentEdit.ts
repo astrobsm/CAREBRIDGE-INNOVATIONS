@@ -56,7 +56,7 @@ export const ASSESSMENT_FIELD_LABELS: Record<EditableAssessmentField, string> = 
   foreignBodyNote: 'Foreign body note',
   healingStage: 'Healing stage',
   clinicalDescription: 'Clinical description',
-  aiConfidence: 'AI confidence',
+  aiConfidence: 'Automatic reading confidence',
   calibrationType: 'Calibration',
   scaleReliable: 'Scale reliable',
   contourCm: 'Traced outline',

@@ -383,13 +383,13 @@ export default function CalibratedWoundCapture({
       if (result) {
         setContour(result.contour);
         drawContourOverlay(canvasRef.current, result.contour, calibration);
-        toast.success('AI segmentation complete');
+        toast.success('Automatic outline complete');
       } else {
-        toast.error('AI could not detect wound — try manual trace');
+        toast.error('The automatic outline could not find the wound — try manual trace');
         setSegMode('manual');
       }
     } catch (err) {
-      toast.error('AI segmentation failed — switch to manual');
+      toast.error('The automatic outline failed — switch to manual');
       setSegMode('manual');
     }
     setIsProcessing(false);
@@ -468,7 +468,7 @@ export default function CalibratedWoundCapture({
       imageDataUrl: canvasRef.current.toDataURL('image/jpeg', 0.85),
       annotatedImageDataUrl: canvasRef.current.toDataURL('image/jpeg', 0.85),
       capturedAt: new Date(),
-      analyzedBy: result.segmentationMethod === 'ai_auto' ? 'AI Engine' : 'Manual',
+      analyzedBy: result.segmentationMethod === 'ai_auto' ? 'Automatic outline' : 'Manual',
       segmentationMethod: segMode === 'ai' ? 'ai_auto' : 'manual_trace',
     };
 
@@ -775,7 +775,7 @@ export default function CalibratedWoundCapture({
                   segMode === 'ai' ? 'bg-purple-500 text-white' : 'bg-gray-100 text-gray-600'
                 }`}
               >
-                <Target className="w-4 h-4" /> AI Auto-Detect
+                <Target className="w-4 h-4" /> Auto-detect
               </button>
               <button
                 onClick={() => setSegMode('manual')}
@@ -794,7 +794,7 @@ export default function CalibratedWoundCapture({
                 className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-purple-500 text-white rounded-lg font-medium hover:bg-purple-600 disabled:opacity-50"
               >
                 {isProcessing ? <Loader2 className="w-5 h-5 animate-spin" /> : <Target className="w-5 h-5" />}
-                Run AI Wound Detection
+                Run automatic wound detection
               </button>
             ) : (
               <div className="space-y-2">
