@@ -129,12 +129,29 @@ export const COMPRESSION_LADDER: Array<{ edge: number; quality: number }> = [
   { edge: 800, quality: 0.6 },
 ];
 
+/**
+ * The "Photo series" camera (owner, 25 Dec 2026): the smallest useful size,
+ * 1280 px on the long edge and about 200 KB, so wound edges and ruler marks
+ * stay readable. Smaller edges only if a photo will not fit at 1280.
+ */
+export const SERIES_MAX_EDGE = 1280;
+export const SERIES_MAX_BYTES = 200 * 1024;
+export const SERIES_LADDER: Array<{ edge: number; quality: number }> = [
+  { edge: SERIES_MAX_EDGE, quality: 0.72 },
+  { edge: SERIES_MAX_EDGE, quality: 0.62 },
+  { edge: SERIES_MAX_EDGE, quality: 0.52 },
+  { edge: 1024, quality: 0.6 },
+  { edge: 1024, quality: 0.5 },
+];
+/** Most photos one series may hold (each ~200 KB, kept in memory until saved). */
+export const SERIES_MAX_PHOTOS = 30;
+
 export type EdgeCompressor = (dataUrl: string, edge: number, quality: number) => Promise<{ dataUrl: string; width: number; height: number }>;
 
 /** Compress down the ladder until the photo is within the cap (the last step is kept regardless). */
-export async function fitToCap(src: string, compress: EdgeCompressor, cap = PHOTO_MAX_BYTES): Promise<{ dataUrl: string; width: number; height: number; bytes: number }> {
+export async function fitToCap(src: string, compress: EdgeCompressor, cap = PHOTO_MAX_BYTES, ladder = COMPRESSION_LADDER): Promise<{ dataUrl: string; width: number; height: number; bytes: number }> {
   let last: { dataUrl: string; width: number; height: number; bytes: number } | null = null;
-  for (const step of COMPRESSION_LADDER) {
+  for (const step of ladder) {
     const out = await compress(src, step.edge, step.quality);
     last = { ...out, bytes: dataUrlBytes(out.dataUrl) };
     if (last.bytes <= cap) return last;

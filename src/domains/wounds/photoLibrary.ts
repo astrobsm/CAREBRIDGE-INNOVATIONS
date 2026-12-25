@@ -27,6 +27,8 @@ export interface LibraryPhoto {
   caption: string;
   /** Epoch ms; 0 when unknown. */
   at: number;
+  /** A Photo series photo still on the patient's To analyse list. */
+  toAnalyse?: boolean;
 }
 
 type Row = Record<string, unknown>;
@@ -51,7 +53,8 @@ export function libraryFrom(rows: { photos?: Row[]; assessments?: Row[]; encount
     const kind = str(p.kind);
     const source: LibrarySource = kind === 'clinical' || kind === 'wound' || kind === 'document' ? kind : 'other';
     add({ key: `patientPhotos:${str(p.id)}`, src: str(p.dataUrl) || str(p.thumbDataUrl), source,
-      caption: [str(p.bodySite), str(p.view), str(p.caption)].filter(Boolean).join(', '), at: ms(p.takenAt || p.createdAt) });
+      caption: [str(p.bodySite), str(p.view), str(p.caption)].filter(Boolean).join(', '), at: ms(p.takenAt || p.createdAt),
+      ...(p.analysisStatus === 'to_analyse' ? { toAnalyse: true } : {}) });
   }
   for (const a of rows.assessments ?? []) {
     const photos = Array.isArray(a.photos) ? (a.photos as Row[]) : [];

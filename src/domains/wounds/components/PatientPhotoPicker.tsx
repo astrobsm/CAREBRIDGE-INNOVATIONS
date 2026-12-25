@@ -59,7 +59,7 @@ export function PatientPhotoPicker({ patientId, load, onPick, onClose }: {
                       className="w-full text-left rounded-lg border border-gray-200 overflow-hidden hover:border-teal-500 focus:outline-none focus:ring-2 focus:ring-teal-500">
                       <img src={p.src} alt={p.caption || LIBRARY_SOURCE_LABEL[p.source]} loading="lazy" className="w-full h-32 object-cover bg-gray-100" />
                       <span className="block px-2 py-1.5">
-                        <span className="block text-xs font-medium text-gray-800 truncate">{LIBRARY_SOURCE_LABEL[p.source]}</span>
+                        <span className="block text-xs font-medium text-gray-800 truncate">{LIBRARY_SOURCE_LABEL[p.source]}{p.toAnalyse && <span className="ml-1 rounded bg-amber-100 px-1 text-[10px] font-semibold text-amber-900" data-testid="library-to-analyse">To analyse</span>}</span>
                         <span className="block text-[11px] text-gray-500 truncate">{[fmt(p.at), p.caption].filter(Boolean).join(' · ')}</span>
                       </span>
                     </button>
