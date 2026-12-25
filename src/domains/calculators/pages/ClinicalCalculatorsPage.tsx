@@ -269,7 +269,7 @@ export default function ClinicalCalculatorsPage() {
       case 'weightgain':
         return <WeightGainCalculator patientInfo={patientInfo} />;
       case 'sicklecell':
-        return <SickleCellCalculator patientInfo={patientInfo} />;
+        return <SickleCellCalculator patientInfo={patientInfo} patientId={selectedPatientId} />;
       default:
         return null;
     }

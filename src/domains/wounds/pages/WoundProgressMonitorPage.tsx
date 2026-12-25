@@ -23,7 +23,8 @@ import {
   Minus, Loader2, Pencil, Sparkles, X,
 } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { safeReturnPath } from '../services/returnPath';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
@@ -209,14 +210,22 @@ const WoundProgressMonitorPage: React.FC = () => {
   // to that patient's wounds. Applied once, so it never fights later navigation.
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedPatientId = searchParams.get('patientId');
+  // ?woundId= (with the patient): open that wound directly (a review's "Measure now").
+  const linkedWoundId = searchParams.get('woundId');
   const linkedApplied = useRef(false);
   useEffect(() => {
     if (!linkedPatientId || linkedApplied.current) return;
     linkedApplied.current = true;
-    void db.patients.get(linkedPatientId).then(p => {
-      if (p) setView(v => (v.kind === 'dashboard' ? { kind: 'patient', patient: p } : v));
-    });
-  }, [linkedPatientId]);
+    void (async () => {
+      const p = await db.patients.get(linkedPatientId);
+      if (!p) return;
+      const w = linkedWoundId ? await db.monitoredWounds.get(linkedWoundId) : undefined;
+      setView(v => (v.kind !== 'dashboard' ? v
+        : w && w.patientId === p.id ? { kind: 'wound', patient: p, wound: w } : { kind: 'patient', patient: p }));
+    })();
+  }, [linkedPatientId, linkedWoundId]);
+  // ?returnTo=: where the clinician came from (an in-app path only), offered as "Back to the review".
+  const returnTo = safeReturnPath(searchParams.get('returnTo'));
 
   // A wound photo read by Claude, to confirm (?scanJob=: the toast's Open, the
   // scan tray, the patient's Scanned documents): open its wound and its form.
@@ -264,6 +273,14 @@ const WoundProgressMonitorPage: React.FC = () => {
             </div>
           </div>
         </header>
+
+        {returnTo && (
+          <Link to={returnTo} data-testid="wound-monitor-return"
+            className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-indigo-200 bg-indigo-50 p-3 text-sm font-medium text-indigo-900 hover:bg-indigo-100">
+            <span>Measured? Go back to the review: it reads the new measurement.</span>
+            <span className="shrink-0 rounded-lg bg-indigo-700 px-3 py-1.5 text-xs text-white">Back to the review</span>
+          </Link>
+        )}
 
         {view.kind === 'dashboard' && (
           <DashboardView

@@ -29,6 +29,7 @@ import type { CounsellingRecord, PlanEdits, ReviewPhase, StoredProcedureReview }
 import type { ReviewMeasurementPhoto } from './photoMeasure';
 import { getModule } from './registry';
 import { computeReview, toStored, type ComputeInput } from './compute';
+import { seriesFromAssessments } from './woundLink';
 import { priorReviewsFrom, proseFromReview, reviewTooLarge } from './records';
 import { reviewPatientFrom } from './engine';
 import { phaseDefinition } from './phases';
@@ -82,7 +83,12 @@ async function computeInputFor(input: SaveReviewInput, user: User, ts: string): 
     db.clinicalEncounters.where('patientId').equals(input.patientId).toArray(),
   ]);
   const actor = actorOf(user);
+  // A module with a protocol report reads the linked wound's measurements.
+  const protocolExtra = module.protocolReport && input.linkedWoundId
+    ? { linkedWoundId: input.linkedWoundId, woundSeries: seriesFromAssessments(await db.woundAssessments.where('woundId').equals(input.linkedWoundId).toArray()) }
+    : module.protocolReport ? {} : undefined;
   return {
+    protocolExtra,
     module, phase: input.phase, answers: input.answers, otherText: input.otherText,
     patient: reviewPatientFrom(patient, new Date(ts)),
     prior: priorReviewsFrom(encounters, input.id),

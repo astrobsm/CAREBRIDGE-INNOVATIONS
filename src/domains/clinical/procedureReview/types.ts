@@ -176,6 +176,8 @@ export interface PlanContext {
    * earlier review (engine.planAnswers), with the date they were recorded.
    */
   carried?: { field: string; from: string }[];
+  /** For a module with a protocol report: the linked wound and its measurements (compute.ts). */
+  protocolExtra?: ProtocolExtra;
 }
 
 /**
@@ -487,6 +489,19 @@ export interface ProcedureModule {
    * same field object in each.
    */
   carryForward?: string[];
+  /**
+   * The module sets the energy and protein targets itself, with its own
+   * safety gates (e.g. no raised protein in kidney disease), so the core
+   * nutrition rule leaves its general protein / energy line out.
+   */
+  ownNutritionTargets?: boolean;
+  /**
+   * A protocol report drawn up from the answers (e.g. the sickle cell leg
+   * ulcer protocol's red flags, evaluation, plan table, trend and targets),
+   * shown on the plan step and in the clinician PDF, and stored with the
+   * review. Pure; `extra` carries what the form fetched (the wound series).
+   */
+  protocolReport?: (ctx: PlanContext, extra: ProtocolExtra) => ProtocolReport | null;
   /** Module-specific scores (call existing calculators). */
   scores?: ScoreRule[];
   planRules: PlanRule[];
@@ -494,6 +509,48 @@ export interface ProcedureModule {
   /** Default follow-up schedule per phase. */
   followUp?: Partial<Record<ReviewPhase, FollowUpVisit[]>>;
   handoffs?: ReviewHandoff[];
+}
+
+// ── Protocol report ─────────────────────────────────────────────────────────
+
+/** One dated measurement of the linked wound, from the WoundProgress Monitor. */
+export interface WoundSeriesPoint {
+  at: string;
+  areaCm2: number | null;
+  lengthCm: number | null;
+  widthCm: number | null;
+  /** The area came from a tracing on the monitor (not typed, not length x width). */
+  traced: boolean;
+  painLevel?: number | null;
+  exudate?: string | null;
+  source: string;
+}
+
+/** What the form (or the save) fetched for a protocol report. */
+export interface ProtocolExtra {
+  /** The monitored wound this review reads its measurements from. */
+  linkedWoundId?: string;
+  /** That wound's assessments, any order. */
+  woundSeries?: WoundSeriesPoint[];
+}
+
+export interface ProtocolReportSection {
+  title: string;
+  body?: string;
+  bullets?: string[];
+  table?: { headers: string[]; rows: string[][] };
+  tone?: 'danger' | 'warning' | 'info' | 'ok';
+}
+
+export interface ProtocolReport {
+  /** e.g. "Sickle cell leg ulcer protocol v1.0 (24 December 2026)". */
+  title: string;
+  source: string;
+  sections: ProtocolReportSection[];
+  /** A red flag stopped routine planning (protocol rule). */
+  planningStopped?: boolean;
+  /** Figures a drafted plan must agree with. */
+  numbers?: Record<string, number | null>;
 }
 
 // ── The composed template and the stored review ─────────────────────────────
@@ -557,6 +614,8 @@ export interface StoredProcedureReview {
   scribePlanVersion?: number;
   /** A WoundProgress Monitor wound the review read measurements from. */
   linkedWoundId?: string;
+  /** The module's protocol report as computed at the last save (ProcedureModule.protocolReport). */
+  protocol?: ProtocolReport | null;
   /**
    * The photograph the wound was measured on in this review ("Measure from a
    * photograph"): the annotated frame and the scale used, kept with the review.

@@ -107,12 +107,17 @@ export const CHRONIC_WOUND: ConditionTemplate = {
     const abpi = c.num('cw_ex_abpi');
     const ischaemic = c.is('cw_ex_pulses', 'Both absent') || c.is('cw_arterial', 'Rest / night pain') || (abpi != null && abpi < 0.5);
     const mixed = abpi != null && abpi >= 0.5 && abpi < 0.8;
-    const venous = c.is('cw_cause', 'Venous') || c.is('cw_ex_skin', 'Venous eczema / haemosiderin / lipodermatosclerosis');
+    // A sickle cell leg ulcer follows the practice's sickle cell leg ulcer
+    // protocol (v1.0): compression (graduated, after ABPI) is part of it, with
+    // the same ABPI gates as a venous ulcer, so the compression line applies.
+    const sickle = c.is('cw_cause', 'Sickle cell');
+    const venous = sickle || c.is('cw_cause', 'Venous') || c.is('cw_ex_skin', 'Venous eczema / haemosiderin / lipodermatosclerosis');
     const out: TemplateLine[] = [
       problem('cw', `Chronic wound: ${[c.a('cw_cause') && `${c.a('cw_cause')} (working)`, c.a('cw_duration'), a ? `${a} cm² (baseline)` : 'baseline area not measured'].filter(Boolean).join(' · ')}`, { patient: L.name }),
       proc('cw_debride', 'Wound bed preparation (TIME): sharp / mechanical debridement of slough and necrosis; manage moisture and edge', 'Slough / necrosis / stalled edge', { procedureReviewModuleId: 'wound_care_review', patient: L.options.debridement }),
       ...counselAll('cw', L.counselling),
     ];
+    if (sickle) out.push(proc('cw_sickle', 'Sickle cell leg ulcer: complete the Sickle cell leg ulcer review (red flags, ABPI for each leg, haematology plan, trend, meal and fluid plans)', 'Practice sickle cell leg ulcer protocol v1.0', { procedureReviewModuleId: 'sickle_cell_ulcer_review', patient: 'A full leg ulcer review for sickle cell disease, with a plan for the wound, the blood, food and drinks.' }));
     if (venous && !ischaemic) out.push(proc('cw_compression', abpi == null ? 'Compression therapy ONLY after ABPI is measured (protocol: ABPI before compression)'
       : mixed ? `Reduced / modified compression (about 20–30 mmHg) only under specialist supervision (ABPI ${abpi}: 0.5–0.8)`
       : abpi > 1.3 ? `ABPI ${abpi} is unreliable (calcified vessels): toe pressure / toe-brachial index before compression`

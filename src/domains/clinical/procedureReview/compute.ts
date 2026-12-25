@@ -9,8 +9,8 @@
 import type { EncounterAnswers } from '../data/encounterModel';
 import type { PDFPatientInfo } from '../../../utils/pdfUtils';
 import type {
-  ConsentDraft, CounsellingRecord, PlanContext, PlanEdits, PriorReview, ProcedureModule, ReviewPatient,
-  ReviewPhase, ReviewPlanOutput, StoredProcedureReview,
+  ConsentDraft, CounsellingRecord, PlanContext, PlanEdits, PriorReview, ProcedureModule, ProtocolExtra, ProtocolReport,
+  ReviewPatient, ReviewPhase, ReviewPlanOutput, StoredProcedureReview,
 } from './types';
 import { readReview, TEMPLATE_VERSION, type ReviewReading } from './engine';
 import { buildReviewPlan } from './planBuilder';
@@ -31,6 +31,8 @@ export interface ComputeInput {
   clinician: { id: string; name?: string; role?: string };
   hospitalName?: string;
   now: string;
+  /** For a module with a protocol report: the linked wound and its measurements. */
+  protocolExtra?: ProtocolExtra;
 }
 
 export interface ComputedReview {
@@ -42,6 +44,8 @@ export interface ComputedReview {
   plan: ScribePlan;
   consent: ConsentDraft | null;
   counselling: CounsellingRecord;
+  /** The module's protocol report (null when the module has none). */
+  protocol: ProtocolReport | null;
 }
 
 export function computeReview(i: ComputeInput): ComputedReview {
@@ -51,12 +55,14 @@ export function computeReview(i: ComputeInput): ComputedReview {
     // from an earlier review when this phase does not ask them.
     module: i.module, phase: i.phase, answers: reading.planAnswers, scores: reading.scoreMap, flags: reading.flags,
     patient: { ...i.patient, bmi: reading.scoreMap.bmi?.total ?? i.patient.bmi }, prior: i.prior, carried: reading.carried,
+    ...(i.protocolExtra ? { protocolExtra: i.protocolExtra } : {}),
   };
   const generated = buildReviewPlan(context);
   const plan = applyPlanEdits(generated.plan, i.planEdits, i.clinician.name);
   const consent = buildConsentDraft(context, generated.counselling, { patient: i.pdfPatient, surgeonName: i.clinician.name, hospitalName: i.hospitalName });
   const counselling = finaliseCounselling(i.counselling, i.answers, i.clinician, i.now);
-  return { reading, context, generated, plan, consent, counselling };
+  const protocol = i.module.protocolReport ? i.module.protocolReport(context, i.protocolExtra ?? {}) : null;
+  return { reading, context, generated, plan, consent, counselling, protocol };
 }
 
 /** The stored block for a computed review (lifecycle fields supplied by the service). */
@@ -80,5 +86,6 @@ export function toStored(
     consent: c.consent,
     followUp: c.generated.followUp,
     narrative: c.reading.narrative.text,
+    ...(c.protocol ? { protocol: c.protocol } : {}),
   };
 }

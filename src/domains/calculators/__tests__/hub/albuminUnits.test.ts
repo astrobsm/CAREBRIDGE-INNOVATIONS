@@ -55,9 +55,9 @@ describe('hub sickle cell', () => {
     expect(gdL.woundHealingRecommendations!).toEqual(old.woundHealingRecommendations!);
     expect(old.woundHealingRecommendations!.join('\n')).toMatch(/Serum albumin: 2\.8 g\/dL/);
   });
-  it('albumin 8 in g/dL is no longer guessed to be g/L (not low → no hypoalbuminaemia line)', () => {
+  it('albumin 8 in g/dL is no longer guessed to be g/L (not low → no low-albumin line)', () => {
     const r = computeSickle({ ...sc, wound: { ...sc.wound, albuminLevel: '8', albuminUnit: 'g/dL' } }).result!;
-    expect(r.woundHealingRecommendations!.join('\n')).not.toMatch(/Hypoalbuminemia/);
+    expect(r.woundHealingRecommendations!.join('\n')).not.toMatch(/Low albumin/);
   });
   it('Hb typed in g/L reaches the engine as g/dL (the UI passes textInUnit)', () => {
     expect(textInUnit('hb', '7.5', 'g/dL', 'g/dL')).toBe('7.5'); // old unit: the typed text exactly
