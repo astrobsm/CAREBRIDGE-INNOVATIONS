@@ -9,6 +9,7 @@
  */
 
 import { PHOTO_POLICY, photoNote, type PhotoCandidate } from './summaryBuilder';
+import { compressOnCanvas } from '../photos/canvasCompress';
 
 export interface CompressedPhoto {
   caption?: string;
@@ -27,27 +28,10 @@ export type Compressor = (dataUrl: string) => Promise<{ dataUrl: string; width: 
 /**
  * Browser compressor at a given long edge and JPEG quality: draw on a canvas,
  * export JPEG (which also drops EXIF). Also used for patient photos
- * (domains/photos), at their own size.
+ * (domains/photos), at their own size. It lives in photos/canvasCompress.ts
+ * (no imports) so the patient's teleconsultation page can use it too.
  */
-export const compressOnCanvas = (dataUrl: string, maxEdgePx: number, jpegQuality: number): Promise<{ dataUrl: string; width: number; height: number }> => new Promise((resolve, reject) => {
-  const img = new Image();
-  img.onload = () => {
-    const scale = Math.min(1, maxEdgePx / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const width = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
-    const height = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) { reject(new Error('No canvas')); return; }
-    ctx.fillStyle = '#fff';
-    ctx.fillRect(0, 0, width, height);
-    ctx.drawImage(img, 0, 0, width, height);
-    resolve({ dataUrl: canvas.toDataURL('image/jpeg', jpegQuality), width, height });
-  };
-  img.onerror = () => reject(new Error('Image could not be read'));
-  img.src = dataUrl;
-});
+export { compressOnCanvas };
 
 /** Browser compressor for review links: at most PHOTO_POLICY's edge and quality. */
 export const canvasCompressor: Compressor = (dataUrl) => compressOnCanvas(dataUrl, PHOTO_POLICY.maxEdgePx, PHOTO_POLICY.jpegQuality);

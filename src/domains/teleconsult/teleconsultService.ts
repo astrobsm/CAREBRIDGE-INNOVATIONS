@@ -37,6 +37,8 @@ export const LATE_MIGRATION_FILE = 'supabase/migrations/20270123100000_teleconsu
 export const PAPERS_MIGRATION_FILE = 'supabase/migrations/20270125100000_teleconsult_patient_papers.sql';
 /** A follow-up invitation books only with the same doctor (reserve only; refusal 'invite_clinician'). */
 export const FOLLOWUP_LOCK_MIGRATION_FILE = 'supabase/migrations/20270126100000_teleconsult_followup_lock.sql';
+/** Photos the patient sends before the visit (teleconsult_patient_photos, app_teleconsult_*photo*). */
+export const PATIENT_PHOTOS_MIGRATION_FILE = 'supabase/migrations/20270128100000_teleconsult_patient_photos.sql';
 export const REHEARSAL_MIGRATION_FILE = 'supabase/migrations/20270117100000_teleconsult_rehearsal.sql';
 export { READINESS_MIGRATION_FILE, REPORT_MIGRATION_FILE };
 export const OFFLINE_MESSAGE = 'Teleconsultations need an internet connection. Connect and try again. Nothing was changed.';
@@ -67,7 +69,8 @@ export function explainTeleconsultError(e: unknown): TeleconsultError {
   const msg = String(err.message ?? e ?? '');
   if (err.code === 'PGRST205' || err.code === '42P01' || err.code === 'PGRST202' || err.code === '42703' || /does not exist|schema cache/i.test(msg)) {
     // Payment and rescheduling are their own files: name the one that is missing.
-    const file = /paper_releases|release_papers|withdraw_paper|paper_history|patient_papers/i.test(msg) ? PAPERS_MIGRATION_FILE
+    const file = /teleconsult_patient_photos|public_photos|send_photo|photo_counts|patient_photos_staff|app_teleconsult_patient_photo/i.test(msg) ? PATIENT_PHOTOS_MIGRATION_FILE
+      : /paper_releases|release_papers|withdraw_paper|paper_history|patient_papers/i.test(msg) ? PAPERS_MIGRATION_FILE
       : /running_late|set_late|late_list|public_late/i.test(msg) ? LATE_MIGRATION_FILE
       : /feedback/i.test(msg) ? FEEDBACK_MIGRATION_FILE
       : /summary_history|summary_releases/i.test(msg) ? VISIT_SUMMARY_MIGRATION_FILE
@@ -219,6 +222,28 @@ export async function listRunningLate(hospitalId: string, bookingIds: string[], 
   const rows = await rpc<StaffLate[] | null>('app_teleconsult_late_list', { p_hospital: hospitalId, p_bookings: bookingIds.slice(0, 500) }, deps);
   return new Map((rows ?? []).map(r => [r.booking_id, r]));
 }
+
+/** Photos the patient sent before the visit (20270128100000). */
+export interface BookingPhotoCount { booking_id: string; count: number; not_filed: number }
+export interface StaffBookingPhoto {
+  id: string; series_id: string; kind: 'wound' | 'clinical'; body_site: string | null; sent_at: string; consent_version: string;
+  width: number; height: number; bytes: number; filed: boolean; filed_at: string | null;
+  analysis_status: 'to_analyse' | 'analysed' | null; thumb: string | null;
+}
+export type StaffBookingPhotos = { ok: true; patient_linked: boolean; photos: StaffBookingPhoto[] };
+
+/** How many photos each booking has (the badge). Empty when the server has not got the file yet. */
+export async function listPhotoCounts(hospitalId: string, bookingIds: string[], deps: Partial<Deps> = {}): Promise<Map<string, BookingPhotoCount>> {
+  if (bookingIds.length === 0) return new Map();
+  const rows = await rpc<BookingPhotoCount[] | null>('app_teleconsult_photo_counts', { p_hospital: hospitalId, p_bookings: bookingIds.slice(0, 500) }, deps);
+  return new Map((rows ?? []).map(r => [r.booking_id, r]));
+}
+
+export const listBookingPhotos = (bookingId: string, deps: Partial<Deps> = {}) =>
+  rpc<StaffBookingPhotos>('app_teleconsult_patient_photos_staff', { p_booking: bookingId }, deps);
+
+export const getBookingPhoto = (photoId: string, deps: Partial<Deps> = {}) =>
+  rpc<{ ok: boolean; data_url: string | null }>('app_teleconsult_patient_photo', { p_photo: photoId }, deps);
 
 async function rpc<T>(fn: string, args: Record<string, unknown>, deps: Partial<Deps>): Promise<T> {
   const sb = ready({ ...defaultDeps(), ...deps });

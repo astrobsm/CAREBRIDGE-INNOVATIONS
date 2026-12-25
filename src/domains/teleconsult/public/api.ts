@@ -196,7 +196,28 @@ export const RPC = {
   feedback: 'app_teleconsult_public_feedback',
   late: 'app_teleconsult_public_late',
   papers: 'app_teleconsult_patient_papers',
+  photos: 'app_teleconsult_public_photos',
+  sendPhoto: 'app_teleconsult_public_send_photo',
 } as const;
+
+/** Photos the patient sends before the visit (20270128100000). open false: hide the card. */
+export interface SentPhoto { id: string; kind: 'wound' | 'clinical'; body_site: string | null; sent_at: string; thumb: string | null }
+export type PhotosResult =
+  | { ok: true; open: boolean; count: number; max: number; photos: SentPhoto[] }
+  | { ok: false; error: string; detail?: string; max?: number; attempts_left?: number; locked_until?: string };
+/** One photo; the photos of one send share seriesId. */
+export interface SendPhotoPayload {
+  id: string;
+  seriesId: string;
+  kind: 'wound' | 'clinical';
+  bodySite?: string;
+  consent: true;
+  consentVersion: string;
+  dataUrl: string;
+  thumbDataUrl: string;
+  width: number;
+  height: number;
+}
 
 /** The prescriptions and test requests released to the patient's page (20270125100000). */
 export type PapersResult =
@@ -295,6 +316,9 @@ export function createTeleconsultApi(cfg: ApiConfig) {
     sendFeedback: (token: string, pin: string, payload: FeedbackPayload) =>
       rpc<FeedbackResult>(RPC.feedback, { p_token: token, p_pin: pin, p_payload: payload }),
     late: (token: string, pin: string) => rpc<LateResult>(RPC.late, { p_token: token, p_pin: pin }),
+    photos: (token: string, pin: string) => rpc<PhotosResult>(RPC.photos, { p_token: token, p_pin: pin }),
+    sendPhoto: (token: string, pin: string, photo: SendPhotoPayload) =>
+      rpc<PhotosResult>(RPC.sendPhoto, { p_token: token, p_pin: pin, p_photo: photo }),
   };
 }
 

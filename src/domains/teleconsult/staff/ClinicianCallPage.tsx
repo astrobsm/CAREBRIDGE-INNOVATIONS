@@ -26,6 +26,7 @@ import { captionCredential } from '../video/captions';
 import type { VideoCall, VideoProvider } from '../video/VideoProvider';
 import { useNotesRecorder, type NotesRecorderState } from '../notes/useNotesRecorder';
 import RunningLateControls from './RunningLateControls';
+import BookingPhotos from './BookingPhotos';
 import { createTranscribeSender, transcribeProblemText } from '../notes/transcribeQueue';
 import type { RecorderEnv } from '../notes/callRecorder';
 
@@ -319,6 +320,9 @@ export default function ClinicianCallPage({ api: injectedApi, provider, recorder
           </div>
         </section>
       )}
+
+      {/* Photos the patient sent before the visit (20270128100000): shown only if there are some. */}
+      {mine && stage !== 'check' && <BookingPhotos bookingId={booking.id} quiet />}
 
       {clinicalError && <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm" role="alert" data-testid="tc-note-unavailable">The note cannot be opened here: {clinicalError}</p>}
       {clinical && stage !== 'check' && (
