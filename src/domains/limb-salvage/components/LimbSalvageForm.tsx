@@ -45,6 +45,8 @@ import type {
   AmputationLevel,
 } from '../../../types';
 import { Sheet } from '../../../components/motion';
+import RequestedTestsPanel from '../../investigations/components/RequestedTestsPanel';
+import type { StatusMap } from '../../investigations/components/MapFieldChips';
 
 interface LimbSalvageFormProps {
   onClose: () => void;
@@ -165,7 +167,8 @@ const getInitialFormData = (): Partial<LimbSalvageAssessment> => ({
   // Albumin is left unrecorded until entered: a default of 4.0 made a missing
   // albumin score as normal.
   albumin: undefined,
-  prealbumin: 20,
+  // Prealbumin likewise: a default of 20 looked measured.
+  prealbumin: undefined,
   bmi: 25,
   mustScore: 0,
   limbSalvageScore: {
@@ -207,6 +210,14 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
     existingAssessment || getInitialFormData()
   );
   const [isSaving, setIsSaving] = useState(false);
+  // One id for the whole session, so saving for the requests and then
+  // completing updates the same assessment instead of adding a second.
+  const [assessmentId] = useState(() => existingAssessment?.id || uuidv4());
+  const [createdAt] = useState(() => existingAssessment?.createdAt || new Date());
+  // "Not available" / "Request" marks; saved inside comorbidities (a JSON column).
+  const [fieldStatus, setFieldStatus] = useState<StatusMap>(() => existingAssessment?.comorbidities?.fieldStatus ?? {});
+  // A completed or reviewed assessment only reprints its requests (owner, 25 Dec 2026: signed = reprint only).
+  const finalised = existingAssessment?.status === 'completed' || existingAssessment?.status === 'reviewed';
 
   // Update form data
   const updateFormData = (data: Partial<LimbSalvageAssessment>) => {
@@ -302,17 +313,9 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
     }
   };
 
-  // Save assessment
-  const handleSave = async (status: 'draft' | 'completed') => {
-    if (!formData.patientId) {
-      toast.error('Please select a patient');
-      return;
-    }
-
-    setIsSaving(true);
-    try {
-      const assessment: LimbSalvageAssessment = {
-        id: existingAssessment?.id || uuidv4(),
+  /** The assessment as it stands, with the given status. */
+  const buildAssessment = (status: LimbSalvageAssessment['status']): LimbSalvageAssessment => ({
+        id: assessmentId,
         patientId: formData.patientId!,
         encounterId: formData.encounterId,
         admissionId: formData.admissionId,
@@ -345,7 +348,7 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
         osteomyelitis: formData.osteomyelitis!,
         sepsis: formData.sepsis!,
         renalStatus: formData.renalStatus!,
-        comorbidities: formData.comorbidities!,
+        comorbidities: { ...formData.comorbidities!, fieldStatus },
         albumin: formData.albumin,
         prealbumin: formData.prealbumin,
         bmi: formData.bmi,
@@ -357,21 +360,43 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
         treatmentPlan: formData.treatmentPlan,
         treatmentConsent: formData.treatmentConsent,
         followUpDate: formData.followUpDate,
+        gateOverrideReason: formData.gateOverrideReason,
         status,
-        createdAt: existingAssessment?.createdAt || new Date(),
+        createdAt,
         updatedAt: new Date(),
-      };
+  });
 
-      if (existingAssessment) {
-        await db.limbSalvageAssessments.update(existingAssessment.id, assessment);
-        const updatedRecord = await db.limbSalvageAssessments.get(existingAssessment.id);
-        if (updatedRecord) syncRecord('limbSalvageAssessments', updatedRecord as unknown as Record<string, unknown>);
-        toast.success('Assessment updated successfully');
-      } else {
-        await db.limbSalvageAssessments.add(assessment);
-        syncRecord('limbSalvageAssessments', assessment as unknown as Record<string, unknown>);
-        toast.success('Assessment saved successfully');
-      }
+  /** Write the assessment (new or existing, same id) and sync it. */
+  const persist = async (assessment: LimbSalvageAssessment) => {
+    await db.limbSalvageAssessments.put(assessment);
+    const saved = await db.limbSalvageAssessments.get(assessment.id);
+    if (saved) syncRecord('limbSalvageAssessments', saved as unknown as Record<string, unknown>);
+  };
+
+  /** For the "Tests requested" panel: save (as a draft unless already finalised) without closing. */
+  const ensureSavedForRequests = async () => {
+    if (!formData.patientId) { toast.error('Please select a patient'); return null; }
+    try {
+      await persist(buildAssessment(existingAssessment?.status ?? 'draft'));
+      return { encounterId: formData.encounterId, sourceKey: `limb:${assessmentId}` };
+    } catch (error) {
+      console.error('Error saving assessment for requests:', error);
+      toast.error('Could not save the assessment, so no requests were made');
+      return null;
+    }
+  };
+
+  // Save assessment
+  const handleSave = async (status: 'draft' | 'completed') => {
+    if (!formData.patientId) {
+      toast.error('Please select a patient');
+      return;
+    }
+
+    setIsSaving(true);
+    try {
+      await persist(buildAssessment(status));
+      toast.success(existingAssessment ? 'Assessment updated successfully' : 'Assessment saved successfully');
 
       onSave();
       onClose();
@@ -477,6 +502,8 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
               previousRevascularization={formData.previousRevascularization || false}
               revascularizationDetails={formData.revascularizationDetails || ''}
               onUpdate={updateFormData}
+              fieldStatus={fieldStatus}
+              onFieldStatus={setFieldStatus}
             />
           )}
           {currentStep === 4 && (
@@ -489,6 +516,8 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
               neuropathySymptoms={formData.neuropathySymptoms || []}
               ankleJointIntegrity={formData.ankleJointIntegrity!}
               onUpdate={updateFormData}
+              fieldStatus={fieldStatus}
+              onFieldStatus={setFieldStatus}
             />
           )}
           {currentStep === 5 && (
@@ -496,12 +525,14 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
               renalStatus={formData.renalStatus!}
               comorbidities={formData.comorbidities!}
               albumin={formData.albumin}
-              prealbumin={formData.prealbumin || 20}
+              prealbumin={formData.prealbumin}
               bmi={formData.bmi || 25}
               mustScore={formData.mustScore || 0}
               patientAge={formData.patientAge || 0}
               patientGender={(formData.patientGender as 'male' | 'female') || 'male'}
               onUpdate={updateFormData}
+              fieldStatus={fieldStatus}
+              onFieldStatus={setFieldStatus}
             />
           )}
           {currentStep === 6 && (
@@ -518,6 +549,22 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
               gateOverrideReason={formData.gateOverrideReason}
               onUpdate={updateFormData}
             />
+          )}
+          {currentStep === 6 && formData.patientId && (
+            <div className="mt-6">
+              <RequestedTestsPanel
+                patientId={formData.patientId}
+                answers={fieldStatus}
+                sourceKey={`limb:${assessmentId}`}
+                ensureSaved={ensureSavedForRequests}
+                context="Requested during: Limb salvage (diabetic foot) assessment"
+                diagnosis={formData.woundLocation ? `Diabetic foot: ${formData.woundLocation}` : 'Diabetic foot'}
+                hospitalId={user?.hospitalId}
+                signed={finalised}
+                sourceModule="limb_salvage"
+                sourceLabel="assessment"
+              />
+            </div>
           )}
         </div>
 

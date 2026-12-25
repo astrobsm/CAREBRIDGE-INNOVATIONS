@@ -79,8 +79,10 @@ export interface CreateRequestsInput {
   patientId: string;
   hospitalId?: string;
   encounterId?: string;
-  /** "review:<id>" or "clerking:<id>". */
+  /** "review:<id>", "clerking:<id>", "limb:<id>" or "calc:<calculator>:<session>". */
   sourceKey: string;
+  /** The request's source module; 'general' when not given. */
+  sourceModule?: InvestigationRequestBundle['sourceModule'];
   /** What the request is for, printed on the PDF ("Sickle cell leg ulcer — Wound review"). */
   diagnosis?: string;
   /** Where it came from, the bundle's clinical notes. */
@@ -138,7 +140,7 @@ export async function createRequestsFromReview(input: CreateRequestsInput, user:
     const priority = items.some(i => i.priority === 'urgent') ? 'urgent' : 'routine';
     const draft = InvestigationRequestOps.newDraftBundle({
       patientId: input.patientId, hospitalId: input.hospitalId || user.hospitalId, requestedBy: user.id,
-      requestedByName: nameOf(user), encounterId: input.encounterId, sourceModule: 'general',
+      requestedByName: nameOf(user), encounterId: input.encounterId, sourceModule: input.sourceModule ?? 'general',
       sourceAssessmentId: input.sourceKey, diagnosis: input.diagnosis,
     });
     const saved = await InvestigationRequestOps.submitBundle({ ...draft, items, priority, clinicalNotes: input.context });

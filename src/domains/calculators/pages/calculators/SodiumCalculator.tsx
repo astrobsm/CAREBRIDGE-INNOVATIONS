@@ -8,6 +8,7 @@
 import { useMemo, useState } from 'react';
 import { Calculator, AlertCircle, FileText } from 'lucide-react';
 import { PatientCalculatorInfo, VolumeStatus, Gender } from '../../types';
+import { CalcFieldChips } from '../../requests/calcRequests';
 import { computeSodium, sodiumPlan, sodiumReport, type SodiumHubResult } from '../../engine/hub/sodium';
 import DeterministicPlanView from '../../report/components/DeterministicPlanView';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
@@ -86,6 +87,7 @@ export default function SodiumCalculator({ patientInfo }: Props) {
             placeholder="e.g., 118"
             step="0.1"
           />
+          <CalcFieldChips id="sodium" label="Sodium" value={currentNa} onClear={() => setCurrentNa('')} />
         </div>
 
         <div>

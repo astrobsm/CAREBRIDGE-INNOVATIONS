@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Calculator, FileText, Activity } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
+import { CalcFieldChips } from '../../requests/calcRequests';
 import { acidBasePlan, acidBaseReport, computeAcidBase, type AcidBaseHubResult } from '../../engine/hub/acidBase';
 import DeterministicPlanView from '../../report/components/DeterministicPlanView';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
@@ -71,6 +72,7 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
             placeholder="e.g., 7.32"
             step="0.01"
           />
+          <CalcFieldChips id="ph" label="pH" value={ph} onClear={() => setPh('')} />
         </div>
 
         <div>
@@ -97,6 +99,7 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
               <option value="kPa">kPa</option>
             </select>
           </div>
+          <CalcFieldChips id="pco2" label="PCO2" value={pco2} onClear={() => setPco2('')} />
           <p className="text-xs text-gray-500 mt-1">1 kPa = 7.50 mmHg (SI)</p>
         </div>
 
@@ -112,6 +115,7 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
             placeholder="e.g., 18"
             step="0.1"
           />
+          <CalcFieldChips id="hco3" label="HCO3" value={hco3} onClear={() => setHco3('')} />
         </div>
 
         <div>
@@ -125,6 +129,7 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900"
             placeholder="e.g., 140"
           />
+          <CalcFieldChips id="sodium" label="Sodium" value={sodium} onClear={() => setSodium('')} />
         </div>
 
         <div>
@@ -138,6 +143,7 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900"
             placeholder="e.g., 100"
           />
+          <CalcFieldChips id="chloride" label="Chloride" value={chloride} onClear={() => setChloride('')} />
         </div>
 
         <div>
@@ -157,6 +163,7 @@ export default function AcidBaseCalculator({ patientInfo }: Props) {
             className="shrink-0 px-2 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white"
             onChange={u => { setAlbumin(v => convertText('albumin', v, albuminUnit, u)); setAlbuminUnit(u); }} />
           </div>
+          <CalcFieldChips id="albumin" label="Albumin" value={albumin} onClear={() => setAlbumin('')} />
           <p className="text-xs text-gray-500 mt-1">Optional — corrects the anion gap. Choose the unit your laboratory reported.</p>
         </div>
       </div>

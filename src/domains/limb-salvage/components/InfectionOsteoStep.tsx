@@ -1,5 +1,6 @@
 // Step 4: Infection & Osteomyelitis Assessment
 import { Bug, Bone, AlertTriangle, Activity } from 'lucide-react';
+import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
 import type { OsteomyelitisAssessment, SepsisAssessment, AnkleJointIntegrity } from '../../../types';
 
 interface InfectionOsteoStepProps {
@@ -19,7 +20,13 @@ interface InfectionOsteoStepProps {
     neuropathySymptoms: string[];
     ankleJointIntegrity: AnkleJointIntegrity;
   }>) => void;
+  /** "Not available" / "Request" marks (LimbSalvageForm keeps them); no chips when absent. */
+  fieldStatus?: StatusMap;
+  onFieldStatus?: (next: StatusMap) => void;
 }
+
+/** A recorded WBC outside 4-12 counts for SIRS; a missing one (not available) does not. */
+const wbcAbnormal = (wbc: number | undefined) => typeof wbc === 'number' && wbc > 0 && (wbc > 12 || wbc < 4);
 
 const commonBones = [
   '1st Metatarsal Head',
@@ -58,6 +65,8 @@ export default function InfectionOsteoStep({
   neuropathySymptoms,
   ankleJointIntegrity,
   onUpdate,
+  fieldStatus,
+  onFieldStatus,
 }: InfectionOsteoStepProps) {
 
   const updateAnkle = (field: keyof AnkleJointIntegrity, value: any) => {
@@ -93,12 +102,12 @@ export default function InfectionOsteoStep({
       sepsis: {
         ...sepsis,
         clinicalFeatures: newClinical,
-        sirsScore: sirs + (sepsis.laboratoryFeatures.wbc > 12 || sepsis.laboratoryFeatures.wbc < 4 ? 1 : 0),
+        sirsScore: sirs + (wbcAbnormal(sepsis.laboratoryFeatures.wbc) ? 1 : 0),
       },
     });
   };
 
-  const updateSepsisLab = (field: string, value: number) => {
+  const updateSepsisLab = (field: string, value: number | undefined) => {
     const newLab = { ...sepsis.laboratoryFeatures, [field]: value };
     
     // Recalculate SIRS with WBC
@@ -106,7 +115,7 @@ export default function InfectionOsteoStep({
     if (sepsis.clinicalFeatures.temperature > 38 || sepsis.clinicalFeatures.temperature < 36) sirs++;
     if (sepsis.clinicalFeatures.heartRate > 90) sirs++;
     if (sepsis.clinicalFeatures.respiratoryRate > 20) sirs++;
-    if (newLab.wbc > 12 || newLab.wbc < 4) sirs++;
+    if (wbcAbnormal(newLab.wbc)) sirs++;
 
     onUpdate({
       sepsis: {
@@ -228,10 +237,11 @@ export default function InfectionOsteoStep({
               <input
                 type="number"
                 step="0.1"
-                value={sepsis.laboratoryFeatures.wbc}
-                onChange={(e) => updateSepsisLab('wbc', parseFloat(e.target.value) || 0)}
+                value={sepsis.laboratoryFeatures.wbc || ''}
+                onChange={(e) => { const v = parseFloat(e.target.value); updateSepsisLab('wbc', Number.isFinite(v) && v > 0 ? v : undefined); }}
                 className="w-full px-3 py-2 border rounded-lg"
               />
+              {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.wbc', label: 'WBC', kind: 'number', }} hasValue={(sepsis.laboratoryFeatures.wbc ?? 0) > 0} onClearValue={() => updateSepsisLab('wbc', undefined)} />}
             </div>
             <div>
               <label className="block text-xs text-gray-600 mb-1">CRP (mg/L)</label>
@@ -242,6 +252,7 @@ export default function InfectionOsteoStep({
                 onChange={(e) => updateSepsisLab('crp', parseFloat(e.target.value) || 0)}
                 className="w-full px-3 py-2 border rounded-lg"
               />
+              {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.crp', label: 'CRP', kind: 'number', }} hasValue={(sepsis.laboratoryFeatures.crp ?? 0) > 0} onClearValue={() => updateSepsisLab('crp', undefined)} />}
             </div>
             <div>
               <label className="block text-xs text-gray-600 mb-1">Procalcitonin (ng/mL)</label>
@@ -252,6 +263,7 @@ export default function InfectionOsteoStep({
                 onChange={(e) => updateSepsisLab('procalcitonin', parseFloat(e.target.value) || 0)}
                 className="w-full px-3 py-2 border rounded-lg"
               />
+              {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.procalcitonin', label: 'Procalcitonin', kind: 'number', }} hasValue={(sepsis.laboratoryFeatures.procalcitonin ?? 0) > 0} onClearValue={() => updateSepsisLab('procalcitonin', undefined)} />}
             </div>
             <div>
               <label className="block text-xs text-gray-600 mb-1">Lactate (mmol/L)</label>
@@ -262,6 +274,7 @@ export default function InfectionOsteoStep({
                 onChange={(e) => updateSepsisLab('lactate', parseFloat(e.target.value) || 0)}
                 className="w-full px-3 py-2 border rounded-lg"
               />
+              {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.lactate', label: 'Lactate', kind: 'number', }} hasValue={(sepsis.laboratoryFeatures.lactate ?? 0) > 0} onClearValue={() => updateSepsisLab('lactate', undefined)} />}
             </div>
           </div>
         </div>
@@ -504,6 +517,8 @@ export default function InfectionOsteoStep({
                   <span className="text-sm">X-ray Changes</span>
                 </label>
               </div>
+              {/* An X-ray of the foot can be requested from here; the tick records what it showed. */}
+              {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.xray', label: 'X-ray of the foot', kind: 'check', }} hasValue={true} />}
 
               {/* Imaging & Biopsy */}
               <div className="grid grid-cols-2 gap-4">
@@ -519,6 +534,7 @@ export default function InfectionOsteoStep({
                     <option value="suspicious">Suspicious</option>
                     <option value="positive">Positive</option>
                   </select>
+                  {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.mri', label: 'MRI (osteomyelitis)', kind: 'select', options: ['Not Done', 'Negative', 'Suspicious', 'Positive'], }} hasValue={!!osteomyelitis.mriFindings && osteomyelitis.mriFindings !== 'not_done'} onClearValue={() => updateOsteo('mriFindings', 'not_done')} />}
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Bone Biopsy</label>
@@ -531,6 +547,7 @@ export default function InfectionOsteoStep({
                     <option value="negative">Negative</option>
                     <option value="positive">Positive</option>
                   </select>
+                  {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.bone_biopsy', label: 'Bone biopsy', kind: 'select', options: ['Not Done', 'Negative', 'Positive'], }} hasValue={!!osteomyelitis.boneBiopsy && osteomyelitis.boneBiopsy !== 'not_done'} onClearValue={() => updateOsteo('boneBiopsy', 'not_done')} />}
                 </div>
               </div>
 

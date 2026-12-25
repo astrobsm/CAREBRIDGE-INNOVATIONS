@@ -3413,7 +3413,8 @@ export interface SepsisAssessment {
   };
   // Laboratory Features
   laboratoryFeatures: {
-    wbc: number;
+    /** Undefined = not recorded ("Not available" or never entered); never read as 0. */
+    wbc?: number;
     neutrophils?: number;
     bands?: number;
     lactate?: number;
@@ -3446,6 +3447,13 @@ export interface DiabeticFootComorbidities {
   diabetesDuration: number; // years
   hba1c?: number;
   lastFastingGlucose?: number;
+  /**
+   * "Not available" / "Request" marks for the whole limb salvage assessment
+   * (investigations/fieldStatus `__fs:<field id>` keys). Kept here because
+   * comorbidities is a JSON column that already syncs, so the marks travel
+   * with the assessment without a new column.
+   */
+  fieldStatus?: Record<string, string>;
   onInsulin: boolean;
   oralHypoglycemics: string[];
   

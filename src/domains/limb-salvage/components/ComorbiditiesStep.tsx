@@ -1,5 +1,6 @@
 // Step 5: Comorbidities Assessment (Renal, Diabetes, Cardiovascular)
 import { Heart, Pill, AlertCircle, Calculator } from 'lucide-react';
+import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
 import type { RenalStatus, DiabeticFootComorbidities } from '../../../types';
 import { calculateEGFR } from '../../../services/investigationRequestService';
 import { normaliseAlbumin } from '../../nutrition/engine/labs';
@@ -13,16 +14,20 @@ interface ComorbiditiesStepProps {
   comorbidities: DiabeticFootComorbidities;
   /** g/L or g/dL; undefined = not recorded. */
   albumin?: number;
-  prealbumin: number;
+  /** mg/dL; undefined = not recorded. */
+  prealbumin?: number;
   bmi: number;
   mustScore: number;
   patientAge?: number;
   patientGender?: 'male' | 'female';
+  /** "Not available" / "Request" marks (LimbSalvageForm keeps them); no chips when absent. */
+  fieldStatus?: StatusMap;
+  onFieldStatus?: (next: StatusMap) => void;
   onUpdate: (data: Partial<{
     renalStatus: RenalStatus;
     comorbidities: DiabeticFootComorbidities;
     albumin: number | undefined;
-    prealbumin: number;
+    prealbumin: number | undefined;
     bmi: number;
     mustScore: number;
   }>) => void;
@@ -38,6 +43,8 @@ export default function ComorbiditiesStep({
   patientAge,
   patientGender,
   onUpdate,
+  fieldStatus,
+  onFieldStatus,
 }: ComorbiditiesStepProps) {
   // The MUST items are kept on this screen only (the saved record holds the total, as before).
   const [mustItems, setMustItems] = useState<ToolAnswers>({});
@@ -150,6 +157,7 @@ export default function ComorbiditiesStep({
                 onChange={v => updateRenal('creatinine', v ?? 0)}
                 className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
             </div>
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.creatinine', label: 'Creatinine', kind: 'number', }} hasValue={(renalStatus.creatinine ?? 0) > 0} onClearValue={() => updateRenal('creatinine', 0)} />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Urea / BUN</label>
@@ -159,6 +167,7 @@ export default function ComorbiditiesStep({
                 onChange={v => updateRenal('bun', v ?? 0)}
                 className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
             </div>
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.urea', label: 'Urea / BUN', kind: 'number', }} hasValue={(renalStatus.bun ?? 0) > 0} onClearValue={() => updateRenal('bun', 0)} />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">
@@ -175,6 +184,7 @@ export default function ComorbiditiesStep({
               onChange={(e) => handleEGFRChange(parseInt(e.target.value) || 0)}
               className="w-full px-3 py-2 border rounded-lg"
             />
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.egfr', label: 'eGFR', kind: 'number', }} hasValue={(renalStatus.egfr ?? 0) > 0} onClearValue={() => updateRenal('egfr', 0)} />}
             {patientAge && patientGender && (
               <p className="text-xs text-blue-600 mt-0.5">Auto-calc: CKD-EPI 2021</p>
             )}
@@ -284,6 +294,7 @@ export default function ComorbiditiesStep({
               onChange={(e) => updateComorbidity('hba1c', parseFloat(e.target.value) || 0)}
               className="w-full px-3 py-2 border rounded-lg"
             />
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.hba1c', label: 'HbA1c', kind: 'number', }} hasValue={(comorbidities.hba1c ?? 0) > 0} onClearValue={() => updateComorbidity('hba1c', undefined)} />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Last FBS (mmol/L)</label>
@@ -294,6 +305,7 @@ export default function ComorbiditiesStep({
               onChange={(e) => updateComorbidity('lastFastingGlucose', parseFloat(e.target.value) || 0)}
               className="w-full px-3 py-2 border rounded-lg"
             />
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.fbs', label: 'Fasting blood glucose', kind: 'number', }} hasValue={(comorbidities.lastFastingGlucose ?? 0) > 0} onClearValue={() => updateComorbidity('lastFastingGlucose', undefined)} />}
           </div>
         </div>
 
@@ -471,16 +483,18 @@ export default function ComorbiditiesStep({
               className="w-full px-3 py-2 border rounded-lg"
             />
             <p className={`text-xs mt-1 ${albuminStatus.color}`}>{albuminStatus.text}</p>
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.albumin', label: 'Albumin', kind: 'number', }} hasValue={albumin !== undefined} onClearValue={() => onUpdate({ albumin: undefined })} />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Prealbumin (mg/dL)</label>
             <input
               type="number"
               step="0.1"
-              value={prealbumin}
-              onChange={(e) => onUpdate({ prealbumin: parseFloat(e.target.value) || 0 })}
+              value={prealbumin || ''}
+              onChange={(e) => { const v = parseFloat(e.target.value); onUpdate({ prealbumin: Number.isFinite(v) && v > 0 ? v : undefined }); }}
               className="w-full px-3 py-2 border rounded-lg"
             />
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.prealbumin', label: 'Prealbumin', kind: 'number', }} hasValue={(prealbumin ?? 0) > 0} onClearValue={() => onUpdate({ prealbumin: undefined })} />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">BMI (kg/m²)</label>

@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Calculator, AlertCircle, FileText, Activity } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
+import { CalcFieldChips } from '../../requests/calcRequests';
 import { computePotassium, potassiumPlan, potassiumReport, type PotassiumHubResult } from '../../engine/hub/potassium';
 import { hasComorbidity } from '../../report/hubPatient';
 import DeterministicPlanView from '../../report/components/DeterministicPlanView';
@@ -78,6 +79,7 @@ export default function PotassiumCalculator({ patientInfo }: Props) {
             placeholder="e.g., 2.8"
             step="0.1"
           />
+          <CalcFieldChips id="potassium" label="Potassium" value={currentK} onClear={() => setCurrentK('')} />
         </div>
 
         <div>
