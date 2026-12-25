@@ -415,6 +415,8 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('teleconsult_running_late',          'service_only',  NULL,         NULL,          NULL,                NULL),
   -- 20270125100000_teleconsult_patient_papers.sql: prescriptions and test requests released to a patient (append-only; the functions check role, hospital and PIN).
   ('teleconsult_paper_releases',        'service_only',  NULL,         NULL,          NULL,                NULL),
+  -- 20270128100000_teleconsult_patient_photos.sql: photos the patient sends before the visit (no client access; the patient's and staff functions check PIN, role and hospital).
+  ('teleconsult_patient_photos',        'service_only',  NULL,         NULL,          NULL,                NULL),
   ('app_secrets',                       'service_only',  NULL,         NULL,          NULL,                NULL);
 
 -- ── Links that make a patient visible beyond their registered hospital ──────

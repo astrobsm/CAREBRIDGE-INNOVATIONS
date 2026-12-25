@@ -235,6 +235,25 @@ Needs 20270126100000. Use a signed test booking and two doctors taking video con
 | 117 | Make a follow-up invitation and open its link | Only the doctor who saw the patient is offered | |
 | 118 | Untick that doctor's **Taking bookings**, reload the link; then tick it again | While unticked, every doctor is offered | |
 
+## Photos from the patient before the visit
+
+Needs 20270128100000. Use a test booking with a made-up patient, and photos of a made-up wound (for example a drawing on paper). Never use a real patient's photo.
+
+| # | Do | Expect | OK? |
+|---|---|---|---|
+| 119 | Open the patient's private page while the booking is held and unpaid | No **Send photos to your doctor** card | |
+| 120 | Confirm the payment, reload the page | The card shows, with "You can send up to 10 photos." | |
+| 121 | Choose 3 photos from the phone's gallery, take 1 with the camera; remove one | 3 thumbnails ready; the send button says "(3)" | |
+| 122 | Press send without saying what they show, then without the tick | "Say what the photos show." then "Tick the box to agree before sending." | |
+| 123 | Choose **A wound or ulcer**, type a body site, tick, send | "Sent. Your doctor will see them."; "3 photos sent. You can send 7 more." | |
+| 124 | Try to send 8 more | "You can send 7 more photos for this visit. Remove some first." | |
+| 125 | As staff, open **Bookings** before matching the patient | **Photos from the patient 3** on the booking; "Match the patient to put them in their record." | |
+| 126 | Open the photos; tap one | Thumbnails with kind, body site and time; the full photo opens; "Waiting with the booking" | |
+| 127 | **Match patient** to the test patient; open the patient's **Wounds & photos** after the device syncs | The 3 photos are in **To analyse**, captioned "Sent by patient before video visit" and the date, without the patient's name | |
+| 128 | In the wound monitor, add an assessment and pick a photo | The patient's photos are offered, marked "To analyse" | |
+| 129 | Start the call as the doctor | **Photos from the patient (3)** above the note | |
+| 130 | End the call, reload the patient's page | The photo card is gone | |
+
 ## Write down
 
 - Phones and browsers used: Android Chrome, iPhone Safari, a laptop browser.
