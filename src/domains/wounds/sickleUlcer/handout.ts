@@ -303,16 +303,3 @@ export function buildHandout(e: ScuResult, language: HandoutLanguage, meds: Hand
     ],
   };
 }
-
-/**
- * The PDF's built-in font (Helvetica, cp1252) has no letters with a dot
- * below (ẹ ọ ṣ ị ụ), no ṅ, no tone marks on those letters and no Hausa hooked
- * letters (ɓ ɗ ƙ ƴ). In the PDF they print as the plain letter; the screen
- * shows the full spelling. Pure.
- */
-export function pdfLatin(s: string): string {
-  return s
-    .replace(/ɓ/g, 'b').replace(/Ɓ/g, 'B').replace(/ɗ/g, 'd').replace(/Ɗ/g, 'D')
-    .replace(/ƙ/g, 'k').replace(/Ƙ/g, 'K').replace(/ƴ/g, 'y').replace(/Ƴ/g, 'Y')
-    .normalize('NFD').replace(/[̀-ͯ]/g, '').normalize('NFC');
-}

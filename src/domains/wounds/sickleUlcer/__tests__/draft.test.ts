@@ -13,8 +13,8 @@ import {
   sameFigure, stripFlagged,
 } from '../draft';
 import { requestScuDraft, scuScrubber } from '../draftService';
-import { HANDOUT_TEXT, buildHandout, pdfLatin } from '../handout';
-import { renderHandoutPdf } from '../handoutPdf';
+import { HANDOUT_TEXT, buildHandout } from '../handout';
+import { handoutPdfText, renderHandoutPdf } from '../handoutPdf';
 import { approvedDraftSections, mealPlanSections, scuPdfProtocol } from '../scuPdf';
 import { SIGN_OFF_LINE } from '../protocol';
 import type { ProtocolDraftSection } from '../../../clinical/procedureReview/types';
@@ -300,8 +300,22 @@ describe('the patient handout (section 12)', () => {
     expect(buildHandout(r, 'en').notes).not.toContain('Have a fluent speaker check this before use.');
     for (const l of ['pcm', 'ig', 'yo', 'ha'] as const) expect(buildHandout(r, l).notes).toContain('Have a fluent speaker check this before use.');
   });
-  it('the PDF font has no dot-below or hooked letters: they print plain', () => {
-    expect(pdfLatin('Ọjọ́ ẹsẹ̀ ṣe ị ụ ṅ ɓ ɗ ƙ ƴ')).toBe('Ojo ese se i u n b d k y');
+  it('the handout PDF keeps dot-below, tone and hooked letters (embedded font)', () => {
+    const s = 'Ọjọ́ ẹsẹ̀ ṣe ị ụ ṅ ɓ ɗ ƙ ƴ Ɓ Ɗ Ƙ Ƴ ʼy';
+    expect(handoutPdfText(s)).toBe(s.normalize('NFC'));
+    for (const c of ['ẹ', 'ọ', 'ṣ', 'ị', 'ụ', 'ṅ', 'ɓ', 'ɗ', 'ƙ', 'ƴ']) expect(handoutPdfText(c)).toBe(c);
+  });
+  it('the handout PDF maps only characters the font lacks', () => {
+    expect(handoutPdfText('Fluid ≥ 2 L 💧 today')).toBe('Fluid >= 2 L today');
+    expect(handoutPdfText('38 °C, 2 × 250 mL — ₦500')).toBe('38 °C, 2 × 250 mL — ₦500');
+  });
+  it('every language reaches the PDF unflattened', () => {
+    const big = evaluateSickleUlcer(base({ weightKg: 65 }));
+    for (const l of ['ig', 'yo', 'ha'] as const) {
+      const h = buildHandout(big, l);
+      const all = [h.title, h.intro, ...h.sections.flatMap(s => [s.title, ...s.bullets]), h.chartTitle, ...h.dayLabels, h.contact, h.nextVisit, ...h.notes].join(' ').normalize('NFC');
+      expect(handoutPdfText(all)).toBe(all);
+    }
   });
   it('one page in every language, at the largest cup count', () => {
     const big = evaluateSickleUlcer(base({ weightKg: 75 }));

@@ -1,8 +1,8 @@
 /**
  * Protocol section 12 on the review: the one-page patient handout, built by
- * the rules in the language chosen. The screen shows the full spelling; the
- * PDF prints letters with a dot below and Hausa hooked letters plain (the
- * PDF font has no such letters).
+ * the rules in the language chosen. The PDF embeds a Noto Sans subset, so it
+ * prints the full spelling too (letters with a dot below, ṅ, tone marks and
+ * the Hausa hooked letters).
  */
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';

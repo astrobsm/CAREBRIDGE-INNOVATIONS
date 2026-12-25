@@ -1,16 +1,46 @@
 /**
  * The patient handout (protocol section 12) as a one-page A4 PDF. Loaded on
- * a tap (jsPDF is heavy). Text goes through pdfLatin first: the PDF font has
- * no dot-below letters or Hausa hooked letters, so they print plain; the
- * screen preview keeps the full spelling.
+ * a tap (jsPDF and the embedded font are heavy).
+ *
+ * The built-in PDF font (Helvetica, cp1252) has no letters with a dot below
+ * (ẹ ọ ṣ ị ụ), no ṅ and no Hausa hooked letters (ɓ ɗ ƙ ƴ), so the handout
+ * embeds a subset of Noto Sans (./fonts) and prints the full spelling. Only
+ * characters the subset does not cover go through pdfSafe (≥ becomes ">=",
+ * emoji are dropped). Other PDFs in the app are unchanged: they still use
+ * createSafePDF and Helvetica.
  */
-import type jsPDF from 'jspdf';
-import { createSafePDF } from '../../../utils/pdfTextSafe';
-import { pdfLatin, type Handout } from './handout';
+import { jsPDF } from 'jspdf';
+import { pdfSafe } from '../../../utils/pdfTextSafe';
+import {
+  HANDOUT_FONT_COVERS, HANDOUT_FONT_FAMILY, NOTO_SANS_BOLD_BASE64, NOTO_SANS_REGULAR_BASE64,
+} from './fonts/notoSansSubset';
+import type { Handout } from './handout';
 
 const PAGE_W = 210;
 const PAGE_H = 297;
 const M = 14;
+
+/**
+ * Text as the handout PDF prints it: NFC (so ẹ́ uses the precomposed ẹ plus
+ * one combining tone mark), every character the embedded font covers kept,
+ * anything else mapped by pdfSafe. Pure.
+ */
+export function handoutPdfText(s: string): string {
+  let out = '';
+  for (const c of s.normalize('NFC')) out += HANDOUT_FONT_COVERS.test(c) ? c : pdfSafe(c);
+  return out.replace(/[^\S\r\n]{2,}/g, ' ');
+}
+
+/** A jsPDF document with the handout font registered and selected. */
+function handoutDoc(): jsPDF {
+  const doc = new jsPDF({ orientation: 'p', unit: 'mm', format: 'a4' });
+  doc.addFileToVFS('NotoSansHandout-Regular.ttf', NOTO_SANS_REGULAR_BASE64);
+  doc.addFont('NotoSansHandout-Regular.ttf', HANDOUT_FONT_FAMILY, 'normal');
+  doc.addFileToVFS('NotoSansHandout-Bold.ttf', NOTO_SANS_BOLD_BASE64);
+  doc.addFont('NotoSansHandout-Bold.ttf', HANDOUT_FONT_FAMILY, 'bold');
+  doc.setFont(HANDOUT_FONT_FAMILY, 'normal');
+  return doc;
+}
 
 /** Draw the handout. Shrinks the type a step if it would run onto a second page. */
 export function renderHandoutPdf(h: Handout): jsPDF {
@@ -22,13 +52,13 @@ export function renderHandoutPdf(h: Handout): jsPDF {
 }
 
 function draw(h: Handout, k: number): jsPDF {
-  const doc = createSafePDF('p', 'mm', 'a4');
+  const doc = handoutDoc();
   const width = PAGE_W - 2 * M;
-  const t = (s: string) => pdfLatin(s);
+  const t = handoutPdfText;
   let y = M + 4;
   const line = (size: number) => size * 0.42 * 1.25;
   const write = (text: string, size: number, bold = false, indent = 0) => {
-    doc.setFont('helvetica', bold ? 'bold' : 'normal');
+    doc.setFont(HANDOUT_FONT_FAMILY, bold ? 'bold' : 'normal');
     doc.setFontSize(size * k);
     const parts = doc.splitTextToSize(t(text), width - indent) as string[];
     for (const p of parts) {
@@ -51,13 +81,14 @@ function draw(h: Handout, k: number): jsPDF {
       write(h.chartTitle, 11, true);
       const box = Math.min(5, (width - 22) / h.chartCups - 1) * Math.max(k, 0.85);
       for (const d of h.dayLabels) {
-        doc.setFont('helvetica', 'normal');
+        doc.setFont(HANDOUT_FONT_FAMILY, 'normal');
         doc.setFontSize(10 * k);
         doc.text(t(d), M + 2, y + box * 0.8);
         for (let c = 0; c < h.chartCups; c++) doc.rect(M + 22 + c * (box + 1), y, box, box);
         y += box + 1.2;
       }
-      y += 2;
+      // Noto's taller ascenders would touch the last chart row with less.
+      y += 4.5;
     }
   }
   y += 1;
