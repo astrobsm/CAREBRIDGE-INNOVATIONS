@@ -24,6 +24,7 @@ import type { ClerkingData } from '../clinical/clerking/types';
 import type { AdverseEvent } from '../riskScores/records';
 import { ITEM_BY_ID, type PrescribingSafetyProfile, type SafetyItemId } from '../medications/safety/safetyItems';
 import { resolveDrug } from './drugLexicon';
+import { ckdEpi2021Exact } from '../renal/egfr';
 import { durationDays, sameDose, sameFrequency } from './medParse';
 import { MED_SOURCE_LABEL, type Harmonisation, type MedLineValues, type MedSource, type MedSourceKind } from './records';
 
@@ -244,11 +245,8 @@ const latest = <T extends { at: number }>(xs: T[]) => xs.filter(x => Number.isFi
 
 /** CKD-EPI 2021 (race-free), creatinine in mg/dL. Adults only. */
 export function ckdEpi2021(creatinineMgDl: number, ageYears: number, sex: 'male' | 'female'): number {
-  const k = sex === 'female' ? 0.7 : 0.9;
-  const a = sex === 'female' ? -0.241 : -0.302;
-  const r = creatinineMgDl / k;
-  const e = 142 * Math.pow(Math.min(r, 1), a) * Math.pow(Math.max(r, 1), -1.2) * Math.pow(0.9938, ageYears) * (sex === 'female' ? 1.012 : 1);
-  return Math.round(e);
+  // The shared implementation (domains/renal/egfr.ts), rounded as before.
+  return Math.round(ckdEpi2021Exact(creatinineMgDl, ageYears, sex) ?? NaN);
 }
 
 export interface BasisInput {

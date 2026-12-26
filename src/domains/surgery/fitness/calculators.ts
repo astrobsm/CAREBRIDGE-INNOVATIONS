@@ -8,6 +8,7 @@
  * STOP-Bang, ARISCAT, ISTH overt DIC, WIfI, D-dimer and lipid unit handling.
  */
 import { calculateGFR, type CKDStage } from '../../calculators/engine/calculationEngine';
+import { bedsideSchwartzExact } from '../../renal/egfr';
 
 const r1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -18,7 +19,8 @@ export const CREATININE_UMOL_PER_MGDL = 88.4;
 /** Bedside Schwartz 2009: 0.413 × height (cm) / creatinine (mg/dL). */
 export function bedsideSchwartz(heightCm: number, creatinineUmolL: number): number | null {
   if (!(heightCm > 0) || !(creatinineUmolL > 0)) return null;
-  return r1((0.413 * heightCm) / (creatinineUmolL / CREATININE_UMOL_PER_MGDL));
+  const v = bedsideSchwartzExact(heightCm, creatinineUmolL / CREATININE_UMOL_PER_MGDL);
+  return v == null ? null : r1(v);
 }
 
 export function ckdStageOf(gfr: number): CKDStage {
@@ -49,8 +51,12 @@ export function renalFunction(i: { ageYears: number | null; sex: 'male' | 'femal
     if (e == null) note.push('Height is needed for the bedside Schwartz eGFR.');
     return { egfr: e, method: e == null ? null : 'Bedside Schwartz 2009', stage: e == null ? null : ckdStageOf(e), crcl: null, note };
   }
-  const sex = i.sex ?? 'female';
-  if (!i.sex) note.push('Sex not recorded: the female equation was used (gives the lower estimate).');
+  // Nothing is assumed (owner, 26 Dec): no sex recorded, no eGFR.
+  if (!i.sex) {
+    note.push('Sex not recorded: no eGFR (the equation differs for men and women). Record the sex, or enter the lab\'s eGFR.');
+    return { egfr: null, method: null, stage: null, crcl: null, note };
+  }
+  const sex = i.sex;
   const g = calculateGFR({ creatinine: i.creatinineUmolL, creatinineUnit: 'umol/L', ageYears: i.ageYears, sex, weightKg: i.weightKg ?? undefined });
   if (!g) return { egfr: null, method: null, stage: null, crcl: null, note };
   return { egfr: g.gfrCKDEPI, method: 'CKD-EPI 2021', stage: g.ckdStage, crcl: g.gfrCockcroftGault, note };

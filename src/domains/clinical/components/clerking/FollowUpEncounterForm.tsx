@@ -432,7 +432,8 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
           </Section>
 
           <Section title="Vital signs"><VitalsEditor vitals={data.vitals} onChange={vitals => setData(d => ({ ...d, vitals }))} /></Section>
-          <ExamEditor sectionIds={examIds} focusedIds={examIds.filter(x => x !== 'general')} exam={data.exam} onChange={exam => setData(d => ({ ...d, exam }))} />
+          <ExamEditor sectionIds={examIds} focusedIds={examIds.filter(x => x !== 'general')} exam={data.exam} onChange={exam => setData(d => ({ ...d, exam }))}
+            deriveCtx={{ ageYears: ctx.ageYears, sex: ctx.sex, heightCm: Number(data.vitals?.height) > 0 ? Number(data.vitals.height) : null }} />
 
           {(flags.length > 0 || conditionFlags.length > 0) && (
             <div className="rounded-xl border border-red-300 bg-red-50 p-3">

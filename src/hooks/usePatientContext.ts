@@ -22,7 +22,8 @@ import {
   type PatientContext,
   type BroadCategory,
 } from '../services/patientCategoryService';
-import { type GFRResult } from '../services/gfrCalculationService';
+import { type GFRResult, patientGFR } from '../services/gfrCalculationService';
+import { isMicromolUnit } from '../utils/units/analytes';
 
 // Form field definitions by category
 export interface FormFieldConfig {
@@ -272,13 +273,13 @@ export function usePatientContext(patientId?: string): UsePatientContextResult {
     const creatinineValue = parseFloat(latestCreatinine.result || '0');
     if (isNaN(creatinineValue) || creatinineValue <= 0) return null;
     
-    // Use the synchronous calculateGFR function instead
-    const { calculateGFR } = require('../services/gfrCalculationService');
-    return calculateGFR({
+    // Shared eGFR rules: no figure without a recorded sex, or for a child without a height.
+    if (category?.ageInYears == null) return null;
+    return patientGFR({
       creatinine: creatinineValue,
-      creatinineUnit: 'mg/dL',
-      age: category?.ageInYears || 0,
-      gender: patient.gender === 'male' ? 'male' : 'female',
+      creatinineUnit: isMicromolUnit(latestCreatinine.unit) ? 'µmol/L' : 'mg/dL',
+      ageYears: category.ageInYears,
+      sex: patient.gender,
       weight: latestVitals?.weight,
       height: latestVitals?.height,
     });

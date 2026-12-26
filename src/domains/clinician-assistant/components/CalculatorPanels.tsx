@@ -271,8 +271,8 @@ export function ElectrolytePanel({
 // ── eGFR ──────────────────────────────────────────────────────────────────
 
 export function GfrPanel({
-  ageYears, sex, onGfr, patient,
-}: { ageYears: number; sex: Sex; onGfr?: (v: number | null) => void; patient?: ReportPatient }) {
+  ageYears, sex, onGfr, patient, heightCm,
+}: { ageYears: number; sex: Sex; onGfr?: (v: number | null) => void; patient?: ReportPatient; heightCm?: number | null }) {
   const [creat, setCreat] = useState('');
   const [creatUnit, setCreatUnit] = useAnalyteUnit('creatinine');
   const unit: 'umol' | 'mgdl' = creatUnit === 'mg/dL' ? 'mgdl' : 'umol';
@@ -284,15 +284,15 @@ export function GfrPanel({
   }, [creat, creatUnit]);
 
   const r = useMemo(
-    () => egfrCkdEpi({ creatinineUmolL: umol, ageYears: ageYears || null, sex }),
-    [umol, ageYears, sex]
+    () => egfrCkdEpi({ creatinineUmolL: umol, ageYears: ageYears || null, sex, heightCm }),
+    [umol, ageYears, sex, heightCm]
   );
 
   useEffect(() => { onGfr?.(r.egfr); }, [r.egfr, onGfr]);
 
   const report = useMemo(
-    () => gfrReport({ creatinineUmolL: umol, enteredValue: numOrNull(creat), enteredUnit: unit, ageYears, sex }, patient),
-    [umol, creat, unit, ageYears, sex, patient]
+    () => gfrReport({ creatinineUmolL: umol, enteredValue: numOrNull(creat), enteredUnit: unit, ageYears, sex, heightCm }, patient),
+    [umol, creat, unit, ageYears, sex, heightCm, patient]
   );
 
   return (
@@ -308,7 +308,7 @@ export function GfrPanel({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <Stat label="eGFR (CKD-EPI 2021)" value={r.egfr ?? '—'} unit={r.egfr != null ? 'mL/min/1.73m²' : ''}
+        <Stat label={`eGFR (${r.method ?? (ageYears > 0 && ageYears < 18 ? 'Bedside Schwartz' : 'CKD-EPI 2021')})`} value={r.egfr ?? '—'} unit={r.egfr != null ? 'mL/min/1.73m²' : ''}
           tone={r.egfr != null && r.egfr < 60 ? 'bg-amber-50 border-amber-300' : undefined} />
         <Stat label="CKD stage" value={r.stage} />
       </div>

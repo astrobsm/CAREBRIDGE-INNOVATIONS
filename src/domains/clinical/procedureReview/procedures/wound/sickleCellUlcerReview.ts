@@ -32,6 +32,7 @@ import { G, L } from '../../ruleKit';
 import {
   evaluateSickleUlcer, type AreaMethod, type ScuInput, type ScuMeasurement, type ScuResult, type Tri,
 } from '../../../../wounds/sickleUlcer/engine';
+import { egfrAnswer } from '../../../../renal/egfr';
 import { scuProtocolReport } from '../../../../wounds/sickleUlcer/report';
 import {
   ADULTS_ONLY_LINE, SCU_BASIS_LABELS, SCU_PROTOCOL_LABEL, SCU_RED_FLAGS, type ScuRedFlagId,
@@ -248,7 +249,12 @@ const TESTS: EncounterSection = {
   title: 'Tests',
   fields: [
     num('creatinine', 'Creatinine', 'µmol/L', 10, 2000),
-    { ...num('egfr', 'eGFR', 'mL/min/1.73m²', 1, 200), important: true },
+    {
+      ...num('egfr', 'eGFR', 'mL/min/1.73m²', 1, 200), important: true,
+      help: 'Fills in from the creatinine (CKD-EPI 2021; under 18, bedside Schwartz with a height). Type the lab\'s eGFR to use it instead; clear it to go back to the calculated figure.',
+      derive: (a, ctx) => egfrAnswer(numOf(a, f('creatinine')), 'umol/L', ctx, numOf(a, 'core.height_cm')),
+      deriveRefill: true,
+    },
     {
       id: f('albuminuria'), label: 'Urine albumin', kind: 'select',
       options: [{ value: 'none', label: 'None' }, { value: 'present', label: 'Present' }, { value: 'marked', label: 'Marked' }, { value: 'unknown', label: 'Not tested' }],

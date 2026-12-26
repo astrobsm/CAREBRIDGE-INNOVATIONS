@@ -1,8 +1,8 @@
 // Step 5: Comorbidities Assessment (Renal, Diabetes, Cardiovascular)
-import { Heart, Pill, AlertCircle, Calculator } from 'lucide-react';
+import { Heart, Pill, AlertCircle } from 'lucide-react';
 import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
 import type { RenalStatus, DiabeticFootComorbidities } from '../../../types';
-import { calculateEGFR } from '../../../services/investigationRequestService';
+import EgfrField from '../../../components/clinical/EgfrField';
 import { normaliseAlbumin } from '../../nutrition/engine/labs';
 import { UnitValueInput } from '../../../components/common/UnitSelect';
 import { useState } from 'react';
@@ -50,22 +50,6 @@ export default function ComorbiditiesStep({
   const [mustItems, setMustItems] = useState<ToolAnswers>({});
 
   const updateRenal = (field: string, value: any) => {
-    // Special handling: when creatinine changes and age+gender known, autocalc eGFR
-    if (field === 'creatinine' && patientAge && patientGender && value > 0) {
-      const egfr = calculateEGFR(value, patientAge, patientGender);
-      if (egfr !== null) {
-        const stage = getCKDStage(egfr);
-        onUpdate({
-          renalStatus: {
-            ...renalStatus,
-            creatinine: value,
-            egfr,
-            ckdStage: stage,
-          },
-        });
-        return;
-      }
-    }
     onUpdate({
       renalStatus: {
         ...renalStatus,
@@ -92,18 +76,26 @@ export default function ComorbiditiesStep({
     return 5;
   };
 
-  const handleEGFRChange = (egfr: number | undefined) => {
-    // A cleared box clears the stage too (it used to read 0 as stage 5).
-    const stage = typeof egfr === 'number' && Number.isFinite(egfr) && egfr > 0 ? getCKDStage(egfr) : undefined;
-    if (stage === undefined) egfr = undefined;
+  /**
+   * Creatinine and eGFR from the shared field: eGFR is calculated from
+   * creatinine (CKD-EPI 2021, bedside Schwartz under 18) unless the lab's eGFR
+   * is typed. The stage follows the eGFR; no eGFR clears the stage.
+   */
+  const handleEgfrField = (v: { creatinine?: number; egfr?: number; egfrSource?: 'lab' | 'calculated' }) => {
+    const egfr = typeof v.egfr === 'number' && Number.isFinite(v.egfr) && v.egfr > 0 ? v.egfr : undefined;
     onUpdate({
       renalStatus: {
         ...renalStatus,
+        creatinine: v.creatinine,
         egfr,
-        ckdStage: stage,
+        egfrSource: egfr == null ? undefined : v.egfrSource,
+        ckdStage: egfr == null ? undefined : getCKDStage(egfr),
       },
     });
   };
+  // Older records have no source: an eGFR saved without creatinine was typed.
+  const labEgfr = renalStatus.egfrSource === 'lab' || (renalStatus.egfrSource == null && renalStatus.creatinine == null)
+    ? renalStatus.egfr : undefined;
 
   // Get CKD stage color
   const getCKDColor = (stage: number): string => {
@@ -151,15 +143,16 @@ export default function ComorbiditiesStep({
         </div>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Creatinine</label>
-            {/* Stored (and used for eGFR) in mg/dL as always; typed in µmol/L or mg/dL. */}
-            <div className="flex gap-1">
-              <UnitValueInput analyte="creatinine" storedUnit="mg/dL" value={renalStatus.creatinine}
-                onChange={v => updateRenal('creatinine', v ?? undefined)}
-                className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
-            </div>
-            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.creatinine', label: 'Creatinine', kind: 'number', }} hasValue={(renalStatus.creatinine ?? 0) > 0} onClearValue={() => updateRenal('creatinine', undefined)} />}
+          <div className="col-span-2">
+            {/* Creatinine (stored in mg/dL as always) and eGFR, calculated unless the lab's eGFR is typed. */}
+            <EgfrField
+              creatinine={renalStatus.creatinine} creatinineStoredUnit="mg/dL" labEgfr={labEgfr}
+              ageYears={patientAge || null} sex={patientGender}
+              onChange={handleEgfrField}
+              inputClassName="w-full min-w-0 px-3 py-2 border rounded-lg"
+              creatinineChips={onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.creatinine', label: 'Creatinine', kind: 'number', }} hasValue={(renalStatus.creatinine ?? 0) > 0} onClearValue={() => handleEgfrField({ creatinine: undefined, egfr: labEgfr, egfrSource: labEgfr != null ? 'lab' : undefined })} />}
+              egfrChips={onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.egfr', label: 'eGFR', kind: 'number', }} hasValue={(renalStatus.egfr ?? 0) > 0} onClearValue={() => handleEgfrField({ creatinine: undefined, egfr: undefined })} />}
+            />
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Urea / BUN</label>
@@ -170,26 +163,6 @@ export default function ComorbiditiesStep({
                 className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
             </div>
             {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.urea', label: 'Urea / BUN', kind: 'number', }} hasValue={(renalStatus.bun ?? 0) > 0} onClearValue={() => updateRenal('bun', undefined)} />}
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">
-              eGFR (mL/min/1.73m²)
-              {patientAge && patientGender && (
-                <span title="Auto-calculated via CKD-EPI 2021 when creatinine entered">
-                  <Calculator className="w-3 h-3 text-blue-500" />
-                </span>
-              )}
-            </label>
-            <input
-              type="number"
-              value={renalStatus.egfr ?? ''}
-              onChange={(e) => handleEGFRChange(e.target.value === '' ? undefined : parseInt(e.target.value))}
-              className="w-full px-3 py-2 border rounded-lg"
-            />
-            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.egfr', label: 'eGFR', kind: 'number', }} hasValue={(renalStatus.egfr ?? 0) > 0} onClearValue={() => handleEGFRChange(undefined)} />}
-            {patientAge && patientGender && (
-              <p className="text-xs text-blue-600 mt-0.5">Auto-calc: CKD-EPI 2021</p>
-            )}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">CKD Stage</label>

@@ -13,6 +13,7 @@
  */
 
 import { isMicromolUnit } from '../utils/units/analytes';
+import { bedsideSchwartzExact, ckdEpi2021Exact, egfrSex, estimateEgfr, type EgfrMethod } from '../domains/renal/egfr';
 
 export type CKDStage = 'G1' | 'G2' | 'G3a' | 'G3b' | 'G4' | 'G5';
 
@@ -59,7 +60,9 @@ export interface GFRCalculationInput {
 }
 
 export interface GFRResult {
+  /** The eGFR, mL/min/1.73m² (bedside Schwartz under 18 despite the name: see `method`). */
   gfrCKDEPI: number;
+  method?: EgfrMethod;
   gfrCockcroftGault: number | null; // null if weight not provided
   ckdStage: CKDStage;
   stageDescription: string;
@@ -89,26 +92,8 @@ export function calculateCKDEPI(
   age: number,
   gender: 'male' | 'female'
 ): number {
-  const kappa = gender === 'female' ? 0.7 : 0.9;
-  // Alpha value used in CKD-EPI formula variants (kept for reference): gender === 'female' ? -0.241 : -0.302
-  const crKappa = creatinine / kappa;
-  
-  let gfr: number;
-  
-  if (gender === 'female') {
-    if (creatinine <= 0.7) {
-      gfr = 142 * Math.pow(crKappa, -0.241) * Math.pow(0.9938, age) * 1.012;
-    } else {
-      gfr = 142 * Math.pow(crKappa, -1.2) * Math.pow(0.9938, age) * 1.012;
-    }
-  } else {
-    if (creatinine <= 0.9) {
-      gfr = 142 * Math.pow(crKappa, -0.302) * Math.pow(0.9938, age);
-    } else {
-      gfr = 142 * Math.pow(crKappa, -1.2) * Math.pow(0.9938, age);
-    }
-  }
-  
+  // The shared implementation (domains/renal/egfr.ts), one decimal as before.
+  const gfr = ckdEpi2021Exact(creatinine, age, gender) ?? NaN;
   return Math.round(gfr * 10) / 10; // Round to 1 decimal
 }
 
@@ -437,8 +422,12 @@ export function calculateGFR(input: GFRCalculationInput): GFRResult {
     ? convertWeightToKg(input.weight, input.weightUnit || 'kg')
     : undefined;
   
-  // Calculate GFR using normalized values
-  const gfrCKDEPI = calculateCKDEPI(creatinineMgDL, input.age, input.gender);
+  // Calculate GFR using normalized values: CKD-EPI 2021 from 18, bedside
+  // Schwartz under 18 when a height is given (domains/renal/egfr).
+  const heightCm = input.height ? convertHeightToCm(input.height, input.heightUnit || 'cm') : undefined;
+  const schwartz = input.age < 18 && heightCm ? bedsideSchwartzExact(heightCm, creatinineMgDL) : null;
+  const method: EgfrMethod = schwartz != null ? 'Bedside Schwartz' : 'CKD-EPI 2021';
+  const gfrCKDEPI = schwartz != null ? Math.round(schwartz * 10) / 10 : calculateCKDEPI(creatinineMgDL, input.age, input.gender);
   
   const gfrCockcroftGault = weightKg 
     ? calculateCockcroftGault(creatinineMgDL, input.age, input.gender, weightKg)
@@ -453,6 +442,7 @@ export function calculateGFR(input: GFRCalculationInput): GFRResult {
   
   return {
     gfrCKDEPI,
+    method,
     gfrCockcroftGault,
     ckdStage,
     stageDescription,
@@ -464,6 +454,27 @@ export function calculateGFR(input: GFRCalculationInput): GFRResult {
     normalizedCreatinine: creatinineMgDL,
     normalizedWeight: weightKg,
   };
+}
+
+/**
+ * The GFR result for a patient from the record, or null when a needed input is
+ * missing: no sex recorded (never assumed), or a child under 18 with no height
+ * (bedside Schwartz needs one). Shared rules: domains/renal/egfr.
+ */
+export function patientGFR(input: {
+  creatinine: number; creatinineUnit?: CreatinineUnit; ageYears: number; sex: unknown;
+  weight?: number; height?: number;
+}): GFRResult | null {
+  const est = estimateEgfr({
+    creatinine: input.creatinine, creatinineUnit: input.creatinineUnit || 'mg/dL',
+    ageYears: input.ageYears, sex: input.sex, heightCm: input.height,
+  });
+  if (est.value == null) return null;
+  const sex = egfrSex(input.sex) ?? 'male'; // never null here: estimateEgfr needed it
+  return calculateGFR({
+    creatinine: input.creatinine, creatinineUnit: input.creatinineUnit, age: input.ageYears,
+    gender: sex, weight: input.weight, height: input.height,
+  });
 }
 
 /**
@@ -594,17 +605,10 @@ export async function getGFRForPatient(patientId: string): Promise<GFRResult | n
       .reverse()
       .first();
     
-    // Calculate GFR
-    const gfrResult = calculateGFR({
-      creatinine,
-      creatinineUnit,
-      age,
-      gender: patient.gender as 'male' | 'female',
-      weight: latestVitals?.weight,
-      height: latestVitals?.height,
+    return patientGFR({
+      creatinine, creatinineUnit, ageYears: age, sex: patient.gender,
+      weight: latestVitals?.weight, height: latestVitals?.height,
     });
-    
-    return gfrResult;
   } catch (error) {
     console.error('Error calculating GFR for patient:', error);
     return null;

@@ -14,6 +14,7 @@ import { CalcFieldChips } from '../../requests/calcRequests';
 import { parseBnfInputs } from '../../engine/hub/bnf';
 import { patientInfoToReportPatient } from '../../report/hubPatient';
 import UnitSelect, { useUnitValue } from '../../../../components/common/UnitSelect';
+import EgfrField from '../../../../components/clinical/EgfrField';
 
 // Several thousand drug records: loaded with the tab, not with the page.
 const BnfDrugPanel = lazy(() => import('../../../clinician-assistant/components/panels/BnfDrugPanel'));
@@ -23,7 +24,14 @@ interface Props {
 }
 
 export default function BNFDrugCalculator({ patientInfo }: Props) {
-  const [gfr, setGfr] = useState('');
+  // Creatinine (µmol/L) and the lab's eGFR if typed; eGFR is calculated from
+  // creatinine, age and sex (domains/renal/egfr) unless the lab value is typed.
+  const [creatinine, setCreatinine] = useState<number | undefined>();
+  const [labEgfr, setLabEgfr] = useState<number | undefined>();
+  const [egfrNow, setEgfrNow] = useState<number | undefined>();
+  const gfr = egfrNow != null ? String(egfrNow) : '';
+  const ageNum = Number(patientInfo.age);
+  const heightNum = Number(patientInfo.height);
   // Typed in kg or lb; the dosing takes kg.
   const w = useUnitValue('weight', 'kg', patientInfo.weight || '');
   const weight = w.native;
@@ -52,17 +60,17 @@ export default function BNFDrugCalculator({ patientInfo }: Props) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 mb-4">
-        <div>
-          <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1">eGFR (mL/min/1.73m²)</label>
-          <input
-            type="number"
-            value={gfr}
-            onChange={(e) => setGfr(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 text-sm"
-            placeholder="Blank = not known"
+        <div className="sm:col-span-2">
+          <EgfrField
+            creatinine={creatinine} creatinineStoredUnit="µmol/L" labEgfr={labEgfr}
+            ageYears={patientInfo.age !== '' && Number.isFinite(ageNum) ? ageNum : null}
+            sex={patientInfo.gender}
+            heightCm={Number.isFinite(heightNum) && heightNum > 0 ? heightNum : null}
+            onChange={v => { setCreatinine(v.creatinine); setLabEgfr(v.labEgfr); setEgfrNow(v.egfr); }}
+            creatinineChips={<CalcFieldChips id="creatinine" label="Creatinine" value={creatinine != null ? String(creatinine) : ''} onClear={() => { setCreatinine(undefined); setEgfrNow(labEgfr); }} />}
+            egfrChips={<CalcFieldChips id="egfr" label="eGFR" value={gfr} onClear={() => { setCreatinine(undefined); setLabEgfr(undefined); setEgfrNow(undefined); }} />}
           />
-          <CalcFieldChips id="egfr" label="eGFR" value={gfr} onClear={() => setGfr('')} />
-          <p className="text-xs text-gray-500 mt-0.5">Use the GFR tab to calculate it. Blank means renal warnings cannot be checked.</p>
+          <p className="text-xs text-gray-500 mt-0.5">Blank eGFR means renal warnings cannot be checked.</p>
         </div>
         <div>
           <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1">Weight</label>

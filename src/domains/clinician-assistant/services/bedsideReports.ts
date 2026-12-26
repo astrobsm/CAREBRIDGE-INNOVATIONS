@@ -237,18 +237,20 @@ export function acidBaseReport(input: AcidBaseInput, patient?: ReportPatient): C
 
 // ── eGFR ────────────────────────────────────────────────────────────────────
 
-export function gfrReport(input: { creatinineUmolL: number | null; enteredValue: number | null; enteredUnit: 'umol' | 'mgdl'; ageYears: number; sex: Sex }, patient?: ReportPatient): CalculatorReport | null {
-  const r = egfrCkdEpi({ creatinineUmolL: input.creatinineUmolL, ageYears: input.ageYears || null, sex: input.sex });
+export function gfrReport(input: { creatinineUmolL: number | null; enteredValue: number | null; enteredUnit: 'umol' | 'mgdl'; ageYears: number; sex: Sex; heightCm?: number | null }, patient?: ReportPatient): CalculatorReport | null {
+  const r = egfrCkdEpi({ creatinineUmolL: input.creatinineUmolL, ageYears: input.ageYears || null, sex: input.sex, heightCm: input.heightCm });
   if (r.egfr == null) return null;
+  const schwartz = r.method === 'Bedside Schwartz';
   return withPatient({
     calculatorId: 'gfr',
-    calculatorName: 'eGFR (CKD-EPI 2021)',
+    calculatorName: `eGFR (${r.method ?? 'CKD-EPI 2021'})`,
     inputs: [
       field('Creatinine', input.enteredValue, input.enteredUnit === 'mgdl' ? 'mg/dL' : 'µmol/L', 2),
       field('Age', input.ageYears, 'years', 0), { label: 'Sex', value: SEX_LABEL[input.sex] },
+      ...(schwartz && input.heightCm ? [field('Height', input.heightCm, 'cm', 0)] : []),
     ],
     results: [field('eGFR', r.egfr, 'mL/min/1.73m²', 1), { label: 'CKD stage', value: r.stage }],
-    notes: [r.note, 'Race-free 2021 equation.'],
+    notes: [r.note, schwartz ? 'Bedside Schwartz equation (under 18).' : 'Race-free 2021 equation.'],
     plan: emptyPlan({ sections: sections(section('Recommendation', [r.note])) }),
   }, patient);
 }
