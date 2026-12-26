@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Calculator, AlertTriangle, Droplets, Activity, Thermometer, Scissors } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
+import { CalcFieldChips } from '../../requests/calcRequests';
 import { Link } from 'react-router-dom';
 import { CRISIS_TYPES, SICKLE_ULCER_SUMMARY_HEADER, computeSickle, sickleReport, type SickleHubResult } from '../../engine/hub/sickleCell';
 import { sickleUlcerReviewHref } from '../../../clinical/procedureReview/procedures/wound/sickleUlcerLink';
@@ -140,6 +141,7 @@ export default function SickleCellCalculator({ patientInfo, patientId }: Props) 
           <UnitSelect analyte="hb" value={hbBox.unit} onChange={hbBox.changeUnit} data-testid="unit-hb-sickle"
             className="shrink-0 px-2 py-2 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white" />
           </div>
+          <CalcFieldChips id="hb" label="Haemoglobin" value={hbBox.text} onClear={() => hbBox.setText('')} />
         </div>
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">HbS (%)</label>
@@ -150,6 +152,7 @@ export default function SickleCellCalculator({ patientInfo, patientId }: Props) 
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-gray-900"
             placeholder="e.g., 85"
           />
+          <CalcFieldChips id="hbs" label="HbS (%)" value={hbS} onClear={() => setHbS('')} />
         </div>
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">Reticulocytes (%)</label>
@@ -161,6 +164,7 @@ export default function SickleCellCalculator({ patientInfo, patientId }: Props) 
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-red-500 focus:border-transparent text-gray-900"
             placeholder="e.g., 12"
           />
+          <CalcFieldChips id="reticulocytes" label="Reticulocytes" value={reticulocyteCount} onClear={() => setReticulocyteCount('')} />
         </div>
       </div>
 
@@ -401,6 +405,7 @@ export default function SickleCellCalculator({ patientInfo, patientId }: Props) 
                 className="shrink-0 px-1 py-2 border border-gray-300 rounded-lg text-xs text-gray-900 bg-white"
                 onChange={u => { setWoundAssessment(w => ({ ...w, albuminLevel: convertText('albumin', w.albuminLevel, albuminUnit, u) })); setAlbuminUnit(u); }} />
               </div>
+              <CalcFieldChips id="albumin" label="Serum albumin" value={woundAssessment.albuminLevel} onClear={() => setWoundAssessment(w => ({ ...w, albuminLevel: '' }))} />
             </div>
             <div>
               <label className="block text-xs font-medium text-gray-600 mb-1">Nutrition Status</label>

@@ -3356,7 +3356,8 @@ export interface DopplerFindings {
     posteriorTibialArtery: 'normal' | 'stenosis' | 'occluded' | 'not_assessed';
     dorsalisPedisArtery: 'normal' | 'stenosis' | 'occluded' | 'not_assessed';
     peronealArtery: 'normal' | 'stenosis' | 'occluded' | 'not_assessed';
-    abi: number; // Ankle-Brachial Index
+    /** Ankle-Brachial Index. Undefined = not measured; never read as normal. */
+    abi?: number;
     tbi?: number; // Toe-Brachial Index
     waveform: 'triphasic' | 'biphasic' | 'monophasic' | 'absent';
     calcification: boolean;
@@ -3405,15 +3406,17 @@ export interface SepsisAssessment {
   // Clinical Features (qSOFA)
   clinicalFeatures: {
     alteredMentalStatus: boolean; // GCS < 15
-    respiratoryRate: number; // ≥22/min
-    systolicBP: number; // ≤100 mmHg
-    temperature: number;
-    heartRate: number;
+    /** Vitals are undefined until entered: a blank box never counts as normal. */
+    respiratoryRate?: number; // ≥22/min
+    systolicBP?: number; // ≤100 mmHg
+    temperature?: number;
+    heartRate?: number;
     qsofaScore: number; // 0-3
   };
   // Laboratory Features
   laboratoryFeatures: {
-    wbc: number;
+    /** Undefined = not recorded ("Not available" or never entered); never read as 0. */
+    wbc?: number;
     neutrophils?: number;
     bands?: number;
     lactate?: number;
@@ -3431,10 +3434,12 @@ export interface SepsisAssessment {
 
 // Renal Status
 export interface RenalStatus {
-  creatinine: number;
+  /** Undefined = not recorded; never read as normal. */
+  creatinine?: number;
   bun?: number;
-  egfr: number;
-  ckdStage: 1 | 2 | 3 | 4 | 5; // CKD Stage
+  egfr?: number;
+  /** Undefined until eGFR is entered or a stage is chosen. */
+  ckdStage?: 1 | 2 | 3 | 4 | 5; // CKD Stage
   onDialysis: boolean;
   dialysisType?: 'hemodialysis' | 'peritoneal';
   dialysisFrequency?: string;
@@ -3446,6 +3451,13 @@ export interface DiabeticFootComorbidities {
   diabetesDuration: number; // years
   hba1c?: number;
   lastFastingGlucose?: number;
+  /**
+   * "Not available" / "Request" marks for the whole limb salvage assessment
+   * (investigations/fieldStatus `__fs:<field id>` keys). Kept here because
+   * comorbidities is a JSON column that already syncs, so the marks travel
+   * with the assessment without a new column.
+   */
+  fieldStatus?: Record<string, string>;
   onInsulin: boolean;
   oralHypoglycemics: string[];
   

@@ -23,7 +23,7 @@ import { collectRequested } from '../fieldStatus';
 import { bundlesForSource, createRequestsFromReview, openRequestsFor, type OpenRequest } from '../reviewRequests';
 import { buildInvestigationRequestPdf, investigationRequestFileName } from '../requestPdf';
 
-export interface SavedSource { encounterId: string; sourceKey: string }
+export interface SavedSource { encounterId?: string; sourceKey: string }
 
 const day = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -45,7 +45,11 @@ export const RequestedTestsPanel: React.FC<{
   disabled?: boolean;
   /** The review or clerking is signed: reprint only, no new requests. */
   signed?: boolean;
-}> = ({ patientId, patient, answers, sourceKey, ensureSaved, context, diagnosis, hospitalId, hospitalName, disabled, signed }) => {
+  /** The request's source module (limb salvage keeps its own); 'general' when not given. */
+  sourceModule?: InvestigationRequestBundle['sourceModule'];
+  /** What the form is called in the panel's lines ("review", "assessment", "calculation"). */
+  sourceLabel?: string;
+}> = ({ patientId, patient, answers, sourceKey, ensureSaved, context, diagnosis, hospitalId, hospitalName, disabled, signed, sourceModule, sourceLabel = 'review' }) => {
   const { user } = useAuth();
   const requested = useMemo(() => collectRequested(answers), [answers]);
   const codesKey = requested.map(r => r.code).join(',');
@@ -89,7 +93,7 @@ export const RequestedTestsPanel: React.FC<{
       if (!saved) return;
       const res = await createRequestsFromReview({
         patientId, hospitalId, encounterId: saved.encounterId, sourceKey: saved.sourceKey,
-        diagnosis, context,
+        diagnosis, context, sourceModule,
         lines: chosen.map(r => ({ code: r.code, priority: urgent.has(r.code) ? 'urgent' : 'routine', note: notes[r.code], fieldIds: r.fieldIds })),
       }, user);
       for (const b of res.bundles) await print(b);
@@ -127,7 +131,7 @@ export const RequestedTestsPanel: React.FC<{
                   </label>
                   {already ? (
                     <span className="text-[11px] text-gray-500" data-testid={`rq-already-${r.code}`}>
-                      {done ? 'Requested from this review' : 'Already requested'} on {day(already.at)}
+                      {done ? `Requested from this ${sourceLabel}` : 'Already requested'} on {day(already.at)}
                     </span>
                   ) : signed ? (
                     <span className="text-[11px] text-gray-500">Not requested</span>
@@ -163,7 +167,7 @@ export const RequestedTestsPanel: React.FC<{
       )}
       {made.length > 0 && (
         <div className="space-y-1.5" data-testid="rq-made">
-          <p className="text-xs font-medium text-gray-700">Requests made from this review</p>
+          <p className="text-xs font-medium text-gray-700">Requests made from this {sourceLabel}</p>
           {made.map(b => (
             <div key={b.id} className="flex flex-wrap items-center justify-between gap-2 text-xs bg-teal-50 rounded-lg px-2 py-1.5">
               <span className="text-teal-900">

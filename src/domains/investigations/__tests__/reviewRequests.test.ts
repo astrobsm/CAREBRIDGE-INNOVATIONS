@@ -107,4 +107,17 @@ describe('createRequestsFromReview', () => {
     expect(item.name).toBe('CT without Contrast');
     expect(item.category).toBe('advanced_imaging');
   });
+
+  it('a calculator request has no encounter; limb salvage keeps its own source module', async () => {
+    const calc = await createRequestsFromReview({ patientId: 'p1', sourceKey: 'calc:sodium:s1', context: 'Requested from the Sodium calculator',
+      lines: [{ code: 'electrolytes', priority: 'urgent' }] }, user);
+    expect(calc.bundles[0].encounterId).toBeUndefined();
+    expect(calc.bundles[0].sourceModule).toBe('general');
+    expect((await bundlesForSource('p1', 'calc:sodium:s1')).map(b => b.id)).toEqual([calc.bundles[0].id]);
+    const limb = await createRequestsFromReview({ patientId: 'p1', sourceKey: 'limb:a1', sourceModule: 'limb_salvage', context: 'Requested during: Limb salvage',
+      lines: [{ code: 'hba1c', priority: 'routine' }, { code: 'xr_foot_ap', priority: 'routine', fieldIds: ['limb_salvage.xray'] }] }, user);
+    expect(limb.bundles).toHaveLength(1);
+    expect(limb.bundles[0].sourceModule).toBe('limb_salvage');
+    expect(limb.bundles[0].items.map(i => i.code)).toEqual(['hba1c', 'xr_foot_ap']);
+  });
 });

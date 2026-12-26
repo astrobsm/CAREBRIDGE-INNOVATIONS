@@ -4539,7 +4539,7 @@ export function generateLimbSalvageSummaryPDF(options: LimbSalvageSummaryOptions
   if (rn) {
     drawKV('Creatinine:', `${rn.creatinine ?? '—'} mg/dL`, leftX, yPos);
     drawKV('eGFR:', `${rn.egfr ?? '—'}`, leftX + 95, yPos, 18);
-    drawKV('CKD:', `Stage ${rn.ckdStage}`, leftX + 140, yPos, 15);
+    drawKV('CKD:', rn.ckdStage != null ? `Stage ${rn.ckdStage}` : '—', leftX + 140, yPos, 15);
     yPos += 6;
     drawKV('On dialysis:', rn.onDialysis ? `${rn.dialysisType || 'yes'} (${rn.dialysisFrequency || '—'})` : 'No', leftX, yPos, 30);
     yPos += 8;

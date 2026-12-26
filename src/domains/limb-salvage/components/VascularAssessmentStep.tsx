@@ -1,5 +1,6 @@
 // Step 3: Vascular Assessment (Doppler Findings)
 import { Activity, AlertTriangle } from 'lucide-react';
+import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
 import type { DopplerFindings } from '../../../types';
 
 interface VascularAssessmentStepProps {
@@ -8,6 +9,9 @@ interface VascularAssessmentStepProps {
   angiogramFindings: string;
   previousRevascularization: boolean;
   revascularizationDetails: string;
+  /** "Not available" / "Request" marks (LimbSalvageForm keeps them); no chips when absent. */
+  fieldStatus?: StatusMap;
+  onFieldStatus?: (next: StatusMap) => void;
   onUpdate: (data: Partial<{
     dopplerFindings: DopplerFindings;
     angiogramPerformed: boolean;
@@ -44,9 +48,11 @@ export default function VascularAssessmentStep({
   previousRevascularization,
   revascularizationDetails,
   onUpdate,
+  fieldStatus,
+  onFieldStatus,
 }: VascularAssessmentStepProps) {
 
-  const updateArterial = (field: string, value: VesselStatus | number | boolean | string | Waveform) => {
+  const updateArterial = (field: string, value: VesselStatus | number | boolean | string | Waveform | undefined) => {
     onUpdate({
       dopplerFindings: {
         ...dopplerFindings,
@@ -71,7 +77,8 @@ export default function VascularAssessmentStep({
   };
 
   // Get ABI interpretation
-  const getABIInterpretation = (abi: number): { text: string; color: string } => {
+  const getABIInterpretation = (abi: number | undefined): { text: string; color: string } => {
+    if (!(typeof abi === 'number' && abi > 0)) return { text: 'Not recorded', color: 'text-gray-500' };
     if (abi >= 1.3) return { text: 'Non-compressible (calcified)', color: 'text-yellow-600' };
     if (abi >= 0.9) return { text: 'Normal', color: 'text-green-600' };
     if (abi >= 0.7) return { text: 'Mild PAD', color: 'text-yellow-600' };
@@ -106,10 +113,11 @@ export default function VascularAssessmentStep({
             step="0.01"
             min="0"
             max="2"
-            value={dopplerFindings.arterial.abi}
-            onChange={(e) => updateArterial('abi', parseFloat(e.target.value) || 0)}
+            value={dopplerFindings.arterial.abi || ''}
+            onChange={(e) => updateArterial('abi', e.target.value === '' ? undefined : parseFloat(e.target.value))}
             className="w-full px-3 py-2 border rounded-lg text-lg font-medium"
           />
+          {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.abi', label: 'Ankle-Brachial Index (ABI)', kind: 'number', }} hasValue={(dopplerFindings.arterial.abi ?? 0) > 0} onClearValue={() => updateArterial('abi', undefined)} />}
           <p className={`text-sm mt-1 font-medium ${abiInterpretation.color}`}>
             {abiInterpretation.text}
           </p>
@@ -130,6 +138,7 @@ export default function VascularAssessmentStep({
             placeholder="Optional"
             className="w-full px-3 py-2 border rounded-lg"
           />
+          {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.tbi', label: 'Toe-Brachial Index (TBI)', kind: 'number', }} hasValue={(dopplerFindings.arterial.tbi ?? 0) > 0} onClearValue={() => updateArterial('tbi', 0)} />}
           <p className="text-xs text-gray-500 mt-1">Useful when ABI unreliable (calcified vessels)</p>
         </div>
 
@@ -334,7 +343,7 @@ export default function VascularAssessmentStep({
       </div>
 
       {/* Warning for Critical Ischemia */}
-      {dopplerFindings.arterial.abi < 0.4 && (
+      {(dopplerFindings.arterial.abi ?? 0) > 0 && (dopplerFindings.arterial.abi ?? 0) < 0.4 && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <div className="flex items-start gap-2">
             <AlertTriangle className="h-5 w-5 text-red-600 mt-0.5" />

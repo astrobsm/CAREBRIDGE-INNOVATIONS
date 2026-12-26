@@ -54,6 +54,13 @@ const BY_ID: Record<string, Array<string | FieldTest>> = {
   'melanoma_wle.node_fna': ['fnac'],
   'melanoma_wle.nodal_us': ['us_lymph_nodes'],
   'breast_and_body_contouring.breast_imaging': ['us_breast'],
+  // Clinical calculators (critical care), ids "calc.<calculator>.<field>"
+  'calc.sicklecell.hbs': ['hb_genotype'],
+  // Limb salvage (diabetic foot), ids "limb_salvage.<field>"
+  'limb_salvage.fbs': ['fbg'],
+  'limb_salvage.mri': ['mri_osteo'],
+  'limb_salvage.bone_biopsy': ['bone_biopsy_culture'],
+  'limb_salvage.xray': ['xr_foot_ap', 'xr_foot_lat', 'xr_foot_obl'],
 };
 
 /** Field ids that never offer Request even when a label rule would match. */

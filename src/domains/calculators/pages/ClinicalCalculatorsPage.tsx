@@ -48,6 +48,8 @@ import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
 import { convertText, roundTo, textInUnit, type AnalyteId } from '../../../utils/units';
+import { CalcRequestProvider, useCalcRequestState } from '../requests/calcRequests';
+import RequestedTestsPanel from '../../investigations/components/RequestedTestsPanel';
 
 /** Typed weight / height in the chosen unit → the kg / cm text every calculator receives (the typed text itself when already kg / cm). */
 const toNativeText = (a: AnalyteId, text: string, unit: string, native: string) => {
@@ -108,6 +110,9 @@ const calculatorTabs: CalculatorTabConfig[] = [
   // Hematology
   { id: 'sicklecell', label: 'Sickle Cell', icon: CircleDot, description: 'Crisis management', category: 'hematology' },
 ];
+
+/** Calculators with lab value boxes: they offer "Not available" / "Request" and the "Tests requested" panel. */
+const LAB_TABS: ReadonlySet<CalculatorTab> = new Set<CalculatorTab>(['sodium', 'potassium', 'acidbase', 'gfr', 'bnf', 'sicklecell']);
 
 const GENDER_LABEL: Record<string, string> = {
   male: 'Male', female: 'Female', 'elderly-male': 'Male (elderly)', 'elderly-female': 'Female (elderly)',
@@ -235,6 +240,8 @@ export default function ClinicalCalculatorsPage() {
   };
 
   const activeTabConfig = calculatorTabs.find(t => t.id === activeTab);
+  const calcRequests = useCalcRequestState(selectedPatientId, activeTab);
+  const hasLabBoxes = LAB_TABS.has(activeTab);
   const patientKey = [
     selectedPatientId, patientInfo.name, patientInfo.age, patientInfo.gender, patientInfo.weight,
     patientInfo.height, patientInfo.hospitalNumber, patientInfo.comorbidities.join(','),
@@ -594,7 +601,28 @@ export default function ClinicalCalculatorsPage() {
           {/* Keyed on the patient: each calculator seeds its fields from the
               patient once, so a changed patient must remount it rather than
               leave the previous patient's weight in place. */}
-          <div key={patientKey}>{renderCalculator()}</div>
+          <CalcRequestProvider value={calcRequests}>
+            {hasLabBoxes && !selectedPatientId && (
+              <p className="mb-3 text-xs text-gray-500 print:hidden" data-testid="calc-request-needs-patient">
+                Open for a patient to request tests. Without a patient, a missing value can only be marked "Not available".
+              </p>
+            )}
+            <div key={patientKey}>{renderCalculator()}</div>
+            {hasLabBoxes && selectedPatientId && (
+              <div className="mt-4 print:hidden">
+                <RequestedTestsPanel
+                  patientId={selectedPatientId}
+                  answers={calcRequests.map}
+                  sourceKey={calcRequests.sourceKey}
+                  ensureSaved={async () => ({ sourceKey: calcRequests.sourceKey })}
+                  context={`Requested from the ${activeTabConfig?.label ?? 'clinical'} calculator`}
+                  diagnosis={patientInfo.diagnosis || undefined}
+                  hospitalName={patientInfo.hospital || undefined}
+                  sourceLabel="calculation"
+                />
+              </div>
+            )}
+          </CalcRequestProvider>
         </div>
       </div>
 

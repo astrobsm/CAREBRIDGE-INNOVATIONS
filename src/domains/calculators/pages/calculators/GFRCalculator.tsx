@@ -4,6 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Calculator, Activity } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
+import { CalcFieldChips } from '../../requests/calcRequests';
 import { computeGfr, gfrPlan, gfrReport, type GfrHubResult } from '../../engine/hub/gfr';
 import DeterministicPlanView from '../../report/components/DeterministicPlanView';
 import CalculatorReportActions from '../../report/components/CalculatorReportActions';
@@ -86,6 +87,7 @@ export default function GFRCalculator({ patientInfo }: Props) {
               className="px-2 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900 text-sm"
             />
           </div>
+          <CalcFieldChips id="creatinine" label="Creatinine" value={creatinine} onClear={() => setCreatinine('')} />
           <p className="text-xs text-gray-500 mt-1">Conversion: 1 mg/dL = 88.4 µmol/L (IFCC SI)</p>
         </div>
 

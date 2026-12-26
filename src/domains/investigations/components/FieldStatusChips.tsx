@@ -16,9 +16,11 @@ export const FieldStatusChips: React.FC<{
   hasValue: boolean;
   onStatus: (s: FieldStatus | null) => void;
   disabled?: boolean;
-}> = ({ field, status, hasValue, onStatus, disabled }) => {
+  /** False where a request cannot be made (a calculator opened without a patient): "Not available" only. */
+  allowRequest?: boolean;
+}> = ({ field, status, hasValue, onStatus, disabled, allowRequest = true }) => {
   if (!isValueField(field)) return null;
-  const tests = requestTestsFor(field);
+  const tests = allowRequest ? requestTestsFor(field) : null;
   // A value typed after "Not available" outranks it (the clerking forms keep the old mark in the answers).
   const na = status?.kind === 'na' && !hasValue;
   const req = status?.kind === 'req';

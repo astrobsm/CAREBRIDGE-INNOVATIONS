@@ -10,6 +10,7 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { AlertTriangle, Loader2, Pill } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
+import { CalcFieldChips } from '../../requests/calcRequests';
 import { parseBnfInputs } from '../../engine/hub/bnf';
 import { patientInfoToReportPatient } from '../../report/hubPatient';
 import UnitSelect, { useUnitValue } from '../../../../components/common/UnitSelect';
@@ -60,6 +61,7 @@ export default function BNFDrugCalculator({ patientInfo }: Props) {
             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent text-gray-900 text-sm"
             placeholder="Blank = not known"
           />
+          <CalcFieldChips id="egfr" label="eGFR" value={gfr} onClear={() => setGfr('')} />
           <p className="text-xs text-gray-500 mt-0.5">Use the GFR tab to calculate it. Blank means renal warnings cannot be checked.</p>
         </div>
         <div>
