@@ -215,3 +215,13 @@ describe('buildBriefing: clinic patient (not admitted, owner 22 Dec 2026)', () =
     expect(buildBriefing(ward(), NOW).outpatient).toBeUndefined();
   });
 });
+
+describe('buildBriefing: vital signs marked not available', () => {
+  it('shows "Not available" for a marked reading and leaves an untaken one out', () => {
+    const v = { ...vitals[0], pulse: undefined, oxygenSaturation: undefined, fieldStatus: { pulse: 'not_available' } } as unknown as VitalSigns;
+    const kv = buildBriefing(ward({ vitals: [v] }), NOW).slides.find(x => x.id === 'monitoring')!.blocks
+      .find(b => b.kind === 'kv') as { rows: [string, string][] };
+    expect(kv.rows).toContainEqual(['Pulse', 'Not available']);
+    expect(kv.rows.some(r => r[0] === 'Oxygen saturation')).toBe(false);
+  });
+});

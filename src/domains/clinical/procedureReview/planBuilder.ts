@@ -75,7 +75,7 @@ class PlanAccumulator {
       if (l.priority === 'urgent') existing.priority = 'urgent';
       return;
     }
-    const line: PlanLine = { text: l.text, why: l.why, priority: l.priority ?? 'routine', ...(l.rx ? { rx: l.rx } : {}) };
+    const line: PlanLine = { text: l.text, why: l.why, priority: l.priority ?? 'routine', ...(l.rx ? { rx: l.rx } : {}), ...(l.continued ? { continued: l.continued } : {}) };
     this.seen.set(key, line);
     list.push(line);
   }

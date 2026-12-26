@@ -45,6 +45,7 @@ import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureRe
 import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment, seriesFromAssessments } from '../../procedureReview/woundLink';
 import { ProtocolReportView } from './ProtocolReportView';
 import ConditionLivePlan from './ConditionLivePlan';
+import { followUpOf } from '../../procedureReview/condition/followUp';
 import ConditionMealPlan from './ConditionMealPlan';
 import { conditionMeals } from '../../procedureReview/condition/nutrition';
 import { readConditionInputs } from '../../procedureReview/condition/inputs';
@@ -142,23 +143,28 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     if (Object.keys(carried).length) setAnswers(a => ({ ...carried, ...a }));
   }, [module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A condition review's follow-up reads the healing trend: the wound this review
+  // is linked to, else the one the last review of the condition read.
+  const conditionFollowUp = !!module?.condition && phase === 'follow_up';
+  const trendWoundId = linkedWoundId ?? (conditionFollowUp ? prior.find(p => p.moduleId === module?.id && p.linkedWoundId)?.linkedWoundId : undefined);
+  const wantsSeries = !!module?.protocolReport || conditionFollowUp;
   useEffect(() => {
     let live = true;
-    if (!module?.protocolReport || !linkedWoundId) { setWoundSeries([]); return; }
-    void getWoundTimeline(linkedWoundId).then(rows => { if (live) setWoundSeries(seriesFromAssessments(rows)); });
+    if (!wantsSeries || !trendWoundId) { setWoundSeries([]); return; }
+    void getWoundTimeline(trendWoundId).then(rows => { if (live) setWoundSeries(seriesFromAssessments(rows)); });
     return () => { live = false; };
-  }, [module?.id, linkedWoundId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [module?.id, trendWoundId, wantsSeries]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const computed = useMemo(() => {
     if (!module || !phase || !module.phases.includes(phase)) return null;
     return computeReview({
-      ...(module.protocolReport ? { protocolExtra: { linkedWoundId, woundSeries } } : {}),
+      ...(wantsSeries ? { protocolExtra: { linkedWoundId: trendWoundId, woundSeries } } : {}),
       module, phase, answers, otherText, patient: reviewPatient, prior,
       planEdits: { excluded: [...excluded], additions: additions.split('\n').map(s => s.trim()).filter(Boolean), reasons },
       counselling, pdfPatient, clinician: { id: actor?.id ?? '', name: actor?.name, role: actor?.role as string | undefined },
       hospitalName, now: new Date().toISOString(),
     });
-  }, [module, phase, answers, otherText, reviewPatient, prior, excluded, additions, reasons, counselling, pdfPatient, actor?.id, actor?.name, actor?.role, hospitalName, linkedWoundId, woundSeries]);
+  }, [module, phase, answers, otherText, reviewPatient, prior, excluded, additions, reasons, counselling, pdfPatient, actor?.id, actor?.name, actor?.role, hospitalName, linkedWoundId, woundSeries, wantsSeries, trendWoundId]);
 
   // Offer the latest WoundProgress Monitor measurement when the review asks about a wound.
   const asksWound = !!computed?.reading.template.sections.some(s => s.coreId === 'wound_assessment');
@@ -695,7 +701,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-4 lg:items-start" data-testid="condition-review">
       {body}
-      {(step === 'assessment' || step === 'scores') ? <ConditionLivePlan output={computed.generated} /> : <div className="hidden lg:block" />}
+      {(step === 'assessment' || step === 'scores') ? <ConditionLivePlan output={computed.generated} followUpOf={followUpOf(computed.context)} /> : <div className="hidden lg:block" />}
     </div>
   );
 };
