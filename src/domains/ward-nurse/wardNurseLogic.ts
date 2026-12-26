@@ -47,12 +47,22 @@ export function entryProblem(p: unknown): string | null {
   if (!isObj(d)) return 'details';
 
   if (kind === 'vitals') {
+    // The same rules as app_ward_nurse_problem (20270130100000): each core reading, or
+    // marked "Not available"; at least one real reading; the top BP number above the bottom.
     for (const [k, v] of Object.entries(d)) {
+      if (k === 'notAvailable') continue;
       if (!(NURSE_VITAL_KEYS as readonly string[]).includes(k)) return 'vitals';
       if (!vitalOk(k as NurseVitalKey, v)) return 'vitals';
     }
-    if (!NURSE_VITALS_REQUIRED.every(k => k in d)) return 'vitals';
-    if ((d.sbp as number) <= (d.dbp as number)) return 'vitals';
+    const na = (d as { notAvailable?: unknown }).notAvailable;
+    if (na !== undefined) {
+      if (!Array.isArray(na) || na.length < 1 || na.length > NURSE_VITAL_KEYS.length || new Set(na).size !== na.length) return 'vitals';
+      if (na.some(x => typeof x !== 'string' || !(NURSE_VITAL_KEYS as readonly string[]).includes(x) || x in d)) return 'vitals';
+    }
+    const marked = (na ?? []) as string[];
+    if (!NURSE_VITALS_REQUIRED.every(k => k in d || marked.includes(k))) return 'vitals';
+    if (!NURSE_VITAL_KEYS.some(k => k in d)) return 'vitals';
+    if (d.sbp != null && d.dbp != null && (d.sbp as number) <= (d.dbp as number)) return 'vitals';
     return null;
   }
 
@@ -109,7 +119,7 @@ export function entryProblem(p: unknown): string | null {
 
 /** The server's and the phone's words, for the nurse. */
 export const NURSE_PROBLEM_TEXT: Record<string, string> = {
-  vitals: 'Enter a full set: temperature, pulse, breathing rate, both blood pressure numbers and oxygen, each within range (the top BP number above the bottom).',
+  vitals: 'Enter a full set: temperature, pulse, breathing rate, both blood pressure numbers and oxygen, each within range or marked "Not available" (the top BP number above the bottom).',
   fluid: 'Check the fluid entry: what it was, the amount in ml (0 to 5,000), and the drain\'s name for a drain.',
   dose: 'Check the medicine entry.',
   'dose reason': 'Write why the dose was not given.',

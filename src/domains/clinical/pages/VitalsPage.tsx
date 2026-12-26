@@ -41,7 +41,7 @@ import { syncRecord, fullSync } from '../../../services/cloudSyncService';
 import { recordVitalSignsEarning } from '../../../services/staffEarningsService';
 import { EntryTrackingBadge } from '../../../components/common';
 import type { EntryTrackingInfo } from '../../../components/common';
-import type { VitalSigns, User } from '../../../types';
+import type { VitalSigns, VitalReadingKey, User } from '../../../types';
 import { format } from 'date-fns';
 import type { GlucoseUnit } from '../../../services/bloodGlucoseService';
 import {
@@ -62,6 +62,8 @@ import {
   estimateHeight, estimateWeight, isEstimatedHeight, isEstimatedWeight,
   HEIGHT_METHOD_LABEL, WEIGHT_METHOD_LABEL, type HeightMethod, type WeightMethod,
 } from '../vitalsEstimate';
+import { buildVitalFieldStatus, vitalText, bpText } from '../vitalsFieldStatus';
+import VitalNotAvailable from '../components/VitalNotAvailable';
 
 /**
  * Registration options for an optional numeric field.
@@ -76,16 +78,26 @@ const optionalNumberField = {
     v === '' || v === null || v === undefined ? undefined : Number(v),
 };
 
+const CORE_VITALS = [
+  ['temperature', 'temperature'],
+  ['pulse', 'pulse'],
+  ['respiratoryRate', 'respiratory rate'],
+  ['bloodPressureSystolic', 'systolic pressure'],
+  ['bloodPressureDiastolic', 'diastolic pressure'],
+  ['oxygenSaturation', 'oxygen saturation'],
+] as const;
+
 const vitalsSchema = z
   .object({
-    // Required, and blank until measured: the form used to start at 36.5 / 72 /
-    // 16 / 120/80 / 98, so an untouched box saved a normal reading nobody took.
-    temperature: z.number({ invalid_type_error: 'Enter the temperature' }).min(30).max(45),
-    pulse: z.number({ invalid_type_error: 'Enter the pulse' }).min(20).max(250),
-    respiratoryRate: z.number({ invalid_type_error: 'Enter the respiratory rate' }).min(5).max(60),
-    bloodPressureSystolic: z.number({ invalid_type_error: 'Enter the systolic pressure' }).min(50).max(300),
-    bloodPressureDiastolic: z.number({ invalid_type_error: 'Enter the diastolic pressure' }).min(30).max(200),
-    oxygenSaturation: z.number({ invalid_type_error: 'Enter the oxygen saturation' }).min(50).max(100),
+    // Required unless marked "Not available" (checked below), and blank until
+    // measured: the form used to start at 36.5 / 72 / 16 / 120/80 / 98, so an
+    // untouched box saved a normal reading nobody took.
+    temperature: z.number().min(30).max(45).optional(),
+    pulse: z.number().min(20).max(250).optional(),
+    respiratoryRate: z.number().min(5).max(60).optional(),
+    bloodPressureSystolic: z.number().min(50).max(300).optional(),
+    bloodPressureDiastolic: z.number().min(30).max(200).optional(),
+    oxygenSaturation: z.number().min(50).max(100).optional(),
     weight: z.number().min(0.5).max(500).optional(),
     height: z.number().min(20).max(300).optional(),
     // When the patient cannot be weighed or stood: heel to knee, and mid-upper arm circumference.
@@ -99,8 +111,16 @@ const vitalsSchema = z
     notes: z.string().optional(),
     vitalsTakenDate: z.string().min(1, 'Date is required'),
     vitalsTakenTime: z.string().min(1, 'Time is required'),
+    // Readings marked "Not available" (saved as fieldStatus, never as a number).
+    notAvailable: z.array(z.string()).optional(),
   })
   .superRefine((data, ctx) => {
+    for (const [key, label] of CORE_VITALS) {
+      const v = data[key];
+      if ((v === undefined || Number.isNaN(v)) && !(data.notAvailable ?? []).includes(key)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: `Enter the ${label} or mark it Not available` });
+      }
+    }
     const entry = parseGlucoseEntry(data.bloodGlucose ?? null, data.bloodGlucoseUnit);
     if (entry.status === 'error') {
       ctx.addIssue({
@@ -239,6 +259,18 @@ export default function VitalsPage() {
   const weight = watch('weight');
   const height = watch('height');
 
+  // "Not available" marks: a reading that could not be taken. Saved in
+  // fieldStatus; the reading itself stays empty.
+  const notAvailable = (watch('notAvailable') ?? []) as VitalReadingKey[];
+  const naChip = (key: VitalReadingKey) => {
+    const v = watch(key as 'pulse');
+    return (
+      <VitalNotAvailable reading={key} marked={notAvailable.includes(key)}
+        hasValue={typeof v === 'number' && Number.isFinite(v)}
+        onChange={on => setValue('notAvailable', on ? [...notAvailable.filter(x => x !== key), key] : notAvailable.filter(x => x !== key), { shouldValidate: false })} />
+    );
+  };
+
   // Weight and height when the patient cannot be weighed or stood (16 Dec
   // 2026): estimated from knee height and MUAC by the nutrition engine's
   // equations. A measured value stays the first choice; an estimate is saved
@@ -312,7 +344,9 @@ export default function VitalsPage() {
     return { label: 'Obese', color: 'text-red-600' };
   };
 
-  const getVitalStatus = (type: string, value: number): 'normal' | 'warning' | 'critical' => {
+  const getVitalStatus = (type: string, value: number | undefined): 'normal' | 'warning' | 'critical' => {
+    // Not recorded or "Not available": neutral, never scored.
+    if (value === undefined || value === null || !Number.isFinite(value)) return 'normal';
     switch (type) {
       case 'temperature':
         if (value < 35 || value > 39) return 'critical';
@@ -356,6 +390,13 @@ export default function VitalsPage() {
       // Fallback to now if the constructed date is invalid
       const validRecordedAt = isNaN(recordedAtDate.getTime()) ? new Date() : recordedAtDate;
 
+      const fieldStatus = buildVitalFieldStatus((data.notAvailable ?? []) as VitalReadingKey[], {
+        temperature: data.temperature, pulse: data.pulse, respiratoryRate: data.respiratoryRate,
+        bloodPressureSystolic: data.bloodPressureSystolic, bloodPressureDiastolic: data.bloodPressureDiastolic,
+        oxygenSaturation: data.oxygenSaturation, painScore: data.painScore,
+        bloodGlucose: glucoseEntry.status === 'ok' ? glucoseEntry.mmolL ?? undefined : undefined,
+      });
+
       const vitals: VitalSigns = {
         id: vitalsId,
         patientId,
@@ -373,6 +414,7 @@ export default function VitalsPage() {
         ...(data.kneeHeightCm != null ? { kneeHeightCm: data.kneeHeightCm } : {}),
         ...(data.muacCm != null ? { muacCm: data.muacCm } : {}),
         painScore: data.painScore,
+        ...(fieldStatus ? { fieldStatus } : {}),
         // Stored canonically in mmol/L, whichever unit it was entered in.
         // parseGlucoseEntry did the conversion and the range check already; a
         // reading it did not accept is not written.
@@ -765,11 +807,12 @@ export default function VitalsPage() {
                         storedUnit="°C"
                         step="0.1"
                         value={field.value}
-                        onChange={t => field.onChange(t === '' ? NaN : Number(t))}
+                        onChange={t => field.onChange(t === '' ? undefined : Number(t))}
                         className={`input ${errors.temperature ? 'input-error' : ''}`}
                       />
                     )}
                   />
+                  {naChip('temperature')}
                   {errors.temperature && (
                     <p className="text-sm text-red-500 mt-1">{errors.temperature.message}</p>
                   )}
@@ -782,9 +825,10 @@ export default function VitalsPage() {
                   </label>
                   <input
                     type="number"
-                    {...register('pulse', { valueAsNumber: true })}
+                    {...register('pulse', optionalNumberField)}
                     className={`input ${errors.pulse ? 'input-error' : ''}`}
                   />
+                  {naChip('pulse')}
                   {errors.pulse && (
                     <p className="text-sm text-red-500 mt-1">{errors.pulse.message}</p>
                   )}
@@ -797,9 +841,10 @@ export default function VitalsPage() {
                   </label>
                   <input
                     type="number"
-                    {...register('respiratoryRate', { valueAsNumber: true })}
+                    {...register('respiratoryRate', optionalNumberField)}
                     className={`input ${errors.respiratoryRate ? 'input-error' : ''}`}
                   />
+                  {naChip('respiratoryRate')}
                   {errors.respiratoryRate && (
                     <p className="text-sm text-red-500 mt-1">{errors.respiratoryRate.message}</p>
                   )}
@@ -812,9 +857,10 @@ export default function VitalsPage() {
                   </label>
                   <input
                     type="number"
-                    {...register('oxygenSaturation', { valueAsNumber: true })}
+                    {...register('oxygenSaturation', optionalNumberField)}
                     className={`input ${errors.oxygenSaturation ? 'input-error' : ''}`}
                   />
+                  {naChip('oxygenSaturation')}
                   {errors.oxygenSaturation && (
                     <p className="text-sm text-red-500 mt-1">{errors.oxygenSaturation.message}</p>
                   )}
@@ -824,9 +870,10 @@ export default function VitalsPage() {
                   <label className="label">Systolic BP (mmHg) *</label>
                   <input
                     type="number"
-                    {...register('bloodPressureSystolic', { valueAsNumber: true })}
+                    {...register('bloodPressureSystolic', optionalNumberField)}
                     className={`input ${errors.bloodPressureSystolic ? 'input-error' : ''}`}
                   />
+                  {naChip('bloodPressureSystolic')}
                   {errors.bloodPressureSystolic && (
                     <p className="text-sm text-red-500 mt-1">{errors.bloodPressureSystolic.message}</p>
                   )}
@@ -836,9 +883,10 @@ export default function VitalsPage() {
                   <label className="label">Diastolic BP (mmHg) *</label>
                   <input
                     type="number"
-                    {...register('bloodPressureDiastolic', { valueAsNumber: true })}
+                    {...register('bloodPressureDiastolic', optionalNumberField)}
                     className={`input ${errors.bloodPressureDiastolic ? 'input-error' : ''}`}
                   />
+                  {naChip('bloodPressureDiastolic')}
                   {errors.bloodPressureDiastolic && (
                     <p className="text-sm text-red-500 mt-1">{errors.bloodPressureDiastolic.message}</p>
                   )}
@@ -1011,6 +1059,7 @@ export default function VitalsPage() {
                     <span>No pain</span>
                     <span>Worst pain</span>
                   </div>
+                  {naChip('painScore')}
                 </div>
 
                 <div>
@@ -1038,6 +1087,7 @@ export default function VitalsPage() {
                       <option value="mg/dL">mg/dL</option>
                     </select>
                   </div>
+                  {naChip('bloodGlucose')}
 
                   {/* The same number in the other unit, so the entry can be
                       eyeballed against whichever scale the reader thinks in. */}
@@ -1160,7 +1210,7 @@ export default function VitalsPage() {
                           getVitalStatus('temperature', vital.temperature) === 'warning' ? 'text-amber-600' :
                           'text-gray-900'
                         }`}>
-                          {vital.temperature}°C
+                          {vitalText(vital, 'temperature', '°C')}
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -1170,13 +1220,13 @@ export default function VitalsPage() {
                           getVitalStatus('pulse', vital.pulse) === 'warning' ? 'text-amber-600' :
                           'text-gray-900'
                         }`}>
-                          {vital.pulse}
+                          {vitalText(vital, 'pulse')}
                         </span>
                       </div>
                       <div className="flex justify-between">
                         <span className="text-gray-500">BP:</span>
                         <span className="font-medium text-gray-900">
-                          {vital.bloodPressureSystolic}/{vital.bloodPressureDiastolic}
+                          {bpText(vital)}
                         </span>
                       </div>
                       <div className="flex justify-between">
@@ -1186,7 +1236,7 @@ export default function VitalsPage() {
                           getVitalStatus('spo2', vital.oxygenSaturation) === 'warning' ? 'text-amber-600' :
                           'text-gray-900'
                         }`}>
-                          {vital.oxygenSaturation}%
+                          {vitalText(vital, 'oxygenSaturation', '%')}
                         </span>
                       </div>
                       {typeof vital.weight === 'number' && (

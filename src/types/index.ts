@@ -198,13 +198,15 @@ export interface VitalSigns {
   id: string;
   patientId: string;
   encounterId?: string;
-  temperature: number; // Celsius
-  pulse: number; // bpm
+  // The core readings are optional: a reading marked "Not available" is left
+  // out (null in the database) and named in fieldStatus. Never read as 0 or normal.
+  temperature?: number; // Celsius
+  pulse?: number; // bpm
   heartRate?: number; // bpm (alias for pulse)
-  respiratoryRate: number; // breaths/min
-  bloodPressureSystolic: number;
-  bloodPressureDiastolic: number;
-  oxygenSaturation: number; // SpO2 %
+  respiratoryRate?: number; // breaths/min
+  bloodPressureSystolic?: number;
+  bloodPressureDiastolic?: number;
+  oxygenSaturation?: number; // SpO2 %
   weight?: number; // kg
   height?: number; // cm
   bmi?: number;
@@ -218,10 +220,18 @@ export interface VitalSigns {
   muacCm?: number;
   painScore?: number; // 0-10
   bloodGlucose?: number; // mmol/L
+  /**
+   * Readings marked "Not available" when this set was charted, keyed by the
+   * field name above (e.g. { temperature: 'not_available' }). Column field_status.
+   */
+  fieldStatus?: Partial<Record<VitalReadingKey, 'not_available'>>;
   notes?: string;
   recordedBy: string;
   recordedAt: Date;
 }
+
+/** The readings on a vital signs set that can be marked "Not available". */
+export type VitalReadingKey = 'temperature' | 'pulse' | 'respiratoryRate' | 'bloodPressureSystolic' | 'bloodPressureDiastolic' | 'oxygenSaturation' | 'painScore' | 'bloodGlucose';
 
 // Clinical Encounter
 export interface ClinicalEncounter {

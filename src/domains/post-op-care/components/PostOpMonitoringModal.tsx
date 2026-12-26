@@ -34,6 +34,8 @@ import {
   type MonitoringFormData,
 } from '../services/postOpObservation';
 import { patientFullName } from '../../../utils/patientName';
+import VitalNotAvailable from '../../clinical/components/VitalNotAvailable';
+import type { VitalReadingKey } from '../../../types';
 
 interface PostOpMonitoringModalProps {
   patient: Patient;
@@ -55,6 +57,7 @@ export default function PostOpMonitoringModal({
     register,
     handleSubmit,
     watch,
+    setValue,
     formState: { errors },
   } = useForm<MonitoringFormData>({
     resolver: zodResolver(monitoringSchema),
@@ -106,6 +109,19 @@ export default function PostOpMonitoringModal({
   // Shown in the header; the saved record recomputes them at save time.
   void shift;
   void hourPostOp;
+
+  // A blank box stays blank (valueAsNumber made it NaN); "Not available" marks go in fieldStatus.
+  const blankAsUndefined = { setValueAs: (v: unknown) => (v === '' || v === null || v === undefined ? undefined : Number(v)) };
+  const notAvailable = (watch('notAvailable') ?? []) as VitalReadingKey[];
+  const naChip = (field: 'heartRate' | 'bloodPressureSystolic' | 'bloodPressureDiastolic' | 'temperature' | 'respiratoryRate' | 'oxygenSaturation') => {
+    const key: VitalReadingKey = field === 'heartRate' ? 'pulse' : field;
+    const v = watch(field);
+    return (
+      <VitalNotAvailable reading={key} marked={notAvailable.includes(key)}
+        hasValue={typeof v === 'number' && Number.isFinite(v)}
+        onChange={on => setValue('notAvailable', on ? [...notAvailable.filter(x => x !== key), key] : notAvailable.filter(x => x !== key))} />
+    );
+  };
 
   const onSubmit = async (data: MonitoringFormData) => {
     if (!user) {
@@ -186,56 +202,62 @@ export default function PostOpMonitoringModal({
                 <label className="label">Heart Rate (bpm)</label>
                 <input
                   type="number"
-                  {...register('heartRate', { valueAsNumber: true })}
+                  {...register('heartRate', blankAsUndefined)}
                   className="input"
                   placeholder="60-100"
                 />
+                {naChip('heartRate')}
               </div>
               <div>
                 <label className="label">BP Systolic (mmHg)</label>
                 <input
                   type="number"
-                  {...register('bloodPressureSystolic', { valueAsNumber: true })}
+                  {...register('bloodPressureSystolic', blankAsUndefined)}
                   className="input"
                   placeholder="120"
                 />
+                {naChip('bloodPressureSystolic')}
               </div>
               <div>
                 <label className="label">BP Diastolic (mmHg)</label>
                 <input
                   type="number"
-                  {...register('bloodPressureDiastolic', { valueAsNumber: true })}
+                  {...register('bloodPressureDiastolic', blankAsUndefined)}
                   className="input"
                   placeholder="80"
                 />
+                {naChip('bloodPressureDiastolic')}
               </div>
               <div>
                 <label className="label">Temperature (°C)</label>
                 <input
                   type="number"
                   step="0.1"
-                  {...register('temperature', { valueAsNumber: true })}
+                  {...register('temperature', blankAsUndefined)}
                   className="input"
                   placeholder="36.5"
                 />
+                {naChip('temperature')}
               </div>
               <div>
                 <label className="label">Respiratory Rate (/min)</label>
                 <input
                   type="number"
-                  {...register('respiratoryRate', { valueAsNumber: true })}
+                  {...register('respiratoryRate', blankAsUndefined)}
                   className="input"
                   placeholder="12-20"
                 />
+                {naChip('respiratoryRate')}
               </div>
               <div>
                 <label className="label">SpO2 (%)</label>
                 <input
                   type="number"
-                  {...register('oxygenSaturation', { valueAsNumber: true })}
+                  {...register('oxygenSaturation', blankAsUndefined)}
                   className="input"
                   placeholder="95-100"
                 />
+                {naChip('oxygenSaturation')}
               </div>
             </div>
           </div>

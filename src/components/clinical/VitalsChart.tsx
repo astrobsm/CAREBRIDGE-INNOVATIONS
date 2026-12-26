@@ -19,6 +19,7 @@ import {
 import { format } from 'date-fns';
 import { Activity, Heart, Thermometer, Wind, Droplet } from 'lucide-react';
 import type { VitalSigns } from '../../types';
+import { vitalText, bpText } from '../../domains/clinical/vitalsFieldStatus';
 
 interface VitalsChartProps {
   vitals: VitalSigns[];
@@ -87,9 +88,10 @@ export default function VitalsChart({ vitals, height = 300, showLegend = true }:
     : null;
 
   // Check if value is in normal range
-  const isNormal = (type: string, value: number): boolean => {
+  // A missing reading (blank or "Not available") is shown neutral, never as normal or abnormal.
+  const isNormal = (type: string, value: number | undefined): boolean => {
     const range = normalRanges[type as keyof typeof normalRanges];
-    if (!range) return true;
+    if (!range || value === undefined || value === null) return true;
     return value >= range.min && value <= range.max;
   };
 
@@ -122,7 +124,7 @@ export default function VitalsChart({ vitals, height = 300, showLegend = true }:
             <p className={`text-xl font-bold ${
               isNormal('temperature', latestVital.temperature) ? 'text-blue-700' : 'text-red-700'
             }`}>
-              {latestVital.temperature}°C
+              {vitalText(latestVital, 'temperature', '°C')}
             </p>
           </div>
 
@@ -138,7 +140,7 @@ export default function VitalsChart({ vitals, height = 300, showLegend = true }:
             <p className={`text-xl font-bold ${
               isNormal('pulse', latestVital.pulse) ? 'text-red-600' : 'text-orange-600'
             }`}>
-              {latestVital.pulse} bpm
+              {vitalText(latestVital, 'pulse', ' bpm')}
             </p>
           </div>
 
@@ -154,7 +156,7 @@ export default function VitalsChart({ vitals, height = 300, showLegend = true }:
             <p className={`text-xl font-bold ${
               isNormal('systolic', latestVital.bloodPressureSystolic) ? 'text-purple-700' : 'text-orange-700'
             }`}>
-              {latestVital.bloodPressureSystolic}/{latestVital.bloodPressureDiastolic}
+              {bpText(latestVital)}
             </p>
           </div>
 
@@ -170,7 +172,7 @@ export default function VitalsChart({ vitals, height = 300, showLegend = true }:
             <p className={`text-xl font-bold ${
               isNormal('oxygenSaturation', latestVital.oxygenSaturation) ? 'text-green-700' : 'text-red-700'
             }`}>
-              {latestVital.oxygenSaturation}%
+              {vitalText(latestVital, 'oxygenSaturation', '%')}
             </p>
           </div>
 
@@ -186,7 +188,7 @@ export default function VitalsChart({ vitals, height = 300, showLegend = true }:
             <p className={`text-xl font-bold ${
               isNormal('respiratoryRate', latestVital.respiratoryRate) ? 'text-cyan-700' : 'text-orange-700'
             }`}>
-              {latestVital.respiratoryRate}/min
+              {vitalText(latestVital, 'respiratoryRate', '/min')}
             </p>
           </div>
 

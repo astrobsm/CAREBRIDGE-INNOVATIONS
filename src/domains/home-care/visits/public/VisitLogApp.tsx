@@ -180,9 +180,21 @@ function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, o
 }) {
   const set = (patch: Partial<VisitDraft>) => setDraft(d => ({ ...d, ...patch }));
   const raised = raisedFlags(draft, doc);
+  // "Not available" under an empty vital: a reading the nurse could not take.
+  const naButton = (k: VitalField) => {
+    if ((draft.vitals[k] ?? '').trim()) return null;
+    const on = (draft.vitalsNa ?? []).includes(k);
+    return (
+      <button type="button" aria-pressed={on} data-testid={`hcv-na-${k}`}
+        onClick={() => set({ vitalsNa: on ? (draft.vitalsNa ?? []).filter(x => x !== k) : [...(draft.vitalsNa ?? []), k] })}
+        className={`mt-1 px-2 py-1 rounded border text-xs ${on ? 'bg-gray-700 text-white border-gray-700' : 'bg-white text-gray-700 border-gray-300'}`}>
+        {on ? '✓ Not available' : 'Not available'}
+      </button>
+    );
+  };
   const vital = (k: VitalField, label: string, ph: string) => (
     <label className="block"><span className="text-xs font-medium">{label}</span>
-      <input className={field} inputMode="decimal" value={draft.vitals[k]} placeholder={ph} onChange={e => set({ vitals: { ...draft.vitals, [k]: e.target.value } })} /></label>
+      <input className={field} inputMode="decimal" value={draft.vitals[k]} placeholder={ph} onChange={e => set({ vitals: { ...draft.vitals, [k]: e.target.value } })} />{naButton(k)}</label>
   );
   // With a unit selector: still kept (and sent) in `stored` (°C, mmol/L), exactly as typed in that unit.
   // The storage-free box: this page writes storage only through its draft helper, so the unit is not remembered here.
@@ -190,7 +202,7 @@ function VisitForm({ doc, draft, setDraft, sig, setSig, busy, error, onArrive, o
     <label className="block"><span className="text-xs font-medium">{label}</span>
       <LocalUnitNumberField textInput analyte={analyte} storedUnit={stored} className={field} value={draft.vitals[k]} placeholder={ph}
         selectClassName="shrink-0 border border-gray-300 rounded-md bg-white px-1 py-2 text-xs text-gray-700"
-        onChange={t => set({ vitals: { ...draft.vitals, [k]: t } })} /></label>
+        onChange={t => set({ vitals: { ...draft.vitals, [k]: t } })} />{naButton(k)}</label>
   );
   if (!draft.arrive) {
     return (

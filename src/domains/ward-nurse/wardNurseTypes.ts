@@ -54,7 +54,8 @@ export const NURSE_VITAL_FIELDS: Record<NurseVitalKey, { label: string; unit: st
   glucose: { label: 'Blood glucose', unit: 'mmol/L', min: 0.5, max: 60, decimals: 1 },
 };
 
-export type NurseVitals = Partial<Record<NurseVitalKey, number>>;
+/** The readings, plus any marked "Not available" (never also entered; saved as fieldStatus). */
+export type NurseVitals = Partial<Record<NurseVitalKey, number>> & { notAvailable?: NurseVitalKey[] };
 
 // ── Fluids: the categories of the patient's Fluids tab ──────────────────────
 

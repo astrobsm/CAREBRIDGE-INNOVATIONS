@@ -9,7 +9,8 @@
 // ---------------------------------------------------------------------------
 
 import { z } from 'zod';
-import type { VitalSigns } from '../../../types';
+import type { VitalSigns, VitalReadingKey } from '../../../types';
+import { buildVitalFieldStatus } from '../../clinical/vitalsFieldStatus';
 import type { PostOpCarePlan, PostOpObservation } from '../types';
 
 export const monitoringSchema = z.object({
@@ -20,6 +21,8 @@ export const monitoringSchema = z.object({
   temperature: z.number().min(34).max(42).optional(),
   respiratoryRate: z.number().min(8).max(60).optional(),
   oxygenSaturation: z.number().min(50).max(100).optional(),
+  /** Readings marked "Not available" (VitalSigns keys; saved as fieldStatus, never as a number). */
+  notAvailable: z.array(z.string()).optional(),
 
   // Pain Assessment
   painScore: z.number().min(0).max(10),
@@ -107,7 +110,9 @@ function cleanForm(data: MonitoringFormData): Record<string, unknown> {
 
 export function hasVitals(data: MonitoringFormData): boolean {
   return [data.heartRate, data.bloodPressureSystolic, data.temperature, data.respiratoryRate, data.oxygenSaturation]
-    .some(v => typeof v === 'number' && !Number.isNaN(v) && v > 0);
+    .some(v => typeof v === 'number' && !Number.isNaN(v) && v > 0)
+    // A set where readings were marked "Not available" is still charted (as gaps).
+    || (data.notAvailable?.length ?? 0) > 0;
 }
 
 /** The full observation, every field the form collected. */
@@ -138,7 +143,13 @@ export function buildPostOpObservation(data: MonitoringFormData, ctx: Observatio
 /** The vitals row the post-op charts read, or null when no vital was entered. */
 export function buildObservationVitals(data: MonitoringFormData, obs: PostOpObservation): VitalSigns | null {
   if (!hasVitals(data) || !obs.vitalSignsId) return null;
-  const num = (v: number | undefined) => (typeof v === 'number' && !Number.isNaN(v) ? v : 0);
+  // A blank reading is left out (it used to be saved as 0, which read as a real value).
+  const num = (v: number | undefined) => (typeof v === 'number' && !Number.isNaN(v) ? v : undefined);
+  const fieldStatus = buildVitalFieldStatus((data.notAvailable ?? []) as VitalReadingKey[], {
+    pulse: num(data.heartRate), bloodPressureSystolic: num(data.bloodPressureSystolic), bloodPressureDiastolic: num(data.bloodPressureDiastolic),
+    temperature: num(data.temperature), respiratoryRate: num(data.respiratoryRate), oxygenSaturation: num(data.oxygenSaturation),
+    painScore: num(data.painScore),
+  });
   const notes = [
     `Post-op Day ${obs.dayPostOp}.`,
     data.overallCondition !== 'stable' ? `Condition: ${data.overallCondition}.` : '',
@@ -156,6 +167,7 @@ export function buildObservationVitals(data: MonitoringFormData, obs: PostOpObse
     respiratoryRate: num(data.respiratoryRate),
     oxygenSaturation: num(data.oxygenSaturation),
     painScore: data.painScore,
+    ...(fieldStatus ? { fieldStatus } : {}),
     recordedAt: obs.recordedAt,
     recordedBy: obs.recordedBy,
     notes,

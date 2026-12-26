@@ -60,6 +60,8 @@ export function draftProblem(patientId: string, d: Draft): string | null {
 
 export function VitalsPanel({ patient, onSave }: { patient: NursePatient; onSave: (d: Draft) => void }) {
   const [raw, setRaw] = useState<Partial<Record<NurseVitalKey, string>>>({});
+  // Readings that could not be taken: marked "Not available", never typed as a guess.
+  const [na, setNa] = useState<NurseVitalKey[]>([]);
   const [minutesAgo, setMinutesAgo] = useState(0);
   const [note, setNote] = useState('');
   const vals: NurseVitals = {};
@@ -70,9 +72,13 @@ export function VitalsPanel({ patient, onSave }: { patient: NursePatient; onSave
     const n = Number(s);
     if (vitalOk(k, n)) vals[k] = n; else bad.push(k);
   }
-  const missing = NURSE_VITALS_REQUIRED.filter(k => vals[k] == null);
+  // A typed reading outranks an old mark.
+  const marked = na.filter(k => vals[k] == null && !(raw[k] ?? '').trim());
+  const missing = NURSE_VITALS_REQUIRED.filter(k => vals[k] == null && !marked.includes(k));
   const bpWrong = vals.sbp != null && vals.dbp != null && vals.sbp <= vals.dbp;
-  const ready = !bad.length && !missing.length && !bpWrong;
+  const anyReading = NURSE_VITAL_KEYS.some(k => vals[k] != null);
+  const ready = !bad.length && !missing.length && !bpWrong && anyReading;
+  const details: NurseVitals = marked.length ? { ...vals, notAvailable: marked } : vals;
   return (
     <section className="space-y-3" data-testid="wnl-vitals">
       <div className="grid grid-cols-2 gap-2 items-end">
@@ -83,7 +89,15 @@ export function VitalsPanel({ patient, onSave }: { patient: NursePatient; onSave
             <label key={k} className="block">
               <span className="text-sm font-medium">{f.label}{req ? '' : ' (optional)'} <span className="text-gray-500">{f.unit}</span></span>
               <input className={`${input} ${bad.includes(k) ? 'border-red-500' : ''}`} inputMode="decimal" value={raw[k] ?? ''} aria-label={f.label} data-testid={`wnl-v-${k}`}
+                disabled={marked.includes(k)}
                 onChange={e => setRaw(r => ({ ...r, [k]: e.target.value.replace(/[^0-9.]/g, '').slice(0, 6) }))} />
+              {!(raw[k] ?? '').trim() && (
+                <button type="button" aria-pressed={marked.includes(k)} data-testid={`wnl-na-${k}`}
+                  onClick={() => setNa(x => (x.includes(k) ? x.filter(y => y !== k) : [...x, k]))}
+                  className={`mt-1 px-2 py-1 rounded border text-xs ${marked.includes(k) ? 'bg-gray-700 text-white border-gray-700' : 'bg-white text-gray-700 border-gray-300'}`}>
+                  {marked.includes(k) ? '✓ Not available' : 'Not available'}
+                </button>
+              )}
             </label>
           );
         })}
@@ -93,8 +107,8 @@ export function VitalsPanel({ patient, onSave }: { patient: NursePatient; onSave
       <When value={minutesAgo} onChange={setMinutesAgo} />
       <Note value={note} onChange={setNote} />
       <button type="button" className={`${big} bg-teal-800`} disabled={!ready} data-testid="wnl-save-vitals"
-        onClick={() => { onSave({ kind: 'vitals', details: vals, minutesAgo, note: note.trim() || undefined }); setRaw({}); setNote(''); setMinutesAgo(0); }}>
-        {ready ? 'Save readings' : missing.length === NURSE_VITALS_REQUIRED.length ? 'Enter a full set of readings' : missing.length ? `Still needed: ${missing.map(k => NURSE_VITAL_FIELDS[k].label).join(', ')}` : 'Check the readings'}
+        onClick={() => { onSave({ kind: 'vitals', details, minutesAgo, note: note.trim() || undefined }); setRaw({}); setNa([]); setNote(''); setMinutesAgo(0); }}>
+        {ready ? 'Save readings' : missing.length === NURSE_VITALS_REQUIRED.length ? 'Enter a full set of readings' : missing.length ? `Still needed: ${missing.map(k => NURSE_VITAL_FIELDS[k].label).join(', ')} (or mark Not available)` : !anyReading ? 'Enter at least one reading' : 'Check the readings'}
       </button>
       <div>
         <h3 className="font-semibold">Last readings</h3>

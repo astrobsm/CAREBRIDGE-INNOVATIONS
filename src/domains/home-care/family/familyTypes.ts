@@ -118,6 +118,8 @@ export interface FamilyTickDetails {
   flushMl?: number;
   /** Vital signs (each optional; at least one). */
   sbp?: number; dbp?: number; pulse?: number; temp?: number; spo2?: number; rr?: number; glucose?: number; pain?: number; weightKg?: number;
+  /** Readings that could not be taken (never weight; never one also entered). Saved as fieldStatus. */
+  notAvailable?: VitalKey[];
   /** Intake and output: in or out, what, and (in `ml`) how much. */
   io?: 'in' | 'out';
   what?: IoWhat;

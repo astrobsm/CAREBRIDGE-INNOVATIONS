@@ -147,6 +147,8 @@ export interface VisitVitals {
   /** 0–10 on the tool named. */
   pain?: number;
   painTool?: PainTool;
+  /** Readings the nurse could not take, marked "Not available" (never one also entered). */
+  notAvailable?: Array<'sbp' | 'dbp' | 'hr' | 'temp' | 'spo2' | 'rr' | 'glucose' | 'pain'>;
 }
 
 export const EXUDATE_LEVELS = ['none', 'light', 'moderate', 'heavy'] as const;
