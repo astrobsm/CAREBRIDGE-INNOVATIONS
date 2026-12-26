@@ -4,6 +4,7 @@
  */
 
 import { patientModuleLinks } from './patientModuleLinks';
+import { conditionReviewLinks } from '../clinical/procedureReview/condition/catalog';
 
 export interface HubLink {
   id: string;
@@ -98,9 +99,13 @@ export function hubQuickActions(patientId: string): HubLink[] {
   ];
 }
 
-/** Specialty modules opened with this patient. */
+/**
+ * Specialty modules opened with this patient: the condition reviews that are
+ * built (diabetic foot ulcer first; the others appear as they are built),
+ * then the specialty modules.
+ */
 export function hubModuleLinks(patientId: string): HubLink[] {
-  return patientModuleLinks(patientId);
+  return [...conditionReviewLinks(patientId), ...patientModuleLinks(patientId)];
 }
 
 /** The URL that opens the hub with the consultation chooser up. */

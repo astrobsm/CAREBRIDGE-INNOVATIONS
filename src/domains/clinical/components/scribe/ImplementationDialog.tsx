@@ -79,15 +79,25 @@ export function ImplementationDialog({ planId, patientId, hospitalId, item, acti
   const [saving, setSaving] = useState(false);
 
   // Medication
-  const guessDrug = useMemo(() => drugFromText(item.text), [item.text]);
+  // A condition review's line carries its suggested prescription (item.rx): drug, dose,
+  // route, frequency and duration open filled in. Every part stays editable.
+  const suggested = item.rx;
+  const guessDrug = useMemo(() => (suggested ? BNF_DRUG_DATABASE.find(d => d.id === suggested.drugId) : undefined) ?? drugFromText(item.text), [item.text, suggested]);
   const [group, setGroup] = useState<DrugCategory | ''>(guessDrug?.category || '');
   const [drugId, setDrugId] = useState(guessDrug?.id || '');
   const drug = BNF_DRUG_DATABASE.find(d => d.id === drugId);
-  const [formIdx, setFormIdx] = useState(0);
-  const [dose, setDose] = useState(guessDrug?.dosage?.adult?.standard || '');
-  const [freq, setFreq] = useState<string>(guessDrug?.dosage?.adult?.frequency?.[0] || '');
-  const [duration, setDuration] = useState(guessDrug?.dosage?.adult?.duration || '');
-  const [instructions, setInstructions] = useState('');
+  const [formIdx, setFormIdx] = useState(() => {
+    if (!suggested?.route || !guessDrug) return 0;
+    // The formulation with the suggested route and strength, else the first with the route.
+    const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+    const exact = guessDrug.formulations.findIndex(fm => fm.route === suggested.route && norm(fm.strength ?? '') === norm(suggested.dose));
+    const i = exact >= 0 ? exact : guessDrug.formulations.findIndex(fm => fm.route === suggested.route);
+    return i >= 0 ? i : 0;
+  });
+  const [dose, setDose] = useState(suggested?.dose || guessDrug?.dosage?.adult?.standard || '');
+  const [freq, setFreq] = useState<string>(suggested?.frequency || guessDrug?.dosage?.adult?.frequency?.[0] || '');
+  const [duration, setDuration] = useState(suggested?.duration || guessDrug?.dosage?.adult?.duration || '');
+  const [instructions, setInstructions] = useState(suggested?.instructions || '');
   // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) for the drug chosen.
   const rxSafety = usePrescribingSafety(item.kind === 'medication' ? patientId : null,
     drug ? [{ key: 'rx', name: drug.genericName, route: drug.formulations[formIdx]?.route }] : []);

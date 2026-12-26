@@ -1,0 +1,116 @@
+/**
+ * VTE prophylaxis for condition reviews (DRAFT until the owner confirms).
+ *
+ * Risk: the Caprini score the review already computes (core VTE section,
+ * riskCalculators.scoreCaprini). Policy (NICE NG89 for people aged 16 and
+ * over):
+ *   - outpatient: no pharmacological prophylaxis; keep moving within the
+ *     offloading limits and drink to the fluid target;
+ *   - admitted: Caprini 0 mobilise; 1–2 mechanical prophylaxis where safe;
+ *     3 or more pharmacological prophylaxis unless bleeding risk forbids it;
+ *   - bleeding risk (active bleeding, platelets under 50, clotting disorder,
+ *     recent major bleed, severe liver disease, BP 230/120 or more):
+ *     mechanical only, pharmacological once the risk has been reviewed;
+ *   - heparin allergy or HIT: no heparin of any kind;
+ *   - already anticoagulated: no extra prophylaxis.
+ * Enoxaparin dose (DRAFT, common UK hospital bands): creatinine clearance
+ * under 30 mL/min 20 mg once daily; weight under 50 kg 20 mg once daily;
+ * 50–100 kg 40 mg once daily; 101–150 kg 40 mg twice daily; over 150 kg
+ * 60 mg twice daily. No weight or no creatinine clearance: no dose — the
+ * plan asks for them.
+ * Anti-embolism stockings are not used with peripheral arterial disease, a
+ * leg or foot ulcer, or peripheral neuropathy (NG89): intermittent pneumatic
+ * compression instead, where available and the limb allows.
+ */
+import type { PlanContext, PlanContribution, RuleLine } from '../types';
+import { G, L } from '../ruleKit';
+import type { ConditionInputs } from './inputs';
+import type { ConditionSpec } from './types';
+import { RX } from './rx';
+
+export interface EnoxaparinDose {
+  dose: string;
+  frequency: 'od' | 'bd';
+  why: string;
+}
+
+/** The prophylactic enoxaparin dose, or a reason it cannot be set. */
+export function enoxaparinProphylaxisDose(weightKg: number | null, crcl: number | null): EnoxaparinDose | { missing: string[] } {
+  const missing = [weightKg == null ? 'weight' : '', crcl == null ? 'creatinine clearance (needs creatinine, weight, age and sex)' : ''].filter(Boolean);
+  if (missing.length) return { missing };
+  const w = weightKg!, c = crcl!;
+  if (c < 30) return { dose: '20 mg', frequency: 'od', why: `creatinine clearance ${c} mL/min (under 30)` };
+  if (w < 50) return { dose: '20 mg', frequency: 'od', why: `weight ${w} kg (under 50 kg)` };
+  if (w <= 100) return { dose: '40 mg', frequency: 'od', why: `weight ${w} kg, creatinine clearance ${c} mL/min` };
+  if (w <= 150) return { dose: '40 mg', frequency: 'bd', why: `weight ${w} kg (101–150 kg)` };
+  return { dose: '60 mg', frequency: 'bd', why: `weight ${w} kg (over 150 kg)` };
+}
+
+const BLEEDING_LABELS: Record<string, string> = {
+  active_bleeding: 'active bleeding', coagulopathy: 'clotting disorder or INR above 1.5', recent_bleed: 'recent major bleed',
+  severe_liver: 'severe liver disease', uncontrolled_bp: 'BP 230/120 or higher',
+};
+
+export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): PlanContribution | null {
+  const h = (...items: RuleLine[]): PlanContribution => ({ general: [G('VTE prophylaxis', ...items)] });
+  const stockingWhy = spec.stockingsUnsafe?.(ctx) ?? null;
+  const mech = stockingWhy
+    ? `Intermittent pneumatic compression where available and the legs allow; no anti-embolism stockings (${stockingWhy})`
+    : 'Mechanical prophylaxis: anti-embolism stockings or intermittent pneumatic compression, unless contraindicated';
+  if (i.ageYears != null && i.ageYears < 16) {
+    return h(L('No routine pharmacological VTE prophylaxis under 16: keep the child moving and drinking; discuss with the paediatric team if there are major risk factors', 'Child under 16 — outside NICE NG89'));
+  }
+  if (i.setting == null) {
+    return h(L('Record the care setting (outpatient or admitted) to decide VTE prophylaxis', 'Care setting not recorded'));
+  }
+  if (i.setting === 'outpatient') {
+    return h(L('No pharmacological VTE prophylaxis as an outpatient: keep moving within the offloading limits and drink to the fluid target', 'Outpatient (NICE NG89 covers people in hospital)'));
+  }
+  if (i.anticoagulated) {
+    return h(L('Already anticoagulated: no extra VTE prophylaxis; check the dose against the kidney function and the bleeding risk', 'On an anticoagulant'));
+  }
+  const c = ctx.scores.caprini;
+  if (!c || c.total == null) {
+    return h(L('Complete the Caprini VTE risk assessment (in this review) to decide prophylaxis', 'Admitted: VTE risk assessment is required on admission (NICE NG89)', 'urgent'));
+  }
+  const why = `Caprini ${c.total} (${c.band?.label ?? 'risk'})`;
+  if (c.total === 0) return h(L('Early mobilisation; no specific VTE prophylaxis needed', why));
+  if (c.total <= 2) return h(L(mech, `${why} (NICE NG89)`));
+  if (i.pregnant) {
+    return h(L(`Pregnant or possibly pregnant: prophylaxis by booking weight per RCOG Green-top 37a, agreed with the obstetric team; ${mech.charAt(0).toLowerCase()}${mech.slice(1)}`, `${why}; pregnancy`, 'urgent'));
+  }
+  if (!i.bleedingAnswered) {
+    return h(
+      L('Record the bleeding risks in this review before prescribing VTE prophylaxis', `${why}: pharmacological prophylaxis is indicated if bleeding risk allows (NICE NG89)`, 'urgent'),
+      L(mech, why),
+    );
+  }
+  const plateletsLow = i.platelets != null && i.platelets < 50;
+  const bleed = i.bleeding.filter(b => b !== 'heparin_allergy').map(b => BLEEDING_LABELS[b] ?? b);
+  if (plateletsLow) bleed.push(`platelets ${i.platelets}`);
+  if (bleed.length) {
+    return h(L(`${mech} now; pharmacological prophylaxis only after the bleeding risk has been reviewed`, `${why}; bleeding risk: ${bleed.join(', ')} (NICE NG89)`, 'urgent'));
+  }
+  if (i.heparinBarred) {
+    return h(L(`${mech}; a non-heparin agent (e.g. fondaparinux) only on haematology advice — no enoxaparin or heparin`, `${why}; heparin allergy or HIT recorded (BSH 2012; ASH 2018)`, 'urgent'));
+  }
+  if (i.platelets == null) {
+    return h(
+      L('Platelet count before the first enoxaparin dose, then every 2–4 days for the first 2 weeks if heparin was given in the last 100 days', 'Enoxaparin: baseline platelets (BSH HIT guideline)', 'urgent'),
+      L(mech, why),
+    );
+  }
+  const dose = enoxaparinProphylaxisDose(i.weightKg, i.crcl);
+  if ('missing' in dose) {
+    return h(
+      L(`Record the ${dose.missing.join(' and ')} to set the enoxaparin dose`, `${why}: pharmacological prophylaxis indicated (NICE NG89)`, 'urgent'),
+      L(mech, why),
+    );
+  }
+  return h(
+    RX({ name: 'Enoxaparin', drugId: 'enoxaparin', dose: dose.dose, frequency: dose.frequency, route: 'SC',
+      duration: 'as long as mobility is reduced (usually at least 7 days)' },
+      `${why}: pharmacological prophylaxis indicated (NICE NG89); dose by ${dose.why}`, c.total >= 5 ? 'urgent' : 'routine'),
+    L(mech, why),
+  );
+}

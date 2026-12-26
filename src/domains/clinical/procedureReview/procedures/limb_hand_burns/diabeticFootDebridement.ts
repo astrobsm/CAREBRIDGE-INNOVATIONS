@@ -913,3 +913,23 @@ export const diabeticFootDebridement: ProcedureModule = {
     { label: 'Surgical cost estimate', route: '/billing/surgical-estimate', phases: ['pre_op'], when: 'Itemised estimate for the family' },
   ],
 };
+
+/**
+ * What the diabetic foot ulcer condition review reuses from this module
+ * (diabeticFootUlcerReview.ts renames the field ids to its own with
+ * condition/adapt.ts): the wound-review and follow-up sections, the scores,
+ * and the rules that are not about the operation. One copy of the IWGDF
+ * content, not two.
+ */
+export const DIABETIC_FOOT_PARTS = {
+  id: ID,
+  sections: {
+    wound_review: [CLASSIFY, NEURO, PERFUSION, INFECTION, CARE],
+    follow_up: [CLASSIFY, OUTCOME],
+  },
+  carryForward: [f('side'), f('region'), f('wagner'), f('gangrene'), f('monofilament'), f('contralateral')],
+  scores: diabeticFootDebridement.scores ?? [],
+  rules: [classification, infection, osteomyelitis, perfusion, neuropathy, offloading, team, glycaemiaFoot, followUpRule, () => ACUTE_LIMB_ISCHAEMIA_REDFLAG] as PlanRule[],
+  osteoSuspected,
+  pad,
+};

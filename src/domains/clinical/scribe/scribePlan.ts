@@ -12,10 +12,30 @@
  */
 import { type ClinicalFacts, type Problem, has } from './clinicalFacts';
 
+/**
+ * A suggested prescription a plan line carries (condition reviews): the
+ * formulary drug and the suggested dose, so "Prescribe" on the approved
+ * plan opens with them filled in. The prescriber can change every part
+ * before it is prescribed; the prescribing safety check still runs.
+ */
+export interface PlanRx {
+  /** Id in data/bnfDrugDatabase (BNF_DRUG_DATABASE). */
+  drugId: string;
+  dose: string;
+  /** A DrugFrequency code: od, bd, tds, qds, q8h, q12h, prn, stat... */
+  frequency: string;
+  /** The formulary route of the formulation to pick (oral, IV, SC...). */
+  route?: string;
+  duration?: string;
+  instructions?: string;
+}
+
 export interface PlanLine {
   text: string;
   why?: string;
   priority?: 'urgent' | 'routine';
+  /** A suggested prescription (condition reviews); the prescriber edits it before prescribing. */
+  rx?: PlanRx;
   /**
    * An urgent line the clinician has decided not to act on. It is never
    * removed: it stays in the plan, struck through, with the reason, so the
