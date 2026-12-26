@@ -58,6 +58,9 @@ class PlanAccumulator {
     if (!p) {
       p = { problem: name, code, source: this.source, goals: [], investigations: [], treatment: [], monitoring: [], referrals: [] };
       this.problems.set(name, p);
+    } else if (code && !p.code) {
+      // A condition review codes its primary problem (ICD-10-CM) from the answers.
+      p.code = code;
     }
     return p;
   }
@@ -72,7 +75,7 @@ class PlanAccumulator {
       if (l.priority === 'urgent') existing.priority = 'urgent';
       return;
     }
-    const line: PlanLine = { text: l.text, why: l.why, priority: l.priority ?? 'routine' };
+    const line: PlanLine = { text: l.text, why: l.why, priority: l.priority ?? 'routine', ...(l.rx ? { rx: l.rx } : {}) };
     this.seen.set(key, line);
     list.push(line);
   }

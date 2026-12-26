@@ -6,6 +6,7 @@
  */
 import type { ProcedureModule } from '../../types';
 import { diabeticFootDebridement } from './diabeticFootDebridement';
+import { diabeticFootUlcerReview } from './diabeticFootUlcerReview';
 import { lowerLimbAmputation } from './lowerLimbAmputation';
 import { tendonRepair } from './tendonRepair';
 import { nerveRepairHandTrauma } from './nerveRepairHandTrauma';
@@ -15,6 +16,7 @@ import { npwt } from './npwt';
 
 export const LIMB_HAND_BURNS_MODULES: ProcedureModule[] = [
   diabeticFootDebridement,
+  diabeticFootUlcerReview,
   lowerLimbAmputation,
   tendonRepair,
   nerveRepairHandTrauma,

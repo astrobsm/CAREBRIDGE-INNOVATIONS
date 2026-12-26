@@ -44,6 +44,10 @@ import { counsellingGaps, emptyCounselling } from '../../procedureReview/consent
 import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureReview/pdf';
 import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment, seriesFromAssessments } from '../../procedureReview/woundLink';
 import { ProtocolReportView } from './ProtocolReportView';
+import ConditionLivePlan from './ConditionLivePlan';
+import ConditionMealPlan from './ConditionMealPlan';
+import { conditionMeals } from '../../procedureReview/condition/nutrition';
+import { readConditionInputs } from '../../procedureReview/condition/inputs';
 import { SICKLE_ULCER_MODULE_ID, scuInputFrom, scuResultFor } from '../../procedureReview/procedures/wound/sickleCellUlcerReview';
 import SickleUlcerMealPlan from '../../../wounds/sickleUlcer/SickleUlcerMealPlan';
 import SickleUlcerDraftPanel from '../../../wounds/sickleUlcer/SickleUlcerDraftPanel';
@@ -363,9 +367,12 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const stepIndex = STEPS.findIndex(s => s.id === step);
   const gaps = counsellingGaps(computed.counselling, consent);
   const setC = (patch: Partial<CounsellingRecord>) => setCounselling(c => ({ ...c, ...patch }));
+  // A condition review (diabetic foot ulcer…): the live plan panel and the 7-day meal plan.
+  const condition = module.condition;
+  const condMeals = condition ? conditionMeals(computed.context, readConditionInputs(computed.context, module.id), condition) : null;
 
-  return (
-    <div className="space-y-3 pb-24">
+  const body = (
+    <div className={`space-y-3 min-w-0 ${condition ? 'pb-36 sm:pb-24' : 'pb-24'}`}>
       {/* Header */}
       <div className="bg-white rounded-xl border p-4">
         <div className="flex items-start justify-between gap-2 flex-wrap">
@@ -529,6 +536,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           <p className="text-sm border rounded-lg p-2.5 bg-amber-50 border-amber-200 text-amber-900">
             Draft — untick anything that does not apply and add your own lines. Nothing is an order until a consultant approves it.
           </p>
+          {condMeals && <ConditionMealPlan meals={condMeals} />}
           <PlanView plan={computed.generated.plan} excluded={excluded} toggle={toggle} editable={!locked}
             reasons={reasons} setReason={(k, v) => setReasons(prev => ({ ...prev, [k]: v }))} />
           {!locked && (
@@ -681,6 +689,13 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           Next <ArrowRight className="w-4 h-4" />
         </button>
       </div>
+    </div>
+  );
+  if (!condition) return body;
+  return (
+    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-4 lg:items-start" data-testid="condition-review">
+      {body}
+      {(step === 'assessment' || step === 'scores') ? <ConditionLivePlan output={computed.generated} /> : <div className="hidden lg:block" />}
     </div>
   );
 };

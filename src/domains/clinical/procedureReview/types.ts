@@ -34,7 +34,8 @@ import type {
   EncounterAnswers, EncounterField, EncounterSection,
 } from '../data/encounterModel';
 import type { RaisedFlag } from '../services/templateEngine';
-import type { ScribePlan, ProblemPlan } from '../scribe/scribePlan';
+import type { ScribePlan, ProblemPlan, PlanRx } from '../scribe/scribePlan';
+import type { ConditionSpec } from './condition/types';
 import type { ClerkingStatus } from '../clerking/records';
 import type { DocumentSection } from '../../surgery/utils/surgicalDocumentGenerator';
 
@@ -189,6 +190,8 @@ export interface RuleLine {
   text: string;
   why: string;
   priority?: 'urgent' | 'routine';
+  /** A suggested prescription (condition reviews: condition/rx.ts). */
+  rx?: PlanRx;
 }
 
 /**
@@ -205,6 +208,7 @@ export const PLAN_HEADINGS = [
   'Analgesia',
   'Wound care and dressings',
   'Nutrition',
+  'Hydration',
   'Pressure care',
   'Psychology and wellbeing',
   'Rehabilitation (physiotherapy / OT)',
@@ -509,6 +513,13 @@ export interface ProcedureModule {
   /** Default follow-up schedule per phase. */
   followUp?: Partial<Record<ReviewPhase, FollowUpVisit[]>>;
   handoffs?: ReviewHandoff[];
+  /**
+   * A condition review (diabetic foot ulcer, pressure sore, tendon injury,
+   * hand infection): opened from the patient page, with the live plan panel
+   * and the shared outputs (diagnosis codes, prescriptions, 7-day meal plan,
+   * hydration, VTE prophylaxis). Built with condition/define.ts.
+   */
+  condition?: ConditionSpec;
 }
 
 // ── Protocol report ─────────────────────────────────────────────────────────

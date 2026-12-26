@@ -33,22 +33,25 @@ export function classifyLine(text: string, section: string, heading = ''): ItemK
   return 'care';
 }
 
+/** A line that carries a suggested prescription is always a medication item. */
+const kindOf = (l: PlanLine, k: ItemKind): ItemKind => (l.rx ? 'medication' : k);
+
 export function flattenPlan(plan: ScribePlan): PlanItem[] {
   const out: PlanItem[] = [];
   plan.problems.forEach((p, pi) => {
     (['goals', 'investigations', 'treatment', 'monitoring', 'referrals'] as const).forEach(sec => {
       p[sec].forEach((l, i) => out.push({
         ...l, key: `p${pi}.${sec}|${i}`, group: `${p.problem}${p.code ? ` (${p.code})` : ''}`, section: sec,
-        kind: sec === 'goals' ? 'care' : sec === 'referrals' ? 'care' : classifyLine(l.text, sec),
+        kind: kindOf(l, sec === 'goals' ? 'care' : sec === 'referrals' ? 'care' : classifyLine(l.text, sec)),
         actionable: sec !== 'goals',
       }));
     });
   });
   plan.comorbidities.forEach((c, ci) => c.actions.forEach((l, i) => out.push({
-    ...l, key: `c${ci}|${i}`, group: c.condition, section: 'comorbidity', kind: classifyLine(l.text, 'comorbidity'), actionable: true,
+    ...l, key: `c${ci}|${i}`, group: c.condition, section: 'comorbidity', kind: kindOf(l, classifyLine(l.text, 'comorbidity')), actionable: true,
   })));
   plan.general.forEach((g, gi) => g.items.forEach((l, i) => out.push({
-    ...l, key: `g${gi}|${i}`, group: g.heading, section: 'general', kind: classifyLine(l.text, 'general', g.heading), actionable: true,
+    ...l, key: `g${gi}|${i}`, group: g.heading, section: 'general', kind: kindOf(l, classifyLine(l.text, 'general', g.heading)), actionable: true,
   })));
   plan.carriedOver.forEach((l, i) => out.push({
     ...l, key: `carried|${i}`, group: 'Outstanding from clerking', section: 'carried', kind: classifyLine(l.text, 'carried'), actionable: true,

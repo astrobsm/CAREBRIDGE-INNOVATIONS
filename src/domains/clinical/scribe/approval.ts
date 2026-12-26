@@ -139,7 +139,7 @@ export function toTreatmentPlan(
   // A declined urgent line is a record of a decision, not an order.
   const lineOrders = (category: TreatmentPlan['orders'][number]['category'], xs: PlanLine[] | undefined) => (xs || [])
     .filter(l => !l.declined)
-    .map(l => order(category, l.text, l.priority === 'urgent' ? 'urgent' : 'routine'));
+    .map(l => order(l.rx ? 'medication' : category, l.text, l.priority === 'urgent' ? 'urgent' : 'routine'));
   const declined = [
     ...problems.flatMap(p => [...p.goals, ...p.investigations, ...p.treatment, ...p.monitoring, ...p.referrals]),
     ...(plan?.comorbidities || []).flatMap(c => c.actions),
