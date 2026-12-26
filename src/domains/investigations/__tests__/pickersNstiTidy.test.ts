@@ -8,7 +8,8 @@ import { resolve } from 'path';
 import { pickerAnswers, searchTests, pickerOptions, PICKER_FIELD_ID } from '../components/TestPicker';
 import { collectRequested } from '../fieldStatus';
 import { catalogEntry, requestTestsFor } from '../fieldRequests';
-import { calculateLRINEC, scoreLRINECPartial } from '../../soft-tissue-infection/services/scoringService';
+import { calculateLRINEC, lrinecLabsToSI, scoreLRINECPartial } from '../../soft-tissue-infection/services/scoringService';
+import { convertUnit } from '../../../utils/units/analytes';
 import { calculateLimbSalvageScore } from '../../../services/limbSalvageService';
 import type { LimbSalvageAssessment } from '../../../types';
 
@@ -57,6 +58,35 @@ describe('NSTI LRINEC from the results entered', () => {
   });
   it('treats 0 or blank as not entered', () => {
     expect(scoreLRINECPartial({ crp: 0 }).missing).toContain('crp');
+  });
+  it('converts mg/dL creatinine and glucose to the SI units for saving', () => {
+    const si = lrinecLabsToSI({ creatinine: 1.7, glucose: 216, crp: 21, hemoglobin: 120, wbc: 18, sodium: 131 },
+      { creatinine: 'mg/dL', glucose: 'mg/dL', crp: 'mg/dL', hemoglobin: 'g/L' });
+    expect(si.creatinine).toBeCloseTo(150.28, 1);
+    expect(si.glucose).toBeCloseTo(11.99, 1);
+    expect(si.crp).toBe(210);
+    expect(si.hemoglobin).toBe(12);
+    expect(si.wbc).toBe(18);
+    expect(si.sodium).toBe(131);
+    expect(lrinecLabsToSI({ creatinine: 150 })).toEqual({ creatinine: 150 });
+  });
+  it('scores mg/dL creatinine and glucose the same as the SI values', () => {
+    const siLabs = { crp: 200, wbc: 20, hemoglobin: 12, sodium: 130, creatinine: 150, glucose: 12 };
+    const conv = {
+      ...siLabs,
+      creatinine: convertUnit('creatinine', 150, 'µmol/L', 'mg/dL'),
+      glucose: convertUnit('glucose', 12, 'mmol/L', 'mg/dL'),
+    };
+    const a = scoreLRINECPartial(siLabs);
+    const b = scoreLRINECPartial(conv, { creatinine: 'mg/dL', glucose: 'mg/dL' });
+    expect(b.points).toEqual(a.points);
+    expect(b.scoreSoFar).toBe(a.scoreSoFar);
+    expect(b.riskCategory).toBe(a.riskCategory);
+    // and below the cut-offs in both units
+    const lowSi = scoreLRINECPartial({ creatinine: 100, glucose: 6 });
+    const lowMg = scoreLRINECPartial({ creatinine: convertUnit('creatinine', 100, 'µmol/L', 'mg/dL'), glucose: convertUnit('glucose', 6, 'mmol/L', 'mg/dL') }, { creatinine: 'mg/dL', glucose: 'mg/dL' });
+    expect(lowMg.points.creatinine).toBe(lowSi.points.creatinine);
+    expect(lowMg.points.glucose).toBe(lowSi.points.glucose);
   });
   it('maps each NSTI result to its catalogue test', () => {
     const want: Record<string, [string, string]> = {

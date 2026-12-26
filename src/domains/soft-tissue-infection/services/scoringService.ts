@@ -4,7 +4,7 @@
 // ============================================
 
 import type { LRINECScore } from '../types';
-import { CREATININE_UMOL_PER_MGDL, unitDef, type AnalyteId } from '../../../utils/units/analytes';
+import { CREATININE_UMOL_PER_MGDL, convertUnit, unitDef, type AnalyteId } from '../../../utils/units/analytes';
 
 // ============================================
 // LRINEC Score Calculator
@@ -135,6 +135,28 @@ export const LRINEC_ITEMS: LRINECItem[] = ['crp', 'wbc', 'hemoglobin', 'sodium',
 export const LRINEC_ITEM_LABEL: Record<LRINECItem, string> = {
   crp: 'CRP', wbc: 'WBC', hemoglobin: 'Haemoglobin', sodium: 'Sodium', creatinine: 'Creatinine', glucose: 'Glucose',
 };
+
+/** The analyte each unit-switchable LRINEC result is (for the unit pickers). */
+export const LRINEC_ITEM_ANALYTE: Partial<Record<LRINECItem, AnalyteId>> = { ...LRINEC_ANALYTE };
+/** The published SI units the score defaults to, and the units saved results are stored in. */
+export const LRINEC_SI_UNITS: Record<LRINECUnitItem, string> = { crp: 'mg/L', hemoglobin: 'g/dL', creatinine: 'µmol/L', glucose: 'mmol/L' };
+
+/**
+ * Results typed in the given units, converted to the SI units (rounded to 2
+ * places) for saving. WBC and sodium have one number whatever the unit.
+ */
+export function lrinecLabsToSI(labs: Partial<Record<LRINECItem, number>>, units: LRINECUnits = {}): Partial<Record<LRINECItem, number>> {
+  const out: Partial<Record<LRINECItem, number>> = {};
+  for (const item of LRINEC_ITEMS) {
+    const v = labs[item];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    const analyte = LRINEC_ANALYTE[item as LRINECUnitItem];
+    const from = units[item as LRINECUnitItem];
+    const si = analyte && from ? convertUnit(analyte, v, from, LRINEC_SI_UNITS[item as LRINECUnitItem]) : v;
+    out[item] = Math.round(si * 100) / 100;
+  }
+  return out;
+}
 
 export interface PartialLRINEC {
   /** Points per result entered; null when the result was not entered. */

@@ -26,18 +26,24 @@ import { patientFullName } from '../../../utils/patientName';
 import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
 import RequestedTestsPanel, { requestAndPrint } from '../../investigations/components/RequestedTestsPanel';
 import type { RequestLine } from '../../investigations/reviewRequests';
-import { scoreLRINECPartial, LRINEC_ITEMS, LRINEC_ITEM_LABEL, type LRINECItem } from '../services/scoringService';
+import { scoreLRINECPartial, lrinecLabsToSI, LRINEC_ITEMS, LRINEC_ITEM_LABEL, LRINEC_ITEM_ANALYTE, type LRINECItem, type LRINECUnits } from '../services/scoringService';
+import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import { convertText } from '../../../utils/units/analytes';
 
 type BoolComorbidity = Exclude<keyof STIAssessment['comorbidities'], 'lrinecLabs' | 'lrinecMissing' | 'fieldStatus'>;
 
-/** The LRINEC results, in the published SI units. */
-const LRINEC_FIELDS: { item: LRINECItem; unit: string; step: string }[] = [
-  { item: 'crp', unit: 'mg/L', step: '1' },
-  { item: 'wbc', unit: '×10⁹/L', step: '0.1' },
-  { item: 'hemoglobin', unit: 'g/dL', step: '0.1' },
-  { item: 'sodium', unit: 'mmol/L', step: '1' },
-  { item: 'creatinine', unit: 'µmol/L', step: '1' },
-  { item: 'glucose', unit: 'mmol/L', step: '0.1' },
+/**
+ * The LRINEC results. CRP, Hb, creatinine and glucose have unit switches (as
+ * the LRINEC calculator; SI by default) and are scored in the unit typed;
+ * they are saved in the SI units. WBC and sodium have one number in any unit.
+ */
+const LRINEC_FIELDS: { item: LRINECItem; fixedUnit?: string }[] = [
+  { item: 'crp' },
+  { item: 'wbc', fixedUnit: '×10⁹/L' },
+  { item: 'hemoglobin' },
+  { item: 'sodium', fixedUnit: 'mmol/L' },
+  { item: 'creatinine' },
+  { item: 'glucose' },
 ];
 const emptyLabs = (): Record<LRINECItem, string> => ({ crp: '', wbc: '', hemoglobin: '', sodium: '', creatinine: '', glucose: '' });
 const fieldId = (item: LRINECItem | 'hba1c') => `nsti.${item}`;
@@ -106,9 +112,17 @@ export default function NewAssessmentTab({ initialPatientId }: { initialPatientI
   const [marks, setMarks] = useState<StatusMap>({});
   const [requestLines, setRequestLines] = useState<RequestLine[]>([]);
 
-  const lrinec = useMemo(() => scoreLRINECPartial(Object.fromEntries(
+  // The unit each switchable result is typed in (shared preference with the other calculators).
+  const [crpUnit, setCrpUnit] = useAnalyteUnit('crp');
+  const [hbUnit, setHbUnit] = useAnalyteUnit('hb');
+  const [crUnit, setCrUnit] = useAnalyteUnit('creatinine');
+  const [gluUnit, setGluUnit] = useAnalyteUnit('glucose');
+  const units: LRINECUnits = useMemo(() => ({ crp: crpUnit, hemoglobin: hbUnit, creatinine: crUnit, glucose: gluUnit }), [crpUnit, hbUnit, crUnit, gluUnit]);
+  const unitSetter: Partial<Record<LRINECItem, (u: string) => void>> = { crp: setCrpUnit, hemoglobin: setHbUnit, creatinine: setCrUnit, glucose: setGluUnit };
+  const typedLabs = useMemo(() => Object.fromEntries(
     LRINEC_ITEMS.map(i => [i, labs[i] === '' ? undefined : Number(labs[i])]),
-  ) as Partial<Record<LRINECItem, number>>), [labs]);
+  ) as Partial<Record<LRINECItem, number>>, [labs]);
+  const lrinec = useMemo(() => scoreLRINECPartial(typedLabs, units), [typedLabs, units]);
 
   // Patient search
   const patients = useLiveQuery(async () => {
@@ -194,7 +208,8 @@ export default function NewAssessmentTab({ initialPatientId }: { initialPatientI
     try {
       const treatmentPlan = generateTreatmentPlan();
       const now = new Date();
-      const lrinecLabs = Object.fromEntries(LRINEC_ITEMS.filter(i => lrinec.points[i] !== null).map(i => [i, Number(labs[i])]));
+      // Saved in the SI units, whatever unit each was typed in.
+      const lrinecLabs = lrinecLabsToSI(Object.fromEntries(LRINEC_ITEMS.filter(i => lrinec.points[i] !== null).map(i => [i, typedLabs[i]])), units);
       const assessment: STIAssessment = {
         id: uuidv4(),
         patientId: selectedPatientId,
@@ -406,16 +421,27 @@ export default function NewAssessmentTab({ initialPatientId }: { initialPatientI
         <h3 className="font-bold text-sm text-gray-800 mb-1">Laboratory results (LRINEC)</h3>
         <p className="text-xs text-gray-500 mb-3">Leave a result blank, or mark it Not available or Request, when it is not back. A blank result is never scored as normal.</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-          {LRINEC_FIELDS.map(({ item, unit, step }) => (
+          {LRINEC_FIELDS.map(({ item, fixedUnit }) => {
+            const analyte = LRINEC_ITEM_ANALYTE[item];
+            const unit = units[item as keyof LRINECUnits];
+            return (
             <div key={item}>
-              <label className="block text-sm font-medium text-gray-700 mb-1">{LRINEC_ITEM_LABEL[item]} ({unit})</label>
-              <input type="number" step={step} min="0" value={labs[item]} data-testid={`nsti-lab-${item}`}
-                onChange={(e) => setLabs({ ...labs, [item]: e.target.value })} className="input w-full" />
+              <label htmlFor={`nsti-lab-${item}`} className="block text-sm font-medium text-gray-700 mb-1">{LRINEC_ITEM_LABEL[item]}{fixedUnit ? ` (${fixedUnit})` : ''}</label>
+              <div className="flex gap-2">
+                <input id={`nsti-lab-${item}`} type="number" step="any" min="0" inputMode="decimal" value={labs[item]} data-testid={`nsti-lab-${item}`}
+                  onChange={(e) => setLabs({ ...labs, [item]: e.target.value })} className="input w-full min-w-0" />
+                {analyte && unit && (
+                  // Switching a unit moves the number already typed, so it keeps its meaning.
+                  <UnitSelect analyte={analyte} value={unit} data-testid={`nsti-unit-${item}`}
+                    onChange={u => { setLabs(l => ({ ...l, [item]: convertText(analyte, l[item], unit, u) })); unitSetter[item]?.(u); }} />
+                )}
+              </div>
               <MapFieldChips map={marks} onMap={setMarks} field={{ id: fieldId(item), label: LRINEC_ITEM_LABEL[item], kind: 'number' }}
                 hasValue={labs[item] !== ''} onClearValue={() => setLabs(l => ({ ...l, [item]: '' }))} allowRequest={!!selectedPatientId} />
               {lrinec.points[item] !== null && <p className="text-[11px] text-gray-500 mt-0.5">{lrinec.points[item]} point{lrinec.points[item] === 1 ? '' : 's'}</p>}
             </div>
-          ))}
+            );
+          })}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">HbA1c (%)</label>
             <input type="number" step="0.1" min="0" value={hba1c} onChange={(e) => setHba1c(e.target.value)}
