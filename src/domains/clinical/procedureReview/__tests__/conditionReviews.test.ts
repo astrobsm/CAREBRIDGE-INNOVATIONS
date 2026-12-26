@@ -65,11 +65,12 @@ describe('registration and the patient chips', () => {
     for (const m of PROCEDURE_MODULES.filter(x => x.condition)) expect(CONDITION_REVIEWS.some(c => c.moduleId === m.id && c.built)).toBe(true);
   });
 
-  it('shows the diabetic foot ulcer chip with the patient, and not the four still to be built', () => {
+  it('shows the built chips (diabetic foot ulcer, pressure sore, hand infection) with the patient, and not the two tendon reviews', () => {
     const links = hubModuleLinks('pat 1/x');
     const dfuLink = links.find(l => l.label === 'Diabetic foot ulcer');
     expect(dfuLink?.href).toBe('/patients/pat%201%2Fx/procedure-review?module=diabetic_foot_ulcer_review&phase=wound_review');
-    for (const label of ['Pressure sore', 'Tendon injury – upper limb', 'Tendon injury – lower limb', 'Hand infection']) {
+    for (const label of ['Pressure sore', 'Hand infection']) expect(links.some(l => l.label === label), label).toBe(true);
+    for (const label of ['Tendon injury – upper limb', 'Tendon injury – lower limb']) {
       expect(links.some(l => l.label === label), label).toBe(false);
     }
     expect(conditionReviewLinks('P').length).toBe(CONDITION_REVIEWS.filter(c => c.built).length);
@@ -270,15 +271,15 @@ describe('diagnosis codes (ICD-10-CM)', () => {
     expect(has(a, /record the type of diabetes/)).toBe(true);
   });
   it('adds gangrene, neuropathy, infection and osteomyelitis with their codes', () => {
-    const d = dx({ ...full, [D('gangrene')]: 'dry_toe', [D('monofilament')]: 'lost', [D('infection_grade')]: '3', [D('xray')]: 'osteomyelitis', [D('presentation')]: 'over_4w' });
+    const d = dx({ ...full, [D('gangrene')]: 'dry_toe', [D('monofilament')]: 'lost', [D('infection_grade')]: '3', [D('xray')]: 'osteomyelitis', [D('osteo_type')]: 'chronic' });
     expect(d.map(x => x.code)).toEqual(['E11.621', 'L97.512', 'E11.52', 'E11.42', 'L03.115', 'M86.671']);
   });
   it('every code the review can produce exists in ICD-10-CM', () => {
     const all = new Set<string>();
     for (const t of ['type_1', 'type_2', 'other']) for (const side of ['right', 'left']) for (const region of ['forefoot', 'midfoot', 'hindfoot'])
-      for (const depth of ['skin', 'fat', 'muscle', 'muscle_necrosis', 'bone', 'bone_necrosis', undefined]) for (const pres of ['under_1w', 'over_4w']) {
+      for (const depth of ['skin', 'fat', 'muscle', 'muscle_necrosis', 'bone', 'bone_necrosis', undefined]) for (const kind of ['acute', 'chronic', 'unknown']) {
         for (const x of dx({ [D('diabetes_type')]: t, [D('side')]: side, [D('region')]: region, ...(depth ? { [D('ulcer_depth')]: depth } : {}),
-          [D('gangrene')]: 'wet_toe', [D('monofilament')]: 'lost', [D('infection_grade')]: '4', [D('bone_sample')]: 'positive', [D('presentation')]: pres })) {
+          [D('gangrene')]: 'wet_toe', [D('monofilament')]: 'lost', [D('infection_grade')]: '4', [D('bone_sample')]: 'positive', [D('osteo_type')]: kind })) {
           if (x.code) all.add(x.code);
         }
         for (const x of dx({ [D('diabetes_type')]: t, 'core.pvd': 'confirmed' })) if (x.code) all.add(x.code);

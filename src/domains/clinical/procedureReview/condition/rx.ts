@@ -52,5 +52,5 @@ export const RX = (s: RxSpec, why: string, priority?: 'urgent' | 'routine'): Rul
 /** Every drug id a condition review may suggest, for the formulary test. */
 export const CONDITION_DRUG_IDS = [
   'paracetamol', 'enoxaparin', 'cloxacillin', 'amoxicillin_clavulanate', 'clindamycin', 'doxycycline', 'cotrimoxazole',
-  'ciprofloxacin', 'ceftriaxone', 'metronidazole', 'meropenem', 'vancomycin',
+  'ciprofloxacin', 'ceftriaxone', 'metronidazole', 'meropenem', 'vancomycin', 'aciclovir',
 ] as const;
