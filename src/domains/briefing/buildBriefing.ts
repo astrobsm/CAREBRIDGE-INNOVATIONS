@@ -30,7 +30,7 @@ import type { WoundAssessment } from '../wounds/monitorTypes';
 import type { PatientPhoto } from '../photos/records';
 import type { ProblemProgressEntry } from '../clinical/clerking/records';
 import type { MdtEntry } from '../mdt/records';
-import { clinicalPhotoSlides, labSlides, reviewSlides, vitalsSince, vitalsSlides, woundMonitorSlides, HOME_CARE_VITALS_DAYS, CLINICAL_PHOTOS } from './extraSlides';
+import { clinicalPhotoSlides, labSlides, reviewSlides, vitalsSince, vitalsSlides, woundMonitorSlides, HOME_CARE_VITALS_DAYS, CLINICAL_PHOTOS, orNotAvailable } from './extraSlides';
 import { courseSlides, documentSlides, fullRecordSlides, otherPhotoSlides, recordEntries, reportSlides } from './record/recordSlides';
 import { isWrittenReport } from './record/tables';
 import { videoVisitSlides } from './videoSlides';
@@ -421,13 +421,14 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
   const v = vitals[0];
   const vitalRows: [string, string][] = v ? ([
     ['Recorded', fmtDateTime(v.recordedAt)],
-    ['Temperature', v.temperature ? `${v.temperature} °C` : ''],
-    ['Pulse', v.pulse || v.heartRate ? `${v.pulse || v.heartRate} /min` : ''],
-    ['Blood pressure', v.bloodPressureSystolic ? `${v.bloodPressureSystolic}/${v.bloodPressureDiastolic} mmHg` : ''],
-    ['Breathing rate', v.respiratoryRate ? `${v.respiratoryRate} /min` : ''],
-    ['Oxygen saturation', v.oxygenSaturation ? `${v.oxygenSaturation}%` : ''],
-    ['Pain score', v.painScore != null ? `${v.painScore}/10` : ''],
-    ['Blood glucose', v.bloodGlucose ? `${v.bloodGlucose} mmol/L` : ''],
+    // A reading marked "Not available" says so; one never taken stays out.
+    ['Temperature', orNotAvailable(v, 'temperature', v.temperature ? `${v.temperature} °C` : '')],
+    ['Pulse', orNotAvailable(v, 'pulse', v.pulse || v.heartRate ? `${v.pulse || v.heartRate} /min` : '')],
+    ['Blood pressure', orNotAvailable(v, 'bloodPressureSystolic', v.bloodPressureSystolic ? `${v.bloodPressureSystolic}/${v.bloodPressureDiastolic} mmHg` : '')],
+    ['Breathing rate', orNotAvailable(v, 'respiratoryRate', v.respiratoryRate ? `${v.respiratoryRate} /min` : '')],
+    ['Oxygen saturation', orNotAvailable(v, 'oxygenSaturation', v.oxygenSaturation ? `${v.oxygenSaturation}%` : '')],
+    ['Pain score', orNotAvailable(v, 'painScore', v.painScore != null ? `${v.painScore}/10` : '')],
+    ['Blood glucose', orNotAvailable(v, 'bloodGlucose', v.bloodGlucose ? `${v.bloodGlucose} mmol/L` : '')],
     ['Weight', v.weight ? `${v.weight} kg${v.weightMethod === 'knee_height_muac' ? ' (estimated)' : ''}` : ''],
   ] as [string, string][]).filter(r => r[1]) : [];
   const monitorLines = uniq([

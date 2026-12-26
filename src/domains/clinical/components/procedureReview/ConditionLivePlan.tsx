@@ -33,12 +33,17 @@ const Sections: React.FC<{ sections: LiveSection[] }> = ({ sections }) => (
   </div>
 );
 
-export const ConditionLivePlan: React.FC<{ output: ReviewPlanOutput }> = ({ output }) => {
+export const ConditionLivePlan: React.FC<{ output: ReviewPlanOutput; followUpOf?: string | null }> = ({ output, followUpOf }) => {
   const sections = useMemo(() => liveSections(output), [output]);
   const count = liveCount(sections);
   const cautions = output.plan.cautions;
   const [open, setOpen] = useState(false);
-  const note = <p className="text-[11px] text-gray-500">Draft: it goes to the Plan step for you to edit, then to a consultant. Pill = a prescription that opens filled in after approval.</p>;
+  const note = (
+    <>
+      {followUpOf && <p className="text-xs font-medium text-indigo-800 bg-indigo-50 rounded px-2 py-1" data-testid="live-follow-up">{followUpOf}: &quot;Continue&quot; lines carry its prescriptions forward without prescribing them again.</p>}
+      <p className="text-[11px] text-gray-500">Draft: it goes to the Plan step for you to edit, then to a consultant. Pill = a prescription that opens filled in after approval.</p>
+    </>
+  );
   const cautionBox = cautions.length > 0 && (
     <ul className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded-lg p-2 space-y-0.5" data-testid="live-cautions">
       {cautions.map((c, i) => <li key={i}>• {c}</li>)}

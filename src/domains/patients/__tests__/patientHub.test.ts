@@ -65,7 +65,7 @@ describe('Start consultation chooser', () => {
     expect(page).toMatch(/<StartConsultationSheet/);
     expect(page).toMatch(/searchParams\.get\('consult'\) === '1'/);
     expect(page).toMatch(/autoOpen=\{autoOpen\}/);
-    expect(page).toMatch(/hubModuleLinks\(patient\.id\)/);
+    expect(page).toMatch(/hubModuleLinks\(patient\.id, reviewedConditions\(/);
     expect(page).toMatch(/joinAddress\(patient\.address, patient\.city, patient\.state\)/);
     expect(page).not.toMatch(/\{patient\.address\}, \{patient\.city\}/);
   });

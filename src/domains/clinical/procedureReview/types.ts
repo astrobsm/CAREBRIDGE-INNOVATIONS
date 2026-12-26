@@ -160,6 +160,10 @@ export interface PriorReview {
   phase: ReviewPhase;
   answers: EncounterAnswers;
   scores: ComputedScore[];
+  /** The plan that review stored (a follow-up carries its prescriptions forward). */
+  plan?: ScribePlan;
+  /** The monitored wound that review read (a follow-up reads its trend). */
+  linkedWoundId?: string;
 }
 
 /** Everything a plan rule may read. Pure data — rules must be pure functions. */
@@ -192,6 +196,8 @@ export interface RuleLine {
   priority?: 'urgent' | 'routine';
   /** A suggested prescription (condition reviews: condition/rx.ts). */
   rx?: PlanRx;
+  /** A follow-up's "Continue" line: the running prescription, not prescribed again (scribePlan.PlanLine). */
+  continued?: { rx: PlanRx; since: string };
 }
 
 /**

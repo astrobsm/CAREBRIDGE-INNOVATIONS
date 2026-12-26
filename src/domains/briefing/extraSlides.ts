@@ -14,7 +14,8 @@
  *     when and what they found, concluded and advised, with each MDT
  *     recommendation's status and the medicine harmonisation.
  */
-import type { ClinicalEncounter, Investigation, LabRequest, VitalSigns } from '../../types';
+import type { ClinicalEncounter, Investigation, LabRequest, VitalReadingKey, VitalSigns } from '../../types';
+import { isNotAvailable, NOT_AVAILABLE_TEXT } from '../clinical/vitalsFieldStatus';
 import { allSeries, buildSeries, type Series } from '../results/series';
 import { readComponent } from '../results/interpret';
 import type { Sex } from '../results/labPanels';
@@ -84,6 +85,16 @@ const series = (name: string, readings: VitalSigns[], pick: (v: VitalSigns) => u
     .slice(-MAX_POINTS),
 });
 
+/**
+ * The text for a reading: its value, else "Not available" when the reading
+ * was marked not available (vital_signs.field_status), else '' (not taken).
+ */
+export function orNotAvailable(v: Partial<VitalSigns>, key: VitalReadingKey, text: string): string {
+  if (text) return text;
+  const bp = key === 'bloodPressureSystolic' && isNotAvailable(v, 'bloodPressureDiastolic');
+  return isNotAvailable(v, key) || bp ? NOT_AVAILABLE_TEXT : '';
+}
+
 export function vitalsSlides(all: VitalSigns[], since: number, now: Date, sinceLabel: string): Slide[] {
   const readings = all.filter(v => { const t = ms(v.recordedAt); return t >= since && t <= now.getTime() + 60_000; })
     .sort((a, b) => ms(a.recordedAt) - ms(b.recordedAt));
@@ -105,12 +116,12 @@ export function vitalsSlides(all: VitalSigns[], since: number, now: Date, sinceL
   }
   const rows = [...readings].reverse().slice(0, 6).map(v => [
     fmtShort(v.recordedAt),
-    num(v.temperature) ? `${v.temperature} °C` : '',
-    num(v.pulse || v.heartRate) ? `${v.pulse || v.heartRate}` : '',
-    num(v.bloodPressureSystolic) ? `${v.bloodPressureSystolic}/${v.bloodPressureDiastolic ?? ''}` : '',
-    num(v.respiratoryRate) ? `${v.respiratoryRate}` : '',
-    num(v.oxygenSaturation) ? `${v.oxygenSaturation}%` : '',
-    v.painScore != null && v.painScore !== ('' as unknown) ? `${v.painScore}/10` : '',
+    orNotAvailable(v, 'temperature', num(v.temperature) ? `${v.temperature} °C` : ''),
+    orNotAvailable(v, 'pulse', num(v.pulse || v.heartRate) ? `${v.pulse || v.heartRate}` : ''),
+    orNotAvailable(v, 'bloodPressureSystolic', num(v.bloodPressureSystolic) ? `${v.bloodPressureSystolic}/${v.bloodPressureDiastolic ?? ''}` : ''),
+    orNotAvailable(v, 'respiratoryRate', num(v.respiratoryRate) ? `${v.respiratoryRate}` : ''),
+    orNotAvailable(v, 'oxygenSaturation', num(v.oxygenSaturation) ? `${v.oxygenSaturation}%` : ''),
+    orNotAvailable(v, 'painScore', v.painScore != null && v.painScore !== ('' as unknown) ? `${v.painScore}/10` : ''),
   ]);
   out.push({
     id: 'vitals-table', section: 'vitals', title: 'Vital signs: latest readings', subtitle: sinceLabel,

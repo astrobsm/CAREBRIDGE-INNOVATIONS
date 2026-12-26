@@ -37,6 +37,12 @@ export interface PlanLine {
   /** A suggested prescription (condition reviews); the prescriber edits it before prescribing. */
   rx?: PlanRx;
   /**
+   * A follow-up's "Continue" line: the prescription still running from an
+   * earlier review, kept as data (not prescribed again) so the next
+   * follow-up still knows it is active.
+   */
+  continued?: { rx: PlanRx; since: string };
+  /**
    * An urgent line the clinician has decided not to act on. It is never
    * removed: it stays in the plan, struck through, with the reason, so the
    * consultant sees what was declined and why. Not turned into an order.
