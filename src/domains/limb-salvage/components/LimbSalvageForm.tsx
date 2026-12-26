@@ -81,7 +81,7 @@ const getInitialFormData = (): Partial<LimbSalvageAssessment> => ({
       posteriorTibialArtery: 'not_assessed',
       dorsalisPedisArtery: 'not_assessed',
       peronealArtery: 'not_assessed',
-      abi: 1.0,
+      // ABI is left unrecorded until measured: a default of 1.0 read as normal blood flow.
       waveform: 'triphasic',
       calcification: false,
     },
@@ -129,22 +129,15 @@ const getInitialFormData = (): Partial<LimbSalvageAssessment> => ({
   sepsis: {
     clinicalFeatures: {
       alteredMentalStatus: false,
-      respiratoryRate: 16,
-      systolicBP: 120,
-      temperature: 37,
-      heartRate: 80,
+      // Vitals are left blank until entered (they were pre-filled with normal values).
       qsofaScore: 0,
     },
-    laboratoryFeatures: {
-      wbc: 8,
-    },
+    laboratoryFeatures: {},
     sirsScore: 0,
     sepsisSeverity: 'none',
   } as SepsisAssessment,
   renalStatus: {
-    creatinine: 1.0,
-    egfr: 90,
-    ckdStage: 1,
+    // Creatinine, eGFR and CKD stage are left unrecorded until entered.
     onDialysis: false,
   } as RenalStatus,
   comorbidities: {

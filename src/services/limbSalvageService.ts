@@ -32,6 +32,7 @@ export function calculateLimbSalvageScore(assessment: Partial<LimbSalvageAssessm
   const ageScore = calculateAgeScore(assessment.patientAge || 0);
   const nutrition = assessNutritionalComponent(assessment);
   const nutritionalScore = nutrition.score;
+  const notRecorded = labsNotRecorded(assessment);
   const ankleJointScore = calculateAnkleJointScore(assessment.ankleJointIntegrity);
 
   const totalScore = woundScore + ischemiaScore + infectionScore + renalScore + comorbidityScore + ageScore + nutritionalScore + ankleJointScore;
@@ -52,8 +53,28 @@ export function calculateLimbSalvageScore(assessment: Partial<LimbSalvageAssessm
     percentage,
     riskCategory: getRiskCategory(percentage),
     salvageProbability: getSalvageProbability(percentage),
-    missingInputs: nutrition.missing,
+    missingInputs: [...notRecorded, ...nutrition.missing],
   };
+}
+
+/** A recorded ABI, or undefined when it was never measured (0 / blank). */
+export function recordedAbi(a: Partial<LimbSalvageAssessment>): number | undefined {
+  const abi = a.dopplerFindings?.arterial?.abi;
+  return typeof abi === 'number' && Number.isFinite(abi) && abi > 0 ? abi : undefined;
+}
+
+/**
+ * Scored values that were left blank. They score 0 and are listed on the
+ * summary, so a blank box is never read as a normal result.
+ */
+function labsNotRecorded(a: Partial<LimbSalvageAssessment>): string[] {
+  const out: string[] = [];
+  if (a.dopplerFindings?.arterial && recordedAbi(a) === undefined) {
+    out.push('ABI (the management and amputation level below assume good blood flow until it is measured)');
+  }
+  if (a.comorbidities && !(typeof a.comorbidities.hba1c === 'number' && a.comorbidities.hba1c > 0)) out.push('HbA1c');
+  if (a.renalStatus && !a.renalStatus.onDialysis && a.renalStatus.ckdStage == null) out.push('eGFR / CKD stage');
+  return out;
 }
 
 /**
@@ -141,8 +162,8 @@ function calculateIschemiaScore(assessment: Partial<LimbSalvageAssessment>): num
 
   if (!doppler?.arterial) return 0;
 
-  // ABI scoring (0-8 points)
-  const abi = doppler.arterial.abi || 1;
+  // ABI scoring (0-8 points). Not measured scores 0 and is listed as not recorded.
+  const abi = recordedAbi(assessment) ?? Infinity;
   if (abi < 0.4) score += 8;
   else if (abi < 0.6) score += 6;
   else if (abi < 0.8) score += 4;
@@ -278,7 +299,7 @@ function calculateRenalScore(renal?: RenalStatus): number {
   const ckdPoints: Record<number, number> = {
     1: 0, 2: 1, 3: 2, 4: 4, 5: 6
   };
-  score += ckdPoints[renal.ckdStage] || 0;
+  score += renal.ckdStage != null ? ckdPoints[renal.ckdStage] || 0 : 0;
 
   // Dialysis (0-4 points)
   if (renal.onDialysis) {
@@ -296,8 +317,8 @@ function calculateComorbidityScore(comorbidities?: DiabeticFootComorbidities): n
   if (!comorbidities) return 0;
   let score = 0;
 
-  // HbA1c (0-3 points)
-  const hba1c = comorbidities.hba1c || 7;
+  // HbA1c (0-3 points). Not recorded scores 0 and is listed as not recorded.
+  const hba1c = comorbidities.hba1c && comorbidities.hba1c > 0 ? comorbidities.hba1c : 0;
   if (hba1c > 10) score += 3;
   else if (hba1c > 8.5) score += 2;
   else if (hba1c > 7.5) score += 1;
@@ -472,9 +493,9 @@ function generateImmediateRecommendations(assessment: Partial<LimbSalvageAssessm
     });
   }
 
-  // Acute limb ischemia
-  const abi = assessment.dopplerFindings?.arterial?.abi || 1;
-  if (abi < 0.4) {
+  // Acute limb ischemia (only on a measured ABI)
+  const abi = recordedAbi(assessment);
+  if (abi !== undefined && abi < 0.4) {
     recommendations.push({
       category: 'immediate',
       priority: 'critical',
@@ -723,7 +744,8 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
   // If the tibio-talar joint is destroyed, septic or has OM extension,
   // a more distal amputation will not produce a functional limb.
   if (ankle?.assessed) {
-    const abi0 = doppler?.arterial?.abi || 1;
+    // Without a measured ABI these levels assume good blood flow; the summary says so.
+    const abi0 = recordedAbi(assessment) ?? 1;
     if (ankle.jointInvolvedInOsteomyelitis) return abi0 < 0.5 ? 'aka' : 'bka';
     if (ankle.septicArthritis && abi0 < 0.5) return 'bka';
     if ((!ankle.stable || ankle.rangeOfMotion === 'flail') && ankle.weightBearing === 'unable') return 'bka';
@@ -742,7 +764,7 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
   // Chronic OM with treatment failure or sequestrum = strong amputation indication
   // This can override "good" salvage probability scores
   if (isChronicOM && (hasFailedTreatment || hasSequestrumOrSevereChanges)) {
-    const abi = doppler?.arterial?.abi || 1;
+    const abi = recordedAbi(assessment) ?? 1;
     const affectedBoneCount = osteo?.affectedBones?.length || 0;
     
     // Determine amputation level based on extent of bone involvement
@@ -770,7 +792,7 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
 
   // Wagner Grade determines minimum level
   const wagnerGrade = assessment.wagnerGrade || 0;
-  const abi = doppler?.arterial?.abi || 1;
+  const abi = recordedAbi(assessment) ?? 1;
 
   // Wagner 5 with proximal ischemia
   if (wagnerGrade === 5) {
@@ -833,7 +855,8 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
 export function determineManagement(assessment: Partial<LimbSalvageAssessment>): 'conservative' | 'revascularization' | 'minor_amputation' | 'major_amputation' {
   const score = assessment.limbSalvageScore;
   const ampLevel = assessment.recommendedAmputationLevel || recommendAmputationLevel(assessment);
-  const abi = assessment.dopplerFindings?.arterial?.abi || 1;
+  // Without a measured ABI this assumes good blood flow; the summary says so.
+  const abi = recordedAbi(assessment) ?? 1;
 
   // Check if revascularization is possible
   const canRevascularize = abi < 0.9 && abi >= 0.3 && !assessment.dopplerFindings?.arterial?.calcification;
@@ -939,8 +962,8 @@ export function sinbadFindingsFromAssessment(a: Partial<LimbSalvageAssessment>):
   if (art) {
     const pedal = [art.dorsalisPedisArtery, art.posteriorTibialArtery];
     const reduced = pedal.some(x => x === 'occluded' || x === 'stenosis') || art.waveform === 'monophasic' || art.waveform === 'absent'
-      || (art.abi > 0 && art.abi < 0.9) || (art.tbi != null && art.tbi > 0 && art.tbi < 0.7);
-    const assessed = pedal.some(x => x && x !== 'not_assessed') || art.abi > 0 || !!art.waveform;
+      || (art.abi != null && art.abi > 0 && art.abi < 0.9) || (art.tbi != null && art.tbi > 0 && art.tbi < 0.7);
+    const assessed = pedal.some(x => x && x !== 'not_assessed') || (art.abi ?? 0) > 0 || !!art.waveform;
     reducedPedalFlow = reduced ? true : assessed ? false : undefined;
   }
   const osteo = a.osteomyelitis?.suspected || a.osteomyelitis?.probeToBone;

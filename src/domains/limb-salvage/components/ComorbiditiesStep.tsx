@@ -92,8 +92,10 @@ export default function ComorbiditiesStep({
     return 5;
   };
 
-  const handleEGFRChange = (egfr: number) => {
-    const stage = getCKDStage(egfr);
+  const handleEGFRChange = (egfr: number | undefined) => {
+    // A cleared box clears the stage too (it used to read 0 as stage 5).
+    const stage = typeof egfr === 'number' && Number.isFinite(egfr) && egfr > 0 ? getCKDStage(egfr) : undefined;
+    if (stage === undefined) egfr = undefined;
     onUpdate({
       renalStatus: {
         ...renalStatus,
@@ -143,8 +145,8 @@ export default function ComorbiditiesStep({
             <AlertCircle className="h-5 w-5 text-purple-500" />
             Renal Function
           </h4>
-          <span className={`px-3 py-1 rounded-full text-sm font-medium ${getCKDColor(renalStatus.ckdStage)}`}>
-            CKD Stage {renalStatus.ckdStage}
+          <span className={`px-3 py-1 rounded-full text-sm font-medium ${getCKDColor(renalStatus.ckdStage ?? 0)}`}>
+            {renalStatus.ckdStage != null ? `CKD Stage ${renalStatus.ckdStage}` : 'CKD stage not recorded'}
           </span>
         </div>
 
@@ -154,20 +156,20 @@ export default function ComorbiditiesStep({
             {/* Stored (and used for eGFR) in mg/dL as always; typed in µmol/L or mg/dL. */}
             <div className="flex gap-1">
               <UnitValueInput analyte="creatinine" storedUnit="mg/dL" value={renalStatus.creatinine}
-                onChange={v => updateRenal('creatinine', v ?? 0)}
+                onChange={v => updateRenal('creatinine', v ?? undefined)}
                 className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
             </div>
-            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.creatinine', label: 'Creatinine', kind: 'number', }} hasValue={(renalStatus.creatinine ?? 0) > 0} onClearValue={() => updateRenal('creatinine', 0)} />}
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.creatinine', label: 'Creatinine', kind: 'number', }} hasValue={(renalStatus.creatinine ?? 0) > 0} onClearValue={() => updateRenal('creatinine', undefined)} />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Urea / BUN</label>
             {/* Stored as BUN mg/dL as always; typed as urea mmol/L, BUN mg/dL or urea mg/dL. */}
             <div className="flex gap-1">
               <UnitValueInput analyte="urea" storedUnit="BUN mg/dL" value={renalStatus.bun || null}
-                onChange={v => updateRenal('bun', v ?? 0)}
+                onChange={v => updateRenal('bun', v ?? undefined)}
                 className="w-full min-w-0 px-3 py-2 border rounded-lg" selectClassName="px-1 py-2 border rounded-lg text-xs bg-white" />
             </div>
-            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.urea', label: 'Urea / BUN', kind: 'number', }} hasValue={(renalStatus.bun ?? 0) > 0} onClearValue={() => updateRenal('bun', 0)} />}
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.urea', label: 'Urea / BUN', kind: 'number', }} hasValue={(renalStatus.bun ?? 0) > 0} onClearValue={() => updateRenal('bun', undefined)} />}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-1">
@@ -180,11 +182,11 @@ export default function ComorbiditiesStep({
             </label>
             <input
               type="number"
-              value={renalStatus.egfr}
-              onChange={(e) => handleEGFRChange(parseInt(e.target.value) || 0)}
+              value={renalStatus.egfr ?? ''}
+              onChange={(e) => handleEGFRChange(e.target.value === '' ? undefined : parseInt(e.target.value))}
               className="w-full px-3 py-2 border rounded-lg"
             />
-            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.egfr', label: 'eGFR', kind: 'number', }} hasValue={(renalStatus.egfr ?? 0) > 0} onClearValue={() => updateRenal('egfr', 0)} />}
+            {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.egfr', label: 'eGFR', kind: 'number', }} hasValue={(renalStatus.egfr ?? 0) > 0} onClearValue={() => handleEGFRChange(undefined)} />}
             {patientAge && patientGender && (
               <p className="text-xs text-blue-600 mt-0.5">Auto-calc: CKD-EPI 2021</p>
             )}
@@ -192,10 +194,11 @@ export default function ComorbiditiesStep({
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">CKD Stage</label>
             <select
-              value={renalStatus.ckdStage}
-              onChange={(e) => updateRenal('ckdStage', parseInt(e.target.value) as 1|2|3|4|5)}
+              value={renalStatus.ckdStage ?? ''}
+              onChange={(e) => updateRenal('ckdStage', e.target.value === '' ? undefined : parseInt(e.target.value) as 1|2|3|4|5)}
               className="w-full px-3 py-2 border rounded-lg"
             >
+              <option value="">Not recorded</option>
               <option value={1}>Stage 1 (≥90)</option>
               <option value={2}>Stage 2 (60-89)</option>
               <option value={3}>Stage 3 (30-59)</option>
@@ -514,7 +517,7 @@ export default function ComorbiditiesStep({
       </div>
 
       {/* Warning for high-risk comorbidities */}
-      {(renalStatus.ckdStage >= 4 || renalStatus.onDialysis || comorbidities.heartFailure) && (
+      {((renalStatus.ckdStage ?? 0) >= 4 || renalStatus.onDialysis || comorbidities.heartFailure) && (
         <div className="bg-orange-50 border border-orange-200 rounded-lg p-4">
           <div className="flex items-start gap-2">
             <AlertCircle className="h-5 w-5 text-orange-600 mt-0.5" />
@@ -522,7 +525,7 @@ export default function ComorbiditiesStep({
               <p className="font-medium">High-Risk Comorbidity Profile</p>
               <p>
                 {renalStatus.onDialysis && 'Dialysis dependence significantly impacts healing. '}
-                {renalStatus.ckdStage >= 4 && 'Advanced CKD (Stage 4-5) associated with poor wound healing. '}
+                {(renalStatus.ckdStage ?? 0) >= 4 && 'Advanced CKD (Stage 4-5) associated with poor wound healing. '}
                 {comorbidities.heartFailure && 'Heart failure may limit surgical options. '}
                 Consider MDT discussion.
               </p>

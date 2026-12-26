@@ -52,7 +52,7 @@ export default function VascularAssessmentStep({
   onFieldStatus,
 }: VascularAssessmentStepProps) {
 
-  const updateArterial = (field: string, value: VesselStatus | number | boolean | string | Waveform) => {
+  const updateArterial = (field: string, value: VesselStatus | number | boolean | string | Waveform | undefined) => {
     onUpdate({
       dopplerFindings: {
         ...dopplerFindings,
@@ -114,10 +114,10 @@ export default function VascularAssessmentStep({
             min="0"
             max="2"
             value={dopplerFindings.arterial.abi || ''}
-            onChange={(e) => updateArterial('abi', parseFloat(e.target.value) || 0)}
+            onChange={(e) => updateArterial('abi', e.target.value === '' ? undefined : parseFloat(e.target.value))}
             className="w-full px-3 py-2 border rounded-lg text-lg font-medium"
           />
-          {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.abi', label: 'Ankle-Brachial Index (ABI)', kind: 'number', }} hasValue={(dopplerFindings.arterial.abi ?? 0) > 0} onClearValue={() => updateArterial('abi', 0)} />}
+          {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.abi', label: 'Ankle-Brachial Index (ABI)', kind: 'number', }} hasValue={(dopplerFindings.arterial.abi ?? 0) > 0} onClearValue={() => updateArterial('abi', undefined)} />}
           <p className={`text-sm mt-1 font-medium ${abiInterpretation.color}`}>
             {abiInterpretation.text}
           </p>
@@ -343,7 +343,7 @@ export default function VascularAssessmentStep({
       </div>
 
       {/* Warning for Critical Ischemia */}
-      {dopplerFindings.arterial.abi < 0.4 && (
+      {(dopplerFindings.arterial.abi ?? 0) > 0 && (dopplerFindings.arterial.abi ?? 0) < 0.4 && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4">
           <div className="flex items-start gap-2">
             <AlertTriangle className="h-5 w-5 text-red-600 mt-0.5" />

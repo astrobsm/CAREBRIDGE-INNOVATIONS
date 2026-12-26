@@ -3356,7 +3356,8 @@ export interface DopplerFindings {
     posteriorTibialArtery: 'normal' | 'stenosis' | 'occluded' | 'not_assessed';
     dorsalisPedisArtery: 'normal' | 'stenosis' | 'occluded' | 'not_assessed';
     peronealArtery: 'normal' | 'stenosis' | 'occluded' | 'not_assessed';
-    abi: number; // Ankle-Brachial Index
+    /** Ankle-Brachial Index. Undefined = not measured; never read as normal. */
+    abi?: number;
     tbi?: number; // Toe-Brachial Index
     waveform: 'triphasic' | 'biphasic' | 'monophasic' | 'absent';
     calcification: boolean;
@@ -3405,10 +3406,11 @@ export interface SepsisAssessment {
   // Clinical Features (qSOFA)
   clinicalFeatures: {
     alteredMentalStatus: boolean; // GCS < 15
-    respiratoryRate: number; // ≥22/min
-    systolicBP: number; // ≤100 mmHg
-    temperature: number;
-    heartRate: number;
+    /** Vitals are undefined until entered: a blank box never counts as normal. */
+    respiratoryRate?: number; // ≥22/min
+    systolicBP?: number; // ≤100 mmHg
+    temperature?: number;
+    heartRate?: number;
     qsofaScore: number; // 0-3
   };
   // Laboratory Features
@@ -3432,10 +3434,12 @@ export interface SepsisAssessment {
 
 // Renal Status
 export interface RenalStatus {
-  creatinine: number;
+  /** Undefined = not recorded; never read as normal. */
+  creatinine?: number;
   bun?: number;
-  egfr: number;
-  ckdStage: 1 | 2 | 3 | 4 | 5; // CKD Stage
+  egfr?: number;
+  /** Undefined until eGFR is entered or a stage is chosen. */
+  ckdStage?: 1 | 2 | 3 | 4 | 5; // CKD Stage
   onDialysis: boolean;
   dialysisType?: 'hemodialysis' | 'peritoneal';
   dialysisFrequency?: string;

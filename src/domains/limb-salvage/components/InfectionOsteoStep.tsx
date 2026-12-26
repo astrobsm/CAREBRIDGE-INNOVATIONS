@@ -26,6 +26,9 @@ interface InfectionOsteoStepProps {
 }
 
 /** A recorded WBC outside 4-12 counts for SIRS; a missing one (not available) does not. */
+/** A vital counts only when it was entered: a blank box is never read as normal or abnormal. */
+const has = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v);
+
 const wbcAbnormal = (wbc: number | undefined) => typeof wbc === 'number' && wbc > 0 && (wbc > 12 || wbc < 4);
 
 const commonBones = [
@@ -87,15 +90,15 @@ export default function InfectionOsteoStep({
     // Calculate qSOFA score
     let qsofa = 0;
     if (newClinical.alteredMentalStatus) qsofa++;
-    if (newClinical.respiratoryRate >= 22) qsofa++;
-    if (newClinical.systolicBP <= 100) qsofa++;
+    if (has(newClinical.respiratoryRate) && newClinical.respiratoryRate >= 22) qsofa++;
+    if (has(newClinical.systolicBP) && newClinical.systolicBP <= 100) qsofa++;
     newClinical.qsofaScore = qsofa;
 
     // Calculate SIRS
     let sirs = 0;
-    if (newClinical.temperature > 38 || newClinical.temperature < 36) sirs++;
-    if (newClinical.heartRate > 90) sirs++;
-    if (newClinical.respiratoryRate > 20) sirs++;
+    if (has(newClinical.temperature) && (newClinical.temperature > 38 || newClinical.temperature < 36)) sirs++;
+    if (has(newClinical.heartRate) && newClinical.heartRate > 90) sirs++;
+    if (has(newClinical.respiratoryRate) && newClinical.respiratoryRate > 20) sirs++;
     // WBC from lab will add to SIRS
 
     onUpdate({
@@ -112,9 +115,10 @@ export default function InfectionOsteoStep({
     
     // Recalculate SIRS with WBC
     let sirs = 0;
-    if (sepsis.clinicalFeatures.temperature > 38 || sepsis.clinicalFeatures.temperature < 36) sirs++;
-    if (sepsis.clinicalFeatures.heartRate > 90) sirs++;
-    if (sepsis.clinicalFeatures.respiratoryRate > 20) sirs++;
+    const cf = sepsis.clinicalFeatures;
+    if (has(cf.temperature) && (cf.temperature > 38 || cf.temperature < 36)) sirs++;
+    if (has(cf.heartRate) && cf.heartRate > 90) sirs++;
+    if (has(cf.respiratoryRate) && cf.respiratoryRate > 20) sirs++;
     if (wbcAbnormal(newLab.wbc)) sirs++;
 
     onUpdate({
@@ -184,8 +188,8 @@ export default function InfectionOsteoStep({
               <input
                 type="number"
                 step="0.1"
-                value={sepsis.clinicalFeatures.temperature}
-                onChange={(e) => updateSepsisClinical('temperature', parseFloat(e.target.value) || 37)}
+                value={sepsis.clinicalFeatures.temperature ?? ''}
+                onChange={(e) => updateSepsisClinical('temperature', e.target.value === '' ? undefined : parseFloat(e.target.value))}
                 className="w-full px-3 py-2 border rounded-lg"
               />
             </div>
@@ -193,8 +197,8 @@ export default function InfectionOsteoStep({
               <label className="block text-xs text-gray-600 mb-1">Heart Rate (bpm)</label>
               <input
                 type="number"
-                value={sepsis.clinicalFeatures.heartRate}
-                onChange={(e) => updateSepsisClinical('heartRate', parseInt(e.target.value) || 80)}
+                value={sepsis.clinicalFeatures.heartRate ?? ''}
+                onChange={(e) => updateSepsisClinical('heartRate', e.target.value === '' ? undefined : parseInt(e.target.value))}
                 className="w-full px-3 py-2 border rounded-lg"
               />
             </div>
@@ -202,8 +206,8 @@ export default function InfectionOsteoStep({
               <label className="block text-xs text-gray-600 mb-1">Respiratory Rate</label>
               <input
                 type="number"
-                value={sepsis.clinicalFeatures.respiratoryRate}
-                onChange={(e) => updateSepsisClinical('respiratoryRate', parseInt(e.target.value) || 16)}
+                value={sepsis.clinicalFeatures.respiratoryRate ?? ''}
+                onChange={(e) => updateSepsisClinical('respiratoryRate', e.target.value === '' ? undefined : parseInt(e.target.value))}
                 className="w-full px-3 py-2 border rounded-lg"
               />
             </div>
@@ -211,8 +215,8 @@ export default function InfectionOsteoStep({
               <label className="block text-xs text-gray-600 mb-1">Systolic BP (mmHg)</label>
               <input
                 type="number"
-                value={sepsis.clinicalFeatures.systolicBP}
-                onChange={(e) => updateSepsisClinical('systolicBP', parseInt(e.target.value) || 120)}
+                value={sepsis.clinicalFeatures.systolicBP ?? ''}
+                onChange={(e) => updateSepsisClinical('systolicBP', e.target.value === '' ? undefined : parseInt(e.target.value))}
                 className="w-full px-3 py-2 border rounded-lg"
               />
             </div>
