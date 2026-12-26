@@ -174,11 +174,11 @@ export default function AIBurnExpert({
       try {
         await tf.ready();
         setModelLoaded(true);
-        setAiMessage('Burn Expert AI is ready. I can help you accurately assess burn areas using image analysis and clinical guidelines.');
+        setAiMessage('Burn assessment helper is ready. Mark the burned areas region by region; a photo can give a rough starting estimate for you to check.');
       } catch (error) {
         console.error('Error loading TensorFlow:', error);
         setManualMode(true);
-        setAiMessage('AI image processing unavailable. Manual assessment mode activated with AI guidance.');
+        setAiMessage('Photo processing unavailable. Manual assessment mode is on.');
       }
     };
     loadModel();
@@ -317,7 +317,7 @@ export default function AIBurnExpert({
           }));
 
           setAiMessage(`Analysis complete! Detected burns in ${burnAnalysis.affectedRegions} region(s). Total estimated TBSA: ${burnAnalysis.estimatedTBSA.toFixed(1)}%. Please review and adjust the assessment.`);
-          toast.success('AI analysis complete!');
+          toast.success('Photo estimate ready: check every region');
           setStep('assess');
           setIsProcessing(false);
           setAiThinking(false);
@@ -537,7 +537,7 @@ export default function AIBurnExpert({
     // Check for potentially underestimated areas
     const underestimated = regionAssessments.filter(r => r.aiSuggested && r.confidence < 80);
     if (underestimated.length > 0) {
-      warnings.push('Some regions have lower AI confidence - Clinical correlation recommended');
+      warnings.push('Some regions have lower reading confidence - clinical correlation recommended');
     }
 
     return warnings;
@@ -603,9 +603,9 @@ export default function AIBurnExpert({
       </div>
       
       <div>
-        <h2 className="text-2xl font-bold text-gray-900 mb-2">Burn Expert AI</h2>
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">Burn assessment helper</h2>
         <p className="text-gray-600 max-w-md mx-auto">
-          Advanced AI-powered burn assessment using WHO/ISBI guidelines for accurate TBSA calculation
+          Burn assessment by region using WHO/ISBI guidelines for the TBSA calculation
         </p>
       </div>
 
@@ -655,7 +655,7 @@ export default function AIBurnExpert({
           className="btn btn-primary flex items-center gap-2"
         >
           <Sparkles size={18} />
-          Start AI Assessment
+          Start assessment
         </button>
         <button
           onClick={() => { setManualMode(true); setStep('assess'); }}
@@ -677,7 +677,7 @@ export default function AIBurnExpert({
       <div className="text-center">
         <h3 className="text-lg font-semibold text-gray-900 mb-2">Capture Burn Image</h3>
         <p className="text-gray-600 text-sm">
-          Take a clear photo of the burn area for AI analysis
+          Take a clear photo of the burn area for a rough starting estimate
         </p>
       </div>
 
@@ -783,7 +783,7 @@ export default function AIBurnExpert({
             className="btn btn-primary flex items-center gap-2"
           >
             <Sparkles size={18} />
-            Analyze with AI
+            Estimate from photo
           </button>
         </div>
       )}
@@ -813,7 +813,7 @@ export default function AIBurnExpert({
                 <Brain className="w-4 h-4 text-white" />
               </div>
               <div>
-                <p className="font-medium text-orange-800 text-sm">Burn Expert AI</p>
+                <p className="font-medium text-orange-800 text-sm">Burn assessment helper</p>
                 <p className="text-orange-700 text-sm mt-1">{aiMessage}</p>
               </div>
             </div>
@@ -889,7 +889,7 @@ export default function AIBurnExpert({
                                     <span className="font-medium text-gray-800 text-sm">{region.name}</span>
                                     {assessment.aiSuggested && (
                                       <span className="text-xs bg-orange-100 text-orange-600 px-1.5 py-0.5 rounded">
-                                        AI
+                                        From photo
                                       </span>
                                     )}
                                     <span className="text-xs text-gray-400">
@@ -989,7 +989,7 @@ export default function AIBurnExpert({
           <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-3">
               <Lightbulb className="w-5 h-5 text-amber-600" />
-              <h4 className="font-medium text-amber-800">AI Recommendations</h4>
+              <h4 className="font-medium text-amber-800">Recommendations</h4>
             </div>
             <ul className="space-y-2">
               {generateRecommendations().slice(0, 3).map((rec, i) => (
@@ -1042,7 +1042,7 @@ export default function AIBurnExpert({
   };
 
   return (
-    <Sheet onClose={onClose} label="Burn Expert AI" size="3xl" scroll="content" closeOnBackdrop={false}>
+    <Sheet onClose={onClose} label="Burn assessment helper" size="3xl" scroll="content" closeOnBackdrop={false}>
       {close => (
       <div className="flex flex-col min-h-0 flex-1">
         {/* Header */}
@@ -1052,7 +1052,7 @@ export default function AIBurnExpert({
               <Brain className="w-5 h-5" />
             </div>
             <div>
-              <h2 className="text-lg font-bold">Burn Expert AI</h2>
+              <h2 className="text-lg font-bold">Burn assessment helper</h2>
               <p className="text-sm text-white/80">WHO/ISBI Compliant Assessment</p>
             </div>
           </div>

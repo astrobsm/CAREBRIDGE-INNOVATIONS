@@ -23,15 +23,17 @@ export const MapFieldChips: React.FC<{
   /** Empty the form's value when "Not available" is chosen. */
   onClearValue?: () => void;
   allowRequest?: boolean;
+  /** False: "Request" only (no value box to empty). */
+  offerNotAvailable?: boolean;
   disabled?: boolean;
-}> = ({ map, onMap, field, hasValue, onClearValue, allowRequest, disabled }) => {
+}> = ({ map, onMap, field, hasValue, onClearValue, allowRequest, offerNotAvailable, disabled }) => {
   const onStatus = (s: FieldStatus | null) => {
     if (s?.kind === 'na') onClearValue?.();
     onMap(withStatus(map, field.id, s) as StatusMap);
   };
   return (
     <FieldStatusChips field={field} status={readStatus(map, field.id)} hasValue={hasValue}
-      onStatus={onStatus} disabled={disabled} allowRequest={allowRequest} />
+      onStatus={onStatus} disabled={disabled} allowRequest={allowRequest} offerNotAvailable={offerNotAvailable} />
   );
 };
 
