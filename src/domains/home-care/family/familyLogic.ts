@@ -128,6 +128,9 @@ export const redSkin = (ticks: FamilyTick[], now: Date, hours = 24) =>
 
 const ISO_OK = (s: unknown) => typeof s === 'string' && Number.isFinite(Date.parse(s));
 
+/** The readings a caregiver can mark "Not available" (all but weight). */
+export const FAMILY_NA_KEYS: VitalKey[] = ['sbp', 'dbp', 'pulse', 'temp', 'spo2', 'rr', 'glucose', 'pain'];
+
 export function familyTickProblem(p: FamilyTickPayload, doc: Pick<FamilyLinkDocument, 'tasks'>): string | null {
   if (!p || p.v !== 1 || p.kind !== 'family_tick') return 'version';
   if (!/^[A-Za-z0-9_-]{8,80}$/.test(p.clientTickId ?? '')) return 'clientTickId';
@@ -154,6 +157,9 @@ export function familyTickProblem(p: FamilyTickPayload, doc: Pick<FamilyLinkDocu
         if (k === 'ml' && (feed === 'tube' || feed === 'drink') && wholeMl(v, FAMILY_LIMITS.mlMax)) continue;
         if (k === 'flushMl' && feed === 'tube' && wholeMl(v, FAMILY_LIMITS.flushMax)) continue;
       }
+      // Readings marked "Not available": as app_home_care_family_problem (20270130100000).
+      if (task.kind === 'vitals' && k === 'notAvailable' && Array.isArray(v) && v.length >= 1 && v.length <= FAMILY_NA_KEYS.length
+          && new Set(v).size === v.length && v.every(x => (FAMILY_NA_KEYS as unknown[]).includes(x) && !(x in d))) continue;
       if (task.kind === 'vitals' && (VITAL_KEYS as string[]).includes(k) && vitalOk(k as VitalKey, v)) continue;
       if (task.kind === 'fluids') {
         if (k === 'io' && (v === 'in' || v === 'out')) continue;
@@ -172,10 +178,12 @@ export function familyTickProblem(p: FamilyTickPayload, doc: Pick<FamilyLinkDocu
     if (d.feed === 'meal' && !d.eaten) return 'details';
     if ((d.feed === 'tube' || d.feed === 'drink') && d.ml === undefined) return 'details';
   }
-  // Vital signs: at least one reading; the blood pressure is both numbers, the top one higher.
+  // Vital signs: at least one reading or one marked "Not available"; the blood pressure is
+  // both numbers (unless the other is marked), the top one higher.
   if (task.kind === 'vitals') {
-    if (!d || !VITAL_KEYS.some(k => d[k] !== undefined)) return 'vitals';
-    if ((d.sbp === undefined) !== (d.dbp === undefined)) return 'vitals';
+    const na = d?.notAvailable ?? [];
+    if (!d || !(VITAL_KEYS.some(k => d[k] !== undefined) || na.length > 0)) return 'vitals';
+    if ((d.sbp === undefined) !== (d.dbp === undefined) && !(na.includes('sbp') || na.includes('dbp'))) return 'vitals';
     if (d.sbp !== undefined && d.dbp !== undefined && d.sbp <= d.dbp) return 'vitals';
   }
   // Intake and output: in or out, what, and how many ml.

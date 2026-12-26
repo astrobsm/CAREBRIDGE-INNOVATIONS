@@ -6,7 +6,7 @@
  * the EMR (the server writes it). Imports nothing of the EMR.
  */
 
-import { ioChart, signedMl, vitalConcerns, vitalRows, vitalsText } from '../familyLogic';
+import { FAMILY_NA_KEYS, ioChart, signedMl, vitalConcerns, vitalRows, vitalsText } from '../familyLogic';
 import {
   FAMILY_LIMITS, FAMILY_VITALS_DEFAULT, IO_IN, IO_LABEL, IO_OUT, URINE_ROUTE_LABEL, URINE_ROUTES, VITAL_FIELDS,
   type FamilyLinkDocument, type FamilyTaskDoc, type FamilyTick, type FamilyTickDetails, type IoWhat, type UrineRoute, type VitalKey,
@@ -20,7 +20,8 @@ type AgeGroup = FamilyLinkDocument['patient']['ageGroup'];
 
 // ── Vital signs ─────────────────────────────────────────────────────────────
 
-export type VitalsForm = Partial<Record<VitalKey, string>>;
+/** The typed readings, plus any marked "Not available". */
+export type VitalsForm = Partial<Record<VitalKey, string>> & { notAvailable?: VitalKey[] };
 
 /** The fields for the readings the plan asks for (the default four on older links). */
 export const vitalFieldsFor = (task: Pick<FamilyTaskDoc, 'items'>) => {
@@ -45,8 +46,12 @@ export function vitalsDetails(task: Pick<FamilyTaskDoc, 'items'>, f: VitalsForm)
     if (v < field.min || v > field.max) return null;
     out[field.key] = v;
   }
+  // Marks count only for boxes left empty (a typed reading outranks an old mark).
+  const na = (f.notAvailable ?? []).filter(k => FAMILY_NA_KEYS.includes(k) && out[k] === undefined && !(f[k] ?? '').trim()
+    && vitalFieldsFor(task).some(x => x.key === k));
+  if (na.length) out.notAvailable = na;
   if (!Object.keys(out).length) return null;
-  if ((out.sbp === undefined) !== (out.dbp === undefined)) return null;
+  if ((out.sbp === undefined) !== (out.dbp === undefined) && !(na.includes('sbp') || na.includes('dbp'))) return null;
   if (out.sbp !== undefined && out.dbp !== undefined && out.sbp <= out.dbp) return null;
   return out;
 }
@@ -62,13 +67,24 @@ export function VitalsFields({ task, value, onChange, ageGroup }: { task: Pick<F
   };
   return (
     <div className="space-y-2" data-testid="hcf-vitals">
-      <p className="font-medium">Readings (fill in the ones you took)</p>
+      <p className="font-medium">Readings (fill in the ones you took; tap "Not available" for one you could not take)</p>
       <div className="grid grid-cols-2 gap-2 items-end">
         {fields.map(f => (
           <label key={f.key} className="block">
             <span className="text-sm font-medium">{f.label} <span className="text-gray-500 font-normal">({f.unit})</span></span>
             <input className={`${input} ${bad(f.key) ? 'border-red-400' : ''}`} inputMode="decimal" value={value[f.key] ?? ''} aria-label={f.label}
-              data-testid={`hcf-vital-${f.key}`} onChange={e => onChange({ ...value, [f.key]: e.target.value.replace(/[^0-9.,]/g, '').slice(0, 5) })} />
+              data-testid={`hcf-vital-${f.key}`} disabled={(value.notAvailable ?? []).includes(f.key)}
+              onChange={e => onChange({ ...value, [f.key]: e.target.value.replace(/[^0-9.,]/g, '').slice(0, 5) })} />
+            {FAMILY_NA_KEYS.includes(f.key) && !(value[f.key] ?? '').trim() && (() => {
+              const on = (value.notAvailable ?? []).includes(f.key);
+              return (
+                <button type="button" aria-pressed={on} data-testid={`hcf-na-${f.key}`}
+                  onClick={() => onChange({ ...value, notAvailable: on ? (value.notAvailable ?? []).filter(k => k !== f.key) : [...(value.notAvailable ?? []), f.key] })}
+                  className={`mt-1 px-2 py-1 rounded border text-xs ${on ? 'bg-gray-700 text-white border-gray-700' : 'bg-white text-gray-700 border-gray-300'}`}>
+                  {on ? '✓ Not available' : 'Not available'}
+                </button>
+              );
+            })()}
           </label>
         ))}
       </div>

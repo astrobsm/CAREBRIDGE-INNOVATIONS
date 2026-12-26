@@ -40,6 +40,8 @@ export interface VisitDraft {
   done: string[];
   other: string;
   vitals: Record<VitalField, string>;
+  /** Vitals marked "Not available" (a typed reading outranks the mark). */
+  vitalsNa?: VitalField[];
   wound: {
     lengthCm: string; widthCm: string; depthCm: string; exudate: ExudateLevel | ''; infectionSigns: string[]; dressing: string; note: string;
     /** Formulary products ticked (ids on the link). */
@@ -95,6 +97,8 @@ export function completePayload(d: VisitDraft, doc: Pick<VisitLinkDocument, 'red
   const vitals: VisitVitals = {};
   for (const k of VITAL_FIELDS) { const n = parseNum(d.vitals[k]); if (n !== undefined) (vitals as Record<string, number>)[k] = n; }
   if (vitals.pain !== undefined) vitals.painTool = doc.painTool as PainTool;
+  const na = [...new Set(d.vitalsNa ?? [])].filter(k => (VITAL_FIELDS as readonly string[]).includes(k) && (vitals as Record<string, unknown>)[k] === undefined);
+  if (na.length) vitals.notAvailable = na;
   const w = d.wound;
   const wound = doc.woundCare ? nonEmpty({
     lengthCm: parseNum(w.lengthCm), widthCm: parseNum(w.widthCm), depthCm: parseNum(w.depthCm),

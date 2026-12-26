@@ -95,6 +95,7 @@ import { woundClassLabel } from '../../../data/woundClassification';
 import { usePrescribingSafety } from '../../medications/safety/usePrescribingSafety';
 import PrescribingSafetyGate from '../../medications/safety/components/PrescribingSafetyGate';
 import { DrugSafetyChip } from '../../medications/safety/components/DrugSafetyBadges';
+import { vitalText, bpText } from '../vitalsFieldStatus';
 
 type TabType = 'meetings' | 'plans' | 'harmonize' | 'approvals';
 
@@ -725,11 +726,11 @@ export default function MDTPage() {
     if (patientSummary?.latestVitals) {
       const v = patientSummary.latestVitals;
       summaryText += `LATEST VITAL SIGNS (${format(new Date(v.recordedAt), 'PPp')}):\n`;
-      summaryText += `- BP: ${v.bloodPressureSystolic}/${v.bloodPressureDiastolic} mmHg\n`;
-      summaryText += `- Pulse: ${v.pulse} bpm\n`;
-      summaryText += `- Temp: ${v.temperature}°C\n`;
-      summaryText += `- SpO2: ${v.oxygenSaturation}%\n`;
-      summaryText += `- RR: ${v.respiratoryRate}/min\n\n`;
+      summaryText += `- BP: ${bpText(v)} mmHg\n`;
+      summaryText += `- Pulse: ${vitalText(v, "pulse", " bpm")}\n`;
+      summaryText += `- Temp: ${vitalText(v, "temperature", "°C")}\n`;
+      summaryText += `- SpO2: ${vitalText(v, "oxygenSaturation", "%")}\n`;
+      summaryText += `- RR: ${vitalText(v, "respiratoryRate", "/min")}\n\n`;
     }
 
     summaryText += `MEETING OBJECTIVES:\n${meetingObjectives}\n`;
@@ -1440,8 +1441,8 @@ export default function MDTPage() {
                             const latest = sorted[0];
                             const previous = sorted[1];
                             
-                            const getTrendIcon = (current: number, prev: number | undefined, lowerBetter = false) => {
-                              if (!prev) return <Minus size={10} className="text-gray-400" />;
+                            const getTrendIcon = (current: number | undefined, prev: number | undefined, lowerBetter = false) => {
+                              if (!prev || current === undefined) return <Minus size={10} className="text-gray-400" />;
                               if (current > prev) return lowerBetter ? 
                                 <TrendingUp size={10} className="text-red-500" /> : 
                                 <TrendingUp size={10} className="text-green-500" />;
@@ -1458,7 +1459,7 @@ export default function MDTPage() {
                                     <span className="text-gray-500 flex items-center gap-1"><Droplets size={12} /> BP</span>
                                     {getTrendIcon(latest.bloodPressureSystolic, previous?.bloodPressureSystolic, true)}
                                   </div>
-                                  <p className="font-bold text-lg">{latest.bloodPressureSystolic}/{latest.bloodPressureDiastolic}</p>
+                                  <p className="font-bold text-lg">{bpText(latest)}</p>
                                   <p className="text-xs text-gray-400">mmHg</p>
                                 </div>
                                 <div className="text-sm bg-white p-2 rounded border border-green-200">
@@ -1466,7 +1467,7 @@ export default function MDTPage() {
                                     <span className="text-gray-500 flex items-center gap-1"><Heart size={12} /> Pulse</span>
                                     {getTrendIcon(latest.pulse, previous?.pulse)}
                                   </div>
-                                  <p className="font-bold text-lg">{latest.pulse}</p>
+                                  <p className="font-bold text-lg">{vitalText(latest, 'pulse')}</p>
                                   <p className="text-xs text-gray-400">bpm</p>
                                 </div>
                                 <div className="text-sm bg-white p-2 rounded border border-green-200">
@@ -1474,7 +1475,7 @@ export default function MDTPage() {
                                     <span className="text-gray-500 flex items-center gap-1"><Thermometer size={12} /> Temp</span>
                                     {getTrendIcon(latest.temperature, previous?.temperature, true)}
                                   </div>
-                                  <p className="font-bold text-lg">{latest.temperature}</p>
+                                  <p className="font-bold text-lg">{vitalText(latest, 'temperature')}</p>
                                   <p className="text-xs text-gray-400">°C</p>
                                 </div>
                                 <div className="text-sm bg-white p-2 rounded border border-green-200">
@@ -1482,7 +1483,7 @@ export default function MDTPage() {
                                     <span className="text-gray-500">SpO2</span>
                                     {getTrendIcon(latest.oxygenSaturation, previous?.oxygenSaturation)}
                                   </div>
-                                  <p className="font-bold text-lg">{latest.oxygenSaturation}%</p>
+                                  <p className="font-bold text-lg">{vitalText(latest, 'oxygenSaturation', '%')}</p>
                                   <p className="text-xs text-gray-400">Oxygen</p>
                                 </div>
                                 <div className="text-sm bg-white p-2 rounded border border-green-200">
@@ -1490,7 +1491,7 @@ export default function MDTPage() {
                                     <span className="text-gray-500">RR</span>
                                     {getTrendIcon(latest.respiratoryRate, previous?.respiratoryRate, true)}
                                   </div>
-                                  <p className="font-bold text-lg">{latest.respiratoryRate}</p>
+                                  <p className="font-bold text-lg">{vitalText(latest, 'respiratoryRate')}</p>
                                   <p className="text-xs text-gray-400">/min</p>
                                 </div>
                               </>

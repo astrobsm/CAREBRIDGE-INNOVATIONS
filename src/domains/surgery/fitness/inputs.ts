@@ -102,7 +102,7 @@ export function vitalsFromRecord(vitals: VitalSigns[]) {
   };
   for (const v of vitals) {
     const at = new Date(v.recordedAt).toISOString();
-    if (!out.sbp && v.bloodPressureSystolic > 0 && v.bloodPressureDiastolic > 0) { put('sbp', v.bloodPressureSystolic, at); put('dbp', v.bloodPressureDiastolic, at); }
+    if (!out.sbp && (v.bloodPressureSystolic ?? 0) > 0 && (v.bloodPressureDiastolic ?? 0) > 0) { put('sbp', v.bloodPressureSystolic, at); put('dbp', v.bloodPressureDiastolic, at); }
     put('hr', v.pulse || v.heartRate, at);
     put('rr', v.respiratoryRate, at);
     put('spo2', v.oxygenSaturation, at);

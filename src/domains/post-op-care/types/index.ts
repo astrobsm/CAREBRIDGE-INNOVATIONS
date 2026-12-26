@@ -58,13 +58,14 @@ export interface PostOpMonitoringRecord {
   shift: 'morning' | 'afternoon' | 'night';
   
   // Vital Signs
+  // Optional: a reading marked "Not available" is absent (a gap on the chart).
   vitalSigns: {
-    bloodPressureSystolic: number;
-    bloodPressureDiastolic: number;
-    heartRate: number;
-    respiratoryRate: number;
-    temperature: number;
-    oxygenSaturation: number;
+    bloodPressureSystolic?: number;
+    bloodPressureDiastolic?: number;
+    heartRate?: number;
+    respiratoryRate?: number;
+    temperature?: number;
+    oxygenSaturation?: number;
     gcs?: number;
   };
   

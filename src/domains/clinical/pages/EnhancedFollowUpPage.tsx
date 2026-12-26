@@ -26,6 +26,8 @@ import {
   loadGlucoseUnitPreference,
   type GlucoseUnit,
 } from '../../../services/glucoseEntry';
+import { buildVitalFieldStatus } from '../vitalsFieldStatus';
+import VitalNotAvailable from '../components/VitalNotAvailable';
 import UnitNumberField from '../../../components/common/UnitNumberField';
 import {
   ArrowLeft,
@@ -92,6 +94,7 @@ import type {
   Diagnosis,
   ClinicalPhoto,
   VitalSigns,
+  VitalReadingKey,
   Investigation,
   Prescription,
   Medication,
@@ -151,7 +154,15 @@ interface VitalEntry {
   /** The unit the meter showed. Stored canonically in mmol/L on save. */
   bloodGlucoseUnit: GlucoseUnit;
   recordedAt: string;
+  /** Readings marked "Not available" (saved as fieldStatus, never as a number). */
+  notAvailable?: VitalReadingKey[];
 }
+
+/** Entry box → the VitalSigns reading it fills. */
+const ENTRY_READING: Record<string, VitalReadingKey> = {
+  temperature: 'temperature', pulse: 'pulse', respiratoryRate: 'respiratoryRate', systolic: 'bloodPressureSystolic',
+  diastolic: 'bloodPressureDiastolic', oxygenSaturation: 'oxygenSaturation', painScore: 'painScore', bloodGlucose: 'bloodGlucose',
+};
 
 const emptyVital = (): VitalEntry => ({
   id: uuidv4(),
@@ -707,22 +718,32 @@ export default function EnhancedFollowUpPage() {
 
       // 2. Save vital signs
       for (const v of vitalEntries) {
-        if (!v.temperature && !v.pulse && !v.systolic) continue;
+        if (!v.temperature && !v.pulse && !v.systolic && !(v.notAvailable?.length)) continue;
+        // A blank box is left out (it used to be saved as 0); a "Not available" mark goes in fieldStatus.
+        const num = (s: string, int = false) => { const x = int ? parseInt(s) : parseFloat(s); return s && Number.isFinite(x) ? x : undefined; };
+        const glucoseMmol = parseGlucoseEntry(v.bloodGlucose, v.bloodGlucoseUnit).mmolL ?? undefined;
+        const readings = {
+          temperature: num(v.temperature), pulse: num(v.pulse, true), respiratoryRate: num(v.respiratoryRate, true),
+          bloodPressureSystolic: num(v.systolic, true), bloodPressureDiastolic: num(v.diastolic, true),
+          oxygenSaturation: num(v.oxygenSaturation, true), painScore: num(v.painScore, true), bloodGlucose: glucoseMmol,
+        };
+        const fieldStatus = buildVitalFieldStatus(v.notAvailable ?? [], readings);
         const vitals: VitalSigns = {
           id: uuidv4(),
           patientId: patient.id,
           encounterId,
-          temperature: v.temperature ? parseFloat(v.temperature) : 0,
-          pulse: v.pulse ? parseInt(v.pulse) : 0,
-          respiratoryRate: v.respiratoryRate ? parseInt(v.respiratoryRate) : 0,
-          bloodPressureSystolic: v.systolic ? parseInt(v.systolic) : 0,
-          bloodPressureDiastolic: v.diastolic ? parseInt(v.diastolic) : 0,
-          oxygenSaturation: v.oxygenSaturation ? parseInt(v.oxygenSaturation) : 0,
+          temperature: readings.temperature,
+          pulse: readings.pulse,
+          respiratoryRate: readings.respiratoryRate,
+          bloodPressureSystolic: readings.bloodPressureSystolic,
+          bloodPressureDiastolic: readings.bloodPressureDiastolic,
+          oxygenSaturation: readings.oxygenSaturation,
           weight: v.weight ? parseFloat(v.weight) : undefined,
-          painScore: v.painScore ? parseInt(v.painScore) : undefined,
+          painScore: readings.painScore,
+          ...(fieldStatus ? { fieldStatus } : {}),
           // Canonical mmol/L, whichever unit it was entered in. A reading
           // outside the possible range is not written rather than guessed at.
-          bloodGlucose: parseGlucoseEntry(v.bloodGlucose, v.bloodGlucoseUnit).mmolL ?? undefined,
+          bloodGlucose: glucoseMmol,
           recordedBy: user.id,
           recordedAt: new Date(v.recordedAt || now),
           notes: '',
@@ -1243,6 +1264,18 @@ export default function EnhancedFollowUpPage() {
                               placeholder={field.placeholder}
                               className="w-full px-2 py-1.5 border border-gray-200 rounded text-sm"
                             />
+                            )}
+                            {ENTRY_READING[field.key] && (
+                              <VitalNotAvailable reading={ENTRY_READING[field.key]}
+                                marked={(entry.notAvailable ?? []).includes(ENTRY_READING[field.key])}
+                                hasValue={!!String((entry as any)[field.key] ?? '').trim()}
+                                onChange={on => {
+                                  const k = ENTRY_READING[field.key];
+                                  const rest = (entry.notAvailable ?? []).filter(x => x !== k);
+                                  const updated = [...vitalEntries];
+                                  updated[idx] = { ...updated[idx], notAvailable: on ? [...rest, k] : rest };
+                                  setVitalEntries(updated);
+                                }} />
                             )}
                           </div>
                         ))}
