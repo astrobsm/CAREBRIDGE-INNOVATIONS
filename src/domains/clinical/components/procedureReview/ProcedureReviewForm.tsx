@@ -46,6 +46,7 @@ import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessme
 import { ProtocolReportView } from './ProtocolReportView';
 import ConditionLivePlan from './ConditionLivePlan';
 import ConditionMealPlan from './ConditionMealPlan';
+import ConditionHandoutPanel from './ConditionHandoutPanel';
 import { conditionMeals } from '../../procedureReview/condition/nutrition';
 import { readConditionInputs } from '../../procedureReview/condition/inputs';
 import { SICKLE_ULCER_MODULE_ID, scuInputFrom, scuResultFor } from '../../procedureReview/procedures/wound/sickleCellUlcerReview';
@@ -537,6 +538,10 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
             Draft — untick anything that does not apply and add your own lines. Nothing is an order until a consultant approves it.
           </p>
           {condMeals && <ConditionMealPlan meals={condMeals} />}
+          {condition && (
+            <ConditionHandoutPanel moduleId={module.id} context={computed.context} plan={computed.generated.plan}
+              excluded={excluded} reasons={reasons} meals={condMeals} />
+          )}
           <PlanView plan={computed.generated.plan} excluded={excluded} toggle={toggle} editable={!locked}
             reasons={reasons} setReason={(k, v) => setReasons(prev => ({ ...prev, [k]: v }))} />
           {!locked && (

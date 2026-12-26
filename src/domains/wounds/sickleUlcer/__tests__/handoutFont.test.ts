@@ -32,7 +32,10 @@ describe('handout font loading', () => {
     const staticImporters = all.filter(f => /from\s+['"][^'"]*\/handoutPdf['"]/.test(f.text)).map(f => f.rel);
     expect(staticImporters).toEqual([]);
     const dynamic = all.filter(f => /import\(\s*['"][^'"]*\/handoutPdf['"]\s*\)/.test(f.text)).map(f => f.rel);
-    expect(dynamic).toEqual(['domains/wounds/sickleUlcer/SickleUlcerHandoutPanel.tsx']);
+    expect(dynamic.sort()).toEqual([
+      'domains/clinical/components/procedureReview/ConditionHandoutPanel.tsx',
+      'domains/wounds/sickleUlcer/SickleUlcerHandoutPanel.tsx',
+    ]);
   });
 
   it('the review PDF does not touch the handout font', () => {
