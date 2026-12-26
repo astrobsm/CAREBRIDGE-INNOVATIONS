@@ -46,6 +46,8 @@ import ScannedDocumentsPanel from '../../document-scanner/components/ScannedDocu
 import AIClinicalAssistant from '../../ai-assistant/components/AIClinicalAssistant';
 import { patientFullName } from '../../../utils/patientName';
 import { FormularyDatalist, FORMULARY_DATALIST_ID } from '../../../components/clinical/FormularyDatalist';
+import RequestedTestsPanel from '../../investigations/components/RequestedTestsPanel';
+import TestPicker, { pickerAnswers } from '../../investigations/components/TestPicker';
 
 // ── Inline wound reassessment form shape ──
 interface WoundReassessmentForm {
@@ -84,6 +86,10 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
   const { user } = useAuth();
   const [expandedPatientId, setExpandedPatientId] = useState<string | null>(null);
   const [roundNotes, setRoundNotes] = useState<Record<string, string>>({});
+  // Tests picked from the catalogue, per patient; requested (one request, PDF) from the panel below the notes.
+  const [pickedTests, setPickedTests] = useState<Record<string, string[]>>({});
+  /** One ward-round source per patient per day, so the panel lists (and reprints) today's requests. */
+  const roundSourceKey = (patientId: string) => `wardround:${patientId}:${format(new Date(), 'yyyy-MM-dd')}`;
   const [reviewedPatients, setReviewedPatients] = useState<Set<string>>(new Set());
   const [scannerTarget, setScannerTarget] = useState<{
     patientId: string;
@@ -318,6 +324,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
       toast.success(`Ward round completed: ${reviewedPatients.size} patients reviewed`);
       setReviewedPatients(new Set());
       setRoundNotes({});
+      setPickedTests({});
     } catch (err) {
       console.error('Failed to save ward round:', err);
       toast.error('Failed to save ward round');
@@ -732,6 +739,16 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                             rows={3}
                             className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-sm"
                           />
+                        </div>
+
+                        {/* Request tests (catalogue picker; one request and the request PDF) */}
+                        <div className="mt-4 space-y-3" data-testid={`wr-tests-${patient.id}`}>
+                          <TestPicker value={pickedTests[patient.id] ?? []}
+                            onChange={codes => setPickedTests(prev => ({ ...prev, [patient.id]: codes }))} />
+                          <RequestedTestsPanel patientId={patient.id} patient={patient} answers={pickerAnswers(pickedTests[patient.id] ?? [])}
+                            sourceKey={roundSourceKey(patient.id)} sourceLabel="ward round"
+                            context="Requested during: Ward round" hospitalId={admission?.hospitalId}
+                            ensureSaved={async () => ({ sourceKey: roundSourceKey(patient.id) })} />
                         </div>
 
                         {/* Action Buttons */}

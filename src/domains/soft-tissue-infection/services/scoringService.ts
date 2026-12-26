@@ -130,6 +130,58 @@ export function calculateLRINEC(labs: {
   };
 }
 
+export type LRINECItem = 'crp' | 'wbc' | 'hemoglobin' | 'sodium' | 'creatinine' | 'glucose';
+export const LRINEC_ITEMS: LRINECItem[] = ['crp', 'wbc', 'hemoglobin', 'sodium', 'creatinine', 'glucose'];
+export const LRINEC_ITEM_LABEL: Record<LRINECItem, string> = {
+  crp: 'CRP', wbc: 'WBC', hemoglobin: 'Haemoglobin', sodium: 'Sodium', creatinine: 'Creatinine', glucose: 'Glucose',
+};
+
+export interface PartialLRINEC {
+  /** Points per result entered; null when the result was not entered. */
+  points: Record<LRINECItem, number | null>;
+  /** The total of the results entered. */
+  scoreSoFar: number;
+  /** Results not entered (never read as normal). */
+  missing: LRINECItem[];
+  complete: boolean;
+  /**
+   * The risk band, only when the missing results cannot change it: every
+   * result entered, or already 8 or more (high whatever the rest are).
+   * Null when it is not known yet.
+   */
+  riskCategory: 'low' | 'moderate' | 'high' | null;
+  interpretation: string;
+}
+
+/**
+ * LRINEC from whatever results are entered. A missing result scores nothing
+ * and is listed; the band is given only when the missing results cannot move
+ * it, so an incomplete panel is never reported as low risk.
+ */
+export function scoreLRINECPartial(labs: Partial<Record<LRINECItem, number | null | undefined>>, units: LRINECUnits = {}): PartialLRINEC {
+  const points = {} as Record<LRINECItem, number | null>;
+  const missing: LRINECItem[] = [];
+  for (const item of LRINEC_ITEMS) {
+    const v = labs[item];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) { points[item] = null; missing.push(item); continue; }
+    const unit = item === 'wbc' || item === 'sodium' ? undefined : units[item as LRINECUnitItem];
+    points[item] = lrinecPoints(item, v, unit);
+  }
+  const scoreSoFar = LRINEC_ITEMS.reduce((s, i) => s + (points[i] ?? 0), 0);
+  const complete = missing.length === 0;
+  if (complete) {
+    const full = calculateLRINEC(labs as Record<LRINECItem, number>, units);
+    return { points, scoreSoFar, missing, complete, riskCategory: full.riskCategory, interpretation: full.interpretation };
+  }
+  const names = missing.map(i => LRINEC_ITEM_LABEL[i]).join(', ');
+  if (scoreSoFar >= 8) {
+    return { points, scoreSoFar, missing, complete, riskCategory: 'high',
+      interpretation: `LRINEC at least ${scoreSoFar} with ${names} still to come: HIGH RISK whatever they show. EMERGENCY surgical exploration within 1 hour. Do NOT delay for imaging.` };
+  }
+  return { points, scoreSoFar, missing, complete, riskCategory: null,
+    interpretation: `LRINEC incomplete: ${scoreSoFar} from the results entered. Not recorded: ${names}. The risk band is not known until they are in, and a low score so far is not low risk. Clinical hard signs override the score.` };
+}
+
 // ============================================
 // qSOFA Score Calculator
 // ============================================

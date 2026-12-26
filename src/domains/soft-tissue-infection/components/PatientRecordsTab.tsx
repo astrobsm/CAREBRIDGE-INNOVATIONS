@@ -179,7 +179,7 @@ export default function PatientRecordsTab() {
                     <div className="bg-purple-50 rounded p-3">
                       <p className="text-xs font-semibold text-purple-700 mb-1">Comorbidities</p>
                       <div className="flex flex-wrap gap-1">
-                        {Object.entries(a.comorbidities).filter(([, v]) => v).map(([k]) => (
+                        {Object.entries(a.comorbidities).filter(([, v]) => v === true).map(([k]) => (
                           <span key={k} className="px-2 py-0.5 bg-purple-200 text-purple-800 rounded text-xs">{k.replace(/([A-Z])/g, ' $1').trim()}</span>
                         ))}
                       </div>

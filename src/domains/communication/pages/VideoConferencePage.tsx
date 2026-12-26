@@ -2453,7 +2453,7 @@ export default function VideoConferencePage() {
 
     // If host and have transcript, offer to generate minutes
     if (conference.hostId === user.id && transcriptSegments.length > 0 && !minutesGenerated) {
-      const shouldGenerate = window.confirm('Would you like to generate AI-powered meeting minutes before leaving?');
+      const shouldGenerate = window.confirm('Would you like to draft the meeting minutes before leaving?');
       if (shouldGenerate) {
         await generateMeetingMinutes();
       }
@@ -4208,7 +4208,7 @@ export default function VideoConferencePage() {
                   <div className="mb-6">
                     <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center gap-2">
                       <Sparkles size={18} className="text-purple-500" />
-                      AI Summary
+                      Summary
                     </h3>
                     <p className="text-gray-700">{meetingMinutes.aiSummary}</p>
                   </div>

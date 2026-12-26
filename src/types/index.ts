@@ -3359,7 +3359,8 @@ export interface DopplerFindings {
     /** Ankle-Brachial Index. Undefined = not measured; never read as normal. */
     abi?: number;
     tbi?: number; // Toe-Brachial Index
-    waveform: 'triphasic' | 'biphasic' | 'monophasic' | 'absent';
+    /** Undefined = not recorded (no longer defaults to triphasic). */
+    waveform?: 'triphasic' | 'biphasic' | 'monophasic' | 'absent';
     calcification: boolean;
     notes?: string;
   };
@@ -3448,7 +3449,8 @@ export interface RenalStatus {
 // Comorbidities Assessment
 export interface DiabeticFootComorbidities {
   diabetesType: 'type1' | 'type2' | 'other';
-  diabetesDuration: number; // years
+  /** Years; undefined = not recorded (no longer defaults to 5). */
+  diabetesDuration?: number;
   hba1c?: number;
   lastFastingGlucose?: number;
   /**
@@ -5987,10 +5989,19 @@ export interface STIAssessment {
     obesity: boolean;
     alcoholism: boolean;
     hivPositive: boolean;
+    /**
+     * The LRINEC results as typed (SI units; blank = not recorded) and the
+     * "Not available" / "Request" marks (`__fs:<field id>` keys). Kept in this
+     * JSON column because it already syncs, so no new column is needed.
+     */
+    lrinecLabs?: Partial<Record<'crp' | 'wbc' | 'hemoglobin' | 'sodium' | 'creatinine' | 'glucose', number>>;
+    lrinecMissing?: string[];
+    fieldStatus?: Record<string, string>;
   };
   hba1c?: number;
 
   // Scores
+  /** Set only when all six LRINEC results were entered. */
   lrinecScore?: number;
   lrinecRisk?: 'Low' | 'Moderate' | 'High';
   qsofaScore?: number;

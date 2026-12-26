@@ -16,7 +16,7 @@ interface ComorbiditiesStepProps {
   albumin?: number;
   /** mg/dL; undefined = not recorded. */
   prealbumin?: number;
-  bmi: number;
+  bmi: number | undefined;
   mustScore: number;
   patientAge?: number;
   patientGender?: 'male' | 'female';
@@ -28,7 +28,7 @@ interface ComorbiditiesStepProps {
     comorbidities: DiabeticFootComorbidities;
     albumin: number | undefined;
     prealbumin: number | undefined;
-    bmi: number;
+    bmi: number | undefined;
     mustScore: number;
   }>) => void;
 }
@@ -283,8 +283,8 @@ export default function ComorbiditiesStep({
             <label className="block text-sm font-medium text-gray-700 mb-1">Duration (years)</label>
             <input
               type="number"
-              value={comorbidities.diabetesDuration}
-              onChange={(e) => updateComorbidity('diabetesDuration', parseInt(e.target.value) || 0)}
+              value={comorbidities.diabetesDuration ?? ''}
+              onChange={(e) => updateComorbidity('diabetesDuration', e.target.value === '' ? undefined : parseInt(e.target.value))}
               className="w-full px-3 py-2 border rounded-lg"
             />
           </div>
@@ -504,8 +504,8 @@ export default function ComorbiditiesStep({
             <input
               type="number"
               step="0.1"
-              value={bmi}
-              onChange={(e) => onUpdate({ bmi: parseFloat(e.target.value) || 0 })}
+              value={bmi ?? ''}
+              onChange={(e) => onUpdate({ bmi: e.target.value === '' ? undefined : parseFloat(e.target.value) })}
               className="w-full px-3 py-2 border rounded-lg"
             />
           </div>

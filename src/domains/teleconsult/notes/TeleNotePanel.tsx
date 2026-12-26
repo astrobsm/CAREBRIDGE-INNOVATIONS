@@ -35,6 +35,8 @@ import PapersPanel from './PapersPanel';
 import { teleconsultTestRequestLink } from './papers';
 import { mergeDraft, requestDraft } from './draftFromConversation';
 import { teleconsultPharmacyLink } from './controlledDrugs';
+import RequestedTestsPanel from '../../investigations/components/RequestedTestsPanel';
+import TestPicker, { pickerAnswers } from '../../investigations/components/TestPicker';
 
 const IcdPicker = lazy(() => import('../../treatment-planning/carePlan/components/IcdPicker').then(m => ({ default: m.IcdPicker })));
 
@@ -95,6 +97,9 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
   }, [booking.hospital_id]);
   const noteRef = useRef(note);
   noteRef.current = note;
+  // Tests picked from the catalogue during the call (requested from the panel below; they
+  // link to this call's encounter, so the papers panel can release them to the patient).
+  const [pickedTests, setPickedTests] = useState<string[]>([]);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // The draft is saved on the server shortly after each change.
@@ -388,6 +393,18 @@ export default function TeleNotePanel({ booking, clinical, onClinical, callEnded
           {signed ? '' : saved === 'saving' ? 'Saving…' : saved === 'unsaved' ? 'Not saved yet' : saved === 'failed' ? 'Not saved: see the message above' : 'Draft saved'}
         </span>
       </div>
+
+      {booking.patient_id && !booking.is_rehearsal && (
+        <div className="space-y-3 rounded-lg border border-gray-200 p-3" data-testid="tc-test-picker">
+          {!signed && <TestPicker value={pickedTests} onChange={setPickedTests} disabled={!!busy} />}
+          <RequestedTestsPanel patientId={booking.patient_id} answers={pickerAnswers(pickedTests)}
+            sourceKey={`teleconsult:${booking.id}`} signed={signed} sourceLabel="video visit"
+            context="Requested during: Video visit" hospitalId={booking.hospital_id}
+            ensureSaved={async () => (await saveNow(noteRef.current))
+              ? { encounterId: noteRef.current.encounterId, sourceKey: `teleconsult:${booking.id}` }
+              : null} />
+        </div>
+      )}
 
       <details className="rounded-lg border border-gray-200 p-2" onToggle={e => { if ((e.target as HTMLDetailsElement).open) void showTranscript(); }}>
         <summary className="cursor-pointer text-sm font-medium min-h-[36px]">Read the transcript{clinical.transcript_parts ? ` (${clinical.transcript_parts} min)` : ''}</summary>

@@ -81,8 +81,7 @@ const getInitialFormData = (): Partial<LimbSalvageAssessment> => ({
       posteriorTibialArtery: 'not_assessed',
       dorsalisPedisArtery: 'not_assessed',
       peronealArtery: 'not_assessed',
-      // ABI is left unrecorded until measured: a default of 1.0 read as normal blood flow.
-      waveform: 'triphasic',
+      // ABI and the waveform are left unrecorded until measured (they defaulted to 1.0 and triphasic).
       calcification: false,
     },
     venous: {
@@ -142,7 +141,6 @@ const getInitialFormData = (): Partial<LimbSalvageAssessment> => ({
   } as RenalStatus,
   comorbidities: {
     diabetesType: 'type2',
-    diabetesDuration: 5,
     onInsulin: false,
     oralHypoglycemics: [],
     hypertension: false,
@@ -162,7 +160,7 @@ const getInitialFormData = (): Partial<LimbSalvageAssessment> => ({
   albumin: undefined,
   // Prealbumin likewise: a default of 20 looked measured.
   prealbumin: undefined,
-  bmi: 25,
+  // BMI is left unrecorded until entered (it defaulted to 25).
   mustScore: 0,
   limbSalvageScore: {
     woundScore: 0,
@@ -519,7 +517,7 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
               comorbidities={formData.comorbidities!}
               albumin={formData.albumin}
               prealbumin={formData.prealbumin}
-              bmi={formData.bmi || 25}
+              bmi={formData.bmi}
               mustScore={formData.mustScore || 0}
               patientAge={formData.patientAge || 0}
               patientGender={(formData.patientGender as 'male' | 'female') || 'male'}

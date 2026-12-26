@@ -148,10 +148,11 @@ export default function VascularAssessmentStep({
             Waveform Pattern
           </label>
           <select
-            value={dopplerFindings.arterial.waveform}
-            onChange={(e) => updateArterial('waveform', e.target.value as Waveform)}
+            value={dopplerFindings.arterial.waveform ?? ''}
+            onChange={(e) => updateArterial('waveform', e.target.value === '' ? undefined : e.target.value as Waveform)}
             className="w-full px-3 py-2 border rounded-lg"
           >
+            <option value="">Not recorded</option>
             <option value="triphasic">Triphasic (Normal)</option>
             <option value="biphasic">Biphasic (Mild disease)</option>
             <option value="monophasic">Monophasic (Moderate-severe)</option>
