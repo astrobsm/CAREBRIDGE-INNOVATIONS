@@ -181,13 +181,16 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   // A change also brings derived answers up to date (the wound aetiology from the wound type).
   const fields = useMemo(() => computed?.reading.template.sections.flatMap(s => s.fields) ?? [], [computed]);
   const setAnswer = (id: string, v: EncounterAnswers[string]) =>
-    setAnswers(a => applyDerived(fields, a, withValue(a, id, v)));
+    setAnswers(a => applyDerived(fields, a, withValue(a, id, v), deriveCtx));
 
   // Fill the empty fields from the patient's record (results, measurements,
   // conditions, medicines, the clerking, stored risk assessments): never a
   // field with a value (typed or carried forward), never a locked review, and
   // each field only once, so a value the clinician clears stays cleared.
   const recordPrefill = useRecordPrefill(patient.id);
+  // Patient facts for derived answers (eGFR from creatinine).
+  const recordHeight = Number(recordPrefill?.values['core.height_cm']?.value);
+  const deriveCtx = { ageYears: reviewPatient.ageYears, sex: reviewPatient.sex, heightCm: recordHeight > 0 ? recordHeight : null };
   const [prefillMarks, setPrefillMarks] = useState<PrefillMarks>({});
   const offered = useRef<Set<string>>(new Set());
   useEffect(() => { offered.current = new Set(); setPrefillMarks({}); }, [module?.id]);
@@ -200,7 +203,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     ids.forEach(id => offered.current.add(id));
     // Functional update: a carried-forward value set in the same pass is kept
     // (the field is no longer empty), and its mark then does not match it.
-    setAnswers(a => applyRecordPrefill(a, recordPrefill, fields, skip).next);
+    setAnswers(a => applyDerived(fields, a, applyRecordPrefill(a, recordPrefill, fields, skip).next, deriveCtx));
     setPrefillMarks(m => ({ ...m, ...marks }));
   }, [recordPrefill, fields, answers, locked, module?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const prefilledCount = Object.keys(prefillMarks).filter(id => isPrefilled(id, answers, prefillMarks)).length;
@@ -454,7 +457,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
                     onMeasured={(filled, photo) => {
                       photoTouched.current = true;
                       setMeasurementPhoto(photo);
-                      setAnswers(a => applyDerived(fields, a, { ...a, ...filled }));
+                      setAnswers(a => applyDerived(fields, a, { ...a, ...filled }, deriveCtx));
                     }}
                     onRemovePhoto={() => { photoTouched.current = true; setMeasurementPhoto(null); }} />
                 )}

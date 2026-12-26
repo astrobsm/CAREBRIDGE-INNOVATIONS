@@ -22,7 +22,8 @@ import { interpretAcidBase } from './engine/modules/abg';
 import { correctionPlan, type CorrectionPlan } from './engine/replacement';
 import { generateMealPlan, type DayPlan } from '../../../data/nigerianFoods';
 import { emptyPatient, type PatientContext, type Severity, type Sex } from './engine/types';
-import { calculateGFR, type CKDStage } from '../../calculators/engine/calculationEngine';
+import { calculateGFR, ckdStageOf, type CKDStage } from '../../calculators/engine/calculationEngine';
+import { estimateEgfr, type EgfrMethod } from '../../renal/egfr';
 
 // ── Acid-base ────────────────────────────────────────────────────────────
 
@@ -149,12 +150,16 @@ export interface GfrInput {
   creatinineUmolL: number | null;
   ageYears: number | null;
   sex: Sex;
+  /** Needed under 18 (bedside Schwartz). */
+  heightCm?: number | null;
 }
 
 export interface GfrOutput {
   egfr: number | null;
   stage: string;
   note: string;
+  /** The equation used, when there is a figure. */
+  method?: EgfrMethod;
 }
 
 const STAGE_LABEL: Record<CKDStage, string> = {
@@ -172,6 +177,22 @@ export function egfrCkdEpi(input: GfrInput): GfrOutput {
   const { creatinineUmolL, ageYears, sex } = input;
   if (!creatinineUmolL || !ageYears || creatinineUmolL <= 0 || ageYears <= 0) {
     return { egfr: null, stage: '—', note: 'Creatinine, age and sex are required.' };
+  }
+  // Shared rules (domains/renal/egfr): sex is never assumed; under 18 the
+  // bedside Schwartz equation, which needs a height.
+  if (sex !== 'male' && sex !== 'female') {
+    return { egfr: null, stage: '—', note: 'Sex is needed: the equation differs for men and women.' };
+  }
+  if (ageYears < 18) {
+    const est = estimateEgfr({ creatinine: creatinineUmolL, creatinineUnit: 'umol/L', ageYears, sex, heightCm: input.heightCm });
+    if (est.value == null) {
+      return { egfr: null, stage: '—', note: 'Under 18 the eGFR is the bedside Schwartz equation: enter the height.' };
+    }
+    const s = ckdStageOf(est.value);
+    return {
+      egfr: est.value, stage: STAGE_LABEL[s.ckdStage], method: 'Bedside Schwartz',
+      note: 'Bedside Schwartz (0.413 × height ÷ creatinine), for children and adolescents. Compare with the child\'s baseline; a single creatinine cannot exclude acute kidney injury.',
+    };
   }
 
   // One implementation for both calculator surfaces: the shared engine's
@@ -194,7 +215,7 @@ export function egfrCkdEpi(input: GfrInput): GfrOutput {
     ? 'Review renally cleared drugs and contrast exposure. An eGFR alone does not distinguish acute from chronic — compare with a baseline.'
     : 'A single creatinine cannot exclude acute kidney injury; compare with the patient\'s baseline.';
 
-  return { egfr, stage, note };
+  return { egfr, stage, note, method: 'CKD-EPI 2021' };
 }
 
 // ── Meal plans ───────────────────────────────────────────────────────────

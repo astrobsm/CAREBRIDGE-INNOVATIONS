@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import { atlsBurnFluidPlan, isBurnFluidChild } from '../../burns/services/atlsBurnFluids';
+import { ckdEpi2021Exact } from '../../renal/egfr';
 
 export type Sex = 'male' | 'female';
 export type CalcGender = 'male' | 'female' | 'elderly-male' | 'elderly-female';
@@ -331,21 +332,10 @@ export function calculateGFR(input: GFRInput): GFRResult | null {
   const age = input.ageYears;
   const female = input.sex === 'female';
 
-  const kappa = female ? 0.7 : 0.9;
-  const crKappa = cr / kappa;
-  let gfrCKDEPI: number;
-  if (female) {
-    gfrCKDEPI =
-      cr <= 0.7
-        ? 142 * Math.pow(crKappa, -0.241) * Math.pow(0.9938, age)
-        : 142 * Math.pow(crKappa, -1.2) * Math.pow(0.9938, age);
-    gfrCKDEPI *= 1.012;
-  } else {
-    gfrCKDEPI =
-      cr <= 0.9
-        ? 142 * Math.pow(crKappa, -0.302) * Math.pow(0.9938, age)
-        : 142 * Math.pow(crKappa, -1.2) * Math.pow(0.9938, age);
-  }
+  // CKD-EPI 2021 from the shared implementation (domains/renal/egfr.ts).
+  const exact = ckdEpi2021Exact(cr, age, female ? 'female' : 'male');
+  if (exact == null) return null;
+  const gfrCKDEPI: number = exact;
 
   let gfrCockcroftGault: number | null = null;
   if (input.weightKg && Number.isFinite(input.weightKg)) {
@@ -354,6 +344,19 @@ export function calculateGFR(input: GFRInput): GFRResult | null {
     gfrCockcroftGault = round(gfrCockcroftGault, 1);
   }
 
+  const { ckdStage, stageDescription } = ckdStageOf(gfrCKDEPI);
+
+  return {
+    gfrCKDEPI: round(gfrCKDEPI, 1),
+    gfrCockcroftGault,
+    ckdStage,
+    stageDescription,
+  };
+}
+
+/** KDIGO G stage of an eGFR (staged on the unrounded value). */
+export function ckdStageOf(gfr: number): { ckdStage: CKDStage; stageDescription: string } {
+  const gfrCKDEPI = gfr;
   let ckdStage: CKDStage;
   let stageDescription: string;
   if (gfrCKDEPI >= 90) {
@@ -375,13 +378,7 @@ export function calculateGFR(input: GFRInput): GFRResult | null {
     ckdStage = 'G5';
     stageDescription = 'Kidney failure';
   }
-
-  return {
-    gfrCKDEPI: round(gfrCKDEPI, 1),
-    gfrCockcroftGault,
-    ckdStage,
-    stageDescription,
-  };
+  return { ckdStage, stageDescription };
 }
 
 // ===========================================================================

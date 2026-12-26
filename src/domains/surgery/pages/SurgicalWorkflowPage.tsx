@@ -129,6 +129,7 @@ import {
 } from '../workflow/recordPrefill';
 import UnitSelect from '../../../components/common/UnitSelect';
 import { convertText, convertUnit } from '../../../utils/units';
+import { estimateEgfr, egfrMissingText } from '../../renal/egfr';
 import SurgeryDocumentsSection, { SurgeryLinkedDocuments } from '../components/SurgeryDocumentsSection';
 
 // Suppress unused-import warnings for types used as type annotations only
@@ -392,16 +393,6 @@ function flagValue(field: string, results: InvResultsState): string {
   const n = String(v ?? '').trim();
   if (!/^-?\d+(\.\d+)?$/.test(n)) return v;
   return String(convertUnit(fu.analyte, parseFloat(n), fieldUnit(field, results as unknown as Record<string, string>) ?? target, target));
-}
-
-// CKD-EPI 2021 (race-free) eGFR calculation
-function calculateEGFR(creatinineMgDl: number, ageYears: number, isFemale: boolean): number {
-  if (!creatinineMgDl || !ageYears) return 0;
-  const kappa = isFemale ? 0.7 : 0.9;
-  const alpha = isFemale ? -0.241 : -0.302;
-  const scrK = creatinineMgDl / kappa;
-  const base = 142 * Math.pow(Math.min(scrK, 1), alpha) * Math.pow(Math.max(scrK, 1), -1.200) * Math.pow(0.9938, ageYears);
-  return Math.round(isFemale ? base * 1.012 : base);
 }
 
 // Flag abnormal values for surgical clearance
@@ -712,6 +703,10 @@ export default function SurgicalWorkflowPage() {
   const [invRecordSaves, setInvRecordSaves] = useState<Record<string, { investigationId: string; fingerprint: string }>>({});
   const invResultsRef = useRef(invResults);
   invResultsRef.current = invResults;
+  /** Height typed for a child's eGFR (bedside Schwartz) when the record has none. */
+  const [egfrHeight, setEgfrHeight] = useState('');
+  /** The eGFR last calculated, so a value that differs is the lab's (and is kept). */
+  const egfrCalcRef = useRef('');
   /** What the record may still fill for the draft that is loaded (set when a draft loads, cleared as each is done). */
   const prefillPending = useRef<{ key: string; results: boolean; labsSeen: boolean; caprini: boolean; comorbidities: boolean; asa: boolean } | null>(null);
   const [isOCRScanning, setIsOCRScanning] = useState(false);
@@ -985,19 +980,29 @@ export default function SurgicalWorkflowPage() {
     }
   }, [user, labScanTarget, patient, fillFromLabText]);
 
-  // ---- Auto-calculate eGFR when creatinine changes ----
-  useEffect(() => {
-    if (!invResults.creatinine || !patient) return;
+  // ---- eGFR from the creatinine (shared rules: domains/renal/egfr) ----
+  // CKD-EPI 2021 from 18, bedside Schwartz under 18 (needs a height). A lab
+  // eGFR typed or read in wins; clearing it returns to the calculated figure.
+  const egfrEstimate = useMemo(() => {
     const cr = parseFloat(invResults.creatinine);
-    if (isNaN(cr) || cr <= 0) return;
-    // CKD-EPI takes mg/dL: convert from the box's unit.
-    const crMgDl = convertUnit('creatinine', cr, fieldUnit('creatinine', invResults as unknown as Record<string, string>)!, 'mg/dL');
-    const age = patient.dateOfBirth ? differenceInYears(new Date(), new Date(patient.dateOfBirth)) : 0;
-    if (!age) return;
-    const isFemale = patient.gender === 'female';
-    const computed = calculateEGFR(crMgDl, age, isFemale);
-    if (computed > 0) setInvResults(prev => ({ ...prev, egfr: String(computed) }));
-  }, [invResults.creatinine, invResults.creatinineUnit, patient]);
+    const dob = patient?.dateOfBirth ? new Date(patient.dateOfBirth) : null;
+    return estimateEgfr({
+      creatinine: cr > 0 ? cr : null,
+      creatinineUnit: fieldUnit('creatinine', invResults as unknown as Record<string, string>) ?? 'µmol/L',
+      ageYears: dob && !Number.isNaN(dob.getTime()) ? differenceInYears(new Date(), dob) : null,
+      sex: patient?.gender, heightCm: Number(egfrHeight) > 0 ? Number(egfrHeight) : null,
+    });
+  }, [invResults, patient?.dateOfBirth, patient?.gender, egfrHeight]); // eslint-disable-line react-hooks/exhaustive-deps
+  const egfrCalcText = egfrEstimate.value == null ? '' : String(egfrEstimate.value);
+  useEffect(() => {
+    const prevCalc = egfrCalcRef.current;
+    egfrCalcRef.current = egfrCalcText;
+    const cur = invResults.egfr;
+    // A saved whole-number figure from the old calculation is the calculated one.
+    const oldCalc = egfrCalcText !== '' && cur === String(Math.round(Number(egfrCalcText)));
+    if (cur !== '' && cur !== prevCalc && cur !== egfrCalcText && !oldCalc) return; // the lab's value
+    if (cur !== egfrCalcText) setInvResults(prev => ({ ...prev, egfr: egfrCalcText }));
+  }, [egfrCalcText, invResults.egfr]);
 
   // ---- Auto-generate clearance report when results change ----
   useEffect(() => {
@@ -2720,19 +2725,32 @@ export default function SurgicalWorkflowPage() {
                             {ir('urea', 'Urea', 'mmol/L', 'e.g. 5.0', '2.5–7.1')}
                             <div className="space-y-1">
                               <div className="flex items-center justify-between">
-                                <label className="text-xs font-medium text-gray-600">eGFR <span className="text-blue-500">(CKD-EPI auto)</span></label>
+                                <label className="text-xs font-medium text-gray-600">eGFR</label>
                                 <span className="text-xs text-gray-400">≥90 normal</span>
                               </div>
                               <div className="flex items-center gap-1">
-                                <input value={invResults.egfr} readOnly
+                                <input value={invResults.egfr} inputMode="decimal" data-testid="surg-egfr"
+                                  onChange={e => setInvResults(p => ({ ...p, egfr: e.target.value.trim() }))}
                                   className={`flex-1 min-w-0 border rounded-lg px-2 py-2 text-sm bg-gray-50 font-semibold ${
                                     getResultFlag('egfr', invResults.egfr) === 'critical' ? 'border-red-400 bg-red-50 text-red-700' :
                                     getResultFlag('egfr', invResults.egfr) === 'warning' ? 'border-yellow-400 bg-yellow-50 text-yellow-700' :
                                     getResultFlag('egfr', invResults.egfr) === 'normal' ? 'border-green-400 bg-green-50 text-green-700' : 'border-gray-200'
                                   }`}
-                                  placeholder="Enter creatinine above..." />
+                                  placeholder="From creatinine, or type the lab's" />
                                 <span className="text-xs text-gray-400 shrink-0 hidden xs:block">mL/min</span>
                               </div>
+                              <p className="text-[11px] text-gray-500" data-testid="surg-egfr-source">
+                                {invResults.egfr && invResults.egfr !== egfrCalcText
+                                  ? <>From lab{egfrCalcText ? <> · <button type="button" className="underline text-purple-700" onClick={() => setInvResults(p => ({ ...p, egfr: '' }))}>Use calculated ({egfrCalcText})</button></> : null}</>
+                                  : invResults.egfr ? `Calculated (${egfrEstimate.method})`
+                                  : invResults.creatinine ? `${egfrMissingText(egfrEstimate.missing)} to calculate, or type the lab's eGFR.` : null}
+                              </p>
+                              {egfrEstimate.missing.includes('height') && (
+                                <label className="flex items-center gap-1 text-[11px] text-gray-600">Height (cm)
+                                  <input type="number" inputMode="decimal" value={egfrHeight} onChange={e => setEgfrHeight(e.target.value)}
+                                    className="w-20 border border-gray-300 rounded px-1.5 py-1 text-xs" data-testid="surg-egfr-height" />
+                                </label>
+                              )}
                               {invResults.egfr && (
                                 <p className="text-xs text-gray-500">
                                   {Number(invResults.egfr) >= 90 ? '✓ Normal kidney function' :

@@ -53,6 +53,13 @@ export interface FieldOption {
   group?: string;
 }
 
+/** The patient facts a derived answer may use (from the record, not the answers). */
+export interface DeriveContext {
+  ageYears?: number | null;
+  sex?: string | null;
+  heightCm?: number | null;
+}
+
 export interface EncounterField {
   id: string;
   label: string;
@@ -121,9 +128,15 @@ export interface EncounterField {
    * code from the wound type). Filled in by `applyDerived` while the field is
    * empty or still holds the value derived before, so a clinician's own
    * choice is never overwritten. Must be a pure function of the answers.
-   * Applied by the procedure review form.
+   * Applied by the procedure review form. `ctx` carries the patient's age,
+   * sex and height from the record (for a figure like eGFR).
    */
-  derive?: (answers: EncounterAnswers) => string | undefined;
+  derive?: (answers: EncounterAnswers, ctx?: DeriveContext) => string | number | undefined;
+  /**
+   * With `derive`: an emptied box takes the derived value again (clearing a
+   * typed lab eGFR returns to the calculated one).
+   */
+  deriveRefill?: boolean;
   /**
    * For text fields: one-tap picks added to the text (the text stays free),
    * e.g. the unit's wound formulary for "Current dressing".

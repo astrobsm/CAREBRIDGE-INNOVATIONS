@@ -335,7 +335,8 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
                 <Section title="Vital signs">
                   <VitalsEditor vitals={data.vitals} onChange={vitals => setData(d => ({ ...d, vitals }))} />
                 </Section>
-                <ExamEditor sectionIds={examIds} focusedIds={focusedExams} exam={data.exam} onChange={exam => setData(d => ({ ...d, exam }))} />
+                <ExamEditor sectionIds={examIds} focusedIds={focusedExams} exam={data.exam} onChange={exam => setData(d => ({ ...d, exam }))}
+                  deriveCtx={{ ageYears: ctx.ageYears, sex: ctx.sex, heightCm: Number(data.vitals?.height) > 0 ? Number(data.vitals.height) : null }} />
               </>
             )}
             {step === 3 && (

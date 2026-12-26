@@ -11,6 +11,7 @@
 import { db } from '../database';
 import { syncRecord } from './cloudSyncService';
 import { patientFullName } from '../utils/patientName';
+import { ckdEpi2021Exact, CREATININE_UMOL_PER_MGDL } from '../domains/renal/egfr';
 import type { 
   Investigation, 
   InvestigationResult, 
@@ -1351,26 +1352,19 @@ class InvestigationLabService {
   }
 
   /**
-   * Calculate eGFR using CKD-EPI equation (Nigerian context)
+   * eGFR by CKD-EPI 2021 (race-free), creatinine in µmol/L. This used to be the
+   * 2009 equation with a race factor (x1.159), withdrawn by KDIGO; the app now
+   * has one implementation (domains/renal/egfr.ts). `_isAfrican` is ignored and
+   * kept only for the old signature.
    */
   calculateEGFR(
     creatinine: number, // in µmol/L
     age: number,
     gender: 'male' | 'female',
-    isAfrican: boolean = true
+    _isAfrican: boolean = true
   ): number {
-    const kappa = gender === 'female' ? 0.7 : 0.9;
-    const alpha = gender === 'female' ? -0.329 : -0.411;
-    const creatMgDl = creatinine / 88.4; // Convert µmol/L to mg/dL
-
-    const minCr = Math.min(creatMgDl / kappa, 1);
-    const maxCr = Math.max(creatMgDl / kappa, 1);
-
-    let gfr = 141 * Math.pow(minCr, alpha) * Math.pow(maxCr, -1.209) * Math.pow(0.993, age);
-    if (gender === 'female') gfr *= 1.018;
-    if (isAfrican) gfr *= 1.159;
-
-    return Math.round(gfr);
+    void _isAfrican;
+    return Math.round(ckdEpi2021Exact(creatinine / CREATININE_UMOL_PER_MGDL, age, gender) ?? NaN);
   }
 
   /**

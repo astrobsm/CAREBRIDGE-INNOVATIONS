@@ -7,6 +7,8 @@
  * References: BNF (British National Formulary), WHO Essential Medicines
  */
 
+import { ckdEpi2021Exact } from '../domains/renal/egfr';
+
 // ============================================================
 // TYPES
 // ============================================================
@@ -102,26 +104,8 @@ export function calculateCKDEPI(input: GFRCalculationInput): number {
   
   if (creatinine <= 0 || age <= 0) return 0;
   
-  const kappa = gender === 'female' ? 0.7 : 0.9;
-  const crKappa = creatinine / kappa;
-  
-  let gfr: number;
-  
-  if (gender === 'female') {
-    if (creatinine <= 0.7) {
-      gfr = 142 * Math.pow(crKappa, -0.241) * Math.pow(0.9938, age);
-    } else {
-      gfr = 142 * Math.pow(crKappa, -1.2) * Math.pow(0.9938, age);
-    }
-    gfr *= 1.012; // Sex coefficient for females
-  } else {
-    if (creatinine <= 0.9) {
-      gfr = 142 * Math.pow(crKappa, -0.302) * Math.pow(0.9938, age);
-    } else {
-      gfr = 142 * Math.pow(crKappa, -1.2) * Math.pow(0.9938, age);
-    }
-  }
-  
+  // The shared implementation (domains/renal/egfr.ts), one decimal as before.
+  const gfr = ckdEpi2021Exact(creatinine, age, gender) ?? 0;
   return Math.round(gfr * 10) / 10; // Round to 1 decimal
 }
 

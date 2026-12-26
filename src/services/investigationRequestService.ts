@@ -9,6 +9,7 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { db } from '../database/db';
+import { ckdEpi2021Exact } from '../domains/renal/egfr';
 import type {
   InvestigationRequestBundle,
   InvestigationRequestItem,
@@ -616,15 +617,11 @@ export function calculateEGFR(
   sex: 'male' | 'female'
 ): number | null {
   if (!creatinineMgDL || creatinineMgDL <= 0 || !age || age <= 0) return null;
-  const isFemale = sex === 'female';
-  const k = isFemale ? 0.7 : 0.9;
-  const alpha = isFemale ? -0.241 : -0.302;
-  const factor = isFemale ? 1.012 : 1.0;
-  const scrK = creatinineMgDL / k;
-  const minTerm = Math.pow(Math.min(scrK, 1), alpha);
-  const maxTerm = Math.pow(Math.max(scrK, 1), -1.200);
-  const egfr = 142 * minTerm * maxTerm * Math.pow(0.9938, age) * factor;
-  return Math.round(egfr);
+  // CKD-EPI is an adult equation: under 18 the app uses bedside Schwartz, which
+  // needs height (domains/renal/egfr.estimateEgfr). Without height, no figure.
+  if (age < 18) return null;
+  const egfr = ckdEpi2021Exact(creatinineMgDL, age, sex);
+  return egfr == null ? null : Math.round(egfr);
 }
 
 export function ckdStageFromEGFR(egfr: number): 1 | 2 | 3 | 4 | 5 {

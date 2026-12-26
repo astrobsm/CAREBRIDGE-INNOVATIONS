@@ -12,22 +12,17 @@ import { fmt } from '../units';
 import type { Finding, ModuleResult, PatientContext, Severity } from '../types';
 import { finding } from '../types';
 import { rollUp } from '../severity';
+import { ckdEpi2021Exact, egfrSex, CREATININE_UMOL_PER_MGDL } from '../../../../renal/egfr';
 
 /** CKD-EPI 2021 (race-free). Creatinine in µmol/L, returns mL/min/1.73m². */
 export function ckdEpi2021(creatUmol: number, age: number, sex: PatientContext['sex']): number | null {
   if (!creatUmol || !age || age < 18) return null;
-  const scr = creatUmol / 88.4; // mg/dL
-  const female = sex === 'female';
-  const k = female ? 0.7 : 0.9;
-  const a = female ? -0.241 : -0.302;
-  const ratio = scr / k;
-  const egfr =
-    142 *
-    Math.pow(Math.min(ratio, 1), a) *
-    Math.pow(Math.max(ratio, 1), -1.2) *
-    Math.pow(0.9938, age) *
-    (female ? 1.012 : 1);
-  return Math.round(egfr);
+  // The shared implementation (domains/renal/egfr.ts). Sex not recorded gives
+  // no figure (it used to fall to the male equation).
+  const s = egfrSex(sex);
+  if (!s) return null;
+  const egfr = ckdEpi2021Exact(creatUmol / CREATININE_UMOL_PER_MGDL, age, s);
+  return egfr == null ? null : Math.round(egfr);
 }
 
 /** Cockcroft–Gault creatinine clearance (mL/min) — the basis of most drug dosing tables. */

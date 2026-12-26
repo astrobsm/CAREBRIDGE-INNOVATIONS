@@ -139,7 +139,10 @@ export default function BedsideCalculators({ prefill }: { prefill?: PatientPrefi
   }, [prefill]);
 
   const active = TOOLS.find(t => t.id === tool);
-  const needs = active?.needs ?? ['weight', 'height', 'age', 'sex'];
+  const baseNeeds = active?.needs ?? ['weight', 'height', 'age', 'sex'];
+  // A child's eGFR is the bedside Schwartz equation, which needs the height.
+  const childGfr = tool === 'gfr' && Number(age) > 0 && Number(age) < 18;
+  const needs: ('weight' | 'height' | 'age' | 'sex')[] = childGfr && !baseNeeds.includes('height') ? [...baseNeeds, 'height'] : baseNeeds;
   const showDemographics = needs.length > 0;
 
   const w = num(textInUnit('weight', weight, weightUnit, 'kg')), h = num(textInUnit('height', height, heightUnit, 'cm')), a = num(age);
@@ -235,7 +238,7 @@ export default function BedsideCalculators({ prefill }: { prefill?: PatientPrefi
         {tool === 'sodium' && <ElectrolytePanel analyte="sodium" weightKg={w} ageYears={a} sex={sex} patient={patient} />}
         {tool === 'potassium' && <ElectrolytePanel analyte="potassium" weightKg={w} ageYears={a} sex={sex} patient={patient} />}
         {tool === 'acidbase' && <AcidBasePanel patient={patient} />}
-        {tool === 'gfr' && <GfrPanel ageYears={a} sex={sex} onGfr={setGfr} patient={patient} />}
+        {tool === 'gfr' && <GfrPanel ageYears={a} sex={sex} onGfr={setGfr} patient={patient} heightCm={h > 0 ? h : null} />}
         {tool === 'burns' && <BurnsPanel weightKg={w} ageYears={a} patient={patient} />}
         {tool === 'nutrition' && <NutritionPanel weightKg={w} patient={patient} />}
         {tool === 'dvt' && <DvtPanel weightKg={w} heightCm={h} ageYears={a} patient={patient} />}

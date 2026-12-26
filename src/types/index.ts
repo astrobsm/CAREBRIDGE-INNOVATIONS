@@ -3449,6 +3449,8 @@ export interface RenalStatus {
   creatinine?: number;
   bun?: number;
   egfr?: number;
+  /** 'lab' = typed from the lab report; 'calculated' = from creatinine (domains/renal/egfr). */
+  egfrSource?: 'lab' | 'calculated';
   /** Undefined until eGFR is entered or a stage is chosen. */
   ckdStage?: 1 | 2 | 3 | 4 | 5; // CKD Stage
   onDialysis: boolean;

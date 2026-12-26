@@ -26,6 +26,9 @@ export default function GFRCalculator({ patientInfo }: Props) {
   );
   // The patient's weight is in kg: shown in the chosen unit.
   const [weight, setWeight] = useState(() => convertText('weight', patientInfo.weight || '', 'kg', weightUnit));
+  // Under 18 the eGFR is the bedside Schwartz equation, which needs the height (cm).
+  const [height, setHeight] = useState(patientInfo.height || '');
+  const child = Number(age) > 0 && Number(age) < 18;
   const [result, setResult] = useState<GfrHubResult | null>(null);
 
   const [errors, setErrors] = useState<string[]>([]);
@@ -34,7 +37,7 @@ export default function GFRCalculator({ patientInfo }: Props) {
     // computeGfr takes creatinine in mg/dL or µmol/L and weight in kg.
     const r = computeGfr({
       creatinine, creatinineUnit: creatinineUnit === 'mg/dL' ? 'mg/dL' : 'umol/L', age, gender,
-      weight: textInUnit('weight', weight, weightUnit, 'kg'),
+      weight: textInUnit('weight', weight, weightUnit, 'kg'), height: child ? height : '',
     });
     if (r.errors) { setErrors(r.errors); setResult(null); return; }
     setErrors([]);
@@ -142,6 +145,17 @@ export default function GFRCalculator({ patientInfo }: Props) {
         </div>
       </div>
 
+      {child && (
+        <div className="mb-4">
+          <label className="block text-xs sm:text-sm font-semibold text-gray-700 mb-1 sm:mb-2">
+            Height (cm) * <span className="font-normal text-gray-500">(under 18: bedside Schwartz)</span>
+          </label>
+          <input type="number" value={height} onChange={e => setHeight(e.target.value)} data-testid="gfr-height"
+            className="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900 text-sm"
+            placeholder="e.g., 130" />
+        </div>
+      )}
+
       {errors.length > 0 && (
         <div className="mb-4 rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800" role="alert">
           <ul className="list-disc pl-5 space-y-0.5">{errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
@@ -163,7 +177,7 @@ export default function GFRCalculator({ patientInfo }: Props) {
             {/* GFR Values */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
               <div className="bg-sky-50 rounded-lg p-6 text-center">
-                <p className="text-sm text-gray-600 mb-1">CKD-EPI GFR</p>
+                <p className="text-sm text-gray-600 mb-1">eGFR ({result.method})</p>
                 <p className="text-4xl font-bold text-sky-600">{result.gfrCKDEPI.toFixed(1)}</p>
                 <p className="text-sm text-gray-500">mL/min/1.73m²</p>
               </div>
