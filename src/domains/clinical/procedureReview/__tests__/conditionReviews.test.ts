@@ -65,14 +65,11 @@ describe('registration and the patient chips', () => {
     for (const m of PROCEDURE_MODULES.filter(x => x.condition)) expect(CONDITION_REVIEWS.some(c => c.moduleId === m.id && c.built)).toBe(true);
   });
 
-  it('shows the built chips (diabetic foot ulcer, pressure sore, hand infection) with the patient, and not the two tendon reviews', () => {
+  it('shows all five built chips with the patient (stage 3 turned the tendon reviews on)', () => {
     const links = hubModuleLinks('pat 1/x');
     const dfuLink = links.find(l => l.label === 'Diabetic foot ulcer');
     expect(dfuLink?.href).toBe('/patients/pat%201%2Fx/procedure-review?module=diabetic_foot_ulcer_review&phase=wound_review');
-    for (const label of ['Pressure sore', 'Hand infection']) expect(links.some(l => l.label === label), label).toBe(true);
-    for (const label of ['Tendon injury – upper limb', 'Tendon injury – lower limb']) {
-      expect(links.some(l => l.label === label), label).toBe(false);
-    }
+    for (const label of ['Pressure sore', 'Hand infection', 'Tendon injury – upper limb', 'Tendon injury – lower limb']) expect(links.some(l => l.label === label), label).toBe(true);
     expect(conditionReviewLinks('P').length).toBe(CONDITION_REVIEWS.filter(c => c.built).length);
   });
 });

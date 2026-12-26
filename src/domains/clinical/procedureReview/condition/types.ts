@@ -57,4 +57,12 @@ export interface ConditionSpec {
   diabetes?: (ctx: PlanContext) => boolean;
   /** Heavy wound exudate: the hydration plan asks for measured wound losses. */
   heavyExudate?: (ctx: PlanContext) => boolean;
+  /**
+   * Why the lower limb is immobilised (a cast, boot or locked brace), or
+   * null. When set, an outpatient is not told "no prophylaxis": NICE NG89
+   * 1.12 asks for VTE risk assessment of people with lower-limb
+   * immobilisation, so the Caprini path runs (outpatient wording, no
+   * mechanical line, duration while immobilised).
+   */
+  immobilisation?: (ctx: PlanContext) => string | null;
 }

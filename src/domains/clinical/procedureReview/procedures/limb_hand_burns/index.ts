@@ -14,6 +14,8 @@ import { burnsExcisionGrafting } from './burnsExcisionGrafting';
 import { necrotisingSoftTissueInfection } from './necrotisingSoftTissueInfection';
 import { npwt } from './npwt';
 import { handInfectionReview } from './handInfectionReview';
+import { tendonInjuryUpperLimbReview } from './tendonInjuryUpperLimbReview';
+import { tendonInjuryLowerLimbReview } from './tendonInjuryLowerLimbReview';
 
 export const LIMB_HAND_BURNS_MODULES: ProcedureModule[] = [
   diabeticFootDebridement,
@@ -25,4 +27,6 @@ export const LIMB_HAND_BURNS_MODULES: ProcedureModule[] = [
   necrotisingSoftTissueInfection,
   npwt,
   handInfectionReview,
+  tendonInjuryUpperLimbReview,
+  tendonInjuryLowerLimbReview,
 ];

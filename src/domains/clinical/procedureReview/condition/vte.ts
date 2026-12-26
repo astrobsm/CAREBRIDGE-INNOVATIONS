@@ -18,12 +18,18 @@
  * 50–100 kg 40 mg once daily; 101–150 kg 40 mg twice daily; over 150 kg
  * 60 mg twice daily. No weight or no creatinine clearance: no dose — the
  * plan asks for them.
+ * Lower-limb immobilisation (spec.immobilisation; NICE NG89 1.12): an
+ * outpatient in a cast, boot or locked brace goes through the Caprini path
+ * too: Caprini 0-2 no pharmacological prophylaxis; 3 or more enoxaparin as
+ * above while immobilised, unless bleeding risk forbids it. No mechanical
+ * line for an outpatient. The cast factor must be ticked in Caprini.
  * Anti-embolism stockings are not used with peripheral arterial disease, a
  * leg or foot ulcer, or peripheral neuropathy (NG89): intermittent pneumatic
  * compression instead, where available and the limb allows.
  */
 import type { PlanContext, PlanContribution, RuleLine } from '../types';
 import { G, L } from '../ruleKit';
+import { chosen } from '../core/answers';
 import type { ConditionInputs } from './inputs';
 import type { ConditionSpec } from './types';
 import { RX } from './rx';
@@ -52,7 +58,12 @@ const BLEEDING_LABELS: Record<string, string> = {
 };
 
 export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): PlanContribution | null {
-  const h = (...items: RuleLine[]): PlanContribution => ({ general: [G('VTE prophylaxis', ...items)] });
+  const immob = spec.immobilisation?.(ctx) ?? null;
+  const outImmob = i.setting === 'outpatient' && !!immob;
+  const castNote = immob && !i.anticoagulated && !(i.ageYears != null && i.ageYears < 16) && !chosen(ctx.answers, 'core.caprini').includes('immobilizing_cast')
+    ? L("Tick 'Immobilising plaster cast' in the Caprini factors: the leg is immobilised (it adds 2 points)", `Lower-limb immobilisation: ${immob}`, 'urgent')
+    : null;
+  const h = (...items: (RuleLine | null)[]): PlanContribution => ({ general: [G('VTE prophylaxis', ...[castNote, ...items].filter((x): x is RuleLine => !!x))] });
   const stockingWhy = spec.stockingsUnsafe?.(ctx) ?? null;
   const mech = stockingWhy
     ? `Intermittent pneumatic compression where available and the legs allow; no anti-embolism stockings (${stockingWhy})`
@@ -63,7 +74,7 @@ export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: Conditi
   if (i.setting == null) {
     return h(L('Record the care setting (outpatient or admitted) to decide VTE prophylaxis', 'Care setting not recorded'));
   }
-  if (i.setting === 'outpatient') {
+  if (i.setting === 'outpatient' && !immob) {
     return h(L('No pharmacological VTE prophylaxis as an outpatient: keep moving within the offloading limits and drink to the fluid target', 'Outpatient (NICE NG89 covers people in hospital)'));
   }
   if (i.anticoagulated) {
@@ -71,9 +82,15 @@ export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: Conditi
   }
   const c = ctx.scores.caprini;
   if (!c || c.total == null) {
-    return h(L('Complete the Caprini VTE risk assessment (in this review) to decide prophylaxis', 'Admitted: VTE risk assessment is required on admission (NICE NG89)', 'urgent'));
+    return h(L('Complete the Caprini VTE risk assessment (in this review) to decide prophylaxis',
+      outImmob ? `Lower-limb immobilisation (${immob}): VTE risk assessment (NICE NG89 1.12)` : 'Admitted: VTE risk assessment is required on admission (NICE NG89)', 'urgent'));
   }
-  const why = `Caprini ${c.total} (${c.band?.label ?? 'risk'})`;
+  const why = `Caprini ${c.total} (${c.band?.label ?? 'risk'})${outImmob ? `; lower-limb immobilisation (${immob})` : ''}`;
+  // An outpatient in a cast or boot: no mechanical line (not practical at home).
+  const mechLine = (w: string) => (outImmob ? null : L(mech, w));
+  if (outImmob && c.total <= 2) {
+    return h(L('No pharmacological VTE prophylaxis at this risk: keep moving, weight-bear as allowed and drink to the fluid target; reassess if risk factors change', `${why} (NICE NG89 1.12)`));
+  }
   if (c.total === 0) return h(L('Early mobilisation; no specific VTE prophylaxis needed', why));
   if (c.total <= 2) return h(L(mech, `${why} (NICE NG89)`));
   if (i.pregnant) {
@@ -82,35 +99,35 @@ export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: Conditi
   if (!i.bleedingAnswered) {
     return h(
       L('Record the bleeding risks in this review before prescribing VTE prophylaxis', `${why}: pharmacological prophylaxis is indicated if bleeding risk allows (NICE NG89)`, 'urgent'),
-      L(mech, why),
+      mechLine(why),
     );
   }
   const plateletsLow = i.platelets != null && i.platelets < 50;
   const bleed = i.bleeding.filter(b => b !== 'heparin_allergy').map(b => BLEEDING_LABELS[b] ?? b);
   if (plateletsLow) bleed.push(`platelets ${i.platelets}`);
   if (bleed.length) {
-    return h(L(`${mech} now; pharmacological prophylaxis only after the bleeding risk has been reviewed`, `${why}; bleeding risk: ${bleed.join(', ')} (NICE NG89)`, 'urgent'));
+    return h(L(outImmob ? 'No pharmacological prophylaxis until the bleeding risk has been reviewed' : `${mech} now; pharmacological prophylaxis only after the bleeding risk has been reviewed`, `${why}; bleeding risk: ${bleed.join(', ')} (NICE NG89)`, 'urgent'));
   }
   if (i.heparinBarred) {
-    return h(L(`${mech}; a non-heparin agent (e.g. fondaparinux) only on haematology advice — no enoxaparin or heparin`, `${why}; heparin allergy or HIT recorded (BSH 2012; ASH 2018)`, 'urgent'));
+    return h(L(`${outImmob ? 'A' : `${mech}; a`} non-heparin agent (e.g. fondaparinux) only on haematology advice — no enoxaparin or heparin`, `${why}; heparin allergy or HIT recorded (BSH 2012; ASH 2018)`, 'urgent'));
   }
   if (i.platelets == null) {
     return h(
       L('Platelet count before the first enoxaparin dose, then every 2–4 days for the first 2 weeks if heparin was given in the last 100 days', 'Enoxaparin: baseline platelets (BSH HIT guideline)', 'urgent'),
-      L(mech, why),
+      mechLine(why),
     );
   }
   const dose = enoxaparinProphylaxisDose(i.weightKg, i.crcl);
   if ('missing' in dose) {
     return h(
       L(`Record the ${dose.missing.join(' and ')} to set the enoxaparin dose`, `${why}: pharmacological prophylaxis indicated (NICE NG89)`, 'urgent'),
-      L(mech, why),
+      mechLine(why),
     );
   }
   return h(
     RX({ name: 'Enoxaparin', drugId: 'enoxaparin', dose: dose.dose, frequency: dose.frequency, route: 'SC',
-      duration: 'as long as mobility is reduced (usually at least 7 days)' },
-      `${why}: pharmacological prophylaxis indicated (NICE NG89); dose by ${dose.why}`, c.total >= 5 ? 'urgent' : 'routine'),
-    L(mech, why),
+      duration: outImmob ? 'the time in the cast or boot' : 'as long as mobility is reduced (usually at least 7 days)' },
+      `${why}: pharmacological prophylaxis indicated (NICE NG89${outImmob ? ' 1.12' : ''}); dose by ${dose.why}`, c.total >= 5 ? 'urgent' : 'routine'),
+    mechLine(why),
   );
 }
