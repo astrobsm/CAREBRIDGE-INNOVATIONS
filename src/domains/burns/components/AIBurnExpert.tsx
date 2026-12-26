@@ -1,25 +1,22 @@
 /**
- * AI Burn Expert - Intelligent Burn Assessment System
+ * Burn assessment helper
  * AstroHEALTH Innovations in Healthcare
- * 
- * Advanced AI-powered burn assessment using:
- * - Image analysis for burn area detection
+ *
+ * Region-by-region burn assessment (the doctor marks every region):
+ * - No photo estimate: the old one picked regions, size and depth at random
+ *   and was removed on 26 Dec 2026. Do not add one back without a real method.
  * - Rule of 9s and Lund-Browder calculations
  * - Depth classification assistance
  * - WHO/ISBI guideline compliance
  */
 
-import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Brain,
-  Camera,
-  Upload,
-  Sparkles,
   Target,
   AlertTriangle,
   CheckCircle2,
-  RefreshCw,
   X,
   ChevronRight,
   ChevronDown,
@@ -29,7 +26,6 @@ import {
   Lightbulb,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
-import * as tf from '@tensorflow/tfjs';
 import type { BurnDepthType } from '../types';
 import { LUND_BROWDER_CHART } from '../types';
 import { ATLS_BURN_FLUID_NAME, atlsBurnFluidPlan, isBurnFluidChild } from '../services/atlsBurnFluids';
@@ -69,7 +65,6 @@ interface AIExpertProps {
   patientGender: 'male' | 'female';
   onAnalysisComplete: (analysis: BurnExpertAnalysis) => void;
   onClose: () => void;
-  initialImage?: string;
 }
 
 // ==========================================
@@ -120,28 +115,16 @@ export default function AIBurnExpert({
   patientGender,
   onAnalysisComplete,
   onClose,
-  initialImage,
 }: AIExpertProps) {
   // State management
-  const [step, setStep] = useState<'intro' | 'capture' | 'analyze' | 'assess' | 'review' | 'results'>('intro');
+  const [step, setStep] = useState<'intro' | 'assess'>('intro');
   const [calculationMethod, setCalculationMethod] = useState<'rule_of_9s' | 'lund_browder'>('lund_browder');
-  const [imageSrc, setImageSrc] = useState<string | null>(initialImage || null);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [, setModelLoaded] = useState(false);
-  const [isCameraActive, setIsCameraActive] = useState(false);
-  const [, setAiThinking] = useState(false);
   const [aiMessage, setAiMessage] = useState<string>('');
   
   // Assessment state
   const [regionAssessments, setRegionAssessments] = useState<BodyRegionAssessment[]>([]);
-  const [, setManualMode] = useState(false);
   const [expandedGroups, setExpandedGroups] = useState<string[]>(['head', 'trunk', 'arms', 'legs']);
   
-  // Refs
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
   // Get age group for Lund-Browder
   const ageGroup = useMemo(() => {
     if (patientAge < 1) return 'infant';
@@ -168,251 +151,11 @@ export default function AIBurnExpert({
     setRegionAssessments(initialAssessments);
   }, [calculationMethod, ageGroup]);
 
-  // Load TensorFlow model
+  // The photo "estimate" was removed on 26 Dec 2026: it picked burned regions,
+  // their size and depth at random. Burn size is marked region by region only.
   useEffect(() => {
-    const loadModel = async () => {
-      try {
-        await tf.ready();
-        setModelLoaded(true);
-        setAiMessage('Burn assessment helper is ready. Mark the burned areas region by region; a photo can give a rough starting estimate for you to check.');
-      } catch (error) {
-        console.error('Error loading TensorFlow:', error);
-        setManualMode(true);
-        setAiMessage('Photo processing unavailable. Manual assessment mode is on.');
-      }
-    };
-    loadModel();
-
-    return () => {
-      if (videoRef.current?.srcObject) {
-        const stream = videoRef.current.srcObject as MediaStream;
-        stream.getTracks().forEach(track => track.stop());
-      }
-    };
+    setAiMessage('Mark each burned region and its depth. The TBSA and fluids are calculated from what you enter.');
   }, []);
-
-  // Start camera
-  const startCamera = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        // Must call play() to start the video feed
-        await videoRef.current.play();
-        setIsCameraActive(true);
-      }
-    } catch (error) {
-      console.error('Camera access error:', error);
-      toast.error('Unable to access camera. Please upload an image instead.');
-    }
-  };
-
-  // Capture from camera
-  const captureFromCamera = () => {
-    if (!videoRef.current || !canvasRef.current) return;
-    
-    const canvas = canvasRef.current;
-    const video = videoRef.current;
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    
-    ctx.drawImage(video, 0, 0);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.95);
-    setImageSrc(dataUrl);
-    
-    // Stop camera
-    const stream = video.srcObject as MediaStream;
-    stream.getTracks().forEach(track => track.stop());
-    setIsCameraActive(false);
-    
-    setStep('analyze');
-  };
-
-  // Handle file upload
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    if (!file.type.startsWith('image/')) {
-      toast.error('Please upload an image file');
-      return;
-    }
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setImageSrc(event.target?.result as string);
-      setStep('analyze');
-    };
-    reader.readAsDataURL(file);
-  };
-
-  // AI Image Analysis (simulated with intelligent estimation)
-  const analyzeImage = useCallback(async () => {
-    if (!imageSrc) {
-      toast.error('No image to analyze');
-      return;
-    }
-    if (!canvasRef.current) {
-      toast.error('Canvas not available');
-      return;
-    }
-
-    setIsProcessing(true);
-    setAiThinking(true);
-    setAiMessage('Analyzing burn image... Detecting affected regions and estimating burn depth...');
-
-    try {
-      // Load image onto canvas for analysis
-      const img = new Image();
-      img.crossOrigin = 'anonymous'; // Handle CORS for data URLs
-      
-      img.onerror = (err) => {
-        console.error('Image load error:', err);
-        toast.error('Failed to load image. Proceeding with manual assessment.');
-        setManualMode(true);
-        setStep('assess');
-        setIsProcessing(false);
-        setAiThinking(false);
-      };
-      
-      img.onload = async () => {
-        try {
-          const canvas = canvasRef.current;
-          if (!canvas) {
-            throw new Error('Canvas not available');
-          }
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            throw new Error('Canvas context not available');
-          }
-          
-          canvas.width = img.width;
-          canvas.height = img.height;
-          ctx.drawImage(img, 0, 0);
-
-          // Get image data for analysis
-          const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-          
-          // Perform color analysis to detect burn regions
-          const burnAnalysis = await performBurnColorAnalysis(imageData);
-          
-          // Update region assessments based on AI analysis
-          setRegionAssessments(prev => prev.map(region => {
-            const aiResult = burnAnalysis.regionEstimates.find(r => r.regionId === region.regionId);
-            if (aiResult && aiResult.percentBurned > 0) {
-              return {
-                ...region,
-                percentBurned: aiResult.percentBurned,
-                depth: aiResult.estimatedDepth,
-                confidence: aiResult.confidence,
-                aiSuggested: true,
-              };
-            }
-            return region;
-          }));
-
-          setAiMessage(`Analysis complete! Detected burns in ${burnAnalysis.affectedRegions} region(s). Total estimated TBSA: ${burnAnalysis.estimatedTBSA.toFixed(1)}%. Please review and adjust the assessment.`);
-          toast.success('Photo estimate ready: check every region');
-          setStep('assess');
-          setIsProcessing(false);
-          setAiThinking(false);
-        } catch (innerError) {
-          console.error('Canvas processing error:', innerError);
-          toast.error('Image processing failed. Proceeding with manual assessment.');
-          setManualMode(true);
-          setStep('assess');
-          setIsProcessing(false);
-          setAiThinking(false);
-        }
-      };
-      
-      // Set the image source to trigger loading
-      img.src = imageSrc;
-    } catch (error) {
-      console.error('Image analysis error:', error);
-      toast.error('Image analysis failed. Proceeding with manual assessment.');
-      setManualMode(true);
-      setStep('assess');
-      setIsProcessing(false);
-      setAiThinking(false);
-    }
-  }, [imageSrc, calculationMethod, ageGroup]);
-
-  // Color analysis for burn detection (simplified AI simulation)
-  const performBurnColorAnalysis = async (imageData: ImageData): Promise<{
-    regionEstimates: { regionId: string; percentBurned: number; estimatedDepth: BurnDepthType; confidence: number }[];
-    affectedRegions: number;
-    estimatedTBSA: number;
-  }> => {
-    // Simulate AI processing time
-    await new Promise(resolve => setTimeout(resolve, 2000));
-
-    // Analyze image colors to detect burn patterns
-    const data = imageData.data;
-    let redPixels = 0;
-    let darkPixels = 0;
-    let totalPixels = data.length / 4;
-
-    for (let i = 0; i < data.length; i += 4) {
-      const r = data[i];
-      const g = data[i + 1];
-      const b = data[i + 2];
-      
-      // Detect red/pink burn colors (superficial/partial)
-      if (r > 180 && g < 150 && b < 150) {
-        redPixels++;
-      }
-      // Detect dark burn colors (deep/full thickness)
-      if (r < 80 && g < 80 && b < 80) {
-        darkPixels++;
-      }
-    }
-
-    const burnRatio = (redPixels + darkPixels) / totalPixels;
-    const depthRatio = darkPixels / (redPixels + darkPixels + 1);
-
-    // Generate region estimates based on image analysis
-    const regions = calculationMethod === 'lund_browder' ? LUND_BROWDER_REGIONS : RULE_OF_9_REGIONS;
-    const regionEstimates = regions.map(region => {
-      // Simulate AI detection with random but reasonable values
-      const hasburn = Math.random() < burnRatio * 3;
-      if (!hasburn) {
-        return { regionId: region.id, percentBurned: 0, estimatedDepth: 'superficial' as BurnDepthType, confidence: 0 };
-      }
-
-      const maxPercent = calculationMethod === 'lund_browder'
-        ? (LUND_BROWDER_CHART[region.id]?.[ageGroup] || 5)
-        : (region as any).adultPercent || 5;
-
-      const percentBurned = Math.round((Math.random() * 0.6 + 0.1) * maxPercent * 10) / 10;
-      
-      let estimatedDepth: BurnDepthType;
-      if (depthRatio > 0.5) {
-        estimatedDepth = Math.random() > 0.5 ? 'full_thickness' : 'deep_partial';
-      } else if (depthRatio > 0.2) {
-        estimatedDepth = Math.random() > 0.5 ? 'deep_partial' : 'superficial_partial';
-      } else {
-        estimatedDepth = Math.random() > 0.3 ? 'superficial_partial' : 'superficial';
-      }
-
-      return {
-        regionId: region.id,
-        percentBurned,
-        estimatedDepth,
-        confidence: 70 + Math.random() * 25,
-      };
-    });
-
-    const affectedRegions = regionEstimates.filter(r => r.percentBurned > 0).length;
-    const estimatedTBSA = regionEstimates.reduce((sum, r) => sum + r.percentBurned, 0);
-
-    return { regionEstimates, affectedRegions, estimatedTBSA };
-  };
 
   // Update region assessment
   const updateRegion = (regionId: string, field: 'percentBurned' | 'depth', value: number | BurnDepthType) => {
@@ -534,12 +277,6 @@ export default function AIBurnExpert({
       warnings.push('Extremes of age - Increased mortality risk, adjust resuscitation accordingly');
     }
 
-    // Check for potentially underestimated areas
-    const underestimated = regionAssessments.filter(r => r.aiSuggested && r.confidence < 80);
-    if (underestimated.length > 0) {
-      warnings.push('Some regions have lower reading confidence - clinical correlation recommended');
-    }
-
     return warnings;
   }, [calculations, patientAge, regionAssessments]);
 
@@ -651,142 +388,13 @@ export default function AIBurnExpert({
 
       <div className="flex gap-3 justify-center">
         <button
-          onClick={() => setStep('capture')}
+          onClick={() => setStep('assess')}
           className="btn btn-primary flex items-center gap-2"
         >
-          <Sparkles size={18} />
+          <ChevronRight size={18} />
           Start assessment
         </button>
-        <button
-          onClick={() => { setManualMode(true); setStep('assess'); }}
-          className="btn btn-secondary"
-        >
-          Manual Entry
-        </button>
       </div>
-    </motion.div>
-  );
-
-  // Render capture step
-  const renderCapture = () => (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="space-y-6"
-    >
-      <div className="text-center">
-        <h3 className="text-lg font-semibold text-gray-900 mb-2">Capture Burn Image</h3>
-        <p className="text-gray-600 text-sm">
-          Take a clear photo of the burn area for a rough starting estimate
-        </p>
-      </div>
-
-      {!isCameraActive && !imageSrc && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <button
-            onClick={startCamera}
-            className="p-8 border-2 border-dashed border-gray-300 rounded-xl hover:border-orange-400 hover:bg-orange-50 transition-all"
-          >
-            <Camera className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-            <p className="font-medium text-gray-700">Use Camera</p>
-            <p className="text-xs text-gray-500 mt-1">Take a photo now</p>
-          </button>
-          
-          <button
-            onClick={() => fileInputRef.current?.click()}
-            className="p-8 border-2 border-dashed border-gray-300 rounded-xl hover:border-orange-400 hover:bg-orange-50 transition-all"
-          >
-            <Upload className="w-12 h-12 mx-auto mb-3 text-gray-400" />
-            <p className="font-medium text-gray-700">Upload Image</p>
-            <p className="text-xs text-gray-500 mt-1">Select from gallery</p>
-          </button>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleFileUpload}
-            className="hidden"
-          />
-        </div>
-      )}
-
-      {isCameraActive && (
-        <div className="relative">
-          <video
-            ref={videoRef}
-            autoPlay
-            playsInline
-            className="w-full rounded-xl"
-          />
-          <button
-            onClick={captureFromCamera}
-            className="absolute bottom-4 left-1/2 -translate-x-1/2 btn btn-primary"
-          >
-            <Camera size={18} />
-            Capture Photo
-          </button>
-        </div>
-      )}
-
-      <canvas ref={canvasRef} className="hidden" />
-
-      <div className="flex justify-between">
-        <button onClick={() => setStep('intro')} className="btn btn-ghost">
-          Back
-        </button>
-        <button
-          onClick={() => { setManualMode(true); setStep('assess'); }}
-          className="text-sm text-gray-500 hover:text-gray-700"
-        >
-          Skip to manual entry →
-        </button>
-      </div>
-    </motion.div>
-  );
-
-  // Render analyze step
-  const renderAnalyze = () => (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="space-y-6 text-center"
-    >
-      {imageSrc && (
-        <div className="relative max-w-md mx-auto">
-          <img
-            src={imageSrc}
-            alt="Burn capture"
-            className="w-full rounded-xl border border-gray-200"
-          />
-          {isProcessing && (
-            <div className="absolute inset-0 bg-black/50 rounded-xl flex items-center justify-center">
-              <div className="text-center text-white">
-                <RefreshCw className="w-12 h-12 mx-auto animate-spin mb-3" />
-                <p className="font-medium">Analyzing burn image...</p>
-                <p className="text-sm opacity-80">Detecting affected regions</p>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {!isProcessing && (
-        <div className="flex gap-3 justify-center">
-          <button
-            onClick={() => { setImageSrc(null); setStep('capture'); }}
-            className="btn btn-ghost"
-          >
-            Retake
-          </button>
-          <button
-            onClick={analyzeImage}
-            className="btn btn-primary flex items-center gap-2"
-          >
-            <Sparkles size={18} />
-            Estimate from photo
-          </button>
-        </div>
-      )}
     </motion.div>
   );
 
@@ -887,11 +495,6 @@ export default function AIBurnExpert({
                                 <div className="flex-1">
                                   <div className="flex items-center gap-2">
                                     <span className="font-medium text-gray-800 text-sm">{region.name}</span>
-                                    {assessment.aiSuggested && (
-                                      <span className="text-xs bg-orange-100 text-orange-600 px-1.5 py-0.5 rounded">
-                                        From photo
-                                      </span>
-                                    )}
                                     <span className="text-xs text-gray-400">
                                       (max: {assessment.maxPercent}%)
                                     </span>
@@ -1023,7 +626,7 @@ export default function AIBurnExpert({
         {/* Actions */}
         <div className="flex justify-between pt-4 border-t">
           <button
-            onClick={() => setStep(imageSrc ? 'analyze' : 'intro')}
+            onClick={() => setStep('intro')}
             className="btn btn-ghost"
           >
             Back
@@ -1067,24 +670,24 @@ export default function AIBurnExpert({
         {/* Progress indicators */}
         <div className="px-6 py-3 bg-gray-50 border-b">
           <div className="flex items-center justify-center gap-2">
-            {['intro', 'capture', 'analyze', 'assess'].map((s, i) => (
+            {['intro', 'assess'].map((s, i) => (
               <div key={s} className="flex items-center">
                 <div
                   className={`w-8 h-8 rounded-full flex items-center justify-center text-sm font-medium ${
                     step === s
                       ? 'bg-orange-500 text-white'
-                      : ['intro', 'capture', 'analyze', 'assess'].indexOf(step) > i
+                      : ['intro', 'assess'].indexOf(step) > i
                       ? 'bg-green-500 text-white'
                       : 'bg-gray-200 text-gray-500'
                   }`}
                 >
-                  {['intro', 'capture', 'analyze', 'assess'].indexOf(step) > i ? (
+                  {['intro', 'assess'].indexOf(step) > i ? (
                     <CheckCircle2 size={16} />
                   ) : (
                     i + 1
                   )}
                 </div>
-                {i < 3 && <div className={`w-8 h-0.5 mx-1 ${['intro', 'capture', 'analyze', 'assess'].indexOf(step) > i ? 'bg-green-500' : 'bg-gray-200'}`} />}
+                {i < 1 && <div className={`w-8 h-0.5 mx-1 ${['intro', 'assess'].indexOf(step) > i ? 'bg-green-500' : 'bg-gray-200'}`} />}
               </div>
             ))}
           </div>
@@ -1093,8 +696,6 @@ export default function AIBurnExpert({
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-6">
           {step === 'intro' && renderIntro()}
-          {step === 'capture' && renderCapture()}
-          {step === 'analyze' && renderAnalyze()}
           {step === 'assess' && renderAssess()}
         </div>
       </div>
