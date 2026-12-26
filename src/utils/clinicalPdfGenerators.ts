@@ -4551,7 +4551,7 @@ export function generateLimbSalvageSummaryPDF(options: LimbSalvageSummaryOptions
   sectionBreak('8. Comorbidities & Nutrition');
   const co = assessment.comorbidities;
   if (co) {
-    drawKV('Diabetes:', `${co.diabetesType} · ${co.diabetesDuration}y · HbA1c ${co.hba1c ?? '—'}%`, leftX, yPos, 25);
+    drawKV('Diabetes:', `${co.diabetesType} · ${co.diabetesDuration != null ? `${co.diabetesDuration}y` : 'duration —'} · HbA1c ${co.hba1c ?? '—'}%`, leftX, yPos, 25);
     yPos += 6;
     drawKV('On insulin:', co.onInsulin ? 'Yes' : 'No', leftX, yPos);
     drawKV('Oral hypoglycemics:', co.oralHypoglycemics?.join(', ') || '—', leftX + 95, yPos, 50);

@@ -1,7 +1,10 @@
 /**
  * New STI Assessment Form Tab
  * Allows clinicians to create a new soft tissue infection assessment
- * with classification, severity, red flags, comorbidities, and auto-generate treatment plan
+ * with classification, severity, red flags, comorbidities, and auto-generate treatment plan.
+ * The LRINEC results each offer "Not available" / "Request"; LRINEC scores only the
+ * results entered and lists the rest (never read as normal). Requested tests become
+ * one real request, with the request PDF, when the assessment is saved.
  */
 
 import React, { useState, useMemo } from 'react';
@@ -20,6 +23,30 @@ import {
 } from '../data/stiProtocolData';
 import type { STIAssessment } from '../../../types';
 import { patientFullName } from '../../../utils/patientName';
+import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
+import RequestedTestsPanel, { requestAndPrint } from '../../investigations/components/RequestedTestsPanel';
+import type { RequestLine } from '../../investigations/reviewRequests';
+import { scoreLRINECPartial, lrinecLabsToSI, LRINEC_ITEMS, LRINEC_ITEM_LABEL, LRINEC_ITEM_ANALYTE, type LRINECItem, type LRINECUnits } from '../services/scoringService';
+import UnitSelect, { useAnalyteUnit } from '../../../components/common/UnitSelect';
+import { convertText } from '../../../utils/units/analytes';
+
+type BoolComorbidity = Exclude<keyof STIAssessment['comorbidities'], 'lrinecLabs' | 'lrinecMissing' | 'fieldStatus'>;
+
+/**
+ * The LRINEC results. CRP, Hb, creatinine and glucose have unit switches (as
+ * the LRINEC calculator; SI by default) and are scored in the unit typed;
+ * they are saved in the SI units. WBC and sodium have one number in any unit.
+ */
+const LRINEC_FIELDS: { item: LRINECItem; fixedUnit?: string }[] = [
+  { item: 'crp' },
+  { item: 'wbc', fixedUnit: '×10⁹/L' },
+  { item: 'hemoglobin' },
+  { item: 'sodium', fixedUnit: 'mmol/L' },
+  { item: 'creatinine' },
+  { item: 'glucose' },
+];
+const emptyLabs = (): Record<LRINECItem, string> => ({ crp: '', wbc: '', hemoglobin: '', sodium: '', creatinine: '', glucose: '' });
+const fieldId = (item: LRINECItem | 'hba1c') => `nsti.${item}`;
 
 const RED_FLAG_LABELS: { key: keyof STIAssessment['redFlags']; label: string }[] = [
   { key: 'painOutOfProportion', label: 'Pain out of proportion' },
@@ -32,7 +59,7 @@ const RED_FLAG_LABELS: { key: keyof STIAssessment['redFlags']; label: string }[]
   { key: 'failureToRespond', label: 'Failure to respond to IV antibiotics' },
 ];
 
-const COMORBIDITY_LABELS: { key: keyof STIAssessment['comorbidities']; label: string }[] = [
+const COMORBIDITY_LABELS: { key: BoolComorbidity; label: string }[] = [
   { key: 'diabetesMellitus', label: 'Diabetes Mellitus' },
   { key: 'renalImpairment', label: 'Renal Impairment' },
   { key: 'hepaticImpairment', label: 'Jaundice / Hepatic' },
@@ -65,10 +92,10 @@ const emptyComorbidities = (): STIAssessment['comorbidities'] => ({
   hivPositive: false,
 });
 
-export default function NewAssessmentTab() {
+export default function NewAssessmentTab({ initialPatientId }: { initialPatientId?: string } = {}) {
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(null);
+  const [selectedPatientId, setSelectedPatientId] = useState<string | null>(initialPatientId ?? null);
   const [saving, setSaving] = useState(false);
 
   // Form state
@@ -81,6 +108,21 @@ export default function NewAssessmentTab() {
   const [comorbidities, setComorbidities] = useState<STIAssessment['comorbidities']>(emptyComorbidities());
   const [hba1c, setHba1c] = useState('');
   const [additionalNotes, setAdditionalNotes] = useState('');
+  const [labs, setLabs] = useState<Record<LRINECItem, string>>(emptyLabs());
+  const [marks, setMarks] = useState<StatusMap>({});
+  const [requestLines, setRequestLines] = useState<RequestLine[]>([]);
+
+  // The unit each switchable result is typed in (shared preference with the other calculators).
+  const [crpUnit, setCrpUnit] = useAnalyteUnit('crp');
+  const [hbUnit, setHbUnit] = useAnalyteUnit('hb');
+  const [crUnit, setCrUnit] = useAnalyteUnit('creatinine');
+  const [gluUnit, setGluUnit] = useAnalyteUnit('glucose');
+  const units: LRINECUnits = useMemo(() => ({ crp: crpUnit, hemoglobin: hbUnit, creatinine: crUnit, glucose: gluUnit }), [crpUnit, hbUnit, crUnit, gluUnit]);
+  const unitSetter: Partial<Record<LRINECItem, (u: string) => void>> = { crp: setCrpUnit, hemoglobin: setHbUnit, creatinine: setCrUnit, glucose: setGluUnit };
+  const typedLabs = useMemo(() => Object.fromEntries(
+    LRINEC_ITEMS.map(i => [i, labs[i] === '' ? undefined : Number(labs[i])]),
+  ) as Partial<Record<LRINECItem, number>>, [labs]);
+  const lrinec = useMemo(() => scoreLRINECPartial(typedLabs, units), [typedLabs, units]);
 
   // Patient search
   const patients = useLiveQuery(async () => {
@@ -166,6 +208,8 @@ export default function NewAssessmentTab() {
     try {
       const treatmentPlan = generateTreatmentPlan();
       const now = new Date();
+      // Saved in the SI units, whatever unit each was typed in.
+      const lrinecLabs = lrinecLabsToSI(Object.fromEntries(LRINEC_ITEMS.filter(i => lrinec.points[i] !== null).map(i => [i, typedLabs[i]])), units);
       const assessment: STIAssessment = {
         id: uuidv4(),
         patientId: selectedPatientId,
@@ -181,8 +225,10 @@ export default function NewAssessmentTab() {
         painScore: painScore ? parseInt(painScore) : undefined,
         clinicalFeatures: selectedClassification.clinicalFeatures,
         redFlags,
-        comorbidities,
+        comorbidities: { ...comorbidities, lrinecLabs, lrinecMissing: lrinec.missing, fieldStatus: marks },
         hba1c: hba1c ? parseFloat(hba1c) : undefined,
+        lrinecScore: lrinec.complete ? lrinec.scoreSoFar : undefined,
+        lrinecRisk: lrinec.riskCategory ? (lrinec.riskCategory.charAt(0).toUpperCase() + lrinec.riskCategory.slice(1)) as 'Low' | 'Moderate' | 'High' : undefined,
         generatedTreatmentPlan: treatmentPlan || undefined,
         status: 'active',
         additionalNotes: additionalNotes || undefined,
@@ -194,6 +240,21 @@ export default function NewAssessmentTab() {
 
       await db.stiAssessments.add(assessment);
       toast.success('Assessment saved & treatment plan generated!');
+
+      // The tests requested on the LRINEC results: one request, the request PDF downloads.
+      // A failure here never undoes the saved assessment.
+      if (requestLines.length && user) {
+        try {
+          await requestAndPrint({
+            patientId: selectedPatientId, hospitalId: assessment.hospitalId || undefined,
+            sourceKey: `nsti:${assessment.id}`, diagnosis: selectedClassification.name,
+            context: 'Requested during: Soft tissue infection assessment', lines: requestLines,
+          }, user, { patient: selectedPatient });
+        } catch (e) {
+          console.error('NSTI requests failed:', e);
+          toast.error('The assessment is saved, but the tests could not be requested. Request them from the Investigations page.');
+        }
+      }
 
       // Reset form
       setSelectedPatientId(null);
@@ -207,6 +268,8 @@ export default function NewAssessmentTab() {
       setComorbidities(emptyComorbidities());
       setHba1c('');
       setAdditionalNotes('');
+      setLabs(emptyLabs());
+      setMarks({});
     } catch (err) {
       console.error('Failed to save STI assessment:', err);
       toast.error('Failed to save assessment');
@@ -353,6 +416,50 @@ export default function NewAssessmentTab() {
         </div>
       </div>
 
+      {/* LRINEC results */}
+      <div className="bg-white border rounded-lg p-4" data-testid="nsti-labs">
+        <h3 className="font-bold text-sm text-gray-800 mb-1">Laboratory results (LRINEC)</h3>
+        <p className="text-xs text-gray-500 mb-3">Leave a result blank, or mark it Not available or Request, when it is not back. A blank result is never scored as normal.</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          {LRINEC_FIELDS.map(({ item, fixedUnit }) => {
+            const analyte = LRINEC_ITEM_ANALYTE[item];
+            const unit = units[item as keyof LRINECUnits];
+            return (
+            <div key={item}>
+              <label htmlFor={`nsti-lab-${item}`} className="block text-sm font-medium text-gray-700 mb-1">{LRINEC_ITEM_LABEL[item]}{fixedUnit ? ` (${fixedUnit})` : ''}</label>
+              <div className="flex gap-2">
+                <input id={`nsti-lab-${item}`} type="number" step="any" min="0" inputMode="decimal" value={labs[item]} data-testid={`nsti-lab-${item}`}
+                  onChange={(e) => setLabs({ ...labs, [item]: e.target.value })} className="input w-full min-w-0" />
+                {analyte && unit && (
+                  // Switching a unit moves the number already typed, so it keeps its meaning.
+                  <UnitSelect analyte={analyte} value={unit} data-testid={`nsti-unit-${item}`}
+                    onChange={u => { setLabs(l => ({ ...l, [item]: convertText(analyte, l[item], unit, u) })); unitSetter[item]?.(u); }} />
+                )}
+              </div>
+              <MapFieldChips map={marks} onMap={setMarks} field={{ id: fieldId(item), label: LRINEC_ITEM_LABEL[item], kind: 'number' }}
+                hasValue={labs[item] !== ''} onClearValue={() => setLabs(l => ({ ...l, [item]: '' }))} allowRequest={!!selectedPatientId} />
+              {lrinec.points[item] !== null && <p className="text-[11px] text-gray-500 mt-0.5">{lrinec.points[item]} point{lrinec.points[item] === 1 ? '' : 's'}</p>}
+            </div>
+            );
+          })}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">HbA1c (%)</label>
+            <input type="number" step="0.1" min="0" value={hba1c} onChange={(e) => setHba1c(e.target.value)}
+              className="input w-full" placeholder="e.g. 8.5" data-testid="nsti-lab-hba1c" />
+            <MapFieldChips map={marks} onMap={setMarks} field={{ id: fieldId('hba1c'), label: 'HbA1c', kind: 'number' }}
+              hasValue={hba1c !== ''} onClearValue={() => setHba1c('')} allowRequest={!!selectedPatientId} />
+          </div>
+        </div>
+        <div className={`mt-3 p-3 rounded-lg text-sm border ${
+          lrinec.riskCategory === 'high' ? 'bg-red-50 text-red-800 border-red-200' :
+          lrinec.riskCategory === 'moderate' ? 'bg-orange-50 text-orange-800 border-orange-200' :
+          lrinec.riskCategory === 'low' ? 'bg-green-50 text-green-800 border-green-200' :
+          'bg-gray-50 text-gray-800 border-gray-200'}`} data-testid="nsti-lrinec">
+          <strong>{lrinec.complete ? `LRINEC ${lrinec.scoreSoFar}` : `LRINEC so far: ${lrinec.scoreSoFar} (${6 - lrinec.missing.length} of 6 results)`}</strong>
+          <p className="mt-1">{lrinec.interpretation}</p>
+        </div>
+      </div>
+
       {/* Comorbidities */}
       <div className="bg-white border rounded-lg p-4">
         <h3 className="font-bold text-sm text-gray-800 mb-3">Comorbidities</h3>
@@ -368,13 +475,6 @@ export default function NewAssessmentTab() {
             </label>
           ))}
         </div>
-        {comorbidities.diabetesMellitus && (
-          <div className="mt-2">
-            <label className="block text-sm font-medium text-gray-700 mb-1">HbA1c (%)</label>
-            <input type="number" step="0.1" value={hba1c} onChange={(e) => setHba1c(e.target.value)}
-              className="input w-48" placeholder="e.g. 8.5" />
-          </div>
-        )}
       </div>
 
       {/* Additional Notes */}
@@ -383,6 +483,12 @@ export default function NewAssessmentTab() {
         <textarea value={additionalNotes} onChange={(e) => setAdditionalNotes(e.target.value)}
           className="input w-full h-24" placeholder="Clinical notes, relevant history..." />
       </div>
+
+      {selectedPatientId && (
+        <RequestedTestsPanel patientId={selectedPatientId} patient={selectedPatient} answers={marks} sourceKey={null}
+          requestOn="Save Assessment & Generate Treatment Plan" onLines={setRequestLines} sourceLabel="assessment"
+          context="Requested during: Soft tissue infection assessment" disabled={saving} />
+      )}
 
       {/* Action Buttons */}
       <div className="flex gap-3">

@@ -34,6 +34,7 @@ import {
   Users,
   Printer,
   Download,
+  ClipboardList,
 } from 'lucide-react';
 import {
   generatePatientEducationPDF,
@@ -41,6 +42,8 @@ import {
   generateTreatmentProtocolPDF,
 } from '../utils/stiPdfGenerator';
 import LRINECCalculator from '../components/LRINECCalculator';
+import NewAssessmentTab from '../components/NewAssessmentTab';
+import PatientRecordsTab from '../components/PatientRecordsTab';
 
 // Data imports
 import {
@@ -60,6 +63,8 @@ import {
 // TAB DEFINITIONS
 // ============================================
 const TABS = [
+  { id: 'assess', label: 'Assess a patient', icon: <ClipboardList size={16} /> },
+  { id: 'records', label: 'Saved assessments', icon: <FileText size={16} /> },
   { id: 'classifications', label: 'Classifications', icon: <Stethoscope size={16} /> },
   { id: 'lrinec', label: 'LRINEC Score', icon: <Activity size={16} /> },
   { id: 'qsofa', label: 'qSOFA', icon: <Thermometer size={16} /> },
@@ -1153,8 +1158,10 @@ function CMETab() {
 export default function STIProtocolPage() {
   const [searchParams] = useSearchParams();
   const tabFromUrl = searchParams.get('tab') as TabId | null;
+  // ?patient=<id> opens the assessment for that patient.
+  const patientFromUrl = searchParams.get('patient') || undefined;
   const validTabs: TabId[] = TABS.map(t => t.id);
-  const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : 'classifications';
+  const initialTab = tabFromUrl && validTabs.includes(tabFromUrl) ? tabFromUrl : patientFromUrl ? 'assess' : 'classifications';
   const [activeTab, setActiveTab] = useState<TabId>(initialTab);
 
   useEffect(() => {
@@ -1165,6 +1172,8 @@ export default function STIProtocolPage() {
 
   const renderTab = () => {
     switch (activeTab) {
+      case 'assess': return <NewAssessmentTab initialPatientId={patientFromUrl} />;
+      case 'records': return <PatientRecordsTab />;
       case 'classifications': return <ClassificationsTab />;
       case 'lrinec': return <LRINECTab />;
       case 'qsofa': return <QSOFATab />;

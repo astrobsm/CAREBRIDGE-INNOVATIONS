@@ -72,7 +72,9 @@ function labsNotRecorded(a: Partial<LimbSalvageAssessment>): string[] {
   if (a.dopplerFindings?.arterial && recordedAbi(a) === undefined) {
     out.push('ABI (the management and amputation level below assume good blood flow until it is measured)');
   }
+  if (a.dopplerFindings?.arterial && !a.dopplerFindings.arterial.waveform) out.push('Doppler waveform');
   if (a.comorbidities && !(typeof a.comorbidities.hba1c === 'number' && a.comorbidities.hba1c > 0)) out.push('HbA1c');
+  if (a.comorbidities && a.comorbidities.diabetesDuration == null) out.push('Diabetes duration');
   if (a.renalStatus && !a.renalStatus.onDialysis && a.renalStatus.ckdStage == null) out.push('eGFR / CKD stage');
   return out;
 }
@@ -173,7 +175,8 @@ function calculateIschemiaScore(assessment: Partial<LimbSalvageAssessment>): num
   const waveformPoints: Record<string, number> = {
     triphasic: 0, biphasic: 1, monophasic: 3, absent: 4
   };
-  score += waveformPoints[doppler.arterial.waveform] || 0;
+  // Not recorded scores 0 and is listed as not recorded.
+  score += doppler.arterial.waveform ? waveformPoints[doppler.arterial.waveform] || 0 : 0;
 
   // Arterial occlusion count (0-6 points)
   let occludedCount = 0;
@@ -324,8 +327,10 @@ function calculateComorbidityScore(comorbidities?: DiabeticFootComorbidities): n
   else if (hba1c > 7.5) score += 1;
 
   // Diabetes duration (0-2 points)
-  if (comorbidities.diabetesDuration > 20) score += 2;
-  else if (comorbidities.diabetesDuration > 10) score += 1;
+  // Not recorded scores 0 and is listed as not recorded.
+  const years = comorbidities.diabetesDuration ?? 0;
+  if (years > 20) score += 2;
+  else if (years > 10) score += 1;
 
   // Cardiovascular (0-5 points)
   if (comorbidities.coronaryArteryDisease) score += 2;

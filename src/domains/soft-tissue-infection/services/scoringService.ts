@@ -4,7 +4,7 @@
 // ============================================
 
 import type { LRINECScore } from '../types';
-import { CREATININE_UMOL_PER_MGDL, unitDef, type AnalyteId } from '../../../utils/units/analytes';
+import { CREATININE_UMOL_PER_MGDL, convertUnit, unitDef, type AnalyteId } from '../../../utils/units/analytes';
 
 // ============================================
 // LRINEC Score Calculator
@@ -128,6 +128,80 @@ export function calculateLRINEC(labs: {
     riskCategory,
     interpretation,
   };
+}
+
+export type LRINECItem = 'crp' | 'wbc' | 'hemoglobin' | 'sodium' | 'creatinine' | 'glucose';
+export const LRINEC_ITEMS: LRINECItem[] = ['crp', 'wbc', 'hemoglobin', 'sodium', 'creatinine', 'glucose'];
+export const LRINEC_ITEM_LABEL: Record<LRINECItem, string> = {
+  crp: 'CRP', wbc: 'WBC', hemoglobin: 'Haemoglobin', sodium: 'Sodium', creatinine: 'Creatinine', glucose: 'Glucose',
+};
+
+/** The analyte each unit-switchable LRINEC result is (for the unit pickers). */
+export const LRINEC_ITEM_ANALYTE: Partial<Record<LRINECItem, AnalyteId>> = { ...LRINEC_ANALYTE };
+/** The published SI units the score defaults to, and the units saved results are stored in. */
+export const LRINEC_SI_UNITS: Record<LRINECUnitItem, string> = { crp: 'mg/L', hemoglobin: 'g/dL', creatinine: 'µmol/L', glucose: 'mmol/L' };
+
+/**
+ * Results typed in the given units, converted to the SI units (rounded to 2
+ * places) for saving. WBC and sodium have one number whatever the unit.
+ */
+export function lrinecLabsToSI(labs: Partial<Record<LRINECItem, number>>, units: LRINECUnits = {}): Partial<Record<LRINECItem, number>> {
+  const out: Partial<Record<LRINECItem, number>> = {};
+  for (const item of LRINEC_ITEMS) {
+    const v = labs[item];
+    if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+    const analyte = LRINEC_ANALYTE[item as LRINECUnitItem];
+    const from = units[item as LRINECUnitItem];
+    const si = analyte && from ? convertUnit(analyte, v, from, LRINEC_SI_UNITS[item as LRINECUnitItem]) : v;
+    out[item] = Math.round(si * 100) / 100;
+  }
+  return out;
+}
+
+export interface PartialLRINEC {
+  /** Points per result entered; null when the result was not entered. */
+  points: Record<LRINECItem, number | null>;
+  /** The total of the results entered. */
+  scoreSoFar: number;
+  /** Results not entered (never read as normal). */
+  missing: LRINECItem[];
+  complete: boolean;
+  /**
+   * The risk band, only when the missing results cannot change it: every
+   * result entered, or already 8 or more (high whatever the rest are).
+   * Null when it is not known yet.
+   */
+  riskCategory: 'low' | 'moderate' | 'high' | null;
+  interpretation: string;
+}
+
+/**
+ * LRINEC from whatever results are entered. A missing result scores nothing
+ * and is listed; the band is given only when the missing results cannot move
+ * it, so an incomplete panel is never reported as low risk.
+ */
+export function scoreLRINECPartial(labs: Partial<Record<LRINECItem, number | null | undefined>>, units: LRINECUnits = {}): PartialLRINEC {
+  const points = {} as Record<LRINECItem, number | null>;
+  const missing: LRINECItem[] = [];
+  for (const item of LRINEC_ITEMS) {
+    const v = labs[item];
+    if (typeof v !== 'number' || !Number.isFinite(v) || v <= 0) { points[item] = null; missing.push(item); continue; }
+    const unit = item === 'wbc' || item === 'sodium' ? undefined : units[item as LRINECUnitItem];
+    points[item] = lrinecPoints(item, v, unit);
+  }
+  const scoreSoFar = LRINEC_ITEMS.reduce((s, i) => s + (points[i] ?? 0), 0);
+  const complete = missing.length === 0;
+  if (complete) {
+    const full = calculateLRINEC(labs as Record<LRINECItem, number>, units);
+    return { points, scoreSoFar, missing, complete, riskCategory: full.riskCategory, interpretation: full.interpretation };
+  }
+  const names = missing.map(i => LRINEC_ITEM_LABEL[i]).join(', ');
+  if (scoreSoFar >= 8) {
+    return { points, scoreSoFar, missing, complete, riskCategory: 'high',
+      interpretation: `LRINEC at least ${scoreSoFar} with ${names} still to come: HIGH RISK whatever they show. EMERGENCY surgical exploration within 1 hour. Do NOT delay for imaging.` };
+  }
+  return { points, scoreSoFar, missing, complete, riskCategory: null,
+    interpretation: `LRINEC incomplete: ${scoreSoFar} from the results entered. Not recorded: ${names}. The risk band is not known until they are in, and a low score so far is not low risk. Clinical hard signs override the score.` };
 }
 
 // ============================================
