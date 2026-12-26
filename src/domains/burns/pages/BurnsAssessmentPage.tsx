@@ -341,10 +341,10 @@ export default function BurnsAssessmentPage() {
           <button
             onClick={() => setShowAIBurnExpert(true)}
             className="btn bg-gradient-to-r from-orange-500 to-red-600 text-white hover:from-orange-600 hover:to-red-700 flex items-center gap-2"
-            title="AI-powered burn assessment using Rule of 9s and Lund-Browder"
+            title="Burn assessment helper using the Rule of 9s and Lund-Browder"
           >
             <Brain size={18} />
-            <span>Burn Expert AI</span>
+            <span>Burn assessment helper</span>
             <Sparkles size={14} className="animate-pulse" />
           </button>
           <button onClick={() => setShowModal(true)} className="btn btn-primary">
@@ -373,7 +373,7 @@ export default function BurnsAssessmentPage() {
             });
             setSelectedAreas(newAreas);
             setShowAIBurnExpert(false);
-            toast.success(`AI Assessment applied: ${analysis.totalTBSA.toFixed(1)}% TBSA (${analysis.severityLevel})`);
+            toast.success(`Assessment applied: ${analysis.totalTBSA.toFixed(1)}% TBSA (${analysis.severityLevel})`);
           }}
           onClose={() => setShowAIBurnExpert(false)}
         />

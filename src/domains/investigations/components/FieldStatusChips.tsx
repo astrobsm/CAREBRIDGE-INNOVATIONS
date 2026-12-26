@@ -18,7 +18,9 @@ export const FieldStatusChips: React.FC<{
   disabled?: boolean;
   /** False where a request cannot be made (a calculator opened without a patient): "Not available" only. */
   allowRequest?: boolean;
-}> = ({ field, status, hasValue, onStatus, disabled, allowRequest = true }) => {
+  /** False where there is no value box to mark (results read from the record): "Request" only. */
+  offerNotAvailable?: boolean;
+}> = ({ field, status, hasValue, onStatus, disabled, allowRequest = true, offerNotAvailable = true }) => {
   if (!isValueField(field)) return null;
   const tests = allowRequest ? requestTestsFor(field) : null;
   // A value typed after "Not available" outranks it (the clerking forms keep the old mark in the answers).
@@ -28,7 +30,7 @@ export const FieldStatusChips: React.FC<{
   const chip = 'inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[11px] leading-none disabled:opacity-50';
   return (
     <div className="flex flex-wrap gap-1.5 mt-1.5" data-testid={`fs-${field.id}`}>
-      {!hasValue && (
+      {!hasValue && offerNotAvailable && (
         <button type="button" disabled={disabled} aria-pressed={na} onClick={() => onStatus(na ? null : { kind: 'na' })}
           className={`${chip} ${na ? 'bg-gray-700 text-white border-gray-700' : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'}`}
           data-testid={`fs-na-${field.id}`}>

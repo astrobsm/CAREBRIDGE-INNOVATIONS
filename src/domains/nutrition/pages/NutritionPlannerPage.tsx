@@ -29,6 +29,8 @@ import FoodDatabaseTab from './planner/FoodDatabaseTab';
 import MealPlanTab from './planner/MealPlanTab';
 import { usePlannerPatient } from './planner/usePlannerPatient';
 import RecordLabStrip from './planner/RecordLabStrip';
+import RequestedTestsPanel from '../../investigations/components/RequestedTestsPanel';
+import { useCalcRequestState } from '../../calculators/requests/calcRequests';
 import { readMealPlanPreset } from '../../surgery/fitness/mealPlanHandoff';
 
 type TabType = 'assessment' | 'foods' | 'meal-plans' | 'calculator';
@@ -79,6 +81,9 @@ export default function NutritionPlannerPage() {
     planner: plannerCatalogue().list.length,
   }), []);
   const ready = !!data && filledFor === data.patient.id;
+  // "Request" marks for results the plan needs: kept for the browser session per patient
+  // (a plan is not one saved form), as the calculators keep theirs.
+  const labRequests = useCalcRequestState(patientId || null, 'nutrition-planner');
 
   return (
     <div className="space-y-4">
@@ -93,8 +98,19 @@ export default function NutritionPlannerPage() {
       </div>
 
       {ready && data && (
-        <RecordLabStrip labs={data.labs} patient={patient} context={context}
-          onApply={option => setContext(c => ({ ...c, [option]: true }))} />
+        <>
+          <RecordLabStrip labs={data.labs} patient={patient} context={context}
+            onApply={option => setContext(c => ({ ...c, [option]: true }))} requests={labRequests} />
+          <RequestedTestsPanel
+            patientId={data.patient.id}
+            patient={data.patient}
+            answers={labRequests.map}
+            sourceKey={labRequests.sourceKey}
+            ensureSaved={async () => ({ sourceKey: labRequests.sourceKey })}
+            context="Requested from the nutrition planner"
+            sourceLabel="nutrition plan"
+          />
+        </>
       )}
 
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
