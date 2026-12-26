@@ -78,12 +78,14 @@ const optionalNumberField = {
 
 const vitalsSchema = z
   .object({
-    temperature: z.number().min(30).max(45),
-    pulse: z.number().min(20).max(250),
-    respiratoryRate: z.number().min(5).max(60),
-    bloodPressureSystolic: z.number().min(50).max(300),
-    bloodPressureDiastolic: z.number().min(30).max(200),
-    oxygenSaturation: z.number().min(50).max(100),
+    // Required, and blank until measured: the form used to start at 36.5 / 72 /
+    // 16 / 120/80 / 98, so an untouched box saved a normal reading nobody took.
+    temperature: z.number({ invalid_type_error: 'Enter the temperature' }).min(30).max(45),
+    pulse: z.number({ invalid_type_error: 'Enter the pulse' }).min(20).max(250),
+    respiratoryRate: z.number({ invalid_type_error: 'Enter the respiratory rate' }).min(5).max(60),
+    bloodPressureSystolic: z.number({ invalid_type_error: 'Enter the systolic pressure' }).min(50).max(300),
+    bloodPressureDiastolic: z.number({ invalid_type_error: 'Enter the diastolic pressure' }).min(30).max(200),
+    oxygenSaturation: z.number({ invalid_type_error: 'Enter the oxygen saturation' }).min(50).max(100),
     weight: z.number().min(0.5).max(500).optional(),
     height: z.number().min(20).max(300).optional(),
     // When the patient cannot be weighed or stood: heel to knee, and mid-upper arm circumference.
@@ -226,12 +228,7 @@ export default function VitalsPage() {
   } = useForm<VitalsFormData>({
     resolver: zodResolver(vitalsSchema),
     defaultValues: {
-      temperature: 36.5,
-      pulse: 72,
-      respiratoryRate: 16,
-      bloodPressureSystolic: 120,
-      bloodPressureDiastolic: 80,
-      oxygenSaturation: 98,
+      // No vital is pre-filled: each is typed from the reading actually taken.
       // Start in whichever unit this user last worked in.
       bloodGlucoseUnit: loadGlucoseUnitPreference(),
       vitalsTakenDate: defaultDate,

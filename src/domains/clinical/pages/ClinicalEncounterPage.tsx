@@ -50,6 +50,9 @@ import { syncRecord } from '../../../services/cloudSyncService';
 import PreviousPlansReviewGuard, { type AckSummary } from '../../../components/clinical/PreviousPlansReviewGuard';
 import { VoiceDictation, ExportOptionsModal } from '../../../components/common';
 import StructuredHistory, { type StructuredHistoryValue } from '../components/StructuredHistory';
+import RequestedTestsPanel, { requestAndPrint } from '../../investigations/components/RequestedTestsPanel';
+import { collectRequested } from '../../investigations/fieldStatus';
+import type { RequestLine } from '../../investigations/reviewRequests';
 import { consultationChooserHref } from '../../patients/patientHubLinks';
 import { formatDate } from '../../../utils/formatDate';
 import { ENCOUNTER_TYPES, ENCOUNTER_TYPE_IDS } from '../data/encounterTypes';
@@ -468,6 +471,13 @@ export default function ClinicalEncounterPage() {
    * from the mode banner; the classic form below stays available.
    */
   const [structured, setStructured] = useState<StructuredHistoryValue | null>(null);
+  /**
+   * Tests the clinician pressed "Request" for in the guided history, as ticked
+   * in the "Tests requested" panel above Save Encounter. The encounter saves
+   * once, as completed, so they are requested when it saves (owner, 26 Dec 2026).
+   */
+  const [requestLines, setRequestLines] = useState<RequestLine[]>([]);
+  const hasRequested = useMemo(() => collectRequested(structured?.answers).length > 0, [structured]);
 
   const chiefComplaint = watch('chiefComplaint') || '';
   const historyOfPresentIllness = watch('historyOfPresentIllness') || '';
@@ -683,6 +693,23 @@ export default function ClinicalEncounterPage() {
 
       await db.clinicalEncounters.add(encounter);
       await syncRecord('clinicalEncounters', encounter as unknown as Record<string, unknown>);
+
+      // The tests requested in the guided history: one request, the request PDF
+      // downloads. A failure here never undoes the saved encounter.
+      if (structured && hasRequested && requestLines.length) {
+        try {
+          await requestAndPrint({
+            patientId, hospitalId: encounter.hospitalId, encounterId: encounter.id,
+            sourceKey: `encounter:${encounter.id}`,
+            diagnosis: encounter.chiefComplaint?.slice(0, 120) || undefined,
+            context: 'Requested during: Clinical encounter',
+            lines: requestLines,
+          }, user, { patient: patient ?? undefined, hospitalName: encounterHospital.hospital?.name });
+        } catch (e) {
+          console.error('Encounter requests failed:', e);
+          toast.error('The encounter is saved, but the tests could not be requested. Request them from the Investigations page.');
+        }
+      }
       
       // Fetch recent investigations and prescriptions for this patient
       const recentInvestigations = await db.investigations
@@ -1805,6 +1832,14 @@ export default function ClinicalEncounterPage() {
               setPlanAckSummary(summary);
             }}
           />
+        )}
+
+        {/* Tests requested in the guided history: requested when the encounter saves. */}
+        {patientId && structured && hasRequested && (
+          <RequestedTestsPanel patientId={patientId} patient={patient ?? undefined} answers={structured.answers}
+            sourceKey={null} requestOn={plansAcknowledged ? 'Save Encounter' : 'Save Encounter (after the prior plans are reviewed)'}
+            onLines={setRequestLines} context="Requested during: Clinical encounter" sourceLabel="encounter"
+            hospitalId={encounterHospital.hospitalId} hospitalName={encounterHospital.hospital?.name} />
         )}
 
         {/* Submit Button */}

@@ -32,6 +32,9 @@ import { DopplerCapture } from './DopplerCapture';
 import ScoredToolPicker from '../../../../components/clinical/ScoredToolPicker';
 import { DASI_TOOL, FOUR_AT_TOOL, MNA_SF_TOOL, MUST_TOOL, STRONG_KIDS_TOOL, totalAfterPick } from '../../../../components/clinical/scoredTools';
 import { CLINICAL_FRAILTY_SCALE } from '../../../home-care/ageProfile';
+import { MapFieldChips } from '../../../investigations/components/MapFieldChips';
+import RequestedTestsPanel from '../../../investigations/components/RequestedTestsPanel';
+import { readStatus, statusPhrase } from '../../../investigations/fieldStatus';
 
 export interface SurgicalFitnessSheetProps {
   open: boolean;
@@ -171,8 +174,9 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
   const signKey = assessment ? fitnessSignKey(assessment.verdict, note, includeHivExport) : '';
   const signed = signOffValid(signOff, signKey) ? signOff : null;
 
-  const save = async (withSignOff: SignOff | null = signed): Promise<boolean> => {
-    if (!inputs || !assessment || !user) { toast.error('Sign in to save.'); return false; }
+  /** Saves and returns the saved assessment's id, or null. */
+  const save = async (withSignOff: SignOff | null = signed): Promise<string | null> => {
+    if (!inputs || !assessment || !user) { toast.error('Sign in to save.'); return null; }
     try {
       const { saveFitnessAssessment } = await import('../store');
       const row = await saveFitnessAssessment({
@@ -182,8 +186,8 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
       });
       setSavedId(row.id); setSavedAt(row.calculatedAt);
       toast.success(surgeryId ? 'Saved with the surgery' : 'Saved to the patient record');
-      return true;
-    } catch (e) { toast.error(e instanceof Error ? e.message : 'Save failed'); return false; }
+      return row.id;
+    } catch (e) { toast.error(e instanceof Error ? e.message : 'Save failed'); return null; }
   };
 
   const signNow = async () => {
@@ -253,6 +257,14 @@ function SheetBody({ patientId, surgeryId, surgery, onInsert, close }: SurgicalF
           </>
         )}
         {tab === 'inputs' && <InputsPanel inputs={inputs} base={base!} overrides={overrides} patch={patch} setOverrides={setOverrides} missing={missingKeys} online={online} ctx={ctx} perfusion={!!assessment.domains.find(d => d.id === 'perfusion')?.applicable} />}
+        {tab === 'inputs' && (
+          <RequestedTestsPanel patientId={patientId} patient={patient ?? undefined} answers={overrides.fieldStatus ?? {}}
+            sourceKey={savedId ? `fitness:${savedId}` : null} signed={!!signed} sourceLabel="assessment"
+            ensureSaved={async () => { const id = signed ? savedId : await save(); return id ? { sourceKey: `fitness:${id}` } : null; }}
+            context={`Requested during: Surgical fitness assessment${inputs.procedure.name ? ` for ${inputs.procedure.name}` : ''}`}
+            diagnosis={inputs.procedure.name ? `Pre-operative: ${inputs.procedure.name}` : 'Pre-operative assessment'}
+            hospitalId={patient?.registeredHospitalId || user?.hospitalId} />
+        )}
         {tab === 'note' && (
           <div className="space-y-2">
             <textarea className="w-full border rounded-lg p-2 text-sm font-mono" rows={18} value={note} onChange={e => { setNote(e.target.value); setNoteEdited(true); }} aria-label="Recommended note" />
@@ -409,7 +421,7 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
 
   const staleBadge = (k: LabKey) => {
     const d = inputs.labs[k];
-    if (!d) return <span className="text-xs text-amber-700">missing</span>;
+    if (!d) return <span className="text-xs text-amber-700">{statusPhrase(readStatus(overrides.fieldStatus, `fitness.${k}`)) ?? 'missing'}</span>;
     const age = ageInDays(d.at, now);
     const win = LAB_META[k].staleDays;
     return <span className="text-xs text-gray-500">{d.at ? `${d.at.slice(0, 10)} · ${age}d` : 'no date'} · {d.source === 'clinician' ? 'entered here' : d.sourceLabel ?? 'record'}{age != null && age > win ? <b className="text-amber-700"> · STALE (&gt;{win}d)</b> : null}</span>;
@@ -462,6 +474,9 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
                     </>
                   )}
                 </div>
+                <MapFieldChips map={overrides.fieldStatus ?? {}} onMap={next => patch({ fieldStatus: next })}
+                  field={{ id: `fitness.${k}`, label: LAB_META[k].label, kind: 'number', unit: LAB_META[k].unit }}
+                  hasValue={d?.value != null} onClearValue={() => { if (overrides.labs?.[k]) patch({ labs: { [k]: null } }); }} />
                 <div className="flex items-center gap-2">
                   {staleBadge(k)}
                   {overrides.labs?.[k] !== undefined && fromRecord && <button type="button" className="text-xs underline ml-auto" onClick={() => setOverrides(o => { const labs = { ...o.labs }; delete labs[k]; return { ...o, labs }; })}>Use record value ({fromRecord.value})</button>}
