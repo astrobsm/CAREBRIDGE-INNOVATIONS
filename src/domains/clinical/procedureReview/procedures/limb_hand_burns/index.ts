@@ -13,6 +13,7 @@ import { nerveRepairHandTrauma } from './nerveRepairHandTrauma';
 import { burnsExcisionGrafting } from './burnsExcisionGrafting';
 import { necrotisingSoftTissueInfection } from './necrotisingSoftTissueInfection';
 import { npwt } from './npwt';
+import { handInfectionReview } from './handInfectionReview';
 
 export const LIMB_HAND_BURNS_MODULES: ProcedureModule[] = [
   diabeticFootDebridement,
@@ -23,4 +24,5 @@ export const LIMB_HAND_BURNS_MODULES: ProcedureModule[] = [
   burnsExcisionGrafting,
   necrotisingSoftTissueInfection,
   npwt,
+  handInfectionReview,
 ];

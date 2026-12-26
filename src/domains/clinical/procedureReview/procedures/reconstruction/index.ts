@@ -11,7 +11,8 @@ import { freeFlap } from './freeFlap';
 import { pressureSoreFlap } from './pressureSoreFlap';
 import { scalpReconstruction } from './scalpReconstruction';
 import { contractureRelease } from './contractureRelease';
+import { pressureSoreReview } from './pressureSoreReview';
 
 export const RECONSTRUCTION_MODULES: ProcedureModule[] = [
-  skinGraft, localRegionalFlap, freeFlap, pressureSoreFlap, scalpReconstruction, contractureRelease,
+  skinGraft, localRegionalFlap, freeFlap, pressureSoreFlap, scalpReconstruction, contractureRelease, pressureSoreReview,
 ];

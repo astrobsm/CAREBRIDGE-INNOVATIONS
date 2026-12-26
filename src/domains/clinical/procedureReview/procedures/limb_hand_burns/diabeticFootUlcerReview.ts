@@ -22,6 +22,7 @@ import { G, L, P } from '../../ruleKit';
 import { namespaceAdapter } from '../../condition/adapt';
 import { defineConditionModule } from '../../condition/define';
 import type { ConditionDiagnosis } from '../../condition/types';
+import { NSAID_BLOCK_TEXT, nsaidBlockAlways, OSTEO_TYPE_OPTIONS, osteoTypeOf } from '../../condition/shared';
 import { DIABETIC_FOOT_PARTS as DF, diabeticFootDebridement } from './diabeticFootDebridement';
 import { dfuAntibioticInput, dfuAntibiotics } from './dfuAntibiotics';
 
@@ -56,6 +57,10 @@ const CONTEXT: EncounterSection = {
         { value: 'bone', label: 'Bone involved, no necrosis' },
         { value: 'bone_necrosis', label: 'Bone necrosis' },
       ],
+    },
+    {
+      id: f('osteo_type'), label: 'If osteomyelitis is found: acute or chronic', kind: 'select', options: OSTEO_TYPE_OPTIONS,
+      help: 'Sets the diagnosis code. Asked directly (owner decision 26 Dec), not inferred from the time to presentation.',
     },
   ],
 };
@@ -126,10 +131,11 @@ export function dfuDiagnoses(ctx: PlanContext): ConditionDiagnosis[] {
       goal: L('Control the infection: drainage and debridement where needed, antibiotics by culture', `IWGDF/IDSA grade ${g} (IWGDF/IDSA 2023)`) });
   }
   if (osteoConfirmed(ctx)) {
-    const pres = a[f('presentation')];
-    const kind = pres === 'over_4w' ? '6' : pres === 'under_1w' || pres === '1_4w' ? '1' : null;
-    out.push({ problem: 'Osteomyelitis of the foot', code: side && kind ? `M86.${kind}7${side}` : undefined,
-      why: `Osteomyelitis on ${isOneOf(a, f('bone_sample'), 'positive') ? 'bone sample' : isOneOf(a, f('mri'), 'osteomyelitis') ? 'MRI' : 'X-ray'}${kind ? (kind === '6' ? ', over 4 weeks (chronic)' : ', under 4 weeks (acute)') : '; record the time to presentation to code it'}`,
+    // Acute or chronic is asked directly (owner decision 26 Dec); "Not known" codes M86.9.
+    const t = osteoTypeOf(a, f('osteo_type'));
+    const code = t === 'unknown' ? 'M86.9' : t && side ? `M86.${t === 'chronic' ? '6' : '1'}7${side}` : undefined;
+    out.push({ problem: 'Osteomyelitis of the foot', code,
+      why: `Osteomyelitis on ${isOneOf(a, f('bone_sample'), 'positive') ? 'bone sample' : isOneOf(a, f('mri'), 'osteomyelitis') ? 'MRI' : 'X-ray'}${t == null ? '; answer whether it is acute or chronic to code it' : t === 'unknown' ? ', acute or chronic not known' : `, ${t}`}${t && t !== 'unknown' && !side ? '; record the foot to code it' : ''}`,
       goal: L('Remove the infected bone, or 6 weeks of antibiotics for a forefoot osteomyelitis without abscess or necrosis', 'Diabetic foot osteomyelitis (IWGDF/IDSA 2023)') });
   }
   return out;
@@ -207,9 +213,11 @@ const base: ProcedureModule = {
     follow_up: [CONTEXT, ...dfSections('follow_up')],
   },
   includeCore: { wound_review: ['tetanus'], follow_up: ['wound_assessment', 'healing_barriers'] },
-  carryForward: [...DF.carryForward.map(A.toNew), f('diabetes_type'), f('ulcer_depth')],
+  carryForward: [...DF.carryForward.map(A.toNew), f('diabetes_type'), f('ulcer_depth'), f('osteo_type')],
   scores: DF.scores.map(A.score),
-  planRules: [goals, investigations, debridement, counselling, ...DF.rules.map(A.rule)],
+  planRules: [goals, investigations, debridement, counselling, nsaidBlockAlways, ...DF.rules.map(A.rule)],
+  // Owner decision 26 Dec: never a regular NSAID in this review, whatever the kidney function.
+  avoidNsaids: () => NSAID_BLOCK_TEXT,
   therapeuticAntibiotics: c => isOneOf(c.answers, f('infection_grade'), '2', '3', '4') ? `Diabetic foot infection grade ${String(c.answers[f('infection_grade')])}: treatment-course antibiotics (IWGDF/IDSA 2023)` : null,
   followUp: {
     wound_review: [

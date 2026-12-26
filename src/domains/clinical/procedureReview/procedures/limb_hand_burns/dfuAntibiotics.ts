@@ -53,12 +53,19 @@ export interface DfuAntibioticInput {
   osteomyelitis: boolean;
   /** Risk questions left blank (the suggestion cannot use them). */
   unanswered: string[];
+  /**
+   * For other conditions reusing this engine (pressure injury): what the
+   * grade stands for, e.g. "Spreading infection of a pressure injury",
+   * and the guideline it rests on. Default: the IWGDF/IDSA grade.
+   */
+  reason?: string;
+  basis?: string;
 }
 
 const renalNote = (crcl: number | null) => (crcl == null ? 'kidney function not known: check creatinine before the second dose' : undefined);
 
 /** Each drug, adjusted for the kidneys. */
-function coAmoxiclav(route: 'oral' | 'IV', crcl: number | null, duration: string): RxSpec {
+export function coAmoxiclav(route: 'oral' | 'IV', crcl: number | null, duration: string): RxSpec {
   const low = crcl != null && crcl < 30;
   if (route === 'oral') {
     return { name: 'Co-amoxiclav', drugId: 'amoxicillin_clavulanate', dose: '625 mg', frequency: low ? 'bd' : 'tds', route, duration,
@@ -68,7 +75,7 @@ function coAmoxiclav(route: 'oral' | 'IV', crcl: number | null, duration: string
     ? { name: 'Co-amoxiclav', drugId: 'amoxicillin_clavulanate', dose: '600 mg', frequency: 'q12h', route, duration, note: `creatinine clearance ${crcl} mL/min: after a 1.2 g first dose` }
     : { name: 'Co-amoxiclav', drugId: 'amoxicillin_clavulanate', dose: '1.2 g', frequency: 'q8h', route, duration, note: renalNote(crcl) };
 }
-function ciprofloxacin(route: 'oral' | 'IV', crcl: number | null, duration: string): RxSpec {
+export function ciprofloxacin(route: 'oral' | 'IV', crcl: number | null, duration: string): RxSpec {
   const low = crcl != null && crcl < 30;
   return route === 'oral'
     ? { name: 'Ciprofloxacin', drugId: 'ciprofloxacin', dose: '500 mg', frequency: low ? 'od' : 'bd', route, duration,
@@ -76,7 +83,7 @@ function ciprofloxacin(route: 'oral' | 'IV', crcl: number | null, duration: stri
     : { name: 'Ciprofloxacin', drugId: 'ciprofloxacin', dose: '400 mg', frequency: low ? 'od' : 'q12h', route, duration,
       note: low ? `creatinine clearance ${crcl} mL/min: once daily` : renalNote(crcl) };
 }
-function meropenem(crcl: number | null, duration: string): RxSpec {
+export function meropenem(crcl: number | null, duration: string): RxSpec {
   const base = { name: 'Meropenem', drugId: 'meropenem', route: 'IV' as const, duration };
   if (crcl == null) return { ...base, dose: '1 g', frequency: 'q8h', note: renalNote(crcl) };
   if (crcl < 10) return { ...base, dose: '500 mg', frequency: 'od', note: `creatinine clearance ${crcl} mL/min` };
@@ -84,14 +91,14 @@ function meropenem(crcl: number | null, duration: string): RxSpec {
   if (crcl <= 50) return { ...base, dose: '1 g', frequency: 'q12h', note: `creatinine clearance ${crcl} mL/min` };
   return { ...base, dose: '1 g', frequency: 'q8h' };
 }
-const ceftriaxone = (duration: string): RxSpec => ({ name: 'Ceftriaxone', drugId: 'ceftriaxone', dose: '2 g', frequency: 'od', route: 'IV', duration });
-const metronidazole = (duration: string): RxSpec => ({ name: 'Metronidazole', drugId: 'metronidazole', dose: '500 mg', frequency: 'q8h', route: 'IV', duration });
-const clindamycin = (route: 'oral' | 'IV', duration: string): RxSpec => route === 'oral'
+export const ceftriaxone = (duration: string): RxSpec => ({ name: 'Ceftriaxone', drugId: 'ceftriaxone', dose: '2 g', frequency: 'od', route: 'IV', duration });
+export const metronidazole = (duration: string): RxSpec => ({ name: 'Metronidazole', drugId: 'metronidazole', dose: '500 mg', frequency: 'q8h', route: 'IV', duration });
+export const clindamycin = (route: 'oral' | 'IV', duration: string): RxSpec => route === 'oral'
   ? { name: 'Clindamycin', drugId: 'clindamycin', dose: '300 mg', frequency: 'qds', route, duration, note: 'stop and report diarrhoea' }
   : { name: 'Clindamycin', drugId: 'clindamycin', dose: '600 mg', frequency: 'q8h', route, duration, note: 'stop and report diarrhoea' };
-const cloxacillin = (duration: string): RxSpec => ({ name: 'Cloxacillin', drugId: 'cloxacillin', dose: '500 mg', frequency: 'qds', route: 'oral', duration, instructions: 'An hour before food' });
-const doxycycline = (duration: string): RxSpec => ({ name: 'Doxycycline', drugId: 'doxycycline', dose: '100 mg', frequency: 'bd', route: 'oral', duration, instructions: 'With a full glass of water, sitting up' });
-function vancomycin(weightKg: number | null, crcl: number | null, duration: string): RxSpec | null {
+export const cloxacillin = (duration: string): RxSpec => ({ name: 'Cloxacillin', drugId: 'cloxacillin', dose: '500 mg', frequency: 'qds', route: 'oral', duration, instructions: 'An hour before food' });
+export const doxycycline = (duration: string): RxSpec => ({ name: 'Doxycycline', drugId: 'doxycycline', dose: '100 mg', frequency: 'bd', route: 'oral', duration, instructions: 'With a full glass of water, sitting up' });
+export function vancomycin(weightKg: number | null, crcl: number | null, duration: string): RxSpec | null {
   if (weightKg == null) return null;
   const mg = Math.min(2000, Math.round((15 * weightKg) / 250) * 250);
   return { name: 'Vancomycin', drugId: 'vancomycin', dose: `${mg} mg`, frequency: 'q12h', route: 'IV', duration,
@@ -102,7 +109,8 @@ export function dfuAntibiotics(ctx: PlanContext, i: ConditionInputs, x: DfuAntib
   const out = (...items: RuleLine[]): PlanContribution => ({ general: [G(HEADING, ...items)] });
   if (x.grade == null) return out(L('Record the IWGDF/IDSA infection grade to choose the antibiotic', 'Infection grade not recorded', 'urgent'));
   if (x.grade === '1') return null;
-  const gradeWhy = `IWGDF/IDSA grade ${x.grade}`;
+  const gradeWhy = x.reason ?? `IWGDF/IDSA grade ${x.grade}`;
+  const basis = x.basis ?? 'IWGDF/IDSA 2023';
   if (i.ageYears == null || i.ageYears < 16) {
     return out(L('Child or age not recorded: antibiotic and dose by weight from the BNF for Children, with the paediatric team', `${gradeWhy}; ${i.ageYears == null ? 'age not recorded' : `age ${i.ageYears}`}`, 'urgent'));
   }
@@ -118,7 +126,7 @@ export function dfuAntibiotics(ctx: PlanContext, i: ConditionInputs, x: DfuAntib
   const crcl = i.crcl;
   const soft = x.grade === '2' ? '7 days, then review (up to 14)' : '14 days, then review; IV to oral when improving';
   const duration = x.osteomyelitis ? '6 weeks if the infected bone is not removed' : soft;
-  const why = `${gradeWhy}${x.osteomyelitis ? '; osteomyelitis' : ''} (IWGDF/IDSA 2023; empirical until deep-tissue culture)`;
+  const why = `${gradeWhy}${x.osteomyelitis ? '; osteomyelitis' : ''} (${basis}; empirical until deep-tissue culture)`;
   const regimen: RxSpec[] = [];
   const notes: RuleLine[] = [];
   const noQuinolone = (reason: string) => notes.push(L(`${reason}: Gram-negative cover chosen with microbiology (no ciprofloxacin in pregnancy)`, `${why}; pregnant or possibly pregnant`, 'urgent'));
@@ -171,7 +179,7 @@ export function dfuAntibiotics(ctx: PlanContext, i: ConditionInputs, x: DfuAntib
 
   const lines: RuleLine[] = regimen.map(r => RX(r, why, x.grade === '2' ? 'routine' : 'urgent'));
   lines.push(...notes);
-  lines.push(L(x.grade === '2' ? 'Review in 2–3 days: stop or narrow if the infection has settled or the culture allows' : 'Narrow the antibiotics to the deep-tissue or bone culture at 48–72 hours', `${gradeWhy} (IWGDF/IDSA 2023)`));
+  lines.push(L(x.grade === '2' ? 'Review in 2–3 days: stop or narrow if the infection has settled or the culture allows' : 'Narrow the antibiotics to the deep-tissue or bone culture at 48–72 hours', `${gradeWhy} (${basis})`));
   if (x.unanswered.length) lines.push(L(`Answer ${x.unanswered.join(', ')}: the suggestion above does not cover them yet`, `${gradeWhy}; risk questions blank`, 'urgent'));
   if (allergy === 'other') lines.push(L('Another antibiotic allergy is recorded: check each antibiotic above against the allergy list', 'Antibiotic allergy (other)', 'urgent'));
   return out(...lines);

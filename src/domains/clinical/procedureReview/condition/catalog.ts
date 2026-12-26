@@ -14,10 +14,10 @@ export interface ConditionReviewEntry {
 
 export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   { moduleId: 'diabetic_foot_ulcer_review', label: 'Diabetic foot ulcer', built: true },
-  { moduleId: 'pressure_sore_review', label: 'Pressure sore', built: false },
+  { moduleId: 'pressure_sore_review', label: 'Pressure sore', built: true },
   { moduleId: 'tendon_injury_upper_limb_review', label: 'Tendon injury – upper limb', built: false },
   { moduleId: 'tendon_injury_lower_limb_review', label: 'Tendon injury – lower limb', built: false },
-  { moduleId: 'hand_infection_review', label: 'Hand infection', built: false },
+  { moduleId: 'hand_infection_review', label: 'Hand infection', built: true },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>
