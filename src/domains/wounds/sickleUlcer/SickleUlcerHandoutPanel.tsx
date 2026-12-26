@@ -46,7 +46,7 @@ export const SickleUlcerHandoutPanel: React.FC<{ result: ScuResult }> = ({ resul
         <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-0.5" data-testid="scu-handout-confirm" />
         <span>I have confirmed these doses. Without this tick the handout prints no doses.</span>
       </label>
-      {language !== 'en' && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-1.5">Have a fluent speaker check this before use. In the PDF, letters with a dot below (and Hausa hooked letters) print as the plain letter.</p>}
+      {language !== 'en' && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-1.5">Have a fluent speaker check this before use.</p>}
       <div className="border rounded-lg p-2 text-xs space-y-1.5 bg-gray-50 max-h-72 overflow-y-auto" data-testid="scu-handout-preview">
         <p className="font-semibold text-sm">{handout.title}</p>
         <p>{handout.intro}</p>

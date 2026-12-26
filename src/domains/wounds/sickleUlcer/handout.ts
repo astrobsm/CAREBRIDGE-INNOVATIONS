@@ -256,7 +256,14 @@ export interface Handout {
   languageLabel: string;
   title: string;
   intro: string;
-  sections: { title: string; bullets: string[] }[];
+  sections: {
+    title: string;
+    bullets: string[];
+    /** Start this section on a new page (the condition handouts' meal plan). */
+    newPage?: boolean;
+    /** A plain line under the title, before the bullets. */
+    lead?: string;
+  }[];
   /** Cups a day for the tick chart; null = no chart (no target set). */
   chartCups: number | null;
   chartTitle: string;
@@ -265,6 +272,12 @@ export interface Handout {
   nextVisit: string;
   /** English notes for the clinic, printed small at the foot. */
   notes: string[];
+  /** Allow more than one page at full size (the sickle cell handout shrinks to one page). */
+  flow?: boolean;
+  /** The cup chart follows this section (default 1, the goals). */
+  chartAfter?: number;
+  /** File name start (default leg-ulcer-handout). */
+  fileStem?: string;
 }
 
 /** dd/mm/yyyy, language-neutral. */
