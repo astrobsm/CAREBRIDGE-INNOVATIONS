@@ -11,19 +11,49 @@
  * requested again. Afterwards the requests made from this review are listed,
  * each with a reprint button. Once the review is signed the panel only
  * reprints: new requests are made before signing.
+ *
+ * A form that saves once, as completed (the encounter page, a transfusion
+ * request), passes `requestOn` with the name of its own save button: the
+ * panel then has no button of its own, and hands the ticked lines up
+ * (`onLines`) for the form to request when it saves (requestAndPrint).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { FlaskConical, Loader2, Printer } from 'lucide-react';
 import { useAuth } from '../../../contexts/AuthContext';
 import { db } from '../../../database';
-import type { InvestigationRequestBundle, Patient } from '../../../types';
+import type { InvestigationRequestBundle, Patient, User } from '../../../types';
 import { catalogEntry } from '../fieldRequests';
 import { collectRequested } from '../fieldStatus';
-import { bundlesForSource, createRequestsFromReview, openRequestsFor, type OpenRequest } from '../reviewRequests';
+import { bundlesForSource, createRequestsFromReview, openRequestsFor, type CreateRequestsInput, type CreateRequestsResult, type OpenRequest, type RequestLine } from '../reviewRequests';
 import { buildInvestigationRequestPdf, investigationRequestFileName } from '../requestPdf';
 
 export interface SavedSource { encounterId?: string; sourceKey: string }
+
+/** The request PDF for a bundle, downloaded; false when it could not be made. */
+export async function printRequestBundle(b: InvestigationRequestBundle, patientId: string, opts: { patient?: Patient; hospitalName?: string } = {}): Promise<boolean> {
+  try {
+    const p = opts.patient ?? await db.patients.get(patientId);
+    if (!p) { toast.error('The patient record is not on this device, so the PDF could not be made'); return false; }
+    buildInvestigationRequestPdf(b, p, { hospitalName: opts.hospitalName }).save(investigationRequestFileName(p, b));
+    return true;
+  } catch (e) {
+    console.error(e);
+    toast.error('Could not make the request PDF');
+    return false;
+  }
+}
+
+/** Create the requests, download the PDF and say what happened (the panel's button, or a form's own save). */
+export async function requestAndPrint(input: CreateRequestsInput, user: User, opts: { patient?: Patient; hospitalName?: string } = {}): Promise<CreateRequestsResult> {
+  const res = await createRequestsFromReview(input, user);
+  for (const b of res.bundles) await printRequestBundle(b, input.patientId, opts);
+  const n = res.bundles.reduce((k, b) => k + b.items.length, 0);
+  const u = res.bundles.reduce((k, b) => k + b.items.filter(i => i.priority === 'urgent').length, 0);
+  if (n) toast.success(`${n} test${n === 1 ? '' : 's'} requested${u ? ` (${u} urgent)` : ''}; the request PDF is downloading`);
+  if (res.skipped.length) toast(`${res.skipped.length} already requested, not requested again`);
+  return res;
+}
 
 const day = (d: Date) => d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -35,8 +65,14 @@ export const RequestedTestsPanel: React.FC<{
   answers: unknown;
   /** The review's source key when it has been saved, else null. */
   sourceKey: string | null;
-  /** Save the review (or clerking) and return its ids; null when it could not be saved. */
-  ensureSaved: () => Promise<SavedSource | null>;
+  /** Save the review (or clerking) and return its ids; null when it could not be saved. Not used with requestOn. */
+  ensureSaved?: () => Promise<SavedSource | null>;
+  /**
+   * The form's own save button ("Save Encounter"): no button here; the ticked
+   * lines go to onLines and the form requests them when it saves.
+   */
+  requestOn?: string;
+  onLines?: (lines: RequestLine[]) => void;
   /** Printed as the request's clinical notes, e.g. "Requested during: Wound review". */
   context: string;
   diagnosis?: string;
@@ -49,7 +85,7 @@ export const RequestedTestsPanel: React.FC<{
   sourceModule?: InvestigationRequestBundle['sourceModule'];
   /** What the form is called in the panel's lines ("review", "assessment", "calculation"). */
   sourceLabel?: string;
-}> = ({ patientId, patient, answers, sourceKey, ensureSaved, context, diagnosis, hospitalId, hospitalName, disabled, signed, sourceModule, sourceLabel = 'review' }) => {
+}> = ({ patientId, patient, answers, sourceKey, ensureSaved, context, diagnosis, hospitalId, hospitalName, disabled, signed, sourceModule, sourceLabel = 'review', requestOn, onLines }) => {
   const { user } = useAuth();
   const requested = useMemo(() => collectRequested(answers), [answers]);
   const codesKey = requested.map(r => r.code).join(',');
@@ -69,38 +105,26 @@ export const RequestedTestsPanel: React.FC<{
     return () => { live = false; };
   }, [patientId, codesKey, sourceKey, refresh]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (!requested.length && !made.length) return null;
-
   const pending = requested.filter(r => !open.has(r.code));
   const chosen = pending.filter(r => !untick.has(r.code));
+  const lines: RequestLine[] = chosen.map(r => ({ code: r.code, priority: urgent.has(r.code) ? 'urgent' : 'routine', note: notes[r.code], fieldIds: r.fieldIds }));
+  const linesKey = JSON.stringify(lines);
+  useEffect(() => { if (requestOn) onLines?.(signed ? [] : lines); }, [linesKey, requestOn, signed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const print = async (b: InvestigationRequestBundle) => {
-    try {
-      const p = patient ?? await db.patients.get(patientId);
-      if (!p) { toast.error('The patient record is not on this device, so the PDF could not be made'); return; }
-      buildInvestigationRequestPdf(b, p, { hospitalName }).save(investigationRequestFileName(p, b));
-    } catch (e) {
-      console.error(e);
-      toast.error('Could not make the request PDF');
-    }
-  };
+  if (!requested.length && !made.length) return null;
+
+  const print = (b: InvestigationRequestBundle) => printRequestBundle(b, patientId, { patient, hospitalName });
 
   const create = async () => {
-    if (!user || !chosen.length || signed) return;
+    if (!user || !chosen.length || signed || !ensureSaved) return;
     setBusy(true);
     try {
       const saved = await ensureSaved();
       if (!saved) return;
-      const res = await createRequestsFromReview({
+      await requestAndPrint({
         patientId, hospitalId, encounterId: saved.encounterId, sourceKey: saved.sourceKey,
-        diagnosis, context, sourceModule,
-        lines: chosen.map(r => ({ code: r.code, priority: urgent.has(r.code) ? 'urgent' : 'routine', note: notes[r.code], fieldIds: r.fieldIds })),
-      }, user);
-      for (const b of res.bundles) await print(b);
-      const n = res.bundles.reduce((k, b) => k + b.items.length, 0);
-      const u = res.bundles.reduce((k, b) => k + b.items.filter(i => i.priority === 'urgent').length, 0);
-      if (n) toast.success(`${n} test${n === 1 ? '' : 's'} requested${u ? ` (${u} urgent)` : ''}; the request PDF is downloading`);
-      if (res.skipped.length) toast(`${res.skipped.length} already requested, not requested again`);
+        diagnosis, context, sourceModule, lines,
+      }, user, { patient, hospitalName });
       setRefresh(x => x + 1);
     } catch (e) {
       console.error(e);
@@ -159,7 +183,12 @@ export const RequestedTestsPanel: React.FC<{
           Create requests before signing. This one is signed, so it can only reprint the requests it made.
         </p>
       )}
-      {pending.length > 0 && !signed && (
+      {pending.length > 0 && !signed && requestOn && (
+        <p className="text-xs text-teal-900 bg-teal-50 border border-teal-200 rounded-lg px-2 py-1.5" data-testid="rq-on-save">
+          The ticked tests ({chosen.length}) are requested, and the request PDF downloads, when you press &ldquo;{requestOn}&rdquo;.
+        </p>
+      )}
+      {pending.length > 0 && !signed && !requestOn && (
         <button type="button" onClick={() => { void create(); }} disabled={busy || disabled || !chosen.length || !user}
           className="px-4 py-2 bg-teal-700 text-white rounded-lg text-sm flex items-center gap-2 disabled:opacity-50" data-testid="rq-create">
           {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Printer className="w-4 h-4" />} Create requests and print ({chosen.length})

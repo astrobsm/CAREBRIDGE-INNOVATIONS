@@ -61,10 +61,28 @@ const BY_ID: Record<string, Array<string | FieldTest>> = {
   'limb_salvage.mri': ['mri_osteo'],
   'limb_salvage.bone_biopsy': ['bone_biopsy_culture'],
   'limb_salvage.xray': ['xr_foot_ap', 'xr_foot_lat', 'xr_foot_obl'],
+  // Surgical fitness sheet results, ids "fitness.<LAB_META key>" (labels the rules do not name)
+  'fitness.wbc': ['wbc'],
+  'fitness.lymph': ['fbc'],
+  'fitness.hbsPercent': ['hb_genotype'],
+  'fitness.pt': ['pt'],
+  'fitness.apttRatio': ['aptt'],
+  'fitness.fibrinogen': ['fibrinogen'],
+  'fitness.bleedingTime': ['bt'],
+  'fitness.tc': ['tc'],
+  'fitness.ldl': ['ldl'],
+  'fitness.hdl': ['hdl'],
+  'fitness.tg': ['tg'],
+  // Encounter page guided history (diabetic foot): "Glycaemic control" is HbA1c bands, "Not known" asks for one
+  'glycaemic_control': ['hba1c'],
+  // Transfusion request (ids "transfusion.<field>")
+  'transfusion.hb': ['hb'],
+  'transfusion.platelets': ['platelets'],
+  'transfusion.inr': ['inr'],
 };
 
 /** Field ids that never offer Request even when a label rule would match. */
-const NEVER: RegExp = /(^|\.)(abpi|abpi_left|abpi_right|usual_hb|baseline_)/;
+const NEVER: RegExp = /(^|\.)(abpi|abpi_left|abpi_right|usual_hb|baseline_)|(^|\.)(ptControl|apttControl)$/;
 
 /** A label about a past or usual value is history to record, not a test to order now. */
 const HISTORY_LABEL = /\b(usual|baseline|steady[- ]state|previous|last known|at diagnosis)\b/i;

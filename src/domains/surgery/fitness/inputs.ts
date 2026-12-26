@@ -285,6 +285,12 @@ export interface FitnessOverrides {
   foot?: FitnessInputs['foot'];
   capriniExtras?: Record<string, boolean>;
   vteSigns?: boolean | null;
+  /**
+   * "Not available" / "Request" marks on the results, `__fs:fitness.<lab key>`
+   * (investigations/fieldStatus). Saved with the overrides; the engine never
+   * reads them, so a marked result stays missing.
+   */
+  fieldStatus?: Record<string, string>;
 }
 
 function mergeRecord<K extends string, V>(base: Partial<Record<K, V>>, over: Partial<Record<K, V | null>> | undefined): Partial<Record<K, V>> {

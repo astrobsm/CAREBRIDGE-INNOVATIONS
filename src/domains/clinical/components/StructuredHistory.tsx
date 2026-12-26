@@ -13,7 +13,7 @@
  * stops worrying that structure means a worse letter.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   ChevronDown, ExternalLink, FileText, Search, Stethoscope,
 } from 'lucide-react';
@@ -22,6 +22,7 @@ import {
 } from '../data/complaints';
 import type { EncounterAnswers } from '../data/encounterModel';
 import { EncounterFieldInput as Field } from './EncounterFieldInput';
+import { readStatus, withStatus, withValue } from '../../investigations/fieldStatus';
 import { FlagBanner } from './FlagBanner';
 import {
   readTemplate, templateOptions, isVisible, TEMPLATE_VERSION,
@@ -64,14 +65,19 @@ const StructuredHistory: React.FC<Props> = ({ value, onChange, onNarrative }) =>
   }, [v]);
 
   // Hand the generated prose up whenever it changes.
+  // Only when the prose changes: the page passes a new callback on every render,
+  // and firing on that looped (setValue -> re-render -> new callback -> effect).
+  const narrativeRef = useRef(onNarrative);
+  narrativeRef.current = onNarrative;
   React.useEffect(() => {
-    if (reading && onNarrative) onNarrative(reading.narrative);
-  }, [reading, onNarrative]);
+    if (reading) narrativeRef.current?.(reading.narrative);
+  }, [reading]);
 
   const update = (patch: Partial<StructuredHistoryValue>) => onChange({ ...v, ...patch });
 
+  // A value typed into a field marked "Not available" lifts the mark (fieldStatus).
   const setAnswer = (fieldId: string, answer: EncounterAnswers[string]) =>
-    update({ answers: { ...v.answers, [fieldId]: answer } });
+    update({ answers: withValue(v.answers, fieldId, answer) });
 
   const pickComplaint = (id: string) => {
     // Changing the complaint changes the template, and answers keyed to the old
@@ -259,6 +265,8 @@ const StructuredHistory: React.FC<Props> = ({ value, onChange, onNarrative }) =>
                 otherText={v.otherText[field.id]}
                 onChange={a => setAnswer(field.id, a)}
                 onOther={t => update({ otherText: { ...v.otherText, [field.id]: t } })}
+                status={readStatus(v.answers, field.id)}
+                onStatus={s => update({ answers: withStatus(v.answers, field.id, s) })}
               />
             ))}
           </div>

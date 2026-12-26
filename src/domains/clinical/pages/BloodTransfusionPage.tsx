@@ -95,6 +95,9 @@ import { ScanBanner } from '../../scan-queue/components/ScanParts';
 import type { TransfusionOrder, TransfusionMonitoringChart, TransfusionMonitoringEntry, Patient } from '../../../types';
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
+import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
+import RequestedTestsPanel, { requestAndPrint } from '../../investigations/components/RequestedTestsPanel';
+import type { RequestLine } from '../../investigations/reviewRequests';
 
 type TabType = 'requests' | 'active' | 'orders' | 'charts' | 'inventory' | 'reactions' | 'mtp';
 
@@ -184,6 +187,14 @@ export default function BloodTransfusionPage() {
   const [hemoglobin, setHemoglobin] = useState<number | ''>('');
   const [platelets, setPlatelets] = useState<number | ''>('');
   const [inr, setInr] = useState<number | ''>('');
+  /**
+   * "Not available" / "Request" on Hb, platelets and INR (owner, 26 Dec 2026).
+   * The request form saves once, so the tests are requested when it is
+   * submitted; the marks themselves are not stored (a blank value is saved as
+   * not recorded, as before).
+   */
+  const [labMarks, setLabMarks] = useState<StatusMap>({});
+  const [labRequestLines, setLabRequestLines] = useState<RequestLine[]>([]);
   const [selectedProducts, setSelectedProducts] = useState<{ type: BloodProduct; units: number }[]>([]);
 
   // Vital signs for starting transfusion: measured, never pre-filled.
@@ -295,6 +306,19 @@ export default function BloodTransfusionPage() {
       return;
     }
     toast.success('Transfusion request submitted');
+    // Tests marked "Request" beside Hb / platelets / INR: one request, PDF downloads.
+    if (user && labRequestLines.length) {
+      try {
+        await requestAndPrint({
+          patientId: selectedPatientId, hospitalId: defaultHospital?.id, sourceKey: `transfusion:${row.id}`,
+          diagnosis: indication ? `Transfusion: ${indication}`.slice(0, 120) : 'Transfusion request',
+          context: 'Requested during: Blood transfusion request', lines: labRequestLines,
+        }, user, { patient: selectedPatient ?? undefined, hospitalName: defaultHospital?.name });
+      } catch (e) {
+        console.error('Transfusion lab requests failed:', e);
+        toast.error('The transfusion request is saved, but the tests could not be requested. Request them from the Investigations page.');
+      }
+    }
     setShowRequestModal(false);
     resetRequestForm();
   };
@@ -306,6 +330,8 @@ export default function BloodTransfusionPage() {
     setHemoglobin('');
     setPlatelets('');
     setInr('');
+    setLabMarks({});
+    setLabRequestLines([]);
     setSelectedProducts([]);
     setUrgency('routine');
   };
@@ -1684,6 +1710,9 @@ export default function BloodTransfusionPage() {
                       className="w-full px-4 py-2 border border-gray-200 rounded-lg"
                       placeholder="e.g., 7.5"
                     />
+                    <MapFieldChips map={labMarks} onMap={setLabMarks} allowRequest={!!selectedPatientId}
+                      field={{ id: 'transfusion.hb', label: 'Haemoglobin', kind: 'number', unit: 'g/dL' }}
+                      hasValue={hemoglobin !== ''} onClearValue={() => setHemoglobin('')} />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Platelets (/µL)</label>
@@ -1694,6 +1723,9 @@ export default function BloodTransfusionPage() {
                       className="w-full px-4 py-2 border border-gray-200 rounded-lg"
                       placeholder="e.g., 50000"
                     />
+                    <MapFieldChips map={labMarks} onMap={setLabMarks} allowRequest={!!selectedPatientId}
+                      field={{ id: 'transfusion.platelets', label: 'Platelets', kind: 'number', unit: '/µL' }}
+                      hasValue={platelets !== ''} onClearValue={() => setPlatelets('')} />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">INR</label>
@@ -1705,6 +1737,9 @@ export default function BloodTransfusionPage() {
                       className="w-full px-4 py-2 border border-gray-200 rounded-lg"
                       placeholder="e.g., 1.2"
                     />
+                    <MapFieldChips map={labMarks} onMap={setLabMarks} allowRequest={!!selectedPatientId}
+                      field={{ id: 'transfusion.inr', label: 'INR', kind: 'number' }}
+                      hasValue={inr !== ''} onClearValue={() => setInr('')} />
                   </div>
                 </div>
 
@@ -1784,6 +1819,13 @@ export default function BloodTransfusionPage() {
                 </div>
               </div>
 
+              {selectedPatientId && (
+                <div className="px-4 pb-4">
+                  <RequestedTestsPanel patientId={selectedPatientId} patient={selectedPatient ?? undefined} answers={labMarks}
+                    sourceKey={null} requestOn="Submit Request" onLines={setLabRequestLines} sourceLabel="transfusion request"
+                    context="Requested during: Blood transfusion request" hospitalId={defaultHospital?.id} hospitalName={defaultHospital?.name} />
+                </div>
+              )}
               <div className="flex justify-end gap-2 p-4 border-t bg-gray-50">
                 <button
                   onClick={() => setShowRequestModal(false)}
