@@ -28,6 +28,7 @@ import type { PlanLine, ScribePlan } from '../../scribe/scribePlan';
 import { FLUENT_SPEAKER_CHECK, HANDOUT_LANGUAGES, type HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 import { HANDOUT_DRAFT_NOTE, HANDOUT_TEXT, type Handout } from '../../../wounds/sickleUlcer/handout';
 import { MEALS } from '../../../wounds/sickleUlcer/mealDays';
+import { DIABETIC_WOUND_DRUG_IDS } from '../core/diabeticWoundBundle';
 import {
   CONDITION_HANDOUT_MODULES, CONDITION_HANDOUT_WORDING_CONFIRMED, CONDITION_TEXT, SHARED_TEXT,
   type ConditionHandoutKey, type MedPurpose,
@@ -77,6 +78,8 @@ function purposeOf(drugId: string, key: ConditionHandoutKey): MedPurpose {
   if (drugId === 'paracetamol') return 'pain';
   if (drugId === 'enoxaparin') return 'clot';
   if (drugId === 'aciclovir') return 'virus';
+  // The diabetic wound support set (core/diabeticWoundBundle.ts).
+  if ((DIABETIC_WOUND_DRUG_IDS as readonly string[]).includes(drugId)) return 'healing';
   if (ANTIBIOTICS.has(drugId)) return key === 'tendon_upper' || key === 'tendon_lower' ? 'prevent_infection' : 'infection';
   return 'other';
 }

@@ -26,6 +26,7 @@ import { educationConditionById } from '../../surgery/utils/surgicalDocumentGene
 import { PATIENT_FACTORS, PSYCHOLOGY, SOCIAL } from './core/holistic';
 import { WOUND_ASSESSMENT, WOUND_DRESSING, formularySuggestionFor, infectedFromAnswers } from './core/wound';
 import { AGE_LIMITS, isChild, isUnder } from './core/age';
+import { diabeticWoundBundle } from './core/diabeticWoundBundle';
 
 const field = (sectionFields: { id: string }[], id: string) => sectionFields.find(f => f.id === id) as Parameters<typeof labelOf>[0];
 const optionLabelOf = (fields: { id: string }[], id: string, v: string) => labelOf(field(fields, id), v);
@@ -976,8 +977,11 @@ const education: PlanRule = ctx => {
 };
 
 /** Core rules, run before the module's rules in this order. */
+/** The practice's diabetic wound support set (core/diabeticWoundBundle.ts, owner 27 Dec). */
+const diabeticWound: PlanRule = ctx => diabeticWoundBundle(ctx, recordFacts(ctx));
+
 export const CORE_RULES: readonly PlanRule[] = [
-  glycaemia, lifestyle, anaemia, anticoagulation, systems, anaesthesia, vte, antibiotics,
+  glycaemia, diabeticWound, lifestyle, anaemia, anticoagulation, systems, anaesthesia, vte, antibiotics,
   analgesia, nutrition, pressureCare, psychology, social, localBarriers, timers, tetanus,
   postOperative, followUp, comparison, education,
 ];

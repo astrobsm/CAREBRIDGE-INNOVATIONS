@@ -112,7 +112,9 @@ describe('medicines come from the plan', () => {
   });
   it('treats an infection in the infection reviews', () => {
     const meds = handoutMedicines(out(DFU_MODULE_ID, dfu).plan, 'dfu');
-    expect(meds.filter(m => m.drugId !== 'paracetamol' && m.drugId !== 'enoxaparin').every(m => m.purpose === 'infection')).toBe(true);
+    // The diabetic wound support set (owner 27 Dec) is there to help healing.
+    expect(meds.filter(m => m.drugId !== 'paracetamol' && m.drugId !== 'enoxaparin' && m.purpose !== 'healing').every(m => m.purpose === 'infection')).toBe(true);
+    expect(meds.filter(m => m.purpose === 'healing').map(m => m.drugId)).toEqual(['vitamin_a', 'ascorbic_acid', 'astyfer', 'pentoxifylline', 'neurovite_forte']);
   });
   it('leaves out a line the clinician unticked', () => {
     const p = out(TENDON_UL_MODULE_ID, ulBite).plan;

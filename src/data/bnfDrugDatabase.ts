@@ -8,6 +8,8 @@
  * - WHO-standard prescribing support
  */
 
+import { NIGERIA_COMMON_DRUGS } from './bnfDrugDatabaseNigeria';
+
 // ─── ENUMS & TYPES ──────────────────────────────────────────────────────────
 
 export type PregnancyCategory = 'A' | 'B' | 'C' | 'D' | 'X';
@@ -75,7 +77,8 @@ export type DrugCategory =
   | 'Bronchodilators'
   | 'Corticosteroids - Inhaled'
   | 'Antiseptics & Disinfectants'
-  | 'Emergency Drugs';
+  | 'Emergency Drugs'
+  | 'Anthelmintics';
 
 export interface DrugFormulation {
   form: string; // e.g. "Tablet 500mg", "Injection 1g/vial"
@@ -3727,6 +3730,8 @@ export const BNF_DRUG_DATABASE: BNFDrug[] = [
     interactions: [],
     precautions: ['Always give with anticholinergic (glycopyrrolate/atropine)', 'Used for reversal of non-depolarizing neuromuscular block'],
   },
+  // Common medicines in Nigerian practice (owner request 27 Dec 2026): bnfDrugDatabaseNigeria.ts.
+  ...NIGERIA_COMMON_DRUGS,
 ];
 
 // ─── HELPER FUNCTIONS ───────────────────────────────────────────────────────
