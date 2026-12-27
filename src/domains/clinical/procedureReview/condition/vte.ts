@@ -27,6 +27,10 @@
  * Anti-embolism stockings are not used with peripheral arterial disease, a
  * leg or foot ulcer, or peripheral neuropathy (NG89): intermittent pneumatic
  * compression instead, where available and the limb allows.
+ * Surgeon's choice (spec.surgeonVte; owner 27 Dec 2026): an outpatient who
+ * would get no prophylaxis can still be prescribed enoxaparin when the
+ * surgeon ticks it. The anticoagulant, pregnancy, bleeding, heparin,
+ * platelet and dose checks below still apply.
  */
 import type { PlanContext, PlanContribution, RuleLine } from '../types';
 import { G, L } from '../ruleKit';
@@ -71,6 +75,25 @@ export function outpatientMovement(moduleId: string): string {
   return 'keep moving as the treatment allows';
 }
 
+/** The surgeon's optional outpatient prescription, through the usual checks. */
+function surgeonChoiceLine(ctx: PlanContext, i: ConditionInputs, opt: { duration: string | null; reason: string | null }): RuleLine {
+  const c = ctx.scores.caprini;
+  const caprini = c && c.total != null ? `; Caprini ${c.total} (${c.band?.label ?? 'risk'})` : '';
+  const why = `Surgeon's choice for an outpatient (not routine: NICE NG89 covers people in hospital)${opt.reason ? `: ${opt.reason}` : ''}${caprini}`;
+  if (i.anticoagulated) return L('Already anticoagulated: no extra VTE prophylaxis; check the dose against the kidney function and the bleeding risk', why);
+  if (i.pregnant) return L('Pregnant or possibly pregnant: prophylaxis by booking weight per RCOG Green-top 37a, agreed with the obstetric team', `${why}; pregnancy`, 'urgent');
+  if (!i.bleedingAnswered) return L('Record the bleeding risks in this review before prescribing VTE prophylaxis', why, 'urgent');
+  const bleed = i.bleeding.filter(b => b !== 'heparin_allergy').map(b => BLEEDING_LABELS[b] ?? b);
+  if (i.platelets != null && i.platelets < 50) bleed.push(`platelets ${i.platelets}`);
+  if (bleed.length) return L('No pharmacological prophylaxis until the bleeding risk has been reviewed', `${why}; bleeding risk: ${bleed.join(', ')}`, 'urgent');
+  if (i.heparinBarred) return L('A non-heparin agent (e.g. fondaparinux) only on haematology advice — no enoxaparin or heparin', `${why}; heparin allergy or HIT recorded`, 'urgent');
+  if (i.platelets == null) return L('Platelet count before the first enoxaparin dose, then every 2–4 days for the first 2 weeks if heparin was given in the last 100 days', `${why}; baseline platelets (BSH HIT guideline)`, 'urgent');
+  const dose = enoxaparinProphylaxisDose(i.weightKg, i.crcl);
+  if ('missing' in dose) return L(`Record the ${dose.missing.join(' and ')} to set the enoxaparin dose`, why, 'urgent');
+  return RX({ name: 'Enoxaparin', drugId: 'enoxaparin', dose: dose.dose, frequency: dose.frequency, route: 'SC',
+    duration: opt.duration || 'as the surgeon decides' }, `${why}; dose by ${dose.why}`, 'routine');
+}
+
 export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): PlanContribution | null {
   const immob = spec.immobilisation?.(ctx) ?? null;
   const outImmob = i.setting === 'outpatient' && !!immob;
@@ -89,7 +112,11 @@ export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: Conditi
     return h(L('Record the care setting (outpatient or admitted) to decide VTE prophylaxis', 'Care setting not recorded'));
   }
   if (i.setting === 'outpatient' && !immob) {
-    return h(L(`No pharmacological VTE prophylaxis as an outpatient: ${outpatientMovement(ctx.module.id)}, and drink to the fluid target`, 'Outpatient (NICE NG89 covers people in hospital)'));
+    const opt = spec.surgeonVte?.(ctx) ?? null;
+    if (!opt) {
+      return h(L(`No pharmacological VTE prophylaxis as an outpatient: ${outpatientMovement(ctx.module.id)}, and drink to the fluid target`, 'Outpatient (NICE NG89 covers people in hospital)'));
+    }
+    return h(surgeonChoiceLine(ctx, i, opt));
   }
   if (i.anticoagulated) {
     return h(L('Already anticoagulated: no extra VTE prophylaxis; check the dose against the kidney function and the bleeding risk', 'On an anticoagulant'));

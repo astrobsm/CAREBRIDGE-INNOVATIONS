@@ -199,6 +199,32 @@ const PROGRESS: EncounterSection = {
   ],
 };
 
+/** Optional: the surgeon may add VTE prophylaxis for an outpatient (owner 27 Dec 2026). */
+const VTE_OPTION: EncounterSection = {
+  id: f('vte_option'),
+  title: 'Blood clot prevention (optional)',
+  intent: 'Outpatients with an arm injury get no VTE prophylaxis by default. The surgeon may add it here; the usual bleeding, platelet, kidney and weight checks still apply.',
+  fields: [
+    {
+      id: f('vte_surgeon'), label: 'Add VTE prophylaxis (surgeon\'s choice)', kind: 'select',
+      showWhen: { field: f('care_setting'), equals: ['outpatient'] },
+      options: [
+        { value: 'no', label: 'No (the default for an outpatient arm injury)' },
+        { value: 'enoxaparin', label: 'Yes: enoxaparin, dose by weight and kidney function' },
+      ],
+    },
+    { id: f('vte_duration'), label: 'How long (optional)', kind: 'text', placeholder: 'e.g. 7 days', showWhen: { field: f('vte_surgeon'), equals: ['enoxaparin'] } },
+    { id: f('vte_reason'), label: 'Reason (optional)', kind: 'text', placeholder: 'e.g. previous DVT', showWhen: { field: f('vte_surgeon'), equals: ['enoxaparin'] } },
+  ],
+};
+
+const textOf = (ctx: PlanContext, id: string): string | null => {
+  const v = ctx.answers[f(id)];
+  return typeof v === 'string' && v.trim() ? v.trim() : null;
+};
+export const surgeonVteChoice = (ctx: PlanContext) =>
+  (isOneOf(ctx.answers, f('vte_surgeon'), 'enoxaparin') ? { duration: textOf(ctx, 'vte_duration'), reason: textOf(ctx, 'vte_reason') } : null);
+
 // ── Reading the answers ─────────────────────────────────────────────────────
 
 type Tendon = 'flexor' | 'extensor';
@@ -446,8 +472,8 @@ const base: ProcedureModule = {
   ],
   catalog: { educationId: null, educationNote: 'No tendon-injury record in src/data/patientEducation.ts; counselling points are in this review.', patientEducationIds: ['hand-surgery', 'reconstructive-hand-surgery'] },
   sections: {
-    wound_review: [INJURY, EXAM],
-    follow_up: [INJURY, PROGRESS],
+    wound_review: [INJURY, EXAM, VTE_OPTION],
+    follow_up: [INJURY, PROGRESS, VTE_OPTION],
   },
   includeCore: { wound_review: ['tetanus'] },
   carryForward: [f('side'), f('dominant'), f('tendon'), f('digits'), f('flexor_zone'), f('extensor_zone'), f('injury_type'), f('mechanism'), f('hours'), f('extent')],
@@ -471,4 +497,5 @@ export const tendonInjuryUpperLimbReview: ProcedureModule = defineConditionModul
   diagnoses: tendonUpperDiagnoses,
   medicines: (ctx, i) => (ctx.phase === 'wound_review' ? tendonAntibiotics(i, abxInput(ctx)) : null),
   diabetes: diabetesRecorded,
+  surgeonVte: surgeonVteChoice,
 });
