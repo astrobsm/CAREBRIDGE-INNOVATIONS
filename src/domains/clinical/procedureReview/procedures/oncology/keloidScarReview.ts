@@ -1,6 +1,6 @@
 /**
- * Keloid / hypertrophic scar review — a condition review (DRAFT: not yet
- * owner-confirmed). Opened from "Open with this patient"; the treatment plan
+ * Keloid / hypertrophic scar review — a condition review (owner-confirmed
+ * 27 Dec 2026). Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
  * The keloid content is the keloid management module's (site and recurrence

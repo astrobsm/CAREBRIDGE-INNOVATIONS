@@ -1,14 +1,21 @@
 /**
  * Empirical antibiotics for cellulitis and skin abscess, as prescription
- * lines (DRAFT for the owner to confirm). Adults only; drugs from the
+ * lines (owner-confirmed 27 Dec 2026). Adults only; drugs from the
  * practice formulary, kept consistent with the owner-confirmed hand
  * infection table (cloxacillin first line).
  *
  *   No antibiotic: an abscess that has been drained, with no cellulitis
  *   around it, no systemic signs, Eron class I and no immunosuppression
  *   (IDSA 2014: incision and drainage is the treatment).
- *   Necrotising features: no regimen here — the necrotising soft-tissue
- *   infection review and emergency surgery.
+ *   Necrotising features (owner 27 Dec 2026): emergency surgery today and
+ *   the necrotising soft-tissue infection review, AND empirical IV
+ *   antibiotics started at once while surgery is arranged (IDSA 2014; WSES
+ *   2018: broad Gram-positive, Gram-negative and anaerobic cover plus
+ *   clindamycin against toxin): ceftriaxone 2 g daily + metronidazole 500 mg
+ *   every 8 hours + clindamycin 600 mg every 8 hours. Severe beta-lactam
+ *   allergy: ciprofloxacin 400 mg every 12 hours replaces ceftriaxone
+ *   (microbiology in pregnancy). MRSA risk: add vancomycin. Child, age not
+ *   recorded or allergy not asked: no regimen, as elsewhere.
  *   Eron I–II, by mouth, 5–7 days then review (NICE NG141):
  *     cloxacillin 500 mg four times a day; penicillin allergy: clindamycin
  *     300 mg four times a day; near the eyes or nose, or a bite: co-amoxiclav
@@ -23,7 +30,8 @@
  *     beta-lactam allergy: clindamycin 600 mg every 8 hours (+ ciprofloxacin
  *     for a bite or diabetes; microbiology in pregnancy); MRSA risk: add
  *     vancomycin 15 mg/kg every 12 hours, by levels.
- *   Orbital signs: no regimen here — same-day ophthalmology / ENT and CT.
+ *   Orbital signs: no regimen here — same-day ophthalmology / ENT and a CT
+ *   of the orbits if available.
  *
  * Kidney adjustments come from the shared drug builders (dfuAntibiotics.ts).
  * Allergy not asked: no antibiotic is suggested until it has been asked.
@@ -66,11 +74,9 @@ export interface CellulitisAbxInput {
 export function cellulitisAntibiotics(i: ConditionInputs, x: CellulitisAbxInput, context = 'Cellulitis or skin abscess'): PlanContribution | null {
   const out = (...items: RuleLine[]): PlanContribution => ({ general: [G(HEADING, ...items)] });
   const why = (t: string) => `${t} (${CELLULITIS_BASIS})`;
-  if (x.necrotising) {
-    return out(L('Necrotising features: emergency surgery today; antibiotics as in the necrotising soft-tissue infection review', why('Necrotising features (surgical emergency)'), 'urgent'));
-  }
+  if (x.necrotising) return out(...necrotisingEmpirical(i, x, why));
   if (x.orbital) {
-    return out(L('Orbital signs: IV antibiotics as agreed with ophthalmology and ENT today, after a CT of the orbits', why('Possible orbital cellulitis'), 'urgent'));
+    return out(L('Orbital signs: IV antibiotics as agreed with ophthalmology and ENT today (CT of the orbits if available)', why('Possible orbital cellulitis'), 'urgent'));
   }
   if (x.type == null) return out(L('Record whether it is cellulitis, an abscess, or both, to choose the treatment', 'Type not recorded', 'urgent'));
   const drainedOnly = x.type === 'abscess' && x.drained && !x.systemic && !x.bite && !x.immunosuppressed && (x.eron == null || x.eron === 'I');
@@ -149,4 +155,39 @@ export function cellulitisAntibiotics(i: ConditionInputs, x: CellulitisAbxInput,
   if (x.unanswered.length) lines.push(L(`Answer ${x.unanswered.join(', ')}: the suggestion above does not cover them yet`, 'Risk questions blank', 'urgent'));
   if (allergy === 'other') lines.push(L('Another antibiotic allergy is recorded: check each antibiotic above against the allergy list', 'Antibiotic allergy (other)', 'urgent'));
   return out(...lines);
+}
+
+/** Empirical IV antibiotics for suspected necrotising infection, started while surgery is arranged (owner 27 Dec 2026). */
+function necrotisingEmpirical(i: ConditionInputs, x: CellulitisAbxInput, why: (t: string) => string): RuleLine[] {
+  const reason = why('Necrotising features: empirical IV cover until debridement and cultures (IDSA 2014; WSES 2018)');
+  const lines: RuleLine[] = [
+    L('Necrotising features: emergency surgery today; start the IV antibiotics below at once, without waiting for theatre (blood cultures first if that causes no delay); the surgical team adjusts them after debridement and cultures', why('Necrotising features (surgical emergency)'), 'urgent'),
+  ];
+  if (i.ageYears == null || i.ageYears < 16) {
+    lines.push(L('Child or age not recorded: empirical IV antibiotics by weight from the BNF for Children, with the paediatric and surgical teams', why(i.ageYears == null ? 'age not recorded' : `age ${i.ageYears}`), 'urgent'));
+    return lines;
+  }
+  const allergy = effectiveAllergy(i);
+  if (allergy == null) {
+    lines.push(L('Ask about antibiotic allergy (and what happened) now: the empirical IV antibiotics are chosen from it', why('antibiotic needed; allergy not asked'), 'urgent'));
+    return lines;
+  }
+  const dur = 'Until the surgical review; then by the operative findings and cultures';
+  const crcl = i.crcl;
+  const regimen: RxSpec[] = [];
+  if (allergy === 'betalactam_severe') {
+    if (i.pregnant) lines.push(L('Gram-negative cover with a severe beta-lactam allergy in pregnancy: choose with microbiology now (no ciprofloxacin in pregnancy)', `${reason}; pregnant or possibly pregnant`, 'urgent'));
+    else regimen.push(ciprofloxacin('IV', crcl, dur));
+  } else {
+    regimen.push(ceftriaxone(dur));
+  }
+  regimen.push(metronidazole(dur), clindamycin('IV', dur));
+  if (x.mrsaRisk) {
+    const v = vancomycin(i.weightKg, crcl, dur);
+    if (v) regimen.push(v);
+    else lines.push(L('Weigh the patient to dose vancomycin (MRSA cover)', `${reason}; MRSA risk`, 'urgent'));
+  }
+  lines.push(...regimen.map(r => RX(r, reason, 'urgent')));
+  if (allergy === 'other') lines.push(L('Another antibiotic allergy is recorded: check each antibiotic above against the allergy list', 'Antibiotic allergy (other)', 'urgent'));
+  return lines;
 }

@@ -7,8 +7,9 @@
  *
  * Plain language, short sentences, a reading age of about 11.
  *
- * WORDING: DRAFT in every language (CONDITION_HANDOUT_WORDING_CONFIRMED per
- * condition). The Pidgin, Igbo, Yoruba and Hausa text was not written by a
+ * WORDING: CONDITION_HANDOUT_WORDING_CONFIRMED per condition. The owner
+ * confirmed the English wording of the venous leg ulcer, cellulitis, burns
+ * and keloid handouts on 27 Dec 2026; the others are still DRAFT. The Pidgin, Igbo, Yoruba and Hausa text was not written by a
  * fluent speaker: each printed handout says "Have a fluent speaker check
  * this before use."
  */
@@ -29,9 +30,12 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
   keloid_scar_review: 'keloid',
 };
 
-/** Owner sign-off of each condition's handout wording. All DRAFT. */
+/**
+ * Owner sign-off of each condition's handout wording (English). A translated
+ * handout always also carries the fluent-speaker check note.
+ */
 export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, boolean> = {
-  dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: false, cellulitis: false, burns: false, keloid: false,
+  dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: true, cellulitis: true, burns: true, keloid: true,
 };
 
 export interface ConditionText {

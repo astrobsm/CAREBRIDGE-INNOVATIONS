@@ -1,5 +1,5 @@
 /**
- * Burns review — a condition review (DRAFT: not yet owner-confirmed).
+ * Burns review — a condition review (owner-confirmed 27 Dec 2026).
  * Opened from "Open with this patient"; the treatment plan builds in the
  * live panel as the review is filled in.
  *

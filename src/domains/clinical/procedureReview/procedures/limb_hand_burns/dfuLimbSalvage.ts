@@ -135,7 +135,8 @@ function abiReading(a: EncounterAnswers): { abi: number | null; toe: number | nu
   const r = p && p.ankleMmHg != null ? calculateAbi(p, { calcificationRisk: calcificationRisk(a) }) : null;
   if (r?.value != null && r.category !== 'noncompressible') return { abi: r.value, toe: null, holdReason: null, noncompressible: false };
   const noncompressible = r?.category === 'noncompressible';
-  // No usable ABI: a toe pressure decides (WIfI toe bands; owner request 27 Dec 2026, DRAFT).
+  // No usable ABI: a toe pressure decides (WIfI toe bands; owner-confirmed 27 Dec 2026). The
+  // review's TBI is calculated from this toe pressure, so it never decides on its own here.
   if (toe != null && toe >= 0) return { abi: null, toe, holdReason: null, noncompressible };
   if (noncompressible) {
     return { abi: null, toe: null, noncompressible, holdReason: 'The ABI is above 1.40 (non-compressible), so it cannot show the blood flow: measure a toe pressure' };
