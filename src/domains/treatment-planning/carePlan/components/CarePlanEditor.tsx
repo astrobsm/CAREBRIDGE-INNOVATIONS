@@ -16,7 +16,7 @@ import PrescribeForm from '../../../medications/components/PrescribeForm';
 import { canPrescribe } from '../../../medications/prescribe';
 import { lineText, patientLines } from '../../../medications/lines';
 import { categoryLabel, categoryOfDrug } from '../../../../data/prescribingCatalogue';
-import { calculateNutrition, toSex } from '../../../calculators/engine/calculationEngine';
+import { calculateNutrition, sexOrNull } from '../../../calculators/engine/calculationEngine';
 import {
   CARE_PLAN_LISTS_CONFIRMED, CLEANSING, DEBRIDEMENT_METHODS, DEBRIDEMENT_WHEN, DRESSINGS, DRESSING_EVERY, MONITORING_OPTIONS, NURSING_OPTIONS,
   NUTRITION_DIETS, NUTRITION_RISK_LEVELS, NUTRITION_ROUTES, PROCEDURE_GROUPS, PROCEDURE_WHEN, WHO_DRESSES_OPTIONS, WOUND_PHASES, WOUND_SCALES, WOUND_SIDES,
@@ -121,9 +121,11 @@ function Nutrition({ patient, value: n, onChange, newId }: { patient: Patient; v
     return all.find(v => v.weight && v.height) ?? null;
   }, [patient.id]);
   const targets = useMemo(() => {
-    if (!vitals?.weight || !vitals?.height || !patient.dateOfBirth) return null;
+    // No recorded sex: no figures (the energy equation differs by sex and is never guessed).
+    const sex = sexOrNull(patient.gender);
+    if (!vitals?.weight || !vitals?.height || !patient.dateOfBirth || !sex) return null;
     const ageYears = differenceInYears(new Date(), new Date(patient.dateOfBirth));
-    return calculateNutrition({ weightKg: vitals.weight, heightCm: vitals.height, ageYears, sex: toSex(patient.gender) });
+    return calculateNutrition({ weightKg: vitals.weight, heightCm: vitals.height, ageYears, sex });
   }, [vitals, patient.dateOfBirth, patient.gender]);
   const num = (s: string) => (s.trim() === '' ? undefined : Math.max(0, Math.round(Number(s))));
 

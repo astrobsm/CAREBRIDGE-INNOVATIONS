@@ -139,7 +139,7 @@ export default function ClinicalCalculatorsPage() {
   const [patientInfo, setPatientInfo] = useState<PatientCalculatorInfo>({
     name: '',
     age: '',
-    gender: 'male',
+    gender: '',
     weight: '',
     height: '',
     hospital: '',
@@ -203,9 +203,11 @@ export default function ClinicalCalculatorsPage() {
       ? differenceInYears(new Date(), new Date(patient.dateOfBirth))
       : 0;
     const isElderly = age >= 65;
-    let gender: PatientCalculatorInfo['gender'] = patient.gender === 'female' ? 'female' : 'male';
-    if (isElderly) {
-      gender = patient.gender === 'female' ? 'elderly-female' : 'elderly-male';
+    // The record's sex only: a patient with none recorded stays blank.
+    const recorded = patient.gender === 'female' || patient.gender === 'male' ? patient.gender : null;
+    let gender: PatientCalculatorInfo['gender'] = recorded ?? '';
+    if (recorded && isElderly) {
+      gender = recorded === 'female' ? 'elderly-female' : 'elderly-male';
     }
 
     // Map chronic conditions to comorbidities
@@ -306,7 +308,7 @@ export default function ClinicalCalculatorsPage() {
                 <div><strong>Patient:</strong> {patientInfo.name}</div>
                 {patientInfo.hospital && <div><strong>Hospital:</strong> {patientInfo.hospital}</div>}
                 <div><strong>Age:</strong> {patientInfo.age} years</div>
-                <div><strong>Gender:</strong> {GENDER_LABEL[patientInfo.gender] ?? patientInfo.gender}</div>
+                <div><strong>Gender:</strong> {patientInfo.gender ? (GENDER_LABEL[patientInfo.gender] ?? patientInfo.gender) : 'Not recorded'}</div>
                 {patientInfo.hospitalNumber && <div><strong>Hospital #:</strong> {patientInfo.hospitalNumber}</div>}
                 {patientInfo.diagnosis && <div><strong>Dx:</strong> {patientInfo.diagnosis}</div>}
               </div>
@@ -491,6 +493,7 @@ export default function ClinicalCalculatorsPage() {
                       className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent"
                       title="Select gender"
                     >
+                      <option value="">Select sex</option>
                       <option value="male">Male</option>
                       <option value="female">Female</option>
                       <option value="elderly-male">Elderly Male (65+)</option>

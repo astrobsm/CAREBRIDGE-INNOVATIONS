@@ -15,7 +15,7 @@ describe('no assumed male', () => {
       expect(s).toMatch(/<option value="">Not recorded<\/option>/);
     }
     expect(src('domains/burns/pages/BurnsAssessmentPage.tsx')).toMatch(/Record the patient's sex to finish the ABSI score/);
-    expect(src('domains/burns/pages/BurnsAssessmentPage.tsx')).toMatch(/if \(tbsaPercentage === 0 \|\| !patientGender\) return null;/);
+    expect(src('domains/burns/pages/BurnsAssessmentPage.tsx')).toMatch(/if \(tbsaPercentage === 0 \|\| !patientGender \|\| patientAge == null\) return null;/);
     expect(src('domains/burns/pages/EnhancedBurnsAssessmentPage.tsx')).toMatch(/if \(!tbsaCalculation \|\| !patientGender\) return null;/);
   });
 

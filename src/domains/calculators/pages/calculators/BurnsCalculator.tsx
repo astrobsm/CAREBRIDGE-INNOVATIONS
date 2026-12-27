@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Flame, Calculator, AlertTriangle, Droplets, Activity } from 'lucide-react';
 import { PatientCalculatorInfo, BurnsResult } from '../../types';
-import { toSex } from '../../engine/calculationEngine';
+import { SEX_NEEDED, sexOrBlank } from '../../engine/calculationEngine';
 import { ATLS_BURN_FLUID_NAME, ATLS_BURN_FLUID_RULE } from '../../../burns/services/atlsBurnFluids';
 import {
   ADULT_RULE_OF_NINES, CHILD_RULE_OF_NINES, EMPTY_BODY_PARTS, burnsReport, clampBodyParts, computeBurns,
@@ -36,7 +36,7 @@ export default function BurnsCalculator({ patientInfo }: Props) {
   const [inhalationInjury, setInhalationInjury] = useState(false);
   // elderly-male / elderly-female fold to male / female (they used to fall
   // through as an unmatched option, and elderly men were scored as female).
-  const [gender, setGender] = useState<'male' | 'female'>(toSex(patientInfo.gender));
+  const [gender, setGender] = useState<'male' | 'female' | ''>(sexOrBlank(patientInfo.gender));
   
   const [result, setResult] = useState<BurnsResult | null>(null);
   const [extras, setExtras] = useState<BurnsExtras | null>(null);
@@ -68,6 +68,7 @@ export default function BurnsCalculator({ patientInfo }: Props) {
   };
 
   const calculate = () => {
+    if (!gender) { setErrors([SEX_NEEDED]); setResult(null); return; }
     const r = computeBurns({
       weight, age, isChild, timeSinceBurn, bodyParts, burnDepth, inhalationInjury, gender,
     });
@@ -147,10 +148,11 @@ export default function BurnsCalculator({ patientInfo }: Props) {
           </label>
           <select
             value={gender}
-            onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+            onChange={(e) => setGender(e.target.value as 'male' | 'female' | '')}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-orange-500 focus:border-transparent text-gray-900"
             title="Select gender"
           >
+            <option value="">Select sex</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
           </select>

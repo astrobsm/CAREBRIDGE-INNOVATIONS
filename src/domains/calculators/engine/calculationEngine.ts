@@ -21,6 +21,25 @@ export function toSex(gender: CalcGender | string | undefined): Sex {
   return gender === 'female' || gender === 'elderly-female' ? 'female' : 'male';
 }
 
+/**
+ * The sex the record or form actually says, or null when it says nothing.
+ * Use this (not toSex) wherever the value may be blank: a missing sex is never
+ * read as male (owner, 27 Dec 2026).
+ */
+export function sexOrNull(gender: CalcGender | string | null | undefined): Sex | null {
+  if (gender === 'female' || gender === 'elderly-female') return 'female';
+  if (gender === 'male' || gender === 'elderly-male') return 'male';
+  return null;
+}
+
+/** sexOrNull for a form field: blank stays blank. */
+export function sexOrBlank(gender: CalcGender | string | null | undefined): Sex | '' {
+  return sexOrNull(gender) ?? '';
+}
+
+/** Shown when a calculation needs the patient's sex and none was chosen. */
+export const SEX_NEEDED = "Select the patient's sex: this calculation depends on it.";
+
 /** Safely parse a numeric input (string | number) → number | null. */
 export function num(value: string | number | undefined | null): number | null {
   if (value === undefined || value === null || value === '') return null;

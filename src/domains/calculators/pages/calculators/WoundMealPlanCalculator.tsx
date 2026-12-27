@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { Utensils, Calculator, AlertCircle, Apple, Droplet, Pill } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
-import { toSex } from '../../engine/calculationEngine';
+import { SEX_NEEDED, sexOrBlank } from '../../engine/calculationEngine';
 import {
   computeWoundMeal, woundMealDays, woundMealHubReport,
   type WoundMealInput, type WoundMealResult,
@@ -26,7 +26,7 @@ export default function WoundMealPlanCalculator({ patientInfo }: Props) {
   const [height, setHeight] = useState(patientInfo.height || '');
   const [age, setAge] = useState(patientInfo.age || '');
   // Elderly categories fold into sex: an elderly man uses the male equation.
-  const [gender, setGender] = useState<'male' | 'female'>(toSex(patientInfo.gender));
+  const [gender, setGender] = useState<'male' | 'female' | ''>(sexOrBlank(patientInfo.gender));
   const [woundChronicity, setWoundChronicity] = useState<WoundChronicity | ''>('');
   const [woundType, setWoundType] = useState('');
   const [woundSize, setWoundSize] = useState<'small' | 'medium' | 'large'>('medium');
@@ -47,6 +47,7 @@ export default function WoundMealPlanCalculator({ patientInfo }: Props) {
   const [errors, setErrors] = useState<string[]>([]);
 
   const calculate = () => {
+    if (!gender) { setErrors([SEX_NEEDED]); setResult(null); return; }
     const input: WoundMealInput = {
       weightKg: weight, heightCm: height, ageYears: age, sex: gender, woundType,
       ...(woundChronicity ? { woundChronicity } : {}), woundSize, woundDepth,
@@ -125,9 +126,10 @@ export default function WoundMealPlanCalculator({ patientInfo }: Props) {
           <label className="block text-sm font-semibold text-gray-700 mb-2">Gender</label>
           <select
             value={gender}
-            onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+            onChange={(e) => setGender(e.target.value as 'male' | 'female' | '')}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-gray-900"
           >
+            <option value="">Select sex</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
           </select>

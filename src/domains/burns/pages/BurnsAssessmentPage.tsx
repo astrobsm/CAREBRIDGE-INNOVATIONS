@@ -29,7 +29,7 @@ import toast from 'react-hot-toast';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import { syncRecord } from '../../../services/cloudSyncService';
-import { format, differenceInDays } from 'date-fns';
+import { format, differenceInDays, differenceInYears } from 'date-fns';
 import type { BurnAssessment, BurnDepth, BurnArea } from '../../../types';
 import TreatmentPlanCard from '../../../components/clinical/TreatmentPlanCard';
 import ScanToText from '../../../components/common/ScanToText';
@@ -146,7 +146,8 @@ export default function BurnsAssessmentPage() {
   const [showAIBurnExpert, setShowAIBurnExpert] = useState(false);
   const [selectedBurn, setSelectedBurn] = useState<BurnAssessment | null>(null);
   const [selectedAreas, setSelectedAreas] = useState<{ [key: string]: { percent: number; depth: BurnDepth } }>({});
-  const [patientAge, setPatientAge] = useState(30);
+  // Blank until typed or read from the record's date of birth: never an assumed age (owner, 27 Dec 2026).
+  const [patientAge, setPatientAge] = useState<number | null>(null);
   // Sex is never assumed (owner 27 Dec 2026): from the record when it says male or female, else blank.
   const [patientGender, setPatientGender] = useState<'male' | 'female' | undefined>(undefined);
 
@@ -189,6 +190,13 @@ export default function BurnsAssessmentPage() {
   useEffect(() => {
     setPatientGender(recordSex === 'male' || recordSex === 'female' ? recordSex : undefined);
   }, [formPatientId, recordSex]);
+  // The record's date of birth fills the age; with none recorded the box stays as typed.
+  const recordDob = formPatientId ? patientMap.get(formPatientId)?.dateOfBirth : undefined;
+  useEffect(() => {
+    if (!recordDob) return;
+    const years = differenceInYears(new Date(), new Date(recordDob));
+    if (Number.isFinite(years) && years >= 0) setPatientAge(years);
+  }, [formPatientId, recordDob]);
   // The form keeps the weight in kg (what the assessment stores). In kg the box is the form's own input,
   // exactly as before; in lb a separate box converts each keystroke to kg.
   const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
@@ -237,8 +245,10 @@ export default function BurnsAssessmentPage() {
   // Calculate ABSI
   // ABSI gives a woman 1 point: with sex not recorded the score is incomplete, so none is shown.
   const absiSexMissing = tbsaPercentage > 0 && !patientGender;
+  // ABSI scores age too: with no age entered there is no score.
+  const absiAgeMissing = tbsaPercentage > 0 && patientAge == null;
   const absiScore = useMemo(() => {
-    if (tbsaPercentage === 0 || !patientGender) return null;
+    if (tbsaPercentage === 0 || !patientGender || patientAge == null) return null;
     return calculateABSI(patientAge, tbsaPercentage, inhalationInjury, hasFullThickness, patientGender);
   }, [patientAge, tbsaPercentage, inhalationInjury, hasFullThickness, patientGender]);
 
@@ -305,7 +315,7 @@ export default function BurnsAssessmentPage() {
         absiScore: absiScore ? {
           score: absiScore.score,
           survivalProbability: absiScore.survival,
-          age: patientAge,
+          age: patientAge!, // an ABSI exists only once age is entered
           gender: patientGender!, // an ABSI exists only once sex is recorded
           hasInhalationInjury: data.inhalationInjury,
           hasFullThickness: hasFullThickness,
@@ -348,8 +358,9 @@ export default function BurnsAssessmentPage() {
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             onClick={() => setShowAIBurnExpert(true)}
+            disabled={patientAge == null}
             className="btn bg-gradient-to-r from-orange-500 to-red-600 text-white hover:from-orange-600 hover:to-red-700 flex items-center gap-2"
-            title="Burn assessment helper using the Rule of 9s and Lund-Browder"
+            title={patientAge == null ? "Enter the patient's age first (the Lund-Browder chart depends on it)" : "Burn assessment helper using the Rule of 9s and Lund-Browder"}
           >
             <Brain size={18} />
             <span>Burn assessment helper</span>
@@ -363,7 +374,7 @@ export default function BurnsAssessmentPage() {
       </div>
 
       {/* AI Burn Expert Modal */}
-      {showAIBurnExpert && (
+      {showAIBurnExpert && patientAge != null && (
         <AIBurnExpert
           patientAge={patientAge}
           patientWeight={patientWeight}
@@ -405,8 +416,8 @@ export default function BurnsAssessmentPage() {
                 <label className="label">Patient Age</label>
                 <input
                   type="number"
-                  value={patientAge}
-                  onChange={(e) => setPatientAge(Number(e.target.value))}
+                  value={patientAge ?? ''}
+                  onChange={(e) => setPatientAge(e.target.value === '' ? null : Number(e.target.value))}
                   className="input"
                   title="Patient age"
                   placeholder="Age"
@@ -573,6 +584,11 @@ export default function BurnsAssessmentPage() {
           )}
 
           {/* ABSI Score */}
+          {absiAgeMissing && (
+            <div className="card p-4 bg-amber-50 border border-amber-200 text-sm text-amber-800" role="status">
+              Enter the patient's age to finish the ABSI score (age is part of the score).
+            </div>
+          )}
           {absiSexMissing && (
             <div className="card p-4 bg-amber-50 border border-amber-200 text-sm text-amber-800" role="status">
               Record the patient's sex to finish the ABSI score (a woman scores 1 more point).
@@ -610,9 +626,9 @@ export default function BurnsAssessmentPage() {
                   <p className="text-xs font-semibold text-purple-700 uppercase tracking-wide">Score Components</p>
                   <div className="grid grid-cols-2 gap-2 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-gray-600">Age ({patientAge}yr):</span>
+                      <span className="text-gray-600">Age ({patientAge ?? 0}yr):</span>
                       <span className="font-medium text-purple-700">
-                        +{patientAge <= 20 ? 1 : patientAge <= 40 ? 2 : patientAge <= 60 ? 3 : patientAge <= 80 ? 4 : 5}
+                        +{(patientAge ?? 0) <= 20 ? 1 : (patientAge ?? 0) <= 40 ? 2 : (patientAge ?? 0) <= 60 ? 3 : (patientAge ?? 0) <= 80 ? 4 : 5}
                       </span>
                     </div>
                     <div className="flex justify-between">

@@ -4,7 +4,8 @@
 export interface PatientCalculatorInfo {
   name: string;
   age: string;
-  gender: 'male' | 'female' | 'elderly-male' | 'elderly-female';
+  /** Blank until chosen or read from the record: never assumed male. */
+  gender: 'male' | 'female' | 'elderly-male' | 'elderly-female' | '';
   weight?: string;
   height?: string;
   hospital?: string;

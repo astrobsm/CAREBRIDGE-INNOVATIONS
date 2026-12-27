@@ -28,6 +28,7 @@ describe('hub Nutrition', () => {
     const fromPatient = nutritionHubInputFromPatient(elderly);
     expect(fromPatient.sex).toBe('male');
     expect(fromPatient.diabetes).toBe(true);
+    if (!fromPatient.sex) throw new Error('sex recorded');
     const out = computeNutritionHub({ ...base, ageYears: '72', sex: fromPatient.sex, diabetes: fromPatient.diabetes });
     if (!('result' in out)) throw new Error('expected result');
     expect(out.result.bmr).toBe(Math.round(calculateHarrisBenedictBMR('male', 70, 170, 72)));

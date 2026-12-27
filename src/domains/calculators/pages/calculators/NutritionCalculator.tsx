@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { UtensilsCrossed, Calculator, AlertCircle, Apple, Flame } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
-import { toSex } from '../../engine/calculationEngine';
+import { SEX_NEEDED, sexOrBlank } from '../../engine/calculationEngine';
 import {
   ACTIVITY_FACTORS, STRESS_FACTORS, computeNutritionHub, nutritionHubDays, nutritionHubReport,
   type NutritionHubInput, type NutritionHubResult,
@@ -24,7 +24,7 @@ export default function NutritionCalculator({ patientInfo }: Props) {
   const [height, setHeight] = useState(patientInfo.height || '');
   const [age, setAge] = useState(patientInfo.age || '');
   // Elderly categories fold into sex here: an elderly man uses the male equation.
-  const [gender, setGender] = useState<'male' | 'female'>(toSex(patientInfo.gender));
+  const [gender, setGender] = useState<'male' | 'female' | ''>(sexOrBlank(patientInfo.gender));
 
   // Activity factor
   const [activityLevel, setActivityLevel] = useState<string>('bedridden');
@@ -51,6 +51,7 @@ export default function NutritionCalculator({ patientInfo }: Props) {
   const stressFactors = STRESS_FACTORS;
 
   const calculate = () => {
+    if (!gender) { setErrors([SEX_NEEDED]); setResult(null); return; }
     const input: NutritionHubInput = {
       weightKg: weight, heightCm: height, ageYears: age, sex: gender, activityLevel, stressFactor,
       woundHealing: isWoundHealing, burns: isBurns, burnsTBSA, sepsis: isSepsis, postSurgery: isPostSurgery,
@@ -129,10 +130,11 @@ export default function NutritionCalculator({ patientInfo }: Props) {
           <label className="block text-sm font-semibold text-gray-700 mb-2">Gender</label>
           <select
             value={gender}
-            onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+            onChange={(e) => setGender(e.target.value as 'male' | 'female' | '')}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-gray-900"
             title="Select gender"
           >
+            <option value="">Select sex</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
           </select>

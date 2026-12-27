@@ -13,7 +13,7 @@ import type { CorrectionPlan } from '../../../clinician-assistant/services/engin
 import type { PatientCalculatorInfo } from '../../types';
 import { correctionPlanToReportPlan, field, section, sections, yesNo } from '../../report/format';
 import { patientInfoToReportPatient } from '../../report/hubPatient';
-import { toSex } from '../calculationEngine';
+import { sexOrNull } from '../calculationEngine';
 import type { CalculatorReport, DeterministicPlan } from '../../report/types';
 
 export interface PotassiumHubInput {
@@ -110,7 +110,7 @@ export function computePotassium(input: PotassiumHubInput, patientInfo?: Patient
     values: { k: K },
     weightKg: w,
     ageYears: Number.isFinite(age) && age > 0 ? age : null,
-    sex: patientInfo ? toSex(patientInfo.gender) : 'unspecified',
+    sex: sexOrNull(patientInfo?.gender) ?? 'unspecified',
     severity: severityForEngine,
   }) : null;
 

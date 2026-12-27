@@ -8,7 +8,7 @@
  * meal-plan optimiser (generateMealPlan), not a fixed list.
  */
 import type { PatientCalculatorInfo } from '../../types';
-import { calculateNutrition, toSex, type Sex } from '../calculationEngine';
+import { calculateNutrition, sexOrBlank, type Sex } from '../calculationEngine';
 import { ATLS_BURN_FLUID_RULE, isBurnFluidChild } from '../../../burns/services/atlsBurnFluids';
 import type { DayPlan } from '../../../../data/nigerianFoods';
 import { emptyPlan, field, presentFields, section, sections, yesNo } from '../../report/format';
@@ -210,7 +210,7 @@ export function nutritionHubDays(r: NutritionHubResult): DayPlan[] {
 }
 
 export function nutritionHubInputFromPatient(info: PatientCalculatorInfo) {
-  return { sex: toSex(info.gender), diabetes: hasComorbidity(info, /diabet/i), renal: hasComorbidity(info, /kidney|renal|ckd/i) };
+  return { sex: sexOrBlank(info.gender), diabetes: hasComorbidity(info, /diabet/i), renal: hasComorbidity(info, /kidney|renal|ckd/i) };
 }
 
 export function nutritionHubReport(

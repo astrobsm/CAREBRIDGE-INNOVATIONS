@@ -36,6 +36,7 @@ import { RX } from '../../condition/rx';
 import { BURNS_PARTS as BP } from './burnsExcisionGrafting';
 import { calculateABSIScore, calculateBurnNutrition } from '../../../../burns/services/burnScoringService';
 import { ACTIVE_NUTRITION_CONFIG } from '../../../../nutrition/engine/config';
+import { BURN_CKD_PROTEIN_G_PER_KG, BURN_CKD_WARNING, CKD_STAGE_3_WARNING } from '../../../../nutrition/engine/burnKidneyProtein';
 
 export const BURNS_REVIEW_MODULE_ID = 'burns_review';
 const ID = BURNS_REVIEW_MODULE_ID;
@@ -322,13 +323,16 @@ const nutritionTargets = (ctx: PlanContext, i: ConditionInputs): ConditionNutrit
   const tbsa = tbsaOf(ctx);
   if (!majorBurn(ctx) || tbsa == null || i.weightKg == null) return null;
   const n = calculateBurnNutrition(i.weightKg, tbsa);
-  const pr = ACTIVE_NUTRITION_CONFIG.protein.burnsAndLargeWounds.value;
+  // CKD stage 4–5 not on dialysis: 1.0–1.3 g/kg instead of the burn range (DRAFT, burnKidneyProtein.ts).
+  const kidney45 = i.kidney === 'ckd_4_5';
+  const pr = kidney45 ? BURN_CKD_PROTEIN_G_PER_KG : ACTIVE_NUTRITION_CONFIG.protein.burnsAndLargeWounds.value;
   const kcal = n.caloricTarget;
   if (!kcal) return null;
+  const kidneyNote = kidney45 ? `. ${BURN_CKD_WARNING}` : i.kidney === 'ckd_3' ? `. ${CKD_STAGE_3_WARNING}` : '';
   return {
     kcal: [Math.round(kcal * 0.9), kcal],
     proteinG: [Math.round(i.weightKg * pr.low), Math.round(i.weightKg * pr.high)],
-    why: `Major burn (${tbsa}% TBSA, ${i.weightKg} kg): Curreri energy (25 kcal/kg + 40 kcal per %TBSA, TBSA capped at 50%) and protein ${pr.low}–${pr.high} g/kg (nutrition engine; ESPEN 2013 burns)`,
+    why: `Major burn (${tbsa}% TBSA, ${i.weightKg} kg): Curreri energy (25 kcal/kg + 40 kcal per %TBSA, TBSA capped at 50%) and protein ${pr.low}–${pr.high} g/kg (nutrition engine; ${kidney45 ? 'ESPEN kidney disease in hospital' : 'ESPEN 2013 burns'})${kidneyNote}`,
     withheld: 'a major burn: the dietitian plans the feed (enteral within 24 hours, by tube if eating is not enough) and recalculates as the burn heals.',
   };
 };
