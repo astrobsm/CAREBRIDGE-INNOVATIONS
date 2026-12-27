@@ -62,7 +62,7 @@ interface BurnExpertAnalysis {
 interface AIExpertProps {
   patientAge: number;
   patientWeight: number;
-  patientGender: 'male' | 'female';
+  patientGender?: 'male' | 'female';
   onAnalysisComplete: (analysis: BurnExpertAnalysis) => void;
   onClose: () => void;
 }
@@ -380,7 +380,7 @@ export default function AIBurnExpert({
           <div className="text-left text-sm">
             <p className="font-medium text-blue-800">Patient Details</p>
             <p className="text-blue-700">
-              Age: {patientAge} years ({ageGroup}) • Weight: {patientWeight} kg • Gender: {patientGender}
+              Age: {patientAge} years ({ageGroup}) • Weight: {patientWeight} kg • Gender: {patientGender ?? 'not recorded'}
             </p>
           </div>
         </div>

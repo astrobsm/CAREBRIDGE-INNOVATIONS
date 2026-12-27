@@ -33,8 +33,6 @@ import { useAuth } from '../../../contexts/AuthContext';
 import {
   INVESTIGATION_CATALOG,
   InvestigationRequestOps,
-  calculateEGFR,
-  ckdStageFromEGFR,
 } from '../../../services/investigationRequestService';
 import type {
   InvestigationRequestBundle,
@@ -129,7 +127,8 @@ const InvestigationRequestForm = () => {
     return Math.floor(diff / (365.25 * 24 * 60 * 60 * 1000));
   }, [patient]);
 
-  const patientGender: 'male' | 'female' = patient?.gender === 'female' ? 'female' : 'male';
+  // Sex is never assumed (owner 27 Dec 2026): eGFR needs it, so it is left blank when unknown.
+  const patientGender: 'male' | 'female' | undefined = patient?.gender === 'female' || patient?.gender === 'male' ? patient.gender : undefined;
 
   // --- Item toggling ------------------------------------------------------
   const toggleItem = (
@@ -179,11 +178,8 @@ const InvestigationRequestForm = () => {
   // the autocalc is wired in ComorbiditiesStep elsewhere.)
   const renalCreatinineCode = 'creatinine';
   const creatinineTicked = items[renalCreatinineCode]?.ticked;
-  const sampleCreatinine = 1.0;
-  const previewEgfr = useMemo(() => {
-    if (!creatinineTicked || !patientAge) return null;
-    return calculateEGFR(sampleCreatinine, patientAge, patientGender);
-  }, [creatinineTicked, patientAge, patientGender]);
+  // No sample figure: a made-up creatinine gave a made-up eGFR and CKD stage.
+  const egfrNeeds = [patientAge ? '' : 'date of birth', patientGender ? '' : 'sex'].filter(Boolean);
 
   // --- Save / Submit ------------------------------------------------------
   const buildBundle = (status: 'draft' | 'requested'): Omit<InvestigationRequestBundle, 'createdAt' | 'updatedAt'> & { id: string } => {
@@ -351,7 +347,7 @@ const InvestigationRequestForm = () => {
             <div>
               <h1 className="text-xl font-bold">Investigation Request</h1>
               <p className="text-sm text-gray-500">
-                {patientFullName(patient)} · {patient.hospitalNumber} · {patientAge}y {patientGender}
+                {patientFullName(patient)} · {patient.hospitalNumber} · {patientAge}y {patientGender ?? 'sex not recorded'}
               </p>
             </div>
           </div>
@@ -439,12 +435,12 @@ const InvestigationRequestForm = () => {
         </div>
 
         {/* eGFR preview */}
-        {creatinineTicked && previewEgfr !== null && (
+        {creatinineTicked && (
           <div className="bg-blue-50 border border-blue-200 rounded p-3 mb-4 flex items-center gap-2 text-sm">
             <Calculator className="w-4 h-4 text-blue-600" />
             <span>
-              eGFR will auto-calculate from result (CKD-EPI 2021). Sample @ Scr 1.0 mg/dL ⇒{' '}
-              <strong>{previewEgfr} mL/min/1.73m²</strong> (CKD stage {ckdStageFromEGFR(previewEgfr!)}).
+              eGFR is calculated from the creatinine result (CKD-EPI 2021; bedside Schwartz under 18, which needs height).
+              {egfrNeeds.length > 0 && <> Record the patient's {egfrNeeds.join(' and ')} first.</>}
             </span>
           </div>
         )}

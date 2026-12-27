@@ -96,6 +96,7 @@ import type { TransfusionOrder, TransfusionMonitoringChart, TransfusionMonitorin
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import { MapFieldChips, type StatusMap } from '../../investigations/components/MapFieldChips';
+import { UnitValueInput } from '../../../components/common/UnitSelect';
 import RequestedTestsPanel, { requestAndPrint } from '../../investigations/components/RequestedTestsPanel';
 import type { RequestLine } from '../../investigations/reviewRequests';
 
@@ -1701,15 +1702,14 @@ export default function BloodTransfusionPage() {
                 {/* Lab Values */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Hemoglobin (g/dL)</label>
-                    <input
-                      type="number"
-                      step="0.1"
-                      value={hemoglobin}
-                      onChange={(e) => setHemoglobin(e.target.value ? Number(e.target.value) : '')}
-                      className="w-full px-4 py-2 border border-gray-200 rounded-lg"
-                      placeholder="e.g., 7.5"
-                    />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Haemoglobin</label>
+                    {/* Typed in g/dL or g/L; kept in g/dL as before (owner 27 Dec 2026). */}
+                    <div className="flex items-center gap-2">
+                      <UnitValueInput analyte="hb" storedUnit="g/dL" value={hemoglobin === '' ? null : hemoglobin}
+                        onChange={v => setHemoglobin(v == null || !Number.isFinite(v) ? '' : v)}
+                        className="w-full min-w-0 px-4 py-2 border border-gray-200 rounded-lg"
+                        selectClassName="shrink-0 border border-gray-200 rounded-lg px-1 py-2 text-xs" />
+                    </div>
                     <MapFieldChips map={labMarks} onMap={setLabMarks} allowRequest={!!selectedPatientId}
                       field={{ id: 'transfusion.hb', label: 'Haemoglobin', kind: 'number', unit: 'g/dL' }}
                       hasValue={hemoglobin !== ''} onClearValue={() => setHemoglobin('')} />

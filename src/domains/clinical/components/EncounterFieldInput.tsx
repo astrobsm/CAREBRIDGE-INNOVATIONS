@@ -14,6 +14,14 @@ import { FieldStatusChips } from '../../investigations/components/FieldStatusChi
 import type { FieldStatus } from '../../investigations/fieldStatus';
 import { ClerkingUnitInput } from './clerking/ClerkingUnitInput';
 import { analyteForQuestion } from '../clerking/questionUnits';
+import type { AnalyteId } from '../../../utils/units';
+
+/** Number fields typed in either unit and kept in the field's own unit (owner 27 Dec 2026: Hb and albumin too). */
+const UNIT_SWITCH = new Set<AnalyteId>(['creatinine', 'hb', 'albumin']);
+const switchAnalyte = (label: string, unit: string | undefined): AnalyteId | undefined => {
+  const a = analyteForQuestion(label, unit);
+  return a && UNIT_SWITCH.has(a) ? a : undefined;
+};
 
 /** Options in their groups, in the order the groups first appear; ungrouped under ''. */
 function groupOptions(options: FieldOption[]): Array<[string, FieldOption[]]> {
@@ -126,16 +134,17 @@ export const EncounterFieldInput: React.FC<{
         </div>
       )}
 
-      {field.kind === 'number' && analyteForQuestion(field.label, field.unit) === 'creatinine' && (
-        // Creatinine is typed in µmol/L or mg/dL and kept in the field's unit (eGFR fills from it).
+      {field.kind === 'number' && switchAnalyte(field.label, field.unit) && (
+        // Creatinine (µmol/L or mg/dL), Hb and albumin (g/dL or g/L) are typed in either unit
+        // and kept in the field's unit (eGFR and the plan rules read that unit).
         <div className="flex items-center gap-2 mt-1 max-w-xs" data-testid={`unit-field-${field.id}`}>
-          <ClerkingUnitInput analyte="creatinine" storedUnit={field.unit!} value={value}
+          <ClerkingUnitInput analyte={switchAnalyte(field.label, field.unit)!} storedUnit={field.unit!} value={value}
             onChange={v => onChange(v ?? null)} ariaLabel={field.label}
             className="w-full min-w-0 border rounded-lg px-3 py-2 text-sm" />
         </div>
       )}
 
-      {field.kind === 'number' && analyteForQuestion(field.label, field.unit) !== 'creatinine' && (
+      {field.kind === 'number' && !switchAnalyte(field.label, field.unit) && (
         <div className="flex items-center gap-2 mt-1 max-w-xs">
           <input
             type="number"

@@ -142,6 +142,28 @@ export default function VascularAssessmentStep({
           <p className="text-xs text-gray-500 mt-1">Useful when ABI unreliable (calcified vessels)</p>
         </div>
 
+        {/* Toe pressure: decides when the ABI is missing or above 1.40 (WIfI toe bands) */}
+        <div className="bg-white border rounded-lg p-4">
+          <label className="block text-sm font-medium text-gray-700 mb-2" htmlFor="ls-toe-pressure">
+            Toe pressure (mmHg)
+          </label>
+          <input
+            id="ls-toe-pressure"
+            type="number"
+            step="1"
+            min="0"
+            max="250"
+            value={dopplerFindings.arterial.toePressure ?? ''}
+            onChange={(e) => {
+              const v = e.target.value === '' ? undefined : Number(e.target.value);
+              updateArterial('toePressure', v != null && Number.isFinite(v) && v >= 0 ? v : undefined);
+            }}
+            placeholder="Not measured"
+            className="w-full px-3 py-2 border rounded-lg"
+          />
+          <p className="text-xs text-gray-500 mt-1">Used when there is no ABI or it is above 1.40: 60 or more good flow, 40–59 mild, 30–39 moderate, under 30 severe (WIfI)</p>
+        </div>
+
         {/* Waveform */}
         <div className="bg-white border rounded-lg p-4">
           <label className="block text-sm font-medium text-gray-700 mb-2">
