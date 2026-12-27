@@ -26,6 +26,7 @@ import type {
 import { PLAN_HEADINGS } from './types';
 import { CORE_RULES } from './coreRules';
 import { phaseDefinition } from './phases';
+import { dedupeInvestigationLines } from './testIdentity';
 
 type ProblemKey = 'goals' | 'investigations' | 'treatment' | 'monitoring' | 'referrals';
 const PROBLEM_KEYS: ProblemKey[] = ['goals', 'investigations', 'treatment', 'monitoring', 'referrals'];
@@ -139,6 +140,11 @@ export function buildReviewPlan(ctx: PlanContext, rules = [...CORE_RULES, ...ctx
   // Every red flag is also a caution: cautions cannot be unticked, so a red
   // flag stays in front of the consultant whatever lines are edited out.
   acc.add({ cautions: ctx.flags.filter(f => f.level === 'red').map(f => `RED FLAG — ${f.fieldLabel}: ${f.answerLabel}. ${f.reason}`) });
+  // Each test once: a test with its own line is taken out of combined lines ("FBC, CRP, …, HbA1c").
+  dedupeInvestigationLines([
+    ...[...acc.problems.values()].map(p => p.investigations),
+    ...[...acc.general.entries()].filter(([h]) => /investigat/i.test(h)).map(([, items]) => items),
+  ]);
 
   const problems = [...acc.problems.values()].map(p => ({
     ...p,

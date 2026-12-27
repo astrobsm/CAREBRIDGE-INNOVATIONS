@@ -21,7 +21,12 @@ export type ReligiousRestriction = 'no_pork' | 'no_alcohol' | 'halal' | 'no_beef
 
 // ── Request ─────────────────────────────────────────────────────────────────
 
-export interface Bounds { min: number; max?: number | null }
+/**
+ * min: at least this. max: a clinical ceiling (CKD) that also switches the menus to low-protein patterns.
+ * upper: the top of a target range (wound clinic, sickle cell ulcer): each day is kept at or below it where
+ * the foods allow, without changing the menus; a day that cannot be kept under it is reported, not hidden.
+ */
+export interface Bounds { min: number; max?: number | null; upper?: number | null }
 
 /** Daily targets. Build them from the stage 1 engine with buildPlanTargets(). */
 export interface PlanTargets {

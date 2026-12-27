@@ -110,6 +110,7 @@ export const HARD_GROUP_LABEL: Record<string, string> = {
   energy_band: 'daily energy within ±tolerance of the target',
   protein_min: 'protein at least the target',
   protein_max: 'protein at most the upper limit (CKD)',
+  protein_upper: 'protein at most the top of the target range',
   carb_pct_max: 'carbohydrate at most the upper % of energy',
   diabetic_carb_pct: 'diabetic carbohydrate cap (% of energy)',
   diabetic_meal_carb: 'diabetic carbohydrate spread across meals',
@@ -128,9 +129,17 @@ export const HARD_GROUP_LABEL: Record<string, string> = {
 
 /** Order the infeasibility search tests groups in: portion limits first, so a clinical limit is named when one is involved. */
 export const GROUP_SEARCH_ORDER = ['feed_size', 'snack_treat_cap', 'portion_max', 'portion_min', 'diabetic_meal_carb', 'carb_pct_max', 'fat_pct_max', 'oral_fraction',
-  'fluid_max', 'fat_g_max', 'sodium_max', 'phosphorus_max', 'potassium_max', 'diabetic_carb_pct', 'protein_max', 'protein_min', 'energy_band'];
+  'fluid_max', 'fat_g_max', 'sodium_max', 'phosphorus_max', 'potassium_max', 'diabetic_carb_pct', 'protein_upper', 'protein_max', 'protein_min', 'energy_band'];
 
 const N = (c: PlanComponent, k: NutrientKey) => c.perVar[k];
+
+/** The top of the protein target range, when it is set, above the minimum and tighter than any ceiling. */
+export function proteinUpper(b: Bounds): number | null {
+  const u = b.upper;
+  if (u == null || !(u >= b.min)) return null;
+  if (b.max != null && b.max <= u) return null;
+  return u;
+}
 
 /** Weight of one variable unit, g: the cooked (or a food's raw) weight, else water plus the macronutrients. */
 export const massPerVar = (c: PlanComponent): number =>
@@ -222,6 +231,9 @@ export function buildDayModel(p: DayProblem, o: BuildOptions): BuiltModel {
   add('protein_min', 'protein_min', { min: p.protein.min }, sum('protein'));
   rec('protein_min', 'hard', `≥ ${p.protein.min} g`);
   if (p.protein.max) { add('protein_max', 'protein_max', { max: p.protein.max }, sum('protein')); rec('protein_max', 'hard', `≤ ${p.protein.max} g`); }
+  // The top of a target range (not a ceiling): only when it is tighter than any ceiling.
+  const upper = proteinUpper(p.protein);
+  if (upper !== null) { add('protein_upper', 'protein_upper', { max: upper }, sum('protein')); rec('protein_upper', 'hard', `≤ ${upper} g`); }
 
   // Macronutrient distribution
   const rr = p.rr;
@@ -484,6 +496,8 @@ export function evaluateDay(p: DayProblem, built: BuiltModel, amounts: Amounts, 
   if (day.protein < p.protein.min - eps) failures.push(`protein ${round1(day.protein)} g is below the ${p.protein.min} g target`);
   const before = failures.length;
   if (p.protein.max && day.protein > p.protein.max + eps) failures.push(`protein ${round1(day.protein)} g is above the ${p.protein.max} g limit`);
+  const upper = proteinUpper(p.protein);
+  if (upper !== null && day.protein > upper + eps) failures.push(`protein ${round1(day.protein)} g is above the top of the ${p.protein.min}–${upper} g target range`);
   const rr = p.rr;
   const carbHigh = rr.carbPercentMax !== null ? Math.min(rr.carbPercentMax, p.macro.carbohydrate.high) : p.macro.carbohydrate.high;
   if (e > 0 && (4 * day.carbohydrate * 100) / e > carbHigh + eps) failures.push(`carbohydrate ${round1((400 * day.carbohydrate) / e)}% of energy is above ${carbHigh}%`);

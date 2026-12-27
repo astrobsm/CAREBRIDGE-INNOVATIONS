@@ -66,6 +66,7 @@ export function explainEmptyRoles(day: number, empty: EmptyRole[], all: PlanComp
 const SUGGEST: Record<string, (amount: number | null) => string> = {
   energy_band: a => a === null ? 'The energy target cannot be reached within the tolerance with these foods.' : `Energy would need to move by about ${Math.round(a)} kcal outside the ±5% band.`,
   protein_min: a => a === null ? 'The protein target cannot be met.' : `Protein falls short by about ${Math.ceil(a)} g: a high-protein ONS, or relaxing the limit(s) it conflicts with, would close it.`,
+  protein_upper: a => a === null ? 'Protein cannot be kept within the target range.' : `Protein would need about ${Math.ceil(a)} g above the top of the target range: lower-protein dishes, or accept this day slightly above the range.`,
   protein_max: a => a === null ? 'The CKD protein ceiling cannot be kept.' : `Protein would need about ${Math.ceil(a)} g above the CKD ceiling — or choose lower-protein staples / reduce the energy target.`,
   potassium_max: a => a === null ? 'The potassium limit cannot be kept.' : `Potassium would need about ${Math.ceil(a)} mg more than the limit allows: raise the limit if the potassium allows it, or use lower-potassium foods.`,
   phosphorus_max: a => a === null ? 'The phosphate limit cannot be kept.' : `Phosphate would need about ${Math.ceil(a)} mg more than the limit allows.`,
