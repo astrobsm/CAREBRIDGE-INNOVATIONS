@@ -573,7 +573,7 @@ function InputsPanel({ inputs, base, overrides, patch, setOverrides, missing, on
             <select className="border rounded px-2 py-1" value={inputs.sickle.genotype?.value ?? ''} onChange={e => patch({ sickle: { genotype: e.target.value ? { value: e.target.value, source: 'clinician' } : null } })}>
               <option value="">Not recorded</option>{['SS', 'SC', 'Sβ0', 'Sβ+', 'AS'].map(g => <option key={g} value={g}>Hb{g}</option>)}
             </select></label>
-          <Num label="Steady-state Hb" unit="g/dL" value={inputs.sickle.steadyStateHb} onChange={v => patch({ sickle: { steadyStateHb: v } })} />
+          <NumUnit label="Steady-state Hb" analyte="hb" stored="g/dL" value={inputs.sickle.steadyStateHb} onChange={v => patch({ sickle: { steadyStateHb: v } })} />
           <label className="flex items-center gap-2 text-sm"><span className="flex-1">Last crisis — date</span><input type="date" className="border rounded px-2 py-1" value={inputs.sickle.recentCrisis?.date?.slice(0, 10) ?? ''} onChange={e => patch({ sickle: { recentCrisis: e.target.value ? { date: e.target.value } : null } })} /></label>
           {([['acuteChestHistory', 'Previous acute chest syndrome'], ['hydroxyurea', 'On hydroxyurea'], ['chronicTransfusion', 'Regular transfusions'], ['alloantibodies', 'Red-cell antibodies'], ['priorStroke', 'Previous stroke'], ['pulmonaryHypertension', 'Pulmonary hypertension'], ['nephropathy', 'Sickle nephropathy'], ['legUlcers', 'Leg ulcers'], ['avn', 'Avascular necrosis']] as const).map(([k, l]) => (
             <YesNo key={k} label={l} value={inputs.sickle[k]} onChange={v => patch({ sickle: { [k]: v } })} />

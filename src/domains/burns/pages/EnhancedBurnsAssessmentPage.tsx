@@ -85,7 +85,7 @@ const burnSchema = z.object({
   timeOfInjury: z.string().min(1, 'Time of injury is required'),
   patientWeight: z.number().min(1, 'Weight is required'),
   patientAge: z.number().min(0, 'Age is required'),
-  gender: z.enum(['male', 'female']),
+  gender: z.enum(['male', 'female'], { errorMap: () => ({ message: 'Record the sex' }) }),
   inhalationInjury: z.boolean(),
   associatedInjuries: z.string().optional(),
   tetanusStatus: z.boolean(),
@@ -114,7 +114,8 @@ export default function EnhancedBurnsAssessmentPage() {
   // Lund-Browder state
   const [lundBrowderEntries, setLundBrowderEntries] = useState<LundBrowderEntry[]>([]);
   const [patientAge, setPatientAge] = useState(30);
-  const [patientGender, setPatientGender] = useState<'male' | 'female'>('male');
+  // Sex is never assumed (owner 27 Dec 2026).
+  const [patientGender, setPatientGender] = useState<'male' | 'female' | undefined>(undefined);
   // No assumed weight: 0 until one is entered or taken from the record (the figures wait for it).
   const [patientWeight, setPatientWeight] = useState<number>(0);
   const hasWeight = usableWeightKg(patientWeight) != null;
@@ -153,7 +154,6 @@ export default function EnhancedBurnsAssessmentPage() {
       inhalationInjury: false,
       tetanusStatus: false,
       patientAge: 30,
-      gender: 'male',
     },
   });
 
@@ -189,7 +189,7 @@ export default function EnhancedBurnsAssessmentPage() {
   }, [patientAge, tbsaCalculation, watchInhalationInjury]);
 
   const absiScore = useMemo<ABSIScore | null>(() => {
-    if (!tbsaCalculation) return null;
+    if (!tbsaCalculation || !patientGender) return null; // ABSI needs sex (a woman scores 1 more)
     const hasFullThickness = lundBrowderEntries.some(e => e.depth === 'full_thickness');
     return calculateABSIScore(
       patientAge,
@@ -940,8 +940,9 @@ export default function EnhancedBurnsAssessmentPage() {
                             : 0;
                           setValue('patientAge', age);
                           setPatientAge(age);
-                          setValue('gender', patient.gender as 'male' | 'female');
-                          setPatientGender(patient.gender as 'male' | 'female');
+                          const sex = patient.gender === 'male' || patient.gender === 'female' ? patient.gender : undefined;
+                          if (sex) setValue('gender', sex, { shouldValidate: true });
+                          setPatientGender(sex);
                         }
                       }}
                       error={errors.patientId?.message}
@@ -979,8 +980,14 @@ export default function EnhancedBurnsAssessmentPage() {
                       <select 
                         {...register('gender')} 
                         className="input"
-                        onChange={e => setPatientGender(e.target.value as 'male' | 'female')}
+                        onChange={e => {
+                          const v = e.target.value === 'male' || e.target.value === 'female' ? e.target.value : undefined;
+                          setPatientGender(v);
+                          // register's own onChange is replaced here, so set the form value too.
+                          setValue('gender', v as 'male' | 'female', { shouldValidate: true });
+                        }}
                       >
+                        <option value="">Not recorded</option>
                         <option value="male">Male</option>
                         <option value="female">Female</option>
                       </select>

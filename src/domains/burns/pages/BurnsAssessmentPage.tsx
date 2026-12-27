@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useForm } from 'react-hook-form';
 import { useSearchParams } from 'react-router-dom';
@@ -147,7 +147,8 @@ export default function BurnsAssessmentPage() {
   const [selectedBurn, setSelectedBurn] = useState<BurnAssessment | null>(null);
   const [selectedAreas, setSelectedAreas] = useState<{ [key: string]: { percent: number; depth: BurnDepth } }>({});
   const [patientAge, setPatientAge] = useState(30);
-  const [patientGender, setPatientGender] = useState<'male' | 'female'>('male');
+  // Sex is never assumed (owner 27 Dec 2026): from the record when it says male or female, else blank.
+  const [patientGender, setPatientGender] = useState<'male' | 'female' | undefined>(undefined);
 
   const allBurns = useLiveQuery(() => db.burnAssessments.orderBy('createdAt').reverse().toArray(), []);
   // Opened for one patient (?patientId=): list that patient's burns and start
@@ -183,6 +184,11 @@ export default function BurnsAssessmentPage() {
   const weightNeeded = patientWeight === 0;
   // The record's latest weight (with its date) fills the box when the patient is known.
   const weightFromRecord = useRecordWeightPrefill(watch('patientId'), watch('patientWeight'), kg => setValue('patientWeight', kg, { shouldValidate: true }));
+  const formPatientId = watch('patientId');
+  const recordSex = formPatientId ? patientMap.get(formPatientId)?.gender : undefined;
+  useEffect(() => {
+    setPatientGender(recordSex === 'male' || recordSex === 'female' ? recordSex : undefined);
+  }, [formPatientId, recordSex]);
   // The form keeps the weight in kg (what the assessment stores). In kg the box is the form's own input,
   // exactly as before; in lb a separate box converts each keystroke to kg.
   const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
@@ -229,8 +235,10 @@ export default function BurnsAssessmentPage() {
   }, [tbsaPercentage, patientWeight, patientAge, burnType]);
 
   // Calculate ABSI
+  // ABSI gives a woman 1 point: with sex not recorded the score is incomplete, so none is shown.
+  const absiSexMissing = tbsaPercentage > 0 && !patientGender;
   const absiScore = useMemo(() => {
-    if (tbsaPercentage === 0) return null;
+    if (tbsaPercentage === 0 || !patientGender) return null;
     return calculateABSI(patientAge, tbsaPercentage, inhalationInjury, hasFullThickness, patientGender);
   }, [patientAge, tbsaPercentage, inhalationInjury, hasFullThickness, patientGender]);
 
@@ -298,7 +306,7 @@ export default function BurnsAssessmentPage() {
           score: absiScore.score,
           survivalProbability: absiScore.survival,
           age: patientAge,
-          gender: patientGender,
+          gender: patientGender!, // an ABSI exists only once sex is recorded
           hasInhalationInjury: data.inhalationInjury,
           hasFullThickness: hasFullThickness,
           threatLevel: getThreatLevel(absiScore.score),
@@ -418,11 +426,12 @@ export default function BurnsAssessmentPage() {
               <div>
                 <label className="label">Gender</label>
                 <select
-                  value={patientGender}
-                  onChange={(e) => setPatientGender(e.target.value as 'male' | 'female')}
+                  value={patientGender ?? ''}
+                  onChange={(e) => setPatientGender(e.target.value === 'male' || e.target.value === 'female' ? e.target.value : undefined)}
                   className="input"
                   title="Select gender"
                 >
+                  <option value="">Not recorded</option>
                   <option value="male">Male</option>
                   <option value="female">Female</option>
                 </select>
@@ -564,6 +573,11 @@ export default function BurnsAssessmentPage() {
           )}
 
           {/* ABSI Score */}
+          {absiSexMissing && (
+            <div className="card p-4 bg-amber-50 border border-amber-200 text-sm text-amber-800" role="status">
+              Record the patient's sex to finish the ABSI score (a woman scores 1 more point).
+            </div>
+          )}
           {absiScore && (
             <motion.div
               initial={{ opacity: 0, y: 20 }}

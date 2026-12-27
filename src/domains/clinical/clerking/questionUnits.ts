@@ -20,7 +20,8 @@ const RULES: Array<{ analyte: AnalyteId; label: RegExp; not?: RegExp }> = [
   { analyte: 'creatinine', label: /\bcreatinine\b/i, not: /clearance|ratio|\bacr\b|protein/i },
   { analyte: 'bilirubin', label: /\bbilirubin\b/i, not: /conjugated|direct|urine/i },
   { analyte: 'glucose', label: /\bglucose\b/i, not: /urine|csf|tolerance/i },
-  { analyte: 'hb', label: /^(haemoglobin|hemoglobin|hb)\b/i, not: /a1c|carboxy|glycated|electrophoresis|\bhbs\b/i },
+  // "Haemoglobin today", "Usual (steady-state) haemoglobin", "Hb" (owner 27 Dec 2026: Hb in either unit).
+  { analyte: 'hb', label: /\b(haemoglobin|hemoglobin)\b|^hb\b/i, not: /a1c|carboxy|glycated|electrophoresis|\bhbs\b|mean cell|methaem|\bs \(%\)/i },
   { analyte: 'albumin', label: /^(serum )?albumin\b/i, not: /urine|creatinine|ratio/i },
   { analyte: 'urea', label: /^(blood |serum )?urea\b/i, not: /nitrogen|\bbun\b|urine/i },
   { analyte: 'lactate', label: /\blactate\b/i },

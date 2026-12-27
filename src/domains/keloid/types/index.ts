@@ -230,7 +230,8 @@ export interface KeloidCarePlan {
   
   // Pre-Triamcinolone Tests
   preTriamcinoloneTests: PreTriamcinoloneTestStatus[];
-  patientGender: 'male' | 'female';
+  /** Missing when the record has no sex; never assumed. */
+  patientGender?: 'male' | 'female';
   patientAge: number;
   allTestsCleared: boolean;
   

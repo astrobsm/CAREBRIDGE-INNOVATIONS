@@ -166,9 +166,15 @@ export default function KeloidCarePlanningPage() {
     return differenceInYears(new Date(), new Date(selectedPatient.dateOfBirth));
   }, [selectedPatient]);
 
+  // The pregnancy test before triamcinolone: a woman aged 15-49. When the sex or
+  // the age is not recorded it is still listed (never assumed not pregnant);
+  // staff mark it not required if it does not apply (owner 27 Dec 2026).
+  const sexRecorded = selectedPatient?.gender === 'male' || selectedPatient?.gender === 'female';
+  const ageRecorded = !!selectedPatient?.dateOfBirth;
   const isReproductiveAgeFemale = useMemo(() => {
-    return selectedPatient?.gender === 'female' && patientAge >= 15 && patientAge <= 49;
-  }, [selectedPatient, patientAge]);
+    if (!selectedPatient || selectedPatient.gender === 'male') return false;
+    return !sexRecorded || !ageRecorded || (patientAge >= 15 && patientAge <= 49);
+  }, [selectedPatient, sexRecorded, ageRecorded, patientAge]);
 
   // Initialize pre-triamcinolone tests when patient is selected
   const initializeTests = useCallback(() => {
@@ -318,7 +324,7 @@ export default function KeloidCarePlanningPage() {
         comorbidities: hasNoComorbidities ? ['None'] : comorbidities,
         hasNoComorbidities,
         preTriamcinoloneTests,
-        patientGender: (selectedPatient?.gender as 'male' | 'female') || 'male',
+        patientGender: selectedPatient?.gender === 'male' || selectedPatient?.gender === 'female' ? selectedPatient.gender : undefined,
         patientAge,
         allTestsCleared: preTriamcinoloneTests.every(t => t.status === 'completed' || t.status === 'not_required'),
         treatmentPlan: {
@@ -794,7 +800,7 @@ export default function KeloidCarePlanningPage() {
                             </div>
                             <div>
                               <span className="text-gray-500">Gender:</span>
-                              <p className="font-medium capitalize">{selectedPatient.gender}</p>
+                              <p className="font-medium capitalize">{selectedPatient.gender || 'Not recorded'}</p>
                             </div>
                             <div>
                               <span className="text-gray-500">Hospital No:</span>
@@ -1187,8 +1193,13 @@ export default function KeloidCarePlanningPage() {
                         <div className="bg-pink-50 border border-pink-200 rounded-lg p-3 flex items-start gap-2">
                           <Info className="text-pink-600 flex-shrink-0 mt-0.5" size={16} />
                           <p className="text-sm text-pink-700">
-                            <strong>Note:</strong> Pregnancy test (UPT) is required for this patient as she is a female 
-                            of reproductive age ({patientAge} years). Triamcinolone is contraindicated in pregnancy.
+                            {sexRecorded && ageRecorded ? (
+                              <><strong>Note:</strong> Pregnancy test (UPT) is required for this patient as she is a female
+                              of reproductive age ({patientAge} years). Triamcinolone is contraindicated in pregnancy.</>
+                            ) : (
+                              <><strong>Note:</strong> Pregnancy test (UPT) is listed because the patient's {!sexRecorded ? 'sex' : 'age'} is not recorded.
+                              Triamcinolone is contraindicated in pregnancy; mark it not required if it does not apply.</>
+                            )}
                           </p>
                         </div>
                       )}
@@ -1753,7 +1764,7 @@ function PlanDetailView({
           </div>
           <div>
             <span className="text-gray-500">Gender:</span>
-            <p className="font-medium capitalize">{plan.patientGender}</p>
+            <p className="font-medium capitalize">{plan.patientGender ?? 'Not recorded'}</p>
           </div>
         </div>
 

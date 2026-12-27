@@ -3369,6 +3369,8 @@ export interface DopplerFindings {
     /** Ankle-Brachial Index. Undefined = not measured; never read as normal. */
     abi?: number;
     tbi?: number; // Toe-Brachial Index
+    /** Toe systolic pressure, mmHg. Undefined = not measured. Graded by the WIfI ischaemia table. */
+    toePressure?: number;
     /** Undefined = not recorded (no longer defaults to triphasic). */
     waveform?: 'triphasic' | 'biphasic' | 'monophasic' | 'absent';
     calcification: boolean;

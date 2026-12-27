@@ -63,7 +63,7 @@ describe('reading the review into the Limb Salvage assessment', () => {
     expect(a.dopplerFindings?.arterial.waveform).toBeUndefined();
     expect(a.vibrationSense).toBeUndefined();
     expect(i.abi).toBeNull();
-    expect(i.notRecorded).toEqual(expect.arrayContaining(['ABI (ankle and both brachial pressures)', 'Pedal Doppler waveform', 'Heart disease', 'Smoking']));
+    expect(i.notRecorded).toEqual(expect.arrayContaining(['ABI (ankle and both brachial pressures) or toe pressure', 'Pedal Doppler waveform', 'Heart disease', 'Smoking']));
   });
 
   it('leaves blank answers blank: no kidney, albumin or infection answer means none in the assessment', () => {
@@ -106,13 +106,23 @@ describe('the decision waits for measured blood flow', () => {
     expect(lines(base).some(t => t.startsWith('Limb salvage or amputation:'))).toBe(false);
   });
 
-  it('still holds with a toe pressure only, or a non-compressible ankle, and says why', () => {
+  it('decides from a toe pressure when there is no usable ABI (owner 27 Dec)', () => {
     const toe = dfuLimbSalvageDecision({ ...base, [D('toe_pressure')]: 25 }, adult())!;
-    expect(toe.held).toBe(true);
-    expect(toe.input.holdReason).toMatch(/Toe pressure 25 mmHg/);
+    expect(toe.held).toBe(false);
+    expect(toe.input.holdReason).toBeNull();
+    expect(toe.input.toePressure).toBe(25);
+    expect(toe.input.assessment.dopplerFindings?.arterial.toePressure).toBe(25);
+    expect(toe.management).not.toBeNull();
+    // A non-compressible ankle with a toe pressure: decided from the toe.
+    const calcToe = dfuLimbSalvageDecision({ ...base, [D('ankle_pressure')]: 220, [D('brachial_r')]: 140, [D('toe_pressure')]: 70 }, adult())!;
+    expect(calcToe.held).toBe(false);
+    expect(calcToe.input.assessment.dopplerFindings?.arterial.abi).toBeUndefined();
+  });
+
+  it('still holds with a non-compressible ankle and no toe pressure, and says why', () => {
     const calcified = dfuLimbSalvageDecision({ ...base, [D('ankle_pressure')]: 220, [D('brachial_r')]: 140 }, adult())!;
     expect(calcified.held).toBe(true);
-    expect(calcified.input.holdReason).toMatch(/non-compressible/);
+    expect(calcified.input.holdReason).toMatch(/non-compressible.*measure a toe pressure/);
     expect(calcified.input.assessment.dopplerFindings?.arterial.abi).toBeUndefined();
   });
 
