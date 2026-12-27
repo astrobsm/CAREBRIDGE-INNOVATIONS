@@ -454,7 +454,7 @@ export default function LimbSalvagePage() {
                 <h3 className="font-semibold mb-2">Patient Information</h3>
                 <p className="text-lg font-medium">{getPatientName(viewAssessment.patientId)}</p>
                 <p className="text-sm text-gray-600">
-                  {viewAssessment.patientAge} years • {viewAssessment.patientGender} • {viewAssessment.affectedSide} foot
+                  {viewAssessment.patientAge} years • {viewAssessment.patientGender ?? 'sex not recorded'} • {viewAssessment.affectedSide} foot
                 </p>
               </div>
 

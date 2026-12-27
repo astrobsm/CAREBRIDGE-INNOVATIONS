@@ -60,7 +60,6 @@ interface LimbSalvageFormProps {
 const getInitialFormData = (): Partial<LimbSalvageAssessment> => ({
   patientId: '',
   patientAge: 0,
-  patientGender: 'male',
   affectedSide: 'left',
   wagnerGrade: 0 as WagnerGrade,
   texasClassification: { grade: 0, stage: 'A' } as TexasClassification,
@@ -226,7 +225,7 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
         ...prev,
         patientId: p.id,
         ...(age != null ? { patientAge: age } : {}),
-        patientGender: p.gender,
+        patientGender: p.gender === 'male' || p.gender === 'female' ? p.gender : undefined,
       });
     });
   }, [existingAssessment, initialPatientId]);
@@ -315,7 +314,7 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
         assessedBy: user?.id || '',
         assessedByName: user ? `${user.firstName} ${user.lastName}` : '',
         patientAge: formData.patientAge!,
-        patientGender: formData.patientGender!,
+        patientGender: formData.patientGender,
         affectedSide: formData.affectedSide!,
         wagnerGrade: formData.wagnerGrade!,
         texasClassification: formData.texasClassification!,
@@ -464,7 +463,7 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
             <PatientSelectionStep
               selectedPatientId={formData.patientId || ''}
               patientAge={formData.patientAge || 0}
-              patientGender={formData.patientGender || 'male'}
+              patientGender={formData.patientGender}
               affectedSide={formData.affectedSide || 'left'}
               onUpdate={updateFormData}
             />
@@ -520,7 +519,7 @@ export default function LimbSalvageForm({ onClose, onSave, existingAssessment, i
               bmi={formData.bmi}
               mustScore={formData.mustScore || 0}
               patientAge={formData.patientAge || 0}
-              patientGender={(formData.patientGender as 'male' | 'female') || 'male'}
+              patientGender={formData.patientGender}
               onUpdate={updateFormData}
               fieldStatus={fieldStatus}
               onFieldStatus={setFieldStatus}
