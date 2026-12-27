@@ -10,17 +10,24 @@
  *
  * The kept photo is a compressed JPEG (longest edge 1024 px): it rides the
  * review's procedure_review JSON to the cloud, inside the review's 512 KB cap.
+ *
+ * The photograph can be taken now or chosen from the photos the app already
+ * holds for this patient (clinical, wound, document and visit photos), through
+ * the same picker the WoundProgress Monitor uses.
  */
 import React, { lazy, Suspense, useCallback, useRef, useState } from 'react';
-import { Camera, Ruler, Trash2 } from 'lucide-react';
+import { Camera, Image as ImageIcon, Ruler, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import type { TracerCalibration } from '../../../../components/clinical/WoundTracer';
 import type { SurfaceKind, Trace, TissueRemainder } from '../../../../services/planimetry';
 import { TRACE_FRAME_MAX_PX, decodeImageToCanvas, prepareTraceFrame } from '../../../wounds/services/capturedFrame';
 import type { EncounterAnswers } from '../../data/encounterModel';
 import { answersFromTracing, tracedFigures, type ReviewMeasurementPhoto } from '../../procedureReview/photoMeasure';
+import { libraryPhotoFile, type LibraryPhoto, type LoadPatientPhotos } from '../../../wounds/photoLibrary';
+import { loadPatientPhotoLibrary } from '../../../wounds/photoLibraryLoad';
 
 const WoundTracer = lazy(() => import('../../../../components/clinical/WoundTracer'));
+const PatientPhotoPicker = lazy(() => import('../../../wounds/components/PatientPhotoPicker'));
 
 const WOUND_TRACE_KINDS: SurfaceKind[] = ['granulation', 'slough', 'necrotic', 'epithelialised'];
 /** Longest edge of the photo kept with the review, and its JPEG quality. */
@@ -63,7 +70,12 @@ export const ReviewPhotoMeasure: React.FC<{
   /** Called on Done with the answers to fill and the photo to keep. */
   onMeasured: (answers: EncounterAnswers, photo: ReviewMeasurementPhoto) => void;
   onRemovePhoto?: () => void;
-}> = ({ photo, disabled, onMeasured, onRemovePhoto }) => {
+  /** The patient: offers "From this patient's photos" beside the camera. */
+  patientId?: string;
+  /** Loads the patient's photos (the app's photo library by default). */
+  loadPatientPhotos?: LoadPatientPhotos;
+}> = ({ photo, disabled, onMeasured, onRemovePhoto, patientId, loadPatientPhotos = loadPatientPhotoLibrary }) => {
+  const [library, setLibrary] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const [frame, setFrame] = useState<Frame | null>(null);
   const [scale, setScale] = useState<TracerCalibration | null>(null);
@@ -90,6 +102,16 @@ export const ReviewPhotoMeasure: React.FC<{
       toast.error(e instanceof Error ? e.message : 'Could not read the photograph.');
     } finally {
       setBusy(false);
+    }
+  };
+
+  /** A photo the app already holds for this patient: opened in the tracer like a new one. */
+  const pickLibraryPhoto = async (p: LibraryPhoto) => {
+    setLibrary(false);
+    try {
+      await readFile(await libraryPhotoFile(p));
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not open that photograph.');
     }
   };
 
@@ -138,11 +160,22 @@ export const ReviewPhotoMeasure: React.FC<{
             <Camera className="w-4 h-4" /> {photo ? 'Measure again' : 'Measure from a photograph'}
           </button>
         )}
+        {!frame && patientId && (
+          <button type="button" disabled={disabled || busy} onClick={() => setLibrary(true)} data-testid="review-measure-from-patient-photos"
+            className="px-3 py-1.5 rounded-lg border border-teal-700 text-teal-800 bg-white text-xs flex items-center gap-1.5 disabled:opacity-50">
+            <ImageIcon className="w-4 h-4" /> From this patient's photos
+          </button>
+        )}
         <input ref={fileRef} type="file" accept="image/*" capture="environment" className="hidden" aria-label="Wound photograph to measure"
           onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void readFile(f); }} />
       </div>
       {!frame && !photo && (
-        <p className="text-xs text-teal-800">Photograph the wound with a ruler or the green marker beside it. Tap both ends of the ruler to set the scale, trace the margin, then any patches of slough, granulation, necrosis or new skin. Length, width, area and tissue percentages fill in below; depth stays yours to measure.</p>
+        <p className="text-xs text-teal-800">Photograph the wound with a ruler or the green marker beside it, or choose one of this patient's photos that shows a ruler or marker. Tap both ends of the ruler to set the scale, trace the margin, then any patches of slough, granulation, necrosis or new skin. Length, width, area and tissue percentages fill in below; depth stays yours to measure.</p>
+      )}
+      {library && patientId && (
+        <Suspense fallback={null}>
+          <PatientPhotoPicker patientId={patientId} load={loadPatientPhotos} onClose={() => setLibrary(false)} onPick={p => { void pickLibraryPhoto(p); }} />
+        </Suspense>
       )}
       {frame && (
         <Suspense fallback={<div className="h-48 bg-white rounded-xl animate-pulse" />}>
