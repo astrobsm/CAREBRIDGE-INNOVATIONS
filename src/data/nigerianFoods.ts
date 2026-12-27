@@ -44,6 +44,8 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 export interface MealPlanOptions {
   goal?: 'maintain' | 'loss' | 'gain';
   restrictions?: PlanRestrictions;
+  /** The top of the protein target range (g/day): each day is kept at or below it where the foods allow. */
+  proteinUpper?: number | null;
 }
 
 const portion = (i: PlanItem): FoodPortion => ({
@@ -61,8 +63,8 @@ export function optimisedMealPlan(targetKcal: number, targetProtein: number, opt
   const request: MealPlanRequest = {
     patient: {},
     targets: {
-      energyKcal: targetKcal, protein: { min: targetProtein },
-      derivation: [`Energy ${targetKcal} kcal/day and protein ${targetProtein} g/day from the calculator.`],
+      energyKcal: targetKcal, protein: { min: targetProtein, ...(opts.proteinUpper ? { upper: Math.round(opts.proteinUpper) } : {}) },
+      derivation: [`Energy ${targetKcal} kcal/day and protein ${targetProtein}${opts.proteinUpper ? `–${Math.round(opts.proteinUpper)}` : ''} g/day from the calculator.`],
     },
     goal: { direction: opts.goal ?? 'maintain' },
     restrictions: opts.restrictions,

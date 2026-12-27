@@ -32,7 +32,7 @@ export const SickleUlcerMealPlan: React.FC<{ result: ScuResult }> = ({ result })
       {show && !plan && <p className="text-sm text-amber-800">The meal planner could not build a plan for these targets. Plan with a dietitian.</p>}
       {plan && (
         <>
-          <p className="text-xs text-gray-600">Aimed at the middle of the targets ({plan.aimKcal} kcal, {plan.aimProtein} g protein); each day is checked against the whole range. All figures are approximate.</p>
+          <p className="text-xs text-gray-600">Aimed at the middle of the energy target ({plan.aimKcal} kcal), with protein kept within {plan.proteinRange[0]}–{plan.proteinRange[1]} g where the foods allow; each day is checked against the whole range. All figures are approximate.</p>
           <div className="space-y-2">
             {plan.days.map((d, i) => (
               <div key={d.day} className="border rounded-lg p-2 text-xs">

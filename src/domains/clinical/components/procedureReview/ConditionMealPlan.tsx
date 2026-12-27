@@ -16,9 +16,10 @@ export function conditionMealPlan(m: ConditionMeals) {
   if (!m.allowed || !m.kcal || !m.proteinG) return null;
   const aimKcal = Math.round((m.kcal[0] + m.kcal[1]) / 2);
   const aimProtein = Math.round((m.proteinG[0] + m.proteinG[1]) / 2);
-  const days = sevenDayPlan(aimKcal, aimProtein, { goal: 'maintain', diabetes: m.diabetes, ckd: m.ckd });
+  // Protein from the low end to the top of the range: each day stays inside it where the foods allow.
+  const days = sevenDayPlan(aimKcal, m.proteinG[0], { goal: 'maintain', diabetes: m.diabetes, ckd: m.ckd, proteinUpper: m.proteinG[1] });
   if (!days.length) return null;
-  return { days, checks: days.map(d => checkDay(d, m.kcal!, m.proteinG!)), aimKcal, aimProtein };
+  return { days, checks: days.map(d => checkDay(d, m.kcal!, m.proteinG!)), aimKcal, aimProtein, proteinRange: m.proteinG as [number, number] };
 }
 
 export const ConditionMealPlan: React.FC<{ meals: ConditionMeals }> = ({ meals }) => {
@@ -45,7 +46,7 @@ export const ConditionMealPlan: React.FC<{ meals: ConditionMeals }> = ({ meals }
       {show && !plan && <p className="text-sm text-amber-800">The meal planner could not build a plan for these targets. Plan with a dietitian.</p>}
       {plan && (
         <>
-          <p className="text-xs text-gray-600">Aimed at the middle of the targets ({plan.aimKcal} kcal, {plan.aimProtein} g protein); each day is checked against the whole range. All figures are approximate.</p>
+          <p className="text-xs text-gray-600">Aimed at the middle of the energy target ({plan.aimKcal} kcal), with protein kept within {plan.proteinRange[0]}–{plan.proteinRange[1]} g where the foods allow; each day is checked against the whole range. All figures are approximate.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {plan.days.map((d, i) => (
               <div key={d.day} className="border rounded-lg p-2 text-xs">

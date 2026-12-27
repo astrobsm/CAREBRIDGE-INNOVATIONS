@@ -25,7 +25,7 @@ import { describeAmount, plannerCatalogue, type PlanComponent } from './catalogu
 import { exclusionsFor, resolveRestrictions, type ResolvedRestrictions } from './restrictions';
 import { buildDayMenu, newWeekUsage, rankScore, recordKeptDayUsage, recordUsage, type DayMenu, type EmptyRole, type MenuContext } from './menu';
 import {
-  amountsOf, buildDayModel, evaluateDay, roundAmounts, runSolver,
+  amountsOf, buildDayModel, evaluateDay, proteinUpper, roundAmounts, runSolver,
   type Amounts, type BuiltModel, type DayEvaluation, type DayProblem, type Profile,
 } from './solve';
 import { explainEmptyRoles, explainSolverConflict } from './explain';
@@ -164,7 +164,7 @@ export function planWeeklyMeals(req: MealPlanRequest, config: PlannerConfig = AC
   }
   const ctx: MenuContext = {
     allowed, rr, goal: direction, refeeding: !!refeeding,
-    energyAdditions: direction === 'gain' || !!refeeding || (!!rr.raw.ckd && T.protein.max != null), lowProtein: T.protein.max != null, proteinMax: T.protein.max ?? null,
+    energyAdditions: direction === 'gain' || !!refeeding || (!!rr.raw.ckd && T.protein.max != null), lowProtein: T.protein.max != null, proteinMax: T.protein.max ?? proteinUpper(T.protein),
     swallowMaxPortions: direction === 'loss' ? config.weightLoss.value.swallowMaxPortionsPerMeal : null,
     snacks, split,
     treatsPerDay: rr.diabetes ? 0 : config.snackTreats.value.maxPerDay,

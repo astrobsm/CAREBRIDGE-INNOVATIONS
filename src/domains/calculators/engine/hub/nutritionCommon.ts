@@ -34,12 +34,13 @@ export function validateBody(
  */
 export function sevenDayPlan(
   targetKcal: number, proteinG: number,
-  opts: { goal: NonNullable<MealPlanOptions['goal']>; diabetes?: boolean; ckd?: boolean },
+  opts: { goal: NonNullable<MealPlanOptions['goal']>; diabetes?: boolean; ckd?: boolean; proteinUpper?: number | null },
 ): DayPlan[] {
   if (!(targetKcal > 0) || !(proteinG > 0)) return [];
   return generateMealPlan(Math.round(targetKcal), Math.round(proteinG), {
     goal: opts.goal,
     restrictions: { diabetes: !!opts.diabetes, ckd: opts.ckd ? {} : null },
+    proteinUpper: opts.proteinUpper ?? null,
   });
 }
 

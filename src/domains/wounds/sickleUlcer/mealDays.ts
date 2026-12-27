@@ -46,16 +46,19 @@ export interface ScuMealPlan {
   checks: ScuDayCheck[];
   aimKcal: number;
   aimProtein: number;
+  /** The protein target range each day is kept within where the foods allow. */
+  proteinRange: [number, number];
 }
 
 export function scuMealPlan(meals: ScuMeals): ScuMealPlan | null {
   if (!meals.sevenDayPlanAllowed || !meals.kcal || !meals.proteinG) return null;
   const aimKcal = Math.round((meals.kcal[0] + meals.kcal[1]) / 2);
   const aimProtein = Math.round((meals.proteinG[0] + meals.proteinG[1]) / 2);
-  const days = sevenDayPlan(aimKcal, aimProtein, { goal: 'maintain', diabetes: meals.diabetes });
+  // Protein from the low end to the top of the range: each day stays inside it where the foods allow.
+  const days = sevenDayPlan(aimKcal, meals.proteinG[0], { goal: 'maintain', diabetes: meals.diabetes, proteinUpper: meals.proteinG[1] });
   if (!days.length) return null;
   const checks = days.map(d => checkDay(d, meals.kcal!, meals.proteinG!));
-  return { days, checks, aimKcal, aimProtein };
+  return { days, checks, aimKcal, aimProtein, proteinRange: [meals.proteinG[0], meals.proteinG[1]] };
 }
 
 export function checkDay(d: Pick<DayPlan, 'day' | 'totalKcal' | 'totalProtein'>, kcal: [number, number], protein: [number, number]): ScuDayCheck {

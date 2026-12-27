@@ -177,3 +177,38 @@ describe('medicines come from the reviewer\'s prescriptions', () => {
     expect(names).toMatch(/Neurovit/i);
   });
 });
+describe('each test once, and protein per day (owner 27 Dec)', () => {
+  const rows = (d: ReturnType<typeof buildCarePlanSummary>) => d.sections.find(s => s.title === 'Investigations')!.table!.rows;
+  it('lists HbA1c once: its own line, not again inside the FBC/CRP line', () => {
+    const inv = rows(base.doc);
+    const withA1c = inv.filter(r => /hba1c/i.test(r[0]));
+    expect(withA1c, JSON.stringify(inv)).toHaveLength(1);
+    expect(inv.some(r => /^FBC, CRP/.test(r[0]))).toBe(true);
+  });
+  it('a test requested with the chips is not listed again as "To do"', () => {
+    const extra = { ...answers, [statusKey('core.hba1c')]: 'req:hba1c' };
+    const input = {
+      module: dfu, phase: 'wound_review' as const, answers: extra, patient, prior: [],
+      counselling: emptyCounselling(), pdfPatient: { name: 'Test Patient', hospitalNumber: 'T-1' },
+      clinician: { id: 'u1', name: 'Dr Test', role: 'consultant' }, now: NOW,
+    };
+    const c = computeReview(input);
+    const stored = toStored(input, c, { status: 'draft', version: 1, createdBy: 'u1', createdByName: 'Dr Test' });
+    const d = buildCarePlanSummary({ ...base.s, reading: c.reading, review: { ...stored, plan: c.plan, followUp: c.generated.followUp, dressingProtocol: null } });
+    const inv = rows(d);
+    const a1c = inv.filter(r => /hba1c|glycated/i.test(r[0]));
+    expect(a1c, JSON.stringify(inv)).toHaveLength(1);
+    expect(a1c[0][2]).toBe('Requested - result awaited');
+  });
+  it('keeps each meal-plan day within the protein range, or very near it', () => {
+    const mp = base.s.mealPlan!;
+    expect(mp.proteinRange).toEqual(base.s.meals!.proteinG);
+    const [lo, hi] = mp.proteinRange!;
+    for (const d of mp.days) {
+      expect(d.totalProtein, d.day).toBeGreaterThanOrEqual(lo - 1);
+      expect(d.totalProtein, d.day).toBeLessThanOrEqual(hi + 3);
+    }
+    const title = base.doc.sections.find(s => s.title.startsWith('7-day meal plan'))!.title;
+    expect(title).toContain(`${lo}-${hi} g protein`);
+  });
+});

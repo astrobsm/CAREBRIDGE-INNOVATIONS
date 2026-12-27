@@ -25,6 +25,7 @@ import { createSafePDF } from '../../../utils/pdfTextSafe';
 import { SSKIN_BUNDLE } from '../../pressure-sore/data/clinicalProtocol';
 import { catalogEntry } from '../../investigations/fieldRequests';
 import { collectRequested } from '../../investigations/fieldStatus';
+import { joinTests, singleTestId, splitTests } from './testIdentity';
 import { renderFieldValue, isVisible } from '../services/templateEngine';
 import type { EncounterAnswers } from '../data/encounterModel';
 import type { DayPlan } from '../../../data/nigerianFoods';
@@ -41,7 +42,7 @@ export interface CarePlanSummaryInput extends ReviewDocumentInput {
   /** A condition review's nutrition targets (condition/nutrition.ts). */
   meals?: ConditionMeals | null;
   /** The 7-day meal plan built from those targets (ConditionMealPlan's conditionMealPlan). */
-  mealPlan?: { days: DayPlan[]; aimKcal: number; aimProtein: number } | null;
+  mealPlan?: { days: DayPlan[]; aimKcal: number; aimProtein: number; proteinRange?: [number, number] } | null;
 }
 
 // ── Text helpers ────────────────────────────────────────────────────────────
@@ -171,18 +172,27 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
   sections.push({ kind: 'plan', title: 'Diagnosis', bullets: dx.length ? [...new Set(dx)] : [module.problemLabel ?? module.name] });
 
   // 5. Investigations: tests requested with the chips, then the plan's.
+  // Each test once: by name, and by test identity (HbA1c = glycated haemoglobin …),
+  // so a test requested with the chips is not listed again as "To do".
   const invRows: string[][] = [];
   const seenTests = new Set<string>();
+  const seenIds = new Set<string>();
   for (const r of collectRequested(a)) {
     const name = catalogEntry(r.code)?.item.name ?? r.code;
-    if (seenTests.has(key(name))) continue;
+    const id = singleTestId(name);
+    if (seenTests.has(key(name)) || (id && seenIds.has(id))) continue;
     seenTests.add(key(name));
+    if (id) seenIds.add(id);
     invRows.push([name, 'Routine', 'Requested - result awaited']);
   }
   for (const p of picks.filter(x => (x.heading === 'Investigations' || /investigat/i.test(x.heading)) && live(x.line))) {
-    const t = withoutCitations(p.line.text);
+    const parts = splitTests(withoutCitations(p.line.text));
+    const left = parts.filter(x => !x.id || !seenIds.has(x.id));
+    if (!left.length) { show(p.line.text); continue; }
+    const t = joinTests(left);
     if (seenTests.has(key(t))) continue;
     seenTests.add(key(t)); show(p.line.text);
+    for (const x of left) if (x.id) seenIds.add(x.id);
     invRows.push([t, p.line.priority === 'urgent' ? 'URGENT' : 'Routine', 'To do']);
   }
   sections.push(invRows.length
@@ -221,7 +231,7 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
     const meal = (d: DayPlan, k: 'breakfast' | 'midMorningSnack' | 'lunch' | 'afternoonSnack' | 'dinner') =>
       d[k].items.map(it => `${it.name.replace(/\s*\([^)]*\)/g, '')}, ${String(it.qty).split(' — ')[0]}`).join('; ') || '-';
     sections.push({
-      kind: 'plan', title: `7-day meal plan (about ${i.mealPlan.aimKcal} kcal, ${i.mealPlan.aimProtein} g protein a day)`,
+      kind: 'plan', title: `7-day meal plan (about ${i.mealPlan.aimKcal} kcal, ${i.mealPlan.proteinRange ? `${i.mealPlan.proteinRange[0]}-${i.mealPlan.proteinRange[1]}` : i.mealPlan.aimProtein} g protein a day)`,
       table: {
         headers: ['Day', 'Breakfast', 'Mid-morning', 'Lunch', 'Afternoon', 'Dinner'],
         rows: i.mealPlan.days.map(d => [`${d.day}\n${d.totalKcal} kcal, ${d.totalProtein} g`, meal(d, 'breakfast'), meal(d, 'midMorningSnack'), meal(d, 'lunch'), meal(d, 'afternoonSnack'), meal(d, 'dinner')]),

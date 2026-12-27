@@ -20,7 +20,7 @@ export function mealPlanSections(r: ScuResult, plan: ScuMealPlan | null = r.meal
   return [
     {
       title: '7-day meal plan',
-      body: `Aimed at the middle of the targets (${plan.aimKcal} kcal, ${plan.aimProtein} g protein); each day is checked against the whole range. All figures are approximate.`,
+      body: `Aimed at the middle of the energy target (${plan.aimKcal} kcal), with protein kept within ${plan.proteinRange[0]}–${plan.proteinRange[1]} g where the foods allow; each day is checked against the whole range. All figures are approximate.`,
       table: {
         headers: MEAL_HEAD,
         rows: plan.days.map((d, i) => [
