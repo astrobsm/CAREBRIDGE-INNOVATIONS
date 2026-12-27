@@ -498,7 +498,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
               {section.intent && <p className="text-xs text-gray-500 mt-0.5 mb-3">{section.intent}</p>}
               <fieldset disabled={locked} className="space-y-4">
                 {section.coreId === 'wound_assessment' && (
-                  <ReviewPhotoMeasure photo={measurementPhoto} disabled={locked}
+                  <ReviewPhotoMeasure photo={measurementPhoto} disabled={locked} patientId={patient.id}
                     onMeasured={(filled, photo) => {
                       photoTouched.current = true;
                       setMeasurementPhoto(photo);
