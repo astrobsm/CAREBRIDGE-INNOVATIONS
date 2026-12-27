@@ -108,7 +108,9 @@ describe('the summary for the diabetic foot ulcer', () => {
     expect(inv.some(r => r[2] === 'To do')).toBe(true);
   });
   it('shows the meal plan for seven days and the approved dressing protocol with materials', () => {
-    expect(base.doc.sections.find(s => s.title.startsWith('7-day meal plan'))?.table?.rows).toHaveLength(7);
+    const meals = base.doc.sections.find(s => s.title.startsWith('7-day meal plan'))?.table?.rows;
+    expect(meals).toHaveLength(7);
+    expect(JSON.stringify(meals)).not.toMatch(/× 1 /);
     const mats = base.doc.sections.find(s => s.title.startsWith('Dressing materials'))!;
     expect(mats.table!.rows.some(r => /Hera/i.test(r[0]))).toBe(true);
     expect(mats.body).toContain('Approved by Dr Test');
@@ -122,10 +124,22 @@ describe('the summary for the diabetic foot ulcer', () => {
     const full = renderReviewDocument(buildReviewDocument(base.s)).getNumberOfPages();
     if (process.env.SUMMARY_PDF_OUT) writeFileSync(process.env.SUMMARY_PDF_OUT, Buffer.from(getCarePlanSummaryPDFDoc(base.s).output('arraybuffer')));
     expect(pages).toBeLessThan(full);
-    // 11 medicines, a 7-day meal plan table and an approved dressing protocol: 5 pages at a readable size.
-    expect(pages).toBeLessThanOrEqual(5);
+    // 11 medicines, a 7-day meal plan table and an approved dressing protocol, at a readable size.
+    expect(pages).toBeLessThanOrEqual(4);
     // eslint-disable-next-line no-console
     console.log(`summary pages ${pages}, full record pages ${full}`);
+  });
+  it('never leaves the sign-off line alone on the last page', () => {
+    // Long enough cautions to push the approval to the bottom of a page, at several lengths.
+    let checked = 0;
+    for (let n = 0; n < 40; n += 3) {
+      const s = { ...base.s, review: { ...base.s.review, plan: { ...base.s.review.plan, cautions: Array.from({ length: n }, (_, k) => `Caution line ${k + 1} for the layout test`) } } };
+      const doc = getCarePlanSummaryPDFDoc(s);
+      const last = doc.getNumberOfPages();
+      const lastPage = (doc as unknown as { internal: { pages: string[][] } }).internal.pages[last].join('\n');
+      if (lastPage.includes('Signature ____')) { checked++; expect(lastPage, `cautions ${n}`).toContain('APPROVAL'); }
+    }
+    expect(checked).toBeGreaterThan(0);
   });
 });
 
@@ -143,16 +157,22 @@ describe('medicines come from the reviewer\'s prescriptions', () => {
   }).doc;
   const rows = edited.sections.find(s => s.title === 'Medicines')!.table!.rows;
   it('prints the edited dose and marks it', () => {
-    const p = rows.find(r => /Paracetamol/.test(r[0]))!;
-    expect(p[2]).toBe('500 mg');
-    expect(p[5]).toContain('edited at review');
+    const p = rows.find(r => /Paracetamol/.test(r[1]))!;
+    expect(p[3]).toBe('500 mg');
+    expect(p[6]).toContain('edited at review');
+  });
+  it('keeps URGENT in the priority column, out of the drug name', () => {
+    const cef = rows.find(r => /Ceftriaxone/.test(r[1]))!;
+    expect(cef[0]).toBe('URGENT');
+    expect(cef[1]).toBe('Ceftriaxone');
+    expect(rows.every(r => !/URGENT/.test(r[1]))).toBe(true);
   });
   it('leaves a declined medicine out everywhere', () => {
-    expect(rows.some(r => /Vancomycin/i.test(r[0]))).toBe(false);
+    expect(rows.some(r => /Vancomycin/i.test(r[1]))).toBe(false);
     expect(allText(edited)).not.toMatch(/Vancomycin/i);
   });
   it('includes the diabetic wound medicines for this diabetic adult', () => {
-    const names = rows.map(r => r[0]).join(' ');
+    const names = rows.map(r => r[1]).join(' ');
     expect(names).toMatch(/Pentoxifylline/i);
     expect(names).toMatch(/Neurovit/i);
   });

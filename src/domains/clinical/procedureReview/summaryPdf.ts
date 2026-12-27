@@ -196,9 +196,9 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
     ? {
       kind: 'plan', title: 'Medicines',
       table: {
-        headers: ['Medicine', 'Route', 'Dose', 'Frequency', 'Duration', 'Note'],
+        headers: ['Priority', 'Medicine', 'Route', 'Dose', 'Frequency', 'Duration', 'Note'],
         rows: rx.map(r => [
-          `${r.urgent ? 'URGENT: ' : ''}${r.drug}`, r.route || '-', r.dose, r.frequency, r.duration || '-',
+          r.urgent ? 'URGENT' : '', r.drug, r.route || '-', r.dose, r.frequency, r.duration || '-',
           [r.note, r.status === 'edited' ? 'edited at review' : r.status === 'added' ? 'added at review' : r.status === 'continued' ? 'continuing' : ''].filter(Boolean).join('; ') || '-',
         ]),
       },
@@ -219,7 +219,7 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
   if (i.mealPlan) {
     // The food and its amount, briefly: "Boiled yam, 225 g" (the household-measure gloss stays on the screen).
     const meal = (d: DayPlan, k: 'breakfast' | 'midMorningSnack' | 'lunch' | 'afternoonSnack' | 'dinner') =>
-      d[k].items.map(it => `${it.name.replace(/\s*\([^)]*\)/g, '')}, ${String(it.qty).split(' — ')[0].replace(/^1½ × /, '1½ ')}`).join('; ') || '-';
+      d[k].items.map(it => `${it.name.replace(/\s*\([^)]*\)/g, '')}, ${String(it.qty).split(' — ')[0]}`).join('; ') || '-';
     sections.push({
       kind: 'plan', title: `7-day meal plan (about ${i.mealPlan.aimKcal} kcal, ${i.mealPlan.aimProtein} g protein a day)`,
       table: {
@@ -355,6 +355,19 @@ function text(doc: jsPDF, s: string, y: number, width: number, bullet: boolean):
   return yy;
 }
 
+const TITLE_MM = 8.8;
+const SIGN_GAP_MM = 5;
+export const signOffLine = (label: string) => `${label}: Name ____________________  Signature ____________________  Date __________`;
+
+/** The height a section with signatures needs, drawn whole (heading, text, sign-off lines). */
+function blockHeight(doc: jsPDF, s: ReviewDocSection, width: number): number {
+  doc.setFont(PDF_FONTS.primary, 'normal');
+  doc.setFontSize(BODY_PT);
+  const lines = (s.body ? (doc.splitTextToSize(s.body, width) as string[]).length : 0)
+    + (s.bullets ?? []).reduce((n, b) => n + (doc.splitTextToSize(b, width - 4) as string[]).length, 0);
+  return TITLE_MM + lines * LINE_MM + (s.signatures?.length ?? 0) * (SIGN_GAP_MM + LINE_MM) + 2;
+}
+
 export function renderCarePlanSummary(d: ReviewDocument): jsPDF {
   const doc = createSafePDF('p', 'mm', 'a4');
   const width = doc.internal.pageSize.getWidth() - PDF_MARGINS.left * 2;
@@ -362,7 +375,7 @@ export function renderCarePlanSummary(d: ReviewDocument): jsPDF {
   y = addPatientInfoBox(doc, y, d.patient, Object.fromEntries(Object.entries(d.meta).filter(([, v]) => v)));
   y += 1;
   for (const s of d.sections) {
-    y = checkNewPage(doc, y, s.signatures ? 26 : 16);
+    y = checkNewPage(doc, y, s.signatures ? blockHeight(doc, s, width) : 16);
     doc.setFont(PDF_FONTS.primary, 'bold');
     doc.setFontSize(10.5);
     doc.setTextColor(0, 0, 0);
@@ -370,7 +383,7 @@ export function renderCarePlanSummary(d: ReviewDocument): jsPDF {
     doc.setDrawColor(0, 0, 0);
     doc.setLineWidth(0.2);
     doc.line(PDF_MARGINS.left, y + 5.2, PDF_MARGINS.left + width, y + 5.2);
-    y += 8.8;
+    y += TITLE_MM;
     if (s.table) {
       autoTable(doc, {
         startY: y - 2.5, head: [s.table.headers], body: s.table.rows, theme: 'grid',
@@ -382,14 +395,14 @@ export function renderCarePlanSummary(d: ReviewDocument): jsPDF {
     }
     if (s.body) y = text(doc, s.body, y, width, false);
     for (const b of s.bullets ?? []) y = text(doc, b, y, width, true);
-    // One sign-off line per signature: name, signature and date in a row.
+    // One sign-off line per signature (label, name, signature and date in a
+    // row). The block's height was checked before its heading was drawn, so
+    // it is never split from its heading.
     for (const label of s.signatures ?? []) {
-      y = checkNewPage(doc, y + 4, 12);
+      y += SIGN_GAP_MM;
       doc.setFont(PDF_FONTS.primary, 'normal');
       doc.setFontSize(BODY_PT);
-      doc.text(`${label}:`, PDF_MARGINS.left, y);
-      y += 7;
-      doc.text('Name ______________________   Signature ______________________   Date ____________', PDF_MARGINS.left, y);
+      doc.text(signOffLine(label), PDF_MARGINS.left, y);
       y += LINE_MM;
     }
     y += 1.5;
