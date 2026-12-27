@@ -129,11 +129,15 @@ describe('patient copy for a wound review', () => {
 });
 
 describe('WhatsApp share wiring', () => {
-  it('the review form shares the patient copy, and downloads the clinician PDF', () => {
+  it('the review form shares the patient copy, exports the care plan summary, and keeps the full record', () => {
     const src = readFileSync(join(process.cwd(), 'src/domains/clinical/components/procedureReview/ProcedureReviewForm.tsx'), 'utf8');
     const share = src.slice(src.indexOf('const sharePdf'), src.indexOf('};', src.indexOf('const sharePdf')));
     expect(share).toMatch(/getPatientCopyPDF\(/);
     expect(share).not.toMatch(/getProcedureReviewPDFDoc\(/);
-    expect(src).toMatch(/const exportPdf = \(\) => \{ const i = pdfInput\(\); if \(i\) generateProcedureReviewPDF\(i\); \};/);
+    // Export PDF = the care plan summary (owner 27 Dec); "Full record" = the clinician PDF, never the patient copy.
+    const exp = src.slice(src.indexOf('const exportPdf'), src.indexOf('const exportFullRecord'));
+    expect(exp).toMatch(/exportCarePlanSummaryPDF\(/);
+    expect(src).toMatch(/const exportFullRecord = \(\) => \{ const i = pdfInput\(\); if \(i\) generateProcedureReviewPDF\(i\); \};/);
+    expect(src).toMatch(/onClick=\{exportFullRecord\}/);
   });
 });

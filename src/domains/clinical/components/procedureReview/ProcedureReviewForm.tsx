@@ -18,7 +18,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, ClipboardCheck, Download, ExternalLink, FileSignature, Loader2,
+  ArrowLeft, ArrowRight, CheckCircle2, ClipboardCheck, Download, ExternalLink, FileSignature, FileText, Loader2,
   Database, Ruler, Save, Send, Share2, ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -46,7 +46,8 @@ import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessme
 import { ProtocolReportView } from './ProtocolReportView';
 import ConditionLivePlan from './ConditionLivePlan';
 import { followUpOf } from '../../procedureReview/condition/followUp';
-import ConditionMealPlan from './ConditionMealPlan';
+import ConditionMealPlan, { conditionMealPlan } from './ConditionMealPlan';
+import { exportCarePlanSummaryPDF } from '../../procedureReview/summaryPdf';
 import ConditionHandoutPanel from './ConditionHandoutPanel';
 import { conditionMeals } from '../../procedureReview/condition/nutrition';
 import { readConditionInputs } from '../../procedureReview/condition/inputs';
@@ -325,9 +326,22 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     protocol: computed.protocol && scu ? scuPdfProtocol(computed.protocol, scu.result, review?.protocolDraft) : computed.protocol,
   } : null;
 
-  // Export downloads the full clinician PDF. WhatsApp goes to the patient's
-  // phone, so it sends the patient copy: no flags, scores or safeguarding.
-  const exportPdf = () => { const i = pdfInput(); if (i) generateProcedureReviewPDF(i); };
+  // Export downloads the care plan summary (owner 27 Dec: short, structured,
+  // no references); "Full record" downloads the long clinician PDF. WhatsApp
+  // goes to the patient's phone, so it sends the patient copy: no flags,
+  // scores or safeguarding.
+  const exportPdf = () => {
+    const i = pdfInput();
+    if (!i || !computed || !module) return;
+    const meals = module.condition ? conditionMeals(computed.context, readConditionInputs(computed.context, module.id), module.condition) : null;
+    let mealPlan: ReturnType<typeof conditionMealPlan> = null;
+    try { mealPlan = meals ? conditionMealPlan(meals) : null; } catch { mealPlan = null; }
+    exportCarePlanSummaryPDF({
+      ...i, otherText, meals, mealPlan,
+      review: { ...i.review, dressingProtocol: review?.dressingProtocol ?? null },
+    });
+  };
+  const exportFullRecord = () => { const i = pdfInput(); if (i) generateProcedureReviewPDF(i); };
   // The patient's booked (or latest) operation: the full patient pack can be
   // sent from the review as well as from the surgery.
   const [packSurgeryId, setPackSurgeryId] = useState<string | null>(null);
@@ -696,6 +710,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
               </button>
             )}
             <button type="button" onClick={exportPdf} className="px-4 py-2 border rounded-lg text-sm flex items-center gap-2"><Download className="w-4 h-4" /> Export PDF</button>
+            <button type="button" onClick={exportFullRecord} title="Every answer, score and reason in full" className="px-4 py-2 border rounded-lg text-sm flex items-center gap-2"><FileText className="w-4 h-4" /> Full record</button>
             <button type="button" onClick={sharePdf} title="Sends the patient copy (no risk flags or scores)" className="px-4 py-2 border rounded-lg text-sm flex items-center gap-2"><Share2 className="w-4 h-4" /> WhatsApp patient copy</button>
             {enc && review?.status !== 'entered_in_error' && (
               <button type="button" onClick={markError} className="px-4 py-2 border border-red-200 text-red-700 rounded-lg text-sm flex items-center gap-2"><ShieldAlert className="w-4 h-4" /> Entered in error</button>
