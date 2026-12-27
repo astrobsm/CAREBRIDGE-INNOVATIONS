@@ -66,4 +66,10 @@ export interface ConditionSpec {
    * mechanical line, duration while immobilised).
    */
   immobilisation?: (ctx: PlanContext) => string | null;
+  /**
+   * The surgeon chose to add VTE prophylaxis for an outpatient who would
+   * otherwise get none (optional field; owner 27 Dec 2026, upper-limb
+   * tendon). Returns null when not chosen. The usual checks still apply.
+   */
+  surgeonVte?: (ctx: PlanContext) => { duration: string | null; reason: string | null } | null;
 }
