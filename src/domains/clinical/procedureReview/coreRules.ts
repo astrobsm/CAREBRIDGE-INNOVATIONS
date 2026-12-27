@@ -26,7 +26,7 @@ import { educationConditionById } from '../../surgery/utils/surgicalDocumentGene
 import { PATIENT_FACTORS, PSYCHOLOGY, SOCIAL } from './core/holistic';
 import { WOUND_ASSESSMENT, WOUND_DRESSING, formularySuggestionFor, infectedFromAnswers } from './core/wound';
 import { AGE_LIMITS, isChild, isUnder } from './core/age';
-import { diabeticWoundBundle } from './core/diabeticWoundBundle';
+import { bundleApplies, diabeticWoundBundle } from './core/diabeticWoundBundle';
 import { recordFacts } from './core/recordFacts';
 
 export { recordFacts };
@@ -467,6 +467,9 @@ const analgesia: PlanRule = ctx => {
 
 // ── Nutrition ───────────────────────────────────────────────────────────────
 
+/** Owner 27 Dec: the supplement advice when the diabetic wound support set applies (wording verbatim). */
+export const DIABETIC_SUPPLEMENT_ADVICE = 'Vitamins and iron are given as the diabetic wound support set above; no other supplements unless a deficiency is found.';
+
 const nutrition: PlanRule = ctx => {
   const a = ctx.answers, s = ctx.scores;
   if (!s.must && !answered(a, 'core.weight_kg') && !answered(a, 'core.paed_growth')) return null;
@@ -513,7 +516,14 @@ const nutrition: PlanRule = ctx => {
   const alb = numOf(a, 'core.albumin');
   if (alb != null && alb < 35) items.push(L('Interpret albumin with CRP: treat the cause (inflammation, infection, intake) rather than the number — albumin infusion does not improve healing', `Albumin ${alb} g/L`));
   const def = chosen(a, 'core.micronutrients');
-  if (def.length) items.push(L('Replace the documented deficiencies; routine vitamin and zinc supplements are not recommended without deficiency', `Deficiency: ${def.join(', ').replace(/_/g, ' ')} (EPUAP/NPIAP 2019)`));
+  if (def.length) {
+    // Owner 27 Dec: beside the diabetic wound support set, the general "no routine
+    // supplements" advice would contradict the set, so it points to the set instead.
+    const text = bundleApplies(ctx, recordFacts(ctx))
+      ? `Replace the documented deficiencies. ${DIABETIC_SUPPLEMENT_ADVICE}`
+      : 'Replace the documented deficiencies; routine vitamin and zinc supplements are not recommended without deficiency';
+    items.push(L(text, `Deficiency: ${def.join(', ').replace(/_/g, ' ')} (EPUAP/NPIAP 2019)`));
+  }
   if (isOneOf(a, 'core.intake', 'poor', 'reduced') && !(must != null && must >= 2)) {
     items.push(L('Food chart and dietary advice; oral supplements if intake stays poor', `Oral intake ${String(a['core.intake'])}`));
   }

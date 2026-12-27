@@ -38,6 +38,10 @@ import { buildRiskRecord, riskRecordId } from '../../riskScores/riskAssessments'
 import type { RiskContext } from '../../riskScores/records';
 import { saveLinkedRecords } from './linkedRecords';
 import { isApproved, type DressingProtocolRecord } from './dressingProtocol';
+import { buildCarePlanSummary } from './summaryPdf';
+import { noteFromSummary } from './summaryNote';
+import { conditionMeals } from './condition/nutrition';
+import { readConditionInputs } from './condition/inputs';
 
 export type ReviewedEncounter = ClinicalEncounter & { procedureReview: StoredProcedureReview };
 
@@ -104,6 +108,45 @@ async function computeInputFor(input: SaveReviewInput, user: User, ts: string): 
     clinician: { id: actor.id, name: actor.name, role: actor.role as string | undefined },
     hospitalName: input.hospitalName, now: ts,
   };
+}
+
+/**
+ * The encounter's note fields rewritten from the care plan summary (owner
+ * 27 Dec; summaryNote.ts): used once the review is signed. The summary is
+ * built from the stored review (its edited plan, follow-up and approved
+ * dressing protocol) with the findings read again from its stored answers.
+ * The nutrition targets are in the note; the 7-day meal plan is not (it is
+ * printed with the summary).
+ * Null when it cannot be built: the note then keeps the long text, and
+ * signing is never blocked by it.
+ */
+export async function summaryNoteFields(enc: ReviewedEncounter, user: User): Promise<Partial<ClinicalEncounter> | null> {
+  try {
+    const r = enc.procedureReview;
+    const ci = await computeInputFor({
+      id: enc.id, patientId: enc.patientId, moduleId: r.moduleId, phase: r.phase, answers: r.answers, otherText: r.otherText,
+      planEdits: r.planEdits, counselling: r.counselling, pdfPatient: { name: '', hospitalNumber: '' }, linkedWoundId: r.linkedWoundId,
+    }, user, nowIso());
+    const computed = computeReview(ci);
+    const condition = ci.module.condition;
+    const meals = condition ? conditionMeals(computed.context, readConditionInputs(computed.context, ci.module.id), condition) : null;
+    // The targets go in the note; the 7-day meal plan itself is printed with the
+    // summary (Export PDF): the planner is too heavy to run while signing on a phone.
+    const doc = buildCarePlanSummary({
+      module: ci.module, phase: r.phase, reading: computed.reading, review: r, patient: ci.pdfPatient, date: new Date(),
+      otherText: r.otherText, meals, mealPlan: null,
+    });
+    const note = noteFromSummary(doc, { mealPlanPrinted: !!meals?.allowed });
+    return {
+      historyOfPresentIllness: note.historyOfPresentIllness,
+      physicalExamination: { ...(enc.physicalExamination ?? {}), additionalFindings: note.findings },
+      treatmentPlan: note.treatmentPlan,
+      notes: note.notes,
+    };
+  } catch (e) {
+    console.warn('[procedure review] care plan summary note not built; the long note is kept', e);
+    return null;
+  }
 }
 
 /** Create (no id) or update a draft / pending review. */
@@ -183,6 +226,8 @@ export async function submitReview(id: string, version: number | undefined, user
       signedBy: signed ? actor.id : undefined, signedByName: signed ? actor.name : undefined, signedAt: signed ? ts : undefined,
     },
   } as ReviewedEncounter;
+  // Signed: the record keeps the care plan summary as the note (the full review stays in procedureReview).
+  if (signed) { const note = await summaryNoteFields(enc, user); if (note) Object.assign(enc, note); }
   await write(enc);
   void logAuditEvent(user.id, signed ? 'sign' : 'submit', 'clinical_encounters', id, { newValue: { status, version: enc.procedureReview.version } });
   // The linked Limb Salvage assessment follows the review's status (signed → completed).
@@ -241,6 +286,8 @@ export async function setDressingProtocol(id: string, record: DressingProtocolRe
     ...existing, updatedAt: new Date(nowIso()),
     procedureReview: { ...prev, dressingProtocol: record, version: prev.version + 1 },
   } as ReviewedEncounter;
+  // A signed review's note is the summary: refresh it so it carries the approved protocol.
+  if (prev.status === 'signed') { const note = await summaryNoteFields(enc, user); if (note) Object.assign(enc, note); }
   await write(enc);
   void logAuditEvent(user.id, 'approve', 'clinical_encounters', id, { newValue: { dressingProtocol: record.phase, days: record.days } });
   return enc;
