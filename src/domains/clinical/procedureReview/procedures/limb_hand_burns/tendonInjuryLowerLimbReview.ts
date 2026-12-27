@@ -1,6 +1,7 @@
 /**
- * Tendon injury of the lower limb — a condition review (DRAFT until the
- * owner confirms). Opened from "Open with this patient"; the treatment plan
+ * Tendon injury of the lower limb — a condition review (owner-confirmed 27 Dec 2026).
+ * Achilles default (owner 27 Dec): below-knee equinus cast; a functional
+ * boot with heel wedges is the alternative when available. Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
  * Covers the Achilles tendon (Simmonds–Thompson calf squeeze, Matles test,
@@ -195,7 +196,7 @@ const RISKS: EncounterSection = {
       id: f('achilles_choice'), label: 'Treatment chosen after discussion', kind: 'select',
       showWhen: { field: f('tendon'), equals: ['achilles'] },
       options: [
-        { value: 'functional', label: 'Functional (non-operative) rehabilitation in a boot' },
+        { value: 'functional', label: 'Functional (non-operative) rehabilitation in a cast or boot' },
         { value: 'operative', label: 'Operative repair' },
         { value: 'undecided', label: 'Not decided yet' },
       ],
@@ -208,7 +209,7 @@ const PROGRESS: EncounterSection = {
   title: 'Progress',
   fields: [
     { id: f('weeks'), label: 'Weeks since the repair or the start of treatment', kind: 'number', unit: 'weeks', min: 0, max: 104, important: true },
-    { id: f('immobilised'), label: 'Still in a boot, cast or locked brace', kind: 'select', important: true, options: YES_NO },
+    { id: f('immobilised'), label: 'Still in a cast, boot or locked brace', kind: 'select', important: true, options: YES_NO },
     {
       id: f('problems'), label: 'Problems since the last review', kind: 'multiselect', important: true,
       options: [
@@ -255,9 +256,9 @@ export function lowerLimbImmobilisation(ctx: PlanContext): string | null {
   const t = tendonOf(ctx);
   if (!t) return null;
   if (ctx.phase === 'follow_up' && !isYes(ctx.answers, f('immobilised'))) return null;
-  if (t === 'achilles') return 'Achilles boot or cast';
+  if (t === 'achilles') return 'Achilles cast or boot';
   if (extensorMechanism(t)) return 'knee brace locked straight';
-  return 'boot or cast';
+  return 'cast or boot';
 }
 
 /** ICD-10-CM code (initial encounter), or what is missing. */
@@ -308,7 +309,7 @@ const goals: PlanRule = ctx => (ctx.phase === 'wound_review' ? { problem: { goal
   L('Restore the tendon to its working length (repair or functional healing) without re-rupture', `Tendon injury (${TENDON_LL_BASIS})`),
   L('Safe walking, then full strength and return to work or sport', `Function after tendon injury (${TENDON_LL_BASIS})`),
 ] } } : ctx.phase === 'follow_up' ? { problem: { goals: [
-  L('Out of the boot or brace on time, with strength and walking improving', `Function after tendon injury (${TENDON_LL_BASIS})`),
+  L('Out of the cast, boot or brace on time, with strength and walking improving', `Function after tendon injury (${TENDON_LL_BASIS})`),
 ] } } : null);
 
 export function achillesPlan(ctx: PlanContext): RuleLine[] {
@@ -321,7 +322,7 @@ export function achillesPlan(ctx: PlanContext): RuleLine[] {
     lines.push(L('Achilles rupture over 4 weeks old: foot and ankle surgeon — the ends have retracted and reconstruction (turndown, flexor hallucis longus transfer) may be needed', `Late presentation (${TENDON_LL_BASIS})`, 'urgent'));
     return lines;
   }
-  lines.push(L('Equinus boot (heel wedges, about 20–30° pointed down) or cast today, whichever treatment is chosen', `Acute Achilles rupture (${TENDON_LL_BASIS})`, 'urgent'));
+  lines.push(L('Below-knee equinus cast today (foot pointed down about 20–30°), whichever treatment is chosen; a functional boot with heel wedges is the alternative when available', `Acute Achilles rupture (${TENDON_LL_BASIS})`, 'urgent'));
   lines.push(L('Discuss operative repair and functional rehabilitation: with an accelerated functional programme the function and re-rupture rates are similar; surgery adds wound and nerve risks', `UKSTAR 2020; Myhrvold 2022 (${TENDON_LL_BASIS})`));
   const surgeryReasons: string[] = [];
   if (gap != null && gap > 10) surgeryReasons.push(`a ${gap} mm gap in plantar flexion (ends may not meet)`);
@@ -334,8 +335,8 @@ export function achillesPlan(ctx: PlanContext): RuleLine[] {
   if (surgeryReasons.length) lines.push(L(`Favours surgery: ${surgeryReasons.join(', ')}`, `Achilles decision (${TENDON_LL_BASIS})`));
   if (woundRisks.length) lines.push(L(`Favours functional treatment: higher wound risk with ${woundRisks.join(', ')}`, `Achilles decision (${TENDON_LL_BASIS})`));
   const choice = a[f('achilles_choice')];
-  if (choice === 'operative') lines.push(L('Operative repair: foot and ankle list within about 2 weeks of the injury; boot until then', `Chosen: operative (${TENDON_LL_BASIS})`, 'urgent'));
-  else if (choice === 'functional') lines.push(L('Functional rehabilitation: boot with wedges, weight-bearing as comfortable from the start; wedges removed step by step over weeks 4–8; boot off at about 8–10 weeks; physiotherapy throughout', `Chosen: functional (${TENDON_LL_BASIS})`));
+  if (choice === 'operative') lines.push(L('Operative repair: foot and ankle list within about 2 weeks of the injury; cast or boot until then', `Chosen: operative (${TENDON_LL_BASIS})`, 'urgent'));
+  else if (choice === 'functional') lines.push(L('Functional rehabilitation: equinus cast, or a functional boot with wedges when available (weight-bearing as comfortable in the boot; in a cast as the surgeon allows); ankle brought to neutral step by step over weeks 4–8; cast or boot off at about 8–10 weeks; physiotherapy throughout', `Chosen: functional (${TENDON_LL_BASIS})`));
   else lines.push(L('Record the treatment chosen with the patient (operative or functional)', 'Achilles decision not recorded'));
   return lines;
 }
@@ -365,11 +366,11 @@ const treatment: PlanRule = ctx => {
       lines.push(L('Partial rupture with a straight-leg raise: knee brace locked straight for 4–6 weeks, then gradual bending with physiotherapy', `Partial extensor mechanism injury (${TENDON_LL_BASIS})`));
     }
   }
-  if (closed(ctx) && t === 'tibialis_anterior') lines.push(L('Closed tibialis anterior rupture: foot and ankle surgeon — repair is usually advised for active people (otherwise foot drop); ankle-foot orthosis or boot meanwhile', `Tibialis anterior (${TENDON_LL_BASIS})`));
-  if (closed(ctx) && t === 'tibialis_posterior') lines.push(L('Tibialis posterior rupture (usually degenerative, adult-acquired flatfoot): foot and ankle surgeon; boot or arch-supporting orthosis meanwhile', `Tibialis posterior (${TENDON_LL_BASIS})`));
-  if (closed(ctx) && t === 'peroneal') lines.push(L('Peroneal tendon rupture or tear: foot and ankle surgeon; boot meanwhile', `Peroneal tendons (${TENDON_LL_BASIS})`));
-  if (closed(ctx) && (t === 'toe_extensor' || t === 'toe_flexor')) lines.push(L('Closed toe tendon rupture: foot and ankle surgeon review; stiff-soled shoe or boot meanwhile', `Toe tendon (${TENDON_LL_BASIS})`));
-  if (open(ctx) && t === 'toe_extensor') lines.push(L('After extensor hallucis longus repair: toe held straight in a boot or cast for 4–6 weeks', `EHL repair (${TENDON_LL_BASIS})`));
+  if (closed(ctx) && t === 'tibialis_anterior') lines.push(L('Closed tibialis anterior rupture: foot and ankle surgeon — repair is usually advised for active people (otherwise foot drop); ankle-foot orthosis, cast or boot meanwhile', `Tibialis anterior (${TENDON_LL_BASIS})`));
+  if (closed(ctx) && t === 'tibialis_posterior') lines.push(L('Tibialis posterior rupture (usually degenerative, adult-acquired flatfoot): foot and ankle surgeon; cast, boot or arch-supporting orthosis meanwhile', `Tibialis posterior (${TENDON_LL_BASIS})`));
+  if (closed(ctx) && t === 'peroneal') lines.push(L('Peroneal tendon rupture or tear: foot and ankle surgeon; cast or boot meanwhile', `Peroneal tendons (${TENDON_LL_BASIS})`));
+  if (closed(ctx) && (t === 'toe_extensor' || t === 'toe_flexor')) lines.push(L('Closed toe tendon rupture: foot and ankle surgeon review; stiff-soled shoe, cast or boot meanwhile', `Toe tendon (${TENDON_LL_BASIS})`));
+  if (open(ctx) && t === 'toe_extensor') lines.push(L('After extensor hallucis longus repair: toe held straight in a cast or boot for 4–6 weeks', `EHL repair (${TENDON_LL_BASIS})`));
   return lines.length ? { problem: { treatment: lines } } : null;
 };
 
@@ -393,10 +394,10 @@ const rehab: PlanRule = ctx => {
   if (ctx.phase !== 'wound_review' && ctx.phase !== 'follow_up') return null;
   const t = tendonOf(ctx);
   const lines: RuleLine[] = [];
-  if (t === 'achilles') lines.push(L('Weight-bear as comfortable in the boot with the wedges in; crutches for balance; never walk barefoot until the surgeon or physiotherapist allows', `Achilles rehabilitation (${TENDON_LL_BASIS})`));
+  if (t === 'achilles') lines.push(L('Weight-bear as the surgeon allows in the cast, or as comfortable in a functional boot with the wedges in; crutches for balance; never walk barefoot until the surgeon or physiotherapist allows', `Achilles rehabilitation (${TENDON_LL_BASIS})`));
   else if (extensorMechanism(t)) lines.push(L('Weight-bear as comfortable with the knee locked straight in the brace; crutches for balance', `Extensor mechanism (${TENDON_LL_BASIS})`));
-  else if (t) lines.push(L('Weight-bearing as the surgeon decides; boot and crutches meanwhile', `Tendon injury (${TENDON_LL_BASIS})`));
-  lines.push(L('Physiotherapy: from the start for walking and the boot or brace; strengthening once it is allowed', `Rehabilitation (${TENDON_LL_BASIS})`));
+  else if (t) lines.push(L('Weight-bearing as the surgeon decides; cast or boot and crutches meanwhile', `Tendon injury (${TENDON_LL_BASIS})`));
+  lines.push(L('Physiotherapy: from the start for walking and the cast, boot or brace; strengthening once it is allowed', `Rehabilitation (${TENDON_LL_BASIS})`));
   lines.push(L('Raise the leg when sitting; move the toes and the other leg often', 'Swelling and VTE prevention'));
   return { general: [G('Rehabilitation (physiotherapy / OT)', ...lines)] };
 };
@@ -405,7 +406,7 @@ const followUpCare: PlanRule = ctx => {
   if (ctx.phase !== 'follow_up') return null;
   const a = ctx.answers;
   const lines: RuleLine[] = [];
-  if (hasAny(a, f('problems'), 'rerupture')) lines.push(L('Possible re-rupture: surgeon review this week; back into the boot or brace meanwhile', 'New pop or loss of strength', 'urgent'));
+  if (hasAny(a, f('problems'), 'rerupture')) lines.push(L('Possible re-rupture: surgeon review this week; back into the cast, boot or brace meanwhile', 'New pop or loss of strength', 'urgent'));
   if (hasAny(a, f('problems'), 'dvt')) lines.push(L('Same-day assessment for DVT or PE (Wells score, Doppler ultrasound, CT pulmonary angiogram if breathless)', 'Calf swelling, chest pain or breathlessness during immobilisation', 'urgent'));
   if (hasAny(a, f('problems'), 'wound')) lines.push(L('Wound breakdown over the tendon: review today; swab, antibiotics if infected, and early surgical review if the tendon is exposed', 'Wound problem', 'urgent'));
   if (hasAny(a, f('problems'), 'stiff')) lines.push(L('Stiffness or weakness not improving: more physiotherapy; surgeon review if no progress in 6 weeks', 'Slow recovery'));
@@ -444,7 +445,7 @@ const referrals: PlanRule = ctx => {
   if (ctx.phase === 'wound_review') {
     if (poorPerfusion(ctx)) lines.push(L('Vascular and orthopaedic surgeon today', 'Poor circulation in the foot', 'urgent'));
     else if (open(ctx) || (extensorMechanism(t) && isOneOf(ctx.answers, f('slr'), 'no'))) lines.push(L('Orthopaedic / foot and ankle surgeon this week', `Repair needed (${TENDON_LL_BASIS})`, 'urgent'));
-    else if (t) lines.push(L(t === 'achilles' ? 'Foot and ankle clinic within a week (boot, decision and protocol)' : 'Orthopaedic / foot and ankle clinic', `Tendon injury (${TENDON_LL_BASIS})`));
+    else if (t) lines.push(L(t === 'achilles' ? 'Foot and ankle clinic within a week (cast or boot, decision and protocol)' : 'Orthopaedic / foot and ankle clinic', `Tendon injury (${TENDON_LL_BASIS})`));
   }
   lines.push(L('Physiotherapy', `Rehabilitation (${TENDON_LL_BASIS})`));
   return { problem: { referrals: lines } };
@@ -452,13 +453,13 @@ const referrals: PlanRule = ctx => {
 
 const monitoring: PlanRule = ctx => (ctx.phase === 'wound_review' || ctx.phase === 'follow_up' ? { problem: { monitoring: [
   L('Calf swelling, calf pain, chest pain or breathlessness while immobilised: same-day assessment for DVT or PE', 'VTE during lower-limb immobilisation (NICE NG89 1.12)'),
-  L('Boot or brace fit and skin checks at each visit; wound check 10–14 days after any repair', `Immobilisation and wound (${TENDON_LL_BASIS})`),
+  L('Cast, boot or brace fit and skin checks at each visit; wound check 10–14 days after any repair', `Immobilisation and wound (${TENDON_LL_BASIS})`),
 ] } } : null);
 
 const counselling: PlanRule = ctx => (ctx.phase === 'wound_review' || ctx.phase === 'follow_up' ? { counselling: [
-  P('The boot or brace', 'Wear it as shown, including at night unless told otherwise. Taking it off early, or walking barefoot, can tear the healing tendon.', TENDON_LL_BASIS),
-  P('Clots', 'Being in a boot or brace raises the risk of a blood clot in the leg. Move your toes and the other leg often, drink plenty, and come at once for calf swelling, chest pain or breathlessness.', TENDON_LL_BASIS),
-  P('Timeline', 'The boot or brace is usually needed for 8–10 weeks; normal walking returns over 3–4 months and sport after 6–9 months.', TENDON_LL_BASIS),
+  P('The cast, boot or brace', 'Wear it as shown, including at night unless told otherwise. Taking it off early, or walking barefoot, can tear the healing tendon.', TENDON_LL_BASIS),
+  P('Clots', 'Being in a cast, boot or brace raises the risk of a blood clot in the leg. Move your toes and the other leg often, drink plenty, and come at once for calf swelling, chest pain or breathlessness.', TENDON_LL_BASIS),
+  P('Timeline', 'The cast, boot or brace is usually needed for 8–10 weeks; normal walking returns over 3–4 months and sport after 6–9 months.', TENDON_LL_BASIS),
   P('Come back at once', 'If you feel a new pop, the leg suddenly weakens, or the wound becomes red, hot or leaks.', TENDON_LL_BASIS),
 ] } : null);
 
@@ -467,7 +468,7 @@ const counselling: PlanRule = ctx => (ctx.phase === 'wound_review' || ctx.phase 
 const base: ProcedureModule = {
   id: ID,
   name: 'Tendon injury review – lower limb',
-  summary: 'Achilles, patellar and quadriceps, tibialis, peroneal and toe tendon injuries: repair or functional treatment, boot or brace, weight-bearing, VTE during immobilisation — with the full treatment plan built as you go.',
+  summary: 'Achilles, patellar and quadriceps, tibialis, peroneal and toe tendon injuries: repair or functional treatment, cast, boot or brace, weight-bearing, VTE during immobilisation — with the full treatment plan built as you go.',
   // 'other', not 'trauma': the trauma group is the five laceration-repair modules.
   group: 'other',
   phases: ['wound_review', 'follow_up'],
@@ -491,11 +492,11 @@ const base: ProcedureModule = {
   emergencySurgery: ctx => (poorPerfusion(ctx) ? 'Poor circulation in the foot' : null),
   followUp: {
     wound_review: [
-      { when: '1 week', purpose: 'Boot or brace check; treatment decision confirmed' },
+      { when: '1 week', purpose: 'Cast, boot or brace check; treatment decision confirmed' },
       { when: '2 weeks', purpose: 'Wound check (after repair); wedge or brace changes' },
       { when: '6 weeks', purpose: 'Progress; wedges reduced or brace unlocked' },
     ],
-    follow_up: [{ when: '4 weeks', schedule: { kind: 'once', startDay: 28, from: 'operation' }, purpose: 'Out of the boot or brace; strengthening' }],
+    follow_up: [{ when: '4 weeks', schedule: { kind: 'once', startDay: 28, from: 'operation' }, purpose: 'Out of the cast, boot or brace; strengthening' }],
   },
 };
 

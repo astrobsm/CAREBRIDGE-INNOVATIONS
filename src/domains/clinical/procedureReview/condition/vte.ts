@@ -1,5 +1,6 @@
 /**
- * VTE prophylaxis for condition reviews (DRAFT until the owner confirms).
+ * VTE prophylaxis for condition reviews (owner-confirmed 27 Dec 2026; upper-limb tendon
+ * outpatients never get prophylaxis, owner 27 Dec).
  *
  * Risk: the Caprini score the review already computes (core VTE section,
  * riskCalculators.scoreCaprini). Policy (NICE NG89 for people aged 16 and
@@ -13,7 +14,7 @@
  *     mechanical only, pharmacological once the risk has been reviewed;
  *   - heparin allergy or HIT: no heparin of any kind;
  *   - already anticoagulated: no extra prophylaxis.
- * Enoxaparin dose (DRAFT, common UK hospital bands): creatinine clearance
+ * Enoxaparin dose (owner-confirmed, common UK hospital bands): creatinine clearance
  * under 30 mL/min 20 mg once daily; weight under 50 kg 20 mg once daily;
  * 50–100 kg 40 mg once daily; 101–150 kg 40 mg twice daily; over 150 kg
  * 60 mg twice daily. No weight or no creatinine clearance: no dose — the
@@ -65,7 +66,7 @@ export function outpatientMovement(moduleId: string): string {
   if (moduleId === 'diabetic_foot_ulcer_review') return 'keep moving within the offloading limits (weight off the ulcer)';
   if (moduleId === 'pressure_sore_review') return 'keep moving and change position regularly, keeping weight off the sore';
   if (moduleId === 'tendon_injury_upper_limb_review') return 'keep walking normally and move the joints you are allowed to move, as the splint allows';
-  if (moduleId === 'tendon_injury_lower_limb_review') return 'keep moving the joints you are allowed to move and walk as the boot or brace allows';
+  if (moduleId === 'tendon_injury_lower_limb_review') return 'keep moving the joints you are allowed to move and walk as the cast, boot or brace allows';
   if (moduleId === 'hand_infection_review') return 'keep walking normally; keep the hand raised';
   return 'keep moving as the treatment allows';
 }

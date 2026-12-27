@@ -1,6 +1,6 @@
 /**
- * Empirical antibiotics for hand infections, as prescription lines (DRAFT
- * until the owner confirms). Adults only; drugs from the practice formulary.
+ * Empirical antibiotics for hand infections, as prescription lines
+ * (owner-confirmed 27 Dec 2026). Adults only; drugs from the practice formulary.
  *
  *   No systemic antibiotic: chronic paronychia (topical treatment, avoid wet
  *   work); herpetic whitlow (aciclovir, never incise); an acute paronychia

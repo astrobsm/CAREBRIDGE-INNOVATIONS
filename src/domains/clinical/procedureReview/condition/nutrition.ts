@@ -1,6 +1,6 @@
 /**
  * Energy and protein targets and the 7-day meal plan for condition reviews
- * (DRAFT until the owner confirms), from the practice's engines only:
+ * (owner-confirmed 27 Dec 2026), from the practice's engines only:
  * targets from the wound-clinic nutrition engine (woundNutritionTargets:
  * adult chronic wound 30–35 kcal/kg, protein 1.25–1.5 g/kg, up to 2 g/kg for
  * a large or deep wound) and the 7 days from the one meal-plan optimiser

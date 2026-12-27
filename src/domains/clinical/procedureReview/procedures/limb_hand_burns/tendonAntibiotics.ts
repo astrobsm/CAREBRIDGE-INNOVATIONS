@@ -1,6 +1,6 @@
 /**
  * Antibiotics for tendon injuries (upper and lower limb), as prescription
- * lines (DRAFT until the owner confirms). Adults only; drugs from the
+ * lines (owner-confirmed 27 Dec 2026). Adults only; drugs from the
  * practice formulary; kidney adjustments from the shared drug builders.
  *
  * A clean cut (knife, glass, clean blade) washed out promptly gets NO

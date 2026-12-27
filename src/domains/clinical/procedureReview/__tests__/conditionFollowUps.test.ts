@@ -273,7 +273,8 @@ describe('tendon therapy stage by weeks since the repair', () => {
   });
   it('Achilles and knee extensor stages', () => {
     const ach = (w: number) => ({ [LL('tendon')]: 'achilles', [LL('weeks')]: w });
-    expect(stage(ll, ach(1))).toMatch(/^Achilles weeks 0–2/);
+    expect(stage(ll, ach(1))).toMatch(/^Achilles weeks 0–2: below-knee equinus cast, or a boot/);
+    expect(stage(ll, ach(1))).not.toMatch(/DRAFT/);
     expect(stage(ll, ach(5))).toMatch(/^Achilles weeks 4–8/);
     expect(stage(ll, ach(9))).toMatch(/^Achilles weeks 8–10/);
     expect(stage(ll, ach(12))).toMatch(/^Achilles from 10 weeks/);
@@ -309,7 +310,7 @@ describe('outpatient DVT wording per condition', () => {
     expect(outpatientMovement(PRESSURE_SORE_MODULE_ID)).toMatch(/keeping weight off the sore/);
     for (const id of [TENDON_UL_MODULE_ID, TENDON_LL_MODULE_ID, HAND_INFECTION_MODULE_ID]) expect(outpatientMovement(id)).not.toMatch(/offloading/);
     expect(outpatientMovement(TENDON_UL_MODULE_ID)).toMatch(/joints you are allowed to move, as the splint allows/);
-    expect(outpatientMovement(TENDON_LL_MODULE_ID)).toMatch(/boot or brace allows/);
+    expect(outpatientMovement(TENDON_LL_MODULE_ID)).toMatch(/cast, boot or brace allows/);
   });
   it('the tendon plan uses the tendon wording', () => {
     const a: EncounterAnswers = {

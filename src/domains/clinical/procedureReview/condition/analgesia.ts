@@ -1,6 +1,6 @@
 /**
- * Regular paracetamol as a prescription line for condition reviews (DRAFT
- * until the owner confirms). The core analgesia rule already gives the
+ * Regular paracetamol as a prescription line for condition reviews
+ * (owner-confirmed 27 Dec 2026). The core analgesia rule already gives the
  * multimodal plan and the NSAID decision; this only makes the paracetamol
  * dose a prescription the clinician can confirm.
  *   - 50 kg or more: 1 g four times a day (max 4 g a day);

@@ -1,5 +1,5 @@
 /**
- * The hydration plan for condition reviews (DRAFT until the owner confirms),
+ * The hydration plan for condition reviews (owner-confirmed 27 Dec 2026),
  * from the practice's one fluid engine (domains/fluids/requirement.ts:
  * NICE CG174 for adults, 30 mL/kg/day, 25 mL/kg/day for heart failure,
  * kidney disease, dialysis, frailty, malnutrition or age 75 and over, a 3 L

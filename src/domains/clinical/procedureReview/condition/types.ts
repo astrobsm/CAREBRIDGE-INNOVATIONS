@@ -19,7 +19,8 @@
  *   - the live plan panel on the form, and a chip in "Open with this patient".
  *
  * A module supplies only what is specific to its condition (below). The
- * wording is DRAFT until the owner confirms it (CONDITION_REVIEW_OWNER_CONFIRMED).
+ * clinical content is owner-confirmed 27 Dec 2026 (ownerConfirmed in condition/catalog.ts);
+ * the patient handout wording is still DRAFT.
  */
 import type { PlanContext, PlanContribution, ReviewPhase, RuleLine } from '../types';
 import type { ConditionInputs } from './inputs';

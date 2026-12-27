@@ -1,6 +1,6 @@
 /**
- * Pressure sore (pressure injury) review — a condition review (DRAFT until the
- * owner confirms). Opened from "Open with this patient"; the treatment plan
+ * Pressure sore (pressure injury) review — a condition review
+ * (owner-confirmed 27 Dec 2026). Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
  * Follows the NPIAP / EPUAP / PPPIA 2019 international guideline: stage
