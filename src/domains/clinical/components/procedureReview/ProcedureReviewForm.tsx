@@ -59,7 +59,7 @@ import type { ProtocolDraft } from '../../procedureReview/types';
 import type { ReviewMeasurementPhoto } from '../../procedureReview/photoMeasure';
 import { ReviewPhotoMeasure } from './ReviewPhotoMeasure';
 import {
-  markReviewInError, saveReview, setProtocolDraft, submitReview, submitReviewPlan, type ReviewedEncounter,
+  markReviewInError, saveReview, setDressingProtocol, setProtocolDraft, submitReview, submitReviewPlan, type ReviewedEncounter,
 } from '../../procedureReview/procedureReviewService';
 import type { CounsellingRecord, ReviewPhase, WoundSeriesPoint } from '../../procedureReview/types';
 import { getWoundTimeline, listWounds } from '../../../wounds/services/woundMonitorService';
@@ -70,6 +70,8 @@ import { surgeryForPatientPack } from '../../../patient-pack/patientPackService'
 import { patientFullName } from '../../../../utils/patientName';
 import { readStatus, withStatus, withValue } from '../../../investigations/fieldStatus';
 import RequestedTestsPanel from '../../../investigations/components/RequestedTestsPanel';
+import DressingProtocolPanel from './DressingProtocolPanel';
+import type { DressingProtocolRecord } from '../../procedureReview/dressingProtocol';
 
 type Step = 'assessment' | 'scores' | 'plan' | 'consent' | 'review';
 const STEPS: { id: Step; label: string }[] = [
@@ -278,6 +280,19 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     const done = await setProtocolDraft(encounterId, d, user, mode);
     setEnc(done);
     onSaved?.(done);
+  };
+
+  // Keep the approved dressing protocol (saving an open review first, as the plan is sent).
+  const approveDressing = async (r: DressingProtocolRecord): Promise<boolean> => {
+    if (!user) return false;
+    const saved = locked ? enc : await save();
+    if (!saved) return false;
+    try {
+      const done = await setDressingProtocol(saved.id, r, user);
+      setEnc(done);
+      onSaved?.(done);
+      return true;
+    } catch (e) { toast.error(messageOf(e, 'Could not keep the dressing protocol')); return false; }
   };
 
   const markError = async () => {
@@ -687,6 +702,13 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           }}
           context={`Requested during: ${reading.template.name}`} diagnosis={reading.template.name}
           hospitalId={hospitalId} hospitalName={hospitalName} signed={locked} />
+      )}
+      {/* Every wound review: the dressing protocol for the wound's phase, approved before export. */}
+      {step === 'review' && module.phases.includes('wound_review') && (phase === 'wound_review' || phase === 'follow_up') && (
+        <DressingProtocolPanel answers={answers} followUp={computed.generated.followUp} reviewName={module.name}
+          patient={pdfPatient} hospitalName={hospitalName} stored={review?.dressingProtocol}
+          canApprove={review?.status !== 'entered_in_error'} approver={actor ? { id: actor.id, name: actor.name } : null}
+          onApprove={approveDressing} />
       )}
 
       {/* Bottom navigation */}

@@ -37,6 +37,7 @@ import { putRiskRows } from '../../riskScores/service';
 import { buildRiskRecord, riskRecordId } from '../../riskScores/riskAssessments';
 import type { RiskContext } from '../../riskScores/records';
 import { saveLinkedRecords } from './linkedRecords';
+import { isApproved, type DressingProtocolRecord } from './dressingProtocol';
 
 export type ReviewedEncounter = ClinicalEncounter & { procedureReview: StoredProcedureReview };
 
@@ -220,6 +221,28 @@ export async function setProtocolDraft(id: string, draft: ProtocolDraft, user: U
   } as ReviewedEncounter;
   await write(enc);
   if (mode === 'approve') void logAuditEvent(user.id, 'approve', 'clinical_encounters', id, { newValue: { protocolDraft: draft.task } });
+  return enc;
+}
+
+/**
+ * Keep the reviewer's approved dressing protocol on the review. It is a
+ * hand-over to the dressing team, not a change to the clinical record, so it
+ * may be approved on a signed review too (as the plan is sent from one); never
+ * on a review entered in error. Any edit in the form drops the approval, so
+ * only an approved record arrives here.
+ */
+export async function setDressingProtocol(id: string, record: DressingProtocolRecord, user: User): Promise<ReviewedEncounter> {
+  const existing = await db.clinicalEncounters.get(id);
+  const prev = existing?.procedureReview;
+  if (!existing || !prev) throw new ClerkingError('Encounter not found', 404);
+  if (prev.status === 'entered_in_error') throw new ClerkingError('This encounter was marked entered in error', 409);
+  if (!isApproved(record)) throw new ClerkingError('Approve the dressing protocol first', 400);
+  const enc = {
+    ...existing, updatedAt: new Date(nowIso()),
+    procedureReview: { ...prev, dressingProtocol: record, version: prev.version + 1 },
+  } as ReviewedEncounter;
+  await write(enc);
+  void logAuditEvent(user.id, 'approve', 'clinical_encounters', id, { newValue: { dressingProtocol: record.phase, days: record.days } });
   return enc;
 }
 

@@ -30,6 +30,7 @@
  * clinician to edit and a consultant to approve.
  */
 import type { ReviewMeasurementPhoto } from './photoMeasure';
+import type { DressingProtocolRecord } from './dressingProtocol';
 import type {
   EncounterAnswers, EncounterField, EncounterSection,
 } from '../data/encounterModel';
@@ -675,6 +676,8 @@ export interface StoredProcedureReview {
    * photograph"): the annotated frame and the scale used, kept with the review.
    */
   measurementPhoto?: ReviewMeasurementPhoto;
+  /** The dressing protocol for the wound's phase and the materials to provide; approved before export (dressingProtocol.ts). */
+  dressingProtocol?: DressingProtocolRecord;
 }
 
 export type { ProblemPlan };
