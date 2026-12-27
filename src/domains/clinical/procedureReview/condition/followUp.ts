@@ -27,7 +27,8 @@
  */
 import type { EncounterSection } from '../../data/encounterModel';
 import type { PlanLine, PlanRx, ScribePlan } from '../../scribe/scribePlan';
-import type { PlanContext, PlanContribution, PriorReview, RuleLine, WoundSeriesPoint } from '../types';
+import type { PlanContext, PlanContribution, PlanHeading, PriorReview, RuleLine, WoundSeriesPoint } from '../types';
+import { PLAN_HEADINGS } from '../types';
 import { G, L } from '../ruleKit';
 import { answered, hasAny, isOneOf, isYes, numOf, YES_NO } from '../core/answers';
 import { STATUS_PREFIX, parseStatus } from '../../../investigations/fieldStatus';
@@ -145,16 +146,16 @@ export const lastReviewOf = (ctx: Pick<PlanContext, 'prior' | 'module'>): PriorR
   ctx.prior.find(p => p.moduleId === ctx.module.id);
 
 /** Every line of a stored plan, with the heading it sat under. */
-export function planLinesOf(plan: ScribePlan | undefined): { heading: string; line: PlanLine }[] {
+export function planLinesOf(plan: ScribePlan | undefined): { heading: string; condition?: string; line: PlanLine }[] {
   if (!plan) return [];
-  const out: { heading: string; line: PlanLine }[] = [];
+  const out: { heading: string; condition?: string; line: PlanLine }[] = [];
   for (const p of plan.problems ?? []) {
     for (const k of ['goals', 'investigations', 'treatment', 'monitoring', 'referrals'] as const) {
       for (const l of p[k] ?? []) out.push({ heading: k, line: l });
     }
   }
   for (const g of plan.general ?? []) for (const l of g.items ?? []) out.push({ heading: g.heading, line: l });
-  for (const c of plan.comorbidities ?? []) for (const l of c.actions ?? []) out.push({ heading: 'comorbidity', line: l });
+  for (const c of plan.comorbidities ?? []) for (const l of c.actions ?? []) out.push({ heading: 'comorbidity', condition: c.condition, line: l });
   return out;
 }
 
@@ -165,6 +166,10 @@ export interface ActiveRx {
   rx: PlanRx;
   /** The day it was first prescribed. */
   since: string;
+  /** Where it sat on that plan: a problem section, a general heading, or 'comorbidity'. */
+  heading: string;
+  /** The comorbidity it sat under (e.g. "Diabetes"), when heading is 'comorbidity'. */
+  condition?: string;
 }
 
 const CONTINUE_PREFIX = /^Continue \(prescribed [^)]*\): /;
@@ -176,10 +181,12 @@ const CONTINUE_PREFIX = /^Continue \(prescribed [^)]*\): /;
  */
 export function activePrescriptions(plan: ScribePlan | undefined, at: string): ActiveRx[] {
   const out: ActiveRx[] = [];
-  for (const { line: l } of planLinesOf(plan)) {
+  for (const { heading, condition, line: l } of planLinesOf(plan)) {
     if (l.declined) continue;
-    if (l.rx) out.push({ text: l.text, rx: l.rx, since: at.slice(0, 10) });
-    else if (l.continued) out.push({ text: l.text.replace(CONTINUE_PREFIX, ''), rx: l.continued.rx, since: l.continued.since });
+    const where = { heading, ...(condition ? { condition } : {}) };
+    // A once-only dose ("stat", e.g. one triamcinolone session) is given, not running: it is never carried.
+    if (l.rx) { if (l.rx.frequency !== 'stat') out.push({ text: l.text, rx: l.rx, since: at.slice(0, 10), ...where }); }
+    else if (l.continued) out.push({ text: l.text.replace(CONTINUE_PREFIX, ''), rx: l.continued.rx, since: l.continued.since, ...where });
   }
   return out;
 }
@@ -527,15 +534,37 @@ export function followUpPlan(ctx: PlanContext, shared: PlanContribution | null, 
 
   // Prescriptions on the last plan that today's plan does not mention: continue, unless stopped above.
   const present = textsOf(adjusted);
-  const carried: { heading: Parameters<typeof G>[0]; line: RuleLine }[] = [];
+  // Each carried line goes back where it sat on the last plan (a comorbidity such as Diabetes, a
+  // problem section, or a general heading).
+  const carriedProblem: NonNullable<PlanContribution['problem']> = {};
+  const carriedComorbidities: { condition: string; actions: RuleLine[] }[] = [];
+  const place = (l: ActiveRx, line: RuleLine) => {
+    if (l.condition) {
+      const c = carriedComorbidities.find(x => x.condition === l.condition);
+      if (c) c.actions.push(line); else carriedComorbidities.push({ condition: l.condition, actions: [line] });
+    } else if ((PROBLEM_SECTIONS as readonly string[]).includes(l.heading)) {
+      const k = l.heading as typeof PROBLEM_SECTIONS[number];
+      carriedProblem[k] = [...(carriedProblem[k] ?? []), line];
+    } else {
+      const heading: PlanHeading = (PLAN_HEADINGS as readonly string[]).includes(l.heading) ? l.heading as PlanHeading
+        : isAntibiotic(l) ? 'Antibiotic prophylaxis and infection' : isEnoxaparin(l) ? 'VTE prophylaxis' : 'Analgesia';
+      general.push(G(heading, line));
+    }
+  };
+  const today = ctx.now ?? new Date();
   for (const l of lastRx) {
     if (present.has(normaliseLine(l.text))) continue;
     if (isAntibiotic(l) && (abx.replaceLast || abx.noAntibiotic)) continue;
     if (isEnoxaparin(l) && stop) continue;
-    const heading = isAntibiotic(l) ? 'Antibiotic prophylaxis and infection' : isEnoxaparin(l) ? 'VTE prophylaxis' : 'Analgesia';
-    carried.push({ heading, line: { ...L(`Continue (prescribed ${l.since}): ${l.text}`, `On the plan of ${since}; no change today`), continued: { rx: l.rx, since: l.since } } });
+    // A fixed course (e.g. the diabetic wound support set, "3 weeks") runs to its end and is not
+    // restarted (owner 27 Dec 2026). Antibiotics and enoxaparin have their own rules above.
+    const course = isAntibiotic(l) || isEnoxaparin(l) ? null : courseDays(l.rx.duration);
+    if (course != null && daysSince(l.since, today) >= course) {
+      place(l, L(`Course finished (started ${l.since}, ${l.rx.duration}): ${l.text} — not restarted`, `On the plan of ${since}; the course length has passed`));
+      continue;
+    }
+    place(l, { ...L(`Continue (prescribed ${l.since}): ${l.text}`, `On the plan of ${since}; no change today`), continued: { rx: l.rx, since: l.since } });
   }
-  for (const c of carried) general.push(G(c.heading, c.line));
 
   // Meal plan: rebuilt from today's weight.
   const wNow = numOf(ctx.answers, 'core.weight_kg');
@@ -556,20 +585,32 @@ export function followUpPlan(ctx: PlanContext, shared: PlanContribution | null, 
   problemMonitoring.push(...trendLines(ctx, last));
   problemInvestigations.push(...requestedTestLines(ctx, last));
 
-  return mergeAll(adjusted, {
+  return mergeAll(mergeAll(adjusted, {
     general,
     problem: {
       ...(problemMonitoring.length ? { monitoring: problemMonitoring } : {}),
       ...(problemInvestigations.length ? { investigations: problemInvestigations } : {}),
     },
-  });
+  }), { problem: carriedProblem, comorbidities: carriedComorbidities });
+}
+
+const PROBLEM_SECTIONS = ['goals', 'investigations', 'treatment', 'monitoring', 'referrals'] as const;
+
+/** Whole days from a YYYY-MM-DD date to `now`. */
+function daysSince(isoDay: string, now: Date): number {
+  return Math.floor((now.getTime() - Date.parse(`${isoDay}T00:00:00Z`)) / 86_400_000);
 }
 
 function mergeAll(a: PlanContribution | null, b: PlanContribution): PlanContribution {
   if (!a) return b;
   const problem = { ...(a.problem ?? {}) };
   for (const [k, v] of Object.entries(b.problem ?? {})) problem[k as Section] = [...(problem[k as Section] ?? []), ...(v ?? [])];
-  return { ...a, problem, general: [...(a.general ?? []), ...(b.general ?? [])] };
+  const comorbidities = (a.comorbidities ?? []).map(c => ({ ...c, actions: [...c.actions] }));
+  for (const c of b.comorbidities ?? []) {
+    const x = comorbidities.find(y => y.condition === c.condition);
+    if (x) x.actions.push(...c.actions); else comorbidities.push({ ...c, actions: [...c.actions] });
+  }
+  return { ...a, problem, general: [...(a.general ?? []), ...(b.general ?? [])], ...(comorbidities.length ? { comorbidities } : {}) };
 }
 
 /** For the live panel: "Follow-up of the review on 2027-01-02", or null. */

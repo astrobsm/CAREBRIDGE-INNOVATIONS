@@ -219,8 +219,8 @@ describe('keloid / hypertrophic scar', () => {
     expect(triamcinoloneMaxMg(16, 55)).toMatchObject({ mg: 40 });
     expect(triamcinoloneMaxMg(8, null)).toHaveProperty('missing');
     expect(triamcinoloneMaxMg(null, 70)).toHaveProperty('missing');
-    expect(has(keloid, earKeloid, /at most 40 mg per session, every 4–6 weeks/)).toBe(true);
-    expect(has(keloid, { ...earKeloid, 'core.weight_kg': 25 }, /at most 25 mg per session/, 'wound_review', adult({ ageYears: 8 }))).toBe(true);
+    expect(has(keloid, earKeloid, /^Triamcinolone acetonide up to 40 mg into the scar \(intralesional\) once now .*repeat every 4–6 weeks/)).toBe(true);
+    expect(has(keloid, { ...earKeloid, 'core.weight_kg': 25 }, /^Triamcinolone acetonide up to 25 mg /, 'wound_review', adult({ ageYears: 8 }))).toBe(true);
     expect(has(keloid, { ...earKeloid, 'core.weight_kg': undefined as never }, /Child: record the weight/, 'wound_review', adult({ ageYears: 8 }))).toBe(true);
   });
   it('tests before triamcinolone, with a pregnancy test for women 15–49', () => {

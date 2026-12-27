@@ -24,6 +24,7 @@ import type { EncounterSection } from '../../../data/encounterModel';
 import type { PlanContext, PlanRule, ProcedureModule, RuleLine } from '../../types';
 import { isOneOf } from '../../core/answers';
 import { L, P } from '../../ruleKit';
+import { RX, type RxSpec } from '../../condition/rx';
 import { namespaceAdapter } from '../../condition/adapt';
 import { defineConditionModule } from '../../condition/define';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT } from '../../condition/shared';
@@ -67,6 +68,18 @@ const kind = (ctx: PlanContext) => String(ctx.answers[f('scar_kind')] ?? '');
 const hypertrophic = (ctx: PlanContext) => kind(ctx) === 'hypertrophic';
 const steroidPlanned = (ctx: PlanContext) => isOneOf(ctx.answers, f('plan'), 'steroid', 'cryo_steroid', 'excision_steroid');
 
+/**
+ * Triamcinolone acetonide as a prescription for one injection session, at
+ * most `maxMg` (owner 27 Dec 2026: a real, editable prescription). "Once now"
+ * is the session at this visit; the next session is prescribed at its visit.
+ */
+export function triamcinoloneRx(maxMg: number): RxSpec {
+  return {
+    name: 'Triamcinolone acetonide', drugId: 'triamcinolone_acetonide', dose: `up to ${maxMg} mg`, route: 'intralesional', frequency: 'stat',
+    note: '10–40 mg/mL into the scar only, 10 mg/mL for thin scars and the face; repeat every 4–6 weeks',
+  };
+}
+
 /** The most triamcinolone per session, or why it cannot be set. */
 export function triamcinoloneMaxMg(ageYears: number | null, weightKg: number | null): { mg: number; why: string } | { missing: string } {
   if (ageYears == null) return { missing: 'Record the age to set the most triamcinolone per session' };
@@ -94,7 +107,14 @@ export function keloidDiagnoses(ctx: PlanContext): ConditionDiagnosis[] {
 
 /** The keloid module's goals and plan, run at this review (not for a hypertrophic scar). */
 const keloidGoals: PlanRule = ctx => (ctx.phase === 'wound_review' && !hypertrophic(ctx) ? KP.goals(old(ctx)) : null);
-const keloidPlan: PlanRule = ctx => (ctx.phase === 'wound_review' && !hypertrophic(ctx) ? KP.preOp({ ...old(ctx), phase: 'pre_op' }) : null);
+/** The keloid module's own triamcinolone text line: replaced here by the prescription in steroidSafety (one line only). */
+const KP_STEROID_TEXT = /^Intralesional triamcinolone 10–40 mg\/mL into the keloid/;
+const keloidPlan: PlanRule = ctx => {
+  if (ctx.phase !== 'wound_review' || hypertrophic(ctx)) return null;
+  const c = KP.preOp({ ...old(ctx), phase: 'pre_op' });
+  if (!c?.problem?.treatment) return c;
+  return { ...c, problem: { ...c.problem, treatment: c.problem.treatment.filter(l => !KP_STEROID_TEXT.test(l.text)) } };
+};
 /** 5-fluorouracil and the radiotherapy referral criteria (Keloid Care pathway), for a keloid. */
 const keloidOptions: PlanRule = ctx => {
   if (ctx.phase !== 'wound_review' || hypertrophic(ctx)) return null;
@@ -127,7 +147,7 @@ const steroidSafety: PlanRule = ctx => {
   const max = triamcinoloneMaxMg(ctx.patient.ageYears, readConditionInputs(ctx, ID).weightKg);
   lines.push('missing' in max
     ? L(max.missing, 'Triamcinolone dose limit', 'urgent')
-    : L(`Triamcinolone 10–40 mg/mL injected into the scar only (10 mg/mL for thin scars and the face): at most ${max.mg} mg per session, every 4–6 weeks`, `Dose limit, ${max.why} (keloid module; local protocol decides)`));
+    : RX(triamcinoloneRx(max.mg), `Dose limit, ${max.why} (keloid module; local protocol decides)`));
   // Tests before the first injection: the Keloid Care page's list.
   const age = ctx.patient.ageYears;
   const childBearingAge = age != null && age >= 15 && age <= 49;
