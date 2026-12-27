@@ -4007,7 +4007,8 @@ export interface LimbSalvageAssessment {
   
   // Patient Demographics for Scoring
   patientAge: number;
-  patientGender: 'male' | 'female';
+  /** Missing when the patient record has no sex; never assumed. */
+  patientGender?: 'male' | 'female';
   
   // Affected Limb
   affectedSide: 'left' | 'right' | 'bilateral';

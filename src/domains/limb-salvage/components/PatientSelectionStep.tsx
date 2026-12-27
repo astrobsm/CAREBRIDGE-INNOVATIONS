@@ -9,7 +9,7 @@ import { patientFullName } from '../../../utils/patientName';
 interface PatientSelectionStepProps {
   selectedPatientId: string;
   patientAge: number;
-  patientGender: 'male' | 'female';
+  patientGender?: 'male' | 'female';
   affectedSide: 'left' | 'right' | 'bilateral';
   onUpdate: (data: {
     patientId?: string;
@@ -60,7 +60,7 @@ export default function PatientSelectionStep({
     onUpdate({
       patientId: patient.id,
       patientAge: age,
-      patientGender: patient.gender as 'male' | 'female',
+      patientGender: patient.gender === 'male' || patient.gender === 'female' ? patient.gender : undefined,
     });
   };
 
@@ -165,11 +165,12 @@ export default function PatientSelectionStep({
               Gender
             </label>
             <select
-              value={patientGender}
-              onChange={(e) => onUpdate({ patientGender: e.target.value as 'male' | 'female' })}
+              value={patientGender ?? ''}
+              onChange={(e) => onUpdate({ patientGender: e.target.value === 'male' || e.target.value === 'female' ? e.target.value : undefined })}
               className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
               title="Select gender"
             >
+              <option value="">Not recorded</option>
               <option value="male">Male</option>
               <option value="female">Female</option>
             </select>
