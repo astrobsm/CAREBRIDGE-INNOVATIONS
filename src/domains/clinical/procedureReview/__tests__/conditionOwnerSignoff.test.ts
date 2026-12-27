@@ -17,9 +17,9 @@ describe('condition review owner sign-off', () => {
     for (const id of first) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBe('2026-12-27');
   });
 
-  it('the stage 4 reviews (venous leg ulcer, cellulitis / abscess) are still DRAFT', () => {
-    for (const id of ['venous_leg_ulcer_review', 'cellulitis_abscess_review']) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBeNull();
-    expect(CONDITION_REVIEWS.length).toBe(7);
+  it('the stage 4 and 5 reviews (venous leg ulcer, cellulitis / abscess, burns, keloid / scar) are still DRAFT', () => {
+    for (const id of ['venous_leg_ulcer_review', 'cellulitis_abscess_review', 'burns_review', 'keloid_scar_review']) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBeNull();
+    expect(CONDITION_REVIEWS.length).toBe(9);
   });
 
   it('the follow-up rules are confirmed', () => {

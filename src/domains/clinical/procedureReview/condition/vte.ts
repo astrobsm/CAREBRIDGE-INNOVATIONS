@@ -74,6 +74,8 @@ export function outpatientMovement(moduleId: string): string {
   if (moduleId === 'hand_infection_review') return 'keep walking normally; keep the hand raised';
   if (moduleId === 'venous_leg_ulcer_review') return 'keep walking in the compression and exercise the ankle; raise the legs when resting';
   if (moduleId === 'cellulitis_abscess_review') return 'keep moving and raise the affected part when resting';
+  if (moduleId === 'burns_review') return 'keep moving, do the stretching exercises for the burned joints, and raise burned hands or legs when resting';
+  if (moduleId === 'keloid_scar_review') return 'keep moving as usual';
   return 'keep moving as the treatment allows';
 }
 

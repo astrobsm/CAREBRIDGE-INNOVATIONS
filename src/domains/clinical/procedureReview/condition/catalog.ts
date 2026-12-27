@@ -29,6 +29,9 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   // Stage 4 (27 Dec 2026): DRAFT until the owner confirms.
   { moduleId: 'venous_leg_ulcer_review', label: 'Venous leg ulcer', built: true, ownerConfirmed: null },
   { moduleId: 'cellulitis_abscess_review', label: 'Cellulitis / abscess', built: true, ownerConfirmed: null },
+  // Stage 5 (27 Dec 2026): DRAFT until the owner confirms.
+  { moduleId: 'burns_review', label: 'Burns', built: true, ownerConfirmed: null },
+  { moduleId: 'keloid_scar_review', label: 'Keloid / hypertrophic scar', built: true, ownerConfirmed: null },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>

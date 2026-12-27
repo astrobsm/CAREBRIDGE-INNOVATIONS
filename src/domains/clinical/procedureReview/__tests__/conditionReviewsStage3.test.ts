@@ -59,7 +59,7 @@ describe('registration', () => {
     expect(CONDITION_REVIEWS.every(c => c.built)).toBe(true);
     expect(conditionReviewLinks('P').map(l => l.label)).toEqual([
       'Diabetic foot ulcer', 'Pressure sore', 'Tendon injury – upper limb', 'Tendon injury – lower limb', 'Hand infection',
-      'Venous leg ulcer', 'Cellulitis / abscess',
+      'Venous leg ulcer', 'Cellulitis / abscess', 'Burns', 'Keloid / hypertrophic scar',
     ]);
   });
   it('asks the core tetanus question and builds the shared plan', () => {
