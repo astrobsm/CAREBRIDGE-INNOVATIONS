@@ -4,8 +4,8 @@
  * Risk: the Caprini score the review already computes (core VTE section,
  * riskCalculators.scoreCaprini). Policy (NICE NG89 for people aged 16 and
  * over):
- *   - outpatient: no pharmacological prophylaxis; keep moving within the
- *     offloading limits and drink to the fluid target;
+ *   - outpatient: no pharmacological prophylaxis; keep moving (in the way
+ *     the condition allows: outpatientMovement) and drink to the fluid target;
  *   - admitted: Caprini 0 mobilise; 1–2 mechanical prophylaxis where safe;
  *     3 or more pharmacological prophylaxis unless bleeding risk forbids it;
  *   - bleeding risk (active bleeding, platelets under 50, clotting disorder,
@@ -57,6 +57,19 @@ const BLEEDING_LABELS: Record<string, string> = {
   severe_liver: 'severe liver disease', uncontrolled_bp: 'BP 230/120 or higher',
 };
 
+/**
+ * How an outpatient keeps moving, by condition (owner, 26 Dec 2026: the
+ * offloading wording is for foot ulcers and pressure sores only).
+ */
+export function outpatientMovement(moduleId: string): string {
+  if (moduleId === 'diabetic_foot_ulcer_review') return 'keep moving within the offloading limits (weight off the ulcer)';
+  if (moduleId === 'pressure_sore_review') return 'keep moving and change position regularly, keeping weight off the sore';
+  if (moduleId === 'tendon_injury_upper_limb_review') return 'keep walking normally and move the joints you are allowed to move, as the splint allows';
+  if (moduleId === 'tendon_injury_lower_limb_review') return 'keep moving the joints you are allowed to move and walk as the boot or brace allows';
+  if (moduleId === 'hand_infection_review') return 'keep walking normally; keep the hand raised';
+  return 'keep moving as the treatment allows';
+}
+
 export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): PlanContribution | null {
   const immob = spec.immobilisation?.(ctx) ?? null;
   const outImmob = i.setting === 'outpatient' && !!immob;
@@ -75,7 +88,7 @@ export function conditionVte(ctx: PlanContext, i: ConditionInputs, spec: Conditi
     return h(L('Record the care setting (outpatient or admitted) to decide VTE prophylaxis', 'Care setting not recorded'));
   }
   if (i.setting === 'outpatient' && !immob) {
-    return h(L('No pharmacological VTE prophylaxis as an outpatient: keep moving within the offloading limits and drink to the fluid target', 'Outpatient (NICE NG89 covers people in hospital)'));
+    return h(L(`No pharmacological VTE prophylaxis as an outpatient: ${outpatientMovement(ctx.module.id)}, and drink to the fluid target`, 'Outpatient (NICE NG89 covers people in hospital)'));
   }
   if (i.anticoagulated) {
     return h(L('Already anticoagulated: no extra VTE prophylaxis; check the dose against the kidney function and the bleeding risk', 'On an anticoagulant'));

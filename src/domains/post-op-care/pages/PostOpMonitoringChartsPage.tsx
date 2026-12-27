@@ -15,6 +15,7 @@ import PostOpMonitoringCharts from '../components/PostOpMonitoringCharts';
 import type { PostOpMonitoringRecord } from '../types';
 import LoadingScreen from '../../../components/common/LoadingScreen';
 import { patientFullName } from '../../../utils/patientName';
+import { chartNumber } from '../chartValues';
 
 const PostOpMonitoringChartsPage: React.FC = () => {
   const { patientId, surgeryId } = useParams<{ patientId: string; surgeryId: string }>();
@@ -71,7 +72,8 @@ const PostOpMonitoringChartsPage: React.FC = () => {
           respiratoryRate: r.respiratoryRate,
           oxygenSaturation: r.oxygenSaturation,
         },
-        painScore: r.painScore || 0,
+        // A missing score is a gap in the chart, not 0 (which means no pain).
+        painScore: chartNumber(r.painScore),
         painLocation: '',
         painCharacter: '',
         drainOutputs: [],

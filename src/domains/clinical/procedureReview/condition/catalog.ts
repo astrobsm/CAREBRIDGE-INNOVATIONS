@@ -23,7 +23,24 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>
   `/patients/${encodeURIComponent(patientId)}/procedure-review?module=${moduleId}&phase=${phase}`;
 
-/** The chips for the patient page: built condition reviews only. */
-export function conditionReviewLinks(patientId: string): { id: string; label: string; href: string }[] {
-  return CONDITION_REVIEWS.filter(c => c.built).map(c => ({ id: `condition:${c.moduleId}`, label: c.label, href: conditionReviewHref(patientId, c.moduleId) }));
+/**
+ * The chips for the patient page: built condition reviews only. When the
+ * patient already has a review of a condition (`reviewed` holds its module
+ * id), its chip opens a follow-up, and a second chip starts a new episode.
+ */
+export function conditionReviewLinks(patientId: string, reviewed: ReadonlySet<string> = new Set()): { id: string; label: string; href: string }[] {
+  return CONDITION_REVIEWS.filter(c => c.built).flatMap(c => reviewed.has(c.moduleId)
+    ? [
+      { id: `condition:${c.moduleId}`, label: `${c.label}: follow-up`, href: conditionReviewHref(patientId, c.moduleId, 'follow_up') },
+      { id: `condition:${c.moduleId}:new`, label: `${c.label}: new episode`, href: conditionReviewHref(patientId, c.moduleId) },
+    ]
+    : [{ id: `condition:${c.moduleId}`, label: c.label, href: conditionReviewHref(patientId, c.moduleId) }]);
+}
+
+/** Module ids of the condition reviews this patient already has (not entered in error). */
+export function reviewedConditions(encounters: { procedureReview?: { moduleId: string; status?: string } }[]): Set<string> {
+  const ids = new Set(CONDITION_REVIEWS.map(c => c.moduleId));
+  return new Set(encounters
+    .filter(e => e.procedureReview && e.procedureReview.status !== 'entered_in_error' && ids.has(e.procedureReview.moduleId))
+    .map(e => e.procedureReview!.moduleId));
 }

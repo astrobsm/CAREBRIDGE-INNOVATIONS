@@ -93,6 +93,8 @@ export function priorReviewsFrom(encounters: Pick<ClinicalEncounter, 'id' | 'cre
       phase: e.procedureReview!.phase,
       answers: e.procedureReview!.answers,
       scores: e.procedureReview!.scores,
+      ...(e.procedureReview!.plan ? { plan: e.procedureReview!.plan } : {}),
+      ...(e.procedureReview!.linkedWoundId ? { linkedWoundId: e.procedureReview!.linkedWoundId } : {}),
     }))
     .sort((a, b) => b.at.localeCompare(a.at));
 }

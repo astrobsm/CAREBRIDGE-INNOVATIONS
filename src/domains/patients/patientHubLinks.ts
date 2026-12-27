@@ -104,8 +104,8 @@ export function hubQuickActions(patientId: string): HubLink[] {
  * built (diabetic foot ulcer first; the others appear as they are built),
  * then the specialty modules.
  */
-export function hubModuleLinks(patientId: string): HubLink[] {
-  return [...conditionReviewLinks(patientId), ...patientModuleLinks(patientId)];
+export function hubModuleLinks(patientId: string, reviewedConditions?: ReadonlySet<string>): HubLink[] {
+  return [...conditionReviewLinks(patientId, reviewedConditions), ...patientModuleLinks(patientId)];
 }
 
 /** The URL that opens the hub with the consultation chooser up. */

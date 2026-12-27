@@ -21,6 +21,7 @@ import { conditionHydration } from './hydration';
 import { conditionNutrition } from './nutrition';
 import { conditionAnalgesia } from './analgesia';
 import type { ConditionSpec } from './types';
+import { followUpPlan, followUpSection } from './followUp';
 
 /** The diagnoses as plan problems: primary codes on the module's problem, the rest as their own problems. */
 export function conditionDiagnoses(ctx: PlanContext, spec: ConditionSpec): PlanContribution | null {
@@ -56,7 +57,7 @@ export function conditionRule(spec: ConditionSpec): PlanRule {
   return ctx => {
     if (!spec.phases.includes(ctx.phase)) return null;
     const i = readConditionInputs(ctx, ctx.module.id);
-    return merge(
+    const shared = merge(
       conditionDiagnoses(ctx, spec),
       allergyCaution(i),
       spec.medicines?.(ctx, i),
@@ -65,6 +66,11 @@ export function conditionRule(spec: ConditionSpec): PlanRule {
       conditionNutrition(ctx, i, spec),
       conditionAnalgesia(i),
     );
+    // A follow-up compares today with the last review of this condition
+    // (condition/followUp.ts); other phases are unchanged.
+    return ctx.phase === 'follow_up'
+      ? followUpPlan(ctx, shared, { setting: i.setting, immobilised: spec.immobilisation?.(ctx) ?? null })
+      : shared;
   };
 }
 
@@ -73,7 +79,8 @@ export function defineConditionModule(base: ProcedureModule, spec: ConditionSpec
   const sections = { ...base.sections };
   const includeCore = { ...(base.includeCore ?? {}) };
   for (const ph of spec.phases) {
-    sections[ph] = [...(sections[ph] ?? []), section];
+    // A follow-up also asks what changed since the last review.
+    sections[ph] = [...(sections[ph] ?? []), ...(ph === 'follow_up' ? [followUpSection(base.id)] : []), section];
     includeCore[ph] = [...new Set([...(includeCore[ph] ?? []), 'vte' as const])];
   }
   return {

@@ -83,15 +83,21 @@ async function computeInputFor(input: SaveReviewInput, user: User, ts: string): 
     db.clinicalEncounters.where('patientId').equals(input.patientId).toArray(),
   ]);
   const actor = actorOf(user);
-  // A module with a protocol report reads the linked wound's measurements.
-  const protocolExtra = module.protocolReport && input.linkedWoundId
-    ? { linkedWoundId: input.linkedWoundId, woundSeries: seriesFromAssessments(await db.woundAssessments.where('woundId').equals(input.linkedWoundId).toArray()) }
-    : module.protocolReport ? {} : undefined;
+  const prior = priorReviewsFrom(encounters, input.id);
+  // A module with a protocol report reads the linked wound's measurements; a
+  // condition review's follow-up reads the healing trend (the linked wound,
+  // else the one the last review of the condition read) — as the form does.
+  const conditionFollowUp = !!module.condition && input.phase === 'follow_up';
+  const woundId = input.linkedWoundId ?? (conditionFollowUp ? prior.find(p => p.moduleId === module.id && p.linkedWoundId)?.linkedWoundId : undefined);
+  const wantsSeries = !!module.protocolReport || conditionFollowUp;
+  const protocolExtra = wantsSeries && woundId
+    ? { linkedWoundId: woundId, woundSeries: seriesFromAssessments(await db.woundAssessments.where('woundId').equals(woundId).toArray()) }
+    : wantsSeries ? {} : undefined;
   return {
     protocolExtra,
     module, phase: input.phase, answers: input.answers, otherText: input.otherText,
     patient: reviewPatientFrom(patient, new Date(ts)),
-    prior: priorReviewsFrom(encounters, input.id),
+    prior,
     planEdits: input.planEdits, counselling: input.counselling, pdfPatient: input.pdfPatient,
     clinician: { id: actor.id, name: actor.name, role: actor.role as string | undefined },
     hospitalName: input.hospitalName, now: ts,

@@ -63,6 +63,7 @@ import {
   type HubTab, type TimelineItem, type TimelineKind,
 } from '../patientTimeline';
 import { hubQuickActions, hubModuleLinks } from '../patientHubLinks';
+import { reviewedConditions } from '../../clinical/procedureReview/condition/catalog';
 import StartConsultationSheet from '../components/StartConsultationSheet';
 import ProgrammeSection from '../components/ProgrammeSection';
 import { patientProgrammes, type Programme, type ProgrammeId } from '../patientProgrammes';
@@ -835,7 +836,8 @@ export default function PatientDetailsPage() {
   const address = joinAddress(patient.address, patient.city, patient.state);
   const nok = patient.nextOfKin;
   const quick = hubQuickActions(patient.id);
-  const modules = hubModuleLinks(patient.id);
+  // A condition already reviewed opens as a follow-up (with a new-episode chip beside it).
+  const modules = hubModuleLinks(patient.id, reviewedConditions(records?.encounters ?? []));
   // The Medications tab counts the medicines running now.
   const activeMedCount = patientLines(records?.prescriptions ?? []).active.length;
   const count = (t: HubTab) => (t === 'timeline' ? timeline.length : t === 'medications' ? activeMedCount : byTab.get(t)?.length ?? 0);

@@ -70,7 +70,8 @@ export interface PostOpMonitoringRecord {
   };
   
   // Pain Assessment
-  painScore: number; // 0-10
+  /** 0-10. Undefined when not recorded: never charted or read as 0 (no pain). */
+  painScore?: number;
   painLocation?: string;
   painCharacter?: string;
   painRelievedBy?: string;
