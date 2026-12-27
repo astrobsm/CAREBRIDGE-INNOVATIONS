@@ -72,6 +72,8 @@ export function outpatientMovement(moduleId: string): string {
   if (moduleId === 'tendon_injury_upper_limb_review') return 'keep walking normally and move the joints you are allowed to move, as the splint allows';
   if (moduleId === 'tendon_injury_lower_limb_review') return 'keep moving the joints you are allowed to move and walk as the cast, boot or brace allows';
   if (moduleId === 'hand_infection_review') return 'keep walking normally; keep the hand raised';
+  if (moduleId === 'venous_leg_ulcer_review') return 'keep walking in the compression and exercise the ankle; raise the legs when resting';
+  if (moduleId === 'cellulitis_abscess_review') return 'keep moving and raise the affected part when resting';
   return 'keep moving as the treatment allows';
 }
 
