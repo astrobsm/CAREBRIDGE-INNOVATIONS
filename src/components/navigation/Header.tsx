@@ -15,7 +15,6 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { motion, AnimatePresence } from 'framer-motion';
-import SyncIndicator from '../pwa/SyncIndicator';
 import { describeConnection } from '../pwa/connectionStatus';
 import { isSupabaseConfigured } from '../../services/supabaseClient';
 import BackForwardButtons, { clearNavRecord } from './BackForwardButtons';
@@ -177,13 +176,12 @@ export default function Header({ onMenuClick }: HeaderProps) {
 
         {/* Right: Status & User Menu */}
         <div className="flex items-center gap-1 min-[420px]:gap-2 sm:gap-4 flex-shrink-0">
-          {/* Sync Status Indicator */}
-          <SyncIndicator compact />
-
-          {/* Online Status. Below xl the sync button above carries the same
-              (session-aware) state, so the row fits beside Back / Forward. */}
+          {/* The sync button (spinning arrows) is hidden at the owner's request
+              (27 Dec 2026): sync runs on its own, and Settings -> Offline & Sync
+              has Re-send all. This status pill shows at every width instead
+              (icon only on a phone) so offline is still visible. */}
           <div
-            className={`hidden xl:flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium ${
+            className={`flex items-center gap-2 px-2 sm:px-3 py-1.5 rounded-full text-xs font-medium ${
               connection.kind === 'cloud'
                 ? 'bg-emerald-50 text-emerald-700'
                 : 'bg-amber-50 text-amber-700'
