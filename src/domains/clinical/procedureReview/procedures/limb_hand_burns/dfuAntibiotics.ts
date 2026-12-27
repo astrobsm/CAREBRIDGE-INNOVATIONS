@@ -1,8 +1,7 @@
 /**
  * Empirical antibiotics for a diabetic foot infection, as prescription lines
  * (antibiotic choices confirmed by the owner 26 Dec: "the antibiotic choices are
- * fine keep them"; the rest of the review wording stays DRAFT under
- * CONDITION_REVIEW_OWNER_CONFIRMED). Choice by the IWGDF/IDSA 2023 grade,
+ * fine keep them"; the rest of the review owner-confirmed 27 Dec 2026). Choice by the IWGDF/IDSA 2023 grade,
  * from drugs in the practice formulary (data/bnfDrugDatabase), adults only.
  *
  *   Grade 1 (uninfected): none.

@@ -10,14 +10,22 @@ export interface ConditionReviewEntry {
   moduleId: string;
   label: string;
   built: boolean;
+  /**
+   * Date the owner confirmed the clinical content (codes, investigations,
+   * medicines, VTE, fluids, nutrition, follow-up rules), or null while DRAFT.
+   * The patient handout wording is confirmed separately
+   * (CONDITION_HANDOUT_WORDING_CONFIRMED). Confirmation never skips the
+   * consultant's approval of each plan.
+   */
+  ownerConfirmed: string | null;
 }
 
 export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
-  { moduleId: 'diabetic_foot_ulcer_review', label: 'Diabetic foot ulcer', built: true },
-  { moduleId: 'pressure_sore_review', label: 'Pressure sore', built: true },
-  { moduleId: 'tendon_injury_upper_limb_review', label: 'Tendon injury – upper limb', built: true },
-  { moduleId: 'tendon_injury_lower_limb_review', label: 'Tendon injury – lower limb', built: true },
-  { moduleId: 'hand_infection_review', label: 'Hand infection', built: true },
+  { moduleId: 'diabetic_foot_ulcer_review', label: 'Diabetic foot ulcer', built: true, ownerConfirmed: '2026-12-27' },
+  { moduleId: 'pressure_sore_review', label: 'Pressure sore', built: true, ownerConfirmed: '2026-12-27' },
+  { moduleId: 'tendon_injury_upper_limb_review', label: 'Tendon injury – upper limb', built: true, ownerConfirmed: '2026-12-27' },
+  { moduleId: 'tendon_injury_lower_limb_review', label: 'Tendon injury – lower limb', built: true, ownerConfirmed: '2026-12-27' },
+  { moduleId: 'hand_infection_review', label: 'Hand infection', built: true, ownerConfirmed: '2026-12-27' },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>

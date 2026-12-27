@@ -1,6 +1,5 @@
 /**
- * Tendon injury of the upper limb — a condition review (DRAFT until the
- * owner confirms). Opened from "Open with this patient"; the treatment plan
+ * Tendon injury of the upper limb — a condition review (owner-confirmed 27 Dec 2026). Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
  * Covers flexor zones I–V and thumb T1–T3, extensor zones I–IX and thumb

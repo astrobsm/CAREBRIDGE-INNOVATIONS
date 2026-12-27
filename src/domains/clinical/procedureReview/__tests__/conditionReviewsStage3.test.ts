@@ -201,14 +201,19 @@ describe('lower limb: codes', () => {
 });
 
 describe('lower limb: management', () => {
-  it('Achilles: boot today, the shared decision, and the functional protocol when chosen', () => {
-    expect(has(ll, llFull, /Equinus boot/)).toBe(true);
+  it('Achilles: equinus cast today (boot the alternative), the shared decision, and the functional protocol when chosen', () => {
+    // Owner 27 Dec 2026: the default is a below-knee equinus cast; the boot is named after it.
+    const today = lines(ll, llFull).find(l => /equinus cast today/.test(l.text))?.text ?? '';
+    expect(today).toMatch(/^Below-knee equinus cast today/);
+    expect(today.indexOf('cast')).toBeLessThan(today.indexOf('boot'));
+    expect(today).toMatch(/functional boot with heel wedges is the alternative when available/);
     expect(has(ll, llFull, /Discuss operative repair and functional rehabilitation/)).toBe(true);
-    expect(has(ll, llFull, /wedges removed step by step over weeks 4–8/)).toBe(true);
+    expect(has(ll, llFull, /^Functional rehabilitation: equinus cast, or a functional boot/)).toBe(true);
+    expect(has(ll, llFull, /ankle brought to neutral step by step over weeks 4–8/)).toBe(true);
     expect(has(ll, { ...llFull, [LL('gap_mm')]: 15 }, /Favours surgery: a 15 mm gap/)).toBe(true);
     expect(has(ll, { ...llFull, 'core.diabetes': 'oral' }, /Favours functional treatment: higher wound risk with diabetes/)).toBe(true);
     expect(has(ll, { ...llFull, [LL('days')]: 40 }, /over 4 weeks old: foot and ankle surgeon/)).toBe(true);
-    expect(has(ll, { ...llFull, [LL('days')]: 40 }, /Equinus boot/)).toBe(false);
+    expect(has(ll, { ...llFull, [LL('days')]: 40 }, /equinus cast today/)).toBe(false);
   });
   it('extensor mechanism: no straight-leg raise means surgery this week', () => {
     const knee = { ...llFull, [LL('tendon')]: 'quadriceps', [LL('slr')]: 'no', 'core.caprini': ['immobilizing_cast'] };

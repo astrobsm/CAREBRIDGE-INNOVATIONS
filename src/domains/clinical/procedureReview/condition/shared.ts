@@ -5,7 +5,7 @@
  * review never suggests a regular NSAID, whatever the kidney function
  * (kidney risk in diabetes). The pressure sore and hand infection reviews
  * apply the same block when diabetes is recorded — an extension of that
- * decision, DRAFT until the owner confirms it.
+ * decision, owner-confirmed 27 Dec 2026.
  *
  * Osteomyelitis: the owner decided (26 Dec) that the review asks directly
  * whether it is acute or chronic, instead of inferring it from the time to

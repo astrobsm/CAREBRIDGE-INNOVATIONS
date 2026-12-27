@@ -1,6 +1,7 @@
 /**
- * Diabetic foot ulcer review — the first condition review (DRAFT until the
- * owner confirms). Opened from "Open with this patient"; the treatment plan
+ * Diabetic foot ulcer review — the first condition review (owner-confirmed
+ * 27 Dec 2026; the Limb Salvage pathway card from #266 is still DRAFT).
+ * Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
  * The IWGDF 2023 content is the diabetic foot debridement module's

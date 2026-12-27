@@ -1,6 +1,5 @@
 /**
- * Hand infection review — a condition review (DRAFT until the owner
- * confirms). Opened from "Open with this patient"; the treatment plan builds
+ * Hand infection review — a condition review (owner-confirmed 27 Dec 2026). Opened from "Open with this patient"; the treatment plan builds
  * in the live panel as the review is filled in.
  *
  * Covers acute and chronic paronychia, felon, herpetic whitlow, cellulitis,

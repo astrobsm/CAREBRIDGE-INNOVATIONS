@@ -1,6 +1,6 @@
 /**
  * Follow-up visits for the condition reviews (owner request 26 Dec 2026).
- * All wording here is DRAFT until the owner confirms it
+ * The wording and thresholds are owner-confirmed 27 Dec 2026
  * (FOLLOW_UP_OWNER_CONFIRMED).
  *
  * A follow-up is the module's ordinary `follow_up` phase. It reuses the
@@ -35,10 +35,10 @@ import { catalogEntry } from '../../../investigations/fieldRequests';
 import { normaliseLine } from '../planBuilder';
 import { RX } from './rx';
 
-/** The follow-up wording and thresholds are DRAFT until the owner confirms them. */
-export const FOLLOW_UP_OWNER_CONFIRMED = false;
+/** The follow-up wording and thresholds: owner-confirmed 27 Dec 2026 (items 1–9 of PR #263). */
+export const FOLLOW_UP_OWNER_CONFIRMED = true;
 
-const BASIS = 'Condition review follow-up (DRAFT)';
+const BASIS = 'Condition review follow-up';
 
 /** Module ids (kept here so this file does not import the module files). */
 export const FU_MODULES = {
@@ -52,7 +52,7 @@ export const FU_MODULES = {
 const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand];
 
 /**
- * Healing-rate check (DRAFT): area reduction expected by 4 weeks.
+ * Healing-rate check (owner-confirmed): area reduction expected by 4 weeks.
  * Diabetic foot ulcer: 50% (IWGDF 2023 wound healing guideline; Sheehan et
  * al. Diabetes Care 2003). Pressure sore: 40% (PUSH-based studies; NPIAP 2019
  * asks for reassessment when there is no progress within 2 weeks).
@@ -252,7 +252,7 @@ function trendLines(ctx: PlanContext, last: PriorReview): RuleLine[] {
   if (target && t.weeks >= target.weeks && t.sinceBaselinePct < target.pct) {
     out.push(L(
       `Healing slower than expected (${t.sinceBaselinePct}% smaller after ${t.weeks} weeks; target ${target.pct}% by ${target.weeks} weeks): reassess — infection or osteomyelitis, blood supply, offloading or pressure relief actually followed, nutrition, glucose control; consider biopsy of a non-healing wound and a change of treatment`,
-      `${target.basis} (DRAFT)`, 'urgent'));
+      target.basis, 'urgent'));
   }
   if (t.sinceLastPct != null && t.sinceLastPct < 0) {
     out.push(L('The wound is larger than at the last review: look for infection, pressure or friction, and the dressing in use', 'Wound area increased since the last review', 'urgent'));
@@ -340,8 +340,8 @@ function antibioticDecision(ctx: PlanContext, last: PriorReview): AbxDecision {
       const coamox = lastAbx.find(l => l.rx.drugId === 'amoxicillin_clavulanate');
       out.lines.push(coamox
         ? RX({ name: 'Co-amoxiclav (amoxicillin–clavulanate)', drugId: 'amoxicillin_clavulanate', dose: '625 mg', frequency: 'tds', route: 'oral', duration: 'the rest of the course' },
-          'Step down IV to oral: infection better, afebrile 24–48 h and taking tablets (IWGDF-IDSA 2023; DRAFT)')
-        : L('Step down IV to an oral antibiotic with the same cover (by the culture when there is one); stop the IV once the first oral dose is given', 'Infection better, afebrile and taking tablets (IWGDF-IDSA 2023; DRAFT)'));
+          'Step down IV to oral: infection better, afebrile 24–48 h and taking tablets (IWGDF-IDSA 2023)')
+        : L('Step down IV to an oral antibiotic with the same cover (by the culture when there is one); stop the IV once the first oral dose is given', 'Infection better, afebrile and taking tablets (IWGDF-IDSA 2023)'));
       out.replaceLast = true;
     } else if (!answered(a, f('fu_oral_ok')) || !answered(a, f('fu_afebrile'))) {
       out.lines.push(L('Record whether the patient can take tablets and has been afebrile for 24–48 hours: if both, step down IV to oral', 'IV antibiotic, infection better'));
@@ -374,7 +374,7 @@ export function enoxaparinStopReason(ctx: PlanContext, setting: string | null, i
 
 // ── Tendon therapy stage ────────────────────────────────────────────────────
 
-/** The therapy stage for a tendon injury by weeks since the repair (DRAFT). */
+/** The therapy stage for a tendon injury by weeks since the repair (owner-confirmed). */
 export function tendonTherapyLine(ctx: PlanContext): RuleLine | null {
   const id = ctx.module.id;
   if (id !== FU_MODULES.tendonUL && id !== FU_MODULES.tendonLL) return null;
@@ -383,7 +383,7 @@ export function tendonTherapyLine(ctx: PlanContext): RuleLine | null {
   const w = numOf(a, f('weeks'));
   if (w == null) return L('Record the weeks since the repair or the start of splinting to set the therapy stage', 'Tendon follow-up');
   const t = a[f('tendon')];
-  const why = (what: string) => `${what}, week ${w} (DRAFT; therapy protocols vary — follow the treating surgeon and therapist)`;
+  const why = (what: string) => `${what}, week ${w} (therapy protocols vary — follow the treating surgeon and therapist)`;
   if (id === FU_MODULES.tendonUL) {
     const zone = a[f('extensor_zone')];
     const closed = a[f('injury_type')] === 'closed';
@@ -416,10 +416,10 @@ export function tendonTherapyLine(ctx: PlanContext): RuleLine | null {
   }
   if (t === 'achilles') {
     return L(
-      w < 2 ? 'Achilles weeks 0–2: boot with wedges (foot fully pointed down); weight-bear as comfortable in the boot'
-        : w < 4 ? 'Achilles weeks 2–4: boot with wedges; gentle active pointing of the foot if the protocol allows'
-          : w < 8 ? 'Achilles weeks 4–8: remove the wedges one at a time towards a neutral ankle'
-            : w < 10 ? 'Achilles weeks 8–10: boot off; heel raise in the shoe; physiotherapy for calf strength'
+      w < 2 ? 'Achilles weeks 0–2: below-knee equinus cast, or a boot with wedges (foot fully pointed down); weight-bear as the surgeon allows in the cast, as comfortable in a functional boot'
+        : w < 4 ? 'Achilles weeks 2–4: cast or boot with the foot still pointed down; gentle active pointing of the foot if the protocol allows'
+          : w < 8 ? 'Achilles weeks 4–8: bring the ankle towards neutral step by step (the cast changed to a less pointed position, or the wedges removed one at a time)'
+            : w < 10 ? 'Achilles weeks 8–10: cast or boot off; heel raise in the shoe; physiotherapy for calf strength'
               : 'Achilles from 10 weeks: progressive strengthening; jogging around 4–6 months, sport around 6–9 months',
       why('Achilles rehabilitation (UKSTAR protocol)'));
   }
@@ -432,8 +432,8 @@ export function tendonTherapyLine(ctx: PlanContext): RuleLine | null {
   }
   if (t == null || t === '') return L('Record which tendon was injured to set the therapy stage', 'Tendon follow-up');
   return L(
-    w < 6 ? 'Weeks 0–6: boot or cast as set at the repair'
-      : w < 12 ? 'Weeks 6–12: out of the boot; walking and range-of-motion physiotherapy'
+    w < 6 ? 'Weeks 0–6: cast or boot as set at the repair'
+      : w < 12 ? 'Weeks 6–12: out of the cast or boot; walking and range-of-motion physiotherapy'
         : 'From 12 weeks: strengthening and return to activity',
     why('Lower-limb tendon rehabilitation'));
 }
