@@ -12,6 +12,9 @@
  *   - the diagnoses with ICD-10-CM codes;
  *   - empirical antibiotics as prescriptions (dfuAntibiotics.ts);
  *   - baseline investigations, debridement and counselling;
+ *   - the Limb Salvage decision pathway (dfuLimbSalvage.ts): the limb salvage
+ *     or amputation card, its plan lines and care options, and a linked Limb
+ *     Salvage assessment saved with the review (owner request 27 Dec);
  * and condition/define.ts adds the shared plan: VTE prophylaxis, hydration,
  * nutrition targets and the 7-day meal plan, paracetamol.
  */
@@ -25,8 +28,9 @@ import type { ConditionDiagnosis } from '../../condition/types';
 import { NSAID_BLOCK_TEXT, nsaidBlockAlways, OSTEO_TYPE_OPTIONS, osteoTypeOf } from '../../condition/shared';
 import { DIABETIC_FOOT_PARTS as DF, diabeticFootDebridement } from './diabeticFootDebridement';
 import { dfuAntibioticInput, dfuAntibiotics } from './dfuAntibiotics';
+import { DFU_MODULE_ID, LIMB_SALVAGE_SECTION, dfuLimbSalvagePlan, dfuLimbSalvageScore } from './dfuLimbSalvage';
 
-export const DFU_MODULE_ID = 'diabetic_foot_ulcer_review';
+export { DFU_MODULE_ID };
 const ID = DFU_MODULE_ID;
 const f = (id: string) => `${ID}.${id}`;
 const A = namespaceAdapter(DF.id, ID);
@@ -209,13 +213,13 @@ const base: ProcedureModule = {
     patientEducationIds: diabeticFootDebridement.catalog.patientEducationIds,
   },
   sections: {
-    wound_review: [CONTEXT, ...dfSections('wound_review'), ANTIBIOTIC_RISK],
-    follow_up: [CONTEXT, ...dfSections('follow_up')],
+    wound_review: [CONTEXT, ...dfSections('wound_review'), LIMB_SALVAGE_SECTION, ANTIBIOTIC_RISK],
+    follow_up: [CONTEXT, ...dfSections('follow_up'), LIMB_SALVAGE_SECTION],
   },
   includeCore: { wound_review: ['tetanus'], follow_up: ['wound_assessment', 'healing_barriers'] },
-  carryForward: [...DF.carryForward.map(A.toNew), f('diabetes_type'), f('ulcer_depth'), f('osteo_type')],
-  scores: DF.scores.map(A.score),
-  planRules: [goals, investigations, debridement, counselling, nsaidBlockAlways, ...DF.rules.map(A.rule)],
+  carryForward: [...DF.carryForward.map(A.toNew), f('diabetes_type'), f('ulcer_depth'), f('osteo_type'), f('care_option')],
+  scores: [...DF.scores.map(A.score), dfuLimbSalvageScore],
+  planRules: [goals, investigations, debridement, counselling, nsaidBlockAlways, ...DF.rules.map(A.rule), dfuLimbSalvagePlan],
   // Owner decision 26 Dec: never a regular NSAID in this review, whatever the kidney function.
   avoidNsaids: () => NSAID_BLOCK_TEXT,
   therapeuticAntibiotics: c => isOneOf(c.answers, f('infection_grade'), '2', '3', '4') ? `Diabetic foot infection grade ${String(c.answers[f('infection_grade')])}: treatment-course antibiotics (IWGDF/IDSA 2023)` : null,

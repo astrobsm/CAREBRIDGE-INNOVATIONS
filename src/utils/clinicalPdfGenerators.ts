@@ -4376,14 +4376,14 @@ export function generateLimbSalvageSummaryPDF(options: LimbSalvageSummaryOptions
   drawKV('Wagner Grade:', `Grade ${assessment.wagnerGrade}`, leftX, yPos);
   drawKV(
     'Texas Classification:',
-    `${assessment.texasClassification?.grade}${assessment.texasClassification?.stage}`,
+    assessment.texasClassification ? `${assessment.texasClassification.grade}${assessment.texasClassification.stage}` : '—',
     leftX + 95,
     yPos,
   );
   yPos += 6;
   drawKV(
     'WIfI:',
-    `W${assessment.wifiClassification?.wound} I${assessment.wifiClassification?.ischemia} fI${assessment.wifiClassification?.footInfection}`,
+    assessment.wifiClassification ? `W${assessment.wifiClassification.wound} I${assessment.wifiClassification.ischemia} fI${assessment.wifiClassification.footInfection}` : '—',
     leftX,
     yPos,
   );
