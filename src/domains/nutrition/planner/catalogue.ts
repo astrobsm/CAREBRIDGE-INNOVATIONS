@@ -161,6 +161,30 @@ export function fmtCount(n: number): string {
   return whole ? `${whole}${f}` : f;
 }
 
+const SIZE_WORD = /^(?:small|medium|large|big|full)$/i;
+const plural = (w: string) => (/(?:s|sh|ch|x)$/i.test(w) ? `${w}es` : `${w}s`);
+
+/**
+ * A recipe portion scaled to a count. A label that already counts one thing
+ * ("1 plate", "1 medium plantain", "1 piece (about 120 g raw fish)") is
+ * rewritten with the count, "1½ plates", "2 medium plantains", "1½ pieces
+ * (each about 120 g raw fish)", never "1½ × 1 plate". Any other label
+ * ("5 balls (about 80 g)") keeps "1½ × 5 balls (about 80 g)".
+ */
+export function scalePortionLabel(label: string, portions: number): string {
+  if (portions === 1) return label;
+  const n = fmtCount(portions);
+  const m = /^1 (\S+)(?: (\S+))?(.*)$/.exec(label);
+  if (!m) return `${n} × ${label}`;
+  const many = portions > 1;
+  const sized = m[2] !== undefined && SIZE_WORD.test(m[1]);
+  const noun = sized ? m[2] : m[1];
+  const lead = sized ? `${m[1]} ` : '';
+  const tail = sized ? m[3] : `${m[2] !== undefined ? ` ${m[2]}` : ''}${m[3]}`;
+  const each = many ? tail.replace(/^ \((?:about|with) /, s => ` (each ${s.slice(2)}`) : tail;
+  return `${n} ${lead}${many ? plural(noun) : noun}${each}`;
+}
+
 /** The amount in the component's own unit, and a household measure in words. */
 export function describeAmount(c: PlanComponent, varUnits: number): { value: number; unit: 'g' | 'piece' | 'portion'; label: string; household: string } {
   if (c.unitKind === 'g') {
@@ -183,7 +207,7 @@ export function describeAmount(c: PlanComponent, varUnits: number): { value: num
   const portions = round(varUnits * c.varStep, 2);
   const recipe = c.source.kind === 'recipe' ? getRecipe(c.source.ref) : undefined;
   const portionLabel = recipe?.portionLabel ?? 'portion';
-  const label = portions === 1 ? portionLabel : `${fmtCount(portions)} × ${portionLabel}`;
+  const label = scalePortionLabel(portionLabel, portions);
   const m = c.measureId ? MEASURES_BY_ID.get(c.measureId) : undefined;
   return { value: portions, unit: 'portion', label, household: m ? `${label} (${m.name.toLowerCase()} is about ${m.grams} g)` : label };
 }
