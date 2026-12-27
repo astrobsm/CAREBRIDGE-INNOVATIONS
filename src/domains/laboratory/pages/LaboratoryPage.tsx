@@ -174,25 +174,7 @@ const labTests: { category: LabCategory; name: string; tests: { name: string; sp
   },
 ];
 
-// GFR Calculator - Reserved for future clinical use
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-const calculateGFR = (creatinine: number, age: number, gender: 'male' | 'female', race: 'african' | 'other'): number => {
-  // CKD-EPI equation
-  let gfr: number;
-  const kappa = gender === 'female' ? 0.7 : 0.9;
-  const alpha = gender === 'female' ? -0.329 : -0.411;
-  const creatMgDl = creatinine / 88.4; // Convert µmol/L to mg/dL
-  
-  const minCr = Math.min(creatMgDl / kappa, 1);
-  const maxCr = Math.max(creatMgDl / kappa, 1);
-  
-  gfr = 141 * Math.pow(minCr, alpha) * Math.pow(maxCr, -1.209) * Math.pow(0.993, age);
-  if (gender === 'female') gfr *= 1.018;
-  if (race === 'african') gfr *= 1.159;
-  
-  return Math.round(gfr);
-};
-void calculateGFR; // Export reserved for future use
+// eGFR is calculated in one place for the whole app: domains/renal/egfr.ts.
 
 export default function LaboratoryPage() {
   const { user } = useAuth();

@@ -14,6 +14,8 @@ import { ComplaintPicker, DurationInput, QuestionField, QuestionGrid, Section } 
 import { analyteForQuestion } from '../../clerking/questionUnits';
 import { ClerkingUnitInput } from './ClerkingUnitInput';
 import type { PatientContext } from '../../clerking/engine';
+import type { DeriveContext } from '../../data/encounterModel';
+import { applyDerived } from '../../services/templateEngine';
 import { AiFieldsDrafter } from '../../clerkingPlan/components/AiFieldsDrafter';
 import { fieldsFromTemplate, savedTemplateFor } from '../../clerkingPlan/savedTemplates';
 import { useSavedTemplates } from '../../clerkingPlan/savedTemplateStore';
@@ -206,7 +208,9 @@ export const ExamEditor: React.FC<{
   exam: Record<string, Record<string, any>>;
   onChange: (next: Record<string, Record<string, any>>) => void;
   focusedIds?: string[];
-}> = ({ sectionIds, exam, onChange, focusedIds = [] }) => (
+  /** The patient's age, sex and height, for answers derived from others (eGFR from creatinine). */
+  deriveCtx?: DeriveContext;
+}> = ({ sectionIds, exam, onChange, focusedIds = [], deriveCtx }) => (
   <div className="space-y-3">
     {sectionIds.flatMap(sid => {
       const s = EXAM_SECTIONS[sid];
@@ -240,7 +244,7 @@ export const ExamEditor: React.FC<{
                 </label>
               )}
               <QuestionGrid questions={s.questions} answers={answers}
-                onChange={(id, v) => onChange({ ...exam, [key]: { ...answers, [id]: v } })} />
+                onChange={(id, v) => onChange({ ...exam, [key]: applyDerived(s.questions, answers, { ...answers, [id]: v }, deriveCtx) })} />
               <label className="block">
                 <span className="block text-xs font-medium text-gray-600 mb-1">Other findings</span>
                 <textarea rows={2} className="w-full rounded-lg border border-gray-300 px-2.5 py-2 text-sm" value={answers.other_findings || ''}

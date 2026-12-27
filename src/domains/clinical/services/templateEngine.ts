@@ -17,7 +17,7 @@
  */
 
 import type {
-  EncounterAnswers, EncounterField, EncounterTemplate, FieldOption,
+  DeriveContext, EncounterAnswers, EncounterField, EncounterTemplate, FieldOption,
 } from '../data/encounterModel';
 import { TEMPLATES, getTemplate, TEMPLATE_VERSION } from '../data/encounterTemplates';
 import { complaintLabel } from '../data/complaints';
@@ -72,23 +72,33 @@ export function isVisible(field: EncounterField, answers: EncounterAnswers): boo
  * what was derived from the answers before the change (so it follows the
  * source); a value the clinician chose themselves is left alone. When the
  * source is cleared, a value that was only ever derived is cleared with it.
- * Pure.
+ * A `deriveRefill` field that is emptied takes the derived value again.
+ * Pure. Also used by the clerking question lists (same rules, their answers).
  */
-export function applyDerived(
-  fields: EncounterField[], prev: EncounterAnswers, next: EncounterAnswers,
-): EncounterAnswers {
+export function applyDerived<A extends Record<string, unknown> = EncounterAnswers, F extends Derivable<A> = Derivable<A>>(
+  fields: ReadonlyArray<F>, prev: A, next: A, ctx?: DeriveContext,
+): A {
   let out = next;
   for (const f of fields) {
     if (!f.derive) continue;
-    const before = f.derive(prev);
-    const after = f.derive(out);
-    if (after === before) continue;
+    const before = f.derive(prev, ctx);
+    const after = f.derive(out, ctx);
     const current = out[f.id];
-    const untouched = current == null || current === '' || (before !== undefined && current === before);
+    const empty = current == null || current === '';
+    // A refilling field that was emptied takes the derived value again.
+    if (after === before && !(f.deriveRefill && empty && after !== undefined)) continue;
+    const untouched = empty || (before !== undefined && current === before);
     if (!untouched) continue;
     out = { ...out, [f.id]: after ?? null };
   }
   return out;
+}
+
+/** What applyDerived reads from a field or question. */
+export interface Derivable<A> {
+  id: string;
+  derive?: (answers: A, ctx?: DeriveContext) => string | number | undefined;
+  deriveRefill?: boolean;
 }
 
 /** Every field in a template that is currently visible. */

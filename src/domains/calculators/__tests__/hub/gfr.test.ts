@@ -37,4 +37,12 @@ describe('/calculators GFR', () => {
     expect(r.result).toBeUndefined();
     expect(r.errors!.join(' ')).toMatch(msg);
   });
+
+  it('under 18 with a height: bedside Schwartz (fictional child, 130 cm, 44.2 µmol/L = 107.4)', () => {
+    const r = computeGfr({ ...base, age: '9', creatinine: '44.2', creatinineUnit: 'umol/L', height: '130' });
+    expect(r.result?.method).toBe('Bedside Schwartz');
+    expect(r.result?.gfrCKDEPI).toBe(107.4);
+    expect(r.result?.gfrCockcroftGault).toBeNull();
+    expect(gfrReport(r.result!).calculatorName).toBe('GFR (Bedside Schwartz)');
+  });
 });

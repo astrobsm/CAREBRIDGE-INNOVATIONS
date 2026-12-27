@@ -60,6 +60,15 @@ export interface Question {
   /** Answers that are red flags (highlighted, surfaced in the summary). */
   redFlags?: string[];
   hint?: string;
+  /**
+   * The answer this question takes from other answers in its section and the
+   * patient's age, sex and height (eGFR from the creatinine). Filled while the
+   * box is empty or still holds the derived value; a typed value is kept.
+   * Applied by the examination editor (templateEngine.applyDerived).
+   */
+  derive?: (answers: Record<string, any>, ctx?: DeriveContext) => string | number | undefined;
+  /** With `derive`: an emptied box takes the derived value again. */
+  deriveRefill?: boolean;
 }
 
 /** One condition of Question.showIf. With no `in` / `notIn` / `gte` / `lte`: shown once `q` is answered. */
@@ -193,6 +202,7 @@ export interface DifferentialRule {
 }
 
 import type { ClerkingRiskScores } from '../../riskScores/clerkingRisk';
+import type { DeriveContext } from '../data/encounterModel';
 import type { ConfirmedReaction } from '../../riskScores/records';
 import type { PriorTreatment } from '../stagedCare/priorTreatment';
 import type { StagedCarePlanInput } from '../stagedCare/pathwayEngine';

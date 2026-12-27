@@ -26,6 +26,7 @@
  * modified Schober test; RCRI (Lee TH et al. Circulation 1999); STOP-BANG.
  */
 import type { ExamSection, Question } from './types';
+import { egfrAnswer } from '../../renal/egfr';
 
 const NE = 'Not examined';
 const sel = (id: string, label: string, options: string[], extra: Partial<Question> = {}): Question =>
@@ -192,7 +193,13 @@ export const MEDICINE_EXAM_SECTIONS: Record<string, ExamSection> = {
     num('pmx_rcri', 'RCRI (0–6)', ''),
     num('pmx_stopbang', 'STOP-BANG (0–8; 5 or more = high OSA risk)', ''),
     num('pmx_hb', 'Haemoglobin', 'g/dL'),
-    num('pmx_egfr', 'eGFR', 'mL/min/1.73m²'),
+    num('pmx_creatinine', 'Creatinine', 'µmol/L'),
+    {
+      ...num('pmx_egfr', 'eGFR', 'mL/min/1.73m²'),
+      hint: 'Fills in from the creatinine (CKD-EPI 2021; under 18, bedside Schwartz with the height from the vitals). Type the lab\'s eGFR to use it instead; clear it to go back to the calculated figure.',
+      derive: (a, ctx) => egfrAnswer(typeof a.pmx_creatinine === 'number' ? a.pmx_creatinine : Number(a.pmx_creatinine) || null, 'umol/L', ctx),
+      deriveRefill: true,
+    },
     num('pmx_hba1c', 'HbA1c (mmol/mol; over 69 = optimise before elective surgery)', 'mmol/mol'),
     num('pmx_bp', 'Clinic systolic BP', 'mmHg'),
     num('pmx_bp_dia', 'Clinic diastolic BP', 'mmHg'),

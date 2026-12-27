@@ -3,7 +3,8 @@
  * Cockcroft-Gault and CKD stage are calculationEngine.calculateGFR's own
  * (CKD-EPI 2021, race-free); nothing is re-staged here.
  */
-import { calculateGFR, type CKDStage } from '../calculationEngine';
+import { calculateGFR, ckdStageOf, type CKDStage } from '../calculationEngine';
+import { estimateEgfr, type EgfrMethod } from '../../../renal/egfr';
 import type { PatientCalculatorInfo } from '../../types';
 import { emptyPlan, field, section, sections } from '../../report/format';
 import { patientInfoToReportPatient } from '../../report/hubPatient';
@@ -15,6 +16,8 @@ export interface GfrHubInput {
   age: string;
   gender: 'male' | 'female';
   weight: string;
+  /** cm; needed under 18 (bedside Schwartz). */
+  height?: string;
 }
 
 export interface GfrHubResult {
@@ -23,6 +26,11 @@ export interface GfrHubResult {
   ageYears: number;
   gender: 'male' | 'female';
   weightKg: number | null;
+  /** cm, under 18 only. */
+  heightCm?: number | null;
+  /** The equation: CKD-EPI 2021 from 18, bedside Schwartz under 18. */
+  method: EgfrMethod;
+  /** The eGFR (bedside Schwartz under 18 despite the name: see `method`). */
   gfrCKDEPI: number;
   /** Null when no weight was entered. */
   gfrCockcroftGault: number | null;
@@ -71,15 +79,35 @@ const opt = (v: string) => (v.trim() === '' ? null : Number(v));
 
 export function computeGfr(input: GfrHubInput): GfrCompute {
   const errors: string[] = [];
-  const cr = opt(input.creatinine), age = opt(input.age), wt = opt(input.weight);
+  const cr = opt(input.creatinine), age = opt(input.age), wt = opt(input.weight), ht = opt(input.height ?? '');
+  const child = age !== null && Number.isFinite(age) && age >= 1 && age < 18;
   const [lo, hi] = input.creatinineUnit === 'mg/dL' ? [0.1, 25] : [10, 2200];
   if (cr === null) errors.push('Enter the serum creatinine.');
   else if (!Number.isFinite(cr) || cr <= 0) errors.push('Creatinine must be a number greater than zero.');
   else if (cr < lo || cr > hi) errors.push(`Creatinine ${cr} ${input.creatinineUnit === 'mg/dL' ? 'mg/dL' : 'µmol/L'} is outside ${lo}–${hi} — check the unit selected.`);
   if (age === null) errors.push('Enter the age.');
-  else if (!Number.isFinite(age) || age < 18 || age > 120) errors.push('CKD-EPI is validated for adults: age must be 18–120 years.');
+  else if (!Number.isFinite(age) || age < 1 || age > 120) errors.push('Age must be 1–120 years (CKD-EPI for adults, bedside Schwartz under 18).');
+  else if (child && ht === null) errors.push('Under 18 the eGFR is the bedside Schwartz equation (CKD-EPI is for adults): enter the height.');
+  else if (child && (!Number.isFinite(ht!) || ht! < 40 || ht! > 220)) errors.push('Height must be between 40 and 220 cm.');
   if (wt !== null && (!Number.isFinite(wt) || wt <= 0 || wt > 400)) errors.push('Weight, if entered, must be between 1 and 400 kg.');
   if (errors.length) return { errors };
+
+  if (child) {
+    const est = estimateEgfr({ creatinine: cr, creatinineUnit: input.creatinineUnit, ageYears: age, sex: input.gender, heightCm: ht });
+    if (est.value == null) return { errors: ['eGFR could not be calculated from these values.'] };
+    const s = ckdStageOf(est.value);
+    const a = ADVICE[s.ckdStage];
+    return {
+      result: {
+        creatinine: cr!, creatinineUnit: input.creatinineUnit, ageYears: age!, gender: input.gender, weightKg: wt,
+        heightCm: ht, method: 'Bedside Schwartz', gfrCKDEPI: est.value,
+        // Cockcroft-Gault is an adult equation.
+        gfrCockcroftGault: null,
+        ckdStage: s.ckdStage, stageDescription: s.stageDescription,
+        recommendations: a.recommendations, drugDosingAdjustments: a.drugs, referralCriteria: a.referral,
+      },
+    };
+  }
 
   const g = calculateGFR({ creatinine: cr!, creatinineUnit: input.creatinineUnit, ageYears: age!, sex: input.gender, weightKg: wt ?? undefined });
   if (!g || !Number.isFinite(g.gfrCKDEPI)) return { errors: ['eGFR could not be calculated from these values.'] };
@@ -87,7 +115,7 @@ export function computeGfr(input: GfrHubInput): GfrCompute {
   return {
     result: {
       creatinine: cr!, creatinineUnit: input.creatinineUnit, ageYears: age!, gender: input.gender, weightKg: wt,
-      gfrCKDEPI: g.gfrCKDEPI,
+      method: 'CKD-EPI 2021', gfrCKDEPI: g.gfrCKDEPI,
       gfrCockcroftGault: wt !== null && g.gfrCockcroftGault !== null && Number.isFinite(g.gfrCockcroftGault) ? g.gfrCockcroftGault : null,
       ckdStage: g.ckdStage, stageDescription: g.stageDescription,
       recommendations: a.recommendations, drugDosingAdjustments: a.drugs, referralCriteria: a.referral,
@@ -109,19 +137,20 @@ export function gfrPlan(r: GfrHubResult): DeterministicPlan {
 export function gfrReport(r: GfrHubResult, patientInfo?: PatientCalculatorInfo): CalculatorReport {
   return {
     calculatorId: 'hub-gfr',
-    calculatorName: 'GFR (CKD-EPI 2021)',
+    calculatorName: `GFR (${r.method})`,
     inputs: [
       field('Creatinine', r.creatinine, r.creatinineUnit === 'mg/dL' ? 'mg/dL' : 'µmol/L', 2),
       field('Age', r.ageYears, 'years', 0),
       { label: 'Sex', value: r.gender === 'female' ? 'Female' : 'Male' },
       ...(r.weightKg !== null ? [field('Weight', r.weightKg, 'kg')] : []),
+      ...(r.heightCm != null ? [field('Height', r.heightCm, 'cm', 0)] : []),
     ],
     results: [
-      field('eGFR (CKD-EPI 2021)', r.gfrCKDEPI, 'mL/min/1.73m²'),
+      field(`eGFR (${r.method})`, r.gfrCKDEPI, 'mL/min/1.73m²'),
       ...(r.gfrCockcroftGault !== null ? [field('Creatinine clearance (Cockcroft-Gault)', r.gfrCockcroftGault, 'mL/min')] : []),
       { label: 'CKD stage', value: `${r.ckdStage} — ${r.stageDescription}` },
     ],
-    notes: ['Race-free 2021 equation.'],
+    notes: [r.method === 'Bedside Schwartz' ? 'Bedside Schwartz equation (0.413 × height ÷ creatinine), under 18.' : 'Race-free 2021 equation.'],
     plan: gfrPlan(r),
     patient: patientInfoToReportPatient(patientInfo, { ageYears: r.ageYears, sex: r.gender, weightKg: r.weightKg }),
   };

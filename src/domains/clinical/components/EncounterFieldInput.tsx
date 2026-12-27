@@ -12,6 +12,8 @@ import { Check } from 'lucide-react';
 import type { EncounterAnswers, EncounterField, FieldOption } from '../data/encounterModel';
 import { FieldStatusChips } from '../../investigations/components/FieldStatusChips';
 import type { FieldStatus } from '../../investigations/fieldStatus';
+import { ClerkingUnitInput } from './clerking/ClerkingUnitInput';
+import { analyteForQuestion } from '../clerking/questionUnits';
 
 /** Options in their groups, in the order the groups first appear; ungrouped under ''. */
 function groupOptions(options: FieldOption[]): Array<[string, FieldOption[]]> {
@@ -124,7 +126,16 @@ export const EncounterFieldInput: React.FC<{
         </div>
       )}
 
-      {field.kind === 'number' && (
+      {field.kind === 'number' && analyteForQuestion(field.label, field.unit) === 'creatinine' && (
+        // Creatinine is typed in µmol/L or mg/dL and kept in the field's unit (eGFR fills from it).
+        <div className="flex items-center gap-2 mt-1 max-w-xs" data-testid={`unit-field-${field.id}`}>
+          <ClerkingUnitInput analyte="creatinine" storedUnit={field.unit!} value={value}
+            onChange={v => onChange(v ?? null)} ariaLabel={field.label}
+            className="w-full min-w-0 border rounded-lg px-3 py-2 text-sm" />
+        </div>
+      )}
+
+      {field.kind === 'number' && analyteForQuestion(field.label, field.unit) !== 'creatinine' && (
         <div className="flex items-center gap-2 mt-1 max-w-xs">
           <input
             type="number"
