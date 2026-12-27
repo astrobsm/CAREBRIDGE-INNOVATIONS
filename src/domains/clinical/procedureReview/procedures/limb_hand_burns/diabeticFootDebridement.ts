@@ -267,6 +267,16 @@ const CARE: EncounterSection = {
 
 // ── Pre-operative: the operation ────────────────────────────────────────────
 
+const AMPUTATION_DISCUSSION: EncounterField = {
+  id: f('amputation_discussion'), label: 'Amputation discussed with the patient and family', kind: 'select',
+  options: [
+    { value: 'not_relevant', label: 'Not relevant now' },
+    { value: 'minor', label: 'Discussed — minor (toe / ray / forefoot)' },
+    { value: 'major', label: 'Discussed — major may be needed' },
+    { value: 'not_yet', label: 'Not yet discussed', flag: 'amber', flagReason: 'If amputation is possible, discuss it before theatre — consent for the likely level, not only the hoped-for one.' },
+  ],
+};
+
 const PLAN: EncounterSection = {
   id: f('plan'),
   title: 'The planned operation',
@@ -301,15 +311,7 @@ const PLAN: EncounterSection = {
         { value: 'not_assessed', label: 'Not yet assessed' },
       ],
     },
-    {
-      id: f('amputation_discussion'), label: 'Amputation discussed with the patient and family', kind: 'select',
-      options: [
-        { value: 'not_relevant', label: 'Not relevant now' },
-        { value: 'minor', label: 'Discussed — minor (toe / ray / forefoot)' },
-        { value: 'major', label: 'Discussed — major may be needed' },
-        { value: 'not_yet', label: 'Not yet discussed', flag: 'amber', flagReason: 'If amputation is possible, discuss it before theatre — consent for the likely level, not only the hoped-for one.' },
-      ],
-    },
+    AMPUTATION_DISCUSSION,
   ],
 };
 
@@ -414,9 +416,12 @@ const osteoSuspected = (a: EncounterAnswers) =>
   isOneOf(a, f('probe_to_bone'), 'positive') || isOneOf(a, f('xray'), 'osteomyelitis') || isOneOf(a, f('mri'), 'osteomyelitis')
   || isOneOf(a, f('bone_sample'), 'positive') || (numOf(a, f('esr')) ?? 0) > 70 || deepStructures(a).includes('bone');
 
-/** WIfI component grades, by the vascular domain's computeWifi. */
-export const wifiScore: ScoreRule = ({ phase, answers: a }) => {
-  if (phase === 'post_op') return null;
+/**
+ * The WIfI grading of these answers by the vascular domain's computeWifi, or
+ * null when nothing it grades has been answered. One reading, used by the
+ * WIfI score and by the limb salvage pathway in the diabetic foot ulcer review.
+ */
+export function wifiResultOf(a: EncounterAnswers): ReturnType<typeof computeWifi> | null {
   const gangrene = a[f('gangrene')];
   if (!gangrene && !a[f('wagner')] && !a[f('infection_grade')] && !pressuresFrom(a, f)) return null;
   const wound: VascularWoundSnapshot = {
@@ -428,7 +433,7 @@ export const wifiScore: ScoreRule = ({ phase, answers: a }) => {
   };
   const p = pressuresFrom(a, f);
   const grade = a[f('infection_grade')];
-  const r = computeWifi({
+  return computeWifi({
     wound,
     perfusion: p ? { side: isOneOf(a, f('side'), 'left') ? 'left' : 'right', pressures: p,
       local: numOf(a, f('tcpo2')) != null ? [{ kind: 'tcpo2', value: numOf(a, f('tcpo2'))!, unit: 'mmHg', site: 'foot' }] : [] } : undefined,
@@ -439,6 +444,13 @@ export const wifiScore: ScoreRule = ({ phase, answers: a }) => {
       osteomyelitisSuspected: osteoSuspected(a),
     } : undefined,
   });
+}
+
+/** WIfI component grades, by the vascular domain's computeWifi. */
+export const wifiScore: ScoreRule = ({ phase, answers: a }) => {
+  if (phase === 'post_op') return null;
+  const r = wifiResultOf(a);
+  if (!r) return null;
   const grades = [r.wound.grade, r.ischaemia.grade, r.footInfection.grade];
   const levelMap = { low: 'low', moderate: 'moderate', high: 'high', very_high: 'very_high', insufficient_data: 'none' } as const;
   const incomplete = [...(r.wound.missing ?? []), ...(r.ischaemia.missing ?? []), ...(r.footInfection.missing ?? [])];
@@ -468,8 +480,7 @@ export const wifiScore: ScoreRule = ({ phase, answers: a }) => {
  * pressure decide. Depth: an exposed tendon / bone / joint, a positive
  * probe-to-bone or Wagner 2 or more reaches muscle, tendon or deeper.
  */
-export const sinbadScore: ScoreRule = ({ phase, answers: a }) => {
-  if (phase === 'post_op') return null;
+export function sinbadResultOf(a: EncounterAnswers): ReturnType<typeof calculateSINBADScore> | null {
   if (!a[f('region')]) return null;
   const abi = (() => {
     const p = pressuresFrom(a, f);
@@ -485,7 +496,7 @@ export const sinbadScore: ScoreRule = ({ phase, answers: a }) => {
   const grade = a[f('infection_grade')];
   const mono = a[f('monofilament')];
   const deep = deepStructures(a).length > 0 || isOneOf(a, f('probe_to_bone'), 'positive') || isOneOf(a, f('wagner'), '2', '3', '4', '5');
-  const r = calculateSINBADScore({
+  return calculateSINBADScore({
     site: String(a[f('region')]),
     reducedPedalFlow,
     protectiveSensationLost: mono === 'lost' ? true : mono === 'intact' ? false : undefined,
@@ -493,6 +504,12 @@ export const sinbadScore: ScoreRule = ({ phase, answers: a }) => {
     areaCm2: areaOf(a),
     deepToMuscleOrTendon: deep ? true : isOneOf(a, f('wagner'), '0', '1') ? false : undefined,
   });
+}
+
+export const sinbadScore: ScoreRule = ({ phase, answers: a }) => {
+  if (phase === 'post_op') return null;
+  const r = sinbadResultOf(a);
+  if (!r) return null;
   const LABEL: Record<string, string> = {
     site: 'Ulcer site', ischemia: 'Foot pulses (or Doppler / toe pressure)', neuropathy: 'Protective sensation (monofilament)',
     bacterialInfection: 'Infection grade', area: 'Ulcer area (wound assessment)', depth: 'Depth (Wagner grade or exposed structures)',
@@ -932,4 +949,9 @@ export const DIABETIC_FOOT_PARTS = {
   rules: [classification, infection, osteomyelitis, perfusion, neuropathy, offloading, team, glycaemiaFoot, followUpRule, () => ACUTE_LIMB_ISCHAEMIA_REDFLAG] as PlanRule[],
   osteoSuspected,
   pad,
+  /** The WIfI grading (computeWifi) and SINBAD (calculateSINBADScore) of answers in this module's namespace. */
+  wifiResultOf,
+  sinbadResultOf,
+  /** "Amputation discussed with the patient and family" — the limb salvage section of the ulcer review reuses it. */
+  amputationDiscussion: AMPUTATION_DISCUSSION,
 };

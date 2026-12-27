@@ -36,6 +36,7 @@ import { phaseDefinition } from './phases';
 import { putRiskRows } from '../../riskScores/service';
 import { buildRiskRecord, riskRecordId } from '../../riskScores/riskAssessments';
 import type { RiskContext } from '../../riskScores/records';
+import { saveLinkedRecords } from './linkedRecords';
 
 export type ReviewedEncounter = ClinicalEncounter & { procedureReview: StoredProcedureReview };
 
@@ -139,6 +140,8 @@ export async function saveReview(input: SaveReviewInput, user: User): Promise<Re
     } as ReviewedEncounter;
     await write(enc);
     void logAuditEvent(user.id, 'create', 'clinical_encounters', enc.id, { newValue: { procedureReview: input.moduleId, phase: input.phase } });
+    // A diabetic foot ulcer review also saves its Limb Salvage assessment (linkedRecords.ts).
+    await saveLinkedRecords(enc, actor);
     return enc;
   }
 
@@ -157,6 +160,7 @@ export async function saveReview(input: SaveReviewInput, user: User): Promise<Re
     ...existing!, ...prose, type, status: encounterStatusFor(prev!.status), updatedAt: new Date(ts), procedureReview: review,
   } as ReviewedEncounter;
   await write(enc);
+  await saveLinkedRecords(enc, actor);
   return enc;
 }
 
@@ -180,6 +184,8 @@ export async function submitReview(id: string, version: number | undefined, user
   } as ReviewedEncounter;
   await write(enc);
   void logAuditEvent(user.id, signed ? 'sign' : 'submit', 'clinical_encounters', id, { newValue: { status, version: enc.procedureReview.version } });
+  // The linked Limb Salvage assessment follows the review's status (signed → completed).
+  await saveLinkedRecords(enc, actor);
   // A signed review's Caprini and Braden join the one risk history (pre-op, post-op, or follow-up).
   if (signed) {
     const context: RiskContext = enc.procedureReview.phase === 'pre_op' ? 'pre_op' : enc.procedureReview.phase === 'post_op' ? 'post_op' : 'follow_up';
