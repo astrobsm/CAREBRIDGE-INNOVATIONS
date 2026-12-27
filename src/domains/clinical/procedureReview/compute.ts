@@ -16,6 +16,7 @@ import { readReview, TEMPLATE_VERSION, type ReviewReading } from './engine';
 import { buildReviewPlan } from './planBuilder';
 import { buildConsentDraft, finaliseCounselling } from './consent';
 import { applyPlanEdits } from './records';
+import { prunePlanEdits } from './prescriptions';
 import type { ScribePlan } from '../scribe/scribePlan';
 
 export interface ComputeInput {
@@ -80,7 +81,7 @@ export function toStored(
     scores: c.reading.scores,
     flags: c.reading.flags,
     plan: c.plan,
-    planEdits: i.planEdits,
+    planEdits: prunePlanEdits(c.generated.plan, i.planEdits),
     counsellingPoints: c.generated.counselling,
     counselling: c.counselling,
     consent: c.consent,

@@ -8,17 +8,16 @@
  */
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
-import { getFrequencyLabel, getRouteLabel, type BNFDrug, type DrugCategory, type DrugRoute } from '../../../../data/bnfDrugDatabase';
 import { procedureMatches, type SurgicalProcedure } from '../../../../data/surgicalFees';
 import {
-  counsellingLine, counsellingTopics, dressingOptions, drugCategories, duplicatesOf, followUpLine, freeTextLine, investigationCategories,
-  investigationLine, investigationPanels, medicationLine, medicationOptions, newManualIds, procedureCategories, procedureLine, referralLine,
-  referralSpecialties, searchFormulary, woundCareLine, DRESSING_CLEANSING, DRESSING_FREQUENCIES, FOLLOW_UP_INTERVALS, FOLLOW_UP_PURPOSES,
-  FREQUENCY_PLAIN, PROCEDURE_TIMINGS, WHO_DRESSES, type BuilderContext, type CounselTopic, type TestPick,
+  counsellingLine, counsellingTopics, dressingOptions, duplicatesOf, followUpLine, freeTextLine, investigationCategories,
+  investigationLine, investigationPanels, newManualIds, procedureCategories, procedureLine, referralLine,
+  referralSpecialties, woundCareLine, DRESSING_CLEANSING, DRESSING_FREQUENCIES, FOLLOW_UP_INTERVALS, FOLLOW_UP_PURPOSES,
+  PROCEDURE_TIMINGS, WHO_DRESSES, type BuilderContext, type CounselTopic, type TestPick,
 } from '../manualPlan';
 import { PLAN_SECTIONS, type PlanLine, type PlanSection } from '../types';
-import { usePrescribingSafety } from '../../../medications/safety/usePrescribingSafety';
-import PrescribingSafetyGate from '../../../medications/safety/components/PrescribingSafetyGate';
+import { AddButton, Dups, inputCls, Label, PickOrOther, Preview, SHORT } from './builderParts';
+import MedicinePicker from './MedicinePicker';
 
 export interface ManualPlanBuilderProps {
   ctx: BuilderContext;
@@ -36,59 +35,6 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'wound', label: 'Wound care' }, { id: 'counselling', label: 'Counselling' }, { id: 'referrals', label: 'Referrals' },
   { id: 'follow_up', label: 'Follow-up' }, { id: 'free', label: 'Free text' },
 ];
-const OTHER = '__other__';
-const SHORT: Record<string, string> = { protocol: 'Protocol', template: 'Template', guideline: 'Guideline', engine: 'Nutrition engine', clerking: 'Clerking', ai: 'AI-drafted', clinician: 'Clinician' };
-
-const inputCls = 'w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white';
-const Label: React.FC<{ text: string; children: React.ReactNode }> = ({ text, children }) => (
-  <label className="block text-xs text-gray-700 space-y-0.5"><span className="font-medium">{text}</span>{children}</label>
-);
-
-/** A dropdown with the catalogue's options and "Other…", which opens a text box. */
-const PickOrOther: React.FC<{
-  label: string; value: string; onChange: (v: string) => void; options: { value: string; label: string; group?: string }[]; placeholder?: string; testId?: string;
-}> = ({ label, value, onChange, options, placeholder, testId }) => {
-  const known = options.some(o => o.value === value);
-  const [other, setOther] = useState(!!value && !known);
-  const groups = [...new Set(options.map(o => o.group ?? ''))];
-  return (
-    <Label text={label}>
-      <select className={inputCls} value={other ? OTHER : value} data-testid={testId}
-        onChange={e => { if (e.target.value === OTHER) { setOther(true); onChange(''); } else { setOther(false); onChange(e.target.value); } }}>
-        <option value="">{placeholder ?? 'Choose…'}</option>
-        {groups.map(g => {
-          const opts = options.filter(o => (o.group ?? '') === g).map(o => <option key={o.value} value={o.value}>{o.label}</option>);
-          return g ? <optgroup key={g} label={g}>{opts}</optgroup> : <React.Fragment key="_">{opts}</React.Fragment>;
-        })}
-        <option value={OTHER}>Other…</option>
-      </select>
-      {other && <input className={inputCls} autoFocus value={value} onChange={e => onChange(e.target.value)} placeholder={`Type the ${label.toLowerCase()}`} />}
-    </Label>
-  );
-};
-
-const Dups: React.FC<{ lines: PlanLine[] }> = ({ lines }) => lines.length ? (
-  <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-[11px] text-amber-900" data-testid="manual-duplicate">
-    <p className="font-semibold">Already in the plan:</p>
-    <ul className="list-disc pl-4">{lines.map(l => <li key={l.id}>{l.text} <span className="text-amber-700">({SHORT[l.source.kind]}{l.withheld ? `, not recommended: ${l.withheld}` : ''})</span></li>)}</ul>
-  </div>
-) : null;
-
-const Preview: React.FC<{ line: PlanLine | null }> = ({ line }) => line ? (
-  <div className="rounded-lg bg-gray-50 border p-2 text-[11px] space-y-0.5" data-testid="manual-preview">
-    <p><span className="font-semibold text-gray-700">Plan line:</span> {line.text}</p>
-    {line.medication?.weightBasis && <p className="text-indigo-700">Dose basis: {line.medication.weightBasis}</p>}
-    {line.medication?.cautions.length ? <p className="text-amber-800">⚠ {line.medication.cautions.join(' ')}</p> : null}
-    <p><span className="font-semibold text-gray-700">Patient copy:</span> {line.patient ?? <em className="text-gray-500">not printed on the patient copy</em>}</p>
-  </div>
-) : null;
-
-const AddButton: React.FC<{ onClick: () => void; disabled?: boolean; dup?: boolean; children: React.ReactNode; testId?: string }> = ({ onClick, disabled, dup, children, testId }) => (
-  <button type="button" onClick={onClick} disabled={disabled} data-testid={testId}
-    className={`w-full sm:w-auto px-4 py-2 rounded-lg text-sm font-semibold text-white disabled:opacity-40 ${dup ? 'bg-amber-600' : 'bg-indigo-600'}`}>
-    {dup ? 'Add anyway' : children}
-  </button>
-);
 
 const searchable = (t: string, q: string) => !q.trim() || t.toLowerCase().includes(q.toLowerCase().trim());
 
@@ -212,81 +158,7 @@ function InvestigationsTab({ existing, busy, add, idsFor }: TabProps) {
 // ── Medications ────────────────────────────────────────────────────────────
 
 function MedicationsTab({ ctx, existing, busy, add, idsFor, patientId }: TabProps & { ctx: BuilderContext; patientId?: string }) {
-  const cats = useMemo(() => drugCategories(), []);
-  const [cat, setCat] = useState<DrugCategory | ''>('');
-  const [q, setQ] = useState('');
-  const [drugId, setDrugId] = useState('');
-  const [route, setRoute] = useState('');
-  const [formulation, setFormulation] = useState('');
-  const [dose, setDose] = useState('');
-  const [freq, setFreq] = useState('');
-  const [duration, setDuration] = useState('');
-  const [note, setNote] = useState('');
-  const drugs = useMemo(() => searchFormulary(q, cat), [q, cat]);
-  const drug: BNFDrug | undefined = drugs.find(d => d.id === drugId) ?? (drugId ? searchFormulary('', '').find(d => d.id === drugId) : undefined);
-  const o = drug ? medicationOptions(drug, ctx, route) : null;
-  const choose = (id: string) => {
-    setDrugId(id);
-    const d = searchFormulary('', '').find(x => x.id === id);
-    const opts = d ? medicationOptions(d, ctx) : null;
-    setRoute(opts?.routes[0] ?? ''); setFormulation(''); setNote('');
-    setDose(opts?.defaultDose ?? '');
-    setFreq(opts?.frequencies[0] ?? ''); setDuration('');
-  };
-  const weightBasis = o?.weight && dose === o.weight.dose ? o.weight.basis : undefined;
-  const candidate = drug && dose.trim() && freq.trim()
-    ? medicationLine({ drug, route, formulation: formulation || undefined, dose, frequency: freq, duration, weightBasis, note }, ctx, idsFor('medications', 1)[0]) : null;
-  const dups = candidate ? duplicatesOf(candidate, existing) : [];
-  // The prescribing safety check (G6PD, sulphonamide allergy, peptic ulcer…) for the medicine about to be added.
-  const safety = usePrescribingSafety(patientId, drug ? [{ key: 'candidate', name: drug.genericName, route }] : []);
-  const safetyBlocks = !!patientId && !!candidate && !safety.ready;
-  /** A contraindication planned through: its reason goes with the line's cautions (clinician copy). */
-  const withSafety = (line: PlanLine): PlanLine => {
-    const o = safety.overridesFor('candidate');
-    if (!o.length || !line.medication) return line;
-    return { ...line, medication: { ...line.medication, cautions: [...line.medication.cautions, ...o.map(x => `Planned despite: ${x.message} Reason: "${x.reason}" (${x.byName || 'prescriber'}).`)] } };
-  };
-  const dbFreq = new Set(o ? (ctx.facts.isChild && drug?.dosage.pediatric ? drug.dosage.pediatric.frequency : drug!.dosage.adult.frequency) : []);
-
-  return (
-    <div className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-2">
-        <Label text="Category"><select className={inputCls} value={cat} onChange={e => { setCat(e.target.value as DrugCategory | ''); setDrugId(''); }} data-testid="manual-med-category">
-          <option value="">All categories</option>{cats.map(c => <option key={c} value={c}>{c}</option>)}</select></Label>
-        <Label text="Search medicines"><input className={inputCls} value={q} onChange={e => setQ(e.target.value)} placeholder="Generic or brand name" data-testid="manual-med-search" /></Label>
-      </div>
-      <Label text={`Medicine (${drugs.length})`}>
-        <select className={inputCls} value={drugId} onChange={e => choose(e.target.value)} data-testid="manual-med-drug">
-          <option value="">Choose a medicine…</option>
-          {drugs.map(d => <option key={d.id} value={d.id}>{d.genericName}{d.brandNames.length ? ` — ${d.brandNames.slice(0, 2).join(', ')}` : ''}</option>)}
-        </select>
-      </Label>
-      {drug && o && (
-        <>
-          <p className="text-[11px] text-gray-600 bg-gray-50 rounded p-1.5">Formulary: {o.guide}</p>
-          {ctx.facts.isChild && (o.weight
-            ? <p className="text-[11px] text-indigo-800 bg-indigo-50 rounded p-1.5" data-testid="manual-weight-dose">Weight-based dose: <strong>{o.weight.dose}</strong> per dose — {o.weight.basis}{dose !== o.weight.dose && <button type="button" className="ml-1 underline" onClick={() => setDose(o.weight!.dose)}>use it</button>}</p>
-            : <p className="text-[11px] text-amber-800 bg-amber-50 rounded p-1.5">{o.weightNote}</p>)}
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Label text="Route"><select className={inputCls} value={route} onChange={e => { setRoute(e.target.value); setFormulation(''); }} data-testid="manual-med-route">
-              {o.routes.map(r => <option key={r} value={r}>{getRouteLabel(r as DrugRoute)}</option>)}</select></Label>
-            <Label text="Strength / form"><select className={inputCls} value={formulation} onChange={e => setFormulation(e.target.value)} data-testid="manual-med-form">
-              <option value="">Not specified</option>{o.formulations.map(f => <option key={f} value={f}>{f}</option>)}</select></Label>
-            <PickOrOther key={`dose-${drug.id}`} label="Dose" value={dose} onChange={setDose} testId="manual-med-dose"
-              options={[...(o.weight ? [{ value: o.weight.dose, label: `${o.weight.dose} (by weight)` }] : []), ...o.doses.filter(d => d !== o.weight?.dose).map(d => ({ value: d, label: d }))]} />
-            <PickOrOther key={`freq-${drug.id}`} label="Frequency" value={freq} onChange={setFreq} testId="manual-med-frequency"
-              options={o.frequencies.map(f => ({ value: f, label: `${getFrequencyLabel(f)}${FREQUENCY_PLAIN[f] && !getFrequencyLabel(f).toLowerCase().includes(FREQUENCY_PLAIN[f]) ? ` — ${FREQUENCY_PLAIN[f]}` : ''}`, group: dbFreq.has(f) ? 'Formulary' : 'Other frequencies' }))} />
-            <PickOrOther key={`dur-${drug.id}`} label="Duration" value={duration} onChange={setDuration} testId="manual-med-duration" options={o.durations.map(d => ({ value: d, label: d }))} />
-            <Label text="Note (optional)"><input className={inputCls} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. with food" /></Label>
-          </div>
-        </>
-      )}
-      <Preview line={candidate} />
-      <Dups lines={dups} />
-      {patientId && drug && <PrescribingSafetyGate safety={safety} autoOpen />}
-      <AddButton disabled={busy || !candidate || safetyBlocks} dup={!!dups.length} onClick={() => candidate && add([withSafety(candidate)], () => { setDrugId(''); setQ(''); safety.reset(); })} testId="manual-add-medicine">Add medicine</AddButton>
-    </div>
-  );
+  return <MedicinePicker ctx={ctx} existing={existing} busy={busy} patientId={patientId} newId={() => idsFor('medications', 1)[0]} onAdd={(line, done) => { void add([line], done); }} />;
 }
 
 // ── Procedures ─────────────────────────────────────────────────────────────

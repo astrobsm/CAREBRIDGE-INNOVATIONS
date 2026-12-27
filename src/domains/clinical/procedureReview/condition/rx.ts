@@ -16,7 +16,7 @@ export const FREQUENCY_WORDS: Record<string, string> = {
   q6h: 'every 6 hours', q8h: 'every 8 hours', q12h: 'every 12 hours', prn: 'when needed', nocte: 'at night', weekly: 'weekly',
 };
 
-const ROUTE_WORDS: Record<string, string> = { oral: 'by mouth', IV: 'IV', SC: 'by subcutaneous injection', IM: 'IM', topical: 'to the skin', rectal: 'rectally' };
+export const ROUTE_WORDS: Record<string, string> = { oral: 'by mouth', IV: 'IV', SC: 'by subcutaneous injection', IM: 'IM', topical: 'to the skin', rectal: 'rectally' };
 
 export interface RxSpec {
   /** The name shown in the plan, e.g. "Co-amoxiclav (amoxicillin–clavulanate)". */

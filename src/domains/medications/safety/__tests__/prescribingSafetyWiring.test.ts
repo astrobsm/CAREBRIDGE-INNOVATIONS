@@ -24,7 +24,8 @@ const ENTRY_POINTS: Record<string, RegExp[]> = {
   'src/domains/post-op-care/components/PostOpCarePlanModal.tsx': [/PrescribingSafetyGate/, /!rxSafety\.ready/, /rxSafety\.overridesFor/],
   // Treatment planning
   'src/components/clinical/TreatmentPlanCard.tsx': [/PrescribingSafetyGate/, /!orderSafety\.ready/, /orderSafety\.overridesFor/],
-  'src/domains/clinical/clerkingPlan/components/ManualPlanBuilder.tsx': [/PrescribingSafetyGate/, /safetyBlocks/, /safety\.overridesFor/],
+  // The formulary picker of the manual plan builder and the procedure review's "Add medicine" (both render it).
+  'src/domains/clinical/clerkingPlan/components/MedicinePicker.tsx': [/PrescribingSafetyGate/, /safetyBlocks/, /safety\.overridesFor/],
   'src/domains/clinical/clerkingPlan/components/ApprovePanel.tsx': [/PrescribingSafetyGate/, /!safety\.ready/, /safety\.overridesFor/],
   'src/domains/clinical/pages/MDTPage.tsx': [/PrescribingSafetyGate/, /!rxSafety\.ready/, /rxSafety\.overridesFor/],
 };
@@ -37,6 +38,14 @@ describe('prescribing safety wiring', () => {
       for (const re of needs) expect(text, `${file}: ${re}`).toMatch(re);
     });
   }
+
+  it('the manual plan builder and the procedure review add medicines through the gated picker', () => {
+    expect(src('src/domains/clinical/clerkingPlan/components/ManualPlanBuilder.tsx')).toMatch(/<MedicinePicker /);
+    const review = src('src/domains/clinical/components/procedureReview/ReviewPrescriptions.tsx');
+    expect(review).toMatch(/<MedicinePicker /);
+    expect(review).toMatch(/patientId=\{patientId\}/);
+    expect(src('src/domains/clinical/components/procedureReview/ProcedureReviewForm.tsx')).toMatch(/<ReviewPrescriptions [^>]*patientId=\{patient\.id\}/s);
+  });
 
   it('the history review guard carries the check (one step, not two gates)', () => {
     const guard = src('src/components/clinical/PrescriptionHistoryReviewGuard.tsx');

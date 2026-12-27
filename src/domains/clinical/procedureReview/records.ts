@@ -14,19 +14,28 @@ import type { PlanEdits, PriorReview, ProcedureModule, ReviewPhase, StoredProced
 import type { ReviewReading } from './engine';
 import { phaseDefinition } from './phases';
 import { filterPlan } from '../scribe/approval';
+import { ADDED_RX_HEADING, addedRxLines, applyRxEdits } from './prescriptions';
 
 /**
- * The plan after the clinician's edits: unticked routine lines removed,
- * additions appended. An unticked URGENT line is kept, marked declined with
- * its reason — or kept unchanged when no reason was given (filterPlan).
+ * The plan after the clinician's edits: suggested prescriptions changed,
+ * unticked routine lines removed, additions and added medicines appended.
+ * An unticked URGENT line is kept, marked declined with its reason — or kept
+ * unchanged when no reason was given (filterPlan).
  */
 export function applyPlanEdits(plan: ScribePlan, edits: PlanEdits | undefined, addedBy = 'clinician'): ScribePlan {
   if (!edits) return plan;
-  const filtered = filterPlan(plan, new Set(edits.excluded), '', edits.reasons ?? {}, addedBy);
-  const added = edits.additions.map(s => s.trim()).filter(Boolean);
-  return added.length
-    ? { ...filtered, general: [...filtered.general, { heading: 'Added at review', items: added.map(text => ({ text, why: `Added by ${addedBy} at the review` })) }] }
-    : filtered;
+  // Edits first: they change lines in place, so the unticked keys (positions) still match.
+  const filtered = filterPlan(applyRxEdits(plan, edits.rxEdits, addedBy), new Set(edits.excluded), '', edits.reasons ?? {}, addedBy);
+  const added = (edits.additions ?? []).map(s => s.trim()).filter(Boolean);
+  const medicines = addedRxLines(edits.addedRx, addedBy);
+  return {
+    ...filtered,
+    general: [
+      ...filtered.general,
+      ...(added.length ? [{ heading: 'Added at review', items: added.map(text => ({ text, why: `Added by ${addedBy} at the review` })) }] : []),
+      ...(medicines.length ? [{ heading: ADDED_RX_HEADING, items: medicines }] : []),
+    ],
+  };
 }
 
 /** One plan line as text; a declined urgent line keeps its text, struck through, with the reason. */
