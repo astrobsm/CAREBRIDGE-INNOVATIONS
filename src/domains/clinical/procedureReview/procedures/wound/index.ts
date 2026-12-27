@@ -5,5 +5,7 @@
 import type { ProcedureModule } from '../../types';
 import { woundCareReview } from './woundCareReview';
 import { sickleCellUlcerReview } from './sickleCellUlcerReview';
+import { venousLegUlcerReview } from './venousLegUlcerReview';
+import { cellulitisAbscessReview } from './cellulitisAbscessReview';
 
-export const WOUND_MODULES: ProcedureModule[] = [woundCareReview, sickleCellUlcerReview];
+export const WOUND_MODULES: ProcedureModule[] = [woundCareReview, sickleCellUlcerReview, venousLegUlcerReview, cellulitisAbscessReview];

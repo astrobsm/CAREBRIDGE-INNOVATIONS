@@ -191,5 +191,7 @@ describe('handoffs to another procedure review', () => {
     expect(burns.some(h => h.route === '?module=contracture_release&phase=pre_op')).toBe(true);
     const skin = composeTemplate(getModule('skin_tumour_excision')!, 'pre_op').handoffs ?? [];
     expect(skin.some(h => h.route === '?module=melanoma_wle&phase=pre_op')).toBe(true);
-  });
+    // The first import of the whole registry takes about 5 s on this machine
+    // (every procedure module); the default 5 s timeout is not a test of it.
+  }, 30_000);
 });

@@ -14,7 +14,7 @@
  */
 import type { HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 
-export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower';
+export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis';
 
 /** Module id → handout. */
 export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
@@ -23,11 +23,13 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
   hand_infection_review: 'hand_infection',
   tendon_injury_upper_limb_review: 'tendon_upper',
   tendon_injury_lower_limb_review: 'tendon_lower',
+  venous_leg_ulcer_review: 'venous_ulcer',
+  cellulitis_abscess_review: 'cellulitis',
 };
 
 /** Owner sign-off of each condition's handout wording. All DRAFT. */
 export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, boolean> = {
-  dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false,
+  dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: false, cellulitis: false,
 };
 
 export interface ConditionText {
@@ -686,6 +688,185 @@ export const CONDITION_TEXT: Record<ConditionHandoutKey, Record<HandoutLanguage,
         'yatsun ƙafa sun mutu, sun yi fari, sun koma shuɗi ko sun yi sanyi, ko filasta ya matse sosai',
         'ja, majina ko wari mara daɗi daga raunin',
         'zazzaɓi ko rawar jiki',
+      ],
+    },
+  },
+  venous_ulcer: {
+    en: {
+      title: 'Looking after your leg ulcer',
+      what: 'You have a sore on your leg because the veins do not carry blood back to the heart well. Compression and moving your legs help it heal.',
+      care: [
+        'Keep the bandage or stocking on as the nurse told you. Do not cut it or take it off yourself.',
+        'Walk every day, and move your foot up and down often.',
+        'When you sit or lie down, raise your legs above your hip.',
+        'Put moisturiser on the skin of your legs every day.',
+        'After the sore heals, wear your compression stockings every day for life.',
+      ],
+      danger: [
+        'your toes go blue, white, cold or numb under the bandage',
+        'much worse pain in the leg or foot',
+        'redness that spreads around the sore, or a fever',
+        'the sore gets bigger or smells bad',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of the sore for your leg',
+      what: 'Sore dey your leg because your vein no dey carry blood go back to heart well. Compression and to dey move your leg go help am heal.',
+      care: [
+        'Leave the bandage or stocking as nurse talk. No cut am or remove am by yourself.',
+        'Waka every day, and dey move your foot up and down well well.',
+        'When you sit or lie down, raise your leg pass your hip.',
+        'Rub cream for your leg skin every day.',
+        'After the sore don heal, wear your compression stocking every day for life.',
+      ],
+      danger: [
+        'your toe dey blue, white, cold or numb under the bandage',
+        'pain for leg or foot wey don worse well well',
+        'redness wey dey spread around the sore, or fever',
+        'the sore dey big pass before or e dey smell',
+      ],
+    },
+    ig: {
+      title: 'Otú ị ga-esi lekọta ọnya ụkwụ gị',
+      what: "I nwere ọnya n'ụkwụ gị n'ihi na akwara anaghị ebuga ọbara laghachi n'obi nke ọma. Ịkekọta ụkwụ na ịkwagharị ụkwụ gị na-enyere ya aka ịgwọ.",
+      care: [
+        'Hapụ bandeeji ma ọ bụ sọks nkekọta otú nọọsụ kwuru. Ebipụla ya ma ọ bụ wepụ ya n\'onwe gị.',
+        'Na-eje ije kwa ụbọchị, ma na-ebuli ụkwụ gị elu na ala ugboro ugboro.',
+        'Mgbe ị nọdụrụ ala ma ọ bụ dina, bulie ụkwụ gị elu karịa úkwù gị.',
+        "Tee ude n'akpụkpọ ụkwụ gị kwa ụbọchị.",
+        'Mgbe ọnya ahụ gwọchara, na-eyi sọks nkekọta gị kwa ụbọchị ruo ndụ gị niile.',
+      ],
+      danger: [
+        'mkpịsị ụkwụ gị na-acha anụnụ anụnụ, ọcha, ajụ oyi ma ọ bụ nwụrụ ahụ n\'okpuru bandeeji',
+        "ụfụ ka njọ nke ukwuu n'ụkwụ",
+        'ọbara ọbara na-agbasa gburugburu ọnya ahụ, ma ọ bụ ahụ ọkụ',
+        'ọnya ahụ na-ebuwanye ibu ma ọ bụ na-esi ísì ọjọọ',
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa tọ́jú egbò ẹsẹ̀ rẹ',
+      what: 'O ní egbò ní ẹsẹ̀ rẹ nítorí pé àwọn iṣan kò gbé ẹ̀jẹ̀ padà sí ọkàn dáadáa. Ìdìmú ẹsẹ̀ àti mímú ẹsẹ̀ rẹ rìn ń ràn án lọ́wọ́ láti jinná.',
+      care: [
+        'Fi bándéèjì tàbí ìbọ̀sẹ̀ ìdìmú sílẹ̀ bí nọ́ọ̀sì ṣe sọ. Má ṣe gé e tàbí bọ́ ọ fúnra rẹ.',
+        'Máa rìn lójoojúmọ́, kí o sì máa gbé ẹsẹ̀ rẹ sókè àti sílẹ̀ nígbàkúgbà.',
+        'Nígbà tí o bá jókòó tàbí dùbúlẹ̀, gbé ẹsẹ̀ rẹ sókè ju ìbàdí rẹ lọ.',
+        'Fi ìpara sí awọ ẹsẹ̀ rẹ lójoojúmọ́.',
+        'Lẹ́yìn tí egbò náà bá jinná, máa wọ ìbọ̀sẹ̀ ìdìmú rẹ lójoojúmọ́ títí ayé.',
+      ],
+      danger: [
+        'ọmọ ìka ẹsẹ̀ rẹ di aláwọ̀ búlúù, funfun, tutù tàbí kú lábẹ́ bándéèjì',
+        'ìrora tó burú sí i gidigidi ní ẹsẹ̀',
+        'pupa tó ń tàn yí egbò náà ká, tàbí ibà',
+        'egbò náà ń tóbi sí i tàbí ó ń rùn',
+      ],
+    },
+    ha: {
+      title: 'Yadda za ka kula da gyambon ƙafarka',
+      what: 'Kana da gyambo a ƙafarka saboda jijiyoyi ba sa mayar da jini zuwa zuciya da kyau. Matse ƙafa da motsa ƙafafunka suna taimaka masa ya warke.',
+      care: [
+        'Bar bandeji ko safa mai matsewa kamar yadda nas ta faɗa. Kada ka yanke shi ko ka cire shi da kanka.',
+        'Yi tafiya kowace rana, kuma riƙa motsa ƙafarka sama da ƙasa akai-akai.',
+        'Idan ka zauna ko ka kwanta, ɗaga ƙafafunka sama da kugunka.',
+        'Shafa man shafawa a fatar ƙafafunka kowace rana.',
+        'Bayan gyambon ya warke, riƙa sa safa mai matsewa kowace rana har abada.',
+      ],
+      danger: [
+        "yatsun ƙafarka sun yi shuɗi, fari, sanyi ko sun mutu a ƙarƙashin bandeji",
+        'ciwo da ya ƙara tsanani sosai a ƙafa',
+        'ja da ke yaɗuwa kewaye da gyambon, ko zazzaɓi',
+        'gyambon yana ƙara girma ko yana wari',
+      ],
+    },
+  },
+  cellulitis: {
+    en: {
+      title: 'Looking after your skin infection',
+      what: 'You have an infection of the skin and the tissue under it (cellulitis), or a collection of pus (abscess). It needs treatment so it does not spread.',
+      care: [
+        'We drew a line around the redness. Check it every day.',
+        'Keep the area raised when you sit or lie down.',
+        'Take every dose of your antibiotics until they are finished.',
+        'Keep the skin clean and moisturised; treat any cracks between the toes.',
+        'If you have diabetes, check your sugar often.',
+      ],
+      danger: [
+        'the redness spreads past the line we drew',
+        'a fever, shivering, or feeling confused',
+        'blisters, or grey or black skin',
+        'very bad pain, much worse than the redness looks',
+        'near the eye: the eye pushes forward, hurts to move, or you cannot see well',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of your skin infection',
+      what: 'Infection dey your skin and the flesh wey dey under am (cellulitis), or pus don gather (abscess). E need treatment so e no go spread.',
+      care: [
+        'We draw line round the redness. Dey check am every day.',
+        'Raise the place when you sit or lie down.',
+        'Take all your antibiotic medicine finish.',
+        'Keep the skin clean and rub cream; treat any crack for between your toe.',
+        'If you get diabetes, dey check your sugar well well.',
+      ],
+      danger: [
+        'the redness don pass the line wey we draw',
+        'fever, body dey shake, or your head no dey correct',
+        'water blister, or skin wey don turn grey or black',
+        'pain wey too much pass how the redness be',
+        'near eye: the eye dey push come front, e dey pain to move am, or you no fit see well',
+      ],
+    },
+    ig: {
+      title: 'Otú ị ga-esi lekọta ọrịa akpụkpọ ahụ gị',
+      what: "I nwere ọrịa n'akpụkpọ ahụ na anụ dị n'okpuru ya (cellulitis), ma ọ bụ nsị chịkọtara (abscess). Ọ chọrọ ọgwụgwọ ka ọ ghara ịgbasa.",
+      care: [
+        'Anyị sere ahịrị gburugburu ọbara ọbara ahụ. Lelee ya kwa ụbọchị.',
+        'Bulie ebe ahụ elu mgbe ị nọdụrụ ala ma ọ bụ dina.',
+        'Ṅụọ ọgwụ antibiotic gị niile ruo mgbe ha gwụrụ.',
+        "Debe akpụkpọ ahụ ọcha ma tee ude; gwọọ mgbawa ọ bụla dị n'etiti mkpịsị ụkwụ.",
+        'Ọ bụrụ na i nwere ọrịa shuga, na-elele shuga gị ugboro ugboro.',
+      ],
+      danger: [
+        'ọbara ọbara ahụ gafere ahịrị anyị sere',
+        'ahụ ọkụ, ịma jijiji, ma ọ bụ mgbagwoju anya',
+        'afụ, ma ọ bụ akpụkpọ ahụ na-acha ntụ ntụ ma ọ bụ oji',
+        'ụfụ dị oke njọ karịa otú ọbara ọbara ahụ dị',
+        'nso anya: anya na-apụta n\'ihu, ọ na-afụ ụfụ ịkwagharị ya, ma ọ bụ ị naghị ahụ ụzọ nke ọma',
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa tọ́jú àkóràn awọ ara rẹ',
+      what: 'O ní àkóràn awọ ara àti ẹran tó wà lábẹ́ rẹ̀ (cellulitis), tàbí ọyún tó kó jọ (abscess). Ó nílò ìtọ́jú kí ó má baà tàn kálẹ̀.',
+      care: [
+        'A fa ìlà yí pupa náà ká. Máa wò ó lójoojúmọ́.',
+        'Gbé ibẹ̀ sókè nígbà tí o bá jókòó tàbí dùbúlẹ̀.',
+        'Lo gbogbo oògùn apakòkòrò rẹ títí yóò fi tán.',
+        'Jẹ́ kí awọ ara mọ́, kí o sì máa fi ìpara sí i; tọ́jú èyíkéyìí ìfọ́ láàrin ọmọ ìka ẹsẹ̀.',
+        'Tí o bá ní àtọ̀gbẹ, máa ṣàyẹ̀wò ṣúgà rẹ nígbàkúgbà.',
+      ],
+      danger: [
+        'pupa náà kọjá ìlà tí a fà',
+        'ibà, gbígbọ̀n, tàbí ìdàrúdàpọ̀ ọkàn',
+        'ìléròró, tàbí awọ ara tó di eérú tàbí dúdú',
+        'ìrora tó pọ̀ gan-an ju bí pupa náà ṣe rí lọ',
+        'nítòsí ojú: ojú ń yọ síwájú, ó ń dùn láti yí i, tàbí o kò ríran dáadáa',
+      ],
+    },
+    ha: {
+      title: 'Yadda za ka kula da cutar fatarka',
+      what: 'Kana da cuta a fata da naman da ke ƙarƙashinta (cellulitis), ko ƙuruji ya taru (abscess). Tana bukatar magani don kada ta yaɗu.',
+      care: [
+        'Mun zana layi kewaye da jan. Riƙa duba shi kowace rana.',
+        'Ɗaga wurin idan ka zauna ko ka kwanta.',
+        'Sha duk maganin kashe ƙwayoyin cuta har ya ƙare.',
+        'Kiyaye fata da tsabta kuma ka shafa mai; yi maganin duk wani tsagewa tsakanin yatsun ƙafa.',
+        'Idan kana da ciwon suga, riƙa duba sugarka akai-akai.',
+      ],
+      danger: [
+        'jan ya wuce layin da muka zana',
+        'zazzaɓi, rawar jiki, ko rikicewar hankali',
+        'kumfa, ko fata da ta yi toka ko baƙi',
+        'ciwo mai tsanani sosai fiye da yadda jan yake',
+        'kusa da ido: ido yana fitowa gaba, yana ciwo idan an motsa shi, ko ba ka gani da kyau',
       ],
     },
   },

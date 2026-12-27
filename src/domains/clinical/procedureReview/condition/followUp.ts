@@ -47,9 +47,11 @@ export const FU_MODULES = {
   hand: 'hand_infection_review',
   tendonUL: 'tendon_injury_upper_limb_review',
   tendonLL: 'tendon_injury_lower_limb_review',
+  vlu: 'venous_leg_ulcer_review',
+  cellulitis: 'cellulitis_abscess_review',
 } as const;
 
-const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand];
+const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand, FU_MODULES.vlu, FU_MODULES.cellulitis];
 
 /**
  * Healing-rate check (owner-confirmed): area reduction expected by 4 weeks.
@@ -60,6 +62,8 @@ const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MOD
 export const HEALING_TARGET: Record<string, { pct: number; weeks: number; basis: string }> = {
   [FU_MODULES.dfu]: { pct: 50, weeks: 4, basis: 'IWGDF 2023: under 50% smaller after 4 weeks of good care' },
   [FU_MODULES.pressure]: { pct: 40, weeks: 4, basis: 'NPIAP/EPUAP/PPPIA 2019; PUSH studies: under 40% smaller after 4 weeks' },
+  // Venous leg ulcer (DRAFT, not yet owner-confirmed): Phillips 1994; Kantor & Margolis 2000; SIGN 120.
+  [FU_MODULES.vlu]: { pct: 40, weeks: 4, basis: 'Venous leg ulcer: under 40% smaller after 4 weeks of compression predicts failure to heal (Kantor & Margolis 2000; SIGN 120)' },
 };
 
 const ANTIBIOTIC_IDS = new Set([
@@ -240,7 +244,7 @@ const signed = (p: number) => (p >= 0 ? `${p}% smaller` : `${-p}% larger`);
 
 function trendLines(ctx: PlanContext, last: PriorReview): RuleLine[] {
   const id = ctx.module.id;
-  if (id !== FU_MODULES.dfu && id !== FU_MODULES.pressure && id !== FU_MODULES.hand) return [];
+  if (id !== FU_MODULES.dfu && id !== FU_MODULES.pressure && id !== FU_MODULES.hand && id !== FU_MODULES.vlu) return [];
   const t = woundTrend(ctx.protocolExtra?.woundSeries, last.at);
   if (!t) {
     return [L('Measure the wound on the Wound Progress Monitor today: the healing trend needs at least two measurements', 'Follow-up: wound trend')];
