@@ -48,6 +48,8 @@ export interface PlanLine {
    * consultant sees what was declined and why. Not turned into an order.
    */
   declined?: { reason: string; by?: string };
+  /** A suggested prescription the reviewer changed: who, and what was suggested. */
+  edited?: { by?: string; suggested: string };
 }
 export interface ProblemPlan {
   problem: string;

@@ -632,6 +632,35 @@ export interface PlanEdits {
    * a reason is never removed, and with one it stays struck through.
    */
   reasons?: Record<string, string>;
+  /**
+   * The reviewer's changes to suggested prescriptions, by their key
+   * (prescriptions.ts rxLines: "<drug id>#<occurrence>").
+   */
+  rxEdits?: Record<string, RxEdit>;
+  /** Medicines the reviewer added from the formulary. */
+  addedRx?: AddedRx[];
+}
+
+/** A reviewer's change to a suggested prescription (codes as PlanRx uses them). */
+export interface RxEdit {
+  dose: string;
+  frequency: string;
+  route?: string;
+  duration?: string;
+  instructions?: string;
+}
+
+/** A medicine the reviewer added at the review, from the formulary (data/bnfDrugDatabase). */
+export interface AddedRx extends RxEdit {
+  /** Unique within the review. */
+  id: string;
+  drugId: string;
+  /** The formulary's generic name. */
+  name: string;
+  /** Strength / form, e.g. "Tablet 500mg". */
+  form?: string;
+  /** The formulary cautions and any safety warning planned through, with its reason. */
+  cautions?: string[];
 }
 
 /** The review as stored on ClinicalEncounter.procedureReview. */

@@ -71,6 +71,9 @@ import { patientFullName } from '../../../../utils/patientName';
 import { readStatus, withStatus, withValue } from '../../../investigations/fieldStatus';
 import RequestedTestsPanel from '../../../investigations/components/RequestedTestsPanel';
 import DressingProtocolPanel from './DressingProtocolPanel';
+import ReviewPrescriptions from './ReviewPrescriptions';
+import { planWithMedicineEdits, reviewBuilderContext } from '../../procedureReview/prescriptions';
+import type { AddedRx, RxEdit } from '../../procedureReview/types';
 import type { DressingProtocolRecord } from '../../procedureReview/dressingProtocol';
 
 type Step = 'assessment' | 'scores' | 'plan' | 'consent' | 'review';
@@ -117,6 +120,9 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const [additions, setAdditions] = useState((stored?.planEdits?.additions ?? []).join('\n'));
   // Why each unticked URGENT line was declined (required; kept struck through in the plan).
   const [reasons, setReasons] = useState<Record<string, string>>(stored?.planEdits?.reasons ?? {});
+  // The reviewer's changes to suggested prescriptions, and medicines added from the formulary.
+  const [rxEdits, setRxEdits] = useState<Record<string, RxEdit>>(stored?.planEdits?.rxEdits ?? {});
+  const [addedRx, setAddedRx] = useState<AddedRx[]>(stored?.planEdits?.addedRx ?? []);
   const [counselling, setCounselling] = useState<CounsellingRecord>(stored?.counselling ?? emptyCounselling());
   const [step, setStep] = useState<Step>('assessment');
   const [enc, setEnc] = useState<ReviewedEncounter | undefined>(existing);
@@ -163,11 +169,11 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     return computeReview({
       ...(wantsSeries ? { protocolExtra: { linkedWoundId: trendWoundId, woundSeries } } : {}),
       module, phase, answers, otherText, patient: reviewPatient, prior,
-      planEdits: { excluded: [...excluded], additions: additions.split('\n').map(s => s.trim()).filter(Boolean), reasons },
+      planEdits: { excluded: [...excluded], additions: additions.split('\n').map(s => s.trim()).filter(Boolean), reasons, rxEdits, addedRx },
       counselling, pdfPatient, clinician: { id: actor?.id ?? '', name: actor?.name, role: actor?.role as string | undefined },
       hospitalName, now: new Date().toISOString(),
     });
-  }, [module, phase, answers, otherText, reviewPatient, prior, excluded, additions, reasons, counselling, pdfPatient, actor?.id, actor?.name, actor?.role, hospitalName, linkedWoundId, woundSeries, wantsSeries, trendWoundId]);
+  }, [module, phase, answers, otherText, reviewPatient, prior, excluded, additions, reasons, rxEdits, addedRx, counselling, pdfPatient, actor?.id, actor?.name, actor?.role, hospitalName, linkedWoundId, woundSeries, wantsSeries, trendWoundId]);
 
   // Offer the latest WoundProgress Monitor measurement when the review asks about a wound.
   const asksWound = !!computed?.reading.template.sections.some(s => s.coreId === 'wound_assessment');
@@ -227,7 +233,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       const saved = await saveReview({
         id: enc?.id, version: enc?.procedureReview.version, patientId: patient.id, hospitalId,
         moduleId: module.id, phase, answers, otherText,
-        planEdits: { excluded: [...excluded], additions: additions.split('\n').map(s => s.trim()).filter(Boolean), reasons },
+        planEdits: { excluded: [...excluded], additions: additions.split('\n').map(s => s.trim()).filter(Boolean), reasons, rxEdits, addedRx },
         counselling, pdfPatient, hospitalName, linkedWoundId,
         ...(photoTouched.current || measurementPhoto ? { measurementPhoto } : {}),
       }, user);
@@ -394,6 +400,9 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const setC = (patch: Partial<CounsellingRecord>) => setCounselling(c => ({ ...c, ...patch }));
   // A condition review (diabetic foot ulcer…): the live plan panel and the 7-day meal plan.
   const condition = module.condition;
+  // The plan with the reviewer's medicine changes, before unticked lines go (the handout and live plan filter it themselves).
+  const medicinePlan = planWithMedicineEdits(computed.generated.plan, { rxEdits, addedRx }, actor?.name);
+  const prescribingCtx = reviewBuilderContext(reviewPatient, answers);
   const condMeals = condition ? conditionMeals(computed.context, readConditionInputs(computed.context, module.id), condition) : null;
 
   const body = (
@@ -563,9 +572,11 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           </p>
           {condMeals && <ConditionMealPlan meals={condMeals} />}
           {condition && (
-            <ConditionHandoutPanel moduleId={module.id} context={computed.context} plan={computed.generated.plan}
+            <ConditionHandoutPanel moduleId={module.id} context={computed.context} plan={medicinePlan}
               excluded={excluded} reasons={reasons} meals={condMeals} />
           )}
+          <ReviewPrescriptions plan={computed.generated.plan} excluded={excluded} rxEdits={rxEdits} onRxEdits={setRxEdits}
+            addedRx={addedRx} onAddedRx={setAddedRx} ctx={prescribingCtx} patientId={patient.id} editable={!locked} />
           <PlanView plan={computed.generated.plan} excluded={excluded} toggle={toggle} editable={!locked}
             reasons={reasons} setReason={(k, v) => setReasons(prev => ({ ...prev, [k]: v }))} />
           {!locked && (
@@ -731,7 +742,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   return (
     <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-4 lg:items-start" data-testid="condition-review">
       {body}
-      {(step === 'assessment' || step === 'scores') ? <ConditionLivePlan output={computed.generated} followUpOf={followUpOf(computed.context)} /> : <div className="hidden lg:block" />}
+      {(step === 'assessment' || step === 'scores') ? <ConditionLivePlan output={{ ...computed.generated, plan: medicinePlan }} followUpOf={followUpOf(computed.context)} /> : <div className="hidden lg:block" />}
     </div>
   );
 };
