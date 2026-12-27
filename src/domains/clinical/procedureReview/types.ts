@@ -184,6 +184,8 @@ export interface PlanContext {
   carried?: { field: string; from: string }[];
   /** For a module with a protocol report: the linked wound and its measurements (compute.ts). */
   protocolExtra?: ProtocolExtra;
+  /** "Today" for course lengths at a follow-up (condition/followUp.ts); the current time when absent. */
+  now?: Date;
 }
 
 /**

@@ -16,7 +16,7 @@ export const FREQUENCY_WORDS: Record<string, string> = {
   q6h: 'every 6 hours', q8h: 'every 8 hours', q12h: 'every 12 hours', prn: 'when needed', nocte: 'at night', weekly: 'weekly',
 };
 
-export const ROUTE_WORDS: Record<string, string> = { oral: 'by mouth', IV: 'IV', SC: 'by subcutaneous injection', IM: 'IM', topical: 'to the skin', rectal: 'rectally' };
+export const ROUTE_WORDS: Record<string, string> = { oral: 'by mouth', IV: 'IV', SC: 'by subcutaneous injection', IM: 'IM', topical: 'to the skin', rectal: 'rectally', intralesional: 'into the scar (intralesional)' };
 
 export interface RxSpec {
   /** The name shown in the plan, e.g. "Co-amoxiclav (amoxicillin–clavulanate)". */
@@ -24,7 +24,8 @@ export interface RxSpec {
   drugId: string;
   dose: string;
   frequency: keyof typeof FREQUENCY_WORDS;
-  route: 'oral' | 'IV' | 'SC' | 'IM' | 'topical' | 'rectal';
+  /** 'intralesional' has no formulary formulation route of its own: "Prescribe" falls back to the drug's first formulation. */
+  route: 'oral' | 'IV' | 'SC' | 'IM' | 'topical' | 'rectal' | 'intralesional';
   duration?: string;
   instructions?: string;
   /** A note after the dose (kidney adjustment, maximum, monitoring). */
@@ -54,4 +55,6 @@ export const CONDITION_DRUG_IDS = [
   'paracetamol', 'enoxaparin', 'cloxacillin', 'amoxicillin_clavulanate', 'clindamycin', 'doxycycline', 'cotrimoxazole',
   'ciprofloxacin', 'ceftriaxone', 'metronidazole', 'meropenem', 'vancomycin', 'aciclovir',
   'silver_sulfadiazine',
+  // Owner 27 Dec 2026: real prescriptions in the venous leg ulcer and keloid / scar reviews.
+  'pentoxifylline', 'triamcinolone_acetonide',
 ] as const;

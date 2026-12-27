@@ -6,9 +6,11 @@
  * The steps are the unit's own (utils/dressingProtocolPrint.ts WOUND_PHASES):
  * extension daily, transition and repair alternate day. The code joined
  * repair and indolent; they are split here. The indolent phase keeps the
- * repair steps and adds DRAFT steps awaiting the owner's confirmation
- * (INDOLENT_EXTRAS_CONFIRMED). The per-change material amounts are DRAFT too
- * (MATERIAL_AMOUNTS_CONFIRMED); every quantity stays editable.
+ * repair steps and adds three extra steps (refresh the edge, correct the
+ * cause, biopsy when static), dressed on alternate days like repair. The
+ * extras and the per-change material amounts were owner-confirmed on
+ * 27 Dec 2026 (INDOLENT_EXTRAS_CONFIRMED, MATERIAL_AMOUNTS_CONFIRMED); every
+ * quantity stays editable.
  *
  * The reviewer approves the protocol before it can be exported; the approved
  * record is kept on the review (StoredProcedureReview.dressingProtocol).
@@ -28,10 +30,10 @@ import type { FollowUpVisit } from './types';
 export type DressingPhase = 'extension' | 'transition' | 'repair' | 'indolent';
 export const DRESSING_PHASES: readonly DressingPhase[] = ['extension', 'transition', 'repair', 'indolent'];
 
-/** The indolent-phase extras are DRAFT until the owner confirms them. */
-export const INDOLENT_EXTRAS_CONFIRMED = false;
-/** The per-change material amounts are DRAFT until the owner confirms them. */
-export const MATERIAL_AMOUNTS_CONFIRMED = false;
+/** The indolent-phase extras, and alternate-day dressing for indolent wounds: owner-confirmed 27 Dec 2026. */
+export const INDOLENT_EXTRAS_CONFIRMED = true;
+/** The per-change material amounts: owner-confirmed 27 Dec 2026 (each quantity stays editable). */
+export const MATERIAL_AMOUNTS_CONFIRMED = true;
 
 /** Granulation above this share of the bed is the repair phase (the unit's phase table). */
 export const REPAIR_GRANULATION_PCT = 40;
@@ -129,7 +131,7 @@ export function changesIn(days: number, everyDays: number): number {
   return Math.ceil(days / Math.max(1, everyDays));
 }
 
-export interface MaterialSpec { id: string; name: string; unit: string; /** Units used per dressing change (DRAFT). */ perChange: number }
+export interface MaterialSpec { id: string; name: string; unit: string; /** Units used per dressing change (owner-confirmed 27 Dec 2026). */ perChange: number }
 
 /** The materials the unit's protocol uses (names as the unit names them). */
 export const PROTOCOL_MATERIALS: readonly MaterialSpec[] = [

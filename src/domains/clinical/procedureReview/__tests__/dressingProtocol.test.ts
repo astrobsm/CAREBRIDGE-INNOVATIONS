@@ -45,15 +45,18 @@ describe('phase protocols', () => {
     const text = WOUND_PHASES.extension.protocol.join(' ');
     for (const item of ['Wound Clex', 'Hera Gel', 'Woundcare-Honey Gauze', 'Crepe bandage']) expect(text).toContain(item);
   });
-  it('indolent keeps the repair steps and adds DRAFT steps until the owner confirms', () => {
+  it('indolent keeps the repair steps plus the owner-confirmed extras, dressed on alternate days', () => {
     const p = phaseProtocol('indolent');
-    expect(INDOLENT_EXTRAS_CONFIRMED).toBe(false);
-    expect(p.steps).toEqual(WOUND_PHASES.repair.protocol);
+    expect(INDOLENT_EXTRAS_CONFIRMED).toBe(true);
+    expect(p.steps.slice(0, WOUND_PHASES.repair.protocol.length)).toEqual(WOUND_PHASES.repair.protocol);
     expect(p.everyDays).toBe(2);
-    expect(p.draftSteps).toEqual([...INDOLENT_DRAFT_STEPS]);
-    expect(p.draftSteps[0]).toContain('DRAFT');
-    expect(p.draftSteps.join(' ')).toMatch(/edge/i);
-    expect(p.draftSteps.join(' ')).toMatch(/biopsy/i);
+    expect(p.draftSteps).toEqual([]);
+    const extras = p.steps.slice(WOUND_PHASES.repair.protocol.length);
+    expect(extras).toHaveLength(INDOLENT_DRAFT_STEPS.length);
+    expect(extras[0]).toBe('── INDOLENT WOUND ──');
+    expect(extras.join(' ')).not.toContain('DRAFT');
+    expect(extras.join(' ')).toMatch(/edge/i);
+    expect(extras.join(' ')).toMatch(/biopsy/i);
   });
 });
 
@@ -77,7 +80,7 @@ describe('materials until the next review', () => {
     const q = Object.fromEntries(r.materials.map(m => [m.id, m.quantity]));
     expect(q).toMatchObject({ honey_gauze: 7, sterile_gauze: 7, crepe_bandage: 7, sterile_gloves: 7, wound_clex: 1, hera_gel: 2, cotton_wool: 2 });
     expect(draftRecord('repair', 7, {}).changes).toBe(4);
-    expect(MATERIAL_AMOUNTS_CONFIRMED).toBe(false);
+    expect(MATERIAL_AMOUNTS_CONFIRMED).toBe(true);
   });
   it('adds Stopain only for pain 4/10 or more', () => {
     expect(materialsFor(4, { 'core.pain_score': 4 }).some(m => m.id === 'stopain')).toBe(true);
@@ -98,7 +101,8 @@ describe('approval before export', () => {
     expect(isApproved(r)).toBe(true);
     const a = approvedDressingProtocol({ dressingProtocol: r })!;
     expect(a).toMatchObject({ phase: 'indolent', phaseLabel: 'Indolent phase', approvedBy: reviewer.name, days: 6, changes: 3 });
-    expect(a.draftSteps.length).toBeGreaterThan(0);
+    expect(a.draftSteps).toEqual([]);
+    expect(a.steps.join(' ')).toMatch(/Refresh the edge/);
     expect(a.materials.length).toBeGreaterThan(0);
   });
   it('any edit drops the approval', () => {
@@ -111,12 +115,14 @@ describe('approval before export', () => {
     expect(() => approveRecord(draftRecord('repair', 7, {}), { name: ' ' }, 'x')).toThrow();
     expect(() => approveRecord({ ...draftRecord('repair', 7, {}), materials: [] }, reviewer, 'x')).toThrow();
   });
-  it('the PDF document carries the phase, steps, DRAFT extras and the materials table', () => {
+  it('the PDF document carries the phase, steps (with the confirmed indolent extras, no DRAFT) and the materials table', () => {
     const a = approvedDressingProtocol({ dressingProtocol: approveRecord(draftRecord('indolent', 7, {}), reviewer, '2026-12-27T10:00:00.000Z') })!;
     const d = buildDressingProtocolDocument({ protocol: a, patient: { name: 'Test Patient', hospitalNumber: 'T-0001' }, reviewName: 'Pressure sore review', date: new Date('2026-12-27') });
     expect(d.title).toBe('DRESSING PROTOCOL');
     expect(d.meta.Phase).toBe('Indolent phase');
-    expect(d.sections.map(s => s.title).join('|')).toContain('Also for an indolent wound (DRAFT)');
+    expect(d.sections.map(s => s.title).join('|')).not.toContain('Also for an indolent wound (DRAFT)');
+    expect(JSON.stringify(d.sections)).toContain('Refresh the edge');
+    expect(JSON.stringify(d.sections)).not.toContain('DRAFT');
     const table = d.sections.find(s => s.table)!.table!;
     expect(table.rows.map(r => r[0])).toContain('Hera wound gel');
     expect(d.footer).toContain(reviewer.name);

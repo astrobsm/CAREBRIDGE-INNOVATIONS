@@ -17,7 +17,9 @@
  * Then: wound bed care under compression, venous eczema, infection on the
  * IWII continuum (cellulitis antibiotics only when spreading or systemic),
  * pain, early referral for superficial venous ablation (EVRA, NEJM 2018),
- * pentoxifylline as an option (SIGN 120), biopsy of an atypical or
+ * pentoxifylline as a prescription (SIGN 120; owner 27 Dec 2026: a real,
+ * editable prescription, one line only when the diabetic wound support set
+ * already prescribes it), biopsy of an atypical or
  * non-healing ulcer, and lifelong hosiery to prevent recurrence.
  *
  * condition/define.ts adds the codes, VTE prophylaxis, hydration, the 7-day
@@ -32,6 +34,10 @@ import { defineConditionModule } from '../../condition/define';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT } from '../../condition/shared';
 import type { ConditionDiagnosis } from '../../condition/types';
 import { cellulitisAntibiotics } from './cellulitisAntibiotics';
+import type { RxSpec } from '../../condition/rx';
+import { bundleApplies, pentoxifyllineLine } from '../../core/diabeticWoundBundle';
+import { recordFacts } from '../../core/recordFacts';
+import { ageInMonths } from '../../core/age';
 
 export const VLU_MODULE_ID = 'venous_leg_ulcer_review';
 const ID = VLU_MODULE_ID;
@@ -297,11 +303,23 @@ const movement: PlanRule = ctx => (ctx.phase === 'wound_review' || ctx.phase ===
   ...(isOneOf(ctx.answers, f('mobility_ankle'), 'no') ? [L('Physiotherapy for a stiff ankle: the calf pump needs ankle movement', `Fixed ankle (${VLU_BASIS})`)] : []),
 )] } : null);
 
+/** Pentoxifylline with compression (SIGN 120): no fixed course, reviewed at each visit. */
+export const VLU_PENTOXIFYLLINE: RxSpec = {
+  name: 'Pentoxifylline', drugId: 'pentoxifylline', dose: '400 mg', route: 'oral', frequency: 'tds',
+  note: 'with compression; continue while the ulcer is healing and review at each visit',
+};
+
 const medicinesText: PlanRule = ctx => {
   if (ctx.phase !== 'wound_review' || healed(ctx)) return null;
-  return { problem: { treatment: [
-    L('Option: pentoxifylline 400 mg three times a day by mouth as an addition to compression (prescribe from the formulary if stocked)', `Improves healing with compression (${VLU_BASIS}, grade A)`),
-  ] } };
+  const rec = recordFacts(ctx);
+  // An adult with diabetes already gets pentoxifylline (3 weeks) from the diabetic wound support set: one line only.
+  if (bundleApplies(ctx, rec)) return null;
+  const months = ageInMonths(ctx.patient);
+  if (months == null) {
+    return { problem: { treatment: [L('Pentoxifylline 400 mg three times daily with compression is for adults: record the age to prescribe it', `Improves healing with compression (${VLU_BASIS}, grade A)`)] } };
+  }
+  if (months < 18 * 12) return null;
+  return { problem: { treatment: [pentoxifyllineLine(ctx, rec, VLU_PENTOXIFYLLINE, `Improves healing with compression (${VLU_BASIS}, grade A)`)] } };
 };
 
 const infection: PlanRule = ctx => {

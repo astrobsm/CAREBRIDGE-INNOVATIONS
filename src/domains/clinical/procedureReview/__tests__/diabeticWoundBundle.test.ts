@@ -47,7 +47,8 @@ describe('diabetic wound support set', () => {
       'Vitamin C (ascorbic acid) 500 mg by mouth once daily for 3 weeks',
       'Astyfer 1 capsule by mouth once daily for 4 weeks',
       'Pentoxifylline 400 mg by mouth three times daily for 3 weeks',
-      'Neurovite Forte 1 tablet by mouth twice daily for 3 weeks',
+      // Owner 27 Dec: the dose kept, with the caution not to continue beyond 3 weeks.
+      'Neurovite Forte 1 tablet by mouth twice daily for 3 weeks (do not continue beyond 3 weeks: Neurovit Forte has 250 mg vitamin B6 per tablet, 500 mg a day at twice daily; long courses can cause neuropathy)',
     ]);
     expect(lines.find(l => l.rx?.drugId === 'pentoxifylline')?.rx).toMatchObject({ dose: '400 mg', frequency: 'tds', route: 'oral', duration: '3 weeks' });
   });

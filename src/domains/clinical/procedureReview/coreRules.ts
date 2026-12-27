@@ -27,6 +27,9 @@ import { PATIENT_FACTORS, PSYCHOLOGY, SOCIAL } from './core/holistic';
 import { WOUND_ASSESSMENT, WOUND_DRESSING, formularySuggestionFor, infectedFromAnswers } from './core/wound';
 import { AGE_LIMITS, isChild, isUnder } from './core/age';
 import { diabeticWoundBundle } from './core/diabeticWoundBundle';
+import { recordFacts } from './core/recordFacts';
+
+export { recordFacts };
 
 const field = (sectionFields: { id: string }[], id: string) => sectionFields.find(f => f.id === id) as Parameters<typeof labelOf>[0];
 const optionLabelOf = (fields: { id: string }[], id: string, v: string) => labelOf(field(fields, id), v);
@@ -43,22 +46,7 @@ const belowVteAge = (ctx: PlanContext) => isUnder(ctx.patient, AGE_LIMITS.vte, c
 
 // ── Optimisation: glucose ───────────────────────────────────────────────────
 
-/**
- * Facts in the patient record (registration comorbidities, medicines,
- * allergies) that the plan must respect when this review has not asked them
- * and no earlier review recorded them — e.g. a follow-up of a patient on
- * warfarin whose pre-op review was done elsewhere.
- */
-export function recordFacts(ctx: Pick<PlanContext, 'patient'>) {
-  const conds = ctx.patient.comorbidities.join(' | ');
-  const meds = ctx.patient.medications.join(' | ');
-  return {
-    diabetes: /diabet|\bdm\b|t[12]dm/.test(conds) || /insulin|metformin|gliclazide|glibenclamide|glimepiride|sitagliptin|empagliflozin|dapagliflozin/.test(meds),
-    advancedRenal: /dialysis|end.?stage (renal|kidney)|\besrd\b|\bckd\s*(stage\s*)?[45]\b|kidney failure|renal failure/.test(conds),
-    anticoagulant: /warfarin|rivaroxaban|apixaban|edoxaban|dabigatran|enoxaparin|heparin|clopidogrel|ticagrelor|prasugrel/.test(meds),
-    pregnant: /pregnan/.test(conds),
-  };
-}
+// recordFacts (the patient-record facts) lives in core/recordFacts.ts and is re-exported above.
 
 /** " — recorded at the review of <date>" when any of these facts was carried from an earlier review. */
 const carriedNote = (ctx: PlanContext, ...fields: string[]) => {
