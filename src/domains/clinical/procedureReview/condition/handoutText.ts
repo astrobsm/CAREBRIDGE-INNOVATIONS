@@ -44,7 +44,7 @@ export interface ConditionText {
   danger: string[];
 }
 
-export type MedPurpose = 'infection' | 'prevent_infection' | 'virus' | 'pain' | 'clot' | 'other';
+export type MedPurpose = 'infection' | 'prevent_infection' | 'virus' | 'pain' | 'clot' | 'healing' | 'other';
 
 export interface SharedText {
   whatTitle: string;
@@ -88,6 +88,7 @@ export const SHARED_TEXT: Record<HandoutLanguage, SharedText> = {
       virus: 'for the virus infection',
       pain: 'for pain',
       clot: 'to stop blood clots',
+      healing: 'to help the wound heal',
       other: 'as your doctor explained',
     },
     route: { oral: 'by mouth', IV: 'into a vein, in hospital', SC: 'injection under the skin', IM: 'injection into the muscle', topical: 'on the skin', rectal: 'into the back passage' },
@@ -118,6 +119,7 @@ export const SHARED_TEXT: Record<HandoutLanguage, SharedText> = {
       virus: 'for the virus infection',
       pain: 'for pain',
       clot: 'to stop blood clot',
+      healing: 'to help the wound heal well',
       other: 'as your doctor explain',
     },
     route: { oral: 'swallow am', IV: 'inside vein, for hospital', SC: 'injection under skin', IM: 'injection for muscle', topical: 'rub am for skin', rectal: 'put am for back side' },
@@ -148,6 +150,7 @@ export const SHARED_TEXT: Record<HandoutLanguage, SharedText> = {
       virus: 'maka ọrịa nje virus',
       pain: 'maka ụfụ',
       clot: 'iji gbochie ọbara ịkpụkọ',
+      healing: 'iji nyere ọnya ahụ aka ịgwọ',
       other: 'otú dọkịta gị kọwara',
     },
     route: { oral: 'site n\'ọnụ', IV: "n'ime akwara, n'ụlọ ọgwụ", SC: "ntụtụ n'okpuru akpụkpọ", IM: "ntụtụ n'ime anụ ahụ", topical: "n'akpụkpọ ahụ", rectal: "n'ike" },
@@ -178,6 +181,7 @@ export const SHARED_TEXT: Record<HandoutLanguage, SharedText> = {
       virus: 'fún àkóràn kòkòrò fáírọ́ọ̀sì',
       pain: 'fún ìrora',
       clot: 'láti dènà ẹ̀jẹ̀ dídì',
+      healing: 'láti ran ọgbẹ́ náà lọ́wọ́ láti jinná',
       other: 'bí dókítà rẹ ṣe ṣàlàyé',
     },
     route: { oral: 'gbé e mì', IV: 'sínú iṣan, ní ilé-ìwòsàn', SC: 'abẹ́rẹ́ lábẹ́ awọ ara', IM: 'abẹ́rẹ́ sínú ẹran ara', topical: 'lórí awọ ara', rectal: 'ní ìdí' },
@@ -208,6 +212,7 @@ export const SHARED_TEXT: Record<HandoutLanguage, SharedText> = {
       virus: 'don cutar ƙwayar virus',
       pain: 'don ciwo',
       clot: 'don hana daskarewar jini',
+      healing: 'don taimaka wa rauni ya warke',
       other: 'kamar yadda likitanka ya bayyana',
     },
     route: { oral: 'ta baki', IV: 'cikin jijiya, a asibiti', SC: 'allura ƙarƙashin fata', IM: 'allura cikin tsoka', topical: 'a kan fata', rectal: 'ta dubura' },

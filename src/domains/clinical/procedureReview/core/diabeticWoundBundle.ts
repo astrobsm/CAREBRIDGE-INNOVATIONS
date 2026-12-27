@@ -1,0 +1,113 @@
+/**
+ * The practice's diabetic wound support set (owner directive 27 Dec 2026,
+ * doses verbatim): in every wound review of an adult with diabetes, the plan
+ * suggests
+ *   Vitamin A 10,000 IU by mouth once daily for 3 weeks
+ *   Vitamin C 500 mg by mouth once daily for 3 weeks
+ *   Astyfer 1 capsule by mouth once daily for 4 weeks
+ *   Pentoxifylline 400 mg by mouth three times daily for 3 weeks
+ *   Neurovite Forte 1 tablet by mouth twice daily for 3 weeks
+ *
+ * One core rule (CORE_RULES), so every procedure-review module with a wound
+ * review phase gets it; no module copies it. The lines are ordinary
+ * suggested prescriptions (PlanLine.rx): the reviewer can untick, decline or
+ * change them, and the prescribing safety check runs at "Prescribe".
+ *
+ * Holds (shown as a line, not prescribed):
+ *   - pentoxifylline with active or recent bleeding, a clotting disorder, a
+ *     bleeding history or a high bleeding score (BNF: contraindicated in
+ *     haemorrhage);
+ *   - vitamin A in pregnancy, possible pregnancy, or a woman (or patient of
+ *     unrecorded sex) aged 15-49 whose pregnancy status is not recorded
+ *     (owner: held in pregnancy; teratogenic above 10,000 IU a day).
+ * Cautions (the owner's dose is kept, the note goes with the line):
+ *   - pentoxifylline on an anticoagulant or antiplatelet;
+ *   - pentoxifylline with creatinine clearance below 30 mL/min or CKD 4-5 /
+ *     dialysis (BNF: reduce the dose by 30-50%);
+ *   - Astyfer (iron) in sickle cell disease.
+ * Under 18, or diabetes not recorded: nothing is added. Age not recorded:
+ * a caution says why the set was not added (a missing age is never assumed
+ * adult).
+ */
+import type { PlanContext, PlanContribution, RuleLine } from '../types';
+import { RX, type RxSpec } from '../condition/rx';
+import { readConditionInputs } from '../condition/inputs';
+import { chosen, isOneOf, isYes } from './answers';
+import { ageInMonths } from './age';
+
+export const DIABETIC_WOUND_WHY = 'Diabetic wound support (practice protocol, owner 27 Dec)';
+
+/** Modules whose patients have diabetes by definition. */
+export const DIABETIC_MODULE_IDS = ['diabetic_foot_ulcer_review', 'diabetic_foot_debridement'] as const;
+
+/** The five drug ids the set uses (ids in data/bnfDrugDatabase; a test checks each one). */
+export const DIABETIC_WOUND_DRUG_IDS = ['vitamin_a', 'ascorbic_acid', 'astyfer', 'pentoxifylline', 'neurovite_forte'] as const;
+
+const VITAMIN_A: RxSpec = { name: 'Vitamin A', drugId: 'vitamin_a', dose: '10,000 IU', route: 'oral', frequency: 'od', duration: '3 weeks' };
+const VITAMIN_C: RxSpec = { name: 'Vitamin C (ascorbic acid)', drugId: 'ascorbic_acid', dose: '500 mg', route: 'oral', frequency: 'od', duration: '3 weeks' };
+const ASTYFER: RxSpec = { name: 'Astyfer', drugId: 'astyfer', dose: '1 capsule', route: 'oral', frequency: 'od', duration: '4 weeks' };
+const PENTOXIFYLLINE: RxSpec = { name: 'Pentoxifylline', drugId: 'pentoxifylline', dose: '400 mg', route: 'oral', frequency: 'tds', duration: '3 weeks' };
+const NEUROVITE: RxSpec = { name: 'Neurovite Forte', drugId: 'neurovite_forte', dose: '1 tablet', route: 'oral', frequency: 'bd', duration: '3 weeks' };
+
+/** The record facts the set needs (coreRules.recordFacts, passed in to avoid an import cycle). */
+export interface BundleRecordFacts { diabetes: boolean; advancedRenal: boolean; anticoagulant: boolean; pregnant: boolean }
+
+const L = (text: string, why: string): RuleLine => ({ text, why });
+
+export function hasDiabetes(ctx: PlanContext, rec: BundleRecordFacts): boolean {
+  if ((DIABETIC_MODULE_IDS as readonly string[]).includes(ctx.module.id)) return true;
+  const dm = ctx.answers['core.diabetes'];
+  if (dm === 'diet' || dm === 'oral' || dm === 'insulin') return true;
+  // Diabetes in the record counts when this review has not asked.
+  return dm == null && rec.diabetes;
+}
+
+export function diabeticWoundBundle(ctx: PlanContext, rec: BundleRecordFacts): PlanContribution | null {
+  if (ctx.phase !== 'wound_review' || !hasDiabetes(ctx, rec)) return null;
+  const months = ageInMonths(ctx.patient);
+  if (months == null) {
+    return { cautions: ['Diabetic wound support set (vitamin A, vitamin C, Astyfer, pentoxifylline, Neurovite Forte) not added: the age is not recorded and the set is for adults (18 and over).'] };
+  }
+  if (months < 18 * 12) return null;
+  const ageYears = Math.floor(months / 12);
+  const a = ctx.answers;
+  // The condition reviews ask bleeding risks and creatinine in their own section.
+  const ci = ctx.module.condition ? readConditionInputs(ctx, ctx.module.id) : null;
+
+  const bleedingReasons = [
+    ...(ci?.bleeding.includes('active_bleeding') ? ['active bleeding'] : []),
+    ...(ci?.bleeding.includes('recent_bleed') ? ['a major bleed in the last month'] : []),
+    ...(ci?.bleeding.includes('coagulopathy') ? ['a clotting disorder or INR above 1.5'] : []),
+    ...(isYes(a, 'core.bleeding_history') ? ['a history of abnormal bleeding'] : []),
+    ...(ctx.scores.bleeding?.band?.level === 'high' ? ['a high bleeding risk score'] : []),
+  ];
+  const anticoag = chosen(a, 'core.anticoagulant').some(d => d !== 'none') || rec.anticoagulant || !!ci?.anticoagulated;
+  const lowClearance = (ci?.crcl != null && ci.crcl < 30) || isOneOf(a, 'core.renal', 'ckd_4_5', 'dialysis') || rec.advancedRenal;
+
+  const pregnant = isOneOf(a, 'core.pregnancy', 'pregnant', 'possible') || rec.pregnant;
+  const pregnancyAnswered = isOneOf(a, 'core.pregnancy', 'not_pregnant', 'not_applicable', 'pregnant', 'possible');
+  const couldBePregnant = ctx.patient.sex !== 'male' && ageYears >= 15 && ageYears <= 49 && !pregnancyAnswered;
+
+  const lines: RuleLine[] = [];
+  if (pregnant) {
+    lines.push(L('Vitamin A withheld: pregnant or possibly pregnant (vitamin A supplements are teratogenic)', `${DIABETIC_WOUND_WHY}; held in pregnancy`));
+  } else if (couldBePregnant) {
+    lines.push(L('Vitamin A withheld until pregnancy is excluded (pregnancy status not recorded)', `${DIABETIC_WOUND_WHY}; held in pregnancy`));
+  } else {
+    lines.push(RX(VITAMIN_A, DIABETIC_WOUND_WHY));
+  }
+  lines.push(RX(VITAMIN_C, DIABETIC_WOUND_WHY));
+  const sickle = isOneOf(a, 'core.haemoglobinopathy', 'ss_sc');
+  lines.push(RX(sickle ? { ...ASTYFER, note: 'sickle cell disease: give iron only with proven iron deficiency' } : ASTYFER, DIABETIC_WOUND_WHY));
+  if (bleedingReasons.length) {
+    lines.push(L(`Pentoxifylline withheld: ${bleedingReasons.join(', ')} (contraindicated with bleeding)`, `${DIABETIC_WOUND_WHY}; BNF`));
+  } else {
+    const notes = [
+      ...(anticoag ? ['on an anticoagulant or antiplatelet: watch for bleeding'] : []),
+      ...(lowClearance ? ['kidney function low (creatinine clearance below 30 mL/min or CKD 4-5): BNF advises reducing the dose by 30-50%'] : []),
+    ];
+    lines.push(RX(notes.length ? { ...PENTOXIFYLLINE, note: notes.join('; ') } : PENTOXIFYLLINE, DIABETIC_WOUND_WHY));
+  }
+  lines.push(RX(NEUROVITE, DIABETIC_WOUND_WHY));
+  return { comorbidities: [{ condition: 'Diabetes', actions: lines }] };
+}
