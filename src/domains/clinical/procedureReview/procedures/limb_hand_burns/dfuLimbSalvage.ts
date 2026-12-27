@@ -115,6 +115,8 @@ export interface DfuLimbSalvageInput {
   notAsked: string[];
   /** A measured, compressible ABI (0–1.40), else null. */
   abi: number | null;
+  /** The toe pressure (mmHg) the decision uses when there is no usable ABI, else null. */
+  toePressure: number | null;
   /** Why the decision is held; null when blood flow is measured. */
   holdReason: string | null;
   /** All three WIfI components graded (a partial grading is used for the wound score only). */
@@ -127,20 +129,19 @@ type Waveform = typeof WAVEFORMS[number];
 /** Answers of the review in the debridement module's namespace (for its WIfI / SINBAD / osteomyelitis readings). */
 const oldOf = (a: EncounterAnswers) => A.answersToOld(a);
 
-function abiReading(a: EncounterAnswers): { abi: number | null; holdReason: string | null; noncompressible: boolean } {
+function abiReading(a: EncounterAnswers): { abi: number | null; toe: number | null; holdReason: string | null; noncompressible: boolean } {
   const p = pressuresFrom(a, f);
   const toe = numOf(a, f('toe_pressure'));
   const r = p && p.ankleMmHg != null ? calculateAbi(p, { calcificationRisk: calcificationRisk(a) }) : null;
-  if (r?.value != null && r.category !== 'noncompressible') return { abi: r.value, holdReason: null, noncompressible: false };
+  if (r?.value != null && r.category !== 'noncompressible') return { abi: r.value, toe: null, holdReason: null, noncompressible: false };
   const noncompressible = r?.category === 'noncompressible';
+  // No usable ABI: a toe pressure decides (WIfI toe bands; owner request 27 Dec 2026, DRAFT).
+  if (toe != null && toe >= 0) return { abi: null, toe, holdReason: null, noncompressible };
   if (noncompressible) {
-    return { abi: null, noncompressible, holdReason: `The ABI is above 1.40 (non-compressible), so it cannot show the blood flow, and the Limb Salvage pathway decides from the ABI${toe != null ? ` (toe pressure ${toe} mmHg recorded)` : ''}: decide perfusion with the vascular team, then record a usable ABI` };
+    return { abi: null, toe: null, noncompressible, holdReason: 'The ABI is above 1.40 (non-compressible), so it cannot show the blood flow: measure a toe pressure' };
   }
-  if (toe != null) {
-    return { abi: null, noncompressible, holdReason: `Toe pressure ${toe} mmHg is recorded, but the Limb Salvage pathway decides from the ABI: measure the ankle and both brachial pressures` };
-  }
-  if (p?.ankleMmHg != null) return { abi: null, noncompressible, holdReason: `${HOLD_TEXT}: the ankle pressure is recorded but no brachial pressure, so there is no ABI` };
-  return { abi: null, noncompressible, holdReason: HOLD_TEXT };
+  if (p?.ankleMmHg != null) return { abi: null, toe: null, noncompressible, holdReason: `${HOLD_TEXT}: the ankle pressure is recorded but no brachial pressure, so there is no ABI` };
+  return { abi: null, toe: null, noncompressible, holdReason: HOLD_TEXT };
 }
 
 /** The review's answers as a Limb Salvage assessment. Pure. */
@@ -201,6 +202,7 @@ export function dfuLimbSalvageInput(answers: EncounterAnswers, patient: ReviewPa
     femoralArtery: 'not_assessed', poplitealArtery: 'not_assessed', anteriorTibialArtery: 'not_assessed',
     posteriorTibialArtery: 'not_assessed', dorsalisPedisArtery: 'not_assessed', peronealArtery: 'not_assessed',
     ...(flow.abi != null ? { abi: flow.abi } : {}),
+    ...(flow.toe != null ? { toePressure: flow.toe } : {}),
     ...(typeof waveform === 'string' && (WAVEFORMS as readonly string[]).includes(waveform) ? { waveform: waveform as Waveform } : {}),
     calcification: flow.noncompressible,
   };
@@ -211,7 +213,7 @@ export function dfuLimbSalvageInput(answers: EncounterAnswers, patient: ReviewPa
       deepVeinThrombosis: false, chronicVenousInsufficiency: false,
     },
   };
-  if (flow.abi == null) notRecorded.push('ABI (ankle and both brachial pressures)');
+  if (flow.abi == null && flow.toe == null) notRecorded.push('ABI (ankle and both brachial pressures) or toe pressure');
   if (!arterial.waveform) notRecorded.push('Pedal Doppler waveform');
 
   // Neuropathy
@@ -288,7 +290,7 @@ export function dfuLimbSalvageInput(answers: EncounterAnswers, patient: ReviewPa
   if (albumin != null) out.albumin = albumin; else notRecorded.push('Serum albumin');
   if (patient.bmi != null) out.bmi = patient.bmi;
 
-  return { assessment: out, notRecorded, notAsked, abi: flow.abi, holdReason: flow.holdReason, wifiComplete: !!wifi?.complete };
+  return { assessment: out, notRecorded, notAsked, abi: flow.abi, toePressure: flow.toe, holdReason: flow.holdReason, wifiComplete: !!wifi?.complete };
 }
 
 // ── The decision ────────────────────────────────────────────────────────────
@@ -296,7 +298,7 @@ export function dfuLimbSalvageInput(answers: EncounterAnswers, patient: ReviewPa
 export interface DfuLimbSalvageDecision {
   input: DfuLimbSalvageInput;
   score: LimbSalvageScore;
-  /** True until a usable ABI is recorded: no management, no level. */
+  /** True until a usable ABI or a toe pressure is recorded: no management, no level. */
   held: boolean;
   management: LimbSalvageAssessment['recommendedManagement'] | null;
   level: AmputationLevel | null;
@@ -384,7 +386,7 @@ export const dfuLimbSalvageScore: ScoreRule = ({ phase, answers, patient }) => {
 // ── The plan lines ──────────────────────────────────────────────────────────
 
 const why = (d: DfuLimbSalvageDecision) =>
-  `Limb Salvage pathway: score ${d.score.totalScore}/${d.score.maxScore} (${d.score.percentage}%), salvage chance ${PROBABILITY_LABEL[d.score.salvageProbability]}${d.input.abi != null ? `, ABI ${d.input.abi}` : ''} (DRAFT)`;
+  `Limb Salvage pathway: score ${d.score.totalScore}/${d.score.maxScore} (${d.score.percentage}%), salvage chance ${PROBABILITY_LABEL[d.score.salvageProbability]}${d.input.abi != null ? `, ABI ${d.input.abi}` : d.input.toePressure != null ? `, toe pressure ${d.input.toePressure} mmHg` : ''} (DRAFT)`;
 
 export const dfuLimbSalvagePlan: PlanRule = (ctx: PlanContext) => {
   if (ctx.phase !== 'wound_review' && ctx.phase !== 'follow_up') return null;

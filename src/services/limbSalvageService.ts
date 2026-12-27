@@ -14,6 +14,7 @@ import type {
   LimbSalvageCarePlanOption,
 } from '../types';
 import { normaliseAlbumin } from '../domains/nutrition/engine/labs';
+import { gradeIschaemia } from '../domains/vascular/services/wifiEngine';
 
 // ============================================================
 // SCORING ALGORITHMS
@@ -64,13 +65,61 @@ export function recordedAbi(a: Partial<LimbSalvageAssessment>): number | undefin
 }
 
 /**
+ * Measured blood flow the decision can use (owner request 27 Dec 2026; DRAFT):
+ *   1. a compressible ABI (0-1.40), exactly as before;
+ *   2. else a toe pressure, graded by the WIfI ischaemia table the vascular
+ *      domain uses (wifiEngine.gradeIschaemia: 60 mmHg or more I0, 40-59 I1,
+ *      30-39 I2, under 30 I3) and read as the ABI band of the same WIfI grade
+ *      (I0 = ABI 0.80 or more, I1 0.60-0.79, I2 0.40-0.59, I3 under 0.40);
+ *   3. else a TBI of 0.70 or more (IWGDF 2023: PAD less likely), read as normal.
+ * An ABI above 1.40 is non-compressible and is not used. A TBI under 0.70
+ * shows reduced flow but not how much, so a toe pressure is asked for.
+ */
+export const ABI_FOR_WIFI_GRADE = [1.0, 0.7, 0.5, 0.3] as const;
+export const TBI_NORMAL_FROM = 0.7;
+export const ABI_NONCOMPRESSIBLE_ABOVE = 1.4;
+
+export interface UsableFlow {
+  /** The ABI (or the ABI band the toe reading stands for) the decision rules read. */
+  abi: number;
+  source: 'abi' | 'toe_pressure' | 'tbi';
+  label: string;
+}
+
+export function usableFlow(a: Partial<LimbSalvageAssessment>): UsableFlow | undefined {
+  const art = a.dopplerFindings?.arterial;
+  const abi = recordedAbi(a);
+  if (abi !== undefined && abi <= ABI_NONCOMPRESSIBLE_ABOVE) return { abi, source: 'abi', label: `ABI ${abi}` };
+  const toe = art?.toePressure;
+  if (typeof toe === 'number' && Number.isFinite(toe) && toe >= 0) {
+    const g = gradeIschaemia({ side: 'right', pressures: { toeMmHg: toe } }).grade;
+    if (g != null) return { abi: ABI_FOR_WIFI_GRADE[g], source: 'toe_pressure', label: `toe pressure ${toe} mmHg (WIfI ischaemia grade ${g})` };
+  }
+  const tbi = art?.tbi;
+  if (typeof tbi === 'number' && Number.isFinite(tbi) && tbi >= TBI_NORMAL_FROM) {
+    return { abi: 1.0, source: 'tbi', label: `TBI ${tbi} (0.70 or more)` };
+  }
+  return undefined;
+}
+
+/** The ABI value the decision rules read, or undefined when no usable flow is measured. */
+export const flowAbi = (a: Partial<LimbSalvageAssessment>): number | undefined => usableFlow(a)?.abi;
+
+/**
  * Scored values that were left blank. They score 0 and are listed on the
  * summary, so a blank box is never read as a normal result.
  */
 function labsNotRecorded(a: Partial<LimbSalvageAssessment>): string[] {
   const out: string[] = [];
-  if (a.dopplerFindings?.arterial && recordedAbi(a) === undefined) {
-    out.push('ABI (the management and amputation level below assume good blood flow until it is measured)');
+  if (a.dopplerFindings?.arterial && usableFlow(a) === undefined) {
+    const abi = recordedAbi(a);
+    const tbi = a.dopplerFindings.arterial.tbi;
+    // Each line starts with 'ABI' (the diabetic foot review filters on it).
+    out.push(abi !== undefined && abi > ABI_NONCOMPRESSIBLE_ABOVE
+      ? 'ABI above 1.40 is non-compressible: record a toe pressure (the management and amputation level below assume good blood flow until it is measured)'
+      : typeof tbi === 'number' && tbi > 0
+        ? 'ABI or toe pressure: a TBI under 0.70 shows reduced flow but not how much (the management and amputation level below assume good blood flow until it is measured)'
+        : 'ABI or toe pressure (the management and amputation level below assume good blood flow until it is measured)');
   }
   if (a.dopplerFindings?.arterial && !a.dopplerFindings.arterial.waveform) out.push('Doppler waveform');
   if (a.comorbidities && !(typeof a.comorbidities.hba1c === 'number' && a.comorbidities.hba1c > 0)) out.push('HbA1c');
@@ -164,8 +213,9 @@ function calculateIschemiaScore(assessment: Partial<LimbSalvageAssessment>): num
 
   if (!doppler?.arterial) return 0;
 
-  // ABI scoring (0-8 points). Not measured scores 0 and is listed as not recorded.
-  const abi = recordedAbi(assessment) ?? Infinity;
+  // ABI scoring (0-8 points), or the toe reading's ABI band. Not measured
+  // scores 0 and is listed as not recorded.
+  const abi = flowAbi(assessment) ?? Infinity;
   if (abi < 0.4) score += 8;
   else if (abi < 0.6) score += 6;
   else if (abi < 0.8) score += 4;
@@ -498,8 +548,8 @@ function generateImmediateRecommendations(assessment: Partial<LimbSalvageAssessm
     });
   }
 
-  // Acute limb ischemia (only on a measured ABI)
-  const abi = recordedAbi(assessment);
+  // Acute limb ischemia (only on measured blood flow)
+  const abi = flowAbi(assessment);
   if (abi !== undefined && abi < 0.4) {
     recommendations.push({
       category: 'immediate',
@@ -612,7 +662,7 @@ function generateShortTermRecommendations(assessment: Partial<LimbSalvageAssessm
   }
 
   // Vascular assessment
-  if (!assessment.angiogramPerformed && assessment.dopplerFindings?.arterial?.abi && assessment.dopplerFindings.arterial.abi < 0.9) {
+  if (!assessment.angiogramPerformed && (flowAbi(assessment) ?? Infinity) < 0.9) {
     recommendations.push({
       category: 'short_term',
       priority: 'high',
@@ -750,7 +800,7 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
   // a more distal amputation will not produce a functional limb.
   if (ankle?.assessed) {
     // Without a measured ABI these levels assume good blood flow; the summary says so.
-    const abi0 = recordedAbi(assessment) ?? 1;
+    const abi0 = flowAbi(assessment) ?? 1;
     if (ankle.jointInvolvedInOsteomyelitis) return abi0 < 0.5 ? 'aka' : 'bka';
     if (ankle.septicArthritis && abi0 < 0.5) return 'bka';
     if ((!ankle.stable || ankle.rangeOfMotion === 'flail') && ankle.weightBearing === 'unable') return 'bka';
@@ -769,7 +819,7 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
   // Chronic OM with treatment failure or sequestrum = strong amputation indication
   // This can override "good" salvage probability scores
   if (isChronicOM && (hasFailedTreatment || hasSequestrumOrSevereChanges)) {
-    const abi = recordedAbi(assessment) ?? 1;
+    const abi = flowAbi(assessment) ?? 1;
     const affectedBoneCount = osteo?.affectedBones?.length || 0;
     
     // Determine amputation level based on extent of bone involvement
@@ -797,7 +847,7 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
 
   // Wagner Grade determines minimum level
   const wagnerGrade = assessment.wagnerGrade || 0;
-  const abi = recordedAbi(assessment) ?? 1;
+  const abi = flowAbi(assessment) ?? 1;
 
   // Wagner 5 with proximal ischemia
   if (wagnerGrade === 5) {
@@ -860,11 +910,14 @@ export function recommendAmputationLevel(assessment: Partial<LimbSalvageAssessme
 export function determineManagement(assessment: Partial<LimbSalvageAssessment>): 'conservative' | 'revascularization' | 'minor_amputation' | 'major_amputation' {
   const score = assessment.limbSalvageScore;
   const ampLevel = assessment.recommendedAmputationLevel || recommendAmputationLevel(assessment);
-  // Without a measured ABI this assumes good blood flow; the summary says so.
-  const abi = recordedAbi(assessment) ?? 1;
+  // Without measured blood flow this assumes good blood flow; the summary says so.
+  const flow = usableFlow(assessment);
+  const abi = flow?.abi ?? 1;
 
-  // Check if revascularization is possible
-  const canRevascularize = abi < 0.9 && abi >= 0.3 && !assessment.dopplerFindings?.arterial?.calcification;
+  // Check if revascularization is possible. Calcification bars it only when the
+  // decision rests on the ankle index; a toe reading is taken where calcified
+  // ankle vessels do not mislead (DRAFT, owner to confirm).
+  const canRevascularize = abi < 0.9 && abi >= 0.3 && (flow?.source !== 'abi' || !assessment.dopplerFindings?.arterial?.calcification);
 
   // Excellent/Good - conservative
   if (score?.salvageProbability === 'excellent' || score?.salvageProbability === 'good') {

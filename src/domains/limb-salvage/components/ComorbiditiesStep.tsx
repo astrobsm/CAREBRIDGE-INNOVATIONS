@@ -447,17 +447,14 @@ export default function ComorbiditiesStep({
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Albumin (g/L or g/dL)</label>
-            <input
-              type="number"
-              step="0.1"
-              value={albumin ?? ''}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                onUpdate({ albumin: Number.isFinite(v) && v > 0 ? v : undefined });
-              }}
-              className="w-full px-3 py-2 border rounded-lg"
-            />
+            <label className="block text-sm font-medium text-gray-700 mb-1">Albumin</label>
+            {/* Typed in g/L or g/dL and kept in g/L (owner 27 Dec 2026). */}
+            <div className="flex items-center gap-1">
+              <UnitValueInput analyte="albumin" storedUnit="g/L" value={albumin ?? null}
+                onChange={v => onUpdate({ albumin: v != null && Number.isFinite(v) && v > 0 ? v : undefined })}
+                className="w-full min-w-0 px-3 py-2 border rounded-lg"
+                selectClassName="shrink-0 border rounded-lg px-1 py-2 text-xs" />
+            </div>
             <p className={`text-xs mt-1 ${albuminStatus.color}`}>{albuminStatus.text}</p>
             {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.albumin', label: 'Albumin', kind: 'number', }} hasValue={albumin !== undefined} onClearValue={() => onUpdate({ albumin: undefined })} />}
           </div>
