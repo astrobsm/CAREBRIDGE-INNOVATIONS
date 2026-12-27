@@ -41,6 +41,8 @@ export function conditionFluidRequirement(ctx: PlanContext, i: ConditionInputs, 
 const fmt = (n: number) => Math.round(n).toLocaleString('en-GB');
 
 export function conditionHydration(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): PlanContribution {
+  const own = spec.hydrationOverride?.(ctx, i) ?? null;
+  if (own) return { general: [G('Hydration', ...own)] };
   const items: RuleLine[] = [];
   const req = conditionFluidRequirement(ctx, i);
   const heavy = spec.heavyExudate?.(ctx) ?? false;

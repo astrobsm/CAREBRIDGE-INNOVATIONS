@@ -26,6 +26,8 @@ export interface ConditionMeals {
   proteinG: [number, number] | null;
   diabetes: boolean;
   ckd: boolean;
+  /** The reason for the targets when the condition set them itself. */
+  why?: string;
 }
 
 export function conditionMeals(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): ConditionMeals {
@@ -37,18 +39,27 @@ export function conditionMeals(ctx: PlanContext, i: ConditionInputs, spec: Condi
   if (i.ageYears == null) return no('record the age (from the date of birth).');
   if (i.ageYears < 18) return no('a child: the paediatric dietitian plans the meals against the growth chart.');
   if (i.weightKg == null) return no('record a weight to set the energy and protein targets.');
-  const t = woundNutritionTargets({
-    ageYears: i.ageYears, weightKg: i.weightKg, largeOrDeepWound: spec.largeOrDeepWound?.(ctx) ?? false,
-    ckdNonDialysis: i.kidney === 'ckd_3' || i.kidney === 'ckd_4_5',
-  });
-  const e = t.energy.value, p = t.protein.value;
-  if (!e || !p) return no('the targets could not be set.');
-  const kcal: [number, number] = [e.low, e.high];
-  const proteinG: [number, number] = [p.low, p.high];
+  const own = spec.nutritionTargets?.(ctx, i) ?? null;
+  let kcal: [number, number];
+  let proteinG: [number, number];
+  if (own) {
+    kcal = own.kcal;
+    proteinG = own.proteinG;
+  } else {
+    const t = woundNutritionTargets({
+      ageYears: i.ageYears, weightKg: i.weightKg, largeOrDeepWound: spec.largeOrDeepWound?.(ctx) ?? false,
+      ckdNonDialysis: i.kidney === 'ckd_3' || i.kidney === 'ckd_4_5',
+    });
+    const e = t.energy.value, p = t.protein.value;
+    if (!e || !p) return no('the targets could not be set.');
+    kcal = [e.low, e.high];
+    proteinG = [p.low, p.high];
+  }
+  if (own?.withheld) return { ...no(own.withheld, kcal, proteinG), why: own.why };
   if (i.intake === 'nil') return no('nil by mouth: a feeding plan with the dietitian.', kcal, proteinG);
   if (i.kidney == null) return no('record the kidney function first (protein is not raised in advanced kidney disease).', kcal, proteinG);
   if (i.kidney === 'ckd_4_5') return no('CKD stage 4–5 not on dialysis: protein is set with the renal team or dietitian, not raised.', kcal, proteinG);
-  return { allowed: true, withheld: null, kcal, proteinG, ...base };
+  return { allowed: true, withheld: null, kcal, proteinG, ...base, ...(own ? { why: own.why } : {}) };
 }
 
 export function conditionNutrition(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): PlanContribution {
@@ -56,7 +67,7 @@ export function conditionNutrition(ctx: PlanContext, i: ConditionInputs, spec: C
   const items: RuleLine[] = [];
   if (m.kcal && m.proteinG) {
     items.push(L(`Energy ${m.kcal[0]}–${m.kcal[1]} kcal and protein ${m.proteinG[0]}–${m.proteinG[1]} g a day while the wound heals; a protein food at every meal`,
-      `Wound-clinic nutrition targets for ${i.weightKg} kg${spec.largeOrDeepWound?.(ctx) ? ' (large or deep wound: protein up to 2 g/kg)' : ''} (practice wound protocol; NPIAP/EPUAP 2019)`));
+      m.why ?? `Wound-clinic nutrition targets for ${i.weightKg} kg${spec.largeOrDeepWound?.(ctx) ? ' (large or deep wound: protein up to 2 g/kg)' : ''} (practice wound protocol; NPIAP/EPUAP 2019)`));
   }
   items.push(m.allowed
     ? L(`7-day meal plan from local foods (build it on the plan step)${m.diabetes ? ', planned for diabetes: regular meals, starchy foods in measured portions, no sugary drinks' : ''}${m.ckd ? '; kidney disease: potassium and salt checked with the dietitian' : ''}`,

@@ -53,4 +53,5 @@ export const RX = (s: RxSpec, why: string, priority?: 'urgent' | 'routine'): Rul
 export const CONDITION_DRUG_IDS = [
   'paracetamol', 'enoxaparin', 'cloxacillin', 'amoxicillin_clavulanate', 'clindamycin', 'doxycycline', 'cotrimoxazole',
   'ciprofloxacin', 'ceftriaxone', 'metronidazole', 'meropenem', 'vancomycin', 'aciclovir',
+  'silver_sulfadiazine',
 ] as const;

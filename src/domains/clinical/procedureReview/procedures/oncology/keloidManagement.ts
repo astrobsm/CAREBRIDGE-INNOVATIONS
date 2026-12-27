@@ -445,3 +445,16 @@ export const keloidManagement: ProcedureModule = {
 
 /** Exposed for tests. */
 export const KELOID_FIELDS = { SITE, NUMBER, SYMPTOMS };
+
+/**
+ * The parts the keloid / hypertrophic scar condition review reuses through
+ * condition/adapt.ts, so the keloid content stays in this one file.
+ */
+export const KELOID_PARTS = {
+  id: ID,
+  details: DETAILS, scarNow: SCAR_NOW, history: HISTORY, response: RESPONSE,
+  carryForward: [f('site'), f('site_detail'), f('cause'), f('size_cm'), f('number'), f('family_history'), f('fitzpatrick')],
+  scores: [vssScore, posasPatientScore],
+  goals, preOp, followUp,
+  highRecurrence,
+};

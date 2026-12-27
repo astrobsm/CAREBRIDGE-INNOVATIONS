@@ -25,6 +25,16 @@
 import type { PlanContext, PlanContribution, ReviewPhase, RuleLine } from '../types';
 import type { ConditionInputs } from './inputs';
 
+/** Energy and protein targets a condition sets itself (e.g. a major burn), instead of the wound targets. */
+export interface ConditionNutritionTargets {
+  kcal: [number, number];
+  proteinG: [number, number];
+  /** Where the numbers come from, shown as the line's reason. */
+  why: string;
+  /** Why the 7-day meal plan is withheld (e.g. the dietitian plans the feed), or null. */
+  withheld: string | null;
+}
+
 export interface ConditionDiagnosis {
   /** The problem name. A primary diagnosis codes the module's primary problem. */
   problem: string;
@@ -72,4 +82,11 @@ export interface ConditionSpec {
    * tendon). Returns null when not chosen. The usual checks still apply.
    */
   surgeonVte?: (ctx: PlanContext) => { duration: string | null; reason: string | null } | null;
+  /**
+   * Hydration lines that replace the daily fluid target (e.g. a major burn
+   * in resuscitation: the IV plan decides), or null for the usual lines.
+   */
+  hydrationOverride?: (ctx: PlanContext, inputs: ConditionInputs) => RuleLine[] | null;
+  /** Energy and protein targets that replace the wound targets, or null. Kidney and intake gates still apply. */
+  nutritionTargets?: (ctx: PlanContext, inputs: ConditionInputs) => ConditionNutritionTargets | null;
 }

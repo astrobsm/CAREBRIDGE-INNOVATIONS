@@ -835,3 +835,18 @@ export const burnsExcisionGrafting: ProcedureModule = {
     { label: 'Surgical cost estimate', route: '/billing/surgical-estimate', phases: ['pre_op'], when: 'Itemised estimate for staged surgery' },
   ],
 };
+
+/**
+ * The parts the burns condition review (burnsReview.ts) reuses through
+ * condition/adapt.ts, so the ISBI / ATLS content stays in this one file.
+ */
+export const BURNS_PARTS = {
+  id: ID,
+  sections: { wound_review: [DETAILS, ACUTE], follow_up: [DETAILS, SCAR] },
+  carryForward: [f('burn_date'), f('mechanism'), f('tbsa'), f('ft_pct'), f('deep_pct'), f('special_areas'), f('inhalation')],
+  scores: [bauxScore, parklandScore],
+  rules: [goals, acute, safeguarding, followUpRule] as PlanRule[],
+  /** Major burn (owner decision 2026-11-27): 15% TBSA or more in adults, 10% in children. */
+  majorBurn,
+  isFluidChild,
+};

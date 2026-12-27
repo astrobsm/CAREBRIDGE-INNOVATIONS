@@ -10,5 +10,6 @@ import { scalpTumourExcision } from './scalpTumourExcision';
 import { softTissueLesionExcision } from './softTissueLesionExcision';
 import { keloidManagement } from './keloidManagement';
 import { vascularAnomaly } from './vascularAnomaly';
+import { keloidScarReview } from './keloidScarReview';
 
-export const ONCOLOGY_MODULES: ProcedureModule[] = [skinTumourExcision, melanomaWle, scalpTumourExcision, softTissueLesionExcision, keloidManagement, vascularAnomaly];
+export const ONCOLOGY_MODULES: ProcedureModule[] = [skinTumourExcision, melanomaWle, scalpTumourExcision, softTissueLesionExcision, keloidManagement, vascularAnomaly, keloidScarReview];

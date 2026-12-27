@@ -14,7 +14,7 @@
  */
 import type { HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 
-export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis';
+export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis' | 'burns' | 'keloid';
 
 /** Module id → handout. */
 export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
@@ -25,11 +25,13 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
   tendon_injury_lower_limb_review: 'tendon_lower',
   venous_leg_ulcer_review: 'venous_ulcer',
   cellulitis_abscess_review: 'cellulitis',
+  burns_review: 'burns',
+  keloid_scar_review: 'keloid',
 };
 
 /** Owner sign-off of each condition's handout wording. All DRAFT. */
 export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, boolean> = {
-  dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: false, cellulitis: false,
+  dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: false, cellulitis: false, burns: false, keloid: false,
 };
 
 export interface ConditionText {
@@ -867,6 +869,190 @@ export const CONDITION_TEXT: Record<ConditionHandoutKey, Record<HandoutLanguage,
         'kumfa, ko fata da ta yi toka ko baƙi',
         'ciwo mai tsanani sosai fiye da yadda jan yake',
         'kusa da ido: ido yana fitowa gaba, yana ciwo idan an motsa shi, ko ba ka gani da kyau',
+      ],
+    },
+  },
+  burns: {
+    en: {
+      title: 'Looking after your burn',
+      what: 'You have a burn. Good care of the burn helps it heal, lowers the chance of infection, and reduces scarring.',
+      care: [
+        'Keep the dressing clean and dry, and come for every dressing change.',
+        'Raise a burned hand or leg on pillows when you rest.',
+        'Do the stretching exercises for the burned joints every day, as we showed you.',
+        'Eat well and drink enough; take extra protein (eggs, beans, fish, meat).',
+        'Once healed: moisturise the skin, keep it out of the sun, and use the pressure garment or silicone if we gave you one.',
+      ],
+      danger: [
+        'a fever, shivering, or feeling very unwell',
+        'more pain, swelling or redness around the burn',
+        'pus, a bad smell, or green fluid from the dressing',
+        'passing very little urine',
+        'a burned hand or leg that becomes numb, cold or pale',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of your burn',
+      what: 'You get burn. If you take care of the burn well, e go heal, infection no go easily enter, and the scar no go too bad.',
+      care: [
+        'Keep the dressing clean and dry, and come for every dressing change.',
+        'Put the burned hand or leg up for pillow when you dey rest.',
+        'Do the stretching exercise for the burned joint every day, like we show you.',
+        'Chop well and drink enough water; chop plenty protein (egg, beans, fish, meat).',
+        'When e don heal: rub cream for the skin, no let sun touch am, and use the pressure cloth or silicone if we give you.',
+      ],
+      danger: [
+        'fever, body dey shake, or you no well at all',
+        'the pain, swelling or redness round the burn dey increase',
+        'pus, bad smell, or green water dey comot from the dressing',
+        'you dey piss small small',
+        'the burned hand or leg dey numb, cold or e don pale',
+      ],
+    },
+    ig: {
+      title: 'Otú ị ga-esi lekọta ọkụ gbara gị',
+      what: 'Ọkụ gbara gị. Ilekọta ya nke ọma na-enyere ya aka ịgwọ, na-ebelata ọrịa, na-ebelatakwa ọnya.',
+      care: [
+        'Debe ihe e ji kechie ya ọcha na nkụ, bịakwa maka mgbanwe ọ bụla.',
+        'Bulie aka ma ọ bụ ụkwụ ọkụ gbara n\'elu ohiri isi mgbe ị na-ezu ike.',
+        'Mee mmega ahụ ịgbatị nkwonkwo ọkụ gbara kwa ụbọchị, dịka anyị gosiri gị.',
+        'Rie nri nke ọma ma ṅụọ mmiri zuru ezu; rie protein karịa (akwa, agwa, azụ, anụ).',
+        'Mgbe ọ gwọchara: tee ude n\'akpụkpọ ahụ, zere anwụ, jiri uwe nrụgide ma ọ bụ silicone ma ọ bụrụ na anyị nyere gị.',
+      ],
+      danger: [
+        'ahụ ọkụ, ịma jijiji, ma ọ bụ ịdị njọ nke ukwuu',
+        'ụfụ, ọzịza ma ọ bụ ọbara ọbara gburugburu ọkụ ahụ na-abawanye',
+        'nsị, isi ọjọọ, ma ọ bụ mmiri akwụkwọ ndụ site na ihe e ji kechie ya',
+        'ịgba obere mamịrị',
+        'aka ma ọ bụ ụkwụ ọkụ gbara na-anwụ anwụ, ajụ oyi ma ọ bụ na-acha ọcha',
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa tọ́jú iná tó jó ọ',
+      what: 'Iná jó ọ. Ìtọ́jú tó dára ń ràn án lọ́wọ́ láti jinná, ó ń dín àkóràn kù, ó sì ń dín àpá kù.',
+      care: [
+        'Jẹ́ kí aṣọ ọgbẹ́ náà mọ́, kí ó sì gbẹ, kí o sì wá fún gbogbo ìyípadà aṣọ ọgbẹ́.',
+        'Gbé ọwọ́ tàbí ẹsẹ̀ tí iná jó sókè lórí ìrọ̀rí nígbà tí o bá ń sinmi.',
+        'Máa ṣe eré ìnàjú fún àwọn oríkèé tí iná jó lójoojúmọ́, bí a ṣe fi hàn ọ́.',
+        'Jẹun dáadáa kí o sì mu omi tó; jẹ oúnjẹ protein púpọ̀ (ẹyin, ẹ̀wà, ẹja, ẹran).',
+        'Lẹ́yìn tí ó bá jinná: máa fi ìpara sí awọ ara, yẹra fún oòrùn, kí o sì lo aṣọ ìfúnpọ̀ tàbí silicone tí a bá fún ọ.',
+      ],
+      danger: [
+        'ibà, gbígbọ̀n, tàbí àìlera tó pọ̀',
+        'ìrora, wíwú tàbí pupa yí iná náà ká ń pọ̀ sí i',
+        'ọyún, òórùn burúkú, tàbí omi àwọ̀ ewé láti inú aṣọ ọgbẹ́',
+        'ìtọ̀ tó kéré gan-an',
+        'ọwọ́ tàbí ẹsẹ̀ tí iná jó di kíkú, tutù tàbí funfun',
+      ],
+    },
+    ha: {
+      title: 'Yadda za ka kula da ƙunar wuta',
+      what: 'Wuta ta ƙone ka. Kyakkyawar kulawa tana taimaka masa ya warke, tana rage kamuwa da cuta, kuma tana rage tabo.',
+      care: [
+        'Kiyaye bandeji da tsabta kuma a bushe, kuma ka zo duk lokacin canjin bandeji.',
+        'Ɗaga hannu ko ƙafar da ta ƙone a kan matashin kai idan kana hutawa.',
+        'Yi motsa jiki na miƙe gaɓoɓin da suka ƙone kowace rana, kamar yadda muka nuna maka.',
+        'Ci abinci mai kyau kuma ka sha ruwa isasshe; ci ƙarin furotin (ƙwai, wake, kifi, nama).',
+        'Bayan ya warke: shafa mai a fata, guji rana, kuma yi amfani da rigar matsi ko silicone idan mun ba ka.',
+      ],
+      danger: [
+        'zazzaɓi, rawar jiki, ko jin rashin lafiya sosai',
+        'ciwo, kumburi ko ja a kewayen ƙunar yana ƙaruwa',
+        'ƙuruji, wari mara daɗi, ko ruwa kore daga bandeji',
+        'yin fitsari kaɗan sosai',
+        'hannu ko ƙafar da ta ƙone ta yi sanyi, ta mutu ko ta yi fari',
+      ],
+    },
+  },
+  keloid: {
+    en: {
+      title: 'Looking after your keloid or raised scar',
+      what: 'You have a keloid or a raised (hypertrophic) scar. Treatment takes months and works best when you keep to it every day.',
+      care: [
+        'Use the silicone gel or sheet on the scar every day, as we showed you.',
+        'Wear the pressure device (for example the pressure earring) as many hours a day as we advised.',
+        'Come back every 4–6 weeks for review and the next injection.',
+        'Avoid new piercings, tattoos or cuts where you can.',
+        'Keep the scar out of the sun.',
+      ],
+      danger: [
+        'the scar gets bigger quickly, breaks open or bleeds',
+        'pus, a bad smell or spreading redness after an injection or operation',
+        'the skin around the scar becomes very thin or very light',
+        'you think you may be pregnant: tell us before the next injection',
+        'a fever after an operation',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of your keloid or the scar wey rise',
+      what: 'You get keloid or scar wey rise (hypertrophic scar). The treatment go take months and e dey work well if you dey do am every day.',
+      care: [
+        'Use the silicone gel or sheet for the scar every day, like we show you.',
+        'Wear the pressure thing (like the pressure earring) for the hours wey we tell you.',
+        'Come back every 4–6 weeks make we check am and give the next injection.',
+        'No do new piercing, tattoo or cut if you fit avoid am.',
+        'No let sun touch the scar.',
+      ],
+      danger: [
+        'the scar dey grow fast, e burst or e dey bleed',
+        'pus, bad smell or redness wey dey spread after injection or operation',
+        'the skin round the scar don thin well well or e don white',
+        'you think say you get belle: tell us before the next injection',
+        'fever after operation',
+      ],
+    },
+    ig: {
+      title: 'Otú ị ga-esi lekọta keloid ma ọ bụ ọnya bulitere elu',
+      what: 'I nwere keloid ma ọ bụ ọnya bulitere elu (hypertrophic scar). Ọgwụgwọ na-ewe ọtụtụ ọnwa, ọ na-arụkwa ọrụ nke ọma ma ọ bụrụ na ị na-eme ya kwa ụbọchị.',
+      care: [
+        'Jiri gel ma ọ bụ mpempe silicone n\'ọnya ahụ kwa ụbọchị, dịka anyị gosiri gị.',
+        'Yiri ihe nrụgide (dịka ọla ntị nrụgide) ruo awa anyị gwara gị.',
+        'Bịaghachi kwa izu 4–6 maka nlele na ọgwụ ntụtụ ọzọ.',
+        'Zere ịkpọpụ ntị ọhụrụ, tattoo ma ọ bụ mbelata ebe ị nwere ike.',
+        'Zere ka anwụ ghara ịcha n\'ọnya ahụ.',
+      ],
+      danger: [
+        'ọnya ahụ na-eto ngwa ngwa, gbawaa ma ọ bụ na-agba ọbara',
+        'nsị, isi ọjọọ ma ọ bụ ọbara ọbara na-agbasa mgbe ntụtụ ma ọ bụ ịwa ahụ gasịrị',
+        'akpụkpọ ahụ gburugburu ọnya ahụ dị gịrịgịrị nke ukwuu ma ọ bụ na-acha ọcha',
+        'i chere na ị dị ime: gwa anyị tupu ntụtụ ọzọ',
+        'ahụ ọkụ mgbe ịwa ahụ gasịrị',
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa tọ́jú keloid tàbí àpá tó gbé sókè',
+      what: 'O ní keloid tàbí àpá tó gbé sókè (hypertrophic scar). Ìtọ́jú ń gba ọ̀pọ̀ oṣù, ó sì ń ṣiṣẹ́ dáadáa jù tí o bá ń ṣe é lójoojúmọ́.',
+      care: [
+        'Lo gel tàbí ìwé silicone lórí àpá náà lójoojúmọ́, bí a ṣe fi hàn ọ́.',
+        'Wọ ohun ìfúnpọ̀ (bí yẹtí ìfúnpọ̀) fún iye wákàtí tí a sọ fún ọ.',
+        'Padà wá ní gbogbo ọ̀sẹ̀ 4–6 fún àyẹ̀wò àti abẹ́rẹ́ tó kàn.',
+        'Yẹra fún lílu etí tuntun, tatú tàbí gígé níbi tí o bá lè ṣe é.',
+        'Má ṣe jẹ́ kí oòrùn tàn sí àpá náà.',
+      ],
+      danger: [
+        'àpá náà ń tóbi kíákíá, ó ṣí sílẹ̀ tàbí ó ń ṣẹ̀jẹ̀',
+        'ọyún, òórùn burúkú tàbí pupa tó ń tàn kálẹ̀ lẹ́yìn abẹ́rẹ́ tàbí iṣẹ́ abẹ',
+        'awọ ara yí àpá náà ká di tínín-ín gan-an tàbí funfun gan-an',
+        'o rò pé o lóyún: sọ fún wa ṣáájú abẹ́rẹ́ tó kàn',
+        'ibà lẹ́yìn iṣẹ́ abẹ',
+      ],
+    },
+    ha: {
+      title: 'Yadda za ka kula da keloid ko tabon da ya tashi',
+      what: 'Kana da keloid ko tabo da ya tashi (hypertrophic scar). Magani yana ɗaukar watanni, kuma yana aiki sosai idan kana yi kowace rana.',
+      care: [
+        'Yi amfani da gel ko takardar silicone a kan tabon kowace rana, kamar yadda muka nuna maka.',
+        'Sa abin matsi (kamar ɗan kunnen matsi) na awoyin da muka gaya maka.',
+        'Dawo bayan kowane mako 4–6 don dubawa da allura ta gaba.',
+        'Guji sabon huda, zane-zane a fata ko yanka inda za ka iya.',
+        'Kada ka bar rana ta taɓa tabon.',
+      ],
+      danger: [
+        'tabon yana girma da sauri, ya buɗe ko yana zubar jini',
+        'ƙuruji, wari mara daɗi ko ja da ke yaɗuwa bayan allura ko tiyata',
+        'fatar kewayen tabon ta yi siriri sosai ko ta yi fari sosai',
+        'kina tsammanin kina da ciki: ki gaya mana kafin allura ta gaba',
+        'zazzaɓi bayan tiyata',
       ],
     },
   },
