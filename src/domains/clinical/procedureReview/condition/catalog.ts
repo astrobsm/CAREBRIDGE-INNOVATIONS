@@ -26,12 +26,11 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   { moduleId: 'tendon_injury_upper_limb_review', label: 'Tendon injury – upper limb', built: true, ownerConfirmed: '2026-12-27' },
   { moduleId: 'tendon_injury_lower_limb_review', label: 'Tendon injury – lower limb', built: true, ownerConfirmed: '2026-12-27' },
   { moduleId: 'hand_infection_review', label: 'Hand infection', built: true, ownerConfirmed: '2026-12-27' },
-  // Stage 4 (27 Dec 2026): DRAFT until the owner confirms.
-  { moduleId: 'venous_leg_ulcer_review', label: 'Venous leg ulcer', built: true, ownerConfirmed: null },
-  { moduleId: 'cellulitis_abscess_review', label: 'Cellulitis / abscess', built: true, ownerConfirmed: null },
-  // Stage 5 (27 Dec 2026): DRAFT until the owner confirms.
-  { moduleId: 'burns_review', label: 'Burns', built: true, ownerConfirmed: null },
-  { moduleId: 'keloid_scar_review', label: 'Keloid / hypertrophic scar', built: true, ownerConfirmed: null },
+  // Stages 4 and 5: owner-confirmed in the sign-off walk of 27 Dec 2026.
+  { moduleId: 'venous_leg_ulcer_review', label: 'Venous leg ulcer', built: true, ownerConfirmed: '2026-12-27' },
+  { moduleId: 'cellulitis_abscess_review', label: 'Cellulitis / abscess', built: true, ownerConfirmed: '2026-12-27' },
+  { moduleId: 'burns_review', label: 'Burns', built: true, ownerConfirmed: '2026-12-27' },
+  { moduleId: 'keloid_scar_review', label: 'Keloid / hypertrophic scar', built: true, ownerConfirmed: '2026-12-27' },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>

@@ -1,5 +1,5 @@
 /**
- * Condition reviews, stage 4 (27 Dec 2026, DRAFT): the venous leg ulcer and
+ * Condition reviews, stage 4 (owner-confirmed 27 Dec 2026): the venous leg ulcer and
  * the cellulitis / abscess reviews. Fictional patients only.
  */
 import { describe, it, expect } from 'vitest';
@@ -55,11 +55,11 @@ const cellFull: EncounterAnswers = {
 };
 
 describe('registration', () => {
-  it('registers both reviews as condition modules with chips, still DRAFT', () => {
+  it('registers both reviews as condition modules with chips, owner-confirmed', () => {
     expect(getModule(VLU_MODULE_ID)?.condition?.chipLabel).toBe('Venous leg ulcer');
     expect(getModule(CELLULITIS_MODULE_ID)?.condition?.chipLabel).toBe('Cellulitis / abscess');
     expect(conditionReviewLinks('P').map(l => l.label)).toEqual(expect.arrayContaining(['Venous leg ulcer', 'Cellulitis / abscess']));
-    for (const id of [VLU_MODULE_ID, CELLULITIS_MODULE_ID]) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed).toBeNull();
+    for (const id of [VLU_MODULE_ID, CELLULITIS_MODULE_ID]) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed).toBe('2026-12-27');
   });
   it('builds the shared plan sections', () => {
     for (const [m, a] of [[vlu, vluFull], [cell, cellFull]] as const) {
@@ -198,10 +198,32 @@ describe('cellulitis / abscess: severity, red flags and antibiotics', () => {
     expect(has(cell, { ...abs, [C('drained')]: 'needed' }, /Incision and drainage of the abscess/)).toBe(true);
     expect(ids(cell, { ...abs, [C('type')]: 'abscess_cellulitis' })).toEqual(['cloxacillin']);
   });
-  it('red flags for necrotising infection: surgery today, handoff to the NSTI review, no regimen', () => {
+  it('red flags for necrotising infection: surgery today, handoff to the NSTI review, empirical IV antibiotics at once (owner 27 Dec)', () => {
     const nsti = { ...cellFull, [C('nsti_flags')]: ['pain', 'bullae'] };
     expect(has(cell, nsti, /Possible necrotising soft-tissue infection: surgical review now/)).toBe(true);
-    expect(ids(cell, nsti)).toEqual([]);
+    expect(has(cell, nsti, /start the IV antibiotics below at once, without waiting for theatre/)).toBe(true);
+    expect(ids(cell, nsti)).toEqual(['ceftriaxone', 'metronidazole', 'clindamycin']);
+    const regimen = rxs(cell, nsti);
+    expect(regimen.every(r => r.route === 'IV')).toBe(true);
+    expect(regimen.map(r => `${r.dose} ${r.frequency}`)).toEqual(['2 g od', '500 mg q8h', '600 mg q8h']);
+    // Every red flag alone starts the same regimen (all seven kept, owner 27 Dec).
+    for (const flag of ['pain', 'rapid', 'bullae', 'necrosis', 'crepitus', 'numb', 'woody']) {
+      expect(ids(cell, { ...cellFull, [C('nsti_flags')]: [flag] }), flag).toEqual(['ceftriaxone', 'metronidazole', 'clindamycin']);
+    }
+    // Mild penicillin allergy: ceftriaxone kept (as in the IV cellulitis table).
+    expect(ids(cell, { ...nsti, [C('antibiotic_allergy')]: 'penicillin_mild' })).toEqual(['ceftriaxone', 'metronidazole', 'clindamycin']);
+    // Severe beta-lactam allergy: ciprofloxacin replaces ceftriaxone; in pregnancy, microbiology instead.
+    expect(ids(cell, { ...nsti, [C('antibiotic_allergy')]: 'betalactam_severe' })).toEqual(['ciprofloxacin', 'metronidazole', 'clindamycin']);
+    const pregSevere = { ...nsti, [C('antibiotic_allergy')]: 'betalactam_severe', 'core.pregnancy': 'pregnant' };
+    expect(ids(cell, pregSevere)).toEqual(['metronidazole', 'clindamycin']);
+    expect(has(cell, pregSevere, /choose with microbiology now/)).toBe(true);
+    // MRSA risk adds vancomycin by weight.
+    expect(ids(cell, { ...nsti, [C('mrsa_risk')]: 'yes' })).toEqual(['ceftriaxone', 'metronidazole', 'clindamycin', 'vancomycin']);
+    // Child or allergy not asked: no regimen.
+    expect(ids(cell, nsti, adult({ ageYears: 12 }))).toEqual([]);
+    expect(has(cell, nsti, /empirical IV antibiotics by weight from the BNF for Children/, 'wound_review', adult({ ageYears: 12 }))).toBe(true);
+    expect(ids(cell, { ...nsti, [C('antibiotic_allergy')]: undefined as never })).toEqual([]);
+    expect(has(cell, { ...nsti, [C('antibiotic_allergy')]: undefined as never }, /Ask about antibiotic allergy .* now/)).toBe(true);
     expect(cell.handoffs?.some(h => h.moduleId === 'necrotising_soft_tissue_infection')).toBe(true);
     expect(cell.handoffs?.some(h => h.route === '/sti-protocol')).toBe(true);
     expect(getModule('necrotising_soft_tissue_infection')).toBeDefined();
@@ -209,6 +231,8 @@ describe('cellulitis / abscess: severity, red flags and antibiotics', () => {
   it('orbital signs: ophthalmology and ENT today, no regimen here', () => {
     const eye = { ...cellFull, [C('site')]: 'periorbital', [C('orbital')]: ['movement'] };
     expect(has(cell, eye, /Orbital cellulitis suspected/)).toBe(true);
+    expect(has(cell, eye, /CT of the orbits and sinuses if available/)).toBe(true);
+    expect(has(cell, eye, /CT of the orbits if available/)).toBe(true);
     expect(ids(cell, eye)).toEqual([]);
   });
   it('marks the edge and elevates', () => {

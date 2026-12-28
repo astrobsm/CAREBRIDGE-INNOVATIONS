@@ -43,14 +43,33 @@ describe('usable blood flow', () => {
     expect(usableFlow(withFlow({ abi: 1.6, toePressure: 25 }))).toMatchObject({ source: 'toe_pressure', abi: 0.3 });
   });
 
-  it('a TBI of 0.70 or more reads as normal; under 0.70 asks for a toe pressure', () => {
+  it('grades a TBI by the owner bands (27 Dec): 0.70+ normal, 0.50-0.69 mild, 0.30-0.49 moderate, under 0.30 severe', () => {
     expect(usableFlow(withFlow({ tbi: 0.8 }))).toMatchObject({ source: 'tbi', abi: 1.0 });
-    expect(usableFlow(withFlow({ tbi: 0.5 }))).toBeUndefined();
-    expect(calculateLimbSalvageScore(withFlow({ tbi: 0.5 })).missingInputs?.some(m => /TBI under 0.70/.test(m))).toBe(true);
+    expect(usableFlow(withFlow({ tbi: 0.7 }))).toMatchObject({ source: 'tbi', abi: 1.0 });
+    expect(usableFlow(withFlow({ tbi: 0.69 }))).toMatchObject({ source: 'tbi', abi: 0.7 });
+    expect(usableFlow(withFlow({ tbi: 0.5 }))).toMatchObject({ source: 'tbi', abi: 0.7 });
+    expect(usableFlow(withFlow({ tbi: 0.49 }))).toMatchObject({ source: 'tbi', abi: 0.5 });
+    expect(usableFlow(withFlow({ tbi: 0.3 }))).toMatchObject({ source: 'tbi', abi: 0.5 });
+    expect(usableFlow(withFlow({ tbi: 0.29 }))).toMatchObject({ source: 'tbi', abi: 0.3 });
+    expect(usableFlow(withFlow({ tbi: 0 }))).toBeUndefined();
+    // No toe pressure needed: nothing about blood flow is listed as missing.
+    expect(calculateLimbSalvageScore(withFlow({ tbi: 0.5 })).missingInputs?.some(m => /^ABI/.test(m))).toBe(false);
+    // A TBI scores like the ABI band of its grade.
+    expect(calculateLimbSalvageScore(withFlow({ tbi: 0.2 })).ischemiaScore).toBe(calculateLimbSalvageScore(withFlow({ abi: 0.3 })).ischemiaScore);
+  });
+
+  it('order: a compressible ABI first, then a toe pressure, then the TBI', () => {
+    expect(usableFlow(withFlow({ abi: 0.9, toePressure: 20, tbi: 0.2 }))?.source).toBe('abi');
+    expect(usableFlow(withFlow({ toePressure: 70, tbi: 0.2 }))?.source).toBe('toe_pressure');
+    expect(usableFlow(withFlow({ abi: 1.6, tbi: 0.4 }))).toMatchObject({ source: 'tbi', abi: 0.5 });
+  });
+
+  it('calcified ankle vessels do not bar revascularisation when the TBI decides', () => {
+    expect(decide(withFlow({ tbi: 0.4, calcification: true })).management).toBe(decide(withFlow({ tbi: 0.4, calcification: false })).management);
   });
 
   it('lists what is missing when nothing usable is measured', () => {
-    expect(calculateLimbSalvageScore(withFlow({})).missingInputs?.[0]).toMatch(/^ABI or toe pressure/);
+    expect(calculateLimbSalvageScore(withFlow({})).missingInputs?.[0]).toMatch(/^ABI, toe pressure or TBI/);
     expect(calculateLimbSalvageScore(withFlow({ abi: 1.6 })).missingInputs?.[0]).toMatch(/^ABI above 1.40 is non-compressible/);
   });
 

@@ -1,6 +1,6 @@
 /**
- * Venous leg ulcer review — a condition review (DRAFT: not yet
- * owner-confirmed). Opened from "Open with this patient"; the treatment plan
+ * Venous leg ulcer review — a condition review (owner-confirmed 27 Dec
+ * 2026). Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
  * Follows SIGN 120 (2010), NICE CKS leg ulcer – venous (2023) and the

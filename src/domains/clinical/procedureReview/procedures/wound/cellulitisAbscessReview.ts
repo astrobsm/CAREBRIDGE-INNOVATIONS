@@ -1,6 +1,7 @@
 /**
- * Cellulitis / skin abscess review — a condition review (DRAFT: not yet
- * owner-confirmed). Opened from "Open with this patient"; the treatment plan
+ * Cellulitis / skin abscess review — a condition review (owner-confirmed
+ * 27 Dec 2026; red flags start empirical IV antibiotics while surgery is
+ * arranged, owner 27 Dec). Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
  * Severity by the Eron classification (CREST 2005) — it decides oral or IV
@@ -138,7 +139,7 @@ const SEVERITY: EncounterSection = {
       id: f('orbital'), label: 'Eye signs (tick each present)', kind: 'multiselect', showWhen: { field: f('site'), equals: ['periorbital', 'face'] },
       options: [
         { value: 'none', label: 'None: eye moves freely, vision normal' },
-        { value: 'proptosis', label: 'Eye pushed forward', flag: 'red', flagReason: 'Orbital cellulitis: same-day ophthalmology and ENT, CT of the orbits.' },
+        { value: 'proptosis', label: 'Eye pushed forward', flag: 'red', flagReason: 'Orbital cellulitis: same-day ophthalmology and ENT, CT of the orbits if available.' },
         { value: 'movement', label: 'Pain or double vision on moving the eye', flag: 'red', flagReason: 'Orbital cellulitis: same-day ophthalmology and ENT.' },
         { value: 'vision', label: 'Vision reduced or colours look washed out', flag: 'red', flagReason: 'Threat to sight: emergency ophthalmology.' },
       ],
@@ -258,11 +259,11 @@ const urgent: PlanRule = ctx => {
   const lines: RuleLine[] = [];
   const flags = nstiFlags(ctx);
   if (necrotising(ctx)) {
-    lines.push(L('Possible necrotising soft-tissue infection: surgical review now and emergency debridement; complete the necrotising soft-tissue infection review (LRINEC)',
+    lines.push(L('Possible necrotising soft-tissue infection: surgical review now and emergency debridement; start the empirical IV antibiotics at once while surgery is arranged; complete the necrotising soft-tissue infection review (LRINEC)',
       `Red flags: ${flags.length ? flags.join(', ') : 'necrotising features recorded'} (${CELLULITIS_BASIS})`, 'urgent'));
   }
   if (orbitalSigns(ctx)) {
-    lines.push(L('Orbital cellulitis suspected: same-day ophthalmology and ENT; CT of the orbits and sinuses', `Eye signs with cellulitis near the eye (${CELLULITIS_BASIS})`, 'urgent'));
+    lines.push(L('Orbital cellulitis suspected: same-day ophthalmology and ENT; CT of the orbits and sinuses if available', `Eye signs with cellulitis near the eye (${CELLULITIS_BASIS})`, 'urgent'));
   }
   if (eronOf(ctx) === 'III' || eronOf(ctx) === 'IV' || iwii(ctx) >= 4) {
     lines.push(L('Admit for IV antibiotics; sepsis screen (lactate, blood cultures before the first dose) and the sepsis bundle if criteria are met', `${eronOf(ctx) ? `Eron ${eronOf(ctx)}` : 'Systemic infection'} (${ERON})`, 'urgent'));

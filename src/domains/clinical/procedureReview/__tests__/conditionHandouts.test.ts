@@ -12,7 +12,7 @@ import { CONDITION_REVIEWS } from '../condition/catalog';
 import {
   buildConditionHandout, conditionHandoutKey, durationText, handoutCups, handoutMedicines, medicineLine, plainQty,
 } from '../condition/handout';
-import { CONDITION_HANDOUT_MODULES, CONDITION_TEXT, SHARED_TEXT } from '../condition/handoutText';
+import { CONDITION_HANDOUT_MODULES, CONDITION_HANDOUT_WORDING_CONFIRMED, CONDITION_TEXT, SHARED_TEXT } from '../condition/handoutText';
 import { HANDOUT_LANGUAGES, type HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 import { HANDOUT_FONT_COVERS } from '../../../wounds/sickleUlcer/fonts/notoSansSubset';
 import { handoutFileName, handoutPdfText, renderHandoutPdf } from '../../../wounds/sickleUlcer/handoutPdf';
@@ -73,7 +73,9 @@ describe('every condition review has a handout in every language', () => {
         const h = buildConditionHandout({ moduleId: id, language: l, plan: out(id, {}).plan, cups: null, dosesConfirmed: false })!;
         expect(h.title, `${id} ${l}`).toBe(CONDITION_TEXT[CONDITION_HANDOUT_MODULES[id]][l].title);
         expect(h.sections[0].bullets[0]).toBe(CONDITION_TEXT[CONDITION_HANDOUT_MODULES[id]][l].what);
-        expect(h.notes).toContain('Draft wording: check it before giving it to the patient.');
+        const draft = !CONDITION_HANDOUT_WORDING_CONFIRMED[CONDITION_HANDOUT_MODULES[id]];
+        expect(h.notes.includes('Draft wording: check it before giving it to the patient.'), `${id} ${l}`).toBe(draft);
+        // Translations always keep the fluent-speaker check, confirmed English wording or not.
         if (l !== 'en') expect(h.notes).toContain('Have a fluent speaker check this before use.');
       }
     }
