@@ -5,14 +5,15 @@
  * it used to be silently read as 100 mL/min and 70 kg.
  */
 import { finiteOrNull } from '../../report/format';
-import { toSex } from '../calculationEngine';
+import { sexOrBlank } from '../calculationEngine';
 import type { PatientCalculatorInfo } from '../../types';
 
 export interface BnfInputs {
   gfr: number | null;
   weightKg: number | null;
   ageYears: number | null;
-  sex: 'male' | 'female';
+  /** Blank when not recorded: never assumed male. */
+  sex: 'male' | 'female' | '';
   errors: string[];
 }
 
@@ -33,7 +34,7 @@ export function parseBnfInputs(raw: { gfr: string; weight: string }, patientInfo
     gfr,
     weightKg,
     ageYears: age !== null && age > 0 && age <= 120 ? age : null,
-    sex: toSex(patientInfo?.gender),
+    sex: sexOrBlank(patientInfo?.gender),
     errors,
   };
 }

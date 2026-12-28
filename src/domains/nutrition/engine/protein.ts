@@ -11,11 +11,14 @@ import { ACTIVE_NUTRITION_CONFIG } from './config';
 import type { NutritionConfig, NumericRange } from './config/types';
 import { computed, notComputable, positive, r0, type Estimate, type Range } from './estimate';
 import { catabolicStates, type ClinicalContext, type NutritionPatient } from './types';
+import {
+  BURN_CKD_METHOD, BURN_CKD_PROTEIN_G_PER_KG, BURN_CKD_WARNING, WOUND_CKD_METHOD, WOUND_CKD_STAGE_UNKNOWN_WARNING, WOUND_CKD_WARNING, CKD_STAGE_3_WARNING, CKD_STAGE_UNKNOWN_WARNING,
+} from './burnKidneyProtein';
 
 const C = ACTIVE_NUTRITION_CONFIG;
 
 export interface ProteinEstimate extends Estimate<number | Range> {
-  id: 'ward' | 'icu' | 'burns_wounds' | 'obese_icu' | 'ckd_non_dialysis' | 'liver';
+  id: 'ward' | 'icu' | 'burns_wounds' | 'obese_icu' | 'ckd_non_dialysis' | 'liver' | 'burns_ckd';
   /** g/kg/day applied, and the weight it was applied to. */
   gPerKg: NumericRange | { low: number; high: null };
   weightBasis: 'actual' | 'ideal' | 'adjusted' | null;
@@ -55,6 +58,19 @@ export function estimateProtein(req: ProteinRequest, config: NutritionConfig = C
   const obese = bmi !== null && bmi >= obeseFrom;
   const obesityUnknownWarn = w && bmi === null ? ['Height unknown: obesity cannot be excluded, so the weight basis may be wrong.'] : [];
 
+  // Burn or large wound + CKD stage 4–5 not on dialysis (owner-confirmed 28 Dec 2026, burnKidneyProtein.ts): neither
+  // the burn/wound range nor the kidney restriction, on the ward or in ICU. Another or unknown stage keeps the range, with a warning.
+  const burn = catabolic.includes('burns');
+  if (burnsOrWound && ctx.ckdNonDialysis && ctx.ckdStage4to5 === true) {
+    return [make('burns_ckd', burn ? BURN_CKD_METHOD : WOUND_CKD_METHOD, { ...BURN_CKD_PROTEIN_G_PER_KG }, obese ? 'adjusted' : 'actual', obese ? adj : w,
+      [P.burnsAndLargeWounds.sourceId, P.ckdNonDialysis.sourceId],
+      { warnings: [burn ? BURN_CKD_WARNING : WOUND_CKD_WARNING, ...obesityUnknownWarn], assumptions: obese ? [`BMI ${bmi} ≥ ${obeseFrom}: adjusted body weight ${adj} kg used.`] : [],
+        missing: obese ? ['sex'] : ['weightKg'] })];
+  }
+  const kidneyWithWound = !ctx.ckdNonDialysis || !burnsOrWound ? []
+    : burn ? [ctx.ckdStage4to5 === false ? CKD_STAGE_3_WARNING : CKD_STAGE_UNKNOWN_WARNING]
+    : [ctx.ckdStage4to5 === false ? 'Kidney disease not on dialysis with a large wound: the wound protein range is shown; physician to confirm.' : WOUND_CKD_STAGE_UNKNOWN_WARNING];
+
   // ICU
   if (ctx.setting === 'icu') {
     if (obese) {
@@ -64,7 +80,8 @@ export function estimateProtein(req: ProteinRequest, config: NutritionConfig = C
     }
     const out = [make('icu', 'Critically ill (ESPEN 2019)', { low: P.icu.value.minGPerKg, high: null }, 'actual', w, [P.icu.sourceId],
       { warnings: obesityUnknownWarn })];
-    if (burnsOrWound) out.push(make('burns_wounds', 'Burns / large or heavily exuding wounds', P.burnsAndLargeWounds.value, 'actual', w, [P.burnsAndLargeWounds.sourceId]));
+    if (burnsOrWound) out.push(make('burns_wounds', 'Burns / large or heavily exuding wounds', P.burnsAndLargeWounds.value, 'actual', w, [P.burnsAndLargeWounds.sourceId],
+      { warnings: kidneyWithWound }));
     return out;
   }
 
@@ -75,7 +92,8 @@ export function estimateProtein(req: ProteinRequest, config: NutritionConfig = C
 
   if (burnsOrWound) {
     return [make('burns_wounds', 'Burns / large or heavily exuding wounds', P.burnsAndLargeWounds.value, wardBasis, wardKg,
-      [P.burnsAndLargeWounds.sourceId, ...(obese ? [P.wardObeseAdjustedFromBmi.sourceId] : [])], wardExtra)];
+      [P.burnsAndLargeWounds.sourceId, ...(obese ? [P.wardObeseAdjustedFromBmi.sourceId] : [])],
+      { ...wardExtra, warnings: [...kidneyWithWound, ...wardExtra.warnings] })];
   }
   if (ctx.ckdNonDialysis) {
     if (catabolic.length) {

@@ -15,6 +15,7 @@
 import { ACTIVE_NUTRITION_CONFIG } from './config';
 import type { NutritionConfig } from './config/types';
 import { computed, notComputable, positive, r0, type Estimate, type Range } from './estimate';
+import { BURN_CKD_METHOD, BURN_CKD_PROTEIN_G_PER_KG, BURN_CKD_WARNING, WOUND_CKD_METHOD, WOUND_CKD_STAGE_UNKNOWN_WARNING, WOUND_CKD_WARNING, CKD_STAGE_3_WARNING, CKD_STAGE_UNKNOWN_WARNING } from './burnKidneyProtein';
 
 const C = ACTIVE_NUTRITION_CONFIG;
 
@@ -28,6 +29,8 @@ export interface WoundTargetInput {
   majorBurn?: boolean;
   /** eGFR low and not on dialysis: the protocol says reduce protein, with the physician / dietitian. */
   ckdNonDialysis?: boolean;
+  /** With ckdNonDialysis: true = eGFR under 30, false = 30 or more, absent = not known (major burn / large wound protein, owner 28 Dec 2026). */
+  ckdStage4to5?: boolean;
   /** For a child: the age-based energy requirement (kcal/day) from a paediatric reference or dietitian. */
   childAgeBasedKcal?: number | null;
 }
@@ -107,12 +110,16 @@ export function woundNutritionTargets(i: WoundTargetInput, config: NutritionConf
   }
 
   if (group === 'adult_major_burn') {
-    const g = P.adultMajorBurn.proteinGPerKg;
+    // CKD stage 4–5 not on dialysis: 1.0–1.3 g/kg, not the burn range (DRAFT, burnKidneyProtein.ts).
+    const kidney45 = !!i.ckdNonDialysis && i.ckdStage4to5 === true;
+    const g = kidney45 ? BURN_CKD_PROTEIN_G_PER_KG : P.adultMajorBurn.proteinGPerKg;
+    const method = kidney45 ? BURN_CKD_METHOD : 'Adult, major burn';
+    const pWarn = !i.ckdNonDialysis ? [] : [kidney45 ? BURN_CKD_WARNING : i.ckdStage4to5 === false ? CKD_STAGE_3_WARNING : CKD_STAGE_UNKNOWN_WARNING];
     return {
       group, notes,
       energy: none('kcal/day', 'Adult, major burn', 'Specialist estimate (often higher)', [], ['Specialist estimate (often higher): use the burns energy calculator / dietitian.']),
-      protein: w === null ? none('g/day', 'Adult, major burn', `${g.low}–${g.high} g/kg/day`, ['weightKg'])
-        : computed<Range>(config, { low: r0(g.low * w), high: r0(g.high * w) }, { unit: 'g/day', method: 'Adult, major burn', formula: `${g.low}–${g.high} g/kg/day × ${w} kg`, sourceIds: src, inputsUsed }),
+      protein: w === null ? none('g/day', method, `${g.low}–${g.high} g/kg/day`, ['weightKg'], pWarn)
+        : computed<Range>(config, { low: r0(g.low * w), high: r0(g.high * w) }, { unit: 'g/day', method, formula: `${g.low}–${g.high} g/kg/day × ${w} kg`, sourceIds: src, inputsUsed, warnings: pWarn }),
       fluid: none('mL/day', 'Adult, major burn', 'Per burn protocol', [], ['Per burn protocol (resuscitation and losses are not a maintenance figure).']),
     };
   }
@@ -128,14 +135,22 @@ export function woundNutritionTargets(i: WoundTargetInput, config: NutritionConf
     };
   }
   const kcal = { low: r0(A.kcalPerKg.low * w), high: r0(A.kcalPerKg.high * w) };
-  const proteinHigh = i.largeOrDeepWound ? A.proteinLargeDeepUpToGPerKg : A.proteinGPerKg.high;
-  const proteinWarnings = i.ckdNonDialysis ? ['Kidney disease: reduce protein if eGFR is low and not on dialysis; involve the physician or dietitian.'] : [];
+  // A large or deep wound with CKD stage 4–5 not on dialysis: 1.0–1.3 g/kg (owner, 28 Dec 2026), as for a burn.
+  const kidneyWound = !!i.largeOrDeepWound && !!i.ckdNonDialysis && i.ckdStage4to5 === true;
+  const proteinLow = kidneyWound ? BURN_CKD_PROTEIN_G_PER_KG.low : A.proteinGPerKg.low;
+  const proteinHigh = kidneyWound ? BURN_CKD_PROTEIN_G_PER_KG.high : i.largeOrDeepWound ? A.proteinLargeDeepUpToGPerKg : A.proteinGPerKg.high;
+  // The protocol's own kidney line stays; a large wound at an unknown stage also says what eGFR under 30 means.
+  const protocolKidney = 'Kidney disease: reduce protein if eGFR is low and not on dialysis; involve the physician or dietitian.';
+  const proteinWarnings = !i.ckdNonDialysis ? []
+    : kidneyWound ? [WOUND_CKD_WARNING]
+    : i.largeOrDeepWound && i.ckdStage4to5 === undefined ? [protocolKidney, WOUND_CKD_STAGE_UNKNOWN_WARNING]
+    : [protocolKidney];
   return {
     group, notes,
     energy: computed<Range>(config, kcal, { unit: 'kcal/day', method: 'Adult, chronic wound or malnourished', formula: `${A.kcalPerKg.low}–${A.kcalPerKg.high} kcal/kg/day × ${w} kg`, sourceIds: [...src, 'npiap2019'], inputsUsed }),
-    protein: computed<Range>(config, { low: r0(A.proteinGPerKg.low * w), high: r0(proteinHigh * w) }, {
-      unit: 'g/day', method: 'Adult, chronic wound or malnourished',
-      formula: `${A.proteinGPerKg.low}–${proteinHigh} g/kg/day × ${w} kg${i.largeOrDeepWound ? ' (up to 2 g/kg for large or deep wounds)' : ''}`,
+    protein: computed<Range>(config, { low: r0(proteinLow * w), high: r0(proteinHigh * w) }, {
+      unit: 'g/day', method: kidneyWound ? WOUND_CKD_METHOD : 'Adult, chronic wound or malnourished',
+      formula: `${proteinLow}–${proteinHigh} g/kg/day × ${w} kg${i.largeOrDeepWound && !kidneyWound ? ' (up to 2 g/kg for large or deep wounds)' : ''}`,
       sourceIds: [...src, 'npiap2019'], inputsUsed, warnings: proteinWarnings,
     }),
     fluid: computed<Range>(config, { low: r0(kcal.low * A.fluidMlPerKcal), high: r0(kcal.high * A.fluidMlPerKcal) }, {

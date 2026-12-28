@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { TrendingUp, Calculator, AlertCircle, Target, Apple } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
-import { toSex } from '../../engine/calculationEngine';
+import { SEX_NEEDED, sexOrBlank } from '../../engine/calculationEngine';
 import {
   GAIN_ACTIVITY, GAIN_RATES, computeWeightGain, weightGainDays, weightGainReport,
   type WeightGainInput, type WeightGainResult,
@@ -25,7 +25,7 @@ export default function WeightGainCalculator({ patientInfo }: Props) {
   const [height, setHeight] = useState(patientInfo.height || '');
   const [age, setAge] = useState(patientInfo.age || '');
   // Elderly categories fold into sex: an elderly man uses the male equation.
-  const [gender, setGender] = useState<'male' | 'female'>(toSex(patientInfo.gender));
+  const [gender, setGender] = useState<'male' | 'female' | ''>(sexOrBlank(patientInfo.gender));
   const [activityLevel, setActivityLevel] = useState<string>('light');
   const [gainRate, setGainRate] = useState<string>('moderate');
 
@@ -43,6 +43,7 @@ export default function WeightGainCalculator({ patientInfo }: Props) {
   const gainRates = GAIN_RATES;
 
   const calculate = () => {
+    if (!gender) { setErrors([SEX_NEEDED]); setResult(null); return; }
     const input: WeightGainInput = {
       currentWeightKg: currentWeight, targetWeightKg: targetWeight, heightCm: height, ageYears: age,
       sex: gender, activityLevel, rate: gainRate,
@@ -144,9 +145,10 @@ export default function WeightGainCalculator({ patientInfo }: Props) {
           <label className="block text-sm font-semibold text-gray-700 mb-2">Gender</label>
           <select
             value={gender}
-            onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+            onChange={(e) => setGender(e.target.value as 'male' | 'female' | '')}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent text-gray-900"
           >
+            <option value="">Select sex</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
           </select>

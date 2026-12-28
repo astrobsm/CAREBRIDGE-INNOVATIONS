@@ -3,7 +3,7 @@
  * PatientCalculatorInfo (strings, and a gender that folds in "elderly").
  */
 import type { PatientCalculatorInfo } from '../types';
-import { toSex } from '../engine/calculationEngine';
+import { sexOrNull } from '../engine/calculationEngine';
 import type { ReportPatient } from './types';
 
 /** The hub's patient as a report patient. Values entered in a calculator override the banner's. */
@@ -22,7 +22,7 @@ export function patientInfoToReportPatient(
     diagnosis: info.diagnosis?.trim() || undefined,
     comorbidities: info.comorbidities?.length ? info.comorbidities : undefined,
     ageYears: overrides.ageYears ?? n(info.age),
-    sex: overrides.sex ?? (info.name || info.age ? toSex(info.gender) : undefined),
+    sex: overrides.sex ?? (sexOrNull(info.gender) ?? undefined),
     weightKg: overrides.weightKg ?? n(info.weight),
     heightCm: overrides.heightCm ?? n(info.height),
   };

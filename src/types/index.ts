@@ -5800,7 +5800,8 @@ export interface SubstanceUseAssessment {
   // Patient Context
   demographics: {
     age: number;
-    sex: 'male' | 'female';
+    /** '' when the patient record has no sex: never assumed. */
+    sex: 'male' | 'female' | '';
     weight: number;
     occupation?: string;
   };

@@ -94,7 +94,7 @@ export function buildPlanTargets(input: TargetsInput, config: PlannerConfig = AC
     if (typeof v === 'number') {
       protein = { min: v };
       derivation.push(`Protein ≥ ${v} g/day: ${p.method} (${p.formula}).`);
-    } else if (p.id === 'ckd_non_dialysis') {
+    } else if (p.id === 'ckd_non_dialysis' || p.id === 'burns_ckd') {
       protein = { min: v.low, max: v.high };
       derivation.push(`Protein ${v.low}–${v.high} g/day: ${p.method}; the upper end is kept as a ceiling.`);
     } else if (direction === 'loss' || catabolic.length) {

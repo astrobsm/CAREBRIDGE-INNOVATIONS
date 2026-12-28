@@ -99,7 +99,8 @@ export default function BnfDrugPanel({ weightKg, ageYears, sex, gfr, patient }: 
       </div>
 
       <div className="flex flex-wrap gap-4 text-sm">
-        {sex === 'female' && (
+        {/* Shown unless the patient is recorded male: an unknown sex may be pregnant. */}
+        {sex !== 'male' && (
           <>
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={pregnant} onChange={e => setPregnant(e.target.checked)} /> Pregnant

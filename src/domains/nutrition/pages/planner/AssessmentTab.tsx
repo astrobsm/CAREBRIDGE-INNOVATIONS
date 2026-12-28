@@ -87,7 +87,8 @@ export function PatientContextFields({ patient, context, onPatient, onContext }:
         {box('On dialysis', !!p.dialysis, v => onPatient({ ...p, dialysis: v }))}
         {box('Parenteral nutrition', !!p.parenteralNutrition, v => onPatient({ ...p, parenteralNutrition: v }))}
         {box('Diabetes', !!c.diabetes, v => onContext({ ...c, diabetes: v }))}
-        {box('CKD (not on dialysis)', !!c.ckdNonDialysis, v => onContext({ ...c, ckdNonDialysis: v }))}
+        {box('CKD (not on dialysis)', !!c.ckdNonDialysis, v => onContext({ ...c, ckdNonDialysis: v, ...(v ? {} : { ckdStage4to5: undefined }) }))}
+        {c.ckdNonDialysis && box('CKD stage 4–5 (eGFR under 30)', !!c.ckdStage4to5, v => onContext({ ...c, ckdStage4to5: v }))}
         {box('Major wound', !!c.majorWound, v => onContext({ ...c, majorWound: v }))}
         {box('Large / heavily exuding wound', !!c.largeOrHeavilyExudingWound, v => onContext({ ...c, largeOrHeavilyExudingWound: v }))}
         {box('Sepsis', !!c.sepsis, v => onContext({ ...c, sepsis: v }))}

@@ -12,6 +12,7 @@
  * team or dietitian, not raised).
  */
 import { woundNutritionTargets } from '../../../nutrition/engine';
+import { WOUND_CKD_WARNING } from '../../../nutrition/engine/burnKidneyProtein';
 import type { PlanContext, PlanContribution, RuleLine } from '../types';
 import { G, L } from '../ruleKit';
 import type { ConditionInputs } from './inputs';
@@ -49,6 +50,7 @@ export function conditionMeals(ctx: PlanContext, i: ConditionInputs, spec: Condi
     const t = woundNutritionTargets({
       ageYears: i.ageYears, weightKg: i.weightKg, largeOrDeepWound: spec.largeOrDeepWound?.(ctx) ?? false,
       ckdNonDialysis: i.kidney === 'ckd_3' || i.kidney === 'ckd_4_5',
+      ...(i.kidney === 'ckd_4_5' ? { ckdStage4to5: true } : i.kidney === 'ckd_3' ? { ckdStage4to5: false } : {}),
     });
     const e = t.energy.value, p = t.protein.value;
     if (!e || !p) return no('the targets could not be set.');
@@ -67,7 +69,9 @@ export function conditionNutrition(ctx: PlanContext, i: ConditionInputs, spec: C
   const items: RuleLine[] = [];
   if (m.kcal && m.proteinG) {
     items.push(L(`Energy ${m.kcal[0]}–${m.kcal[1]} kcal and protein ${m.proteinG[0]}–${m.proteinG[1]} g a day while the wound heals; a protein food at every meal`,
-      m.why ?? `Wound-clinic nutrition targets for ${i.weightKg} kg${spec.largeOrDeepWound?.(ctx) ? ' (large or deep wound: protein up to 2 g/kg)' : ''} (practice wound protocol; NPIAP/EPUAP 2019)`));
+      m.why ?? (spec.largeOrDeepWound?.(ctx) && i.kidney === 'ckd_4_5'
+        ? `Wound-clinic nutrition targets for ${i.weightKg} kg. ${WOUND_CKD_WARNING}`
+        : `Wound-clinic nutrition targets for ${i.weightKg} kg${spec.largeOrDeepWound?.(ctx) ? ' (large or deep wound: protein up to 2 g/kg)' : ''} (practice wound protocol; NPIAP/EPUAP 2019)`)));
   }
   items.push(m.allowed
     ? L(`7-day meal plan from local foods (build it on the plan step)${m.diabetes ? ', planned for diabetes: regular meals, starchy foods in measured portions, no sugary drinks' : ''}${m.ckd ? '; kidney disease: potassium and salt checked with the dietitian' : ''}`,

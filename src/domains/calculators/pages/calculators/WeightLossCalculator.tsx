@@ -4,7 +4,7 @@
 import { useMemo, useState } from 'react';
 import { TrendingDown, Calculator, AlertCircle, Target, Activity, UtensilsCrossed } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
-import { toSex } from '../../engine/calculationEngine';
+import { SEX_NEEDED, sexOrBlank } from '../../engine/calculationEngine';
 import {
   LOSS_ACTIVITY, LOSS_RATES, computeWeightLoss, weightLossDays, weightLossReport,
   type WeightLossInput, type WeightHubResult,
@@ -25,7 +25,7 @@ export default function WeightLossCalculator({ patientInfo }: Props) {
   const [height, setHeight] = useState(patientInfo.height || '');
   const [age, setAge] = useState(patientInfo.age || '');
   // Elderly categories fold into sex: an elderly man uses the male equation.
-  const [gender, setGender] = useState<'male' | 'female'>(toSex(patientInfo.gender));
+  const [gender, setGender] = useState<'male' | 'female' | ''>(sexOrBlank(patientInfo.gender));
   const [activityLevel, setActivityLevel] = useState<string>('sedentary');
   const [timeframe, setTimeframe] = useState<string>('moderate'); // rate of loss
 
@@ -38,6 +38,7 @@ export default function WeightLossCalculator({ patientInfo }: Props) {
   const lossRates = LOSS_RATES;
 
   const calculate = () => {
+    if (!gender) { setErrors([SEX_NEEDED]); setResult(null); return; }
     const input: WeightLossInput = {
       currentWeightKg: currentWeight, targetWeightKg: targetWeight, heightCm: height, ageYears: age,
       sex: gender, activityLevel, rate: timeframe,
@@ -139,9 +140,10 @@ export default function WeightLossCalculator({ patientInfo }: Props) {
           <label className="block text-sm font-semibold text-gray-700 mb-2">Gender</label>
           <select
             value={gender}
-            onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+            onChange={(e) => setGender(e.target.value as 'male' | 'female' | '')}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent text-gray-900"
           >
+            <option value="">Select sex</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
           </select>

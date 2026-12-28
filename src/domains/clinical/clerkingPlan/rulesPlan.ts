@@ -361,7 +361,8 @@ function protocolLines(f: PatientFacts, s: WoundSignals, templates: ConditionTem
 // ── Nutrition (engine) ─────────────────────────────────────────────────────
 
 function nutritionLines(f: PatientFacts, s: WoundSignals): TemplateLine[] {
-  const t = woundNutritionTargets({ ageYears: f.ageYears, weightKg: f.weightKg, largeOrDeepWound: s.largeOrDeep, majorBurn: s.majorBurn, ckdNonDialysis: f.ckd });
+  const t = woundNutritionTargets({ ageYears: f.ageYears, weightKg: f.weightKg, largeOrDeepWound: s.largeOrDeep, majorBurn: s.majorBurn, ckdNonDialysis: f.ckd,
+    ...(f.labs.egfr != null ? { ckdStage4to5: f.labs.egfr < 30 } : {}) });
   const fmt = (e: typeof t.energy) => (e.value ? (e.value.low === e.value.high ? `${e.value.low} ${e.unit}` : `${e.value.low}–${e.value.high} ${e.unit}`) : null);
   const one = (k: 'energy' | 'protein' | 'fluid', label: string): TemplateLine => {
     const e = t[k];

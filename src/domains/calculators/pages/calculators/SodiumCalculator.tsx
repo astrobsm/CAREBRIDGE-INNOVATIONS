@@ -6,6 +6,7 @@
 // electrolyte engine the Bedside calculator uses (engine/hub/sodium.ts).
 
 import { useMemo, useState } from 'react';
+import { SEX_NEEDED } from '../../engine/calculationEngine';
 import { Calculator, AlertCircle, FileText } from 'lucide-react';
 import { PatientCalculatorInfo, VolumeStatus, Gender } from '../../types';
 import { CalcFieldChips } from '../../requests/calcRequests';
@@ -27,7 +28,7 @@ export default function SodiumCalculator({ patientInfo }: Props) {
   const [currentNa, setCurrentNa] = useState('');
   const [targetNa, setTargetNa] = useState('140');
   const [weight, setWeight] = useState(patientInfo.weight || '');
-  const [gender, setGender] = useState<Gender>(patientInfo.gender || 'male');
+  const [gender, setGender] = useState<Gender | ''>(patientInfo.gender);
   const [volumeStatus, setVolumeStatus] = useState<VolumeStatus>('euvolemic');
   const [isAcute, setIsAcute] = useState(false);
   const [hasSymptoms, setHasSymptoms] = useState(false);
@@ -35,6 +36,7 @@ export default function SodiumCalculator({ patientInfo }: Props) {
   const [errors, setErrors] = useState<string[]>([]);
 
   const calculateSodium = () => {
+    if (!gender) { setErrors([SEX_NEEDED]); setResult(null); return; }
     const age = Number(patientInfo.age);
     const r = computeSodium({
       currentNa, targetNa, weight, gender, volumeStatus, isAcute, hasSymptoms,
@@ -124,10 +126,11 @@ export default function SodiumCalculator({ patientInfo }: Props) {
           </label>
           <select
             value={gender}
-            onChange={(e) => setGender(e.target.value as Gender)}
+            onChange={(e) => setGender(e.target.value as Gender | '')}
             className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900"
             title="Select patient category"
           >
+            <option value="">Select patient category</option>
             <option value="male">Adult Male (TBW: 60%)</option>
             <option value="female">Adult Female (TBW: 50%)</option>
             <option value="elderly-male">Elderly Male (TBW: 50%)</option>

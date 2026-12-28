@@ -2,6 +2,7 @@
 // CKD-EPI and Cockcroft-Gault with CKD Staging
 
 import { useMemo, useState } from 'react';
+import { SEX_NEEDED, sexOrBlank } from '../../engine/calculationEngine';
 import { Calculator, Activity } from 'lucide-react';
 import { PatientCalculatorInfo } from '../../types';
 import { CalcFieldChips } from '../../requests/calcRequests';
@@ -21,9 +22,7 @@ export default function GFRCalculator({ patientInfo }: Props) {
   const [creatinineUnit, setCreatinineUnit] = useAnalyteUnit('creatinine');
   const [weightUnit, setWeightUnit] = useAnalyteUnit('weight');
   const [age, setAge] = useState(patientInfo.age || '');
-  const [gender, setGender] = useState<'male' | 'female'>(
-    patientInfo.gender === 'female' || patientInfo.gender === 'elderly-female' ? 'female' : 'male'
-  );
+  const [gender, setGender] = useState<'male' | 'female' | ''>(sexOrBlank(patientInfo.gender));
   // The patient's weight is in kg: shown in the chosen unit.
   const [weight, setWeight] = useState(() => convertText('weight', patientInfo.weight || '', 'kg', weightUnit));
   // Under 18 the eGFR is the bedside Schwartz equation, which needs the height (cm).
@@ -34,6 +33,7 @@ export default function GFRCalculator({ patientInfo }: Props) {
   const [errors, setErrors] = useState<string[]>([]);
 
   const calculateGFR = () => {
+    if (!gender) { setErrors([SEX_NEEDED]); setResult(null); return; }
     // computeGfr takes creatinine in mg/dL or µmol/L and weight in kg.
     const r = computeGfr({
       creatinine, creatinineUnit: creatinineUnit === 'mg/dL' ? 'mg/dL' : 'umol/L', age, gender,
@@ -113,10 +113,11 @@ export default function GFRCalculator({ patientInfo }: Props) {
           </label>
           <select
             value={gender}
-            onChange={(e) => setGender(e.target.value as 'male' | 'female')}
+            onChange={(e) => setGender(e.target.value as 'male' | 'female' | '')}
             className="w-full px-3 sm:px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-sky-500 focus:border-transparent text-gray-900 text-sm"
             title="Select gender"
           >
+            <option value="">Select sex</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
           </select>

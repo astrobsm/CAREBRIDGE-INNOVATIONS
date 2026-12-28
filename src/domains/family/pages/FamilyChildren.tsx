@@ -13,7 +13,7 @@ export default function FamilyChildren() {
   const [children, setChildren] = useState<Child[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ first_name: '', last_name: '', date_of_birth: '', gender: 'male' as 'male'|'female', stipend: '' });
+  const [form, setForm] = useState({ first_name: '', last_name: '', date_of_birth: '', gender: '' as 'male'|'female'|'', stipend: '' }); // sex chosen, never pre-filled
   const [busy, setBusy] = useState(false);
   const [credChild, setCredChild] = useState<Child | null>(null);
   const [credForm, setCredForm] = useState({ username: '', pin: '', pin2: '' });
@@ -37,6 +37,7 @@ export default function FamilyChildren() {
   async function addChild(e: React.FormEvent) {
     e.preventDefault();
     if (!form.first_name || !form.date_of_birth) return;
+    if (!form.gender) { toast.error('Choose boy or girl'); return; }
     setBusy(true);
     const fam = getFamilyClient();
     const ins = await fam.from('children').insert({
@@ -53,7 +54,7 @@ export default function FamilyChildren() {
       base_stipend: Number(form.stipend) || 0,
     });
     toast.success('Child added');
-    setForm({ first_name: '', last_name: '', date_of_birth: '', gender: 'male', stipend: '' });
+    setForm({ first_name: '', last_name: '', date_of_birth: '', gender: '', stipend: '' });
     setShowForm(false);
     setBusy(false);
     load();
@@ -133,8 +134,8 @@ export default function FamilyChildren() {
               <input type="date" className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" value={form.date_of_birth} onChange={(e)=>setForm({...form, date_of_birth:e.target.value})} required />
             </label>
             <label className="text-sm">Gender
-              <select className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" value={form.gender} onChange={(e)=>setForm({...form, gender:e.target.value as 'male'|'female'})}>
-                <option value="male">Male</option><option value="female">Female</option>
+              <select className="mt-1 w-full border rounded-md px-2 py-1.5 text-sm" value={form.gender} onChange={(e)=>setForm({...form, gender:e.target.value as 'male'|'female'|''})}>
+                <option value="">Select</option><option value="male">Male</option><option value="female">Female</option>
               </select>
             </label>
             <label className="text-sm md:col-span-2">Monthly stipend (₦)

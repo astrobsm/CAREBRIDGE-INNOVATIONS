@@ -135,7 +135,8 @@ export function mealPlanTargets(c: Ctx, status: NutritionStatus): MealPlanTarget
     const adj = calculateAdjustedBodyWeight(w, c.heightCm, i.patient.sex);
     if (adj) { dosingW = adj; basis.push(`BMI ${c.bmi}: adjusted body weight ${adj} kg used (actual ${w} kg).`); }
   }
-  const t = woundNutritionTargets({ ageYears: c.ageYears, weightKg: dosingW, largeOrDeepWound: !!n.largeWound, ckdNonDialysis: (c.renal.egfr ?? 99) < 30 && !c.has('dialysis') });
+  const t = woundNutritionTargets({ ageYears: c.ageYears, weightKg: dosingW, largeOrDeepWound: !!n.largeWound, ckdNonDialysis: (c.renal.egfr ?? 99) < 30 && !c.has('dialysis'),
+    ...((c.renal.egfr ?? 99) < 30 && !c.has('dialysis') ? { ckdStage4to5: true } : {}) });
   let energy = t.energy.value; let protein = t.protein.value; let fluid = t.fluid.value;
   if (!wound && !c.child && !status.severe) {
     energy = { low: Math.round(25 * dosingW), high: Math.round(30 * dosingW) };

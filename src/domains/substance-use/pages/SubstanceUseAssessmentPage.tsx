@@ -135,6 +135,10 @@ const ROUTES_OF_ADMINISTRATION: { value: RouteOfAdministration; label: string }[
   { value: 'other', label: 'Other' },
 ];
 
+/** The recorded sex for a PDF; an unrecorded sex is said so, never printed as Female. */
+const sexLabel = (sex: string | undefined): string =>
+  sex === 'male' ? 'Male' : sex === 'female' ? 'Female' : 'Not recorded';
+
 export default function SubstanceUseAssessmentPage() {
   const { user, hasPermission } = useAuth();
   // ?patientId= (from the patient hub, timeline, ward round), ?tab=, ?episode=
@@ -172,7 +176,7 @@ export default function SubstanceUseAssessmentPage() {
     // Patient Context
     demographics: {
       age: 0,
-      sex: 'male' as 'male' | 'female',
+      sex: '' as 'male' | 'female' | '', // from the record only, never assumed
       weight: 0,
       occupation: '',
     },
@@ -425,7 +429,7 @@ export default function SubstanceUseAssessmentPage() {
         name: patientName,
         hospitalNumber: assessment.patientId,
         age: assessment.demographics.age,
-        gender: assessment.demographics.sex === 'male' ? 'Male' : 'Female',
+        gender: sexLabel(assessment.demographics.sex),
       });
       y += 5;
       // Diagnosis Explanation
@@ -537,7 +541,7 @@ export default function SubstanceUseAssessmentPage() {
         name: patientName,
         hospitalNumber: assessment.patientId,
         age: assessment.demographics.age,
-        gender: assessment.demographics.sex === 'male' ? 'Male' : 'Female',
+        gender: sexLabel(assessment.demographics.sex),
       });
       y += 5;
       // Day-by-Day Expectations
@@ -702,7 +706,7 @@ export default function SubstanceUseAssessmentPage() {
         name: patientName,
         hospitalNumber: assessment.patientId,
         age: assessment.demographics.age,
-        gender: assessment.demographics.sex === 'male' ? 'Male' : 'Female',
+        gender: sexLabel(assessment.demographics.sex),
       });
       y += 5;
       // Addiction Severity Score
@@ -872,7 +876,7 @@ export default function SubstanceUseAssessmentPage() {
         demographics: {
           ...prev.demographics,
           age,
-          sex: patient.gender,
+          sex: patient.gender === 'male' || patient.gender === 'female' ? patient.gender : '',
         },
         relevantComorbidities: patient.chronicConditions || [],
         exclusionCriteria: {
@@ -970,7 +974,7 @@ export default function SubstanceUseAssessmentPage() {
     setSelectedPatientId('');
     setCurrentStep('patient');
     setFormData({
-      demographics: { age: 0, sex: 'male', weight: 0, occupation: '' },
+      demographics: { age: 0, sex: '', weight: 0, occupation: '' },
       socialFactors: {
         housingStability: 'stable',
         employmentStatus: 'employed',
@@ -2699,7 +2703,7 @@ export default function SubstanceUseAssessmentPage() {
                             <div>
                               <div className="font-medium">{patientFullName(selectedPatient)}</div>
                               <div className="text-sm text-gray-500">
-                                {selectedPatient.hospitalNumber} • {formData.demographics.age} years • {formData.demographics.sex}
+                                {selectedPatient.hospitalNumber} • {formData.demographics.age} years • {formData.demographics.sex || 'sex not recorded'}
                               </div>
                             </div>
                           </div>

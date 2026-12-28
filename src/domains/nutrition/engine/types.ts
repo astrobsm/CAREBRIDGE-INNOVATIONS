@@ -64,6 +64,11 @@ export interface ClinicalContext {
   sepsis?: boolean;
   majorWound?: boolean;
   ckdNonDialysis?: boolean;
+  /**
+   * With ckdNonDialysis: true = eGFR under 30 (stage 4–5), false = 30 or more,
+   * absent = not known. Changes burn protein (burnKidneyProtein.ts).
+   */
+  ckdStage4to5?: boolean;
   diabetes?: boolean;
   /** Maximum temperature in the last 24 h, °C. */
   tmaxC?: number | null;

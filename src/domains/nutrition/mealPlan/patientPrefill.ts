@@ -22,6 +22,7 @@ import { patientFullName } from '../../../utils/patientName';
 import { restoreFeeding } from '../planner/feeding';
 import { labReadings, supplementPlan, type SupplementConditions, type SupplementPlan } from '../supplements/plan';
 import type { RecordLabs } from '../../patient-record/labs';
+import { CKD_STAGE_4_FROM_EGFR_BELOW } from '../engine/burnKidneyProtein';
 
 export interface PrefillPatient {
   id: string;
@@ -239,6 +240,11 @@ export function buildPlannerPrefill(src: PrefillSource): PlannerPrefill {
   };
   const sp = supplementPlan({ ageYears, sex, pregnant: flags.pregnant, lactating: flags.lactating, conditions, labs: labReadings(src.labs, now) });
   const safety = { salt: sp.salt, potassiumLimitMg: sp.potassiumLimitMg, preferFoods: sp.preferFoods, egfr: sp.egfr, ckdPrompt: sp.ckdPrompt };
+  // The latest eGFR sets the CKD stage (burn protein depends on it); none on record leaves it unknown.
+  if (context.ckdNonDialysis && sp.egfr) {
+    context.ckdStage4to5 = sp.egfr.value < CKD_STAGE_4_FROM_EGFR_BELOW;
+    sources.push({ field: 'CKD stage', value: `eGFR ${sp.egfr.value} (${context.ckdStage4to5 ? 'stage 4–5' : 'under stage 4'})`, source: 'blood results' });
+  }
   if (sp.salt.sodiumMgMax) sources.push({ field: 'Salt limit', value: `sodium ${sp.salt.sodiumMgMax} mg/day (${sp.salt.saltG} g salt)`, source: sp.salt.because.join(', ') });
   if (sp.potassiumLimitMg) sources.push({ field: 'Potassium limit', value: `${sp.potassiumLimitMg} mg/day`, source: 'high blood potassium' });
   if (sp.preferFoods.length) sources.push({ field: 'Iron-rich foods favoured', value: 'liver, beef, goat meat, beans, green leaves', source: 'low Hb' });

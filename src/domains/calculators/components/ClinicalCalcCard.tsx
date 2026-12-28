@@ -11,7 +11,7 @@ import {
   calculateIdealBodyWeight,
   calculateAdjustedBodyWeight,
   calculateNutrition,
-  toSex,
+  sexOrNull,
 } from '../engine/calculationEngine';
 
 interface Props {
@@ -52,7 +52,8 @@ export default function ClinicalCalcCard({
     if (!patient) return null;
     const weightKg = weightOverride ?? latestVitals?.weight ?? null;
     const heightCm = heightOverride ?? latestVitals?.height ?? null;
-    const sex = toSex(patient.gender);
+    // Sex-based figures (ideal weight, energy) need a recorded sex: never assumed male.
+    const sex = sexOrNull(patient.gender);
     const ageYears = patient.dateOfBirth
       ? differenceInYears(new Date(), new Date(patient.dateOfBirth))
       : null;
@@ -61,12 +62,12 @@ export default function ClinicalCalcCard({
     const weightEstimated = weightOverride == null && isEstimatedWeight(latestVitals);
     const heightEstimated = heightOverride == null && isEstimatedHeight(latestVitals);
     const bmi = weightKg && heightCm && !weightEstimated ? calculateBMI(weightKg, heightCm) : null;
-    const ibw = heightCm ? calculateIdealBodyWeight(heightCm, sex) : null;
+    const ibw = heightCm && sex ? calculateIdealBodyWeight(heightCm, sex) : null;
     const adjBw =
-      weightKg && heightCm ? calculateAdjustedBodyWeight(weightKg, heightCm, sex) : null;
+      weightKg && heightCm && sex ? calculateAdjustedBodyWeight(weightKg, heightCm, sex) : null;
 
     const nutrition =
-      weightKg && heightCm && ageYears !== null
+      weightKg && heightCm && ageYears !== null && sex
         ? calculateNutrition({ weightKg, heightCm, ageYears, sex })
         : null;
 
