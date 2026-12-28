@@ -1,5 +1,5 @@
 /**
- * Protein for a burn (or other catabolic wound) in a patient with chronic
+ * Protein for a burn or a large non-burn wound in a patient with chronic
  * kidney disease stage 4–5 who is NOT on dialysis.
  *
  * The two usual rules pull in opposite directions: burns want 1.5–2.0 g/kg/day
@@ -9,13 +9,16 @@
  * therapy, ESPEN (AKI/CKD in hospital) starts at 1.0 g/kg/day and raises it
  * gradually to 1.3 g/kg/day as tolerated (urea watched). That range is used
  * here, with a prompt for the renal team and dietitian; once dialysis starts,
- * the burn range applies again.
+ * the burn or wound range applies again.
  *
- * DRAFT (27 Dec 2026): proposed for the owner's sign-off. Until
- * BURN_CKD_PROTEIN_CONFIRMED is true every line carries "(DRAFT)".
+ * Owner, 28 Dec 2026: confirmed for burns (1.0–1.3 g/kg as built; CKD stage 3
+ * with a burn keeps the burn range with a daily urea watch) and extended to a
+ * large non-burn wound with CKD stage 4–5 not on dialysis. If this is ever
+ * reopened, set BURN_CKD_PROTEIN_CONFIRMED false and every line says "(DRAFT)".
  */
 
-export const BURN_CKD_PROTEIN_CONFIRMED = false;
+export const BURN_CKD_PROTEIN_CONFIRMED = true;
+export const BURN_CKD_PROTEIN_CONFIRMED_ON = '2026-12-28';
 
 /** g/kg/day, actual (or adjusted, if obese) body weight. */
 export const BURN_CKD_PROTEIN_G_PER_KG = { low: 1.0, high: 1.3 } as const;
@@ -47,6 +50,21 @@ export const BURN_CKD_WARNING = draft(
 /** When CKD is ticked but its stage is not known. */
 export const CKD_STAGE_UNKNOWN_WARNING = draft(
   'Kidney disease not on dialysis, stage not recorded: the burn protein range is shown. If the eGFR is under 30, protein is 1.0–1.3 g/kg a day instead; '
+  + 'physician to confirm',
+);
+
+/** A large non-burn wound with CKD stage 4–5 not on dialysis (owner, 28 Dec 2026): the same range. */
+export const WOUND_CKD_METHOD = draft('Large wound with CKD stage 4–5, not on dialysis');
+
+export const WOUND_CKD_WARNING = draft(
+  'Large wound with kidney disease stage 4–5 not on dialysis: protein starts at 1.0 g/kg a day and rises towards 1.3 g/kg as the urea allows. '
+  + 'Not the wound range and not the kidney restriction. Renal team and dietitian to confirm; urea and potassium daily; '
+  + 'if dialysis starts, the wound range applies',
+);
+
+/** Large wound, CKD ticked, stage not known. */
+export const WOUND_CKD_STAGE_UNKNOWN_WARNING = draft(
+  'Kidney disease not on dialysis with a large wound, stage not recorded: the wound protein range is shown. If the eGFR is under 30, protein is 1.0–1.3 g/kg a day instead; '
   + 'physician to confirm',
 );
 

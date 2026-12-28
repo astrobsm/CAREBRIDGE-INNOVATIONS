@@ -12,7 +12,7 @@ import type { NutritionConfig, NumericRange } from './config/types';
 import { computed, notComputable, positive, r0, type Estimate, type Range } from './estimate';
 import { catabolicStates, type ClinicalContext, type NutritionPatient } from './types';
 import {
-  BURN_CKD_METHOD, BURN_CKD_PROTEIN_G_PER_KG, BURN_CKD_WARNING, CKD_STAGE_3_WARNING, CKD_STAGE_UNKNOWN_WARNING,
+  BURN_CKD_METHOD, BURN_CKD_PROTEIN_G_PER_KG, BURN_CKD_WARNING, WOUND_CKD_METHOD, WOUND_CKD_STAGE_UNKNOWN_WARNING, WOUND_CKD_WARNING, CKD_STAGE_3_WARNING, CKD_STAGE_UNKNOWN_WARNING,
 } from './burnKidneyProtein';
 
 const C = ACTIVE_NUTRITION_CONFIG;
@@ -58,18 +58,18 @@ export function estimateProtein(req: ProteinRequest, config: NutritionConfig = C
   const obese = bmi !== null && bmi >= obeseFrom;
   const obesityUnknownWarn = w && bmi === null ? ['Height unknown: obesity cannot be excluded, so the weight basis may be wrong.'] : [];
 
-  // Burn + CKD stage 4–5 not on dialysis (DRAFT, burnKidneyProtein.ts): neither the burn range nor the kidney
-  // restriction, on the ward or in ICU. CKD with a burn at another or unknown stage keeps the burn range, with a warning.
+  // Burn or large wound + CKD stage 4–5 not on dialysis (owner-confirmed 28 Dec 2026, burnKidneyProtein.ts): neither
+  // the burn/wound range nor the kidney restriction, on the ward or in ICU. Another or unknown stage keeps the range, with a warning.
   const burn = catabolic.includes('burns');
-  if (burn && ctx.ckdNonDialysis && ctx.ckdStage4to5 === true) {
-    return [make('burns_ckd', BURN_CKD_METHOD, { ...BURN_CKD_PROTEIN_G_PER_KG }, obese ? 'adjusted' : 'actual', obese ? adj : w,
+  if (burnsOrWound && ctx.ckdNonDialysis && ctx.ckdStage4to5 === true) {
+    return [make('burns_ckd', burn ? BURN_CKD_METHOD : WOUND_CKD_METHOD, { ...BURN_CKD_PROTEIN_G_PER_KG }, obese ? 'adjusted' : 'actual', obese ? adj : w,
       [P.burnsAndLargeWounds.sourceId, P.ckdNonDialysis.sourceId],
-      { warnings: [BURN_CKD_WARNING, ...obesityUnknownWarn], assumptions: obese ? [`BMI ${bmi} ≥ ${obeseFrom}: adjusted body weight ${adj} kg used.`] : [],
+      { warnings: [burn ? BURN_CKD_WARNING : WOUND_CKD_WARNING, ...obesityUnknownWarn], assumptions: obese ? [`BMI ${bmi} ≥ ${obeseFrom}: adjusted body weight ${adj} kg used.`] : [],
         missing: obese ? ['sex'] : ['weightKg'] })];
   }
   const kidneyWithWound = !ctx.ckdNonDialysis || !burnsOrWound ? []
     : burn ? [ctx.ckdStage4to5 === false ? CKD_STAGE_3_WARNING : CKD_STAGE_UNKNOWN_WARNING]
-    : ['Kidney disease not on dialysis with a large wound: the wound protein range is shown; physician to confirm.'];
+    : [ctx.ckdStage4to5 === false ? 'Kidney disease not on dialysis with a large wound: the wound protein range is shown; physician to confirm.' : WOUND_CKD_STAGE_UNKNOWN_WARNING];
 
   // ICU
   if (ctx.setting === 'icu') {
