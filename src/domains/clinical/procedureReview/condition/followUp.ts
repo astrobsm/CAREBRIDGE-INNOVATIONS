@@ -63,7 +63,7 @@ const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MOD
 export const HEALING_TARGET: Record<string, { pct: number; weeks: number; basis: string }> = {
   [FU_MODULES.dfu]: { pct: 50, weeks: 4, basis: 'IWGDF 2023: under 50% smaller after 4 weeks of good care' },
   [FU_MODULES.pressure]: { pct: 40, weeks: 4, basis: 'NPIAP/EPUAP/PPPIA 2019; PUSH studies: under 40% smaller after 4 weeks' },
-  // Venous leg ulcer (DRAFT, not yet owner-confirmed): Phillips 1994; Kantor & Margolis 2000; SIGN 120.
+  // Venous leg ulcer (owner-confirmed 27 Dec 2026): Phillips 1994; Kantor & Margolis 2000; SIGN 120.
   [FU_MODULES.vlu]: { pct: 40, weeks: 4, basis: 'Venous leg ulcer: under 40% smaller after 4 weeks of compression predicts failure to heal (Kantor & Margolis 2000; SIGN 120)' },
 };
 

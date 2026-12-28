@@ -65,18 +65,27 @@ export function recordedAbi(a: Partial<LimbSalvageAssessment>): number | undefin
 }
 
 /**
- * Measured blood flow the decision can use (owner request 27 Dec 2026; DRAFT):
+ * Measured blood flow the decision can use (owner-confirmed 27 Dec 2026):
  *   1. a compressible ABI (0-1.40), exactly as before;
  *   2. else a toe pressure, graded by the WIfI ischaemia table the vascular
  *      domain uses (wifiEngine.gradeIschaemia: 60 mmHg or more I0, 40-59 I1,
  *      30-39 I2, under 30 I3) and read as the ABI band of the same WIfI grade
  *      (I0 = ABI 0.80 or more, I1 0.60-0.79, I2 0.40-0.59, I3 under 0.40);
- *   3. else a TBI of 0.70 or more (IWGDF 2023: PAD less likely), read as normal.
- * An ABI above 1.40 is non-compressible and is not used. A TBI under 0.70
- * shows reduced flow but not how much, so a toe pressure is asked for.
+ *   3. else a TBI, graded by the owner's bands (27 Dec 2026): 0.70 or more
+ *      normal (IWGDF 2023: PAD less likely) I0, 0.50-0.69 mild I1, 0.30-0.49
+ *      moderate I2, under 0.30 severe I3, read as the same ABI band values
+ *      as a toe pressure of that grade, so no toe pressure is needed.
+ * An ABI above 1.40 is non-compressible and is not used.
  */
 export const ABI_FOR_WIFI_GRADE = [1.0, 0.7, 0.5, 0.3] as const;
 export const TBI_NORMAL_FROM = 0.7;
+/** Lower edge of each TBI grade I0-I2 (owner 27 Dec 2026); under the last one is I3. */
+export const TBI_GRADE_FROM = [0.7, 0.5, 0.3] as const;
+export function tbiGrade(tbi: number): 0 | 1 | 2 | 3 {
+  const g = TBI_GRADE_FROM.findIndex(from => tbi >= from);
+  return (g === -1 ? 3 : g) as 0 | 1 | 2 | 3;
+}
+const TBI_GRADE_LABEL = ['normal', 'mild', 'moderate', 'severe'] as const;
 export const ABI_NONCOMPRESSIBLE_ABOVE = 1.4;
 
 export interface UsableFlow {
@@ -96,8 +105,9 @@ export function usableFlow(a: Partial<LimbSalvageAssessment>): UsableFlow | unde
     if (g != null) return { abi: ABI_FOR_WIFI_GRADE[g], source: 'toe_pressure', label: `toe pressure ${toe} mmHg (WIfI ischaemia grade ${g})` };
   }
   const tbi = art?.tbi;
-  if (typeof tbi === 'number' && Number.isFinite(tbi) && tbi >= TBI_NORMAL_FROM) {
-    return { abi: 1.0, source: 'tbi', label: `TBI ${tbi} (0.70 or more)` };
+  if (typeof tbi === 'number' && Number.isFinite(tbi) && tbi > 0) {
+    const g = tbiGrade(tbi);
+    return { abi: ABI_FOR_WIFI_GRADE[g], source: 'tbi', label: `TBI ${tbi} (${TBI_GRADE_LABEL[g]}, grade ${g})` };
   }
   return undefined;
 }
@@ -113,13 +123,10 @@ function labsNotRecorded(a: Partial<LimbSalvageAssessment>): string[] {
   const out: string[] = [];
   if (a.dopplerFindings?.arterial && usableFlow(a) === undefined) {
     const abi = recordedAbi(a);
-    const tbi = a.dopplerFindings.arterial.tbi;
     // Each line starts with 'ABI' (the diabetic foot review filters on it).
     out.push(abi !== undefined && abi > ABI_NONCOMPRESSIBLE_ABOVE
-      ? 'ABI above 1.40 is non-compressible: record a toe pressure (the management and amputation level below assume good blood flow until it is measured)'
-      : typeof tbi === 'number' && tbi > 0
-        ? 'ABI or toe pressure: a TBI under 0.70 shows reduced flow but not how much (the management and amputation level below assume good blood flow until it is measured)'
-        : 'ABI or toe pressure (the management and amputation level below assume good blood flow until it is measured)');
+      ? 'ABI above 1.40 is non-compressible: record a toe pressure or TBI (the management and amputation level below assume good blood flow until it is measured)'
+      : 'ABI, toe pressure or TBI (the management and amputation level below assume good blood flow until it is measured)');
   }
   if (a.dopplerFindings?.arterial && !a.dopplerFindings.arterial.waveform) out.push('Doppler waveform');
   if (a.comorbidities && !(typeof a.comorbidities.hba1c === 'number' && a.comorbidities.hba1c > 0)) out.push('HbA1c');
@@ -916,7 +923,7 @@ export function determineManagement(assessment: Partial<LimbSalvageAssessment>):
 
   // Check if revascularization is possible. Calcification bars it only when the
   // decision rests on the ankle index; a toe reading is taken where calcified
-  // ankle vessels do not mislead (DRAFT, owner to confirm).
+  // ankle vessels do not mislead (owner-confirmed 27 Dec 2026).
   const canRevascularize = abi < 0.9 && abi >= 0.3 && (flow?.source !== 'abi' || !assessment.dopplerFindings?.arterial?.calcification);
 
   // Excellent/Good - conservative

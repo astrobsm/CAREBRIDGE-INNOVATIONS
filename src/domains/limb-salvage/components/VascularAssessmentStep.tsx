@@ -139,7 +139,7 @@ export default function VascularAssessmentStep({
             className="w-full px-3 py-2 border rounded-lg"
           />
           {onFieldStatus && <MapFieldChips map={fieldStatus ?? {}} onMap={onFieldStatus} field={{ id: 'limb_salvage.tbi', label: 'Toe-Brachial Index (TBI)', kind: 'number', }} hasValue={(dopplerFindings.arterial.tbi ?? 0) > 0} onClearValue={() => updateArterial('tbi', 0)} />}
-          <p className="text-xs text-gray-500 mt-1">Useful when ABI unreliable (calcified vessels)</p>
+          <p className="text-xs text-gray-500 mt-1">Used when there is no ABI or it is above 1.40 and no toe pressure: 0.70 or more good flow, 0.50–0.69 mild, 0.30–0.49 moderate, under 0.30 severe</p>
         </div>
 
         {/* Toe pressure: decides when the ABI is missing or above 1.40 (WIfI toe bands) */}

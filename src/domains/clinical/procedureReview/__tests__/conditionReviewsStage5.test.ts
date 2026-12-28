@@ -1,5 +1,5 @@
 /**
- * Condition reviews, stage 5 (27 Dec 2026, DRAFT): the burns review and the
+ * Condition reviews, stage 5 (owner-confirmed 27 Dec 2026): the burns review and the
  * keloid / hypertrophic scar review. Fictional patients only.
  */
 import { describe, it, expect } from 'vitest';
@@ -57,11 +57,11 @@ const earKeloid: EncounterAnswers = {
 };
 
 describe('registration', () => {
-  it('registers both reviews as condition modules with chips, still DRAFT', () => {
+  it('registers both reviews as condition modules with chips, owner-confirmed', () => {
     expect(getModule(BURNS_REVIEW_MODULE_ID)?.condition?.chipLabel).toBe('Burns');
     expect(getModule(KELOID_REVIEW_MODULE_ID)?.condition?.chipLabel).toBe('Keloid / hypertrophic scar');
     expect(conditionReviewLinks('P').map(l => l.label)).toEqual(expect.arrayContaining(['Burns', 'Keloid / hypertrophic scar']));
-    for (const id of [BURNS_REVIEW_MODULE_ID, KELOID_REVIEW_MODULE_ID]) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed).toBeNull();
+    for (const id of [BURNS_REVIEW_MODULE_ID, KELOID_REVIEW_MODULE_ID]) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed).toBe('2026-12-27');
   });
   it('builds the shared plan sections', () => {
     for (const [m, a] of [[burns, smallBurn], [burns, majorBurn], [keloid, earKeloid]] as const) {
