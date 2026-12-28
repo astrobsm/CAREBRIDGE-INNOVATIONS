@@ -489,3 +489,6 @@ export const scalpTumourExcision: ProcedureModule = {
 
 /** Exposed for tests. */
 export const SCALP_FIELDS = { TUMOUR, SIZE, MARGINS };
+
+/** For the scalp tumour condition review (reused through condition/adapt.ts, not copied). */
+export const SCALP_PARTS = { ID, DETAILS, EXTENT, IMAGING, HISTOLOGY, SURVEILLANCE, scalpSccStage, rules: { goals, workup, marginPlan, postOp, followUp, education } };

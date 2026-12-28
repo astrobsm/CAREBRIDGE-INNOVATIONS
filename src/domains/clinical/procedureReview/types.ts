@@ -37,6 +37,7 @@ import type {
 import type { RaisedFlag } from '../services/templateEngine';
 import type { ScribePlan, ProblemPlan, PlanRx } from '../scribe/scribePlan';
 import type { ConditionSpec } from './condition/types';
+import type { ReviewGovernance } from './governance';
 import type { ClerkingStatus } from '../clerking/records';
 import type { DocumentSection } from '../../surgery/utils/surgicalDocumentGenerator';
 
@@ -464,6 +465,11 @@ export interface ProcedureModule {
   /** Core sections to leave out for this module at a phase. */
   excludeCore?: Partial<Record<ReviewPhase, CoreSectionId[]>>;
   /**
+   * Core sections shown under "More detail" (closed until opened) for this
+   * module at a phase, so the review opens on its short core.
+   */
+  detailCore?: Partial<Record<ReviewPhase, CoreSectionId[]>>;
+  /**
    * Single core fields to leave out at a phase because the module asks the
    * same question more fully (e.g. burns asks the NICE CG89 alerting
    * features, so the core safeguarding question is not asked twice). The
@@ -529,6 +535,12 @@ export interface ProcedureModule {
    * hydration, VTE prophylaxis). Built with condition/define.ts.
    */
   condition?: ConditionSpec;
+  /**
+   * Review governance (owner 28 Dec 2026): must-review items that block
+   * signing, must-not-miss diagnoses, the whole-patient screen and the
+   * missed-treatment check. Added with governance.withGovernance.
+   */
+  governance?: ReviewGovernance;
 }
 
 // ── Protocol report ─────────────────────────────────────────────────────────

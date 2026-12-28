@@ -15,7 +15,8 @@
  */
 import type { HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 
-export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis' | 'burns' | 'keloid';
+export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis' | 'burns' | 'keloid'
+  | 'hs' | 'fournier' | 'scalp_tumour' | 'albinism_skin';
 
 /** Module id → handout. */
 export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
@@ -28,6 +29,10 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
   cellulitis_abscess_review: 'cellulitis',
   burns_review: 'burns',
   keloid_scar_review: 'keloid',
+  hidradenitis_review: 'hs',
+  fournier_gangrene_review: 'fournier',
+  scalp_tumour_review: 'scalp_tumour',
+  albinism_skin_review: 'albinism_skin',
 };
 
 /**
@@ -36,7 +41,11 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
  */
 export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, boolean> = {
   dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: true, cellulitis: true, burns: true, keloid: true,
+  hs: false, fournier: false, scalp_tumour: false, albinism_skin: false,
 };
+
+/** Handouts printed in large print by default (low vision: albinism). The clinician can switch it either way. */
+export const CONDITION_HANDOUT_LARGE_PRINT: ReadonlySet<ConditionHandoutKey> = new Set<ConditionHandoutKey>(['albinism_skin']);
 
 export interface ConditionText {
   title: string;
@@ -1062,6 +1071,375 @@ export const CONDITION_TEXT: Record<ConditionHandoutKey, Record<HandoutLanguage,
         'fatar kewayen tabon ta yi siriri sosai ko ta yi fari sosai',
         'kina tsammanin kina da ciki: ki gaya mana kafin allura ta gaba',
         'zazzaɓi bayan tiyata',
+      ],
+    },
+  },
+  // The owner's 12 reviews, stage 1 (28 Dec 2026): English and translations DRAFT.
+  hs: {
+    en: {
+      title: 'Looking after hidradenitis suppurativa (HS)',
+      what: 'HS is a long-term skin condition that causes painful lumps, boils and tunnels in the armpits, groin and other skin folds. It is not an infection you caught and it is not caused by poor hygiene. Treatment controls it.',
+      care: [
+        'Use the skin wash every day, as we showed you.',
+        'Take the tablets exactly as prescribed, for the whole course, even when the lumps settle.',
+        'Wear loose cotton clothes; do not squeeze the lumps or shave over them.',
+        'Stop smoking, and lose weight if you are overweight: both make HS better.',
+        'Come back on the date we gave you so we can count the lumps and adjust the treatment.',
+      ],
+      danger: [
+        'a red, hot, very painful area that spreads fast, especially around the private parts',
+        'skin that turns dark, grey or black, or crackles when pressed',
+        'fever, shivering or feeling very unwell',
+        'a sore that does not heal, or a lump that grows or bleeds',
+        'yellow eyes, severe diarrhoea or a new rash after starting a medicine',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of hidradenitis suppurativa (HS)',
+      what: 'HS na skin sickness wey dey last long. E dey cause painful lump, boil and hole for armpit, groin and other place wey skin dey fold. No be infection wey you catch and no be say you dirty. Treatment dey control am.',
+      care: [
+        'Use the skin wash every day, like we show you.',
+        'Take the tablet exactly as we write am, finish the whole course, even when the lump don calm.',
+        'Wear loose cotton cloth; no squeeze the lump and no shave for top am.',
+        'Stop to smoke, and reduce weight if you too fat: both go make HS better.',
+        'Come back for the date wey we give you so we fit count the lump and change the treatment.',
+      ],
+      danger: [
+        'place wey red, hot, dey pain well well and dey spread fast, especially round your private part',
+        'skin wey turn dark, grey or black, or dey make sound like crack when you press am',
+        'fever, shivering or you dey feel very sick',
+        'sore wey no gree heal, or lump wey dey grow or dey bleed',
+        'eye wey turn yellow, serious stooling or new rash after you start medicine',
+      ],
+    },
+    ig: {
+      title: 'Otú ị ga-esi lekọta hidradenitis suppurativa (HS)',
+      what: 'HS bụ ọrịa akpụkpọ ahụ na-adị ogologo oge. Ọ na-akpata ọkpụ na-egbu mgbu, etuto na oghere n\'okpuru ogwe aka, n\'ukwu na ebe ndị ọzọ akpụkpọ ahụ na-apịaji. Ọ bụghị ọrịa ọ bụla ị butere, ọ bụghịkwa n\'ihi adịghị ọcha. Ọgwụgwọ na-achịkwa ya.',
+      care: [
+        'Jiri ihe ịsa akpụkpọ ahụ kwa ụbọchị, dịka anyị gosiri gị.',
+        'Ṅụọ mkpụrụ ọgwụ dịka e dere ya, ruo mgbe ọ gwụrụ, ọ bụrụgodị na ọkpụ ahụ dajụrụ.',
+        'Yiri uwe owu sara mbara; abịala ọkpụ ahụ, akpụchakwala isi n\'elu ya.',
+        'Kwụsị ise siga, ma belata ibu ma ọ bụrụ na ị buru oke ibu: ha abụọ na-eme ka HS ka mma.',
+        'Bịaghachi n\'ụbọchị anyị nyere gị ka anyị gụọ ọkpụ ahụ ma gbanwee ọgwụgwọ.',
+      ],
+      danger: [
+        'ebe na-acha ọbara ọbara, na-ekpo ọkụ, na-egbu mgbu nke ukwuu ma na-agbasa ngwa ngwa, karịsịa gburugburu akụkụ nzuzo',
+        'akpụkpọ ahụ na-agba oji, ntụ ntụ ma ọ bụ ojii, ma ọ bụ na-ada ụda mgbe a pịrị ya',
+        'ahụ ọkụ, ịma jijiji ma ọ bụ inwe ahụ ọjọọ nke ukwuu',
+        'ọnya na-adịghị agwọ, ma ọ bụ ọkpụ na-eto ma ọ bụ na-agba ọbara',
+        'anya na-acha odo odo, afọ ọsịsa siri ike ma ọ bụ ọkọ ọhụrụ mgbe ị malitere ọgwụ',
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa tọ́jú hidradenitis suppurativa (HS)',
+      what: 'HS jẹ́ àìsàn awọ ara tó máa ń pẹ́. Ó ń fa kókó tó ń dunni, oówo àti ihò ní abíyá, ní ìtan àti àwọn ibi tí awọ ara ti ń ká. Kì í ṣe àkóràn tí o kó, kì í sì í ṣe nítorí ìdọ̀tí. Ìtọ́jú ń kápá rẹ̀.',
+      care: [
+        'Lo ọṣẹ awọ ara náà lójoojúmọ́, bí a ṣe fi hàn ọ́.',
+        'Lo òògùn gẹ́gẹ́ bí a ṣe kọ ọ́, títí yóò fi tán, kódà tí kókó náà bá rọlẹ̀.',
+        'Wọ aṣọ òwú tó fẹ̀; má ṣe fún kókó náà, má sì fá irun lórí rẹ̀.',
+        'Jáwọ́ nínú sìgá mímu, kí o sì dín ìwúwo kù tí o bá sanra jù: méjèèjì ń mú HS sàn.',
+        'Padà wá ní ọjọ́ tí a fún ọ kí a lè ka àwọn kókó náà kí a sì ṣe àtúnṣe ìtọ́jú.',
+      ],
+      danger: [
+        'ibi tó pupa, tó gbóná, tó ń dunni gan-an tó sì ń tàn kálẹ̀ kíákíá, pàápàá yí ẹ̀yà ìkọ̀kọ̀ ká',
+        'awọ ara tó di dúdú, eérú tàbí dúdú kẹ́ẹ́, tàbí tó ń dún bí a bá tẹ̀ ẹ́',
+        'ibà, gìrìgìrì tàbí àìlera tó pọ̀',
+        'egbò tí kò jinná, tàbí kókó tó ń dàgbà tàbí tó ń ṣẹ̀jẹ̀',
+        'ojú tó pọ́n, ìgbẹ́ gbuuru tó le tàbí èèlò tuntun lẹ́yìn tí o bẹ̀rẹ̀ òògùn',
+      ],
+    },
+    ha: {
+      title: 'Yadda za ka kula da hidradenitis suppurativa (HS)',
+      what: 'HS cuta ce ta fata da ke daɗewa. Tana kawo ƙuraje masu zafi, maruru da ramuka a hammata, a maƙwaƙwalwa da sauran wuraren da fata ke ninkawa. Ba cuta ce da ka kamu da ita ba, kuma ba don rashin tsafta ba ne. Magani yana shawo kanta.',
+      care: [
+        'Yi amfani da sabulun wanke fata kowace rana, kamar yadda muka nuna maka.',
+        'Sha ƙwayoyin magani daidai yadda aka rubuta, har su ƙare, ko da ƙurajen sun lafa.',
+        'Sa tufafin auduga masu faɗi; kada ka matse ƙurajen ko ka aske a kansu.',
+        'Daina shan taba, ka rage nauyi idan ka yi ƙiba: duka biyun suna sa HS ta yi sauƙi.',
+        'Dawo a ranar da muka ba ka don mu ƙirga ƙurajen mu daidaita magani.',
+      ],
+      danger: [
+        'wuri mai ja, mai zafi, mai ciwo sosai da ke yaɗuwa da sauri, musamman kusa da al\'aura',
+        'fatar da ta yi duhu, toka ko baƙi, ko take ƙara idan an danna ta',
+        'zazzaɓi, rawar sanyi ko jin rashin lafiya sosai',
+        'gyambo da baya warkewa, ko ƙari da ke girma ko zubar da jini',
+        'idanu masu rawaya, zawo mai tsanani ko sabon ƙaiƙayi bayan fara magani',
+      ],
+    },
+  },
+  fournier: {
+    en: {
+      title: 'After Fournier\'s gangrene: looking after yourself',
+      what: 'Fournier\'s gangrene is a serious infection of the skin around the private parts. It needs operations to remove dead tissue, strong antibiotics, and later closure of the wound.',
+      care: [
+        'Keep the dressing clean and dry; let the nurse change it as planned.',
+        'Keep the catheter bag below your waist and the tube free of kinks.',
+        'If you have a stoma bag, empty it when it is one-third full.',
+        'Eat well: extra protein (beans, eggs, fish, meat) helps the wound heal.',
+        'If you have diabetes, check your sugar as advised and take your diabetes medicines.',
+      ],
+      danger: [
+        'new redness, swelling or black skin spreading from the wound',
+        'fever, shivering, fast breathing or confusion',
+        'severe pain that is getting worse',
+        'no urine for 6 hours, or the catheter stops draining',
+        'bleeding that soaks through the dressing',
+      ],
+    },
+    pcm: {
+      title: 'After Fournier\'s gangrene: how to take care of yourself',
+      what: 'Fournier\'s gangrene na serious infection for the skin round your private part. E need operation to comot the dead flesh, strong antibiotic, and later dem go close the wound.',
+      care: [
+        'Keep the dressing clean and dry; make the nurse change am as dem plan.',
+        'Keep the catheter bag under your waist and make sure the tube no fold.',
+        'If you get stoma bag, empty am when e reach one-third full.',
+        'Chop well: extra protein (beans, egg, fish, meat) dey help the wound heal.',
+        'If you get diabetes, check your sugar as dem tell you and take your diabetes medicine.',
+      ],
+      danger: [
+        'new redness, swelling or black skin wey dey spread from the wound',
+        'fever, shivering, fast breathing or confusion',
+        'serious pain wey dey increase',
+        'no urine for 6 hours, or the catheter stop to drain',
+        'blood wey soak pass the dressing',
+      ],
+    },
+    ig: {
+      title: 'Mgbe Fournier\'s gangrene gasịrị: otú ị ga-esi lekọta onwe gị',
+      what: 'Fournier\'s gangrene bụ ọrịa dị njọ nke akpụkpọ ahụ gburugburu akụkụ nzuzo. Ọ chọrọ ịwa ahụ iji wepụ anụ nwụrụ anwụ, ọgwụ nje siri ike, ma emechaa mechie ọnya ahụ.',
+      care: [
+        'Mee ka ihe mkpuchi ọnya dị ọcha ma kpọọ nkụ; hapụ nọọsụ ka ọ gbanwee ya dịka e zubere.',
+        'Debe akpa catheter n\'okpuru úkwù gị ma hụ na tube ahụ apịajighị.',
+        'Ọ bụrụ na ị nwere akpa stoma, wụpụ ya mgbe ọ juru otu ụzọ n\'ụzọ atọ.',
+        'Rie nri nke ọma: protein ọzọ (agwa, akwa, azụ, anụ) na-enyere ọnya aka ịgwọ.',
+        'Ọ bụrụ na ị nwere ọrịa shuga, lelee shuga gị dịka a gwara gị ma ṅụọ ọgwụ shuga gị.',
+      ],
+      danger: [
+        'ọbara ọbara ọhụrụ, ọzịza ma ọ bụ akpụkpọ ojii na-agbasa site n\'ọnya ahụ',
+        'ahụ ọkụ, ịma jijiji, iku ume ngwa ngwa ma ọ bụ mgbagwoju anya',
+        'mgbu siri ike na-aka njọ',
+        'enweghị mamịrị ruo awa 6, ma ọ bụ catheter akwụsị ịgbapụ',
+        'ọbara na-agbaba n\'ihe mkpuchi ọnya',
+      ],
+    },
+    yo: {
+      title: 'Lẹ́yìn Fournier\'s gangrene: bí o ṣe máa tọ́jú ara rẹ',
+      what: 'Fournier\'s gangrene jẹ́ àkóràn tó le ní awọ ara yí ẹ̀yà ìkọ̀kọ̀ ká. Ó nílò iṣẹ́ abẹ láti yọ ẹran ara tó ti kú, òògùn apakòkòrò tó lágbára, àti dídi ọgbẹ́ náà nígbà tó bá yá.',
+      care: [
+        'Jẹ́ kí aṣọ ọgbẹ́ mọ́ kí ó sì gbẹ; jẹ́ kí nọ́ọ̀sì pààrọ̀ rẹ̀ bí a ṣe ṣètò.',
+        'Jẹ́ kí àpò catheter wà ní ìsàlẹ̀ ìbàdí rẹ kí ọ̀pá rẹ̀ má sì ká.',
+        'Tí o bá ní àpò stoma, da á nù nígbà tí ó bá kún ìdá mẹ́ta.',
+        'Jẹun dáadáa: protein àfikún (ẹ̀wà, ẹyin, ẹja, ẹran) ń ran ọgbẹ́ lọ́wọ́ láti jinná.',
+        'Tí o bá ní àtọ̀gbẹ, ṣàyẹ̀wò ṣúgà rẹ bí a ṣe sọ, kí o sì lo òògùn àtọ̀gbẹ rẹ.',
+      ],
+      danger: [
+        'pupa tuntun, wíwú tàbí awọ dúdú tó ń tàn kálẹ̀ láti ọgbẹ́ náà',
+        'ibà, gìrìgìrì, mímí kíákíá tàbí ìdàrúdàpọ̀ ọkàn',
+        'ìrora líle tó ń burú sí i',
+        'kò sí ìtọ̀ fún wákàtí 6, tàbí catheter dúró láti ṣàn',
+        'ẹ̀jẹ̀ tó rin aṣọ ọgbẹ́ kọjá',
+      ],
+    },
+    ha: {
+      title: 'Bayan Fournier\'s gangrene: yadda za ka kula da kanka',
+      what: 'Fournier\'s gangrene cuta ce mai tsanani ta fata a kewayen al\'aura. Tana buƙatar tiyata don cire mataccen nama, magungunan ƙwayoyin cuta masu ƙarfi, sannan daga baya a rufe raunin.',
+      care: [
+        'Kiyaye bandejin ya kasance da tsabta kuma a bushe; bari ma\'aikaciyar jinya ta canza shi kamar yadda aka tsara.',
+        'Ajiye jakar catheter ƙasa da kugunka kuma kada bututun ya ninke.',
+        'Idan kana da jakar stoma, ka zubar da ita idan ta cika kashi ɗaya cikin uku.',
+        'Ci abinci mai kyau: ƙarin furotin (wake, ƙwai, kifi, nama) yana taimaka wa rauni ya warke.',
+        'Idan kana da ciwon suga, auna sugarka kamar yadda aka faɗa maka kuma ka sha maganin suga.',
+      ],
+      danger: [
+        'sabon ja, kumburi ko baƙar fata da ke yaɗuwa daga raunin',
+        'zazzaɓi, rawar sanyi, numfashi da sauri ko ruɗewa',
+        'ciwo mai tsanani da ke ƙaruwa',
+        'babu fitsari na awa 6, ko catheter ya daina fitarwa',
+        'jinin da ya jiƙa bandejin',
+      ],
+    },
+  },
+  scalp_tumour: {
+    en: {
+      title: 'Looking after yourself with a scalp tumour',
+      what: 'You have a growth on the scalp. We will find out exactly what it is and remove it completely; the wound may stay covered for a few days while the laboratory checks the edges.',
+      care: [
+        'Keep the dressing clean and dry until we tell you to wash your hair.',
+        'Wear a wide-brimmed hat whenever you are outdoors.',
+        'Ask a family member to look at your scalp every month: you cannot see it yourself.',
+        'Come back for the test results on the date we gave you.',
+        'Bring your scan results and any old reports to each visit.',
+      ],
+      danger: [
+        'bleeding that does not stop after 10 minutes of firm pressure',
+        'pus, a bad smell or spreading redness around the wound',
+        'fever',
+        'a severe headache, a fit, weakness or new confusion',
+        'a new lump on the scalp, in front of the ear or in the neck',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of yourself with tumour for your scalp',
+      what: 'You get growth for your scalp. We go find out wetin e be exactly and remove am finish; the wound fit stay covered for some days while laboratory dey check the edge.',
+      care: [
+        'Keep the dressing clean and dry until we tell you make you wash your hair.',
+        'Wear hat wey get wide brim anytime you dey outside.',
+        'Make one family member look your scalp every month: you no fit see am yourself.',
+        'Come back for the test result for the date wey we give you.',
+        'Bring your scan result and any old report every time you come.',
+      ],
+      danger: [
+        'blood wey no stop after you press am well for 10 minutes',
+        'pus, bad smell or redness wey dey spread round the wound',
+        'fever',
+        'serious headache, fit (convulsion), weakness or new confusion',
+        'new lump for scalp, for front of ear or for neck',
+      ],
+    },
+    ig: {
+      title: 'Otú ị ga-esi lekọta onwe gị mgbe ị nwere etuto n\'isi',
+      what: 'I nwere etuto n\'akpụkpọ isi. Anyị ga-achọpụta kpọmkwem ihe ọ bụ ma wepụ ya kpamkpam; enwere ike ikpuchi ọnya ahụ ụbọchị ole na ole ka ụlọ nyocha na-enyocha akụkụ ya.',
+      care: [
+        'Mee ka ihe mkpuchi ọnya dị ọcha ma kpọọ nkụ ruo mgbe anyị gwara gị ka ị saa isi.',
+        'Kpụọ okpu nwere ọnụ sara mbara mgbe ọ bụla ị nọ n\'èzí.',
+        'Rịọ onye ezinụlọ ka ọ na-ele isi gị kwa ọnwa: ị gaghị ahụ ya n\'onwe gị.',
+        'Bịaghachi maka nsonaazụ nyocha n\'ụbọchị anyị nyere gị.',
+        'Weta nsonaazụ scan gị na akụkọ ochie ọ bụla mgbe ọ bụla ị bịara.',
+      ],
+      danger: [
+        'ọbara na-adịghị akwụsị mgbe ịpịrị ya ike nkeji 10',
+        'nsị, isi ọjọọ ma ọ bụ ọbara ọbara na-agbasa gburugburu ọnya',
+        'ahụ ọkụ',
+        'isi ọwụwa siri ike, ọdịdọ, adịghị ike ma ọ bụ mgbagwoju anya ọhụrụ',
+        'ọkpụ ọhụrụ n\'isi, n\'ihu ntị ma ọ bụ n\'olu',
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa tọ́jú ara rẹ pẹ̀lú èèyàn lórí orí',
+      what: 'O ní nǹkan tó hù sórí awọ orí rẹ. A máa wádìí ohun tí ó jẹ́ gan-an, a ó sì yọ ọ́ pátápátá; ọgbẹ́ náà lè wà ní bíbò fún ọjọ́ díẹ̀ nígbà tí ilé ìwádìí ń ṣàyẹ̀wò etí rẹ̀.',
+      care: [
+        'Jẹ́ kí aṣọ ọgbẹ́ mọ́ kí ó sì gbẹ títí a ó fi sọ pé kí o fọ irun rẹ.',
+        'Dé fìlà tó ní etí fífẹ̀ nígbàkígbà tí o bá wà níta.',
+        'Ní kí ẹnìkan nínú ẹbí rẹ wo orí rẹ lóṣooṣù: o kò lè rí i fúnra rẹ.',
+        'Padà wá gba èsì àyẹ̀wò ní ọjọ́ tí a fún ọ.',
+        'Mú èsì scan rẹ àti ìwé ìròyìn àtijọ́ wá nígbàkígbà tí o bá wá.',
+      ],
+      danger: [
+        'ẹ̀jẹ̀ tí kò dúró lẹ́yìn tí o tẹ̀ ẹ́ dáadáa fún ìṣẹ́jú 10',
+        'ọyún, òórùn burúkú tàbí pupa tó ń tàn kálẹ̀ yí ọgbẹ́ ká',
+        'ibà',
+        'orí fífọ́ tó le, gìrì, àìlágbára tàbí ìdàrúdàpọ̀ ọkàn tuntun',
+        'kókó tuntun lórí orí, níwájú etí tàbí ní ọrùn',
+      ],
+    },
+    ha: {
+      title: 'Yadda za ka kula da kanka idan kana da ƙari a fatar kai',
+      what: 'Kana da ƙari a fatar kanka. Za mu gano ainihin abin da yake mu cire shi gaba ɗaya; raunin zai iya kasancewa a rufe na ƴan kwanaki yayin da ɗakin gwaji ke duba gefunansa.',
+      care: [
+        'Kiyaye bandejin da tsabta kuma a bushe har sai mun ce ka wanke gashinka.',
+        'Sa hula mai faɗin baki duk lokacin da kake waje.',
+        'Ka roƙi wani ɗan iyali ya riƙa duba kanka kowane wata: ba za ka iya gani da kanka ba.',
+        'Dawo don sakamakon gwaje-gwaje a ranar da muka ba ka.',
+        'Kawo sakamakon hoton ciki (scan) da tsofaffin rahotanni duk lokacin da ka zo.',
+      ],
+      danger: [
+        'jinin da bai tsaya ba bayan danna shi da ƙarfi na minti 10',
+        'ƙuruji, wari mara daɗi ko ja da ke yaɗuwa a kewayen raunin',
+        'zazzaɓi',
+        'ciwon kai mai tsanani, farfaɗiya, rauni ko sabon ruɗewa',
+        'sabon ƙari a kai, a gaban kunne ko a wuya',
+      ],
+    },
+  },
+  albinism_skin: {
+    en: {
+      title: 'Protecting your skin with albinism',
+      what: 'Your skin has no protective colour, so the sun damages it easily. Rough patches and skin cancers are common, but they can be found early and treated.',
+      care: [
+        'Put on SPF 50+ sunscreen every morning on all uncovered skin, and again every 2 hours when outside.',
+        'Wear a wide-brimmed hat, long sleeves, trousers and sunglasses outdoors.',
+        'Stay in the shade between 10 in the morning and 4 in the afternoon.',
+        'Ask a family member to check the skin you cannot see, every month.',
+        'Come for a full skin check on the date we gave you, even if you feel well.',
+      ],
+      danger: [
+        'a sore that has not healed in 4 weeks',
+        'a lump that is growing, raised or bleeding',
+        'a new pink, red or changing spot',
+        'a lump in the neck, armpit or groin',
+        'you run out of sunscreen: tell us so we can help you get more',
+      ],
+    },
+    pcm: {
+      title: 'How to protect your skin if you be albino',
+      what: 'Your skin no get the colour wey dey protect am, so sun dey damage am quick. Rough patch and skin cancer dey common, but dem fit find am early and treat am.',
+      care: [
+        'Rub SPF 50+ sunscreen every morning for all the skin wey no cover, and rub am again every 2 hours when you dey outside.',
+        'Wear hat wey get wide brim, long sleeve, trouser and sunglasses when you dey outside.',
+        'Stay for shade from 10 for morning reach 4 for afternoon.',
+        'Make one family member check the skin wey you no fit see, every month.',
+        'Come for full skin check for the date wey we give you, even if you dey feel fine.',
+      ],
+      danger: [
+        'sore wey never heal after 4 weeks',
+        'lump wey dey grow, wey rise or wey dey bleed',
+        'new pink, red or spot wey dey change',
+        'lump for neck, armpit or groin',
+        'your sunscreen finish: tell us make we help you get more',
+      ],
+    },
+    ig: {
+      title: 'Ichebe akpụkpọ ahụ gị mgbe ị bụ onye ọcha (albinism)',
+      what: 'Akpụkpọ ahụ gị enweghị agba na-echebe ya, ya mere anwụ na-emebi ya ngwa ngwa. Ebe siri ike na kansa akpụkpọ ahụ na-adịkarị, mana enwere ike ịchọpụta ha n\'oge ma gwọọ ha.',
+      care: [
+        'Tee sunscreen SPF 50+ kwa ụtụtụ n\'akpụkpọ ahụ niile a na-ekpuchighị, ma tee ọzọ kwa awa 2 mgbe ị nọ n\'èzí.',
+        'Kpụọ okpu nwere ọnụ sara mbara, yiri uwe aka ogologo, traụza na ugogbe anya anwụ mgbe ị nọ n\'èzí.',
+        'Nọrọ na ndò site n\'elekere 10 nke ụtụtụ ruo elekere 4 nke ehihie.',
+        'Rịọ onye ezinụlọ ka ọ na-ele akpụkpọ ahụ ị na-adịghị ahụ, kwa ọnwa.',
+        'Bịa maka nyocha akpụkpọ ahụ zuru oke n\'ụbọchị anyị nyere gị, ọ bụrụgodị na ahụ dị gị mma.',
+      ],
+      danger: [
+        'ọnya na-agwọbeghị n\'ime izu 4',
+        'ọkpụ na-eto, na-ebuli elu ma ọ bụ na-agba ọbara',
+        'ntụpọ ọhụrụ na-acha pink, ọbara ọbara ma ọ bụ na-agbanwe',
+        'ọkpụ n\'olu, n\'okpuru ogwe aka ma ọ bụ n\'ukwu',
+        'sunscreen gị agwụla: gwa anyị ka anyị nyere gị aka inweta ọzọ',
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa dáàbò bo awọ ara rẹ pẹ̀lú àìsí àwọ̀ (albinism)',
+      what: 'Awọ ara rẹ kò ní àwọ̀ tó ń dáàbò bò ó, nítorí náà oòrùn ń bà á jẹ́ kíákíá. Ibi tó le àti jẹjẹrẹ awọ ara wọ́pọ̀, ṣùgbọ́n a lè rí wọn ní kùtùkùtù kí a sì tọ́jú wọn.',
+      care: [
+        'Fi sunscreen SPF 50+ pa gbogbo awọ ara tí kò bò láràárọ̀, kí o sì tún un pa ní gbogbo wákàtí 2 nígbà tí o bá wà níta.',
+        'Dé fìlà tó ní etí fífẹ̀, wọ aṣọ apá gígùn, ṣòkòtò àti gíláàsì oòrùn nígbà tí o bá wà níta.',
+        'Dúró sí ibòji láàárín aago 10 òwúrọ̀ sí aago 4 ọ̀sán.',
+        'Ní kí ẹnìkan nínú ẹbí rẹ ṣàyẹ̀wò awọ ara tí o kò lè rí, lóṣooṣù.',
+        'Wá fún àyẹ̀wò awọ ara kíkún ní ọjọ́ tí a fún ọ, kódà tí ara rẹ bá yá.',
+      ],
+      danger: [
+        'egbò tí kò tíì jinná láàárín ọ̀sẹ̀ 4',
+        'kókó tó ń dàgbà, tó gbé sókè tàbí tó ń ṣẹ̀jẹ̀',
+        'àmì tuntun tó jẹ́ pínkì, pupa tàbí tó ń yí padà',
+        'kókó ní ọrùn, abíyá tàbí ìtan',
+        'sunscreen rẹ tán: sọ fún wa kí a lè ràn ọ́ lọ́wọ́ láti rí òmíràn',
+      ],
+    },
+    ha: {
+      title: 'Kare fatarka idan kai zabiya ne (albinism)',
+      what: 'Fatarka ba ta da launin da ke kare ta, don haka rana tana lalata ta da sauri. Ƙaƙƙarfan faci da cutar daji ta fata sun zama ruwan dare, amma ana iya gano su da wuri a yi musu magani.',
+      care: [
+        'Shafa sunscreen SPF 50+ kowace safiya a duk fatar da ba a rufe ba, kuma ka sake shafawa kowane awa 2 idan kana waje.',
+        'Sa hula mai faɗin baki, riga mai dogon hannu, wando da tabarau na rana idan kana waje.',
+        'Zauna a inuwa tsakanin ƙarfe 10 na safe zuwa ƙarfe 4 na yamma.',
+        'Ka roƙi wani ɗan iyali ya riƙa duba fatar da ba za ka iya gani ba, kowane wata.',
+        'Zo don cikakken binciken fata a ranar da muka ba ka, ko da kana jin lafiya.',
+      ],
+      danger: [
+        'gyambo da bai warke ba cikin mako 4',
+        'ƙari da ke girma, ya tashi ko yana zubar da jini',
+        'sabon tabo mai ruwan hoda, ja ko mai canzawa',
+        'ƙari a wuya, hammata ko maƙwaƙwalwa',
+        'sunscreen ɗinka ya ƙare: gaya mana don mu taimaka maka ka sami ƙari',
       ],
     },
   },

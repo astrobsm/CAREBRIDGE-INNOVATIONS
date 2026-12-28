@@ -18,7 +18,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import toast from 'react-hot-toast';
 import {
-  ArrowLeft, ArrowRight, CheckCircle2, ClipboardCheck, Download, ExternalLink, FileSignature, FileText, Loader2,
+  ArrowLeft, ArrowRight, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Download, ExternalLink, FileSignature, FileText, Loader2,
   Database, Ruler, Save, Send, Share2, ShieldAlert,
 } from 'lucide-react';
 import { useAuth } from '../../../../contexts/AuthContext';
@@ -72,6 +72,10 @@ import { patientFullName } from '../../../../utils/patientName';
 import { readStatus, withStatus, withValue } from '../../../investigations/fieldStatus';
 import RequestedTestsPanel from '../../../investigations/components/RequestedTestsPanel';
 import DressingProtocolPanel from './DressingProtocolPanel';
+import SigningGatePanel from './SigningGatePanel';
+import {
+  SKIP_LABEL, mustReviewIds, readSkip, signingGate, withGapDecline, withSkip, type GateItem,
+} from '../../procedureReview/governance';
 import ReviewPrescriptions from './ReviewPrescriptions';
 import { planWithMedicineEdits, reviewBuilderContext } from '../../procedureReview/prescriptions';
 import type { AddedRx, RxEdit } from '../../procedureReview/types';
@@ -126,6 +130,8 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const [addedRx, setAddedRx] = useState<AddedRx[]>(stored?.planEdits?.addedRx ?? []);
   const [counselling, setCounselling] = useState<CounsellingRecord>(stored?.counselling ?? emptyCounselling());
   const [step, setStep] = useState<Step>('assessment');
+  // "More detail" sections the clinician has opened (closed until opened; owner 28 Dec 2026).
+  const [openDetail, setOpenDetail] = useState<Set<string>>(new Set());
   const [enc, setEnc] = useState<ReviewedEncounter | undefined>(existing);
   const [busy, setBusy] = useState<string | null>(null);
   const [linkedWoundId, setLinkedWoundId] = useState<string | undefined>(stored?.linkedWoundId);
@@ -246,8 +252,17 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     finally { setBusy(null); }
   };
 
+  // Review governance: what still stops signing (must-review items, treatment gaps).
+  const gateItems = (): GateItem[] => (module && phase && computed
+    ? signingGate({ module, phase, answers, plan: computed.plan, sections: computed.reading.template.sections }) : []);
+
   const submit = async () => {
     if (!user) return;
+    const open = gateItems();
+    if (open.length) {
+      toast.error(`Before signing: ${open.length} item${open.length === 1 ? '' : 's'} still open (see the list). You can save a draft.`);
+      return;
+    }
     const saved = await save();
     if (!saved) return;
     setBusy('submit');
@@ -410,6 +425,16 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
 
   const { reading, plan, consent } = computed;
   const stepIndex = STEPS.findIndex(s => s.id === step);
+  const gate = gateItems();
+  const governed = !!module.governance?.phases.includes(phase);
+  const mustIds = new Set(mustReviewIds(module, phase));
+  const labelOfField = (id: string) => fields.find(x => x.id === id)?.label ?? id;
+  const jumpTo = (it: GateItem) => {
+    if (it.kind === 'treatment_gap') { setStep('plan'); return; }
+    setStep('assessment');
+    if (it.sectionId) setOpenDetail(s => new Set(s).add(it.sectionId!));
+    window.setTimeout(() => document.getElementById(`rf-${it.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 80);
+  };
   const gaps = counsellingGaps(computed.counselling, consent);
   const setC = (patch: Partial<CounsellingRecord>) => setCounselling(c => ({ ...c, ...patch }));
   // A condition review (diabetic foot ulcer…): the live plan panel and the 7-day meal plan.
@@ -489,9 +514,29 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
               <span>{prefilledCount} field{prefilledCount === 1 ? '' : 's'} filled from the patient's record, each marked with where it came from and when. Check them; everything stays editable.</span>
             </div>
           )}
-          {reading.template.sections.map(section => (
+          {reading.template.sections.map(section => {
+            const visible = section.fields.filter(f => isVisible(f, answers));
+            // A section whose every question is hidden by an earlier answer is not shown (e.g. the Fournier's stage).
+            if (!visible.length && section.fields.length) return null;
+            if (section.detail && !openDetail.has(section.id)) {
+              const done = visible.filter(f => answers[f.id] != null && answers[f.id] !== '' && !(Array.isArray(answers[f.id]) && (answers[f.id] as unknown[]).length === 0)).length;
+              const open = gate.filter(g => g.sectionId === section.id).length;
+              return (
+                <button key={section.id} type="button" onClick={() => setOpenDetail(s => new Set(s).add(section.id))}
+                  className="w-full bg-white rounded-xl border p-3 text-left flex items-center justify-between gap-2" data-testid={`more-detail-${section.id}`}>
+                  <span className="text-sm text-gray-800 flex items-center gap-1.5"><ChevronRight className="w-4 h-4 text-gray-400" /> More detail: {section.title}</span>
+                  <span className="text-xs text-gray-500 tabular-nums">{done}/{visible.length} answered{open ? <span className="ml-1.5 text-amber-700">· {open} must review</span> : null}</span>
+                </button>
+              );
+            }
+            return (
             <div key={section.id} className="bg-white rounded-xl border p-4">
-              <h4 className="text-sm font-semibold text-gray-800">
+              <h4 className="text-sm font-semibold text-gray-800 flex items-center gap-1">
+                {section.detail && (
+                  <button type="button" onClick={() => setOpenDetail(s => { const n = new Set(s); n.delete(section.id); return n; })} title="Close" className="text-gray-400">
+                    <ChevronDown className="w-4 h-4" />
+                  </button>
+                )}
                 {section.title}
                 <span className="ml-2 text-[10px] font-normal uppercase text-gray-400">{section.origin === 'core' ? 'core' : 'procedure'}</span>
               </h4>
@@ -506,19 +551,27 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
                     }}
                     onRemovePhoto={() => { photoTouched.current = true; setMeasurementPhoto(null); }} />
                 )}
-                {section.fields.filter(f => isVisible(f, answers)).map(field => (
-                  <div key={field.id}>
+                {visible.map(field => (
+                  <div key={field.id} id={`rf-${field.id}`}>
+                    {governed && mustIds.has(field.id) && <span className="text-[10px] uppercase text-amber-700">Must review</span>}
                     <EncounterFieldInput field={field} value={answers[field.id]} otherText={otherText[field.id]}
                       suggested={field.suggestPicks?.(answers)}
                       onChange={v => setAnswer(field.id, v)} onOther={t => setOtherText(o => ({ ...o, [field.id]: t }))}
                       status={readStatus(answers, field.id)} statusDisabled={locked}
                       onStatus={s => setAnswers(a => withStatus(a, field.id, s))} />
                     <RecordNote field={field} answers={answers} prefill={recordPrefill} marks={prefillMarks} />
+                    {readSkip(answers, field.id) && (
+                      <p className="text-xs text-gray-600 mt-0.5">
+                        {SKIP_LABEL[readSkip(answers, field.id)!.kind]}: {readSkip(answers, field.id)!.reason}
+                        {!locked && <button type="button" onClick={() => setAnswers(a => withSkip(a, field.id, null))} className="ml-1.5 text-indigo-700 hover:underline">clear</button>}
+                      </p>
+                    )}
                   </div>
                 ))}
               </fieldset>
             </div>
-          ))}
+            );
+          })}
           {reading.handoffs.length > 0 && (
             <div className="bg-sky-50 border border-sky-200 rounded-xl p-3">
               <p className="text-xs font-medium text-sky-900 mb-1.5">Measure or decide it in the module that owns it</p>
@@ -696,6 +749,12 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           {reading.completeness.missing.length > 0 && (
             <p className="text-xs text-gray-500">Still worth recording: {reading.completeness.missing.join(' · ')}</p>
           )}
+          {governed && (
+            <SigningGatePanel items={gate} answers={answers} locked={locked} labelOf={labelOfField}
+              onMark={(id, m) => setAnswers(a => withSkip(a, id, m))}
+              onDecline={(id, r) => setAnswers(a => withGapDecline(a, id, r))}
+              onJump={jumpTo} />
+          )}
           <p className="text-xs text-gray-400">Written into the encounter's own fields, so the summary, the encounter PDF and the discharge summary read it as usual. {plan.problems.length} problem(s), {plan.general.length} plan headings.</p>
           <div className="flex flex-wrap gap-2">
             {!locked && (
@@ -704,7 +763,9 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
               </button>
             )}
             {!locked && (
-              <button type="button" onClick={submit} disabled={busy !== null} className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm flex items-center gap-2 disabled:opacity-50">
+              <button type="button" onClick={submit} disabled={busy !== null || (governed && gate.length > 0)}
+                title={governed && gate.length > 0 ? 'Close the items listed above first; a draft can be saved' : undefined}
+                className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm flex items-center gap-2 disabled:opacity-50">
                 {busy === 'submit' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 {canSign(actor) ? 'Sign the review' : 'Submit for review'}
               </button>

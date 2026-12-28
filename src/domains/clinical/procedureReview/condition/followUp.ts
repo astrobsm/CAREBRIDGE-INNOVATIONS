@@ -50,9 +50,14 @@ export const FU_MODULES = {
   tendonLL: 'tendon_injury_lower_limb_review',
   vlu: 'venous_leg_ulcer_review',
   cellulitis: 'cellulitis_abscess_review',
+  // Stage 1 of the owner's 12 reviews (28 Dec 2026, DRAFT).
+  hs: 'hidradenitis_review',
+  fournier: 'fournier_gangrene_review',
+  scalp: 'scalp_tumour_review',
+  albinism: 'albinism_skin_review',
 } as const;
 
-const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand, FU_MODULES.vlu, FU_MODULES.cellulitis];
+const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand, FU_MODULES.vlu, FU_MODULES.cellulitis, FU_MODULES.hs, FU_MODULES.fournier];
 
 /**
  * Healing-rate check (owner-confirmed): area reduction expected by 4 weeks.

@@ -31,7 +31,8 @@ import { getModule } from './registry';
 import { computeReview, toStored, type ComputeInput } from './compute';
 import { seriesFromAssessments } from './woundLink';
 import { priorReviewsFrom, proseFromReview, reviewTooLarge } from './records';
-import { reviewPatientFrom } from './engine';
+import { composeTemplate, reviewPatientFrom } from './engine';
+import { governanceNotes, signingGate } from './governance';
 import { phaseDefinition } from './phases';
 import { putRiskRows } from '../../riskScores/service';
 import { buildRiskRecord, riskRecordId } from '../../riskScores/riskAssessments';
@@ -137,11 +138,14 @@ export async function summaryNoteFields(enc: ReviewedEncounter, user: User): Pro
       otherText: r.otherText, meals, mealPlan: null,
     });
     const note = noteFromSummary(doc, { mealPlanPrinted: !!meals?.allowed });
+    // Governed reviews: what was marked not applicable / not available, and the declined gaps, with the reasons.
+    const fields = ci.module.governance ? composeTemplate(ci.module, r.phase).sections.flatMap(s => s.fields) : [];
+    const marked = ci.module.governance ? governanceNotes(r.answers, id => fields.find(f => f.id === id)?.label ?? id) : [];
     return {
       historyOfPresentIllness: note.historyOfPresentIllness,
       physicalExamination: { ...(enc.physicalExamination ?? {}), additionalFindings: note.findings },
       treatmentPlan: note.treatmentPlan,
-      notes: note.notes,
+      notes: marked.length ? `${note.notes}\n\nMarked during the review:\n${marked.map(m => `- ${m}`).join('\n')}` : note.notes,
     };
   } catch (e) {
     console.warn('[procedure review] care plan summary note not built; the long note is kept', e);
@@ -214,6 +218,12 @@ export async function submitReview(id: string, version: number | undefined, user
   const existing = await db.clinicalEncounters.get(id);
   const prev = existing?.procedureReview;
   const status = assertCanSubmitRecord(prev, version, actor, sign);
+  // Review governance (owner 28 Dec 2026): must-review items and treatment gaps block signing.
+  const mod = prev ? getModule(prev.moduleId) : undefined;
+  if (prev && mod?.governance?.phases.includes(prev.phase)) {
+    const open = signingGate({ module: mod, phase: prev.phase, answers: prev.answers, plan: prev.plan, sections: composeTemplate(mod, prev.phase).sections });
+    if (open.length) throw new ClerkingError(`Before signing, ${open.length} item${open.length === 1 ? '' : 's'} must be reviewed: ${open.map(o => o.label).join('; ')}`, 409);
+  }
   const ts = nowIso();
   const signed = status === 'signed';
   const enc = {

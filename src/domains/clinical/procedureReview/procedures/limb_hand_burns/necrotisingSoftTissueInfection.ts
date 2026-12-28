@@ -412,6 +412,9 @@ const followUpRule: PlanRule = ctx => {
   );
 };
 
+/** For the Fournier's gangrene condition review (reused through condition/adapt.ts, not copied). */
+export const NSTI_PARTS = { ID, DETAILS, DIAGNOSIS, OPERATIVE, RECON, lrinecScore, rules: { goals, emergency, postOp, followUpRule } };
+
 // ── The module ──────────────────────────────────────────────────────────────
 
 export const necrotisingSoftTissueInfection: ProcedureModule = {

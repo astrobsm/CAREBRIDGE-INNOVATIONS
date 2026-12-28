@@ -15,7 +15,8 @@ import type { PlanContext } from '../../procedureReview/types';
 import type { ScribePlan } from '../../scribe/scribePlan';
 import { filterPlan } from '../../scribe/approval';
 import { HANDOUT_LANGUAGES, type HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
-import { buildConditionHandout, handoutCups } from '../../procedureReview/condition/handout';
+import { buildConditionHandout, conditionHandoutKey, handoutCups } from '../../procedureReview/condition/handout';
+import { CONDITION_HANDOUT_LARGE_PRINT } from '../../procedureReview/condition/handoutText';
 import { readConditionInputs } from '../../procedureReview/condition/inputs';
 import { conditionFluidRequirement } from '../../procedureReview/condition/hydration';
 import type { ConditionMeals } from '../../procedureReview/condition/nutrition';
@@ -34,6 +35,7 @@ export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ mo
   const [language, setLanguage] = useState<HandoutLanguage>('en');
   const [confirmed, setConfirmed] = useState(false);
   const [withMeals, setWithMeals] = useState(false);
+  const [largePrint, setLargePrint] = useState(() => { const k = conditionHandoutKey(moduleId); return !!k && CONDITION_HANDOUT_LARGE_PRINT.has(k); });
 
   const cups = useMemo(() => {
     const i = readConditionInputs(context, moduleId);
@@ -45,8 +47,8 @@ export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ mo
   const mealDays = useMemo(() => (withMeals && meals ? conditionMealPlan(meals)?.days ?? null : null), [withMeals, mealKey]);
   const shown = useMemo(() => filterPlan(plan, excluded, '', reasons), [plan, excluded, reasons]);
   const handout = useMemo(
-    () => buildConditionHandout({ moduleId, language, plan: shown, cups, dosesConfirmed: confirmed, mealDays }),
-    [moduleId, language, shown, cups, confirmed, mealDays],
+    () => buildConditionHandout({ moduleId, language, plan: shown, cups, dosesConfirmed: confirmed, mealDays, largePrint }),
+    [moduleId, language, shown, cups, confirmed, mealDays, largePrint],
   );
   if (!handout) return null;
 
@@ -74,6 +76,10 @@ export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ mo
       <label className="flex items-start gap-2 text-xs">
         <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-0.5" data-testid="condition-handout-confirm" />
         <span>I have checked the medicines and doses in the plan. Without this tick the handout lists the medicines without doses.</span>
+      </label>
+      <label className="flex items-start gap-2 text-xs">
+        <input type="checkbox" checked={largePrint} onChange={e => setLargePrint(e.target.checked)} className="mt-0.5" data-testid="condition-handout-large-print" />
+        <span>Large print (for low vision).</span>
       </label>
       {meals?.allowed ? (
         <label className="flex items-start gap-2 text-xs">
