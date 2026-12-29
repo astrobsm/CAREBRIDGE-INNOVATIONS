@@ -25,6 +25,8 @@ import { answered, hasAny, isOneOf, isYes, numOf, YES_NO } from '../../core/answ
 import { iwiiStage } from '../../engine';
 import { G, L, P, merge } from '../../ruleKit';
 import { defineConditionModule } from '../../condition/define';
+import { withGovernance } from '../../governance';
+import { GOVERNANCE_NINE } from '../../condition/governanceNine';
 import type { ConditionDiagnosis } from '../../condition/types';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT, OSTEO_TYPE_OPTIONS, osteoTypeOf } from '../../condition/shared';
 import { dfuAntibiotics } from '../limb_hand_burns/dfuAntibiotics';
@@ -501,7 +503,7 @@ const medicines = (ctx: PlanContext, i: Parameters<typeof dfuAntibiotics>[1]) =>
   });
 };
 
-export const pressureSoreReview: ProcedureModule = defineConditionModule(base, {
+const ungoverned: ProcedureModule = defineConditionModule(base, {
   chipLabel: 'Pressure sore',
   phases: ['wound_review', 'follow_up'],
   diagnoses: pressureSoreDiagnoses,
@@ -514,3 +516,5 @@ export const pressureSoreReview: ProcedureModule = defineConditionModule(base, {
   heavyExudate: ctx => isOneOf(ctx.answers, 'core.wound_exudate', 'heavy'),
 });
 
+/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+export const pressureSoreReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['pressure_sore_review']);

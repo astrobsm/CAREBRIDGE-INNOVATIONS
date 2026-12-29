@@ -36,6 +36,7 @@ import type { ScribePlan, PlanLine } from '../scribe/scribePlan';
 import type { PlanContext, PlanRule, ProcedureModule, ReviewPhase } from './types';
 import { answered, isOneOf, numOf } from './core/answers';
 import { G, L, merge } from './ruleKit';
+import { draftWhySuffix, GOVERNANCE_DRAFT_NOTE, draftMustNotMissIntent, draftMustNotMissTitle } from './condition/governanceDraft';
 
 /** Owner sign-off of the governance wording and checks (confirmed 29 Dec 2026). */
 export const GOVERNANCE_CONFIRMED = true;
@@ -67,7 +68,17 @@ export interface ReviewGovernance {
   wholePatient?: boolean;
   /** Wounds and trauma: tetanus must be addressed before signing. */
   tetanus?: boolean;
+  /**
+   * The review's own must-review and must-not-miss lists await the owner
+   * sign-off (stage 4, condition/governanceNine.ts): the must-not-miss
+   * section, its plan lines and the signing panel say so (wording in
+   * condition/governanceDraft.ts). The whole-patient screen and the
+   * missed-treatment check stay as confirmed (GOVERNANCE_CONFIRMED).
+   */
+  draft?: boolean;
 }
+
+export { GOVERNANCE_DRAFT_NOTE };
 
 // ── Marks kept in the answers ───────────────────────────────────────────────
 
@@ -249,11 +260,11 @@ export function wholePatientRule(moduleId: string): PlanRule {
 
 export const mustNotMissId = (moduleId: string, id: string) => `${moduleId}.mnm_${id}`;
 
-export function mustNotMissSection(moduleId: string, items: MustNotMiss[]): EncounterSection {
+export function mustNotMissSection(moduleId: string, items: MustNotMiss[], draft = false): EncounterSection {
   return {
     id: `${moduleId}.must_not_miss`,
-    title: 'Must not miss',
-    intent: 'The dangerous alternatives and complications to rule in or out. Each must be answered, or marked not applicable / not available with a reason, before signing.',
+    title: draft ? draftMustNotMissTitle : 'Must not miss',
+    intent: `The dangerous alternatives and complications to rule in or out. Each must be answered, or marked not applicable / not available with a reason, before signing.${draft ? draftMustNotMissIntent : ''}`,
     fields: items.map(m => ({
       id: mustNotMissId(moduleId, m.id), label: `${m.diagnosis} — ${m.ask}`, kind: 'select' as const, important: true,
       options: [
@@ -264,12 +275,12 @@ export function mustNotMissSection(moduleId: string, items: MustNotMiss[]): Enco
   };
 }
 
-export function mustNotMissRule(moduleId: string, items: MustNotMiss[]): PlanRule {
+export function mustNotMissRule(moduleId: string, items: MustNotMiss[], draft = false): PlanRule {
   return ctx => {
     const hits = items.filter(m => isOneOf(ctx.answers, mustNotMissId(moduleId, m.id), 'suspected'));
     if (!hits.length) return null;
     return { problems: hits.map(m => ({ problem: `Possible ${m.diagnosis.charAt(0).toLowerCase()}${m.diagnosis.slice(1)}`, lines: {
-      investigations: [L(m.ifSuspected, `Must-not-miss diagnosis suspected (${BASIS})`, 'urgent')],
+      investigations: [L(m.ifSuspected, `Must-not-miss diagnosis suspected (${BASIS}${draft ? draftWhySuffix : ''})`, 'urgent')],
     } })) };
   };
 }
@@ -285,13 +296,13 @@ export function withGovernance(module: ProcedureModule, g: ReviewGovernance): Pr
     const mnm = g.mustNotMiss?.[ph] ?? [];
     sections[ph] = [
       ...(sections[ph] ?? []),
-      ...(mnm.length ? [mustNotMissSection(module.id, mnm)] : []),
+      ...(mnm.length ? [mustNotMissSection(module.id, mnm, !!g.draft)] : []),
       ...(wp ? [wp] : []),
     ];
   }
   const all = g.phases.flatMap(ph => g.mustNotMiss?.[ph] ?? []);
   const unique = all.filter((m, i) => all.findIndex(x => x.id === m.id) === i);
-  if (unique.length) rules.push(phaseOnly(g.phases, mustNotMissRule(module.id, unique)));
+  if (unique.length) rules.push(phaseOnly(g.phases, mustNotMissRule(module.id, unique, !!g.draft)));
   if (wp) rules.push(phaseOnly(g.phases, wholePatientRule(module.id)));
   return { ...module, sections, planRules: [...module.planRules, ...rules], governance: g };
 }

@@ -29,6 +29,8 @@ import { chosen, isOneOf, numOf } from '../../core/answers';
 import { G, L, P } from '../../ruleKit';
 import { namespaceAdapter } from '../../condition/adapt';
 import { defineConditionModule } from '../../condition/define';
+import { withGovernance } from '../../governance';
+import { GOVERNANCE_NINE } from '../../condition/governanceNine';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT } from '../../condition/shared';
 import type { ConditionDiagnosis, ConditionNutritionTargets } from '../../condition/types';
 import type { ConditionInputs } from '../../condition/inputs';
@@ -337,7 +339,7 @@ const nutritionTargets = (ctx: PlanContext, i: ConditionInputs): ConditionNutrit
   };
 };
 
-export const burnsReview: ProcedureModule = defineConditionModule(base, {
+const ungoverned: ProcedureModule = defineConditionModule(base, {
   chipLabel: 'Burns',
   phases: ['wound_review', 'follow_up'],
   diagnoses: burnDiagnoses,
@@ -353,3 +355,6 @@ export const burnsReview: ProcedureModule = defineConditionModule(base, {
 
 /** Exposed for tests: the reused burns field ids in this module's namespace. */
 export const BURNS_REVIEW_IDS = { tbsa: f('tbsa'), ft: f('ft_pct'), deep: f('deep_pct'), mechanism: f('mechanism'), hours: f('hours_since'), inhalation: f('inhalation'), special: f('special_areas') };
+
+/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+export const burnsReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['burns_review']);

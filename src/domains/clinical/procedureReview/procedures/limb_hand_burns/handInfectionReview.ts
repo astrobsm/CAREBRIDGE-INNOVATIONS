@@ -21,6 +21,8 @@ import { answered, chosen, hasAny, isOneOf, isYes, YES_NO } from '../../core/ans
 import { G, L, P, biteExposureLine } from '../../ruleKit';
 import { iwiiStage } from '../../engine';
 import { defineConditionModule } from '../../condition/define';
+import { withGovernance } from '../../governance';
+import { GOVERNANCE_NINE } from '../../condition/governanceNine';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT, OSTEO_TYPE_OPTIONS, osteoTypeOf } from '../../condition/shared';
 import type { ConditionDiagnosis } from '../../condition/types';
 import { HAND_BASIS, handAntibiotics, isDeep, type HandAbxInput, type HandInfectionType } from './handInfectionAntibiotics';
@@ -370,7 +372,7 @@ export function handAbxInput(ctx: PlanContext): HandAbxInput {
   };
 }
 
-export const handInfectionReview: ProcedureModule = defineConditionModule(base, {
+const ungoverned: ProcedureModule = defineConditionModule(base, {
   chipLabel: 'Hand infection',
   phases: ['wound_review', 'follow_up'],
   diagnoses: handInfectionDiagnoses,
@@ -379,3 +381,6 @@ export const handInfectionReview: ProcedureModule = defineConditionModule(base, 
   diabetes: diabetesRecorded,
   heavyExudate: ctx => isOneOf(ctx.answers, 'core.wound_exudate', 'heavy'),
 });
+
+/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+export const handInfectionReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['hand_infection_review']);

@@ -316,9 +316,6 @@ describe('governance: the signing gate', () => {
     }
     expect(gate(scalp, a)).toEqual([]);
   });
-  it('the 9 existing reviews are not governed yet (stage 4)', () => {
-    for (const c of CONDITION_REVIEWS.filter(x => x.ownerConfirmed === '2026-12-27')) expect(getModule(c.moduleId)?.governance, c.moduleId).toBeUndefined();
-  });
 });
 
 describe('governance: the missed-treatment check', () => {
