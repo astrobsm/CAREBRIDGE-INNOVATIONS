@@ -115,9 +115,9 @@ export function normaliseMdtScan(reply: unknown, now: Date = new Date()): MdtSca
   let j: unknown = reply;
   if (typeof j === 'string') {
     const t = j.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-    try { j = JSON.parse(t); } catch { return empty('Claude did not return a readable answer'); }
+    try { j = JSON.parse(t); } catch { return empty('No readable answer came back'); }
   }
-  if (!j || typeof j !== 'object' || Array.isArray(j)) return empty('Claude did not return a readable answer');
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return empty('No readable answer came back');
   const o = j as Record<string, unknown>;
 
   const prescriptions: MdtPrescriptionLine[] = (Array.isArray(o.prescriptions) ? o.prescriptions : Array.isArray(o.medications) ? o.medications : []).flatMap((x, i) => {

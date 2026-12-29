@@ -100,6 +100,6 @@ export async function readWoundPhoto(
     'Analyze this wound image and provide the structured assessment.',
     { signal: opts?.signal },
   );
-  if (!analysis || typeof analysis !== 'object' || Array.isArray(analysis)) throw new Error('Claude did not return a wound assessment.');
+  if (!analysis || typeof analysis !== 'object' || Array.isArray(analysis)) throw new Error('No wound assessment came back.');
   return analysis;
 }

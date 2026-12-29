@@ -95,7 +95,7 @@ describe('condition templates', () => {
   it('AI-drafted modules are listed after the fixed ones and labelled', () => {
     const c = { ...complaint('other', 'Accessory tragus'), aiFields: { modules: [{ id: 'ai_h', title: 'History', questions: [{ id: 'ai_x', label: 'X', type: 'text' as const }] }], status: 'draft' as const, draftedAt: '', source: 'Claude' } };
     const titles = questionsForComplaint(c).map(m => m.title);
-    expect(titles[titles.length - 1]).toBe('History — AI-drafted fields');
+    expect(titles[titles.length - 1]).toBe('History — assisted-draft fields');
   });
   it('patient strings in the locale contain no scores or sensitive content', () => {
     const walk = (v: unknown): string[] => typeof v === 'string' ? [v] : Array.isArray(v) ? v.flatMap(walk) : v && typeof v === 'object' ? Object.values(v).flatMap(walk) : [];

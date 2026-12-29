@@ -318,7 +318,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
       if (!mounted.current) return;
       const found = groupPasted(scans);
       if (!found.length) {
-        setScanError(notes.length ? `Claude found no results: ${notes.join('; ')}` : 'Claude found no results in the pasted text. Check that it holds the results, or type them.');
+        setScanError(notes.length ? `No results found: ${notes.join('; ')}` : 'No results found in the pasted text. Check that it holds the results, or type them.');
         return;
       }
       setPageNotes(notes);
@@ -366,8 +366,8 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
       setScanned(false); setRows([]); setGroups([]);
       const only = reads.length === 1 ? reads[0] : undefined;
       setScanError(only?.error
-        ?? (only ? 'Claude found no results on this photo. Retake it closer and in good light, or type the results.'
-          : 'Claude found no results on these pages. Retake them closer and in good light, or type the results.'));
+        ?? (only ? 'No results found on this photo. Retake it closer and in good light, or type the results.'
+          : 'No results found on these pages. Retake them closer and in good light, or type the results.'));
       if (!only) setPageNotes(notes);
       return;
     }
@@ -474,7 +474,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
               <button type="button" role="tab" aria-selected={mode === 'type'} onClick={() => { setMode('type'); if (!rows.length) choosePanel('fbc'); }}
                 className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'type' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><Keyboard size={14} /> Type results</button>
               <button type="button" role="tab" aria-selected={mode === 'scan'} onClick={() => { setMode('scan'); resetRead(); }}
-                className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'scan' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><Sparkles size={14} /> Scan with Claude</button>
+                className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'scan' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><Sparkles size={14} /> Scan result slip</button>
               <button type="button" role="tab" aria-selected={mode === 'paste'} onClick={() => { setMode('paste'); resetRead(); }}
                 className={`px-3 py-1.5 inline-flex items-center gap-1 ${mode === 'paste' ? 'bg-sky-700 text-white' : 'bg-white text-gray-700'}`}><ClipboardPaste size={14} /> Paste results</button>
             </div>
@@ -504,10 +504,10 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
               <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} />
               {restoredPages > 0 && slips.length > 0 && !jobId && (
                 <p className="rounded bg-sky-50 border border-sky-200 p-2 text-xs text-sky-900" data-testid="tray-restored">
-                  {restoredPages === 1 ? 'The page you photographed earlier was kept' : `The ${restoredPages} pages you photographed earlier were kept`} on this device. Add more, or read them with Claude.
+                  {restoredPages === 1 ? 'The page you photographed earlier was kept' : `The ${restoredPages} pages you photographed earlier were kept`} on this device. Add more, or read them.
                 </p>
               )}
-              <p className="text-xs text-gray-600">Add every page: photograph the slips one after another, or choose several photos or PDFs from the phone. Photograph each page whole, flat and in good light. The pages are saved on this device first; Claude reads the results only (no patient details are sent with the pages), and no result is saved until you confirm the tables.</p>
+              <p className="text-xs text-gray-600">Add every page: photograph the slips one after another, or choose several photos or PDFs from the phone. Photograph each page whole, flat and in good light. The pages are saved on this device first; only the results are read (no patient details are sent with the pages), and no result is saved until you confirm the tables.</p>
               {slips.length > 0 && (
                 <ol className="flex flex-wrap gap-3 pt-1" aria-label="Pages to read">
                   {slips.map((p, i) => (
@@ -534,10 +534,10 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
                     onChange={e => { void choosePages(e.target.files); e.target.value = ''; }} />
                 </label>
                 <AsyncButton type="button" status={scanning ? 'working' : 'idle'}
-                  workingLabel={readProgress && readProgress.total > 1 ? `Reading page ${readProgress.done + 1} of ${readProgress.total}…` : 'Claude is reading…'}
+                  workingLabel={readProgress && readProgress.total > 1 ? `Reading page ${readProgress.done + 1} of ${readProgress.total}…` : 'Reading…'}
                   disabled={!slips.length || scanning || adding || !!deferred} onClick={readSlips}
                   className="col-span-2 px-3 py-2 text-sm rounded-lg bg-indigo-700 text-white disabled:opacity-50">
-                  {slips.length > 1 ? `Read ${slips.length} pages with Claude` : 'Read with Claude'}
+                  {slips.length > 1 ? `Read ${slips.length} pages` : 'Assisted read'}
                 </AsyncButton>
               </div>
               {slips.length > 0 && <p className="text-[11px] text-gray-500">{slips.length} of up to {MAX_SLIP_PAGES} pages</p>}
@@ -558,7 +558,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
 
           {mode === 'paste' && (
             <div className="rounded-lg border border-dashed border-gray-300 p-3 space-y-2">
-              <p className="text-xs text-gray-600">Paste the results as text: from the lab's WhatsApp message, an email, a portal page or a PDF. Several tests and several dates are fine; each date is saved as its own result, so the trends get every point. The patient's name, hospital number and phone are removed on this device before Claude reads it, and no result is saved until you confirm the tables.</p>
+              <p className="text-xs text-gray-600">Paste the results as text: from the lab's WhatsApp message, an email, a portal page or a PDF. Several tests and several dates are fine; each date is saved as its own result, so the trends get every point. The patient's name, hospital number and phone are removed on this device before it is read, and no result is saved until you confirm the tables.</p>
               <textarea aria-label="Pasted results" data-testid="paste-text" rows={8} maxLength={PASTE_MAX_CHARS} value={pasteText}
                 onChange={e => { setPasteText(e.target.value); if (scanned) resetRead(); }}
                 placeholder={'e.g.\nFBC 12/12/2026\nHb 10.2 g/dL (12-16)\nWBC 14.5 x10^9/L H\nPlatelets 320'}
@@ -570,9 +570,9 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
                 {pasteText && (
                   <button type="button" onClick={() => { setPasteText(''); resetRead(); }} disabled={pasting} className="btn btn-secondary text-sm disabled:opacity-50">Clear</button>
                 )}
-                <AsyncButton type="button" status={pasting ? 'working' : 'idle'} workingLabel="Claude is reading…"
+                <AsyncButton type="button" status={pasting ? 'working' : 'idle'} workingLabel="Reading…"
                   disabled={!pasteText.trim() || pasting} onClick={readPasted}
-                  className="col-span-2 px-3 py-2 text-sm rounded-lg bg-indigo-700 text-white disabled:opacity-50">Read with Claude</AsyncButton>
+                  className="col-span-2 px-3 py-2 text-sm rounded-lg bg-indigo-700 text-white disabled:opacity-50">Assisted read</AsyncButton>
               </div>
               <p className="text-[11px] text-gray-500">{pasteText.length.toLocaleString()} of {PASTE_MAX_CHARS.toLocaleString()} characters · kept on this device until saved</p>
               {scanError && (
@@ -581,15 +581,15 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
                   <button type="button" className="underline" onClick={() => { setMode('type'); choosePanel('fbc'); }}>Type the results instead</button>
                 </div>
               )}
-              {pageNotes.length > 0 && <p className="text-xs text-amber-800">Claude's notes: {pageNotes.join(' · ')}</p>}
+              {pageNotes.length > 0 && <p className="text-xs text-amber-800">Reader's notes: {pageNotes.join(' · ')}</p>}
             </div>
           )}
 
           {readMode && scanned && groups.length > 1 && (
             <div className="space-y-2">
               <p className="text-xs text-gray-600">{mode === 'paste'
-                ? `Claude found ${groups.length} tables (a test on a date each). Check each one; they are saved together.`
-                : `Claude found ${groups.length} tests. Check each one; they are saved together, each with its own pages.`}</p>
+                ? `Found ${groups.length} tables (a test on a date each). Check each one; they are saved together.`
+                : `Found ${groups.length} tests. Check each one; they are saved together, each with its own pages.`}</p>
               <div role="tablist" aria-label="Tests found" className="flex flex-wrap gap-2">
                 {groups.map((g, i) => (
                   <button key={g.key} type="button" role="tab" aria-selected={i === active} onClick={() => switchGroup(i)}

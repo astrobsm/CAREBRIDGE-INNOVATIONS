@@ -80,7 +80,7 @@ export interface ParseResult {
 
 export function parseStructuredReply(raw: unknown, dictation: string): ParseResult {
   const obj = typeof raw === 'string' ? JSON.parse(raw) : raw;
-  if (!isObj(obj)) throw new Error('The AI reply was not a JSON object.');
+  if (!isObj(obj)) throw new Error('The assisted reply was not a JSON object.');
   const src = isObj(obj.note) ? obj.note : {};
   const dropped: string[] = [];
   const drop = (where: string, v: unknown) => dropped.push(`${where}: ${JSON.stringify(v)}`);

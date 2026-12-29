@@ -96,7 +96,7 @@ export default function DermRheumPage() {
     <div className="max-w-3xl mx-auto p-3 sm:p-5 space-y-3" data-testid="derm-rheum-page">
       <div>
         <h1 className="text-lg font-bold text-gray-900">Dermatology &amp; Rheumatology review</h1>
-        <p className="text-xs text-gray-500">Skin lesions and ulcers: rule-based screen, cited knowledge base and score tools; Claude only when you ask.</p>
+        <p className="text-xs text-gray-500">Skin lesions and ulcers: rule-based screen, cited knowledge base and score tools; assisted review only when you ask.</p>
       </div>
       <div className="bg-white rounded-xl border p-3">
         <PatientSelector value={patientId || undefined} onChange={id => { set('patient', id ?? null); set('plan', null); setQuick(false); setQuickPlanId(null); }} label="Patient" placeholder="Search by name or hospital number" />

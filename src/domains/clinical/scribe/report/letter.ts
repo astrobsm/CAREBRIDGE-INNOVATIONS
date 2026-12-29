@@ -282,7 +282,7 @@ export async function requestClaudeLetter(
     return { status: 'error', message: `${aiFailureReason(e)} The App template is still available.` };
   }
   const body = cleanLetterBody(raw);
-  if (body.length < 40) return { status: 'error', message: 'Claude returned an empty letter. The App template is still available.' };
+  if (body.length < 40) return { status: 'error', message: 'An empty letter came back. The App template is still available.' };
   return { status: 'ok', body };
 }
 

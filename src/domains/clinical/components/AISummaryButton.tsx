@@ -182,11 +182,11 @@ export function AISummaryButton({ patientId, patientName, className = '' }: AISu
         ) : (
           <Sparkles size={18} />
         )}
-        <span className="hidden sm:inline">AI Summary</span>
+        <span className="hidden sm:inline">Assisted Summary</span>
       </button>
 
       {/* Modal */}
-      <Sheet open={!!(isOpen && summary)} onClose={() => setIsOpen(false)} label="AI Clinical Summary" size="3xl" dragToDismiss>
+      <Sheet open={!!(isOpen && summary)} onClose={() => setIsOpen(false)} label="Assisted Clinical Summary" size="3xl" dragToDismiss>
         {() => isOpen && summary && (
             <div onClick={(e) => e.stopPropagation()}>
               {/* Header */}
@@ -195,7 +195,7 @@ export function AISummaryButton({ patientId, patientName, className = '' }: AISu
                   <div className="flex items-center gap-3">
                     <Sparkles size={28} />
                     <div>
-                      <h2 className="text-xl font-bold">AI Clinical Summary</h2>
+                      <h2 className="text-xl font-bold">Assisted Clinical Summary</h2>
                       <p className="text-violet-200 text-sm">{patientName}</p>
                     </div>
                   </div>
@@ -370,7 +370,7 @@ export function AISummaryButton({ patientId, patientName, className = '' }: AISu
               {/* Footer */}
               <div className="border-t p-4 bg-gray-50 flex justify-between items-center">
                 <p className="text-xs text-gray-500">
-                  This summary is AI-generated and should be reviewed by a clinician.
+                  This summary is an assisted draft and should be reviewed by a clinician.
                 </p>
                 <button
                   onClick={() => handleGenerateSummary()}

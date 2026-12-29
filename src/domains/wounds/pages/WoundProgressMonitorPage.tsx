@@ -1771,7 +1771,7 @@ const CaptureAssessmentModal: React.FC<{
     [existing],
   );
   const [assessedLocal, setAssessedLocal] = useState(initialAssessedLocal);
-  const [reason, setReason] = useState(existing && scanJob ? 'Claude\'s reading of the wound photo, checked' : '');
+  const [reason, setReason] = useState(existing && scanJob ? 'The assisted reading of the wound photo, checked' : '');
 
   // Tracing: the captured frame and the scale read from its marker.
   const [traceSource, setTraceSource] = useState<TraceSource | null>(null);
@@ -1941,7 +1941,7 @@ const CaptureAssessmentModal: React.FC<{
         });
       } catch (e: any) {
         job = null;
-        toast.error(`The photo could not be kept for Claude to read (${e?.message || 'unknown error'}). The on-device measurement still runs.`);
+        toast.error(`The photo could not be kept to be read (${e?.message || 'unknown error'}). The on-device measurement still runs.`);
       }
     }
     if (!mounted.current) return;
@@ -2094,7 +2094,7 @@ const CaptureAssessmentModal: React.FC<{
       const j = await db.scanJobs.get(jobId);
       if (!j || isFinal(normaliseJob(j).status)) return;
       await setScanJobReturnPath(jobId, withWoundScanContext(j.returnPath, { assessmentId }));
-      toast('The photo is saved on this device. When Claude has read it, you will be asked to confirm the reading for this assessment.');
+      toast('The photo is saved on this device. When it has been read, you will be asked to confirm the reading for this assessment.');
     } catch (e) {
       console.warn('[WoundMonitor] The photo scan was not updated:', e);
     }
@@ -2721,12 +2721,12 @@ const CaptureAssessmentModal: React.FC<{
         <div className="mb-4 space-y-2" data-testid="wound-photo-reading">
           {visionState === 'running' && (
             <p className="text-xs text-gray-500 flex items-center gap-1.5">
-              <Loader2 className="w-3 h-3 animate-spin" /> Claude is reading the photo (already saved on this device)…
+              <Loader2 className="w-3 h-3 animate-spin" /> Reading the photo (already saved on this device)…
             </p>
           )}
           {visionState === 'unavailable' && (
             <p className="text-xs text-gray-400">
-              Claude's reading is not available for this photo — on-device measurement only.
+              The assisted reading is not available for this photo — on-device measurement only.
             </p>
           )}
           {deferred && (
@@ -2734,7 +2734,7 @@ const CaptureAssessmentModal: React.FC<{
               <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={() => setDeferred(null)} />
               {!deferred.failed && (
                 <p className="text-xs text-gray-600">
-                  You can save the measurement now. When Claude has read the photo you will be asked to confirm
+                  You can save the measurement now. When the photo has been read you will be asked to confirm
                   the reading for this assessment.
                 </p>
               )}

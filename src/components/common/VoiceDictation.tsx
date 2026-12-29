@@ -539,14 +539,14 @@ export function VoiceDictation({
               onClick={handleEnhance}
               disabled={disabled || isEnhancing || !value.trim()}
               className="flex items-center gap-1 px-3 py-2 rounded-md bg-purple-100 text-purple-700 hover:bg-purple-200 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-              title="Enhance with AI"
+              title="Enhance wording"
             >
               {isEnhancing ? (
                 <Loader2 size={16} className="animate-spin" />
               ) : (
                 <Wand2 size={16} />
               )}
-              <span className="text-sm">AI Enhance</span>
+              <span className="text-sm">Enhance</span>
             </button>
           )}
 

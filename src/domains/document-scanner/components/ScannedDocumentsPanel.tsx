@@ -185,7 +185,7 @@ export default function ScannedDocumentsPanel({
           </div>
         )}
         <div className="rounded-lg border border-dashed border-gray-200 p-4 text-center text-xs text-gray-400">
-          No scanned documents yet.{withScanJobs ? ' Documents scanned here, and lab slips, MDT notes, transfusion charts and text read by Claude, appear here from every device.' : ''}
+          No scanned documents yet.{withScanJobs ? ' Documents scanned here, and lab slips, MDT notes, transfusion charts and text read, appear here from every device.' : ''}
         </div>
         {scans.hiddenDiscarded > 0 && <button type="button" className="mt-1 text-xs text-sky-700" onClick={() => setShowDiscarded(true)}>Show {scans.hiddenDiscarded} discarded</button>}
         {overlays}

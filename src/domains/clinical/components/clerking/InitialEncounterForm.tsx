@@ -138,7 +138,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
 
   const runAi = useCallback(async () => {
     if (!data.complaints.length) { toast.error('Add a presenting complaint first'); return; }
-    if (!navigator.onLine) { setAi({ state: 'error', message: 'Offline — rule-based suggestions are shown. Try AI when back online.' }); return; }
+    if (!navigator.onLine) { setAi({ state: 'error', message: 'Offline — rule-based suggestions are shown. Try assisted suggestions when back online.' }); return; }
     setAi({ state: 'loading' });
     try {
       const r = await requestAiSuggestions(aiPayload(data, ruleCtx), identifiers);
@@ -151,7 +151,7 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
       });
       setAi({ state: 'done', missing: r.missing });
     } catch (e) {
-      setAi({ state: 'error', message: messageOf(e, 'AI unavailable') });
+      setAi({ state: 'error', message: messageOf(e, 'Assisted suggestions unavailable') });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, patientId, ruleCtx]);
@@ -371,13 +371,13 @@ export const InitialEncounterForm: React.FC<Props> = ({ patientId, patientLabel,
                     onChange={e => setData(d => ({ ...d, impression: e.target.value || undefined }))} />
                 </Section>
 
-                <Section title="Suggested diagnoses, investigations and treatment" subtitle="Clinical-rule and AI suggestions — accept, edit or reject each one. Nothing is ordered automatically.">
+                <Section title="Suggested diagnoses, investigations and treatment" subtitle="Clinical-rule and assisted suggestions — accept, edit or reject each one. Nothing is ordered automatically.">
                   <div className="flex flex-wrap items-center gap-2 text-xs">
                     <button type="button" onClick={runAi} disabled={ai.state === 'loading' || readOnly}
                       className="px-3 py-1.5 rounded-lg bg-purple-600 text-white disabled:opacity-50">
-                      {ai.state === 'loading' ? 'Asking AI…' : ai.state === 'done' ? '↻ Refresh AI suggestions' : '✨ Get AI suggestions'}
+                      {ai.state === 'loading' ? 'Drafting…' : ai.state === 'done' ? '↻ Refresh assisted suggestions' : '✨ Get assisted suggestions'}
                     </button>
-                    <span className="text-gray-500">The AI receives the clerking without name or hospital number.</span>
+                    <span className="text-gray-500">The assisted service receives the clerking without name or hospital number.</span>
                     {ai.state === 'error' && <span className="text-amber-700">{ai.message}</span>}
                   </div>
                   {ai.missing && ai.missing.length > 0 && (

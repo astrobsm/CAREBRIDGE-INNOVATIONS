@@ -126,7 +126,7 @@ export async function scanImageAsText(input: Omit<TextScanInput, 'page' | 'patie
 /** What the clinician is told when a page reader's scan waits. */
 export function savedForLaterText(outcome: Pick<TextScanOutcome, 'offeredBack' | 'deferred'>): string {
   if (outcome.deferred?.failed) {
-    return `Saved on this device, but Claude could not read it${outcome.deferred.reason ? ` (${outcome.deferred.reason})` : ''}. Retry it ${outcome.offeredBack ? 'below' : 'from the scan icon in the header'}.`;
+    return `Saved on this device, but it could not be read${outcome.deferred.reason ? ` (${outcome.deferred.reason})` : ''}. Retry it ${outcome.offeredBack ? 'below' : 'from the scan icon in the header'}.`;
   }
   return outcome.offeredBack
     ? 'Saved on this device. It is read when the network allows and offered back here: press Review to use it.'

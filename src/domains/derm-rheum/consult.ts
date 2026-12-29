@@ -27,7 +27,7 @@ import { KB_BY_ID, KB_VERSION, kbReference } from './kb';
 import { checkConsult, type DermHardRule, type RuleCheck } from './hardRules';
 import type { DeterministicReview } from './review';
 
-export const DERM_AI_SOURCE = { kind: 'ai' as const, label: 'Claude derm & rheum review (AI-drafted — check before use)' };
+export const DERM_AI_SOURCE = { kind: 'ai' as const, label: 'Assisted derm & rheum review (check before use)' };
 
 export const DERM_RHEUM_SYSTEM_PROMPT = `You are a consultant dermatologist with rheumatology expertise, advising a plastic and reconstructive surgeon in a private practice in Enugu, Nigeria. Most patients have dark skin (Fitzpatrick V–VI). Resources are limited: laboratory access is intermittent, results take days, patients pay out of pocket, and specialist dermatology and rheumatology are referral services.
 
@@ -267,9 +267,9 @@ export async function requestDermRheumConsult(i: ConsultInput, photos: string[] 
   } catch (e) {
     return { status: 'error', ...aiErrorMessage(e, KEPT) };
   }
-  if (!raw) return { status: 'error', message: `Claude returned an empty reply. ${KEPT}` };
+  if (!raw) return { status: 'error', message: `An empty reply came back. ${KEPT}` };
   const v = validateConsult(raw);
-  if (!v.ok) return { status: 'error', message: `Claude's reply was not a usable consult (${v.errors.slice(0, 3).join('; ')}). ${KEPT}` };
+  if (!v.ok) return { status: 'error', message: `The assisted reply was not a usable consult (${v.errors.slice(0, 3).join('; ')}). ${KEPT}` };
   const checks = checkConsult(v.value, i.review.hardRules);
   return {
     status: 'ok', value: v.value, lines: markContradictions(consultToLines(v.value), checks), photosSent: imgs.length,

@@ -981,8 +981,8 @@ export default function PatientDetailsPage() {
               <Presentation size={18} /> Team briefing
             </Link>
             <button type="button" onClick={() => setShowEditModal(true)} className="btn btn-secondary"><Edit size={18} /> Edit</button>
-            <button type="button" onClick={() => setShowAIAssistant(true)} className="btn btn-secondary" title="AI Clinical Assistant (draft support)">
-              <Sparkles size={18} /> AI assistant
+            <button type="button" onClick={() => setShowAIAssistant(true)} className="btn btn-secondary" title="Clinical Assistant (draft support)">
+              <Sparkles size={18} /> Clinical assistant
             </button>
           </div>
 
@@ -1333,7 +1333,7 @@ export default function PatientDetailsPage() {
               )}
               <Link to={`/briefing/ward/${patient.id}`} onClick={() => setShowMore(false)} className="px-3 py-3 text-sm font-medium rounded-lg bg-sky-50 text-sky-900" data-testid="more-team-briefing">Team briefing</Link>
               <button type="button" onClick={() => { setShowMore(false); setShowEditModal(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">Edit patient</button>
-              <button type="button" onClick={() => { setShowMore(false); setShowAIAssistant(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">AI assistant</button>
+              <button type="button" onClick={() => { setShowMore(false); setShowAIAssistant(true); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left">Clinical assistant</button>
               <button type="button" onClick={() => { setShowMore(false); setShareMode('share'); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-indigo-50 text-indigo-900 text-left" data-testid="more-share-for-review">Share for review</button>
               <button type="button" onClick={() => { setShowMore(false); setShareMode('manage'); }} className="px-3 py-3 text-sm font-medium rounded-lg bg-gray-50 text-gray-800 text-left" data-testid="more-manage-links">Manage shared links</button>
             </div>

@@ -285,7 +285,7 @@ async function readOnce(id: string): Promise<ScanJob | undefined> {
 
 function reasonOf(e: unknown, transient: boolean): string {
   const name = (e as { name?: string } | null)?.name;
-  if (name === 'AbortError' || name === 'TimeoutError') return 'Claude took too long to answer: it will be read again when the connection is better.';
+  if (name === 'AbortError' || name === 'TimeoutError') return 'The assisted reading took too long: it will be read again when the connection is better.';
   if (transient && typeof navigator !== 'undefined' && navigator.onLine === false) return 'You are offline: it will be read when the network returns.';
   const words = aiFailureReason(e);
   return transient ? `${words} It will be read again automatically.` : words;

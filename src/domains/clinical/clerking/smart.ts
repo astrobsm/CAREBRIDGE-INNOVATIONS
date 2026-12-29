@@ -159,7 +159,7 @@ export function complaintModules(entry: EntryLike, opts: { shared?: 'exclude' | 
   for (const m of Object.values(MODULES)) for (const q of m.questions) if (isPatientLevel(q)) asked.add(q.id);
   for (const m of fixed) m.questions = m.questions.filter(q => !q.showIf || showIfTargets(q.showIf).some(t => asked.has(t)) || isAnswered(answers[q.id]));
   const ai = (entry.aiFields?.modules || []).map(m => ({
-    id: m.id, title: `${m.title} — AI-drafted fields${entry.aiFields!.status === 'approved' ? ' (approved)' : ''}`, questions: m.questions, aiDrafted: true,
+    id: m.id, title: `${m.title} — assisted-draft fields${entry.aiFields!.status === 'approved' ? ' (approved)' : ''}`, questions: m.questions, aiDrafted: true,
   }));
   return [...fixed.filter(m => m.questions.length), ...ai];
 }

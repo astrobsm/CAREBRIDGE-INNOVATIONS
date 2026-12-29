@@ -62,7 +62,7 @@ export function validateInterpretation(raw: unknown): Validation<AiInterpretatio
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50);
 
 export const interpretationToLines = (i: AiInterpretation): PlanLine[] =>
-  i.recommendations.map(r => ({ id: `ai:res:${r.section}:${slug(r.action)}`, section: r.section, text: r.action, why: r.why, source: { ...AI_SOURCE, label: 'Claude results interpretation (AI-drafted — check before use)' } }));
+  i.recommendations.map(r => ({ id: `ai:res:${r.section}:${slug(r.action)}`, section: r.section, text: r.action, why: r.why, source: { ...AI_SOURCE, label: 'Assisted results interpretation (check before use)' } }));
 
 export interface InterpretContext {
   summary: Record<string, unknown>;
@@ -94,6 +94,6 @@ export async function requestClaudeInterpretation(i: InterpretContext, chat: (a:
     return { status: 'error', ...aiErrorMessage(e, 'The deterministic interpretation is unchanged.') };
   }
   const v = validateInterpretation(raw);
-  if (!v.ok) return { status: 'error', message: `Claude's reply was not a usable interpretation (${v.errors.slice(0, 3).join('; ')}). The deterministic interpretation is unchanged.` };
+  if (!v.ok) return { status: 'error', message: `The assisted reply was not a usable interpretation (${v.errors.slice(0, 3).join('; ')}). The deterministic interpretation is unchanged.` };
   return { status: 'ok', value: v.value, missingHardRules: unquotedHardRules(v.value.hardRulesQuoted, i.rules.hardRules) };
 }

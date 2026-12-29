@@ -7,7 +7,7 @@ import React, { useState } from 'react';
 import type { PlanLine } from '../types';
 
 export const OTHER = '__other__';
-export const SHORT: Record<string, string> = { protocol: 'Protocol', template: 'Template', guideline: 'Guideline', engine: 'Nutrition engine', clerking: 'Clerking', ai: 'AI-drafted', clinician: 'Clinician' };
+export const SHORT: Record<string, string> = { protocol: 'Protocol', template: 'Template', guideline: 'Guideline', engine: 'Nutrition engine', clerking: 'Clerking', ai: 'Assisted draft', clinician: 'Clinician' };
 
 export const inputCls = 'w-full border border-gray-300 rounded-lg px-2 py-1.5 text-sm bg-white';
 export const Label: React.FC<{ text: string; children: React.ReactNode }> = ({ text, children }) => (

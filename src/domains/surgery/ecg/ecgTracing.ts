@@ -143,7 +143,7 @@ const known = <T,>(v: T | null | undefined): v is T => v != null && (v as unknow
 export function compareReadings(engine: EcgReading | null, claude: EcgReading | null, unreadable: string | null): Disagreement[] {
   const out: Disagreement[] = [];
   if (unreadable) {
-    out.push({ field: 'engine', engine: 'unreadable', claude: claude ? 'read' : '—', note: `${unreadable} Use Claude's reading only after checking every value against the tracing yourself.` });
+    out.push({ field: 'engine', engine: 'unreadable', claude: claude ? 'read' : '—', note: `${unreadable} Use the assisted reading only after checking every value against the tracing yourself.` });
     return out;
   }
   if (!engine || !claude) return out;
@@ -182,14 +182,14 @@ export function compareReadings(engine: EcgReading | null, claude: EcgReading | 
   if (known(engine.avBlock) && known(claude.avBlock) && engine.avBlock !== claude.avBlock) {
     out.push({ field: 'avBlock', engine: engine.avBlock, claude: claude.avBlock, note: 'AV conduction is read differently.' });
   } else if (engine.avBlock === 'first' && claude.avBlock == null && known(claude.prMs) && claude.prMs <= 200) {
-    out.push({ field: 'avBlock', engine: engine.avBlock, claude: `PR ${claude.prMs} ms`, note: 'The engine reports first-degree AV block but Claude reads a normal PR.' });
+    out.push({ field: 'avBlock', engine: engine.avBlock, claude: `PR ${claude.prMs} ms`, note: 'The engine reports first-degree AV block but the assisted reading shows a normal PR.' });
   }
   if (known(engine.bundleBranchBlock) && known(claude.bundleBranchBlock) && engine.bundleBranchBlock !== claude.bundleBranchBlock) {
     out.push({ field: 'bundleBranchBlock', engine: engine.bundleBranchBlock, claude: claude.bundleBranchBlock, note: 'Bundle branch block is read differently.' });
   }
   // Positive engine findings that Claude explicitly denies (the engine never reports "no").
   const denied = (f: 'acuteIschaemia' | 'oldInfarct' | 'lvh', label: string) => {
-    if (engine[f] === true && claude[f] === false) out.push({ field: f, engine: 'yes', claude: 'no', note: `${label}: the engine finds it, Claude does not.` });
+    if (engine[f] === true && claude[f] === false) out.push({ field: f, engine: 'yes', claude: 'no', note: `${label}: the engine finds it, the assisted reading does not.` });
   };
   denied('acuteIschaemia', 'ST elevation / acute injury pattern');
   denied('oldInfarct', 'Pathological Q waves');

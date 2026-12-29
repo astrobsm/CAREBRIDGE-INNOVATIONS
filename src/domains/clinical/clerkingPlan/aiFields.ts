@@ -16,7 +16,7 @@ import type { FieldType, Question, QuestionModule, ShowIfCond } from '../clerkin
 import { aiErrorMessage, parseJsonObject, type Validation } from './aiPlan';
 import type { AiDraftedFields } from './types';
 
-export const AI_FIELDS_SOURCE = 'Drafted by Claude (Anthropic)';
+export const AI_FIELDS_SOURCE = 'Assisted draft';
 
 export const FIELDS_SYSTEM_PROMPT = `You are a senior consultant plastic and reconstructive surgeon. A clinician in a Nigerian private practice is clerking a patient with a condition the app has no template for. Draft the condition-specific clerking fields: the history questions and the examination findings that a specialist would document, including red flags, associated anomalies and any standard classification as a select field.
 
@@ -109,7 +109,7 @@ export async function requestDraftFields(
     return { status: 'error', message: aiErrorMessage(e, 'Use the general questions and free text.').message };
   }
   const v = validateFields(raw, condition);
-  if (!v.ok) return { status: 'error', message: `Claude's fields were rejected (${v.errors.slice(0, 3).join('; ')}). Use the general questions and free text.` };
+  if (!v.ok) return { status: 'error', message: `The assisted fields were rejected (${v.errors.slice(0, 3).join('; ')}). Use the general questions and free text.` };
   return { status: 'ok', fields: { modules: v.value, status: 'draft', draftedAt: new Date().toISOString(), source: AI_FIELDS_SOURCE } };
 }
 

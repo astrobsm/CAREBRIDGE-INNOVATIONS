@@ -121,7 +121,7 @@ describe('consult validation (Claude mocked)', () => {
     const v = validateConsult(good());
     if (!v.ok) throw new Error('invalid');
     const lines = consultToLines(v.value);
-    expect(lines.every(l => l.source.kind === 'ai' && /AI-drafted — check before use/.test(l.source.label))).toBe(true);
+    expect(lines.every(l => l.source.kind === 'ai' && /Assisted derm & rheum review \(check before use\)/.test(l.source.label))).toBe(true);
     expect(lines.find(l => l.section === 'procedures' && /^DO NOT/.test(l.text))).toBeTruthy();
     expect(lines.find(l => l.section === 'counselling')?.patient).toBe('This is an inflammation, not an infection.');
   });

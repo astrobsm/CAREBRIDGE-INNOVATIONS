@@ -27,7 +27,7 @@ export const StatusChip: React.FC<{ status: ScanJob['status'] }> = ({ status }) 
 
 /** Discard after asking (the job stays in the record as discarded). */
 export async function confirmDiscard(job: Pick<ScanJob, 'id' | 'label'>): Promise<boolean> {
-  if (!window.confirm(`Discard this scan (${job.label})? What Claude read will not be used. The page is kept, not deleted, but it no longer shows in the patient's photos; it still opens from Scanned documents.`)) return false;
+  if (!window.confirm(`Discard this scan (${job.label})? What was read will not be used. The page is kept, not deleted, but it no longer shows in the patient's photos; it still opens from Scanned documents.`)) return false;
   await discardScanJob(job.id);
   toast('Scan discarded');
   return true;
@@ -72,7 +72,7 @@ export const SavedOnDevice: React.FC<{ reason?: string | null; failed?: boolean;
     <p className="font-semibold flex items-center gap-1.5"><Smartphone size={16} aria-hidden="true" /> Saved on this device</p>
     <p className="text-xs">
       {failed
-        ? 'Claude could not read it. Retry it from the scan list (the header scan icon) or type the details instead.'
+        ? 'It could not be read. Retry it from the scan list (the header scan icon) or type the details instead.'
         : 'It will be read automatically when the network allows. You will see a message when it is ready to confirm; nothing is added to the record until you confirm it.'}
     </p>
     {reason && <p className="text-xs text-sky-800 flex items-start gap-1"><CloudOff size={14} className="mt-0.5 shrink-0" aria-hidden="true" /> {reason}</p>}

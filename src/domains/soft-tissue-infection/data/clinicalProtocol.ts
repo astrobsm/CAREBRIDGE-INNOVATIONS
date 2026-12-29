@@ -671,7 +671,7 @@ export const STI_EDUCATION_CONTENT: STIEducationContent = {
     ],
     recentAdvances: [
       'Point-of-care lactate testing for early sepsis recognition in resource-limited settings',
-      'AI-assisted wound assessment tools for standardized monitoring',
+      'Assisted wound assessment tools for standardized monitoring',
       'Portable NPWT devices for post-debridement wound management',
       'Biomarker panels (procalcitonin + presepsin + IL-6) for NSTI prediction',
       'NSTI prediction models incorporating machine learning on LRINEC + clinical variables',

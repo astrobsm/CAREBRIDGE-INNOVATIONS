@@ -155,10 +155,10 @@ describe('Interpret with Claude', () => {
     expect(INTERPRET_SYSTEM_PROMPT).toMatch(/Do not invent/);
     expect(INTERPRET_SYSTEM_PROMPT).toMatch(/per local protocol/);
   });
-  it('parses the reply into a draft, and the accepted note says it was Claude', () => {
+  it('parses the reply into a draft, and the accepted note says it was an assisted draft', () => {
     const a = parseInterpretReply('{"summary":"Worsening hyperkalaemia.","findings":["K 6.1"],"recommendations":["Repeat K"],"urgent":true}');
     expect(a).toEqual({ summary: 'Worsening hyperkalaemia.', findings: ['K 6.1'], recommendations: ['Repeat K'], urgent: true, limitations: [] });
-    expect(interpretationNote(a)).toMatch(/^Results interpretation \(Claude draft, reviewed and accepted by the clinician\)/);
+    expect(interpretationNote(a)).toMatch(/^Results interpretation \(assisted draft, reviewed and accepted by the clinician\)/);
     expect(() => parseInterpretReply('nope')).toThrow(/could not be read/);
     expect(() => parseInterpretReply('{}')).toThrow(/empty/);
   });

@@ -550,7 +550,7 @@ async function performClaudeVisionOCR(
       reader.readAsDataURL(imageSource);
     });
   } else {
-    throw new Error('Invalid image source for Claude vision');
+    throw new Error('Invalid image source for the assisted reader');
   }
 
   // API key is held server-side by the /api/ai-vision proxy.

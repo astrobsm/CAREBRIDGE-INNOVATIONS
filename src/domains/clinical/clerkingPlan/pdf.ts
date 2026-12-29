@@ -45,7 +45,7 @@ export interface PlanDocInput {
   appointments?: Appointment[];
 }
 
-const tag = (kind: string) => ({ protocol: 'protocol', template: 'template', guideline: 'guideline', engine: 'nutrition engine', clerking: 'clerking', ai: 'AI-drafted, accepted by clinician', clinician: 'clinician' } as Record<string, string>)[kind] ?? kind;
+const tag = (kind: string) => ({ protocol: 'protocol', template: 'template', guideline: 'guideline', engine: 'nutrition engine', clerking: 'clerking', ai: 'Assisted draft, accepted by clinician', clinician: 'clinician' } as Record<string, string>)[kind] ?? kind;
 
 export function buildClinicianPlanDocument(i: PlanDocInput): ReviewDocument {
   const { record, approval } = i;
@@ -59,7 +59,7 @@ export function buildClinicianPlanDocument(i: PlanDocInput): ReviewDocument {
         : '')
       + `Conditions: ${record.conditions.map(c => c.label).join('; ') || 'not recorded'}. `
       + `Built by the rules engine v${approval.engineVersion}${approval.protocolVersion ? ` with the ${WP.source}, v${approval.protocolVersion}` : ''}. `
-      + (approval.includesAi ? 'Lines marked "AI-drafted" were drafted by Claude (Anthropic) and accepted by the approving clinician.' : 'No AI-drafted lines are included.'),
+      + (approval.includesAi ? 'Lines marked "Assisted draft" were drafted with assistance and accepted by the approving clinician.' : 'No assisted-draft lines are included.'),
   });
   if (approval.hardRules.length) sections.push({ kind: 'flags', title: 'Hard rules (always apply)', bullets: approval.hardRules });
   for (const s of PLAN_SECTIONS) {
@@ -83,10 +83,10 @@ export function buildClinicianPlanDocument(i: PlanDocInput): ReviewDocument {
   const interp = record.interpretation;
   if (interp) {
     sections.push({ kind: 'assessment', title: 'Interpretation (deterministic)', bullets: [...interp.deterministic.findings.map(f => `${f.text} (${f.source})`), ...interp.deterministic.implications] });
-    if (interp.ai) sections.push({ kind: 'assessment', title: 'Interpretation — AI-DRAFTED by Claude, check before use', body: interp.ai.value.interpretation, bullets: interp.ai.value.findings.map(f => `${f.test}: ${f.meaning}`) });
+    if (interp.ai) sections.push({ kind: 'assessment', title: 'Interpretation — ASSISTED DRAFT, check before use', body: interp.ai.value.interpretation, bullets: interp.ai.value.findings.map(f => `${f.test}: ${f.meaning}`) });
   }
   if (record.aiDraft) {
-    sections.push({ kind: 'assessment', title: 'Claude assessment — AI-DRAFTED, check before use', body: record.aiDraft.draft.assessment || undefined,
+    sections.push({ kind: 'assessment', title: 'Assisted assessment — check before use', body: record.aiDraft.draft.assessment || undefined,
       bullets: [...(record.aiDraft.draft.unknowns ?? []).map(u => `Unknown: ${u}`), ...(record.aiDraft.missingHardRules.length ? [`The draft did not restate ${record.aiDraft.missingHardRules.length} hard rule(s) verbatim; they apply regardless.`] : [])] });
   }
   if (record.rulesPlan.missing.length) sections.push({ kind: 'barriers', title: 'Not documented at approval', bullets: record.rulesPlan.missing });
@@ -103,7 +103,7 @@ export function buildClinicianPlanDocument(i: PlanDocInput): ReviewDocument {
     // Local calendar dates (ymd), not toISOString(): in West Africa Time a plan made after midnight was named with yesterday's UTC date.
     meta: { Version: String(approval.version), Approved: `${approval.byName || ''} ${ymd(new Date(approval.at))}`.trim(), Date: ymd(i.date) },
     sections, fileName: `treatment-plan-${safeName}-${ymd(i.date)}-v${approval.version}.pdf`, audience: 'clinician',
-    footer: 'Decision support: approved by the clinician named above. AI-drafted lines are labelled.',
+    footer: 'Decision support: approved by the clinician named above. Assisted-draft lines are labelled.',
   };
 }
 

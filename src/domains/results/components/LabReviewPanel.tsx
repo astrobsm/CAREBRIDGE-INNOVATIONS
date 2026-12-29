@@ -3,18 +3,19 @@
  * Urea / Creatinine (labReview.ts) on the patient's Results tab. It appears
  * on its own as soon as such a result is saved (scanned, pasted or typed).
  * Suggestions only: nothing is ordered or sent; the clinician may save the
- * review as a progress note or export it as a PDF. Rules are DRAFT until the
- * owner confirms them.
+ * review as a progress note or export it as a PDF. Rules owner-confirmed
+ * 29 Dec 2026.
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { AlertTriangle, FileDown, FlaskConical, NotebookPen } from 'lucide-react';
+import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
 import type { Patient } from '../../../types';
 import { ageInYears } from '../../../utils/safeDate';
 import { addProgressEntry } from '../../clinical/services/problemProgressService';
 import type { Series } from '../series';
-import { LAB_REVIEW_CONFIRMED, reviewAsCalculatorReport, reviewAsText, reviewLatestPanels, riskFromText, type PanelReview, type ParamRow, type ReviewAction, type ReviewPatient } from '../labReview';
+import { reviewAsCalculatorReport, reviewAsText, reviewLatestPanels, riskFromText, surgeryRiskFrom, type PanelReview, type ParamRow, type ReviewAction, type ReviewPatient } from '../labReview';
 
 const SEV: Record<ReviewAction['severity'], string> = {
   critical: 'border-red-300 bg-red-50 text-red-900', warning: 'border-amber-300 bg-amber-50 text-amber-900', info: 'border-sky-200 bg-sky-50 text-sky-900',
@@ -98,19 +99,24 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
   const [weight, setWeight] = useState('');
   const [naRisk, setNaRisk] = useState<Tri>(null);
   const [txRisk, setTxRisk] = useState<Tri>(null);
+  const [bleeding, setBleeding] = useState<Tri>(null);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     let live = true;
+    const surgeries = db.surgeries.where('patientId').equals(patient.id).toArray().catch(() => []);
     import('../../clinician-assistant/services/patientBridge')
-      .then(m => m.buildFromPatientRecord(patient.id))
-      .then(b => {
+      .then(m => Promise.all([m.buildFromPatientRecord(patient.id), surgeries]))
+      .then(([b, ops]) => {
         if (!live) return;
         const text = [b.patient.clinicalDetails, b.patient.diagnosis, ...(patient.chronicConditions ?? [])].join('; ');
         setRecord({ weightKg: b.patient.weightKg, heightCm: b.patient.heightCm, knownCKD: b.patient.knownCKD, text });
         const pre = riskFromText(text);
+        // Heart disease from the record, or surgery done in the last 7 days / booked in the next 14.
+        const tx = pre.transfusionRisk ?? surgeryRiskFrom(ops);
         setNaRisk(v => v ?? pre.naHighRisk);
-        setTxRisk(v => v ?? pre.transfusionRisk);
+        setTxRisk(v => v ?? tx);
+        setBleeding(v => v ?? pre.activeBleeding);
       })
       .catch(() => { if (live) setRecord({ weightKg: null, heightCm: null, knownCKD: false, text: '' }); });
     return () => { live = false; };
@@ -122,9 +128,9 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
     sex: patient.gender === 'male' || patient.gender === 'female' ? patient.gender : null,
     weightKg: weight && Number.isFinite(typedWeight) && typedWeight > 0 ? typedWeight : record?.weightKg ?? null,
     heightCm: record?.heightCm ?? null,
-    naHighRisk: naRisk, transfusionRisk: txRisk, knownCKD: record?.knownCKD,
+    naHighRisk: naRisk, transfusionRisk: txRisk, activeBleeding: bleeding, knownCKD: record?.knownCKD,
   };
-  const reviews = useMemo(() => reviewLatestPanels(series, rp), [series, rp.ageYears, rp.sex, rp.weightKg, rp.heightCm, rp.naHighRisk, rp.transfusionRisk, rp.knownCKD]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reviews = useMemo(() => reviewLatestPanels(series, rp), [series, rp.ageYears, rp.sex, rp.weightKg, rp.heightCm, rp.naHighRisk, rp.transfusionRisk, rp.activeBleeding, rp.knownCKD]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!reviews.length) return null;
 
   const onNote = async (rv: PanelReview) => {
@@ -155,7 +161,6 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
       <div className="flex flex-wrap items-center gap-2">
         <FlaskConical size={16} className="text-indigo-700" aria-hidden="true" />
         <h4 className="text-sm font-semibold text-gray-900">Results review: deficits and corrections</h4>
-        {!LAB_REVIEW_CONFIRMED && <span className="text-[10px] uppercase tracking-wide rounded bg-amber-100 text-amber-900 px-1.5 py-0.5">Draft rules</span>}
       </div>
       <p className="text-xs text-gray-600">Each value is compared with the mid-point of its normal range. Corrections stay within safe daily limits; they are suggestions to check and edit, never orders.</p>
       <div className="flex flex-wrap items-end gap-3">
@@ -164,7 +169,8 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
             className="ml-1 w-20 rounded border border-gray-300 px-1.5 py-0.5" data-testid="lab-review-weight" />
         </label>
         <TriChoice label="Alcohol excess, malnutrition or liver disease?" value={naRisk} onChange={setNaRisk} testId="lab-review-na-risk" />
-        <TriChoice label="Heart disease, bleeding or surgery?" value={txRisk} onChange={setTxRisk} testId="lab-review-tx-risk" />
+        <TriChoice label="Heart disease, or surgery booked or done in the last 7 days?" value={txRisk} onChange={setTxRisk} testId="lab-review-tx-risk" />
+        <TriChoice label="Actively bleeding now?" value={bleeding} onChange={setBleeding} testId="lab-review-bleeding" />
       </div>
       {reviews.map(rv => <PanelCard key={rv.panel} rv={rv} onNote={onNote} onPdf={onPdf} saving={saving} />)}
     </section>

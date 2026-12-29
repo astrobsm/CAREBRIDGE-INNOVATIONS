@@ -49,7 +49,7 @@ export const AiFieldsDrafter: React.FC<{
   }, [f, cached, saved, template]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const draft = async () => {
-    if (!navigator.onLine) { toast.error('Offline — Claude needs a connection'); return; }
+    if (!navigator.onLine) { toast.error('Offline — assisted drafting needs a connection'); return; }
     setBusy(true);
     const r = await requestDraftFields(entry.label, ctx, identifiers);
     setBusy(false);
@@ -67,15 +67,15 @@ export const AiFieldsDrafter: React.FC<{
     return (
       <div className="rounded-lg border border-purple-200 bg-purple-50 p-2 text-xs flex flex-wrap items-center gap-2">
         <span className="text-purple-900">{saved ? `“${saved.label}” has a saved template.` : `No condition template for “${entry.label}”.`}</span>
-        {reuse && <button type="button" onClick={() => onChange(reuse)} className="px-2 py-1 rounded border border-purple-500 text-purple-800" data-testid="use-saved-template">Use the saved template ({reuse.status === 'approved' ? 'approved' : 'AI-drafted'})</button>}
-        <button type="button" disabled={busy} onClick={draft} className="px-2 py-1 rounded bg-purple-700 text-white disabled:opacity-50" data-testid="draft-fields">{busy ? 'Claude is drafting…' : saved ? '✨ Draft afresh with Claude' : '✨ Draft clerking fields with Claude'}</button>
+        {reuse && <button type="button" onClick={() => onChange(reuse)} className="px-2 py-1 rounded border border-purple-500 text-purple-800" data-testid="use-saved-template">Use the saved template ({reuse.status === 'approved' ? 'approved' : 'Assisted draft'})</button>}
+        <button type="button" disabled={busy} onClick={draft} className="px-2 py-1 rounded bg-purple-700 text-white disabled:opacity-50" data-testid="draft-fields">{busy ? 'Drafting…' : saved ? '✨ Draft afresh' : '✨ Draft clerking fields'}</button>
       </div>
     );
   }
   const newer = saved && !sameFields(fieldsFromTemplate(saved), f) ? saved : null;
   return (
     <div className="rounded-lg border border-purple-300 bg-purple-50 p-2 text-xs space-y-1">
-      <p className="font-semibold text-purple-900">AI-drafted fields — {f.status === 'approved' ? `approved by ${f.approvedBy}` : 'check before use'}</p>
+      <p className="font-semibold text-purple-900">Assisted-draft fields — {f.status === 'approved' ? `approved by ${f.approvedBy}` : 'check before use'}</p>
       {saved && !newer && <p className="text-purple-800" data-testid="saved-template-note">Saved as a template: anyone can pick “{saved.label}” in the complaint search. Your edits and approval update it.</p>}
       {newer && (
         <p className="text-purple-800">

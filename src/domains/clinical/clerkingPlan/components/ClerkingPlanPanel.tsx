@@ -55,7 +55,7 @@ const SOURCE_STYLE: Record<string, string> = {
   protocol: 'bg-teal-100 text-teal-800', template: 'bg-blue-100 text-blue-800', guideline: 'bg-slate-100 text-slate-700',
   engine: 'bg-emerald-100 text-emerald-800', clerking: 'bg-gray-100 text-gray-700', ai: 'bg-purple-100 text-purple-800', clinician: 'bg-amber-100 text-amber-800',
 };
-const SOURCE_SHORT: Record<string, string> = { protocol: 'Protocol', template: 'Template', guideline: 'Guideline', engine: 'Nutrition engine', clerking: 'Clerking', ai: 'AI-drafted', clinician: 'Clinician' };
+const SOURCE_SHORT: Record<string, string> = { protocol: 'Protocol', template: 'Template', guideline: 'Guideline', engine: 'Nutrition engine', clerking: 'Clerking', ai: 'Assisted draft', clinician: 'Clinician' };
 
 export interface ClerkingPlanPanelProps {
   patientId: string;
@@ -178,7 +178,7 @@ export const ClerkingPlanPanel: React.FC<ClerkingPlanPanelProps> = React.memo(fu
 
   const buildWithClaude = async () => {
     if (!data.complaints.length) { toast.error('Add the presenting condition first'); return; }
-    if (!navigator.onLine) { setAi({ state: 'error', message: 'Offline — Claude needs a connection. The rules plan is complete without it.' }); return; }
+    if (!navigator.onLine) { setAi({ state: 'error', message: 'Offline — assisted drafting needs a connection. The rules plan is complete without it.' }); return; }
     setAi({ state: 'loading', stage: 0 });
     const r = await ensure();
     if (!r) { setAi({ state: 'idle' }); return; }
@@ -189,7 +189,7 @@ export const ClerkingPlanPanel: React.FC<ClerkingPlanPanelProps> = React.memo(fu
     setAi({ state: 'loading', stage: 2 });
     await updatePlan(r.id, { aiDraft: { draft: res.value, lines: draftToLines(res.value, rules), inputsHash: rules.inputsHash, at: new Date().toISOString(), by: user?.id, missingHardRules: res.missingHardRules } });
     setAi({ state: 'idle' });
-    toast.success('Claude drafted a plan — check each line before accepting it');
+    toast.success('An assisted plan is ready — check each line before accepting it');
   };
 
   const addManual = async () => {
@@ -267,18 +267,18 @@ export const ClerkingPlanPanel: React.FC<ClerkingPlanPanelProps> = React.memo(fu
           <div className="rounded-lg border border-purple-300 bg-purple-50 p-2 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={buildWithClaude} disabled={ai.state === 'loading'} className="px-3 py-1.5 rounded-lg bg-purple-700 text-white text-xs font-semibold disabled:opacity-50" data-testid="build-with-claude">
-                {ai.state === 'loading' ? 'Claude is writing the plan…' : record?.aiDraft ? 'Rebuild Plan' : 'Build Plan'}
+                {ai.state === 'loading' ? 'Writing the plan…' : record?.aiDraft ? 'Rebuild Plan' : 'Build Plan'}
               </button>
               <button type="button" onClick={() => setManualOpen(o => !o)} className={`px-3 py-1.5 rounded-lg border text-xs font-semibold ${manualOpen ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-500'}`} data-testid="build-manually" aria-expanded={manualOpen}>
                 Build manually
               </button>
-              <span className="text-[11px] text-purple-900">Build Plan uses Claude, sent without name, hospital number or phone. Build manually: no AI, free, works offline.</span>
+              <span className="text-[11px] text-purple-900">Build Plan uses assisted drafting, sent without name, hospital number or phone. Build manually: no assisted drafting, free, works offline.</span>
             </div>
             {ai.state === 'loading' && (
               <div className="pt-1 space-y-2" data-testid="build-progress">
                 <LongTaskProgress
                   tone="purple"
-                  label="Claude is writing the plan…"
+                  label="Writing the plan…"
                   stages={['Saving the clerking', 'Writing the plan', 'Adding the draft lines']}
                   current={ai.stage ?? 0}
                   hint={ai.stage === 1 ? 'Writing the plan… this usually takes 20–40 seconds. The rules plan below is already complete.' : undefined}
@@ -289,7 +289,7 @@ export const ClerkingPlanPanel: React.FC<ClerkingPlanPanelProps> = React.memo(fu
             {ai.state === 'error' && <p className="text-[11px] text-amber-800">{ai.message}</p>}
             {record?.aiDraft && (
               <div className="space-y-1">
-                <p className="text-xs font-semibold text-purple-900">AI-drafted — check before use{stale && <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-200 text-amber-900" data-testid="stale">Stale: the clerking changed after this draft</span>}</p>
+                <p className="text-xs font-semibold text-purple-900">Assisted draft — check before use{stale && <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-200 text-amber-900" data-testid="stale">Stale: the clerking changed after this draft</span>}</p>
                 <p className="text-[11px] text-purple-900">{record.aiDraft.draft.assessment}</p>
                 {record.aiDraft.missingHardRules.length > 0 && <p className="text-[11px] text-red-700">The draft did not restate {record.aiDraft.missingHardRules.length} hard rule(s); they still apply.</p>}
                 {record.aiDraft.draft.unknowns.length > 0 && <p className="text-[11px] text-purple-900">Unknown: {record.aiDraft.draft.unknowns.join('; ')}</p>}
@@ -300,7 +300,7 @@ export const ClerkingPlanPanel: React.FC<ClerkingPlanPanelProps> = React.memo(fu
           {dermAvailable && (
             <div className="rounded-lg border border-orange-300 bg-orange-50 p-2 flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => setDermOpen(true)} className="px-3 py-1.5 rounded-lg bg-orange-600 text-white text-xs font-semibold min-h-[36px]" data-testid="derm-rheum-open">Derm &amp; Rheum review</button>
-              <span className="text-[11px] text-orange-900">Skin lesion or ulcer: knowledge base, score tools and hard rules (free); Claude only if you ask.{record?.dermRheum?.length ? ` ${record.dermRheum.length} review(s) saved.` : ''}</span>
+              <span className="text-[11px] text-orange-900">Skin lesion or ulcer: knowledge base, score tools and hard rules (free); assisted review only if you ask.{record?.dermRheum?.length ? ` ${record.dermRheum.length} review(s) saved.` : ''}</span>
             </div>
           )}
           <Sheet open={dermOpen} onClose={() => setDermOpen(false)} label="Dermatology and rheumatology review" className="sm:max-w-2xl">

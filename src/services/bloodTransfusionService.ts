@@ -798,10 +798,14 @@ class BloodTransfusionService {
     let needsPlatelets = false;
     let needsPlasma = false;
 
-    // RBC assessment
+    // RBC assessment (owner 29 Dec 2026, the same thresholds as the results
+    // review: 9 actively bleeding, 8 heart disease or surgery, otherwise 7).
     if (clinicalContext === 'cardiac' && hemoglobin < 8) {
       needsRBC = true;
       recommendations.push('Transfuse to maintain Hb > 8 g/dL (cardiac patient)');
+    } else if (clinicalContext === 'perioperative' && hemoglobin < 8) {
+      needsRBC = true;
+      recommendations.push('Transfuse to maintain Hb > 8 g/dL (surgery)');
     } else if (clinicalContext === 'bleeding' && hemoglobin < 9) {
       needsRBC = true;
       recommendations.push('Transfuse to maintain Hb > 9 g/dL (active bleeding)');

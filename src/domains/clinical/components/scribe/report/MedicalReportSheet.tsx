@@ -62,7 +62,7 @@ export function MedicalReportSheet({ open, onClose, analysis, patient, patientRe
     setClaudeError('');
   };
   const writeClaude = async () => {
-    if (!online) { setClaudeError('Offline — Claude needs a connection. The App template works offline.'); return; }
+    if (!online) { setClaudeError('Offline — assisted drafting needs a connection. The App template works offline.'); return; }
     setClaudeBusy(true); setClaudeError('');
     const r = await requestClaudeLetter(analysis, form, patient);
     setClaudeBusy(false);
@@ -79,7 +79,7 @@ export function MedicalReportSheet({ open, onClose, analysis, patient, patientRe
   const forget = (id: string) => { deleteAddressee(id); setBook(listAddressees()); if (addr.id === id) setAddr({ ...addr, id: '' }); };
 
   const makePdf = () => {
-    if (!body.trim()) { toast.error('Write the letter first (App template or Claude), then export.'); return null; }
+    if (!body.trim()) { toast.error('Write the letter first (App template or an assisted draft), then export.'); return null; }
     remember();
     return buildLetterPdf({
       letterhead, author, addressee: addr, salutation, subject, body, now,
@@ -204,15 +204,15 @@ export function MedicalReportSheet({ open, onClose, analysis, patient, patientRe
           <div className="space-y-2">
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={writeApp} className="btn btn-secondary text-sm"><Wand2 className="w-4 h-4" /> Write with App template</button>
-              <button type="button" onClick={() => void writeClaude()} disabled={!online || claudeBusy} className="btn btn-secondary text-sm disabled:opacity-50" title={online ? 'Claude drafts the body; the patient’s name and number are added on this device' : 'Offline — Claude needs a connection'}>
-                <Sparkles className="w-4 h-4 text-purple-600" /> Write with Claude
+              <button type="button" onClick={() => void writeClaude()} disabled={!online || claudeBusy} className="btn btn-secondary text-sm disabled:opacity-50" title={online ? 'The body is drafted with assistance; the patient’s name and number are added on this device' : 'Offline — assisted drafting needs a connection'}>
+                <Sparkles className="w-4 h-4 text-purple-600" /> Assisted draft
               </button>
             </div>
-            {!online && <p className="text-xs text-gray-500">Offline: Claude is unavailable; the App template works offline.</p>}
-            {claudeBusy && <LongTaskProgress tone="purple" label="Claude is writing the letter…" hint="This usually takes 10–30 seconds" />}
+            {!online && <p className="text-xs text-gray-500">Offline: assisted drafting is unavailable; the App template works offline.</p>}
+            {claudeBusy && <LongTaskProgress tone="purple" label="Writing the letter…" hint="This usually takes 10–30 seconds" />}
             {claudeError && <p className="text-sm text-red-700">{claudeError}</p>}
-            {bodySource && <p className={`text-xs ${bodySource === 'claude' ? 'text-purple-800' : 'text-gray-600'}`}>{bodySource === 'claude' ? 'Drafted by Claude — check every statement before sending.' : 'Drafted from the App template.'} Edit freely; bracketed prompts are for you to complete.</p>}
-            <textarea className={`${input} font-serif leading-relaxed`} rows={16} value={body} onChange={e => setBody(e.target.value)} placeholder="Write with the App template or Claude, or type the letter here." aria-label="Letter body" />
+            {bodySource && <p className={`text-xs ${bodySource === 'claude' ? 'text-purple-800' : 'text-gray-600'}`}>{bodySource === 'claude' ? 'Assisted draft — check every statement before sending.' : 'Drafted from the App template.'} Edit freely; bracketed prompts are for you to complete.</p>}
+            <textarea className={`${input} font-serif leading-relaxed`} rows={16} value={body} onChange={e => setBody(e.target.value)} placeholder="Write with the App template or an assisted draft, or type the letter here." aria-label="Letter body" />
             {/\[Clinician to state/.test(body) && <p className="text-xs text-amber-800">The letter still contains [Clinician to state …] prompts — complete or remove them before sending.</p>}
           </div>
 

@@ -155,10 +155,10 @@ export default function CalculatorReportActions({
         </button>
         {hasPlan && (
           <button type="button" onClick={runAi} disabled={!!unavailable || ai.kind === 'loading'}
-            title={unavailable ?? 'Ask Claude for a patient-specific plan within the hard limits'}
+            title={unavailable ?? 'Request an assisted patient-specific plan within the hard limits'}
             className="px-3 py-2 rounded-lg text-sm font-medium flex items-center gap-1.5 bg-violet-600 text-white hover:bg-violet-700 disabled:opacity-50 disabled:cursor-not-allowed">
             {ai.kind === 'loading' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {ai.kind === 'ok' ? 'Regenerate AI plan' : 'AI plan'}
+            {ai.kind === 'ok' ? 'Regenerate assisted plan' : 'Assisted plan'}
           </button>
         )}
       </div>
@@ -166,11 +166,11 @@ export default function CalculatorReportActions({
       {hasPlan && (approval ? (
         <div className="rounded-xl border-2 border-emerald-500 bg-emerald-50 p-3 flex items-center gap-2 text-sm text-emerald-900" data-testid="calculator-approved">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 flex-shrink-0" />
-          <span>Approved by {approval.byName}: the PDF prints it as an approved plan. Changing the inputs or the AI plan needs a new approval.</span>
+          <span>Approved by {approval.byName}: the PDF prints it as an approved plan. Changing the inputs or the assisted plan needs a new approval.</span>
         </div>
       ) : canApprove ? (
         <div className="rounded-xl border-2 border-amber-400 bg-amber-50 p-3 flex flex-wrap items-center gap-3" data-testid="calculator-unapproved">
-          <p className="flex-1 min-w-[12rem] text-sm text-amber-900">Not yet approved: the PDF will say “Decision support — verify before acting”{freshAi ? ' and mark the AI plan “check before use”' : ''}.</p>
+          <p className="flex-1 min-w-[12rem] text-sm text-amber-900">Not yet approved: the PDF will say “Decision support — verify before acting”{freshAi ? ' and mark the assisted plan “check before use”' : ''}.</p>
           <button type="button" onClick={approve} className="px-5 py-2.5 rounded-lg text-base font-semibold flex items-center gap-2 bg-emerald-600 text-white hover:bg-emerald-700 shadow" data-testid="calculator-approve">
             <CheckCircle2 className="w-5 h-5" /> Approve this plan
           </button>
@@ -178,11 +178,11 @@ export default function CalculatorReportActions({
       ) : null)}
 
       {hasPlan && unavailable && (
-        <p className="text-xs text-gray-600" data-testid="ai-unavailable">AI plan not available: {unavailable}</p>
+        <p className="text-xs text-gray-600" data-testid="ai-unavailable">Assisted plan not available: {unavailable}</p>
       )}
 
       {ai.kind === 'loading' && (
-        <p className="text-sm text-violet-800 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Asking Claude for a plan…</p>
+        <p className="text-sm text-violet-800 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Drafting a plan…</p>
       )}
 
       {ai.kind === 'error' && (
@@ -216,8 +216,8 @@ export function AiPlanCard({ plan, hardLimits, missing, stale }: { plan: AiPlan;
       <div className="flex items-start gap-2">
         <Sparkles className="w-5 h-5 text-violet-700 flex-shrink-0 mt-0.5" />
         <div>
-          <p className="font-bold text-violet-900">AI-drafted plan — check before use</p>
-          <p className="text-xs text-violet-800">Drafted by Claude from the de-identified calculator output. It sits beside the deterministic plan, which takes precedence.</p>
+          <p className="font-bold text-violet-900">Assisted plan — check before use</p>
+          <p className="text-xs text-violet-800">Assisted draft from the de-identified calculator output. It sits beside the deterministic plan, which takes precedence.</p>
         </div>
       </div>
 

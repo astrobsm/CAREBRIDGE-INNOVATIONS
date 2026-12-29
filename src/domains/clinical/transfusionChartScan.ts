@@ -191,9 +191,9 @@ export function normaliseTransfusionScan(reply: unknown): TransfusionChartScan {
   let j: unknown = reply;
   if (typeof j === 'string') {
     const t = j.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-    try { j = JSON.parse(t); } catch { return empty('Claude did not return a readable answer'); }
+    try { j = JSON.parse(t); } catch { return empty('No readable answer came back'); }
   }
-  if (!j || typeof j !== 'object' || Array.isArray(j)) return empty('Claude did not return a readable answer');
+  if (!j || typeof j !== 'object' || Array.isArray(j)) return empty('No readable answer came back');
   const o = j as Record<string, unknown>;
   const startTime = hhmm(o.start_time);
   const endTime = hhmm(o.end_time);

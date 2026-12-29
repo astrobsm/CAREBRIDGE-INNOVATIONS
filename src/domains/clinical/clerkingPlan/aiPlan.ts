@@ -24,7 +24,7 @@ import type { PlanLine, PlanSection, RulesPlan } from './types';
 
 import { HS_CONDITION, hsCheckAiLines, hsProtocolBrief } from '../../derm-rheum/hs/hsAiCheck';
 
-export const AI_SOURCE = { kind: 'ai' as const, label: 'Claude (AI-drafted — check before use)' };
+export const AI_SOURCE = { kind: 'ai' as const, label: 'Assisted draft (check before use)' };
 
 export const CLERKING_PLAN_SYSTEM_PROMPT = `You are a senior consultant plastic and reconstructive surgeon and wound-care specialist in a private practice in Nigeria. Resources are limited: intermittent laboratory access, results that may take days, no guaranteed ICU, and drugs and dressings commonly stocked in Nigerian pharmacies; patients usually pay out of pocket.
 
@@ -244,8 +244,8 @@ export async function requestClaudePlan(i: PlanAiContext, chat: (a: ProxyChatArg
   } catch (e) {
     return { status: 'error', ...aiErrorMessage(e, 'The rules plan is unchanged.') };
   }
-  if (!raw) return { status: 'error', message: 'Claude returned an empty reply. The rules plan is unchanged.' };
+  if (!raw) return { status: 'error', message: 'An empty reply came back. The rules plan is unchanged.' };
   const v = validatePlanDraft(raw);
-  if (!v.ok) return { status: 'error', message: `Claude's reply was not a usable plan (${v.errors.slice(0, 3).join('; ')}). The rules plan is unchanged.` };
+  if (!v.ok) return { status: 'error', message: `The assisted reply was not a usable plan (${v.errors.slice(0, 3).join('; ')}). The rules plan is unchanged.` };
   return { status: 'ok', value: v.value, missingHardRules: unquotedHardRules(v.value.hardRulesQuoted, i.rules.hardRules) };
 }

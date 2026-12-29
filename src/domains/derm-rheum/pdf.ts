@@ -35,7 +35,7 @@ export interface ConsultDocInput {
   date: Date;
 }
 
-const STATUS = { ok: 'respected', omitted: 'NOT ADDRESSED by the AI draft', contradicted: 'CONTRADICTED by the AI draft' } as const;
+const STATUS = { ok: 'respected', omitted: 'NOT ADDRESSED by the assisted draft', contradicted: 'CONTRADICTED by the assisted draft' } as const;
 
 export function buildConsultClinicianDocument(i: ConsultDocInput): ReviewDocument {
   const { record: r } = i;
@@ -43,17 +43,17 @@ export function buildConsultClinicianDocument(i: ConsultDocInput): ReviewDocumen
   const sections: ReviewDocSection[] = [
     { kind: 'summary', title: 'About this review',
       body: `Dermatology & rheumatology review of ${format(new Date(r.at), 'd MMMM yyyy HH:mm')} by ${r.byName || 'clinician'}. Knowledge base v${r.kbVersion}, screen v${r.screenVersion}. `
-        + `The consult below is AI-DRAFTED by Claude (Anthropic) — check before use; ${r.photosSent ? `${r.photosSent} photo(s) were sent without the patient's name` : 'no photos were sent'}. Only lines the clinician accepted enter the treatment plan.` },
+        + `The consult below is an ASSISTED DRAFT — check before use; ${r.photosSent ? `${r.photosSent} photo(s) were sent without the patient's name` : 'no photos were sent'}. Only lines the clinician accepted enter the treatment plan.` },
     { kind: 'flags', title: 'Atypical ulcer screen (deterministic)', bullets: r.deterministic.flags.length ? r.deterministic.flags.map(f => `${f.text} (${f.kind})`) : ['No atypical feature recorded'] },
   ];
   if (r.deterministic.hardRules.length) {
     sections.push({ kind: 'flags', title: 'Hard rules (always apply)', bullets: r.deterministic.hardRules.map(h => {
       const chk = r.checks.find(x => x.rule.id === h.id);
-      return `${h.text} — because: ${h.because}. AI draft: ${STATUS[chk?.status ?? 'ok']}${chk?.detail ? ` (${chk.detail})` : ''}.`;
+      return `${h.text} — because: ${h.because}. Assisted draft: ${STATUS[chk?.status ?? 'ok']}${chk?.detail ? ` (${chk.detail})` : ''}.`;
     }) });
   }
   sections.push(
-    { kind: 'assessment', title: 'Claude consult — AI-DRAFTED, check before use', body: `${c.summary} Urgency: ${c.urgency}. Confidence: ${c.confidence}.` },
+    { kind: 'assessment', title: 'Assisted consult — check before use', body: `${c.summary} Urgency: ${c.urgency}. Confidence: ${c.confidence}.` },
     { kind: 'scores', title: 'Differential (ranked)', table: { headers: ['Diagnosis', 'Likelihood', 'For', 'Against'], rows: c.differential.map(d => [d.diagnosis, d.likelihood, d.supporting.join('; ') || d.reasoning, d.against.join('; ') || '—']) } },
   );
   if (c.mustNotMiss.length) sections.push({ kind: 'flags', title: 'Must not miss', bullets: c.mustNotMiss.map(m => `${m.diagnosis}: ${m.why}${m.howToExclude ? ` Exclude by: ${m.howToExclude}` : ''}`) });
@@ -61,7 +61,7 @@ export function buildConsultClinicianDocument(i: ConsultDocInput): ReviewDocumen
   sections.push({ kind: 'plan', title: 'Management', bullets: [...c.management.immediate.map(m => `Immediate: ${m}`), ...c.management.definitive.map(m => `Definitive: ${m}`)] });
   if (c.doNot.length) sections.push({ kind: 'flags', title: 'Do not', bullets: c.doNot });
   if (c.referrals.length) sections.push({ kind: 'plan', title: 'Referrals', bullets: c.referrals.map(x => `${x.to} (${x.urgency})${x.why ? `: ${x.why}` : ''}`) });
-  if (c.photoObservations.length) sections.push({ kind: 'assessment', title: 'Photo observations (AI; never a substitute for examination or histology)', bullets: c.photoObservations });
+  if (c.photoObservations.length) sections.push({ kind: 'assessment', title: 'Photo observations (assisted; never a substitute for examination or histology)', bullets: c.photoObservations });
   if (c.wouldChangeConfidence.length) sections.push({ kind: 'barriers', title: 'What would change the confidence', bullets: c.wouldChangeConfidence });
   if (r.missingHardRules.length) sections.push({ kind: 'barriers', title: 'Hard rules the draft did not quote verbatim (they apply regardless)', bullets: r.missingHardRules });
   const ids = [...new Set([...r.deterministic.candidates.map(x => x.id), ...c.differential.map(d => d.kbId).filter((x): x is string => !!x)])];
@@ -73,9 +73,9 @@ export function buildConsultClinicianDocument(i: ConsultDocInput): ReviewDocumen
   return {
     title: 'DERMATOLOGY & RHEUMATOLOGY REVIEW', subtitle: c.differential[0]?.diagnosis ?? 'Skin lesion / ulcer',
     hospitalName: i.hospitalName || 'AstroHEALTH', patient: i.patient,
-    meta: { Date: ymd(i.date), 'Knowledge base': `v${r.kbVersion}`, AI: 'Claude, AI-drafted' },
+    meta: { Date: ymd(i.date), 'Knowledge base': `v${r.kbVersion}`, AI: 'Assisted draft' },
     sections, fileName: `derm-rheum-review-${safeName}-${ymd(i.date)}.pdf`, audience: 'clinician',
-    footer: 'Decision support. AI-drafted content is labelled and must be checked by the treating clinician.',
+    footer: 'Decision support. Assisted-draft content is labelled and must be checked by the treating clinician.',
   };
 }
 

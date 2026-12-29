@@ -34,6 +34,6 @@ export async function requestClaudeSummary(
     throw new Error(aiFailureReason(e));
   }
   const out = String(text || '').replace(/^```[a-z]*\s*|\s*```$/g, '').trim();
-  if (!out) throw new Error(aiFailureReason(new Error('Claude returned an empty summary')));
+  if (!out) throw new Error(aiFailureReason(new Error('An empty summary came back')));
   return out;
 }

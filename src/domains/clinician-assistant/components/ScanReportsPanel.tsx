@@ -272,7 +272,7 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
             {readyJobs.length} scanned report(s) read and ready
           </p>
           <p className="text-xs text-green-800 mb-2">
-            Saved earlier and read by Claude since. Add them to this analysis; their values are shown for checking first.
+            Saved earlier and read since. Add them to this analysis; their values are shown for checking first.
           </p>
           <ul className="space-y-1">
             {readyJobs.map(j => (
@@ -339,7 +339,7 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
           {scanning && (
             <p className="text-xs text-gray-500 mt-2">
               Files are read one at a time. A PDF with a text layer is read on this device.
-              Photographs and scanned pages are saved here first and read by Claude; with no
+              Photographs and scanned pages are saved here first and read with assistance; with no
               network they wait, and are read when it returns.
             </p>
           )}
@@ -352,7 +352,7 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
             <div key={f.id} className="p-2.5 flex items-center justify-between gap-3 text-sm">
               <span className="truncate flex-1">{f.name}</span>
               <span className="text-xs text-gray-500 whitespace-nowrap">
-                {f.kind ? `${f.kind} · ` : ''}{f.readMethod === 'text-layer' ? 'PDF text · ' : f.readMethod === 'mixed' ? 'PDF mixed · ' : ''}{f.confidence === null && f.status === 'done' ? 'Read by Claude — check against the original · ' : ''}{STATUS_LABEL[f.status]}
+                {f.kind ? `${f.kind} · ` : ''}{f.readMethod === 'text-layer' ? 'PDF text · ' : f.readMethod === 'mixed' ? 'PDF mixed · ' : ''}{f.confidence === null && f.status === 'done' ? 'Assisted read — check against the original · ' : ''}{STATUS_LABEL[f.status]}
                 {f.status === 'done' && ` · ${f.valueCount} value(s)`}
               </span>
               {f.status === 'done' && <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />}
@@ -383,7 +383,7 @@ export default function ScanReportsPanel({ patient, patientId, returnPath, recor
                 <div key={f.id} className="p-2.5 flex items-center justify-between gap-3 text-sm">
                   <span className="truncate flex-1">{f.name}</span>
                   <span className="text-xs text-gray-500 whitespace-nowrap">
-                    {f.kind ? `${f.kind} · ` : ''}{f.readMethod === 'text-layer' ? 'PDF text · ' : f.readMethod === 'mixed' ? 'PDF mixed · ' : ''}{f.confidence === null && f.status === 'done' ? 'Read by Claude — check against the original · ' : ''}{STATUS_LABEL[f.status]}
+                    {f.kind ? `${f.kind} · ` : ''}{f.readMethod === 'text-layer' ? 'PDF text · ' : f.readMethod === 'mixed' ? 'PDF mixed · ' : ''}{f.confidence === null && f.status === 'done' ? 'Assisted read — check against the original · ' : ''}{STATUS_LABEL[f.status]}
                     {f.status === 'done' && ` · ${f.valueCount} value(s)`}
                   </span>
                   {f.status === 'done' && <CheckCircle2 className="w-4 h-4 text-green-600 flex-shrink-0" />}

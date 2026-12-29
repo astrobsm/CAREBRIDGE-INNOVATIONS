@@ -127,7 +127,7 @@ describe('scan normalisation', () => {
   });
 
   it('a malformed or empty reply is a note, never an exception', () => {
-    expect(normaliseMdtScan('not json').unreadable).toEqual(['Claude did not return a readable answer']);
+    expect(normaliseMdtScan('not json').unreadable).toEqual(['No readable answer came back']);
     expect(normaliseMdtScan(null).prescriptions).toEqual([]);
     expect(normaliseMdtScan({ setting: 'ballroom' }).setting).toBeUndefined();
   });

@@ -2444,7 +2444,7 @@ export default function SurgicalWorkflowPage() {
                       <h2 className="text-lg font-bold text-white flex items-center gap-2">
                         <FlaskConical className="w-5 h-5" /> Investigation Analysis &amp; Results
                       </h2>
-                      <p className="text-purple-200 text-sm mt-0.5">Enter manually or scan lab result image with AI OCR</p>
+                      <p className="text-purple-200 text-sm mt-0.5">Enter manually or scan lab result image </p>
                     </div>
                     <div className="flex gap-2 flex-wrap">
                       <input ref={ocrFileRef} type="file" accept="image/*" className="hidden"
@@ -2467,7 +2467,7 @@ export default function SurgicalWorkflowPage() {
                   </div>
                   <p className="text-purple-200 text-xs mt-2 flex items-center gap-1">
                     <ScanLine className="w-3 h-3" />
-                    Supports handwritten &amp; typed Nigerian lab reports • Read by Claude (saved first if offline) • Auto eGFR calculation
+                    Supports handwritten &amp; typed Nigerian lab reports • Assisted read (saved first if offline) • Auto eGFR calculation
                   </p>
                   <FieldScanBanner target={labScanTarget} patientId={patient?.id ?? patientId ?? null}
                     onApply={fillFromLabText} className="mt-2" />

@@ -202,8 +202,8 @@ export type AiPlanResult =
 
 /** Why the AI cannot be used right now, or null when it can be tried. */
 export function aiUnavailableReason(online: boolean, serverNotConfigured: boolean): string | null {
-  if (!online) return 'Offline — AI plans need an internet connection. The plan above is complete without it.';
-  if (serverNotConfigured) return 'AI is not configured on the server (ANTHROPIC_API_KEY is not set).';
+  if (!online) return 'Offline — assisted plans need an internet connection. The plan above is complete without it.';
+  if (serverNotConfigured) return 'Assisted drafting is not configured on the server (ANTHROPIC_API_KEY is not set).';
   return null;
 }
 
@@ -226,14 +226,14 @@ export async function requestAiPlan(
       status: 'error',
       notConfigured,
       message: notConfigured
-        ? 'AI is not configured on the server (ANTHROPIC_API_KEY is not set). The deterministic plan is unchanged.'
-        : `The AI service did not respond (${msg}). The deterministic plan is unchanged.`,
+        ? 'Assisted drafting is not configured on the server (ANTHROPIC_API_KEY is not set). The deterministic plan is unchanged.'
+        : `The assisted service did not respond (${msg}). The deterministic plan is unchanged.`,
     };
   }
-  if (!raw) return { status: 'error', message: 'The AI returned an empty reply. The deterministic plan is unchanged.' };
+  if (!raw) return { status: 'error', message: 'An empty reply came back. The deterministic plan is unchanged.' };
   const v = validateAiPlan(raw);
   if (!v.ok) {
-    return { status: 'error', message: `The AI reply was not a usable plan (${v.errors.slice(0, 3).join('; ')}). The deterministic plan is unchanged.` };
+    return { status: 'error', message: `The assisted reply was not a usable plan (${v.errors.slice(0, 3).join('; ')}). The deterministic plan is unchanged.` };
   }
   return { status: 'ok', plan: v.plan, missingHardLimits: unquotedHardLimits(v.plan, report.plan?.hardLimits ?? []) };
 }

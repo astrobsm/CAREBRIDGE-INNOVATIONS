@@ -25,7 +25,7 @@ export function mergeAiDraft(current: StructuredPostOpNote, ai: StructuredPostOp
     // hairRemoval defaults to NOT_RECORDED: never let the default override a recorded answer.
     if (f.key === 'hairRemoval' && now === 'NOT_RECORDED' && !empty(was)) continue;
     if (!empty(was) && !same(was, now) && !(f.key === 'hairRemoval' && was === 'NOT_RECORDED')) {
-      conflicts.push(`${f.label}: the form had "${showValue(f.kind, was ?? null)}", the dictation gives "${showValue(f.kind, now ?? null)}". Claude's value is shown; check it.`);
+      conflicts.push(`${f.label}: the form had "${showValue(f.kind, was ?? null)}", the dictation gives "${showValue(f.kind, now ?? null)}". The assisted value is shown; check it.`);
     }
     note[f.key] = now;
   }

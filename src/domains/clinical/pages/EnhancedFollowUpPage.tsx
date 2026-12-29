@@ -981,7 +981,7 @@ export default function EnhancedFollowUpPage() {
           <div className="bg-violet-50 border border-violet-200 rounded-xl p-4">
             <div className="flex items-center gap-3 mb-2">
               <Sparkles className="text-violet-600 animate-pulse" size={20} />
-              <span className="text-sm font-medium text-violet-800">AI is reading your handwritten notes...</span>
+              <span className="text-sm font-medium text-violet-800">Reading your handwritten notes...</span>
             </div>
             <div className="w-full bg-violet-200 rounded-full h-2">
               <motion.div

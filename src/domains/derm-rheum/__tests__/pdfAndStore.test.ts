@@ -36,7 +36,7 @@ describe('consult PDFs', () => {
   const input = () => ({ record: record(), patient: { name: 'Ada Okafor', hospitalNumber: 'H1' }, date: new Date('2026-11-28T10:00:00') });
   it('clinician copy: AI labelled, hard rules with their check, sources and pending validation', () => {
     const t = text(buildConsultClinicianDocument(input()));
-    expect(t).toMatch(/AI-DRAFTED/);
+    expect(t).toMatch(/ASSISTED DRAFT/);
     expect(t).toMatch(/do NOT debride/);
     expect(t).toMatch(/Maverakis E/);
     expect(t).toMatch(/0\.75 mg\/kg/);

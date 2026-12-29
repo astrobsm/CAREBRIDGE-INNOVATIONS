@@ -2012,7 +2012,7 @@ Return ONLY valid JSON, no commentary, no markdown.`;
 
   /** Fill the result fields from text read off a scanned report (now, or on Review). */
   const fillFromResultText = useCallback(async (scannedText: string) => {
-    const ocrResult = { text: scannedText, engine: 'Claude' };
+    const ocrResult = { text: scannedText, engine: 'Assisted' };
     setOcrEngine(ocrResult.engine);
     try {
       if (!ocrResult.text.trim()) {
@@ -2140,10 +2140,10 @@ Return ONLY valid JSON, no commentary, no markdown.`;
               <div>
                 <p className="text-sm font-semibold text-indigo-800 flex items-center gap-2">
                   <Sparkles className="w-4 h-4" />
-                  AI Medical Scribe — Scan & Auto-Fill All Fields
+                  Medical Scribe — Scan & Auto-Fill All Fields
                 </p>
                 <p className="text-xs text-indigo-600 mt-0.5">
-                  Claude vision — reads handwritten &amp; typed lab reports
+                  Assisted reading — reads handwritten &amp; typed lab reports
                 </p>
                 {ocrEngine && !isOCRScanning && (
                   <p className="text-xs text-green-700 mt-1 font-medium">

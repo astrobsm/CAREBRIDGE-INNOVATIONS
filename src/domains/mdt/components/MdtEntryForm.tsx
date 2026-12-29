@@ -105,7 +105,7 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, patie
       recommendations: s.recommendations.length ? s.recommendations : x.recommendations, investigations: s.investigations.length ? s.investigations : x.investigations,
       prescriptions: s.prescriptions.length ? s.prescriptions : x.prescriptions, followUp: s.followUp ?? x.followUp,
     }));
-    if (!s.recommendations.length && !s.prescriptions.length && !s.findings && !s.impression) setScanError('Claude found nothing it could read on these photos. Retake them closer and in good light, or type the entry.');
+    if (!s.recommendations.length && !s.prescriptions.length && !s.findings && !s.impression) setScanError('Nothing readable was found on these photos. Retake them closer and in good light, or type the entry.');
   };
 
   /** Save the photographs and a scan job on the device, then read them (now, or later in the background). */
@@ -177,8 +177,8 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, patie
             <p className="text-xs text-gray-500">Enter the review in the form.</p>
           </button>
           <button type="button" className="rounded-lg border p-3 text-left hover:bg-gray-50" onClick={() => setMode('scan')} data-testid="mdt-scan-mode">
-            <p className="font-medium flex items-center gap-2"><Sparkles size={16} className="text-cyan-700" /> Scan with Claude</p>
-            <p className="text-xs text-gray-500">Photograph the handwritten or printed note; Claude fills the form for you to check. Nothing is saved until you confirm.</p>
+            <p className="font-medium flex items-center gap-2"><Sparkles size={16} className="text-cyan-700" /> Scan the note</p>
+            <p className="text-xs text-gray-500">Photograph the handwritten or printed note; the form is filled for you to check. Nothing is saved until you confirm.</p>
           </button>
         </div>
         <button type="button" className="text-sm text-gray-600" onClick={onCancel}>Cancel</button>
@@ -189,14 +189,14 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, patie
   return (
     <div className="rounded-xl border bg-white p-4 space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold text-gray-900">New MDT entry · {mode === 'scan' ? 'scan with Claude' : 'typed'}</h3>
+        <h3 className="font-semibold text-gray-900">New MDT entry · {mode === 'scan' ? 'scan the note' : 'typed'}</h3>
         <button type="button" className="text-sm text-gray-600" onClick={onCancel}>Cancel</button>
       </div>
 
       {mode === 'scan' && (
         <section className="rounded-lg border border-cyan-200 bg-cyan-50/40 p-3 space-y-2">
           <EarlierScans jobs={earlier} exceptId={jobId} onReview={j => void reviewJob(j)} />
-          <p className="text-sm text-gray-700">Photograph the MDT note (up to {AI_MAX_IMAGES} pages). The photographs are saved on this device first; Claude reads only what is written and marks what it cannot read; check every field before saving.</p>
+          <p className="text-sm text-gray-700">Photograph the MDT note (up to {AI_MAX_IMAGES} pages). The photographs are saved on this device first; only what is written is read, and anything unreadable is marked; check every field before saving.</p>
           <div className="flex flex-wrap gap-2">
             {photos.map(p => (
               <div key={p.id} className="relative">
@@ -212,7 +212,7 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, patie
             )}
           </div>
           <button type="button" className="btn btn-primary text-sm" disabled={!photos.length || scanning || !!deferred} onClick={() => void read()}>
-            <Sparkles size={16} /> {scanning ? 'Claude is reading the note…' : scanned ? 'Read again' : 'Read with Claude'}
+            <Sparkles size={16} /> {scanning ? 'Reading the note…' : scanned ? 'Read again' : 'Assisted read'}
           </button>
           {deferred && (
             <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={onCancel}
@@ -220,7 +220,7 @@ export default function MdtEntryForm({ patientId, hospitalId, admissionId, patie
           )}
           {scanError && <p className="text-sm text-red-700">{scanError}</p>}
           {scanned && (
-            <p className="text-xs text-gray-600">Filled from the note. Fields Claude could not read are left blank or marked in amber{unreadable.length ? `: ${unreadable.join('; ')}` : ''}.</p>
+            <p className="text-xs text-gray-600">Filled from the note. Fields that could not be read are left blank or marked in amber{unreadable.length ? `: ${unreadable.join('; ')}` : ''}.</p>
           )}
         </section>
       )}

@@ -88,9 +88,9 @@ export function normaliseScan(reply: unknown, now: Date = new Date()): Normalise
   let j: unknown = reply;
   if (typeof j === 'string') {
     const t = j.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-    try { j = JSON.parse(t); } catch { return { rows: [], unreadable: ['Claude did not return a readable answer'] }; }
+    try { j = JSON.parse(t); } catch { return { rows: [], unreadable: ['No readable answer came back'] }; }
   }
-  if (!j || typeof j !== 'object') return { rows: [], unreadable: ['Claude did not return a readable answer'] };
+  if (!j || typeof j !== 'object') return { rows: [], unreadable: ['No readable answer came back'] };
   const o = j as Record<string, unknown>;
   const list = Array.isArray(o.components) ? o.components : Array.isArray(o.results) ? o.results : [];
   const rows: ScanRow[] = [];

@@ -150,7 +150,7 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
     <div className="space-y-4" data-testid="results-insights">
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setEntry('type')} className="btn btn-primary text-sm"><Keyboard size={16} /> Type results</button>
-        <button type="button" onClick={() => setEntry('scan')} className="btn btn-secondary text-sm"><Sparkles size={16} /> Scan with Claude</button>
+        <button type="button" onClick={() => setEntry('scan')} className="btn btn-secondary text-sm"><Sparkles size={16} /> Scan result slip</button>
         <button type="button" onClick={() => setEntry('paste')} className="btn btn-secondary text-sm"><ClipboardPaste size={16} /> Paste results</button>
         <button type="button" onClick={() => setReportOpen(true)} className="btn btn-secondary text-sm !bg-sky-50 !text-sky-900" data-testid="results-upload-report">
           <FileImage size={16} /> Upload scan report
@@ -172,8 +172,8 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
         <section className="rounded-xl border border-gray-200 p-3 space-y-2" aria-label="Interpretation">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h4 className="text-sm font-semibold text-gray-900">Interpretation <span className="font-normal text-xs text-gray-500">· rules, advisory</span></h4>
-            <AsyncButton type="button" status={asking ? 'working' : 'idle'} workingLabel="Claude is reading…" onClick={ask} disabled={asking}
-              className="px-3 py-1.5 text-xs rounded-lg border border-indigo-600 text-indigo-700 inline-flex items-center gap-1"><Sparkles size={14} /> Interpret with Claude</AsyncButton>
+            <AsyncButton type="button" status={asking ? 'working' : 'idle'} workingLabel="Reading…" onClick={ask} disabled={asking}
+              className="px-3 py-1.5 text-xs rounded-lg border border-indigo-600 text-indigo-700 inline-flex items-center gap-1"><Sparkles size={14} /> Assisted interpretation</AsyncButton>
           </div>
           {interp.recommendations.length > 0 ? <RecommendationList recs={interp.recommendations} /> : <p className="text-xs text-gray-600">No rule-based alerts on the latest values.</p>}
           {abnormal.length > 0 && (
@@ -188,7 +188,7 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
           {aiError && <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">{aiError} The rule-based interpretation above still applies.</p>}
           {draft && (
             <div className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3 space-y-2 text-sm" data-testid="claude-interpretation-draft">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-800">Claude draft: check before accepting{draft.urgent ? ' · flagged urgent' : ''}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-indigo-800">Assisted draft: check before accepting{draft.urgent ? ' · flagged urgent' : ''}</p>
               {draft.summary && <p>{draft.summary}</p>}
               {draft.findings.length > 0 && <div><p className="text-xs font-semibold">Findings</p><ul className="list-disc pl-5 text-xs">{draft.findings.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}
               {draft.recommendations.length > 0 && <div><p className="text-xs font-semibold">Recommendations</p><ul className="list-disc pl-5 text-xs">{draft.recommendations.map((f, i) => <li key={i}>{f}</li>)}</ul></div>}

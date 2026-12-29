@@ -207,7 +207,7 @@ async function readOne(
       return parsedEntry(entry, prepared.text, patient, file.type || 'application/pdf', file.name);
     }
     if (!queue) {
-      return { file: { ...entry, status: 'failed', error: 'Photographs and scanned pages are read by Claude. Sign in, then try again.' }, extraction: emptyExtraction(), document: null };
+      return { file: { ...entry, status: 'failed', error: 'Photographs and scanned pages are read with assistance. Sign in, then try again.' }, extraction: emptyExtraction(), document: null };
     }
     if (!prepared.images.length) {
       return { file: { ...entry, status: 'failed', error: 'No page of this file could be turned into an image' }, extraction: emptyExtraction(), document: null };

@@ -323,7 +323,7 @@ export default function DocumentScanner({
       if (!mounted.current) return; // closed while reading: the toast announces it
       if (after?.status === 'ready' && after.fields) {
         fill(after.fields as DocumentFields);
-        toast.success(`${captured.length} page${captured.length === 1 ? '' : 's'} read by Claude. Check the text before saving.`);
+        toast.success(`${captured.length} page${captured.length === 1 ? '' : 's'} read with assistance. Check the text before saving.`);
         return;
       }
       setDeferred({ reason: after?.lastError ?? null, failed: after?.status === 'failed' });
@@ -437,7 +437,7 @@ export default function DocumentScanner({
           <div className="flex-1">
             <h2 className="text-sm font-semibold text-gray-900">Scan document</h2>
             <p className="text-xs text-gray-500">
-              {patientName ? `For ${patientName} · ` : ''}Add the pages in order, then save and read with Claude — auto-classified
+              {patientName ? `For ${patientName} · ` : ''}Add the pages in order, then save and read — auto-classified
             </p>
           </div>
           <button
@@ -481,13 +481,13 @@ export default function DocumentScanner({
               className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
             >
               {busy ? <Loader2 size={16} className="animate-spin" /> : <ScanSearch size={16} />}
-              Save and read with Claude ({queue.length})
+              Save and read ({queue.length})
             </button>
           )}
           {busy && (
             <span className="inline-flex items-center gap-2 text-sm text-indigo-600">
               <Loader2 size={16} className="animate-spin" />
-              Saved on this device. Claude is reading…
+              Saved on this device. Reading…
             </span>
           )}
           {pages.length > 0 && !busy && (
@@ -513,8 +513,8 @@ export default function DocumentScanner({
               <FileText size={40} />
               <p className="mt-3 max-w-xs text-sm">
                 Add multiple pages from the camera, gallery or files, then tap
-                <span className="font-medium"> Save and read with Claude</span>. The pages are saved on
-                this device first; Claude reads each page (now, or when the network returns), then
+                <span className="font-medium"> Save and read</span>. The pages are saved on
+                this device first; each page is read (now, or when the network returns), then
                 the document is classified and its fields detected. Check the text before saving.
               </p>
             </div>

@@ -45,7 +45,7 @@ export interface DermRheumReviewProps {
 }
 
 const STATUS_STYLE = { ok: 'text-green-800 bg-green-50 border-green-200', omitted: 'text-amber-900 bg-amber-50 border-amber-300', contradicted: 'text-red-800 bg-red-50 border-red-300' } as const;
-const STATUS_TEXT = { ok: 'Respected', omitted: 'Not addressed by the AI draft', contradicted: 'CONTRADICTED by the AI draft' } as const;
+const STATUS_TEXT = { ok: 'Respected', omitted: 'Not addressed by the assisted draft', contradicted: 'CONTRADICTED by the assisted draft' } as const;
 
 const readFile = (f: File) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = rej; r.readAsDataURL(f); });
 
@@ -141,7 +141,7 @@ export const DermRheumReview: React.FC<DermRheumReviewProps> = p => {
 
   /** The ONLY path to Claude: the button below. */
   const runConsult = async () => {
-    if (!navigator.onLine) { setRun({ state: 'error', message: 'Offline — Claude needs a connection. The knowledge-base guidance above is complete without it.' }); return; }
+    if (!navigator.onLine) { setRun({ state: 'error', message: 'Offline — assisted drafting needs a connection. The knowledge-base guidance above is complete without it.' }); return; }
     status.start();
     setRun({ state: 'loading', stage: 0 });
     const rec = await p.ensurePlan();
@@ -160,7 +160,7 @@ export const DermRheumReview: React.FC<DermRheumReviewProps> = p => {
     await updatePlan(rec.id, { dermRheum: [...(latest.dermRheum ?? []), saved] });
     setRun({ state: 'idle' });
     status.done();
-    toast.success('Claude drafted the derm & rheum review — check each line before accepting it');
+    toast.success('The assisted derm & rheum review is ready — check each line before accepting it');
   };
 
   const onDecide = async (line: PlanLine, d: 'accepted' | 'rejected' | null) => {
@@ -213,8 +213,8 @@ export const DermRheumReview: React.FC<DermRheumReviewProps> = p => {
         {tools.length ? tools.map(id => SCORE_TOOL_BY_ID[id] && <ToolCard key={id} tool={SCORE_TOOL_BY_ID[id]} initial={prefill[id] ?? []} />) : <p className="text-[12px] text-gray-600">No tool applies yet — tap "All tools".</p>}
       </section>
 
-      <section aria-label="Claude review" className="rounded-lg border border-purple-300 bg-purple-50 p-2 space-y-2">
-        <label className="block text-xs font-semibold text-purple-900" htmlFor="dr-desc">Extra description for Claude (optional)</label>
+      <section aria-label="Assisted review" className="rounded-lg border border-purple-300 bg-purple-50 p-2 space-y-2">
+        <label className="block text-xs font-semibold text-purple-900" htmlFor="dr-desc">Extra description for the assisted review (optional)</label>
         <textarea id="dr-desc" rows={2} className="w-full border rounded px-2 py-1.5 text-[13px]" placeholder="e.g. edge, colour on this skin, what has been tried" value={description} onChange={e => setDescription(e.target.value)} />
         <div className="flex flex-wrap items-center gap-2">
           {photos.map((ph, i) => (
@@ -228,13 +228,13 @@ export const DermRheumReview: React.FC<DermRheumReviewProps> = p => {
           )}
           <input ref={fileRef} type="file" accept="image/*" capture="environment" multiple hidden onChange={e => { addPhotos(e.target.files); e.target.value = ''; }} data-testid="dr-photo-input" />
         </div>
-        <p className="text-[11px] text-purple-900">Photos and the clerking are sent to Claude <strong>without the patient's name, hospital number or phone</strong>. Claude runs only when you press the button; each review has a cost.</p>
-        <AsyncButton type="button" onClick={runConsult} status={status.status} workingLabel="Claude is reviewing…" className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-purple-700 text-white text-sm font-semibold disabled:opacity-50 min-h-[44px]" data-testid="ask-claude-derm">
-          <Sparkles size={16} /> {consult ? 'Ask Claude again' : 'Ask Claude for a derm & rheum review'}
+        <p className="text-[11px] text-purple-900">Photos and the clerking are sent for assisted review <strong>without the patient's name, hospital number or phone</strong>. The assisted review runs only when you press the button; each review has a cost.</p>
+        <AsyncButton type="button" onClick={runConsult} status={status.status} workingLabel="Reviewing…" className="inline-flex items-center gap-1 px-3 py-2 rounded-lg bg-purple-700 text-white text-sm font-semibold disabled:opacity-50 min-h-[44px]" data-testid="ask-claude-derm">
+          <Sparkles size={16} /> {consult ? 'Request again' : 'Request an assisted derm & rheum review'}
         </AsyncButton>
         {run.state === 'loading' && (
           <div className="space-y-2" data-testid="derm-progress">
-            <LongTaskProgress tone="purple" label="Claude is reviewing…" stages={['Saving the plan', photos.length ? 'Reading the photos and the clerking' : 'Reading the clerking', 'Checking against the hard rules']} current={run.stage ?? 0}
+            <LongTaskProgress tone="purple" label="Reviewing…" stages={['Saving the plan', photos.length ? 'Reading the photos and the clerking' : 'Reading the clerking', 'Checking against the hard rules']} current={run.stage ?? 0}
               hint={run.stage === 1 ? 'Usually 20–60 seconds. The guidance above is already complete.' : undefined} />
             <SkeletonText lines={3} />
           </div>
@@ -243,8 +243,8 @@ export const DermRheumReview: React.FC<DermRheumReviewProps> = p => {
       </section>
 
       {consult && (
-        <section aria-label="AI-drafted consult" className="rounded-lg border-2 border-purple-400 bg-white p-2 space-y-2" data-testid="derm-consult">
-          <p className="text-xs font-bold text-purple-900">AI-drafted — check before use <span className="font-normal text-purple-800">· {new Date(consult.at).toLocaleString()} · urgency {consult.consult.urgency} · confidence {consult.consult.confidence}{consult.photosSent ? ` · ${consult.photosSent} photo(s)` : ''}</span>
+        <section aria-label="Assisted-draft consult" className="rounded-lg border-2 border-purple-400 bg-white p-2 space-y-2" data-testid="derm-consult">
+          <p className="text-xs font-bold text-purple-900">Assisted draft — check before use <span className="font-normal text-purple-800">· {new Date(consult.at).toLocaleString()} · urgency {consult.consult.urgency} · confidence {consult.consult.confidence}{consult.photosSent ? ` · ${consult.photosSent} photo(s)` : ''}</span>
             {stale && <span className="ml-1 px-1.5 py-0.5 rounded bg-amber-200 text-amber-900">Stale: the clerking changed after this review</span>}</p>
           <p className="text-[13px] text-gray-900">{consult.consult.summary}</p>
           {consult.checks.filter(c => c.status !== 'ok').length > 0 && (

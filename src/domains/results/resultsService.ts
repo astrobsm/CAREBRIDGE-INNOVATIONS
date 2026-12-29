@@ -75,9 +75,9 @@ export function investigationFor(input: SaveResultsInput, user: User, existing?:
     results: results.map(r => ({ ...r, investigationId: id })),
     ...(input.report?.impression?.trim() ? { interpretation: input.report.impression.trim() } : {}),
     clinicalInfo: input.report
-      ? (input.mode === 'scan' ? 'Report read from the scanned pages by Claude and confirmed by the clinician' : 'Report entered on the patient page')
-      : input.mode === 'scan' ? 'Results read from the lab slip by Claude and confirmed by the clinician'
-      : input.mode === 'paste' ? 'Results pasted as text, read by Claude and confirmed by the clinician'
+      ? (input.mode === 'scan' ? 'Report read from the scanned pages with assistance and confirmed by the clinician' : 'Report entered on the patient page')
+      : input.mode === 'scan' ? 'Results read from the lab slip with assistance and confirmed by the clinician'
+      : input.mode === 'paste' ? 'Results pasted as text, read with assistance and confirmed by the clinician'
       : 'Results typed on the patient page',
     problemId: input.problemId, planItemId: input.planItemId, entryMode: input.mode,
     createdAt: now, updatedAt: now,
