@@ -172,7 +172,7 @@ export const surgicalWounds: EducationCondition = {
       activities: [
         'Massage scar once fully healed (after 3-4 weeks)',
         'Use silicone scar products if recommended',
-        'Apply sunscreen to scar (SPF 30+)',
+        'Apply sunscreen to scar (SPF 50+)',
         'Full return to activities including exercise',
         'Follow up for any concerns'
       ],

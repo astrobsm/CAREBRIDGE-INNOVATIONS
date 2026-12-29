@@ -98,7 +98,8 @@ describe('trauma procedure-review modules', () => {
       expect(m.includeCore?.pre_op).toContain('tetanus');
       expect(procedureEducationDatabase.some(e => e.procedureId === m.catalog.educationId), id).toBe(true);
     }
-    expect(PROCEDURE_MODULES.filter(m => m.group === 'trauma')).toHaveLength(5);
+    // The five repair modules and the open fracture condition review (stage 2, 29 Dec 2026).
+    expect(PROCEDURE_MODULES.filter(m => m.group === 'trauma')).toHaveLength(6);
   });
 
   it('time suture removal by region: face 5, scalp 7–10, hand 10–14, sole 14', () => {

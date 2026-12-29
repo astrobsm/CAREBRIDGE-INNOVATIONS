@@ -12,6 +12,7 @@ import { facialLacerationRepair } from './facialLacerationRepair';
 import { handWoundRepair } from './handWoundRepair';
 import { biteWoundManagement } from './biteWoundManagement';
 import { traumaticWoundDebridement } from './traumaticWoundDebridement';
+import { openFractureReview } from './openFractureReview';
 
 export const TRAUMA_MODULES: ProcedureModule[] = [
   lacerationRepair,
@@ -19,4 +20,5 @@ export const TRAUMA_MODULES: ProcedureModule[] = [
   handWoundRepair,
   biteWoundManagement,
   traumaticWoundDebridement,
+  openFractureReview,
 ];

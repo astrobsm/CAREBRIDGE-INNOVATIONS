@@ -97,7 +97,7 @@ export const RADIOTHERAPY_SIDE_EFFECTS = [
   {
     effect: 'Hyperpigmentation',
     timing: '2-4 weeks post-treatment',
-    management: 'Usually self-resolving; photoprotection with SPF 30+',
+    management: 'Usually self-resolving; photoprotection with SPF 50+',
   },
   {
     effect: 'Skin dryness/desquamation',

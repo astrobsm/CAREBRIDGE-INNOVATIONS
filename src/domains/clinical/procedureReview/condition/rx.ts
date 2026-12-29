@@ -57,4 +57,6 @@ export const CONDITION_DRUG_IDS = [
   'silver_sulfadiazine',
   // Owner 27 Dec 2026: real prescriptions in the venous leg ulcer and keloid / scar reviews.
   'pentoxifylline', 'triamcinolone_acetonide',
+  // Stage 2 of the owner's 12 reviews (drug reaction review, DRAFT).
+  'cetirizine', 'betamethasone_cream', 'prednisolone',
 ] as const;

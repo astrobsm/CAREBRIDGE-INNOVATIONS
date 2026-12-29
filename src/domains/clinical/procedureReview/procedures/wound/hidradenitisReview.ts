@@ -1,5 +1,5 @@
 /**
- * Hidradenitis suppurativa review — a condition review (DRAFT, owner request
+ * Hidradenitis suppurativa review — a condition review (owner-confirmed 29 Dec 2026; request
  * 28 Dec 2026). Opened from "Open with this patient".
  *
  * The clinical content is the OWNER'S HS care-planning protocol v1.0
@@ -9,7 +9,7 @@
  * verbatim (hsProtocol.ts — never copied or changed here), the exclusions,
  * the resource gaps and the follow-up; hsReview gives the response at a
  * follow-up (HiSCR, IHS4-55). This file only asks the questions and turns
- * the engine's lines into plan lines. New here, and DRAFT: the question
+ * the engine's lines into plan lines. New here (owner-confirmed): the question
  * wording, the must-not-miss list and the governance items.
  */
 import type { EncounterField, EncounterSection } from '../../../data/encounterModel';
@@ -357,7 +357,7 @@ export const hsScore: ScoreRule = ({ phase, answers }) => {
   };
 };
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ───────────────────────────────────────────────────
 
 export const HS_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'crohns', diagnosis: 'Perianal Crohn\'s disease', ask: 'bowel symptoms (diarrhoea, blood, weight loss) or a perianal fistula?',

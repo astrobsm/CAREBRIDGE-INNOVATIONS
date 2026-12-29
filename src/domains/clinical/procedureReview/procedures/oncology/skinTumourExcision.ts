@@ -648,7 +648,7 @@ const predisposition: PlanRule = ctx => {
     p.includes('albinism') && {
       problem: { treatment: [L('Full skin examination at every visit; treat actinic keratoses (cryotherapy or topical 5-fluorouracil) and biopsy any non-healing or nodular lesion', 'Oculocutaneous albinism — multiple keratinocyte cancers from early adulthood')] },
       problems: [{ problem: 'Oculocutaneous albinism — skin cancer prevention', lines: {
-        treatment: [L('Sun-protection kit and teaching: wide-brimmed hat, long sleeves, SPF 30+ broad-spectrum sunscreen reapplied every 2 hours outdoors, shade between 10:00 and 16:00', 'Albinism — UV protection is the main preventive measure (WHO; NICE NG34)')],
+        treatment: [L('Sun-protection kit and teaching: wide-brimmed hat, long sleeves, SPF 50+ broad-spectrum sunscreen reapplied every 2 hours outdoors, shade between 10:00 and 16:00', 'Albinism — UV protection is the main preventive measure (WHO; NICE NG34)')],
         referrals: [
           L('Dermatology / albinism support programme for sunscreen supply and lifelong 3–6-monthly skin checks', 'Albinism — surveillance interval is a local-programme choice'),
           L('Ophthalmology / low-vision services; give information in large print', 'Albinism — reduced visual acuity'),
@@ -711,7 +711,7 @@ const surveillance: PlanRule = ctx => {
     isOneOf(a, f('new_lesions'), 'ak') && { problem: { treatment: [L('Treat actinic keratoses / field change (cryotherapy, topical 5-fluorouracil or imiquimod)', 'Field change — precursor of cSCC (BAD actinic keratosis guideline 2017)')] } },
     isOneOf(a, f('nodes'), 'palpable') && { problem: { investigations: [L('Ultrasound-guided FNA / core biopsy of the node; staging CT if positive', 'Palpable node on surveillance (NCCN cSCC)', 'urgent')] } },
     isOneOf(a, f('self_exam'), 'no') && { counselling: [P('Self-examination', 'Show the patient (and a family member for the back and scalp) how to examine the skin and nodes monthly, and what to report.', 'Self-examination not yet taught')] },
-    !isOneOf(a, f('sun_protection'), 'consistent') && { counselling: [P('Sun protection', 'Hat, clothing and shade at midday; SPF 30+ broad-spectrum sunscreen on exposed skin; no sunbeds. Sunscreen is affordable when bought in larger tubes — ask the pharmacy.', 'Sun protection not consistent (NICE NG34)')] },
+    !isOneOf(a, f('sun_protection'), 'consistent') && { counselling: [P('Sun protection', 'Hat, clothing and shade at midday; SPF 50+ broad-spectrum sunscreen on exposed skin; no sunbeds. Sunscreen is affordable when bought in larger tubes — ask the pharmacy.', 'Sun protection not consistent (NICE NG34)')] },
     r.tumour === 'bcc' && { problem: { monitoring: [L(r.tier === 'low' ? 'Low-risk BCC, completely excised: one post-operative review, then discharge with self-examination teaching and open access' : 'High-risk or recurrent BCC: review every 6–12 months for 5 years, then annually', r.tier === 'low' ? 'BAD 2021 BCC guideline' : 'NCCN Basal Cell Skin Cancer follow-up')] } },
     r.tumour === 'scc' && { problem: { monitoring: [L(r.tier === 'low' ? 'Low-risk cSCC: review every 6–12 months for 2 years, then annually' : 'High / very-high-risk cSCC: review every 3–6 months for 2 years, every 6–12 months to 5 years, then annually — skin, scar and nodes each visit',
       `${TIER_LABEL[r.tier ?? 'low']} cSCC (NCCN Squamous Cell Skin Cancer follow-up; BAD 2020)`)] } },
@@ -721,7 +721,7 @@ const surveillance: PlanRule = ctx => {
 const education: PlanRule = () => ({
   general: [G('Patient education',
     L('Teach monthly self-examination of the skin and scar and of the lymph nodes; report a new lump, a sore that will not heal in 4 weeks, or a changing mole', 'Patients find many recurrences and new primaries themselves (NCCN; BAD 2021)'),
-    L('Sun protection for life: shade, hat, clothing, SPF 30+ sunscreen; never sunbeds', 'UV exposure causes further keratinocyte cancers (NICE NG34)'),
+    L('Sun protection for life: shade, hat, clothing, SPF 50+ sunscreen; never sunbeds', 'UV exposure causes further keratinocyte cancers (NICE NG34)'),
   )],
 });
 

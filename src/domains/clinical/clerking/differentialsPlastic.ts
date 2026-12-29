@@ -203,7 +203,7 @@ export const PLASTIC_HAND_DIFFERENTIALS: DifferentialRule[] = [
     s('exam.local_skin_lesion.lesion_surface', ['Scaly', 'Crusted'], 2, 'Rough scaly lesion'),
     s('c.lesion_sun', 'High', 1, 'High sun exposure'),
   ], ['Biopsy any lesion that is thick, tender, bleeding or growing (SCC)'],
-  ['Cryotherapy, 5-fluorouracil cream or curettage; strict photoprotection (wide-brimmed hat, long sleeves, sunscreen SPF 30+)', 'Albinism: 6–12-monthly skin surveillance (cSCC is the main cause of death)']),
+  ['Cryotherapy, 5-fluorouracil cream or curettage; strict photoprotection (wide-brimmed hat, long sleeves, sunscreen SPF 50+)', 'Albinism: 6–12-monthly skin surveillance (cSCC is the main cause of death)']),
   R('subungual_haematoma', 'Subungual haematoma', [
     s('c.injury_mechanism', ['Crush', 'Fingertip jammed / struck end-on (closed)'], 3, 'Crush to the nail'),
     s('c.onset', ['Sudden (seconds–minutes)', 'Acute (hours)'], 1, 'Sudden onset after injury'),

@@ -374,7 +374,7 @@ export const acuteBurnInjuries: EducationCondition = {
       'Psychological counselling',
     ],
     lifestyleModifications: [
-      'Protect healed skin from sun (use sunscreen SPF 30+)',
+      'Protect healed skin from sun (use sunscreen SPF 50+)',
       'Moisturize healed skin regularly',
       'Wear pressure garments as prescribed',
       'Perform exercises daily',

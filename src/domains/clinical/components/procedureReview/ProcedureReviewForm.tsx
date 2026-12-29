@@ -259,7 +259,8 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
   const submit = async () => {
     if (!user) return;
     const open = gateItems();
-    if (open.length) {
+    // Owner 29 Dec 2026: only signing waits for the list; a junior may submit with items open (the consultant sees them).
+    if (open.length && canSign(actor)) {
       toast.error(`Before signing: ${open.length} item${open.length === 1 ? '' : 's'} still open (see the list). You can save a draft.`);
       return;
     }
@@ -270,7 +271,9 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       const done = await submitReview(saved.id, saved.procedureReview.version, user, canSign(actor));
       setEnc(done);
       onSaved?.(done);
-      toast.success(done.procedureReview.status === 'signed' ? 'Review signed' : 'Submitted for review');
+      const left = done.procedureReview.openAtSubmission?.length ?? 0;
+      toast.success(done.procedureReview.status === 'signed' ? 'Review signed'
+        : left ? `Submitted for review with ${left} item${left === 1 ? '' : 's'} still open: the approving consultant will see the list` : 'Submitted for review');
     } catch (e) { toast.error(messageOf(e, 'Could not submit the review')); }
     finally { setBusy(null); }
   };
@@ -749,6 +752,15 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           {reading.completeness.missing.length > 0 && (
             <p className="text-xs text-gray-500">Still worth recording: {reading.completeness.missing.join(' · ')}</p>
           )}
+          {governed && review?.status === 'pending_review' && !!review.openAtSubmission?.length && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm" data-testid="open-at-submission">
+              <p className="font-semibold text-amber-900">Open when submitted{review.createdByName ? ` by ${review.createdByName}` : ''}: {review.openAtSubmission.length} item{review.openAtSubmission.length === 1 ? '' : 's'}</p>
+              <ul className="list-disc pl-5 text-xs text-amber-900 mt-1">
+                {review.openAtSubmission.map(o => <li key={`${o.kind}:${o.id}`}>{o.label}{o.sectionTitle ? ` (${o.sectionTitle})` : ''}</li>)}
+              </ul>
+              <p className="text-xs text-amber-800 mt-1">The list below shows what is still open now; the review can be signed once it is empty.</p>
+            </div>
+          )}
           {governed && (
             <SigningGatePanel items={gate} answers={answers} locked={locked} labelOf={labelOfField}
               onMark={(id, m) => setAnswers(a => withSkip(a, id, m))}
@@ -763,8 +775,8 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
               </button>
             )}
             {!locked && (
-              <button type="button" onClick={submit} disabled={busy !== null || (governed && gate.length > 0)}
-                title={governed && gate.length > 0 ? 'Close the items listed above first; a draft can be saved' : undefined}
+              <button type="button" onClick={submit} disabled={busy !== null || (governed && gate.length > 0 && canSign(actor))}
+                title={governed && gate.length > 0 ? (canSign(actor) ? 'Close the items listed above first; a draft can be saved' : 'The open items go with the submission for the consultant to see') : undefined}
                 className="px-4 py-2 bg-indigo-600 text-white rounded-lg text-sm flex items-center gap-2 disabled:opacity-50">
                 {busy === 'submit' ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
                 {canSign(actor) ? 'Sign the review' : 'Submit for review'}

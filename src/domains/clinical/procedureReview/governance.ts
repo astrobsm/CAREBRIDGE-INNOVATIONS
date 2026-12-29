@@ -5,8 +5,10 @@
  * review without it is unchanged.
  *
  *   1. Must-review items. Each must be answered, or marked "Not applicable"
- *      or "Not available" with a reason, before the review is signed or
- *      submitted. A draft can always be saved. Items inside a closed "More
+ *      or "Not available" with a reason, before the review is signed. A
+ *      draft can always be saved, and a junior may submit it for consultant
+ *      approval with items still open: the open list is saved with the
+ *      submission and shown to the approving consultant (owner, 29 Dec 2026). Items inside a closed "More
  *      detail" section are listed too, so nothing hides there.
  *   2. Must-not-miss diagnoses: the dangerous alternatives the review rules
  *      in or out, each with the question that does it. They are must-review.
@@ -25,7 +27,8 @@
  *   `__mr:<field id>`  = "not_applicable|<reason>" or "not_available|<reason>"
  *   `__tx:<gap id>`    = the reason a treatment gap was declined
  *
- * Wording DRAFT until the owner confirms it (GOVERNANCE_CONFIRMED).
+ * Owner-confirmed 29 Dec 2026 (GOVERNANCE_CONFIRMED): the reason marks, the
+ * whole-patient thresholds and plan lines, and the missed-treatment list.
  */
 import type { EncounterAnswers, EncounterField, EncounterSection } from '../data/encounterModel';
 import { isVisible } from '../services/templateEngine';
@@ -34,10 +37,10 @@ import type { PlanContext, PlanRule, ProcedureModule, ReviewPhase } from './type
 import { answered, isOneOf, numOf } from './core/answers';
 import { G, L, merge } from './ruleKit';
 
-/** Owner sign-off of the governance wording and checks (28 Dec 2026 request). */
-export const GOVERNANCE_CONFIRMED = false;
+/** Owner sign-off of the governance wording and checks (confirmed 29 Dec 2026). */
+export const GOVERNANCE_CONFIRMED = true;
 
-const BASIS = 'Whole-patient review (practice standard, DRAFT)';
+const BASIS = 'Whole-patient review (practice standard)';
 
 // ── Declarations ────────────────────────────────────────────────────────────
 

@@ -218,11 +218,14 @@ export async function submitReview(id: string, version: number | undefined, user
   const existing = await db.clinicalEncounters.get(id);
   const prev = existing?.procedureReview;
   const status = assertCanSubmitRecord(prev, version, actor, sign);
-  // Review governance (owner 28 Dec 2026): must-review items and treatment gaps block signing.
+  // Review governance (owner 28-29 Dec 2026): must-review items and treatment gaps block SIGNING.
+  // A junior may submit for approval with items open; the list is saved with the submission.
   const mod = prev ? getModule(prev.moduleId) : undefined;
+  let openAtSubmission: NonNullable<StoredProcedureReview['openAtSubmission']> | undefined;
   if (prev && mod?.governance?.phases.includes(prev.phase)) {
     const open = signingGate({ module: mod, phase: prev.phase, answers: prev.answers, plan: prev.plan, sections: composeTemplate(mod, prev.phase).sections });
-    if (open.length) throw new ClerkingError(`Before signing, ${open.length} item${open.length === 1 ? '' : 's'} must be reviewed: ${open.map(o => o.label).join('; ')}`, 409);
+    if (open.length && status === 'signed') throw new ClerkingError(`Before signing, ${open.length} item${open.length === 1 ? '' : 's'} must be reviewed: ${open.map(o => o.label).join('; ')}`, 409);
+    if (status === 'pending_review') openAtSubmission = open.map(o => ({ kind: o.kind, id: o.id, label: o.label, ...(o.sectionTitle ? { sectionTitle: o.sectionTitle } : {}) }));
   }
   const ts = nowIso();
   const signed = status === 'signed';
@@ -233,6 +236,7 @@ export async function submitReview(id: string, version: number | undefined, user
     updatedAt: new Date(ts),
     procedureReview: {
       ...prev!, status, version: prev!.version + 1, submittedAt: prev!.submittedAt || ts,
+      ...(status === 'pending_review' ? { openAtSubmission: openAtSubmission?.length ? openAtSubmission : undefined } : {}),
       signedBy: signed ? actor.id : undefined, signedByName: signed ? actor.name : undefined, signedAt: signed ? ts : undefined,
     },
   } as ReviewedEncounter;

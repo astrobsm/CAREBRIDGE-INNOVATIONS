@@ -1,5 +1,5 @@
 /**
- * Skin cancer in albinism review — a condition review (DRAFT, owner request
+ * Skin cancer in albinism review — a condition review (owner-confirmed 29 Dec 2026; request
  * 28 Dec 2026). Opened from "Open with this patient".
  *
  * People with oculocutaneous albinism develop actinic keratoses and
@@ -10,7 +10,7 @@
  * planned with the skin tumour excision module's sections and rules
  * (oncology/skinTumourExcision.ts, SKIN_TUMOUR_PARTS), reused through
  * condition/adapt.ts with the albinism predisposition set, not copied.
- * New here, and DRAFT: the surveillance questions, the rules below (AK
+ * New here (owner-confirmed): the surveillance questions, the rules below (AK
  * treatment, biopsy triggers, SPF 50+, the 3- or 6-monthly interval,
  * large print), the codes, the must-not-miss list and the governance items.
  */
@@ -31,7 +31,7 @@ const f = (id: string) => `${ID}.${id}`;
 const S = SKIN_TUMOUR_PARTS;
 const A = namespaceAdapter(S.ID, ID);
 const o = (id: string) => `${S.ID}.${id}`;
-const BASIS = 'Albinism skin care: BAD actinic keratosis guideline 2017; NCCN BCC / cSCC; Kiprono 2014; Lekalakala 2015 (DRAFT)';
+const BASIS = 'Albinism skin care: BAD actinic keratosis guideline 2017; NCCN BCC / cSCC; Kiprono 2014; Lekalakala 2015';
 
 // ── The surveillance core (own questions) ───────────────────────────────────
 
@@ -97,7 +97,7 @@ const SUN: EncounterSection = {
     {
       id: f('sunscreen'), label: 'Sunscreen', kind: 'select', important: true,
       options: [
-        { value: 'daily', label: 'Every day, SPF 30 or more' }, { value: 'sometimes', label: 'Sometimes' },
+        { value: 'daily', label: 'Every day, SPF 50 or more' }, { value: 'sometimes', label: 'Sometimes' },
         { value: 'never', label: 'Never', flag: 'amber', flagReason: 'No sunscreen: UV drives keratoses and skin cancer.' },
         { value: 'no_supply', label: 'Cannot get or afford it', flag: 'amber', flagReason: 'No supply: link to a support programme for free sunscreen.' },
       ],
@@ -179,7 +179,7 @@ const reusedScore = (s: ScoreRule): ScoreRule => {
     : input.phase === 'follow_up' && histologyIn(input.answers) ? adapted({ ...input, phase: 'follow_up', answers: withAlbinism(input.answers) }) : null);
 };
 
-// ── Own rules (DRAFT) ───────────────────────────────────────────────────────
+// ── Own rules ───────────────────────────────────────────────────────
 
 const why = (t: string) => `${t} (${BASIS})`;
 
@@ -281,7 +281,7 @@ export function albinismDiagnoses(ctx: PlanContext): ConditionDiagnosis[] {
   return out;
 }
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ───────────────────────────────────────────────────
 
 export const ALBINISM_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'scc', diagnosis: 'Squamous cell carcinoma', ask: 'a thickened, crusted, nodular or ulcerated lesion, or a sore that has not healed in 4 weeks (look at the head, neck, ears and lips)?',

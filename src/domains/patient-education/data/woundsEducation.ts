@@ -210,7 +210,7 @@ export const lacerations: EducationCondition = {
       activities: [
         'Massage scar daily once fully healed',
         'Use silicone-based scar products',
-        'Apply sunscreen to scar (SPF 30+)',
+        'Apply sunscreen to scar (SPF 50+)',
         'Consider scar revision if necessary after 12-18 months',
         'Resume all normal activities'
       ],
@@ -646,7 +646,7 @@ export const abrasions: EducationCondition = {
         'Full return to activities'
       ],
       activities: [
-        'Protect new skin from sun with SPF 30+ sunscreen',
+        'Protect new skin from sun with SPF 50+ sunscreen',
         'Moisturize healed area regularly',
         'Massage healed area to prevent scar tightness',
         'Resume normal activities as tolerated'

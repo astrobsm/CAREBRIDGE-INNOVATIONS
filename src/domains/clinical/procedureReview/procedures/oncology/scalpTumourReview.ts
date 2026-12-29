@@ -1,5 +1,5 @@
 /**
- * Scalp tumour review — a condition review (DRAFT, owner request 28 Dec
+ * Scalp tumour review — a condition review (owner-confirmed 29 Dec 2026; request 28 Dec
  * 2026). Opened from "Open with this patient".
  *
  * The content is the scalp tumour excision module's
@@ -8,7 +8,7 @@
  * scalp cSCC), histology actions and surveillance stay in one place. The
  * first review (wound_review) runs the pre-operative rules; a follow-up runs
  * the histology and surveillance rules. The closure is planned in the Scalp
- * reconstruction review (handoff). New here, and DRAFT: the short core /
+ * reconstruction review (handoff). New here (owner-confirmed): the short core /
  * "More detail" split, the diagnosis codes, the must-not-miss list and the
  * governance items.
  */
@@ -86,7 +86,7 @@ export function scalpDiagnoses(ctx: PlanContext): ConditionDiagnosis[] {
     : { problem: 'Scalp tumour', primary: true, why: 'record the tumour type (or "Not yet diagnosed")' }];
 }
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss (owner-confirmed 29 Dec 2026, with the metastasis, Marjolin and lymphoma / Merkel additions) ───────────────────────────────────────────────────
 
 export const SCALP_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'dfsp', diagnosis: 'Dermatofibrosarcoma protuberans', ask: 'a firm plaque or nodule growing slowly over years, or one that came back after a simple excision?',
@@ -97,6 +97,12 @@ export const SCALP_MUST_NOT_MISS: MustNotMiss[] = [
     ifSuspected: 'Excision biopsy with a 2 mm margin and primary closure; then the Melanoma WLE review' },
   { id: 'calvarial', diagnosis: 'Calvarial or dural invasion', ask: 'fixed to bone, a pulsatile mass, headache, seizures or new neurological signs?',
     ifSuspected: 'CT head (bone windows) and MRI with contrast before excision; plan jointly with neurosurgery' },
+  { id: 'metastasis', diagnosis: 'Metastasis to the scalp', ask: 'a known or past cancer (breast, lung, kidney, others), weight loss, or a firm painless nodule that appeared quickly?',
+    ifSuspected: 'Ask about and examine for a primary (breasts, chest, abdomen, nodes); biopsy; image (CT chest, abdomen and pelvis) and refer to oncology' },
+  { id: 'marjolin', diagnosis: 'Squamous cell cancer in an old burn scar or chronic ulcer (Marjolin ulcer)', ask: 'is the lesion in an old burn scar or a scalp ulcer that has not healed for months, now raised, everted or bleeding?',
+    ifSuspected: 'Biopsy the edge and the base (several sites); examine the neck nodes; image the skull if fixed; excise with a wide margin' },
+  { id: 'lymphoma_merkel', diagnosis: 'Cutaneous lymphoma or Merkel cell carcinoma', ask: 'a fast-growing, painless, firm red-violet nodule (weeks, not years), or several nodules?',
+    ifSuspected: 'Biopsy with immunohistochemistry; examine the nodes; staging imaging; skin cancer or haematology MDT before definitive surgery' },
 ];
 
 // ── Rules (the excision module's, at the review's phases) ──────────────────
@@ -109,7 +115,7 @@ const pulsatileFirst: PlanRule = ctx => (ctx.phase === 'wound_review' && isYes(c
   ? { cautions: ['Pulsatile scalp mass: image before any biopsy or excision (vascular lesion, or calvarial / intracranial extension).'] } : null);
 
 const stagedRecon: PlanRule = ctx => (ctx.phase === 'follow_up' && isOneOf(ctx.answers, f('margin_status'), 'clear')
-  ? { problem: { referrals: [L('Margins clear: open the Scalp reconstruction review to plan or record the closure', 'Clear margins (DRAFT)')] } } : null);
+  ? { problem: { referrals: [L('Margins clear: open the Scalp reconstruction review to plan or record the closure', 'Clear margins')] } } : null);
 
 const sccStage: ScoreRule[] = [
   scoreAtPhase(A.score(S.scalpSccStage), 'wound_review', 'pre_op'),

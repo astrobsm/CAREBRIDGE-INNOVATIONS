@@ -80,7 +80,7 @@ function purposeOf(drugId: string, key: ConditionHandoutKey): MedPurpose {
   if (drugId === 'aciclovir') return 'virus';
   // The diabetic wound support set (core/diabeticWoundBundle.ts).
   if ((DIABETIC_WOUND_DRUG_IDS as readonly string[]).includes(drugId)) return 'healing';
-  if (ANTIBIOTICS.has(drugId)) return key === 'tendon_upper' || key === 'tendon_lower' ? 'prevent_infection' : 'infection';
+  if (ANTIBIOTICS.has(drugId)) return key === 'tendon_upper' || key === 'tendon_lower' || key === 'open_fracture' ? 'prevent_infection' : 'infection';
   return 'other';
 }
 

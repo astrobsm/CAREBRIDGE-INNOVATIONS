@@ -281,7 +281,7 @@ export const procedureEducationDatabase: ProcedureEducation[] = [
       },
       {
         phase: 'long_term',
-        responsibility: 'Apply sunscreen (SPF 30+) to grafted areas',
+        responsibility: 'Apply sunscreen (SPF 50+) to grafted areas',
         importance: 'important',
       },
     ],
