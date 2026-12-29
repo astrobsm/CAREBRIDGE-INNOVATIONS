@@ -26,7 +26,7 @@
  * dose: replacement says to dose with the BNF for Children.
  *
  * Everything here is a suggestion for the prescriber to edit or decline.
- * The wording is DRAFT until the owner confirms it (LAB_REVIEW_CONFIRMED).
+ * Owner-confirmed 29 Dec 2026 (LAB_REVIEW_CONFIRMED).
  */
 import { ANALYTE_BY_KEY, refFor, type AnalyteDef, type Range } from '../clinician-assistant/services/engine/referenceRanges';
 import { analyse } from '../clinician-assistant/services/engine/analyse';
@@ -39,10 +39,11 @@ import { bloodTransfusionService } from '../../services/bloodTransfusionService'
 import { childHbLimit } from '../clinical/clerkingPlan/ownerDecisions';
 import type { Series } from './series';
 
-/** Owner has not yet confirmed the rules and wording below. */
-export const LAB_REVIEW_CONFIRMED = false;
+/** The owner confirmed the rules and wording below on 29 Dec 2026. */
+export const LAB_REVIEW_CONFIRMED = true;
+export const LAB_REVIEW_CONFIRMED_ON = '2026-12-29';
 
-// ── Owner's thresholds (29 Dec 2026), DRAFT wording ───────────────────────
+// ── Owner's thresholds (confirmed 29 Dec 2026) ────────────────────────────
 export const LAB_REVIEW_RULES = {
   /** Most the sodium may rise in 24 hours. */
   naMaxRisePer24h: 8,
@@ -52,8 +53,14 @@ export const LAB_REVIEW_RULES = {
   naMaxFallPer24h: 10,
   /** Transfuse red cells below this (g/dL)… */
   hbTransfuseBelow: 7,
-  /** …or below this with heart disease, bleeding or surgery. */
+  /** …or below this with heart disease or surgery (booked or done in the last 7 days). */
   hbTransfuseBelowAtRisk: 8,
+  /** …or below this while actively bleeding. */
+  hbTransfuseBelowActiveBleeding: 9,
+  /** Surgery counts for the 8 g/dL threshold when done this many days ago or less… */
+  surgeryRecentDays: 7,
+  /** …or booked within this many days ahead. */
+  surgeryBookedAheadDays: 14,
   /** Transfuse to about this Hb (g/dL), not to the mid-range. */
   hbTransfuseTo: 9,
   /** Children: mL/kg of red cells that raise the Hb by about 1 g/dL. */
@@ -77,8 +84,10 @@ export interface ReviewPatient {
   heightCm: number | null;
   /** Alcohol excess, malnutrition or low potassium (from the record or ticked). null = not answered. */
   naHighRisk: boolean | null;
-  /** Heart disease, active bleeding or surgery (from the record or ticked). null = not answered. */
+  /** Heart disease, or surgery booked or done in the last 7 days (from the record or ticked). null = not answered. */
   transfusionRisk: boolean | null;
+  /** Actively bleeding now (from the record or ticked). null or absent = not answered. */
+  activeBleeding?: boolean | null;
   knownCKD?: boolean;
 }
 
@@ -427,15 +436,14 @@ function fbcActions(rows: ParamRow[], p: ReviewPatient, needs: Set<string>, inte
     const anaemic = childLimit ? (childLimit.belowGdl != null && v < childLimit.belowGdl) : hb.status === 'low';
     if (anaemic) {
       const deficit = hb.mid != null ? r(hb.mid - v, 1) : null;
-      const threshold = p.transfusionRisk === true ? LAB_REVIEW_RULES.hbTransfuseBelowAtRisk : LAB_REVIEW_RULES.hbTransfuseBelow;
-      // Not answered: the 7 g/dL threshold applies, and the question is shown.
+      const threshold = transfusionThreshold(p);
+      // Not answered: the 7 g/dL threshold applies, and the questions are shown.
       const transfuse = v < threshold;
+      const pending = pendingTransfusionQuestion(p, v);
       const lines: string[] = [];
       if (deficit != null) lines.push(`Deficit to the mid-range (${hb.mid} g/dL): ${deficit} g/dL. Blood is NOT given to reach the mid-range; the rest is corrected by treating the cause.`);
       if (childLimit) lines.push(`Child limit (${childLimit.band}): anaemia below ${childLimit.belowGdl ?? '—'} g/dL.${childLimit.note ? ` ${childLimit.note}` : ''}`);
-      if (p.transfusionRisk == null && v >= LAB_REVIEW_RULES.hbTransfuseBelow && v < LAB_REVIEW_RULES.hbTransfuseBelowAtRisk) {
-        lines.push('Heart disease, bleeding or surgery not answered: transfuse below 8 g/dL if any applies, otherwise only below 7 g/dL.');
-      }
+      if (pending) lines.push(pending);
       let steps: ReviewAction['steps'];
       if (transfuse) {
         const to = LAB_REVIEW_RULES.hbTransfuseTo;
@@ -465,7 +473,7 @@ function fbcActions(rows: ParamRow[], p: ReviewPatient, needs: Set<string>, inte
       if (child) lines.push('Haematinic doses: use the BNF for Children.');
       actions.push({
         id: 'hb-low', severity: v < LAB_REVIEW_RULES.hbTransfuseBelow ? 'critical' : 'warning',
-        title: `Anaemia: Hb ${v} g/dL${transfuse ? ` — transfusion indicated (below ${threshold})` : p.transfusionRisk == null && v < LAB_REVIEW_RULES.hbTransfuseBelowAtRisk ? ' — transfusion depends on heart disease, bleeding or surgery' : ' — no transfusion at this level'}`,
+        title: `Anaemia: Hb ${v} g/dL${transfuse ? ` — transfusion indicated (below ${threshold})` : pending ? ' — transfusion depends on active bleeding, heart disease or surgery' : ' — no transfusion at this level'}`,
         lines, steps,
         limits: transfuse ? ['Transfuse to about 9–10 g/dL, not to the mid-range.', 'Group and crossmatch, consent, and observations during the transfusion; watch for overload in heart disease (consider furosemide with each unit only if overloaded).'] : undefined,
         monitoring: ['Repeat Hb after transfusion or in 2–4 weeks on haematinics.'],
@@ -540,7 +548,7 @@ export function reviewLatestPanels(series: Series[], p: ReviewPatient): PanelRev
 
 /** The review as plain text (for a progress note the clinician chooses to save). */
 export function reviewAsText(rv: PanelReview): string {
-  const lines: string[] = [`${rv.label} review (${new Date(rv.at).toLocaleDateString('en-GB')}) — targets are the mid-point of the normal range. DRAFT rules; check before acting.`];
+  const lines: string[] = [`${rv.label} review (${new Date(rv.at).toLocaleDateString('en-GB')}) — targets are the mid-point of the normal range. Suggestions; check before acting.`];
   for (const row of rv.rows) {
     if (row.status === 'held') { lines.push(`- ${row.label}: ${row.shown} ${row.unit} — NOT USED (${row.note})`); continue; }
     const diff = row.diff == null ? '' : row.diff < 0 ? `, ${Math.abs(row.diff)} below mid ${row.mid}` : row.diff > 0 ? `, ${row.diff} above mid ${row.mid}` : ', at mid';
@@ -558,12 +566,67 @@ export function reviewAsText(rv: PanelReview): string {
   return lines.join('\n');
 }
 
-/** Record text that suggests a high risk of osmotic demyelination / a transfusion-risk condition (prefill only). */
-export function riskFromText(text: string): { naHighRisk: boolean | null; transfusionRisk: boolean | null } {
+/** The Hb below which red cells are suggested: 9 actively bleeding, 8 with heart disease or recent/booked surgery, else 7. */
+export function transfusionThreshold(p: Pick<ReviewPatient, 'transfusionRisk' | 'activeBleeding'>): number {
+  if (p.activeBleeding === true) return LAB_REVIEW_RULES.hbTransfuseBelowActiveBleeding;
+  if (p.transfusionRisk === true) return LAB_REVIEW_RULES.hbTransfuseBelowAtRisk;
+  return LAB_REVIEW_RULES.hbTransfuseBelow;
+}
+
+/** The line shown when an unanswered risk question would change the decision at this Hb (null when it would not). */
+export function pendingTransfusionQuestion(p: Pick<ReviewPatient, 'transfusionRisk' | 'activeBleeding'>, hb: number): string | null {
+  const threshold = transfusionThreshold(p);
+  if (hb < threshold) return null;
+  const bleedOpen = p.activeBleeding == null && hb < LAB_REVIEW_RULES.hbTransfuseBelowActiveBleeding;
+  const riskOpen = p.transfusionRisk == null && p.activeBleeding !== true && hb < LAB_REVIEW_RULES.hbTransfuseBelowAtRisk;
+  if (!bleedOpen && !riskOpen) return null;
+  const open = [bleedOpen ? 'active bleeding' : null, riskOpen ? 'heart disease or surgery' : null].filter(Boolean).join(' and ');
+  return `${open[0].toUpperCase()}${open.slice(1)} not answered: transfuse below ${LAB_REVIEW_RULES.hbTransfuseBelowActiveBleeding} g/dL if actively bleeding, below ${LAB_REVIEW_RULES.hbTransfuseBelowAtRisk} g/dL with heart disease or surgery (booked or done in the last ${LAB_REVIEW_RULES.surgeryRecentDays} days), otherwise only below ${LAB_REVIEW_RULES.hbTransfuseBelow} g/dL.`;
+}
+
+/**
+ * Record text that suggests a high risk of osmotic demyelination, heart
+ * disease or active bleeding (prefill only; every answer stays editable).
+ * The word "surgery" alone no longer counts: surgery comes from the
+ * patient's surgery bookings with dates (surgeryRiskFrom).
+ */
+export function riskFromText(text: string): { naHighRisk: boolean | null; transfusionRisk: boolean | null; activeBleeding: boolean | null } {
   const t = text.toLowerCase();
   const na = /alcohol|malnutrition|malnourish|cirrhosis|liver disease/.test(t) ? true : null;
-  const tx = /heart failure|ischaemic heart|ischemic heart|coronary|angina|myocardial|cardiac disease|bleeding|haemorrhage|hemorrhage|surgery|operation|post-?op/.test(t) ? true : null;
-  return { naHighRisk: na, transfusionRisk: tx };
+  const heart = /heart failure|ischaemic heart|ischemic heart|coronary|angina|myocardial|cardiac disease|heart disease|cardiomyopathy/.test(t) ? true : null;
+  const bleed = /active(ly)? bleed|ongoing (bleed|haemorrhage|hemorrhage)|bleeding now|currently bleeding|acute (upper |lower )?(gi |gastrointestinal )?(bleed|haemorrhage|hemorrhage)/.test(t) ? true : null;
+  return { naHighRisk: na, transfusionRisk: heart, activeBleeding: bleed };
+}
+
+/** A surgery booking (the fields the prefill reads). */
+export interface SurgeryForRisk {
+  status: string;
+  scheduledDate?: Date | string | null;
+  actualEndTime?: Date | string | null;
+}
+
+/**
+ * True when an operation was done in the last 7 days or is booked within the
+ * next 14 days (cancelled and postponed bookings ignored); null otherwise
+ * (not answered, so the clinician decides).
+ */
+export function surgeryRiskFrom(surgeries: SurgeryForRisk[], now: Date = new Date()): true | null {
+  const day = 86_400_000;
+  const t = now.getTime();
+  for (const s of surgeries) {
+    if (s.status === 'cancelled' || s.status === 'postponed') continue;
+    const when = s.status === 'completed' ? (s.actualEndTime ?? s.scheduledDate) : s.status === 'in-progress' ? now : s.scheduledDate;
+    if (!when) continue;
+    const at = new Date(when).getTime();
+    if (!Number.isFinite(at)) continue;
+    if (s.status === 'completed' || s.status === 'in-progress') {
+      if (at <= t + day && t - at <= LAB_REVIEW_RULES.surgeryRecentDays * day) return true;
+    } else if (at >= t - LAB_REVIEW_RULES.surgeryRecentDays * day && at - t <= LAB_REVIEW_RULES.surgeryBookedAheadDays * day) {
+      // Booked: a date in the next 14 days, or one in the last 7 days not yet marked done.
+      return true;
+    }
+  }
+  return null;
 }
 
 /** The review in the shared calculator-report shape, for the calculator PDF. */
@@ -571,7 +634,7 @@ export function reviewAsCalculatorReport(rv: PanelReview, patient: import('../ca
   const fmtRange = (x: ParamRow) => (x.range ? `${x.range.low ?? '—'}–${x.range.high ?? '—'}` : 'no range');
   return {
     calculatorId: `lab-review-${rv.panel}`,
-    calculatorName: `${rv.label} review (DRAFT rules)`,
+    calculatorName: `${rv.label} review`,
     patient,
     inputs: rv.rows.map(x => ({
       label: x.label,

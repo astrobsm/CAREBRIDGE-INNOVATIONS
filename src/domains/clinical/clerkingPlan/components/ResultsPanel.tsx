@@ -124,7 +124,7 @@ export const ResultsPanel: React.FC<Props> = ({ record, finalLines, rules, ensur
     if (res.status === 'error') { setAiState({ message: res.message }); return; }
     await updatePlan(r.id, { interpretation: { deterministic, at: new Date().toISOString(), ai: { value: res.value, lines: interpretationToLines(res.value), at: new Date().toISOString(), missingHardRules: res.missingHardRules } } });
     setAiState({});
-    toast.success('Claude interpretation added — accept its recommendations in the Plan tab');
+    toast.success('Assisted interpretation added — accept its recommendations in the Plan tab');
   };
 
   return (
@@ -208,7 +208,7 @@ export const ResultsPanel: React.FC<Props> = ({ record, finalLines, rules, ensur
 
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => setShowInterp(true)} className="px-3 py-1.5 rounded-lg border border-gray-400 text-xs font-semibold">Interpret now</button>
-        <button type="button" onClick={interpretWithClaude} disabled={aiState.loading || !values.length} className="px-3 py-1.5 rounded-lg bg-purple-700 text-white text-xs font-semibold disabled:opacity-50">{aiState.loading ? 'Claude is interpreting…' : '✨ Interpret with Claude'}</button>
+        <button type="button" onClick={interpretWithClaude} disabled={aiState.loading || !values.length} className="px-3 py-1.5 rounded-lg bg-purple-700 text-white text-xs font-semibold disabled:opacity-50">{aiState.loading ? 'Interpreting…' : '✨ Assisted interpretation'}</button>
       </div>
       {aiState.message && <p className="text-[11px] text-amber-800">{aiState.message}</p>}
       {(done.complete || showInterp) && (
@@ -221,7 +221,7 @@ export const ResultsPanel: React.FC<Props> = ({ record, finalLines, rules, ensur
       )}
       {record?.interpretation?.ai && (
         <div className="rounded-lg border border-purple-300 bg-purple-50 p-2 text-xs">
-          <p className="font-semibold text-purple-900">Claude interpretation — AI-drafted, check before use</p>
+          <p className="font-semibold text-purple-900">Assisted interpretation — check before use</p>
           <p className="text-purple-900">{record.interpretation.ai.value.interpretation}</p>
           <p className="text-[11px] text-purple-800 mt-1">{record.interpretation.ai.lines.length} recommendation(s) are in the Plan tab to accept or reject.</p>
         </div>

@@ -117,7 +117,7 @@ describe('every Bedside calculator report is complete and exportable', () => {
     });
     const pages = (doc as unknown as { internal: { pages: unknown[] } }).internal.pages;
     const raw = pages.filter(Boolean).map(p => (Array.isArray(p) ? p.join('\n') : String(p))).join('\n');
-    expect(raw).toMatch(/AI-DRAFTED PLAN/);
+    expect(raw).toMatch(/ASSISTED DRAFT PLAN/);
     expect(raw).toMatch(/check before use/);
     expect(raw).toMatch(/Give 3% saline 150 mL/);
     expect(raw).toMatch(/did not restate/);

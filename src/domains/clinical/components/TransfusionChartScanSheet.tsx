@@ -350,11 +350,11 @@ export default function TransfusionChartScanSheet({ open, onClose, hospitalId, i
                   onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
                 <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden" title="Capture chart image with camera"
                   onChange={e => { void addFiles(e.target.files); e.target.value = ''; }} />
-                <p className="mt-2 text-xs text-gray-500">The photographs are saved on this device first. Claude reads only what is written on the chart; a blank cell stays blank. Nothing is added to the record until you check it and save.</p>
+                <p className="mt-2 text-xs text-gray-500">The photographs are saved on this device first. Only what is written on the chart is read; a blank cell stays blank. Nothing is added to the record until you check it and save.</p>
               </div>
             )}
 
-            {scanning && job && <p className="text-sm text-sky-800" role="status">Saved on this device. Claude is reading the chart…</p>}
+            {scanning && job && <p className="text-sm text-sky-800" role="status">Saved on this device. Reading the chart…</p>}
             {deferred && (
               <SavedOnDevice reason={deferred.reason} failed={deferred.failed} onClose={close} />
             )}
@@ -367,7 +367,7 @@ export default function TransfusionChartScanSheet({ open, onClose, hospitalId, i
                     {photos.map((p, i) => <a key={p.id} href={p.dataUrl} target="_blank" rel="noreferrer"><img src={p.dataUrl} alt={`Scanned chart page ${i + 1}`} className="w-full rounded border bg-white" /></a>)}
                   </div>
                   <div className="space-y-3">
-                    <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Read by Claude: check every value against the chart before saving</p>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Assisted read: check every value against the chart before saving</p>
                     <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
                       <label className="text-xs text-gray-600">Chart date *<input type="date" aria-label="Chart date" className={input} value={scan.chartDate ?? ''} onChange={e => setHead({ chartDate: e.target.value || null })} /></label>
                       <label className="text-xs text-gray-600">Ward / bed<input aria-label="Ward / bed" className={input} value={scan.wardBed ?? ''} onChange={e => setHead({ wardBed: e.target.value || null })} /></label>
@@ -383,7 +383,7 @@ export default function TransfusionChartScanSheet({ open, onClose, hospitalId, i
                 <ReadingRows title={PHASE_LABEL.during} rows={g.during} onChange={setReading} onRemove={removeReading} />
                 <ReadingRows title={PHASE_LABEL.post} rows={g.post} onChange={setReading} onRemove={removeReading} />
                 <ReadingRows title="Not placed: choose pre, during or post" rows={g.unplaced} onChange={setReading} onRemove={removeReading} />
-                {!scan.readings.length && <p className="text-sm text-gray-600">Claude found no readings on this chart. Add them by hand or discard the scan.</p>}
+                {!scan.readings.length && <p className="text-sm text-gray-600">No readings found on this chart. Add them by hand or discard the scan.</p>}
                 <button type="button" className="text-xs text-sky-700 inline-flex items-center gap-1" onClick={addReading}><Plus size={12} /> Add a row</button>
 
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -396,7 +396,7 @@ export default function TransfusionChartScanSheet({ open, onClose, hospitalId, i
                     </select>
                   </label>
                 </div>
-                {!!scan.unreadable.length && <p className="text-xs text-amber-800">Claude could not read: {scan.unreadable.join('; ')}</p>}
+                {!!scan.unreadable.length && <p className="text-xs text-amber-800">Could not read: {scan.unreadable.join('; ')}</p>}
                 {!!problems.length && (
                   <ul className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 list-disc list-inside" data-testid="transfusion-scan-problems">
                     {problems.map(p => <li key={p}>{p}</li>)}
@@ -419,7 +419,7 @@ export default function TransfusionChartScanSheet({ open, onClose, hospitalId, i
                   className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 disabled:opacity-50">Save the image only</button>
                 <button type="button" onClick={() => void read()} disabled={!patient || !photos.length || scanning}
                   className="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50 flex items-center gap-2">
-                  <Sparkles size={16} /> {scanning ? 'Claude is reading the chart…' : 'Save and read with Claude'}
+                  <Sparkles size={16} /> {scanning ? 'Reading the chart…' : 'Save and read'}
                 </button>
               </>
             )}

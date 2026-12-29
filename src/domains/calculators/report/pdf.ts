@@ -147,17 +147,17 @@ export function buildCalculatorPdf(report: CalculatorReport, opts: CalculatorPdf
   if (ai) {
     if (opts.approval) {
       w.heading('PLAN — approved by the clinician', [21, 128, 61]);
-      w.para(`Drafted with Claude (Anthropic) from the de-identified calculator output; ${approvedText(opts.approval).replace(/^A/, 'a')} The engine hard limits above apply.`, { size: 8.5, color: [90, 90, 90] });
+      w.para(`Assisted draft from the de-identified calculator output; ${approvedText(opts.approval).replace(/^A/, 'a')} The engine hard limits above apply.`, { size: 8.5, color: [90, 90, 90] });
     } else {
-      w.heading('AI-DRAFTED PLAN — check before use', [146, 64, 14]);
-      w.para('Drafted by Claude (Anthropic) from the de-identified calculator output. It is a draft for a clinician to check, not an order. The deterministic plan and hard limits above take precedence.', { size: 8.5, color: [90, 90, 90] });
+      w.heading('ASSISTED DRAFT PLAN — check before use', [146, 64, 14]);
+      w.para('Assisted draft from the de-identified calculator output. It is a draft for a clinician to check, not an order. The deterministic plan and hard limits above take precedence.', { size: 8.5, color: [90, 90, 90] });
     }
     if (plan?.hardLimits.length) {
       w.para('Engine hard limits (always apply):', { bold: true, color: [185, 28, 28] });
       w.bullets(plan.hardLimits, { color: [185, 28, 28] });
     }
     if (opts.aiMissingHardLimits?.length) {
-      w.para(`The AI draft did not restate ${opts.aiMissingHardLimits.length} of these limit(s) verbatim. They apply regardless.`, { color: [185, 28, 28] });
+      w.para(`The assisted draft did not restate ${opts.aiMissingHardLimits.length} of these limit(s) verbatim. They apply regardless.`, { color: [185, 28, 28] });
     }
     w.para('Assessment:', { bold: true }); w.para(ai.assessmentSummary, { indent: 2 });
     if (ai.immediateActions.length) { w.para('Immediate actions:', { bold: true }); w.bullets(ai.immediateActions.map(a => a.timing ? `${a.action} (${a.timing})` : a.action)); }

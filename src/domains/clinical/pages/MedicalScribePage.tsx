@@ -90,7 +90,7 @@ export default function MedicalScribePage() {
 
   const runClaude = async () => {
     if (!record || !appAnalysis) return;
-    if (!online) { setClaudeMsg('Offline — Claude needs a connection. The App analysis is complete without it.'); return; }
+    if (!online) { setClaudeMsg('Offline — assisted drafting needs a connection. The App analysis is complete without it.'); return; }
     setClaudeBusy(true); setClaudeMsg(''); setClaudeStage(0);
     const t1 = setTimeout(() => setClaudeStage(1), 2500);
     const t2 = setTimeout(() => setClaudeStage(2), 20000);
@@ -101,7 +101,7 @@ export default function MedicalScribePage() {
       setClaude(r.analysis);
       setEdits(e => ({ ...e, claude: editsFrom(r.analysis) }));
       setEngine('claude');
-      toast.success(r.dropped ? `Claude's analysis is ready (${r.dropped} malformed item(s) left out)` : "Claude's analysis is ready — review before use");
+      toast.success(r.dropped ? `The assisted analysis is ready (${r.dropped} malformed item(s) left out)` : "The assisted analysis is ready — review before use");
     } else {
       setClaudeMsg(r.message);
       setEngine('app');
@@ -143,7 +143,7 @@ export default function MedicalScribePage() {
     try {
       const fileName = caseSummaryFileName(patientRef!.hospitalNumber, r.now);
       await saveReportToRecord(r.doc, {
-        kind: 'case_summary', title: `Clinical case summary (Medical Scribe, ${final.engine === 'claude' ? 'Claude' : 'App rules'})`,
+        kind: 'case_summary', title: `Clinical case summary (Medical Scribe, ${final.engine === 'claude' ? 'Assisted' : 'App rules'})`,
         text: [final.headline, ...final.criticalAlerts.map(a => `ALERT: ${a.title}`), ...Object.values(final.recommendations).flat(), shownEdits?.comment ? `Clinician's comment: ${shownEdits.comment}` : ''].filter(Boolean).join('\n'),
         patient: { id: record.patient.id, name: patientRef!.name, hospitalId: record.patient.hospitalId || record.patient.registeredHospitalId },
         user: { id: user.id, name: author.name }, engine: final.engine, fileName, now: r.now,
@@ -185,30 +185,30 @@ export default function MedicalScribePage() {
             <Cpu className="w-4 h-4" /><span><span className="font-medium block">App (offline)</span><span className="text-[11px] text-gray-500">Deterministic rules</span></span>
           </button>
           <button type="button" role="radio" aria-checked={engine === 'claude'} onClick={() => (claude ? setEngine('claude') : void runClaude())} disabled={!online && !claude}
-            title={!online && !claude ? 'Offline — Claude needs a connection' : undefined}
+            title={!online && !claude ? 'Offline — assisted drafting needs a connection' : undefined}
             className={`flex items-center gap-2 rounded-lg border p-2.5 text-left text-sm disabled:opacity-50 ${engine === 'claude' ? 'border-purple-500 bg-purple-50' : 'border-gray-200'}`}>
-            <Sparkles className="w-4 h-4 text-purple-600" /><span><span className="font-medium block">Claude</span><span className="text-[11px] text-gray-500">{!online && !claude ? 'Unavailable offline' : claude ? 'Ready' : 'Builds on the App analysis'}</span></span>
+            <Sparkles className="w-4 h-4 text-purple-600" /><span><span className="font-medium block">Assisted</span><span className="text-[11px] text-gray-500">{!online && !claude ? 'Unavailable offline' : claude ? 'Ready' : 'Builds on the App analysis'}</span></span>
           </button>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <button type="button" onClick={() => void load()} className="btn btn-secondary text-sm"><RefreshCw className="w-4 h-4" /> Regenerate (App)</button>
-          <button type="button" onClick={() => void runClaude()} disabled={claudeBusy || !online} className="btn btn-secondary text-sm disabled:opacity-50"><Sparkles className="w-4 h-4 text-purple-600" /> {claude ? 'Regenerate with Claude' : 'Generate with Claude'}</button>
+          <button type="button" onClick={() => void runClaude()} disabled={claudeBusy || !online} className="btn btn-secondary text-sm disabled:opacity-50"><Sparkles className="w-4 h-4 text-purple-600" /> {claude ? 'Regenerate assisted analysis' : 'Generate assisted analysis'}</button>
           {claude && <button type="button" onClick={() => setCompare(c => !c)} className={`btn text-sm ${compare ? 'btn-primary' : 'btn-secondary'}`}><Columns2 className="w-4 h-4" /> Compare</button>}
         </div>
-        {!online && <p className="text-xs text-gray-500">Offline: the App analysis is complete without Claude.</p>}
+        {!online && <p className="text-xs text-gray-500">Offline: the App analysis is complete without the assisted analysis.</p>}
         {claudeBusy && (
-          <LongTaskProgress tone="purple" label="Claude is analysing the case…" hint="This usually takes 20–60 seconds"
-            stages={['Preparing the de-identified case', 'Claude is reading the signs, trends and results', 'Checking the reply against the App alerts']} current={claudeStage} />
+          <LongTaskProgress tone="purple" label="Analysing the case…" hint="This usually takes 20–60 seconds"
+            stages={['Preparing the de-identified case', 'Reading the signs, trends and results', 'Checking the reply against the App alerts']} current={claudeStage} />
         )}
         {claudeMsg && <p className="text-sm text-red-700" role="status">{claudeMsg}</p>}
       </header>
 
       {compare && claude && (
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-3" aria-label="Compare App and Claude">
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-3" aria-label="Compare App and assisted analysis">
           {[appAnalysis, claude].map(a => (
             <div key={a.engine} className={`rounded-xl border p-3 text-sm ${a.engine === 'claude' ? 'border-purple-200 bg-purple-50/50' : 'border-gray-200 bg-white'}`}>
-              <p className="text-xs font-semibold uppercase text-gray-500">{a.engine === 'claude' ? 'Claude' : 'App rules'} <SeverityChip s={a.overallSeverity} /></p>
+              <p className="text-xs font-semibold uppercase text-gray-500">{a.engine === 'claude' ? 'Assisted' : 'App rules'} <SeverityChip s={a.overallSeverity} /></p>
               <p className="font-medium mt-1">{a.headline}</p>
               <p className="mt-2 text-xs font-semibold text-red-700">Critical alerts ({a.criticalAlerts.length})</p>
               <ul className="list-disc pl-5 text-xs">{a.criticalAlerts.map((x, i) => <li key={i}>{x.title}{x.origin === 'from App rules' ? ' (from App rules)' : ''}</li>)}</ul>
@@ -229,7 +229,7 @@ export default function MedicalScribePage() {
           <Save className="w-4 h-4" /> Save to record
         </AsyncButton>
         <button type="button" onClick={() => setLetterOpen(true)} className="btn btn-secondary text-sm"><FileSignature className="w-4 h-4" /> Medical report letter</button>
-        <span className="text-[11px] text-gray-500 self-center">{final.engine === 'claude' ? 'Claude analysis — review before use.' : 'App rules analysis.'} Signature, qualifications and MDCN number: Settings → Letters &amp; reports.</span>
+        <span className="text-[11px] text-gray-500 self-center">{final.engine === 'claude' ? 'Assisted analysis — review before use.' : 'App rules analysis.'} Signature, qualifications and MDCN number: Settings → Letters &amp; reports.</span>
       </div>
 
       {letterOpen && (

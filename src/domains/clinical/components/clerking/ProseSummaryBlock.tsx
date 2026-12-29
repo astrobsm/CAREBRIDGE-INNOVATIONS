@@ -49,7 +49,7 @@ export const ProseSummaryBlock: React.FC<Props> = ({ value, onChange, writeWithA
       onChange({ text, source, edited: false, at: new Date().toISOString(), by: userName });
       setEditing(false);
     } catch (e) {
-      setError(messageOf(e, source === 'claude' ? 'Claude could not write the summary' : 'Could not write the summary'));
+      setError(messageOf(e, source === 'claude' ? 'Could not write the summary' : 'Could not write the summary'));
     } finally {
       setBusy(null);
     }
@@ -61,7 +61,7 @@ export const ProseSummaryBlock: React.FC<Props> = ({ value, onChange, writeWithA
         <h4 className="text-sm font-semibold text-gray-900">Summary</h4>
         {value?.text && (
           <span className="text-[11px] text-gray-500">
-            Written by {value.source === 'claude' ? 'Claude' : 'the app'}{value.edited ? ', edited' : ''}{value.by ? ` · ${value.by}` : ''} · {new Date(value.at).toLocaleString()}
+            Written by {value.source === 'claude' ? 'Assisted' : 'the app'}{value.edited ? ', edited' : ''}{value.by ? ` · ${value.by}` : ''} · {new Date(value.at).toLocaleString()}
           </span>
         )}
       </div>
@@ -74,7 +74,7 @@ export const ProseSummaryBlock: React.FC<Props> = ({ value, onChange, writeWithA
           </button>
           <button type="button" onClick={() => write('claude')} disabled={!!busy || !online} title={online ? undefined : 'Needs an internet connection'}
             className="px-3 py-1.5 text-xs rounded-lg bg-purple-600 text-white disabled:opacity-50 text-left">
-            {busy === 'claude' ? 'Asking Claude…' : 'Write with Claude'}
+            {busy === 'claude' ? 'Drafting…' : 'Assisted draft'}
             <span className="block text-[10px] opacity-80">{online ? 'Needs internet · sends no name or hospital number' : 'Offline — needs internet'}</span>
           </button>
           {actions}

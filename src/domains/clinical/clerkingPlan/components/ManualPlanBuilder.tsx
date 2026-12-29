@@ -55,7 +55,7 @@ export default function ManualPlanBuilder({ ctx, existing, onAdd, onClose, patie
       <div className="flex items-start justify-between gap-2 border-b px-3 py-2 bg-indigo-50 sm:rounded-t-lg">
         <div>
           <p className="text-sm font-bold text-indigo-900">Build the plan manually</p>
-          <p className="text-[11px] text-indigo-800">Pick from the app's lists. No AI: free, and works offline.{ctx.facts.isChild ? ` Child${ctx.facts.weightKg ? `, ${ctx.facts.weightKg} kg` : ', weight not recorded'}.` : ''}{ctx.egfr != null ? ` eGFR ${ctx.egfr}${ctx.egfrSource === 'calculated' ? ' (calculated)' : ''}.` : ''}</p>
+          <p className="text-[11px] text-indigo-800">Pick from the app's lists. No assisted drafting: free, and works offline.{ctx.facts.isChild ? ` Child${ctx.facts.weightKg ? `, ${ctx.facts.weightKg} kg` : ', weight not recorded'}.` : ''}{ctx.egfr != null ? ` eGFR ${ctx.egfr}${ctx.egfrSource === 'calculated' ? ' (calculated)' : ''}.` : ''}</p>
         </div>
         <button type="button" onClick={onClose} className="shrink-0 px-3 py-1 rounded-lg border border-indigo-300 bg-white text-xs" data-testid="manual-close">Done</button>
       </div>

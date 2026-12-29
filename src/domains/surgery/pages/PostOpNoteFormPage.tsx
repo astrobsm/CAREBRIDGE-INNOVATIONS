@@ -678,7 +678,7 @@ export default function PostOpNoteFormPage() {
         <div className="bg-white rounded-xl shadow-sm p-6 border">
           <h2 className="text-lg font-semibold text-gray-900 mb-1">Structured operation note and orders</h2>
           <p className="text-sm text-gray-600 mb-4">
-            Dictate or type the operation, then let Claude sort it into the fields below. Diagnosis, procedure,
+            Dictate or type the operation, then let the app sort it into the fields below. Diagnosis, procedure,
             findings and blood loss are filled into the boxes above; specimens stay in the Specimens list.
           </p>
           <StructuredPostOpNoteEditor

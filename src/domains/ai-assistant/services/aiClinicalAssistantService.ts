@@ -123,7 +123,7 @@ export interface PatientContext {
 /** Whether the assistant can run right now (online). Keys live on the server. */
 export function getAIAvailability(): { available: boolean; reason?: string } {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-    return { available: false, reason: 'You are offline. The AI assistant needs an internet connection.' };
+    return { available: false, reason: 'You are offline. The clinical assistant needs an internet connection.' };
   }
   return { available: true };
 }
@@ -276,7 +276,7 @@ export async function generateAIDraft(
 
   const reply = await proxyChat({ system: SYSTEM_PROMPT, prompt: userPrompt });
 
-  if (!reply) throw new Error('The AI returned an empty response. Please try again.');
+  if (!reply) throw new Error('An empty response came back. Please try again.');
 
   const content = reidentifyDraft(reply, ctx.patient);
   return { mode, label: def.label, content, generatedAt: new Date(), source: 'anthropic' };

@@ -183,7 +183,7 @@ describe('Draft clerking fields with Claude', () => {
     const r = await requestDraftFields('Accessory tragus', { ageYears: 1 }, [], vi.fn().mockResolvedValue(JSON.stringify(good)));
     expect(r.status).toBe('ok');
     if (r.status !== 'ok') return;
-    expect(r.fields).toMatchObject({ status: 'draft', source: 'Drafted by Claude (Anthropic)' });
+    expect(r.fields).toMatchObject({ status: 'draft', source: 'Assisted draft' });
     const edited = editFields(r.fields, { removeId: 'ai_accessory_tragus_size' });
     expect(edited.modules[1].questions).toHaveLength(1);
     expect(approveFields(edited, 'Dr A').status).toBe('approved');

@@ -48,7 +48,7 @@ export default function ScanTray() {
         <div className="absolute right-0 mt-2 w-[22rem] max-w-[calc(100vw-1rem)] bg-white rounded-xl shadow-lg border border-gray-200 overflow-hidden z-50" role="dialog" aria-label="Scans" data-testid="scan-tray">
           <div className="px-4 py-3 border-b border-gray-200">
             <h3 className="font-semibold text-gray-900">Scans</h3>
-            <p className="text-xs text-gray-500">Saved on the device first, read by Claude when the network allows, added to the record only when you confirm.</p>
+            <p className="text-xs text-gray-500">Saved on the device first, read when the network allows, added to the record only when you confirm.</p>
           </div>
           <ul className="max-h-96 overflow-y-auto divide-y divide-gray-100">
             {list.map(j => (

@@ -232,15 +232,15 @@ export function StructuredPostOpNoteEditor({ value, onChange, problems, operatio
           showAIEnhance={false}
           showScanToText={false}
           placeholder="e.g. Under GA, supine. Cleaned with cetrimide then savlon, dried with sterile gauze, prepped with povidone iodine and draped. Elliptical incision over the right forearm..."
-          helpText="Claude sorts what you said into the fields below. It never adds a fact you did not state; anything unclear is listed for you to check."
+          helpText="What you said is sorted into the fields below. No fact you did not state is ever added; anything unclear is listed for you to check."
         />
         <div className="flex flex-wrap items-center gap-3 mt-2">
           <button type="button" onClick={structure} disabled={busy || !(value.dictation ?? '').trim()}
             className="bg-indigo-600 text-white px-4 py-2 rounded-lg hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-2 text-sm">
             {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-            {busy ? 'Structuring…' : 'Structure with Claude'}
+            {busy ? 'Structuring…' : 'Sort into fields'}
           </button>
-          {value.ai && <span className="text-xs text-indigo-700">Fields drafted by Claude: check each one before saving.</span>}
+          {value.ai && <span className="text-xs text-indigo-700">Fields drafted with assistance: check each one before saving.</span>}
         </div>
         {aiError && <p className="text-sm text-red-700 mt-2">{aiError} You can still fill the fields by hand.</p>}
       </div>

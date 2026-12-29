@@ -197,13 +197,13 @@ export function ImagingReportSheet({ patient, investigations, admissionId, onClo
               </div>
             )}
             {pages.length > 0 && (
-              <AsyncButton type="button" status={reading ? 'working' : 'idle'} workingLabel="Claude is reading…" onClick={readReport} disabled={reading}
+              <AsyncButton type="button" status={reading ? 'working' : 'idle'} workingLabel="Reading…" onClick={readReport} disabled={reading}
                 className="btn btn-secondary text-sm !border-indigo-600 !text-indigo-700" data-testid="ir-report-read">
-                <Sparkles size={16} /> Read the report with Claude
+                <Sparkles size={16} /> Read the report
               </AsyncButton>
             )}
             {readError && <p className="text-sm text-amber-900 bg-amber-50 border border-amber-200 rounded p-2" data-testid="ir-report-read-error">{readError}</p>}
-            {read && <p className="text-xs text-indigo-900 bg-indigo-50 rounded p-2">Read by Claude: check every line against the report before saving.{readNote ? ` ${readNote}` : ''}</p>}
+            {read && <p className="text-xs text-indigo-900 bg-indigo-50 rounded p-2">Assisted read: check every line against the report before saving.{readNote ? ` ${readNote}` : ''}</p>}
           </div>
 
           <label className="block">

@@ -36,7 +36,7 @@ export const SEV_COLOUR: Record<Severity, RGB> = {
   normal: [22, 128, 61], minor: [37, 99, 235], moderate: [180, 120, 0], significant: [217, 95, 2], critical: [200, 30, 30], 'life-threatening': [150, 0, 60],
 };
 
-export const engineLabel = (a: CaseAnalysis) => (a.engine === 'claude' ? 'Claude' : 'App rules');
+export const engineLabel = (a: CaseAnalysis) => (a.engine === 'claude' ? 'Assisted' : 'App rules');
 
 export function caseSummaryFileName(hospitalNumber: string, now: Date): string {
   return `Case_Summary_${fileSafe(hospitalNumber || 'patient')}_${format(now, 'yyyy-MM-dd')}.pdf`;

@@ -282,7 +282,7 @@ export default function ScanToText({
           toast.success('Scanned text added to the field. Check it before you save the form.');
           closeModal();
         } else {
-          toast.error('Claude found no text on this page. Retake it closer and in good light.');
+          toast.error('No text found on this page. Retake it closer and in good light.');
         }
         return;
       }
@@ -576,12 +576,12 @@ export default function ScanToText({
                         {isProcessing ? (
                           <>
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            {user ? 'Claude is reading…' : 'Processing...'}
+                            {user ? 'Reading…' : 'Processing...'}
                           </>
                         ) : (
                           <>
                             <Scan className="w-4 h-4" />
-                            {user ? 'Read with Claude' : 'Recognize Text'}
+                            {user ? 'Assisted read' : 'Recognize Text'}
                           </>
                         )}
                       </button>

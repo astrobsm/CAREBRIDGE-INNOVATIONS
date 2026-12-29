@@ -104,7 +104,7 @@ export function EcgTracingReader({ ageYears, sex, onUse, initialImage, ruleConte
   };
 
   const runClaude = async (img: string): Promise<EcgReading | null> => {
-    if (!navigator.onLine) { setClaudeError('Offline: the image is kept. Claude\'s reading needs internet — run it when back online. The engine has read the tracing on this device.'); return null; }
+    if (!navigator.onLine) { setClaudeError('Offline: the image is kept. The assisted reading needs internet — run it when back online. The engine has read the tracing on this device.'); return null; }
     setClaudeBusy(true); setClaudeError(null);
     try {
       const { requestEcgReading } = await import('../fitness/assistedClient');
@@ -114,7 +114,7 @@ export function EcgTracingReader({ ageYears, sex, onUse, initialImage, ruleConte
       setClaude(reading);
       return reading;
     } catch (e) {
-      setClaudeError(e instanceof Error ? e.message : 'Claude\'s reading failed.');
+      setClaudeError(e instanceof Error ? e.message : 'The assisted reading failed.');
       return null;
     } finally { setClaudeBusy(false); }
   };
@@ -162,7 +162,7 @@ export function EcgTracingReader({ ageYears, sex, onUse, initialImage, ruleConte
         <RedactCanvas src={raw} onDone={onRedacted} onCancel={() => setRaw(null)} />
       ) : (
         <PhotoSourceButtons busy={engineBusy || claudeBusy} busyText="Reading the ECG…" onFile={async f => setRaw(await fileToDataUrl(f))} takeLabel={image ? 'Photograph again' : 'Photograph ECG'} uploadLabel={image ? 'Upload another' : 'Upload ECG'}
-          hint={online ? 'Whole tracing flat and in focus, all 12 leads and the printed measurements. You will cover identifiers next.' : 'Offline: the engine still reads the tracing on this device; Claude\'s reading needs internet.'} />
+          hint={online ? 'Whole tracing flat and in focus, all 12 leads and the printed measurements. You will cover identifiers next.' : 'Offline: the engine still reads the tracing on this device; the assisted reading needs internet.'} />
       )}
       {image && !raw && <img src={image} alt="Redacted ECG" className="w-full rounded border" />}
 
@@ -184,13 +184,13 @@ export function EcgTracingReader({ ageYears, sex, onUse, initialImage, ruleConte
             ) : <p className="text-amber-800">{engineError ?? 'No reading.'}</p>}
           </div>
           <div className="rounded-lg border p-2">
-            <p className="font-medium flex items-center gap-1"><Sparkles className="w-4 h-4" /> Claude (reads the redacted photo)</p>
+            <p className="font-medium flex items-center gap-1"><Sparkles className="w-4 h-4" /> Assisted reading (of the redacted photo)</p>
             {claudeBusy ? <p className="text-gray-500">Reading…</p> : claude ? (
               <p className="text-gray-700">Read. {claudeNote ? `Note: ${claudeNote}` : ''}</p>
             ) : (
               <>
                 <p className="text-amber-800">{claudeError ?? 'Not read.'}</p>
-                <button type="button" className="mt-1 px-3 py-1.5 border rounded-lg text-sm disabled:opacity-50" disabled={!online || claudeBusy} onClick={retryClaude}>Run Claude&apos;s reading</button>
+                <button type="button" className="mt-1 px-3 py-1.5 border rounded-lg text-sm disabled:opacity-50" disabled={!online || claudeBusy} onClick={retryClaude}>Run the assisted reading</button>
               </>
             )}
           </div>
@@ -201,7 +201,7 @@ export function EcgTracingReader({ ageYears, sex, onUse, initialImage, ruleConte
         <div className="rounded-lg border border-red-300 bg-red-50 p-2 text-sm text-red-900">
           <p className="font-semibold flex items-center gap-1"><AlertTriangle className="w-4 h-4" /> {disagreements.length} disagreement{disagreements.length === 1 ? '' : 's'} — check the tracing before confirming</p>
           <ul className="list-disc ml-5">
-            {disagreements.map(d => <li key={d.field}>{d.field === 'engine' ? '' : `${ECG_FIELD_LABEL[d.field]}: engine ${d.engine}, Claude ${d.claude}. `}{d.note}</li>)}
+            {disagreements.map(d => <li key={d.field}>{d.field === 'engine' ? '' : `${ECG_FIELD_LABEL[d.field]}: engine ${d.engine}, assisted reading ${d.claude}. `}{d.note}</li>)}
           </ul>
         </div>
       )}
@@ -214,7 +214,7 @@ export function EcgTracingReader({ ageYears, sex, onUse, initialImage, ruleConte
           <div className="overflow-x-auto">
             <table className="w-full text-sm border rounded-lg">
               <thead className="bg-gray-50 text-xs text-gray-600">
-                <tr><th className="text-left p-1.5">Field</th><th className="text-left p-1.5">Engine</th><th className="text-left p-1.5">Claude</th><th className="text-left p-1.5">Value to use</th><th className="p-1.5" /></tr>
+                <tr><th className="text-left p-1.5">Field</th><th className="text-left p-1.5">Engine</th><th className="text-left p-1.5">Assisted</th><th className="text-left p-1.5">Value to use</th><th className="p-1.5" /></tr>
               </thead>
               <tbody className="divide-y">
                 {ECG_FIELDS.map(f => {
@@ -224,7 +224,7 @@ export function EcgTracingReader({ ageYears, sex, onUse, initialImage, ruleConte
                   const e = engine?.[f]; const c = claude?.[f];
                   return (
                     <tr key={f} className={dis ? 'bg-red-50' : ''}>
-                      <td className="p-1.5 text-gray-700">{ECG_FIELD_LABEL[f]}{dis && <AlertTriangle className="inline w-3.5 h-3.5 ml-1 text-red-600" aria-label="Engine and Claude disagree" />}</td>
+                      <td className="p-1.5 text-gray-700">{ECG_FIELD_LABEL[f]}{dis && <AlertTriangle className="inline w-3.5 h-3.5 ml-1 text-red-600" aria-label="Engine and assisted reading disagree" />}</td>
                       <td className="p-1.5">{show(e)}{e != null && c != null && e !== c && <button type="button" className="ml-1 text-xs underline text-gray-600" onClick={() => setValue(f, e, 'engine')}>use</button>}</td>
                       <td className="p-1.5">{show(c)}{claudeConfidence[f] ? <span className="text-xs text-gray-500"> ({claudeConfidence[f]})</span> : null}{e != null && c != null && e !== c && <button type="button" className="ml-1 text-xs underline text-gray-600" onClick={() => setValue(f, c, 'claude')}>use</button>}</td>
                       <td className="p-1.5">

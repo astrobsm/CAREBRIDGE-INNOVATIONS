@@ -338,13 +338,13 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
   };
 
   const runAi = async () => {
-    setAiState('Asking AI…');
+    setAiState('Drafting…');
     try {
       const r = await requestAiSuggestions({ ...aiPayload(pseudo, ruleCtx), context: 'Follow-up encounter: suggest only for the new complaints', known_problems: problems.filter(p => open(p.status)).map(p => p.label) }, identifiers);
       setSuggestions(prev => [...prev.filter(s => s.source !== 'ai' || s.decision !== 'pending'), ...r.suggestions.filter(s => !prev.some(p => p.id === s.id))]);
       setAiState('');
     } catch (e) {
-      setAiState(messageOf(e, 'AI unavailable'));
+      setAiState(messageOf(e, 'Assisted suggestions unavailable'));
     }
   };
 
@@ -448,7 +448,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
           {(data.newComplaints.length > 0 || suggestions.length > 0) && (
             <Section title="Suggestions for new problems" subtitle="Accept, edit or reject — accepted items join the tracked problem list and plan">
               <div className="flex items-center gap-2 text-xs">
-                <button type="button" onClick={runAi} disabled={!data.newComplaints.length} className="px-3 py-1.5 rounded-lg bg-purple-600 text-white disabled:opacity-50">✨ Get AI suggestions</button>
+                <button type="button" onClick={runAi} disabled={!data.newComplaints.length} className="px-3 py-1.5 rounded-lg bg-purple-600 text-white disabled:opacity-50">✨ Get assisted suggestions</button>
                 {aiState && <span className="text-amber-700">{aiState}</span>}
               </div>
               <SuggestionReview suggestions={suggestions} onChange={setSuggestions} readOnly={readOnly} />
@@ -459,7 +459,7 @@ export const FollowUpEncounterForm: React.FC<Props> = ({ patientId, patientLabel
             change={{ caprini: riskChange('caprini'), braden: riskChange('braden') }}
             onChange={riskScores => setData(d => ({ ...d, riskScores }))} />
 
-          <Section title="Treatment plan (live)" subtitle="Updates as you document; Claude only when you ask; nothing is shared until approved" defaultOpen={false}>
+          <Section title="Treatment plan (live)" subtitle="Updates as you document; assisted review only when you ask; nothing is shared until approved" defaultOpen={false}>
             <ClerkingPlanPanel patientId={patientId} hospitalId={hospitalId} encounterId={encounter?.id} source="follow_up"
               data={planData} ctx={ctx} identifiers={identifiers} planId={planId} onPlanId={setPlanId} />
           </Section>

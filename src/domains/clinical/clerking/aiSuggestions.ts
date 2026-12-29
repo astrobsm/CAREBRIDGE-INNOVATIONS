@@ -16,7 +16,7 @@ import { aiFailureReason, proxyChat } from '../../../services/aiProxy';
 import type { Suggestion } from './types';
 
 /** Every AI feature runs on Claude; the model is chosen on the server (api/_lib/claude.js). */
-export const AI_PROVIDER = 'Claude (Anthropic)';
+export const AI_PROVIDER = 'Assisted drafting';
 
 export const AI_SYSTEM_PROMPT = `You are a senior consultant plastic, reconstructive and hand surgeon (with burns and wound-care expertise), working alongside a consultant orthopaedic and trauma surgeon with major-trauma (ATLS) experience, reviewing a clerking in a private plastic and reconstructive practice in Nigeria that sees much trauma and orthopaedic overlap.
 You receive a de-identified, structured clerking as JSON. Missing fields mean "not documented" — never assume they are normal.

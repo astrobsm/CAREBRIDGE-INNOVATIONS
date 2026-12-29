@@ -1263,7 +1263,7 @@ const SAFETY_STATEMENTS = [
   'Final clinical decisions rest with the attending surgeon and anaesthetist.',
   'Local protocols and resource availability must be considered.',
   'All recommendations are editable, annotatable, and overridable by clinicians.',
-  'Clinical judgement should override AI output where appropriate.',
+  'Clinical judgement should override assisted output where appropriate.',
   'This tool follows WHO, Surviving Sepsis Campaign, and standard peri-operative care principles.',
 ];
 

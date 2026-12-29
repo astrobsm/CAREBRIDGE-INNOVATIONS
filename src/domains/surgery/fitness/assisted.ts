@@ -119,7 +119,7 @@ export function parseAssisted(raw: string): AssistedResult | null {
 
 /** The failure text without naming the provider (the UI says "Assisted analysis"). */
 export function assistedFailureText(reason: string): string {
-  return reason.replace(/Claude|Anthropic|ANTHROPIC_API_KEY/gi, m => (/key/i.test(m) ? 'the server AI key' : 'assisted analysis'));
+  return reason.replace(/Claude|Anthropic|ANTHROPIC_API_KEY/gi, m => (/key/i.test(m) ? 'the server key' : 'assisted analysis'));
 }
 
 /** True when an outgoing text mentions HIV although the clinician excluded it (a guard for tests and the client). */

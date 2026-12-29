@@ -35,7 +35,7 @@ const SuggestionRow: React.FC<{ s: Suggestion; readOnly?: boolean; onChange: (s:
           )}
           <div className="flex flex-wrap gap-1 mt-1">
             <span className={`text-[10px] px-1.5 py-0.5 rounded ${s.source === 'ai' ? 'bg-purple-100 text-purple-700' : s.id.startsWith('manual:') ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-700'}`}>
-              {s.source === 'ai' ? 'AI suggestion' : s.id.startsWith('manual:') ? 'Added by clinician' : 'Clinical rules'}
+              {s.source === 'ai' ? 'Assisted suggestion' : s.id.startsWith('manual:') ? 'Added by clinician' : 'Clinical rules'}
             </span>
             {s.dangerous && <span className="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700">Can't-miss</span>}
             {s.priority === 'urgent' && <span className="text-[10px] px-1.5 py-0.5 rounded bg-orange-100 text-orange-700">Urgent</span>}

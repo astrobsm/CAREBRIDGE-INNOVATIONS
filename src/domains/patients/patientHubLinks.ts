@@ -51,7 +51,7 @@ export function consultationOptions(patientId: string, hasInitialClerking: boole
       },
       {
         id: 'derm_rheum', label: 'Skin lesion / ulcer: derm & rheum review',
-        hint: 'Atypical ulcer screen, cited knowledge base and score tools; Claude only when you ask.',
+        hint: 'Atypical ulcer screen, cited knowledge base and score tools; assisted review only when you ask.',
         href: `/derm-rheum?patient=${q(patientId)}`,
       },
     ],

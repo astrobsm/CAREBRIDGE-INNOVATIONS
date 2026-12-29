@@ -234,18 +234,18 @@ export interface AiInterpretation { summary: string; findings: string[]; recomme
 /** Claude's reply → a draft, or throws when there is nothing usable. */
 export function parseInterpretReply(raw: string): AiInterpretation {
   let j: unknown;
-  try { j = JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { throw new Error('Claude returned an answer that could not be read'); }
+  try { j = JSON.parse(String(raw).trim().replace(/^```(?:json)?\s*|\s*```$/g, '')); } catch { throw new Error('An answer came back that could not be read'); }
   const o = (j && typeof j === 'object' ? j : {}) as Record<string, unknown>;
   const list = (v: unknown) => (Array.isArray(v) ? v.map(x => String(x ?? '').trim()).filter(Boolean).slice(0, 12) : []);
   const summary = String(o.summary ?? '').trim();
-  if (!summary && !list(o.findings).length) throw new Error('Claude returned an empty interpretation');
+  if (!summary && !list(o.findings).length) throw new Error('An empty interpretation came back');
   return { summary, findings: list(o.findings), recommendations: list(o.recommendations), urgent: o.urgent === true, limitations: list(o.limitations) };
 }
 
 /** The draft as the text of a progress note. */
 export function interpretationNote(a: AiInterpretation): string {
   return [
-    'Results interpretation (Claude draft, reviewed and accepted by the clinician):',
+    'Results interpretation (assisted draft, reviewed and accepted by the clinician):',
     a.summary,
     a.findings.length ? `Findings: ${a.findings.join('; ')}` : '',
     a.recommendations.length ? `Recommendations: ${a.recommendations.join('; ')}` : '',

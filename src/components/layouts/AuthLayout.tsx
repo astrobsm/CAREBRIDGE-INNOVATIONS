@@ -56,7 +56,7 @@ export default function AuthLayout() {
               transition={{ duration: 0.5, delay: 0.3 }}
               className="bg-white/10 backdrop-blur-sm rounded-xl p-4"
             >
-              <div className="text-3xl font-bold text-white">AI</div>
+              <div className="text-3xl font-bold text-white">Smart</div>
               <div className="text-sky-100 text-sm">Powered Analytics</div>
             </motion.div>
             <motion.div 

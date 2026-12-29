@@ -58,7 +58,7 @@ export const ApprovePanel: React.FC<Props> = ({ record, finalLines, rules, ensur
     const r = await ensure();
     if (!r) throw new Error('Could not save the plan');
     const aiCount = finalLines.filter(l => l.source.kind === 'ai').length;
-    if (aiCount && !window.confirm(`${aiCount} AI-drafted line(s) are in the final plan. You have checked each one?`)) throw new Error('Approval cancelled');
+    if (aiCount && !window.confirm(`${aiCount} Assisted-draft line(s) are in the final plan. You have checked each one?`)) throw new Error('Approval cancelled');
     if (planMeds.length && !safety.ready) throw new Error(safety.problems[0] || 'Complete the prescribing safety check first');
     await approvePlan(r.id, user, {}, planMeds.length
       ? { safetyNote: safety.note(), safetyOverrides: planMeds.flatMap(m => safety.overridesFor(m.key)) }
@@ -79,7 +79,7 @@ export const ApprovePanel: React.FC<Props> = ({ record, finalLines, rules, ensur
       <div className="rounded-lg border bg-white p-2">
         <p className="font-semibold text-gray-900">Final plan: {finalLines.length} lines</p>
         <p className="text-gray-600">{PLAN_SECTIONS.map(s => `${s.label} ${finalLines.filter(l => l.section === s.id).length}`).join(' · ')}</p>
-        {finalLines.some(l => l.source.kind === 'ai') && <p className="text-purple-800 mt-1">Includes {finalLines.filter(l => l.source.kind === 'ai').length} AI-drafted line(s), labelled in the PDF.</p>}
+        {finalLines.some(l => l.source.kind === 'ai') && <p className="text-purple-800 mt-1">Includes {finalLines.filter(l => l.source.kind === 'ai').length} Assisted-draft line(s), labelled in the PDF.</p>}
         {rules.missing.length > 0 && <p className="text-amber-800 mt-1">Still not documented: {rules.missing.join('; ')}</p>}
         {approval && <p className="text-green-800 mt-1" data-testid="approved-line">Version {approval.version} approved by {approval.byName || 'clinician'} on {format(new Date(approval.at), 'd MMM yyyy HH:mm')}{approval.draftedByName ? ` (drafted by ${approval.draftedByName})` : ''}{changed ? ' — the plan has changed since' : ''}</p>}
         {!mayApprove ? (

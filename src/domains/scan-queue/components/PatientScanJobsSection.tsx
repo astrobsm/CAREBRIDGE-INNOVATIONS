@@ -37,7 +37,7 @@ export function PatientScanJobsList({ jobs, localOnly, onOpen }: {
 }) {
   if (!jobs.length) return null;
   return (
-    <ul className="space-y-1.5" aria-label="Scans read by Claude" data-testid="patient-scan-jobs">
+    <ul className="space-y-1.5" aria-label="Scans read" data-testid="patient-scan-jobs">
       {jobs.map(j => (
         <li key={j.id}>
           <button type="button" onClick={() => onOpen(j)} className="w-full text-left rounded-lg border border-gray-200 bg-white px-3 py-2 flex flex-wrap items-center gap-2 hover:border-indigo-300 hover:bg-indigo-50/40">

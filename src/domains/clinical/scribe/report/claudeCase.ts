@@ -344,9 +344,9 @@ export async function requestClaudeCaseAnalysis(
   } catch (e) {
     return { status: 'error', message: `${aiFailureReason(e)} The App analysis is shown instead.`, analysis: appAnalysis };
   }
-  if (!raw) return { status: 'error', message: 'Claude returned an empty reply. The App analysis is shown instead.', analysis: appAnalysis };
+  if (!raw) return { status: 'error', message: 'An empty reply came back. The App analysis is shown instead.', analysis: appAnalysis };
   const v = validateClaudeCase(raw);
-  if (!v.ok) return { status: 'error', message: `Claude's reply was not a usable analysis (${v.errors.slice(0, 3).join('; ')}). The App analysis is shown instead.`, analysis: appAnalysis };
+  if (!v.ok) return { status: 'error', message: `The assisted reply was not a usable analysis (${v.errors.slice(0, 3).join('; ')}). The App analysis is shown instead.`, analysis: appAnalysis };
   return { status: 'ok', analysis: mergeClaudeCase(appAnalysis, v.value), dropped: v.value.dropped };
 }
 

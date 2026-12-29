@@ -214,6 +214,6 @@ describe('aiFailureReason: the clinician sees why AI failed', () => {
     expect(aiFailureReason(new Error('AI request failed (504)'))).toMatch(/took too long/);
     expect(aiFailureReason(new Error('AI request failed (429)'))).toMatch(/busy/);
     expect(aiFailureReason(new TypeError('Failed to fetch'))).toMatch(/No internet/);
-    expect(aiFailureReason(new Error('odd'))).toBe('The AI request failed (odd).');
+    expect(aiFailureReason(new Error('odd'))).toBe('The assisted request failed (odd).');
   });
 });

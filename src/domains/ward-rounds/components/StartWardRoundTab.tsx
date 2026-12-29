@@ -790,7 +790,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                             className="btn btn-sm btn-secondary"
                           >
                             <Sparkles size={14} />
-                            AI Assistant
+                            Clinical assistant
                           </button>
                         </div>
 

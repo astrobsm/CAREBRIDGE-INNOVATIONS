@@ -106,7 +106,7 @@ export const StructuredEncountersPanel: React.FC<StructuredEncountersPanelProps>
       <div className="bg-gradient-to-r from-green-50 to-emerald-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h3 className="font-bold text-gray-900">🩺 Initial Patient Encounter <span className="text-xs font-normal text-gray-500">· structured clerking</span></h3>
-          <p className="text-xs text-gray-600">Detailed review by the nurse, house officer or junior registrar, with rule-based and AI-assisted differentials for a doctor's approval.</p>
+          <p className="text-xs text-gray-600">Detailed review by the nurse, house officer or junior registrar, with rule-based and assisted differentials for a doctor's approval.</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {myDraft ? (

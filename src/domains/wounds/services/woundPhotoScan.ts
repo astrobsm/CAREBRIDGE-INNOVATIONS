@@ -66,7 +66,7 @@ export function withWoundScanContext(returnPath: string, patch: Partial<Pick<Wou
  * failed attempt); a list that is not a list of strings is dropped.
  */
 export function normaliseWoundReading(raw: unknown): AiWoundAssessment {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Claude did not return a wound assessment.');
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('No wound assessment came back.');
   const ai = { ...(raw as AiWoundAssessment) };
   if (ai.signs_of_infection !== undefined) {
     ai.signs_of_infection = Array.isArray(ai.signs_of_infection) ? ai.signs_of_infection.filter((x): x is string => typeof x === 'string' && !!x.trim()) : [];
@@ -204,7 +204,7 @@ export function formAfterReading(o: {
 }
 
 /** "Claude suggested: granulation 70% — kept your saved 60%". */
-export const suggestionText = (s: ReadingSuggestion) => `Claude suggested: ${s.name} ${s.suggested} — kept your saved ${s.kept}`;
+export const suggestionText = (s: ReadingSuggestion) => `Assisted suggestion: ${s.name} ${s.suggested} — kept your saved ${s.kept}`;
 
 /**
  * Condense the Vision assessment into a clinical description the clinician can

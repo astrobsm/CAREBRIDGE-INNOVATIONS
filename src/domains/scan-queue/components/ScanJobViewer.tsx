@@ -182,7 +182,7 @@ export const ScanFields: React.FC<{ job: ScanJob }> = ({ job }) => {
     );
   }
   const text = (f as ScanTextFields).text ?? job.rawText ?? '';
-  return text ? <pre className="whitespace-pre-wrap text-xs text-gray-800">{text}</pre> : <p className="text-sm text-gray-600">Claude found no text.</p>;
+  return text ? <pre className="whitespace-pre-wrap text-xs text-gray-800">{text}</pre> : <p className="text-sm text-gray-600">No text found.</p>;
 };
 
 export const ScanJobViewer: React.FC<{ job: ScanJob; onClose: () => void; localOnly?: boolean }> = ({ job, onClose, localOnly }) => {
@@ -208,7 +208,7 @@ export const ScanJobViewer: React.FC<{ job: ScanJob; onClose: () => void; localO
                 : <p key={p.id} className="rounded border border-dashed p-4 text-xs text-gray-500">Page {i + 1} is not on this device yet (it arrives with the next sync).</p>)}
             </div>
             <div className="space-y-2" aria-label="What was read">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Read by Claude{job.status === 'ready' ? ': not confirmed yet' : ''}</p>
+              <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Assisted read{job.status === 'ready' ? ': not confirmed yet' : ''}</p>
               <ScanFields job={job} />
               {job.rawText && !isTextTarget(job.target) && job.target !== 'wound_photo' && job.target !== 'report_text' && (
                 <details className="text-xs text-gray-600"><summary className="cursor-pointer">Raw text</summary><pre className="whitespace-pre-wrap mt-1">{job.rawText}</pre></details>

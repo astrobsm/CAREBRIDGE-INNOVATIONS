@@ -1259,7 +1259,7 @@ export default function BloodTransfusionPage() {
                   <li>Download the blank monitoring chart template</li>
                   <li>Print and fill during transfusion</li>
                   <li>Scan or photograph the filled chart</li>
-                  <li>Upload here: Claude reads it into pre-, during- and post-transfusion readings for you to check</li>
+                  <li>Upload here: it is read into pre-, during- and post-transfusion readings for you to check</li>
                 </ol>
                 <button
                   onClick={handleGenerateChartTemplate}

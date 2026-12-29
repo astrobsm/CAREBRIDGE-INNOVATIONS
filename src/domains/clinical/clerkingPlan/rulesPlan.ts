@@ -428,7 +428,7 @@ export function buildRulesPlan(input: PlanInput): RulesPlan {
 
   // Free-text complaints (no template): problem line; AI-drafted fields noted.
   const free = data.complaints.filter(x => x.complaintId === 'other' || (!templates.some(t => t.complaintIds.includes(x.complaintId) || `cond_${t.id}` === x.complaintId) && x.aiFields));
-  for (const x of free) push({ id: `pr:free_${x.uid}`, section: 'problems', text: `${x.label}${x.aiFields ? ` (AI-drafted fields${x.aiFields.status === 'approved' ? ', approved' : ', not yet approved'})` : ' (no template)'}`, patient: x.label }, { kind: 'clerking', label: 'Clerking (free-text complaint)' });
+  for (const x of free) push({ id: `pr:free_${x.uid}`, section: 'problems', text: `${x.label}${x.aiFields ? ` (assisted-draft fields${x.aiFields.status === 'approved' ? ', approved' : ', not yet approved'})` : ' (no template)'}`, patient: x.label }, { kind: 'clerking', label: 'Clerking (free-text complaint)' });
 
   for (const t of templates) {
     const src: PlanSource = { kind: 'template', label: `${t.label} template` };

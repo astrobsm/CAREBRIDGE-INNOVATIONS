@@ -372,7 +372,7 @@ export default function ClinicalEncounterPage() {
 
   /** Fill the encounter from text read off a scanned page (now, or on Review). */
   const fillFromScribeText = useCallback(async (scannedText: string) => {
-    const result = { text: scannedText, engine: 'Claude' };
+    const result = { text: scannedText, engine: 'Assisted' };
     if (!result.text?.trim()) {
       toast.error('No text detected in document', { id: 'scribe-scan' });
       return;
@@ -1214,7 +1214,7 @@ export default function ClinicalEncounterPage() {
           <div className="flex items-center gap-2 flex-1">
             <Sparkles className="w-5 h-5 text-white flex-shrink-0" />
             <div>
-              <p className="text-white font-semibold text-sm">AI Medical Scribe</p>
+              <p className="text-white font-semibold text-sm">Medical Scribe</p>
               <p className="text-indigo-200 text-xs">Scan a handwritten or printed clinical document to auto-fill all encounter fields</p>
             </div>
           </div>

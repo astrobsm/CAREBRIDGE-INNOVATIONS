@@ -89,7 +89,7 @@ describe('Claude\'s reply → tables', () => {
   });
 
   it('tolerates a bad reply, a reply in a code fence, and a single test without the wrapper', () => {
-    expect(normalisePasted('not json', now)).toEqual({ scans: [], notes: ['Claude did not return a readable answer'] });
+    expect(normalisePasted('not json', now)).toEqual({ scans: [], notes: ['No readable answer came back'] });
     expect(normalisePasted('```json\n{"tests": []}\n```', now).scans).toEqual([]);
     expect(normalisePasted({ test_name: 'FBC', components: [{ name: 'Haemoglobin', value: '11', readable: true }] }, now).scans).toHaveLength(1);
   });

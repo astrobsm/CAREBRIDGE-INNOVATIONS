@@ -50,7 +50,7 @@ describe('return path', () => {
 
 describe("Claude's reply", () => {
   it('not an object is an error (a counted attempt, not a silent empty reading)', () => {
-    for (const bad of [null, 'text', 42, [1, 2]]) expect(() => normaliseWoundReading(bad)).toThrow(/did not return a wound assessment/);
+    for (const bad of [null, 'text', 42, [1, 2]]) expect(() => normaliseWoundReading(bad)).toThrow(/No wound assessment came back/);
   });
   it('keeps the reply and drops non-text infection signs', () => {
     const ai = normaliseWoundReading({ ...reading, signs_of_infection: ['warmth', 3, '', null] });
@@ -120,10 +120,10 @@ describe('a reading that arrives after the assessment was saved', () => {
   it('shows what it suggested for the fields it did not fill, to apply by hand', () => {
     const { suggestions } = fillEmptyFromReading(saved, reading, tissue);
     const text = suggestions.map(suggestionText);
-    expect(text).toContain('Claude suggested: granulation 70% — kept your saved 60%');
-    expect(text).toContain('Claude suggested: slough 20% — kept your saved 30%');
-    expect(text).toContain('Claude suggested: healing stage proliferative — kept your saved inflammatory');
-    expect(text).toContain('Claude suggested: exudate amount moderate — kept your saved light');
+    expect(text).toContain('Assisted suggestion: granulation 70% — kept your saved 60%');
+    expect(text).toContain('Assisted suggestion: slough 20% — kept your saved 30%');
+    expect(text).toContain('Assisted suggestion: healing stage proliferative — kept your saved inflammatory');
+    expect(text).toContain('Assisted suggestion: exudate amount moderate — kept your saved light');
     expect(suggestions.map(s => s.field)).toContain('clinicalDescription');
     // Same value as saved, or a field it filled: no suggestion.
     expect(suggestions.map(s => s.field)).not.toContain('necroticPct');
@@ -145,8 +145,8 @@ describe('a reading that arrives after the assessment was saved', () => {
     expect(r.next.infectionSigns).toEqual([]);
     expect(r.next.odor).toBe(false);
     expect(r.suggestions.map(suggestionText)).toEqual(expect.arrayContaining([
-      'Claude suggested: signs of infection Erythema — kept your saved none',
-      'Claude suggested: odour odour present — kept your saved no odour',
+      'Assisted suggestion: signs of infection Erythema — kept your saved none',
+      'Assisted suggestion: odour odour present — kept your saved no odour',
     ]));
   });
 });
@@ -173,7 +173,7 @@ describe('which rule fills the form', () => {
       expect(out.next).toMatchObject({ granulationPct: 60, sloughPct: 30, healingStage: 'inflammatory', exudateAmount: 'moderate' });
       expect(out.filled).not.toContain('Granulation %');
       expect(out.filled).toContain('Exudate amount');
-      expect(out.suggestions.map(suggestionText)).toContain('Claude suggested: granulation 70% — kept your saved 60%');
+      expect(out.suggestions.map(suggestionText)).toContain('Assisted suggestion: granulation 70% — kept your saved 60%');
     }
   });
 });

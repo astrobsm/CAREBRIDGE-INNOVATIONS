@@ -37,7 +37,7 @@ export default function AIClinicalAssistant({ patientId, patientName, onClose }:
       const draft = await generateAIDraft(patientId, mode);
       setResult(draft);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'AI generation failed.');
+      toast.error(e instanceof Error ? e.message : 'Drafting failed.');
     } finally {
       setLoading(false);
     }
@@ -55,14 +55,14 @@ export default function AIClinicalAssistant({ patientId, patientName, onClose }:
 
   // Same tall panel as before; no backdrop close (as before).
   return (
-    <Sheet onClose={onClose} label="AI Clinical Assistant" size="2xl" scroll="content" className="h-[92vh] max-h-[92vh] sm:h-[86vh] sm:max-h-[86vh]" closeOnBackdrop={false}>
+    <Sheet onClose={onClose} label="Clinical Assistant" size="2xl" scroll="content" className="h-[92vh] max-h-[92vh] sm:h-[86vh] sm:max-h-[86vh]" closeOnBackdrop={false}>
       {close => (
       <div className="flex min-h-0 flex-1 flex-col">
         {/* Header */}
         <div className="flex items-center gap-3 border-b border-gray-200 px-4 py-3">
           <Sparkles className="text-violet-600" size={20} />
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm font-semibold text-gray-900">AI Clinical Assistant</h2>
+            <h2 className="text-sm font-semibold text-gray-900">Clinical Assistant</h2>
             <p className="text-xs text-gray-500">
               {patientName ? `${patientName} · ` : ''}Draft support — not a substitute for clinical judgement
             </p>
@@ -76,7 +76,7 @@ export default function AIClinicalAssistant({ patientId, patientName, onClose }:
         <div className="flex items-start gap-2 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-800">
           <ShieldAlert size={16} className="mt-0.5 flex-shrink-0" />
           <span>
-            AI-generated content is a <strong>draft only</strong> and may be incomplete or wrong.
+            Assisted content is a <strong>draft only</strong> and may be incomplete or wrong.
             A qualified clinician must review, verify and edit it before it is used or entered into
             the medical record. Nothing here is saved automatically.
           </span>

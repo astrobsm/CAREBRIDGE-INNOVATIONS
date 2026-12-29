@@ -5,7 +5,8 @@
 import { describe, expect, it } from 'vitest';
 import type { Investigation } from '../../../types';
 import { allSeries, buildSeries } from '../series';
-import { LAB_REVIEW_CONFIRMED, LAB_REVIEW_RULES, reviewAsCalculatorReport, reviewAsText, reviewLatestPanels, riskFromText, type ReviewPatient } from '../labReview';
+import { LAB_REVIEW_CONFIRMED, LAB_REVIEW_CONFIRMED_ON, LAB_REVIEW_RULES, reviewAsCalculatorReport, reviewAsText, reviewLatestPanels, riskFromText, surgeryRiskFrom, transfusionThreshold, type ReviewPatient } from '../labReview';
+import { bloodTransfusionService } from '../../../services/bloodTransfusionService';
 
 type Row = [name: string, value: number | string, unit: string, range: string];
 const inv = (id: string, d: string, name: string, rows: Row[]) => ({
@@ -144,13 +145,13 @@ describe('lab review: FBC', () => {
     expect(fbc.interpretation.join(' ')).toMatch(/Neutrophil-to-lymphocyte ratio 4\.9/);
   });
 
-  it('Hb 7.4: no transfusion unless heart disease, bleeding or surgery (then to about 9)', () => {
+  it('Hb 7.4: no transfusion unless active bleeding, heart disease or surgery (then to about 9)', () => {
     const notAsked = fbc.actions.find(a => a.id === 'hb-low')!;
-    // Not answered: no blood suggested yet; the question is shown.
-    expect(notAsked.lines.join(' ')).toMatch(/not answered: transfuse below 8 g\/dL if any applies/);
-    expect(notAsked.title).toMatch(/depends on heart disease, bleeding or surgery/);
+    // Not answered: no blood suggested yet; the questions are shown.
+    expect(notAsked.lines.join(' ')).toMatch(/Active bleeding and heart disease or surgery not answered: transfuse below 9 g\/dL if actively bleeding, below 8 g\/dL with heart disease or surgery/);
+    expect(notAsked.title).toMatch(/depends on active bleeding, heart disease or surgery/);
     expect(notAsked.steps).toBeUndefined();
-    const no = review({ ...ADULT, transfusionRisk: false }, FBC)[0].actions.find(a => a.id === 'hb-low')!;
+    const no = review({ ...ADULT, transfusionRisk: false, activeBleeding: false }, FBC)[0].actions.find(a => a.id === 'hb-low')!;
     expect(no.title).toMatch(/no transfusion at this level/);
     expect(no.steps).toBeUndefined();
     const yes = review({ ...ADULT, transfusionRisk: true }, FBC)[0].actions.find(a => a.id === 'hb-low')!;
@@ -158,6 +159,41 @@ describe('lab review: FBC', () => {
     expect(yes.steps![0].text).toMatch(/about 2 units to reach about 9–10 g\/dL/);
     expect(yes.limits![0]).toBe('Transfuse to about 9–10 g/dL, not to the mid-range.');
     expect(yes.lines[0]).toMatch(/Deficit to the mid-range \(13\.5 g\/dL\): 6\.1 g\/dL\. Blood is NOT given to reach the mid-range/);
+  });
+
+  it('owner 29 Dec: 9 actively bleeding, 8 heart disease or surgery, otherwise 7', () => {
+    expect(transfusionThreshold({ transfusionRisk: null, activeBleeding: null })).toBe(7);
+    expect(transfusionThreshold({ transfusionRisk: false, activeBleeding: false })).toBe(7);
+    expect(transfusionThreshold({ transfusionRisk: true, activeBleeding: false })).toBe(8);
+    expect(transfusionThreshold({ transfusionRisk: false, activeBleeding: true })).toBe(9);
+    expect(transfusionThreshold({ transfusionRisk: true, activeBleeding: true })).toBe(9);
+    const hb85 = inv('f9', '2026-12-27T00:00:00Z', 'FBC', [['HGB', 8.5, 'g/dL', '11-16']]);
+    const bleeding = review({ ...ADULT, transfusionRisk: false, activeBleeding: true }, hb85)[0].actions.find(a => a.id === 'hb-low')!;
+    expect(bleeding.title).toMatch(/transfusion indicated \(below 9\)/);
+    expect(bleeding.steps![0].text).toMatch(/about 1 unit to reach about 9–10 g\/dL/);
+    const heart = review({ ...ADULT, transfusionRisk: true, activeBleeding: false }, hb85)[0].actions.find(a => a.id === 'hb-low')!;
+    expect(heart.title).toMatch(/no transfusion at this level/);
+    // Heart disease answered no, bleeding unanswered at 8.5: only the bleeding question is pending.
+    const open = review({ ...ADULT, transfusionRisk: false, activeBleeding: null }, hb85)[0].actions.find(a => a.id === 'hb-low')!;
+    expect(open.lines.join(' ')).toMatch(/^.*Active bleeding not answered/);
+    expect(open.title).toMatch(/depends on active bleeding/);
+    // Both answered no at 7.4: no pending line.
+    const none = review({ ...ADULT, transfusionRisk: false, activeBleeding: false }, FBC)[0].actions.find(a => a.id === 'hb-low')!;
+    expect(none.lines.join(' ')).not.toMatch(/not answered/);
+  });
+
+  it('the older transfusion module uses the same thresholds', () => {
+    const need = (hb: number, ctx: 'stable' | 'bleeding' | 'perioperative' | 'cardiac') => bloodTransfusionService.assessTransfusionNeed(hb, undefined, undefined, ctx).needsRBC;
+    expect(need(8.5, 'bleeding')).toBe(true);
+    expect(need(9, 'bleeding')).toBe(false);
+    expect(need(7.5, 'cardiac')).toBe(true);
+    expect(need(7.5, 'perioperative')).toBe(true);
+    expect(need(8, 'perioperative')).toBe(false);
+    expect(need(7.5, 'stable')).toBe(false);
+    expect(need(6.9, 'stable')).toBe(true);
+    expect(LAB_REVIEW_RULES.hbTransfuseBelowActiveBleeding).toBe(9);
+    expect(LAB_REVIEW_RULES.hbTransfuseBelowAtRisk).toBe(8);
+    expect(LAB_REVIEW_RULES.hbTransfuseBelow).toBe(7);
   });
 
   it('below 7 always transfuses; microcytic work-up', () => {
@@ -195,20 +231,38 @@ describe('lab review: output', () => {
     expect(review(ADULT, inv('x', '2026-12-27T00:00:00Z', 'LFT', [['ALT', 40, 'U/L', '0-40']]))).toEqual([]);
   });
 
-  it('text and PDF forms, DRAFT, no Claude/AI wording', () => {
+  it('text and PDF forms, owner-confirmed (no DRAFT), no Claude/AI wording', () => {
     const [fbc, eucr] = review(ADULT, EUCR, FBC);
     const text = reviewAsText(eucr) + reviewAsText(fbc);
-    expect(text).toMatch(/DRAFT rules/);
+    expect(text).not.toMatch(/DRAFT/i);
     expect(text).toMatch(/Creatinine: -79\.6 — NOT USED|Creatinine: .* NOT USED/);
     expect(text).not.toMatch(/\bClaude\b|\bAI\b/);
     const pdf = reviewAsCalculatorReport(eucr, { ageYears: 45, sex: 'female' });
-    expect(pdf.calculatorName).toMatch(/DRAFT/);
+    expect(pdf.calculatorName).not.toMatch(/DRAFT/i);
     expect(pdf.plan!.hardLimits).toContain('Maximum rise 6 mmol/L in 24 hours.');
-    expect(LAB_REVIEW_CONFIRMED).toBe(false);
+    expect(LAB_REVIEW_CONFIRMED).toBe(true);
+    expect(LAB_REVIEW_CONFIRMED_ON).toBe('2026-12-29');
   });
 
-  it('record text pre-fills the two risk questions only when it says so', () => {
-    expect(riskFromText('Chronic alcohol use; heart failure')).toEqual({ naHighRisk: true, transfusionRisk: true });
-    expect(riskFromText('Hypertension')).toEqual({ naHighRisk: null, transfusionRisk: null });
+  it('record text pre-fills the risk questions only when it says so; the word "surgery" alone does not', () => {
+    expect(riskFromText('Chronic alcohol use; heart failure')).toEqual({ naHighRisk: true, transfusionRisk: true, activeBleeding: null });
+    expect(riskFromText('Hypertension')).toEqual({ naHighRisk: null, transfusionRisk: null, activeBleeding: null });
+    expect(riskFromText('Surgery for burns 2019; post-op wound; operation planned')).toEqual({ naHighRisk: null, transfusionRisk: null, activeBleeding: null });
+    expect(riskFromText('History of bleeding peptic ulcer')).toMatchObject({ activeBleeding: null });
+    expect(riskFromText('Acute upper GI bleed')).toMatchObject({ activeBleeding: true });
+    expect(riskFromText('Actively bleeding from the wound')).toMatchObject({ activeBleeding: true });
+  });
+
+  it('surgery pre-fills only when done in the last 7 days or booked in the next 14', () => {
+    const now = new Date('2026-12-29T10:00:00Z');
+    const d = (days: number) => new Date(now.getTime() + days * 86_400_000);
+    expect(surgeryRiskFrom([], now)).toBeNull();
+    expect(surgeryRiskFrom([{ status: 'completed', scheduledDate: d(-3), actualEndTime: d(-3) }], now)).toBe(true);
+    expect(surgeryRiskFrom([{ status: 'completed', scheduledDate: d(-10), actualEndTime: d(-10) }], now)).toBeNull();
+    expect(surgeryRiskFrom([{ status: 'scheduled', scheduledDate: d(5) }], now)).toBe(true);
+    expect(surgeryRiskFrom([{ status: 'ready_for_preanaesthetic_review', scheduledDate: d(13) }], now)).toBe(true);
+    expect(surgeryRiskFrom([{ status: 'scheduled', scheduledDate: d(30) }], now)).toBeNull();
+    expect(surgeryRiskFrom([{ status: 'cancelled', scheduledDate: d(2) }, { status: 'postponed', scheduledDate: d(1) }], now)).toBeNull();
+    expect(surgeryRiskFrom([{ status: 'in-progress', scheduledDate: d(0) }], now)).toBe(true);
   });
 });

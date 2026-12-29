@@ -107,7 +107,7 @@ describe('PDF section models', () => {
     const c = buildClinicianPlanDocument(input);
     const ctext = c.sections.flatMap(s => [s.title, s.body ?? '', ...(s.bullets ?? [])]).join('\n');
     expect(ctext).toMatch(/source: protocol/);
-    expect(ctext).toMatch(/AI-drafted, accepted by clinician/);
+    expect(ctext).toMatch(/Assisted draft, accepted by clinician/);
     expect(ctext).toMatch(/Hard rules/);
     expect(ctext).toMatch(/AstroHEALTH Wound Clinic Protocol/);
     expect(finalLinesOf(r).some(l => l.source.kind === 'ai')).toBe(true);

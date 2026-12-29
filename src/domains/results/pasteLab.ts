@@ -71,9 +71,9 @@ export function normalisePasted(reply: unknown, now: Date = new Date()): { scans
   let j: unknown = reply;
   if (typeof j === 'string') {
     const t = j.trim().replace(/^```(?:json)?\s*|\s*```$/g, '');
-    try { j = JSON.parse(t); } catch { return { scans: [], notes: ['Claude did not return a readable answer'] }; }
+    try { j = JSON.parse(t); } catch { return { scans: [], notes: ['No readable answer came back'] }; }
   }
-  if (!j || typeof j !== 'object') return { scans: [], notes: ['Claude did not return a readable answer'] };
+  if (!j || typeof j !== 'object') return { scans: [], notes: ['No readable answer came back'] };
   const o = j as Record<string, unknown>;
   // Tolerate a single test returned without the "tests" wrapper.
   const list = Array.isArray(o.tests) ? o.tests : Array.isArray(o.components) ? [o] : [];

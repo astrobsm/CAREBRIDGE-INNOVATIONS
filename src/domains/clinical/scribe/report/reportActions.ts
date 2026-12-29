@@ -51,7 +51,7 @@ export function buildReportDocument(a: ReportDocumentArgs): ScannedDocument {
     fullText: a.text.slice(0, 20000),
     extractedFields: [
       { key: SCRIBE_REPORT_FIELD, label: 'Medical Scribe', value: a.kind },
-      { key: 'engine', label: 'Prepared with', value: a.engine === 'claude' ? 'Claude (reviewed by the clinician)' : 'App rules' },
+      { key: 'engine', label: 'Prepared with', value: a.engine === 'claude' ? 'Assisted (reviewed by the clinician)' : 'App rules' },
       ...(a.recipient ? [{ key: 'recipient', label: 'Addressed to', value: a.recipient }] : []),
       { key: 'fileName', label: 'File', value: a.fileName },
     ],
