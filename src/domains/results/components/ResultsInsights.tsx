@@ -28,6 +28,9 @@ import { SCAN_DRAFT_PARAM } from '../slipTrayDraft';
 import { useFormScanJobs } from '../../scan-queue/hooks';
 import { ScanBanner } from '../../scan-queue/components/ScanParts';
 
+// The FBC / E-U-Cr review (deficits against the mid-range, corrections): loaded only when results exist.
+const LabReviewPanel = React.lazy(() => import('./LabReviewPanel'));
+
 const SEVERITY_STYLE: Record<Recommendation['severity'], string> = {
   critical: 'border-red-300 bg-red-50 text-red-900', warning: 'border-amber-300 bg-amber-50 text-amber-900', info: 'border-sky-200 bg-sky-50 text-sky-900',
 };
@@ -158,6 +161,12 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
       <ScanReportsList patientId={patient.id} investigations={investigations} />
 
       <ScanBanner jobs={scanJobs} onReview={j => { setReviewJobId(j.status === 'ready' ? j.id : undefined); setEntry('scan'); }} />
+
+      {series.length > 0 && (
+        <React.Suspense fallback={null}>
+          <LabReviewPanel patient={patient} series={series} />
+        </React.Suspense>
+      )}
 
       {series.length > 0 && (
         <section className="rounded-xl border border-gray-200 p-3 space-y-2" aria-label="Interpretation">

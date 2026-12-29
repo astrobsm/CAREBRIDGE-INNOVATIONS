@@ -85,6 +85,10 @@ const groupDateLabel = (local: string) => {
   return Number.isNaN(d.getTime()) ? 'no date' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 };
 const messageOf = (e: unknown, fallback: string) => (e instanceof Error && e.message ? e.message : fallback);
+/** FBC and E/U/Cr get an automatic review on the patient's Results page. */
+const REVIEWED_TEST = /\b(fbc|full blood|blood count|e\s*\/?\s*u|electrolyte|urea|creatinine)/i;
+const reviewNote = (panelId?: string, testName?: string) =>
+  panelId === 'fbc' || panelId === 'eucr' || REVIEWED_TEST.test(testName ?? '') ? ' — review ready on the Results page' : '';
 
 /** One test found on the scanned pages: its own table, date and links. */
 interface GroupForm {
@@ -413,9 +417,10 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
       if (jobId) await markScanJobApplied(jobId, user);
       if (mode === 'paste') { savePasteDraft(pasteStore, patient.id, ''); setPasteText(''); }
       fx.done();
-      toast.success(ready.length > 1
+      const reviewed = ready.map(r => reviewNote(r.g.panelId, r.g.testName)).find(Boolean) ?? '';
+      toast.success((ready.length > 1
         ? `${count} results from ${ready.length} tests saved`
-        : `${count} result${count === 1 ? '' : 's'} saved`);
+        : `${count} result${count === 1 ? '' : 's'} saved`) + reviewed);
       close();
     } catch (e) {
       // Keep only what was not saved, so trying again does not save twice.
@@ -443,7 +448,7 @@ export const ResultsEntrySheet: React.FC<Props> = ({ patient, problems, planItem
         investigationId: requestedId || undefined, admissionId,
       }, user);
       fx.done();
-      toast.success(`${built.results.length} result${built.results.length === 1 ? '' : 's'} saved`);
+      toast.success(`${built.results.length} result${built.results.length === 1 ? '' : 's'} saved${reviewNote(panelId, testName)}`);
       close();
     } catch (e) {
       setError(messageOf(e, 'Could not save'));
