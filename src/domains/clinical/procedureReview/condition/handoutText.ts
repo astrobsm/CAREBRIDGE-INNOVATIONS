@@ -16,7 +16,8 @@
 import type { HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 
 export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis' | 'burns' | 'keloid'
-  | 'hs' | 'fournier' | 'scalp_tumour' | 'albinism_skin';
+  | 'hs' | 'fournier' | 'scalp_tumour' | 'albinism_skin'
+  | 'sjs_ten' | 'drug_reaction' | 'abdominal_wound' | 'open_fracture';
 
 /** Module id → handout. */
 export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
@@ -33,6 +34,10 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
   fournier_gangrene_review: 'fournier',
   scalp_tumour_review: 'scalp_tumour',
   albinism_skin_review: 'albinism_skin',
+  sjs_ten_review: 'sjs_ten',
+  drug_reaction_review: 'drug_reaction',
+  abdominal_wound_review: 'abdominal_wound',
+  open_fracture_review: 'open_fracture',
 };
 
 /**
@@ -42,6 +47,7 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
 export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, boolean> = {
   dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: true, cellulitis: true, burns: true, keloid: true,
   hs: false, fournier: false, scalp_tumour: false, albinism_skin: false,
+  sjs_ten: false, drug_reaction: false, abdominal_wound: false, open_fracture: false,
 };
 
 /** Handouts printed in large print by default (low vision: albinism). The clinician can switch it either way. */
@@ -1440,6 +1446,374 @@ export const CONDITION_TEXT: Record<ConditionHandoutKey, Record<HandoutLanguage,
         'sabon tabo mai ruwan hoda, ja ko mai canzawa',
         'ƙari a wuya, hammata ko maƙwaƙwalwa',
         'sunscreen ɗinka ya ƙare: gaya mana don mu taimaka maka ka sami ƙari',
+      ],
+    },
+  },
+  sjs_ten: {
+    en: {
+      title: 'Stevens-Johnson syndrome and TEN',
+      what: 'A rare, serious reaction to a medicine that makes the skin and the lining of the mouth, eyes and genitals blister and peel. The skin grows back over 2 to 4 weeks once the medicine is stopped.',
+      care: [
+        'Never take the medicine that caused this again, or any medicine in the same family. Carry your allergy card always.',
+        'Show your allergy card to every doctor, nurse, pharmacist and chemist before you take any medicine, including herbal medicine.',
+        'Use the eye drops and mouth wash exactly as you were shown, and keep the eye appointment.',
+        'Keep new skin moist with the cream we gave you and protect it from the sun for some months.',
+        'Come back on the date we gave you, even if the skin has healed.',
+      ],
+      danger: [
+        'new blisters or peeling skin',
+        'red, painful or sticky eyes, or blurred vision',
+        'fever, shivering or feeling very unwell',
+        'you cannot eat, drink or pass urine',
+        'pain or difficulty passing urine, or sores that will not heal',
+      ],
+    },
+    pcm: {
+      title: 'Stevens-Johnson syndrome and TEN',
+      what: 'Na rare and serious reaction to medicine wey dey make skin, and inside mouth, eye and private part, blister and peel. The skin go grow back for 2 to 4 weeks once dem stop the medicine.',
+      care: [
+        'No ever take the medicine wey cause am again, or any medicine for the same family. Carry your allergy card everywhere.',
+        'Show your allergy card to every doctor, nurse, pharmacist and chemist before you take any medicine, even herbal medicine.',
+        'Use the eye drop and mouth wash exactly how dem show you, and no miss your eye appointment.',
+        'Keep the new skin moist with the cream wey we give you and cover am from sun for some months.',
+        'Come back for the date wey we give you, even if the skin don heal.',
+      ],
+      danger: [
+        'new blister or skin wey dey peel',
+        'eye wey red, dey pain or dey stick, or your eye no dey see well',
+        'fever, body dey shake or you dey feel very sick',
+        'you no fit chop, drink or piss',
+        'pain when you dey piss, or sore wey no gree heal',
+      ],
+    },
+    ig: {
+      title: 'Stevens-Johnson syndrome na TEN',
+      what: 'Ọ bụ mmeghachi omume dị ụkọ ma dị njọ na ọgwụ nke na-eme ka akpụkpọ ahụ na ime ọnụ, anya na akụkụ nzuzo nwee ọkụkụ ma na-afụ. Akpụkpọ ahụ ga-eto azụ n\'ime izu 2 ruo 4 ozugbo a kwụsịrị ọgwụ ahụ.',
+      care: [
+        'Ewerela ọgwụ kpatara nke a ọzọ, ma ọ bụ ọgwụ ọ bụla dị n\'otu ezinụlọ ya. Na-ebu kaadị allergy gị mgbe niile.',
+        'Gosi dọkịta, nọọsụ na onye na-ere ọgwụ ọ bụla kaadị allergy gị tupu ị ṅụọ ọgwụ ọ bụla, gụnyere ọgwụ ndị obodo.',
+        'Jiri ọgwụ anya na ihe ịsa ọnụ dịka e gosiri gị, ma gaa ọhụhụ anya a kara aka.',
+        'Mee ka akpụkpọ ahụ ọhụrụ dị mmiri mmiri site n\'ude anyị nyere gị, ma chebe ya n\'anwụ ruo ọnwa ole na ole.',
+        'Lọghachi n\'ụbọchị anyị nyere gị, ọ bụrụgodị na akpụkpọ ahụ agwọọla.',
+      ],
+      danger: [
+        'ọkụkụ ọhụrụ ma ọ bụ akpụkpọ ahụ na-afụ',
+        'anya na-acha ọbara ọbara, na-egbu mgbu ma ọ bụ na-arapara, ma ọ bụ ọhụhụ anya adịghị nke ọma',
+        'ahụ ọkụ, ịma jijiji ma ọ bụ ahụ adịghị gị mma nke ukwuu',
+        'ị nweghị ike iri nri, ṅụọ mmiri ma ọ bụ nyụọ mamịrị',
+        'mgbu mgbe ị na-anyụ mamịrị, ma ọ bụ ọnya na-agaghị agwọ',
+      ],
+    },
+    yo: {
+      title: 'Àrùn Stevens-Johnson àti TEN',
+      what: 'Ó jẹ́ ìhùwàsí ara tó ṣọ̀wọ́n tó sì léwu sí oògùn, tó ń mú kí awọ ara àti inú ẹnu, ojú àti ẹ̀yà ìkọ̀kọ̀ wú róro kí ó sì bó. Awọ ara yóò hù padà láàárín ọ̀sẹ̀ 2 sí 4 lẹ́yìn tí a bá dá oògùn náà dúró.',
+      care: [
+        'Má ṣe lo oògùn tó fa èyí mọ́ láé, tàbí oògùn mìíràn nínú ìdílé kan náà. Máa gbé káàdì àlẹ́jì rẹ nígbà gbogbo.',
+        'Fi káàdì àlẹ́jì rẹ han gbogbo dókítà, nọ́ọ̀sì àti oníṣòwò oògùn kí o tó lo oògùn èyíkéyìí, títí kan oògùn ìbílẹ̀.',
+        'Lo oògùn ojú àti omi ìfọ ẹnu gẹ́gẹ́ bí a ti fi hàn ọ́, kí o sì lọ sí àyẹ̀wò ojú.',
+        'Jẹ́ kí awọ ara tuntun rọ̀ pẹ̀lú ìpara tí a fún ọ, kí o sì dáàbò bò ó lọ́wọ́ oòrùn fún oṣù díẹ̀.',
+        'Padà wá ní ọjọ́ tí a fún ọ, kódà tí awọ ara bá ti jinná.',
+      ],
+      danger: [
+        'róro tuntun tàbí awọ ara tó ń bó',
+        'ojú tó pọ́n, tó ń dun tàbí tó ń lẹ̀, tàbí ojú tí kò ríran dáadáa',
+        'ibà, gbígbọ̀n tàbí àìlera tó pọ̀',
+        'o kò lè jẹun, mu omi tàbí tọ̀',
+        'ìrora nígbà tí o bá ń tọ̀, tàbí egbò tí kò jinná',
+      ],
+    },
+    ha: {
+      title: 'Cutar Stevens-Johnson da TEN',
+      what: 'Wani martani ne da ba kasafai ake gani ba kuma mai tsanani ga magani, wanda ke sa fata da cikin baki, ido da al\'aura su yi kumburi su bare. Fata za ta sake girma cikin mako 2 zuwa 4 da zarar an daina maganin.',
+      care: [
+        'Kada ka sake shan maganin da ya jawo wannan, ko wani magani a cikin iyali ɗaya. Ka riƙa ɗaukar katin rashin lafiyarka koyaushe.',
+        'Nuna katin rashin lafiyarka ga kowane likita, ma\'aikaciyar jinya da mai sayar da magani kafin ka sha kowane magani, har da maganin gargajiya.',
+        'Yi amfani da maganin ido da na wanke baki kamar yadda aka nuna maka, ka kuma je ganin likitan ido.',
+        'Ka riƙa shafa man da muka ba ka a sabuwar fata, ka kuma kare ta daga rana na wasu watanni.',
+        'Dawo a ranar da muka ba ka, ko da fatar ta warke.',
+      ],
+      danger: [
+        'sabbin kumburi ko fata da ke barewa',
+        'ido mai ja, mai ciwo ko mai manne, ko rashin gani sosai',
+        'zazzaɓi, rawar jiki ko jin rashin lafiya sosai',
+        'ba za ka iya ci, sha ko yin fitsari ba',
+        'ciwo lokacin fitsari, ko gyambon da ba ya warkewa',
+      ],
+    },
+  },
+  drug_reaction: {
+    en: {
+      title: 'A skin reaction to a medicine',
+      what: 'Your skin reacted to a medicine. Most rashes settle within 1 to 2 weeks once the medicine is stopped. The same medicine can cause a worse reaction next time.',
+      care: [
+        'Do not take the medicine we stopped until a doctor tells you it is safe. Carry your allergy card always.',
+        'Tell every doctor, nurse, pharmacist and chemist about this reaction before you take any medicine, including herbal medicine.',
+        'Use the cream and the antihistamine tablets as written. The tablets can make you sleepy: do not drive if they do.',
+        'Keep the skin cool, wash with plain water and use a moisturiser. Do not scratch.',
+        'Come back on the date we gave you.',
+      ],
+      danger: [
+        'swelling of the lips, tongue or throat, or difficulty breathing: go to the emergency room at once',
+        'blisters, peeling skin, or sores in the mouth, eyes or genitals',
+        'fever with the rash',
+        'the skin becomes painful, or the rash spreads quickly',
+        'yellow eyes, dark urine or very little urine',
+      ],
+    },
+    pcm: {
+      title: 'Skin reaction to medicine',
+      what: 'Your skin react to one medicine. Most rash dey settle for 1 to 2 weeks once you stop the medicine. The same medicine fit cause worse reaction next time.',
+      care: [
+        'No take the medicine wey we stop until doctor tell you say e safe. Carry your allergy card everywhere.',
+        'Tell every doctor, nurse, pharmacist and chemist about this reaction before you take any medicine, even herbal medicine.',
+        'Use the cream and the antihistamine tablet as dem write am. The tablet fit make you sleep: no drive if e do you so.',
+        'Keep the skin cool, wash with plain water and rub moisturiser. No scratch am.',
+        'Come back for the date wey we give you.',
+      ],
+      danger: [
+        'lip, tongue or throat dey swell, or you no fit breathe well: go emergency room sharp sharp',
+        'blister, skin wey dey peel, or sore for mouth, eye or private part',
+        'fever with the rash',
+        'the skin start to pain, or the rash dey spread fast',
+        'eye turn yellow, urine dark or urine no dey come well',
+      ],
+    },
+    ig: {
+      title: 'Mmeghachi omume akpụkpọ ahụ na ọgwụ',
+      what: 'Akpụkpọ ahụ gị meghachiri omume na otu ọgwụ. Ọtụtụ ọkụkọ na-akwụsị n\'ime izu 1 ruo 2 ozugbo a kwụsịrị ọgwụ ahụ. Otu ọgwụ ahụ nwere ike ịkpata mmeghachi omume ka njọ oge ọzọ.',
+      care: [
+        'Ewerela ọgwụ anyị kwụsịrị ruo mgbe dọkịta gwara gị na ọ dị mma. Na-ebu kaadị allergy gị mgbe niile.',
+        'Gwa dọkịta, nọọsụ na onye na-ere ọgwụ ọ bụla banyere mmeghachi omume a tupu ị ṅụọ ọgwụ ọ bụla, gụnyere ọgwụ ndị obodo.',
+        'Jiri ude na mkpụrụ ọgwụ antihistamine dịka e dere ya. Mkpụrụ ọgwụ ahụ nwere ike ime ka ụra tụọ gị: anyala ụgbọ ala ma ọ bụrụ otu a.',
+        'Mee ka akpụkpọ ahụ dị jụụ, jiri mmiri nkịtị saa ya ma tee ude mmiri. Akọla ya.',
+        'Lọghachi n\'ụbọchị anyị nyere gị.',
+      ],
+      danger: [
+        'egbugbere ọnụ, ire ma ọ bụ akpịrị na-aza, ma ọ bụ iku ume siri ike: gaa ụlọ mberede ozugbo',
+        'ọkụkụ, akpụkpọ ahụ na-afụ, ma ọ bụ ọnya n\'ọnụ, anya ma ọ bụ akụkụ nzuzo',
+        'ahụ ọkụ na ọkụkọ ahụ',
+        'akpụkpọ ahụ amalite na-egbu mgbu, ma ọ bụ ọkụkọ ahụ na-agbasa ngwa ngwa',
+        'anya na-acha odo odo, mamịrị gbara ọchịchịrị ma ọ bụ mamịrị dị ntakịrị',
+      ],
+    },
+    yo: {
+      title: 'Ìhùwàsí awọ ara sí oògùn',
+      what: 'Awọ ara rẹ hùwà sí oògùn kan. Ọ̀pọ̀ ẹ̀yìn-ara máa ń lọ láàárín ọ̀sẹ̀ 1 sí 2 lẹ́yìn tí a bá dá oògùn náà dúró. Oògùn kan náà lè fa ìhùwàsí tó burú jù nígbà mìíràn.',
+      care: [
+        'Má ṣe lo oògùn tí a dá dúró títí dókítà yóò fi sọ pé kò léwu. Máa gbé káàdì àlẹ́jì rẹ nígbà gbogbo.',
+        'Sọ fún gbogbo dókítà, nọ́ọ̀sì àti oníṣòwò oògùn nípa ìhùwàsí yìí kí o tó lo oògùn èyíkéyìí, títí kan oògùn ìbílẹ̀.',
+        'Lo ìpara àti oògùn antihistamine gẹ́gẹ́ bí a ti kọ ọ́. Oògùn náà lè mú oorun kùn ọ́: má ṣe wa ọkọ̀ tó bá rí bẹ́ẹ̀.',
+        'Jẹ́ kí awọ ara tutù, fi omi lásán wẹ̀ ẹ́ kí o sì fi ìpara rọ̀ ọ́. Má ṣe hó o.',
+        'Padà wá ní ọjọ́ tí a fún ọ.',
+      ],
+      danger: [
+        'ètè, ahọ́n tàbí ọ̀fun tó ń wú, tàbí ìṣòro mímí: lọ sí ibi ìtọ́jú pàjáwìrì lẹ́sẹ̀kẹsẹ̀',
+        'róro, awọ ara tó ń bó, tàbí egbò ní ẹnu, ojú tàbí ẹ̀yà ìkọ̀kọ̀',
+        'ibà pẹ̀lú ẹ̀yìn-ara náà',
+        'awọ ara bẹ̀rẹ̀ sí í dun, tàbí ẹ̀yìn-ara ń tàn kálẹ̀ kíákíá',
+        'ojú tó ń pọ́n ṣíá, ìtọ̀ tó dúdú tàbí ìtọ̀ tó kéré púpọ̀',
+      ],
+    },
+    ha: {
+      title: 'Martanin fata ga magani',
+      what: 'Fatarka ta yi martani ga wani magani. Yawancin kuraje suna lafawa cikin mako 1 zuwa 2 da zarar an daina maganin. Maganin ɗaya zai iya jawo martani mafi muni a gaba.',
+      care: [
+        'Kada ka sha maganin da muka dakatar har sai likita ya ce maka babu laifi. Ka riƙa ɗaukar katin rashin lafiyarka koyaushe.',
+        'Faɗa wa kowane likita, ma\'aikaciyar jinya da mai sayar da magani game da wannan martani kafin ka sha kowane magani, har da maganin gargajiya.',
+        'Yi amfani da man shafawa da ƙwayoyin antihistamine kamar yadda aka rubuta. Ƙwayoyin na iya sa barci: kada ka tuƙa mota idan sun yi maka haka.',
+        'Ka sa fatar ta yi sanyi, ka wanke da ruwa kawai ka kuma shafa mai. Kada ka sosa.',
+        'Dawo a ranar da muka ba ka.',
+      ],
+      danger: [
+        'kumburin leɓe, harshe ko maƙogwaro, ko wahalar numfashi: je ɗakin gaggawa nan take',
+        'kumburi, fata da ke barewa, ko gyambo a baki, ido ko al\'aura',
+        'zazzaɓi tare da kurajen',
+        'fatar ta fara ciwo, ko kurajen suna yaɗuwa da sauri',
+        'idanu masu rawaya, fitsari mai duhu ko fitsari kaɗan sosai',
+      ],
+    },
+  },
+  abdominal_wound: {
+    en: {
+      title: 'Caring for an open tummy wound',
+      what: 'The wound from your operation has opened. Most open wounds heal from the bottom up over some weeks with dressings, or with a wound pump. Some need another operation.',
+      care: [
+        'Keep the dressing or the wound pump on and dry. Do not remove it yourself.',
+        'Support your tummy with a pillow or your hands when you cough, sneeze or get up.',
+        'Eat protein at every meal (eggs, fish, beans, meat) and drink plenty unless told otherwise.',
+        'Do not lift anything heavy for at least 3 months.',
+        'Come for every dressing change and review on the dates we gave you.',
+      ],
+      danger: [
+        'something coming out through the wound, such as bowel',
+        'fluid that looks like bowel content or smells like stool',
+        'fever, shivering, or redness spreading around the wound',
+        'heavy bleeding from the wound',
+        'severe tummy pain, vomiting, or no stool or wind',
+      ],
+    },
+    pcm: {
+      title: 'How to care for belle wound wey open',
+      what: 'The wound wey your operation leave don open. Most open wound dey heal from bottom go up for some weeks with dressing, or with wound pump. Some go need another operation.',
+      care: [
+        'Keep the dressing or the wound pump on and dry. No remove am by yourself.',
+        'Hold your belle with pillow or your hand when you dey cough, sneeze or dey get up.',
+        'Chop protein for every meal (egg, fish, beans, meat) and drink plenty water unless dem tell you otherwise.',
+        'No carry anything heavy for at least 3 months.',
+        'Come for every dressing change and review for the date wey we give you.',
+      ],
+      danger: [
+        'something dey comot through the wound, like intestine',
+        'water wey be like wetin dey inside intestine or e dey smell like shit',
+        'fever, body dey shake, or redness dey spread round the wound',
+        'plenty blood dey comot from the wound',
+        'strong belle pain, vomiting, or you no dey shit or fart',
+      ],
+    },
+    ig: {
+      title: 'Ilekọta ọnya afọ meghere emeghe',
+      what: 'Ọnya nke ịwa ahụ gị emeghewo. Ọtụtụ ọnya meghere emeghe na-agwọ site n\'ala gaa n\'elu n\'ime izu ole na ole site na ịkpa ọnya, ma ọ bụ site na igwe ọnya. Ụfọdụ chọrọ ịwa ahụ ọzọ.',
+      care: [
+        'Debe ihe ekpuchi ọnya ma ọ bụ igwe ọnya ka ọ dị n\'ọnọdụ ya ma kpọọ nkụ. Ewepụla ya n\'onwe gị.',
+        'Jiri ohiri isi ma ọ bụ aka gị kwado afọ gị mgbe ị na-ụkwara, na-ezere ma ọ bụ na-ebili.',
+        'Rie protein na nri ọ bụla (akwa, azụ, agwa, anụ) ma ṅụọ mmiri nke ọma ma ọ bụrụ na a gwaghị gị ihe ọzọ.',
+        'Ebulila ihe dị arọ ma ọ dịkarịa ala ọnwa 3.',
+        'Bịa maka mgbanwe ihe ekpuchi ọnya na nyocha ọ bụla n\'ụbọchị anyị nyere gị.',
+      ],
+      danger: [
+        'ihe na-apụta site n\'ọnya, dịka eriri afọ',
+        'mmiri yiri ihe dị n\'ime eriri afọ ma ọ bụ na-esi ka nsị',
+        'ahụ ọkụ, ịma jijiji, ma ọ bụ ọbara ọbara na-agbasa gburugburu ọnya',
+        'ọbara na-agba nke ukwuu site n\'ọnya',
+        'mgbu afọ siri ike, ọgbụgbọ, ma ọ bụ enweghị nsị ma ọ bụ ikuku',
+      ],
+    },
+    yo: {
+      title: 'Títọ́jú ọgbẹ́ ikùn tó ṣí sílẹ̀',
+      what: 'Ọgbẹ́ iṣẹ́ abẹ rẹ ti ṣí. Ọ̀pọ̀ ọgbẹ́ tó ṣí máa ń jinná láti ìsàlẹ̀ sókè láàárín ọ̀sẹ̀ díẹ̀ pẹ̀lú ìdì ọgbẹ́, tàbí pẹ̀lú ẹ̀rọ ọgbẹ́. Àwọn kan nílò iṣẹ́ abẹ mìíràn.',
+      care: [
+        'Jẹ́ kí ìdì ọgbẹ́ tàbí ẹ̀rọ ọgbẹ́ wà níbẹ̀ kí ó sì gbẹ. Má ṣe yọ ọ́ fúnra rẹ.',
+        'Fi ìrọ̀rí tàbí ọwọ́ rẹ ti ikùn rẹ nígbà tí o bá ń wúkọ́, sín tàbí dìde.',
+        'Jẹ protein ní gbogbo oúnjẹ (ẹyin, ẹja, ẹ̀wà, ẹran) kí o sì mu omi dáadáa àyàfi tí a bá sọ bẹ́ẹ̀ kọ́.',
+        'Má ṣe gbé ohun tó wúwo fún ó kéré tán oṣù 3.',
+        'Wá fún gbogbo ìyípadà ìdì ọgbẹ́ àti àyẹ̀wò ní ọjọ́ tí a fún ọ.',
+      ],
+      danger: [
+        'ohun kan ń jáde láti inú ọgbẹ́, bí ìfun',
+        'omi tó dà bí ohun inú ìfun tàbí tó ń rùn bí ìgbẹ́',
+        'ibà, gbígbọ̀n, tàbí pípọ́n tó ń tàn kálẹ̀ yí ọgbẹ́ ká',
+        'ẹ̀jẹ̀ púpọ̀ láti inú ọgbẹ́',
+        'ìrora ikùn tó le, èébì, tàbí àìsí ìgbẹ́ tàbí afẹ́fẹ́',
+      ],
+    },
+    ha: {
+      title: 'Kula da raunin ciki da ya buɗe',
+      what: 'Raunin aikin tiyatarka ya buɗe. Yawancin raunuka da suka buɗe suna warkewa daga ƙasa zuwa sama cikin wasu makonni da bandeji, ko da injin rauni. Wasu suna buƙatar wani aikin tiyata.',
+      care: [
+        'Bar bandeji ko injin raunin a wurin kuma a bushe. Kada ka cire shi da kanka.',
+        'Riƙe cikinka da matashin kai ko hannunka idan kana tari, atishawa ko tashi.',
+        'Ci abinci mai gina jiki a kowane abinci (ƙwai, kifi, wake, nama) ka kuma sha ruwa sosai sai dai idan an ce maka kada.',
+        'Kada ka ɗaga wani abu mai nauyi na aƙalla watanni 3.',
+        'Zo don kowane canjin bandeji da dubawa a ranakun da muka ba ka.',
+      ],
+      danger: [
+        'wani abu yana fitowa ta raunin, kamar hanji',
+        'ruwa mai kama da abin da ke cikin hanji ko mai warin kashi',
+        'zazzaɓi, rawar jiki, ko ja da ke yaɗuwa a kewayen raunin',
+        'zubar jini mai yawa daga raunin',
+        'ciwon ciki mai tsanani, amai, ko rashin bayan gida ko tusa',
+      ],
+    },
+  },
+  open_fracture: {
+    en: {
+      title: 'Caring for an open fracture',
+      what: 'The broken bone came through the skin, so there is a high risk of infection. You have had antibiotics and an operation to clean the wound and fix the bone. Bones take 3 to 6 months or more to heal.',
+      care: [
+        'Keep the dressing, cast or frame clean and dry. Clean around frame pins as you were shown.',
+        'Keep the limb raised on pillows to reduce swelling.',
+        'Put weight on the limb only as much as the surgeon told you.',
+        'Do not smoke: smoking slows bone healing and raises the risk of infection.',
+        'Come for every review and X-ray on the dates we gave you.',
+      ],
+      danger: [
+        'pain that keeps getting worse, or is not eased by your painkillers',
+        'numbness, pins and needles, or cold, pale or blue fingers or toes',
+        'pus, a bad smell, or redness spreading from the wound or pins',
+        'fever or shivering',
+        'a wound that opens, or bone or metal you can see',
+      ],
+    },
+    pcm: {
+      title: 'How to care for open fracture',
+      what: 'The bone wey break comot through the skin, so infection fit easily enter. You don take antibiotic and do operation to clean the wound and fix the bone. Bone dey take 3 to 6 months or more to heal.',
+      care: [
+        'Keep the dressing, cast or frame clean and dry. Clean round the frame pin how dem show you.',
+        'Put the leg or hand up for pillow to reduce swelling.',
+        'Put weight for the leg only as the surgeon tell you.',
+        'No smoke: smoking dey slow bone healing and e dey bring infection.',
+        'Come for every review and X-ray for the date wey we give you.',
+      ],
+      danger: [
+        'pain wey dey increase, or wey your pain medicine no fit calm',
+        'numbness, pins and needles, or finger or toe wey cold, pale or blue',
+        'pus, bad smell, or redness wey dey spread from the wound or pin',
+        'fever or body dey shake',
+        'wound wey open, or bone or metal wey you fit see',
+      ],
+    },
+    ig: {
+      title: 'Ilekọta ọkpụkpụ gbajiri agbaji meghere emeghe',
+      what: 'Ọkpụkpụ gbajiri agbaji pụtara site n\'akpụkpọ ahụ, ya mere ihe ize ndụ ọrịa dị elu. I nwetala ọgwụ nje na ịwa ahụ iji hichaa ọnya ma dozie ọkpụkpụ. Ọkpụkpụ na-ewe ọnwa 3 ruo 6 ma ọ bụ karịa iji gwọọ.',
+      care: [
+        'Debe ihe ekpuchi ọnya, cast ma ọ bụ frame ka ọ dị ọcha ma kpọọ nkụ. Hichaa gburugburu ntụtụ frame dịka e gosiri gị.',
+        'Bulie aka ma ọ bụ ụkwụ n\'elu ohiri isi iji belata ọzịza.',
+        'Tinye ibu n\'ụkwụ naanị dịka dọkịta na-awa ahụ gwara gị.',
+        'Aṅụla sịga: sịga na-eme ka ọkpụkpụ ghara ịgwọ ngwa ngwa ma na-ebute ọrịa.',
+        'Bịa maka nyocha na X-ray ọ bụla n\'ụbọchị anyị nyere gị.',
+      ],
+      danger: [
+        'mgbu na-akawanye njọ, ma ọ bụ nke ọgwụ mgbu gị anaghị ebelata',
+        'ịgbanye, ntụtụ na agịga, ma ọ bụ mkpịsị aka ma ọ bụ ụkwụ jụrụ oyi, chacha ma ọ bụ na-acha anụnụ anụnụ',
+        'ọnyụ, isi ọjọọ, ma ọ bụ ọbara ọbara na-agbasa site n\'ọnya ma ọ bụ ntụtụ',
+        'ahụ ọkụ ma ọ bụ ịma jijiji',
+        'ọnya na-emeghe, ma ọ bụ ọkpụkpụ ma ọ bụ ígwè ị na-ahụ anya',
+      ],
+    },
+    yo: {
+      title: 'Títọ́jú egungun tó ṣẹ́ tó yọ síta',
+      what: 'Egungun tó ṣẹ́ yọ jáde láti inú awọ ara, nítorí náà ewu àkóràn ga. O ti gba oògùn apakòkòrò àti iṣẹ́ abẹ láti fọ ọgbẹ́ náà kí a sì tún egungun ṣe. Egungun máa ń gba oṣù 3 sí 6 tàbí jù bẹ́ẹ̀ lọ láti jinná.',
+      care: [
+        'Jẹ́ kí ìdì ọgbẹ́, cast tàbí frame mọ́ kí ó sì gbẹ. Fọ àyíká àwọn pin frame gẹ́gẹ́ bí a ti fi hàn ọ́.',
+        'Gbé ẹsẹ̀ tàbí apá sókè lórí ìrọ̀rí láti dín wíwú kù.',
+        'Fi ìwúwo sí ẹsẹ̀ náà bí oníṣẹ́ abẹ ti sọ fún ọ nìkan.',
+        'Má ṣe mu sìgá: sìgá ń dá jíjinná egungun dúró ó sì ń mú ewu àkóràn pọ̀ sí i.',
+        'Wá fún gbogbo àyẹ̀wò àti X-ray ní ọjọ́ tí a fún ọ.',
+      ],
+      danger: [
+        'ìrora tó ń burú sí i, tàbí tí oògùn ìrora rẹ kò dín kù',
+        'kíkú ara, bí abẹ́rẹ́ ṣe ń gún ni, tàbí ìka ọwọ́ tàbí ẹsẹ̀ tó tutù, tó funfun tàbí tó di aró',
+        'ọyún, òórùn burúkú, tàbí pípọ́n tó ń tàn láti ọgbẹ́ tàbí pin',
+        'ibà tàbí gbígbọ̀n',
+        'ọgbẹ́ tó ṣí, tàbí egungun tàbí irin tí o lè rí',
+      ],
+    },
+    ha: {
+      title: 'Kula da karayar ƙashi da ta fito waje',
+      what: 'Ƙashin da ya karye ya fito ta fata, don haka haɗarin kamuwa da cuta yana da yawa. An ba ka maganin ƙwayoyin cuta kuma an yi maka tiyata don tsaftace raunin da gyara ƙashin. Ƙashi yana ɗaukar watanni 3 zuwa 6 ko fiye kafin ya warke.',
+      care: [
+        'Ka sa bandeji, cast ko frame su kasance da tsabta da bushe. Tsaftace kewayen ƙusoshin frame kamar yadda aka nuna maka.',
+        'Ɗaga ƙafar ko hannun a kan matashin kai don rage kumburi.',
+        'Sa nauyi a ƙafar kawai kamar yadda likitan tiyata ya faɗa maka.',
+        'Kada ka sha taba: taba tana jinkirta warkewar ƙashi kuma tana ƙara haɗarin kamuwa da cuta.',
+        'Zo don kowane dubawa da X-ray a ranakun da muka ba ka.',
+      ],
+      danger: [
+        'ciwo da ke ƙara tsananta, ko wanda maganin ciwonka ba ya rage shi',
+        'rashin ji, tsikar jiki, ko yatsun hannu ko ƙafa masu sanyi, fari ko shuɗi',
+        'ƙuruji, wari mara daɗi, ko ja da ke yaɗuwa daga raunin ko ƙusoshi',
+        'zazzaɓi ko rawar jiki',
+        'raunin da ya buɗe, ko ƙashi ko ƙarfe da kake iya gani',
       ],
     },
   },

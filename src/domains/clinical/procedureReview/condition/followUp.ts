@@ -55,9 +55,14 @@ export const FU_MODULES = {
   fournier: 'fournier_gangrene_review',
   scalp: 'scalp_tumour_review',
   albinism: 'albinism_skin_review',
+  // Stage 2 (29 Dec 2026, owner sign-off pending).
+  sjs: 'sjs_ten_review',
+  drugReaction: 'drug_reaction_review',
+  abdominal: 'abdominal_wound_review',
+  openFracture: 'open_fracture_review',
 } as const;
 
-const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand, FU_MODULES.vlu, FU_MODULES.cellulitis, FU_MODULES.hs, FU_MODULES.fournier];
+const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand, FU_MODULES.vlu, FU_MODULES.cellulitis, FU_MODULES.hs, FU_MODULES.fournier, FU_MODULES.sjs, FU_MODULES.abdominal, FU_MODULES.openFracture];
 
 /**
  * Healing-rate check (owner-confirmed): area reduction expected by 4 weeks.

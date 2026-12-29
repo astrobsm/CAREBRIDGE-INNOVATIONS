@@ -61,6 +61,7 @@ describe('registration', () => {
       'Diabetic foot ulcer', 'Pressure sore', 'Tendon injury – upper limb', 'Tendon injury – lower limb', 'Hand infection',
       'Venous leg ulcer', 'Cellulitis / abscess', 'Burns', 'Keloid / hypertrophic scar',
       'Hidradenitis suppurativa', 'Fournier\'s gangrene', 'Scalp tumour', 'Skin cancer in albinism',
+      'Stevens-Johnson syndrome / TEN', 'Drug reaction / skin wound care', 'Abdominal wound breakdown', 'Open fracture',
     ]);
   });
   it('asks the core tetanus question and builds the shared plan', () => {

@@ -9,5 +9,8 @@ import { venousLegUlcerReview } from './venousLegUlcerReview';
 import { cellulitisAbscessReview } from './cellulitisAbscessReview';
 import { hidradenitisReview } from './hidradenitisReview';
 import { fournierGangreneReview } from './fournierGangreneReview';
+import { sjsTenReview } from './sjsTenReview';
+import { drugReactionReview } from './drugReactionReview';
+import { abdominalWoundBreakdownReview } from './abdominalWoundBreakdownReview';
 
-export const WOUND_MODULES: ProcedureModule[] = [woundCareReview, sickleCellUlcerReview, venousLegUlcerReview, cellulitisAbscessReview, hidradenitisReview, fournierGangreneReview];
+export const WOUND_MODULES: ProcedureModule[] = [woundCareReview, sickleCellUlcerReview, venousLegUlcerReview, cellulitisAbscessReview, hidradenitisReview, fournierGangreneReview, sjsTenReview, drugReactionReview, abdominalWoundBreakdownReview];

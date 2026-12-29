@@ -20,9 +20,10 @@ describe('condition review owner sign-off', () => {
   it('the stage 4 and 5 reviews (venous leg ulcer, cellulitis / abscess, burns, keloid / scar) are owner-confirmed on 27 Dec 2026', () => {
     for (const id of ['venous_leg_ulcer_review', 'cellulitis_abscess_review', 'burns_review', 'keloid_scar_review']) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBe('2026-12-27');
     // The nine reviews of 26–27 Dec are confirmed; stage 1 of the owner's 12 reviews (28 Dec) is DRAFT.
-    expect(CONDITION_REVIEWS.length).toBe(13);
+    expect(CONDITION_REVIEWS.length).toBe(17);
     expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === '2026-12-27')).toHaveLength(9);
-    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === null).map(c => c.moduleId)).toEqual(['hidradenitis_review', 'fournier_gangrene_review', 'scalp_tumour_review', 'albinism_skin_review']);
+    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === null).map(c => c.moduleId)).toEqual(['hidradenitis_review', 'fournier_gangrene_review', 'scalp_tumour_review', 'albinism_skin_review',
+      'sjs_ten_review', 'drug_reaction_review', 'abdominal_wound_review', 'open_fracture_review']);
   });
 
   it('the follow-up rules are confirmed', () => {
@@ -34,6 +35,7 @@ describe('condition review owner sign-off', () => {
       dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false,
       venous_ulcer: true, cellulitis: true, burns: true, keloid: true,
       hs: false, fournier: false, scalp_tumour: false, albinism_skin: false,
+      sjs_ten: false, drug_reaction: false, abdominal_wound: false, open_fracture: false,
     });
   });
 
