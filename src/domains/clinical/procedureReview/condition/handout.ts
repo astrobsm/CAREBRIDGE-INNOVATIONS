@@ -137,6 +137,8 @@ export interface ConditionHandoutInput {
   dosesConfirmed: boolean;
   /** The 7-day meal plan, only when the clinician built it. */
   mealDays?: DayPlan[] | null;
+  /** Print in large type (low vision). */
+  largePrint?: boolean;
 }
 
 /** The handout for this review. Null when the module has no handout. Pure. */
@@ -201,6 +203,7 @@ export function buildConditionHandout(i: ConditionHandoutInput): Handout | null 
     ],
     flow: true,
     chartAfter: 2,
-    fileStem: `${key.replace(/_/g, '-')}-handout`,
+    fileStem: `${key.replace(/_/g, '-')}-handout${i.largePrint ? '-large-print' : ''}`,
+    ...(i.largePrint ? { largePrint: true } : {}),
   };
 }

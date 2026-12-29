@@ -855,3 +855,10 @@ export const skinTumourExcision: ProcedureModule = {
 
 /** Exposed for tests. */
 export const SKIN_TUMOUR_FIELDS = { SITE, DIAGNOSIS, SIZE, HISTOLOGY, MARGINS };
+
+/** For the skin cancer in albinism condition review (reused through condition/adapt.ts, not copied). */
+export const SKIN_TUMOUR_PARTS = {
+  ID, DETAILS, FEATURES, BIOPSY_PLAN, PATH_FEATURES, SURVEILLANCE,
+  scores: [sevenPointScore, riskTierScore, sccStageScore],
+  rules: { goals, triage, stagingWorkup, marginPlan, theatre, postOp, surveillance },
+};

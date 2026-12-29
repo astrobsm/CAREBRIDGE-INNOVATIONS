@@ -31,6 +31,11 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   { moduleId: 'cellulitis_abscess_review', label: 'Cellulitis / abscess', built: true, ownerConfirmed: '2026-12-27' },
   { moduleId: 'burns_review', label: 'Burns', built: true, ownerConfirmed: '2026-12-27' },
   { moduleId: 'keloid_scar_review', label: 'Keloid / hypertrophic scar', built: true, ownerConfirmed: '2026-12-27' },
+  // The owner's 12 reviews, stage 1 (28 Dec 2026): DRAFT until the owner confirms.
+  { moduleId: 'hidradenitis_review', label: 'Hidradenitis suppurativa', built: true, ownerConfirmed: null },
+  { moduleId: 'fournier_gangrene_review', label: 'Fournier\'s gangrene', built: true, ownerConfirmed: null },
+  { moduleId: 'scalp_tumour_review', label: 'Scalp tumour', built: true, ownerConfirmed: null },
+  { moduleId: 'albinism_skin_review', label: 'Skin cancer in albinism', built: true, ownerConfirmed: null },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>

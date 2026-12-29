@@ -22,9 +22,10 @@ const texts = (m: ProcedureModule, phase: ReviewPhase, a: EncounterAnswers, pati
 const has = (lines: string[], re: RegExp) => lines.some(t => re.test(t));
 
 describe('oncology registry', () => {
-  it('registers seven modules with unique ids', () => {
+  it('registers its modules with unique ids', () => {
     expect(ONCOLOGY_MODULES.map(m => m.id)).toEqual([
       'skin_tumour_excision', 'melanoma_wle', 'scalp_tumour_excision', 'soft_tissue_lesion_excision', 'keloid_management', 'vascular_anomaly', 'keloid_scar_review',
+      'scalp_tumour_review', 'albinism_skin_review',
     ]);
   });
 });

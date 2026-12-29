@@ -278,6 +278,8 @@ export interface Handout {
   chartAfter?: number;
   /** File name start (default leg-ulcer-handout). */
   fileStem?: string;
+  /** Large print for low vision (albinism): bigger type, more pages. */
+  largePrint?: boolean;
 }
 
 /** dd/mm/yyyy, language-neutral. */

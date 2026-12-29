@@ -42,8 +42,13 @@ function handoutDoc(): jsPDF {
   return doc;
 }
 
+/** Large print: 11 pt body text becomes about 16 pt. */
+export const LARGE_PRINT_SCALE = 1.45;
+
 /** Draw the handout. Shrinks the type a step if it would run onto a second page. */
 export function renderHandoutPdf(h: Handout): jsPDF {
+  // Large print (low vision) never shrinks: it runs to as many pages as it needs.
+  if (h.largePrint) return draw(h, LARGE_PRINT_SCALE);
   // The condition handouts (meal plan on its own page) run to more pages at full size.
   if (h.flow) return draw(h, 1);
   for (const scale of [1, 0.92, 0.85, 0.78]) {

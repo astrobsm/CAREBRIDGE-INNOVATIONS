@@ -95,6 +95,7 @@ export function composeTemplate(
         .filter(f => !(f.id === 'core.pregnancy' && patient.sex === 'male'))
         .filter(f => ageAllows(coreFieldAgeGate(f.id), patient, module))
         .map(f => (module.coreShowWhen?.[f.id] ? { ...f, showWhen: module.coreShowWhen[f.id] } : f)),
+      ...(module.detailCore?.[phase]?.includes(c.id) ? { detail: true } : {}),
       origin: 'core' as const, coreId: c.id,
     }))
     .filter(s => s.fields.length > 0);

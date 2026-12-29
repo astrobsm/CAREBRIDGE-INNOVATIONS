@@ -162,6 +162,12 @@ export interface EncounterSection {
   title: string;
   /** One line explaining what this section is for. */
   intent?: string;
+  /**
+   * A "More detail" section: shown closed under the short core and opened on
+   * demand (review governance, owner 28 Dec 2026). Its answers still count;
+   * any must-review item inside it is listed in the signing gate.
+   */
+  detail?: boolean;
   fields: EncounterField[];
 }
 
