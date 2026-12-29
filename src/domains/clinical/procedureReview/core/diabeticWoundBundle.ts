@@ -71,12 +71,32 @@ const PENTOXIFYLLINE: RxSpec = { name: 'Pentoxifylline', drugId: 'pentoxifylline
 const NEUROVITE: RxSpec = { name: 'Neurovite Forte', drugId: 'neurovite_forte', dose: '1 tablet', route: 'oral', frequency: 'bd', duration: '3 weeks', note: NEUROVITE_CAUTION };
 
 /**
- * Reviews of acute surgical wounds going to theatre: pentoxifylline is held
- * before theatre (owner 29 Dec 2026, answer to PR #284).
+ * Reviews of acute surgical wounds that may go to theatre: pentoxifylline is
+ * held before theatre (owner 29 Dec 2026, answer to PR #284) — only when
+ * theatre is planned (owner 29 Dec 2026, answer to PR #285). Each of these
+ * reviews asks "Theatre planned?" (`<module>.theatre_planned`): yes holds it,
+ * no prescribes it, and not decided / blank prescribes it with a caution.
  */
 export const PENTOXIFYLLINE_HELD_BEFORE_THEATRE_MODULE_IDS = ['open_fracture_review', 'abdominal_wound_review'] as const;
 
 export const PENTOXIFYLLINE_THEATRE_HOLD = 'Pentoxifylline held before theatre (bleeding risk): restart after surgery when bleeding risk settles';
+export const PENTOXIFYLLINE_THEATRE_CAUTION = 'hold if theatre is booked (bleeding risk); restart after surgery when bleeding risk settles';
+
+/** The "Theatre planned?" answer id in a review that holds pentoxifylline before theatre. */
+export const theatrePlannedId = (moduleId: string) => `${moduleId}.theatre_planned`;
+
+/** The "Theatre planned?" question; `derive` pre-fills it from the review's own answers. */
+export function theatrePlannedField(moduleId: string, derive: (a: Record<string, unknown>) => string | undefined) {
+  return {
+    id: theatrePlannedId(moduleId), label: 'Theatre planned?', kind: 'select' as const, important: true,
+    options: [
+      { value: 'yes', label: 'Yes: theatre booked or planned' },
+      { value: 'no', label: 'No: no operation planned' },
+      { value: 'not_decided', label: 'Not yet decided' },
+    ],
+    derive: (a: Record<string, unknown>) => derive(a),
+  };
+}
 
 /** The record facts the set needs (core/recordFacts.ts). */
 export interface BundleRecordFacts { diabetes: boolean; advancedRenal: boolean; anticoagulant: boolean; pregnant: boolean }
@@ -117,13 +137,16 @@ export function pentoxifyllineLine(ctx: PlanContext, rec: BundleRecordFacts, spe
   if (bleedingReasons.length) {
     return L(`Pentoxifylline withheld: ${bleedingReasons.join(', ')} (contraindicated with bleeding)`, `${why}; BNF`);
   }
-  if (ctx.phase === 'wound_review' && (PENTOXIFYLLINE_HELD_BEFORE_THEATRE_MODULE_IDS as readonly string[]).includes(ctx.module.id)) {
+  const theatreModule = ctx.phase === 'wound_review' && (PENTOXIFYLLINE_HELD_BEFORE_THEATRE_MODULE_IDS as readonly string[]).includes(ctx.module.id);
+  const theatre = theatreModule ? a[theatrePlannedId(ctx.module.id)] : null;
+  if (theatreModule && theatre === 'yes') {
     return L(PENTOXIFYLLINE_THEATRE_HOLD, `${why}; owner 29 Dec 2026`);
   }
   const anticoag = chosen(a, 'core.anticoagulant').some(d => d !== 'none') || rec.anticoagulant || !!ci?.anticoagulated;
   const lowClearance = (ci?.crcl != null && ci.crcl < 30) || isOneOf(a, 'core.renal', 'ckd_4_5', 'dialysis') || rec.advancedRenal;
   const notes = [
     ...(spec.note ? [spec.note] : []),
+    ...(theatreModule && theatre !== 'no' ? [PENTOXIFYLLINE_THEATRE_CAUTION] : []),
     ...(anticoag ? ['on an anticoagulant or antiplatelet: watch for bleeding'] : []),
     ...(lowClearance ? ['kidney function low (creatinine clearance below 30 mL/min or CKD 4-5): BNF advises reducing the dose by 30-50%'] : []),
   ];

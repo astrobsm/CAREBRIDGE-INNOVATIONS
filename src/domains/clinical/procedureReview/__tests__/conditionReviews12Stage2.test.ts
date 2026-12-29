@@ -19,7 +19,7 @@ import { SJS_REVIEW_ID, aldenParts, classOf, scortenParts, sjsTenReview as sjs }
 import { DRUG_REACTION_REVIEW_ID, drugReactionReview as dr, naranjoPoints, regiscarPoints } from '../procedures/wound/drugReactionReview';
 import { ABDOMINAL_WOUND_REVIEW_ID, abdominalWoundBreakdownReview as ab } from '../procedures/wound/abdominalWoundBreakdownReview';
 import { OPEN_FRACTURE_REVIEW_ID, messPoints, openFractureCodes, openFractureReview as of } from '../procedures/trauma/openFractureReview';
-import { PENTOXIFYLLINE_THEATRE_HOLD } from '../core/diabeticWoundBundle';
+import { PENTOXIFYLLINE_THEATRE_CAUTION, PENTOXIFYLLINE_THEATRE_HOLD, theatrePlannedId } from '../core/diabeticWoundBundle';
 import { decodeIcd } from '../../../../data/icd10cm/icd10cm';
 import { ICD10CM_PACKED } from '../../../../data/icd10cm/icd10cm.data';
 
@@ -267,16 +267,52 @@ describe('open fracture', () => {
   });
 });
 
-describe('owner 29 Dec 2026: pentoxifylline held before theatre', () => {
+describe('owner 29 Dec 2026: pentoxifylline held before theatre, only when theatre is planned', () => {
   const dm = { 'core.diabetes': 'oral' } as const;
-  it('open fracture and abdominal wound breakdown: held with the reason; the rest of the set stays', () => {
+  it('open fracture and abdominal wound breakdown, theatre planned: held with the reason; the rest of the set stays', () => {
     for (const [m, a] of [[of, ofAnswers], [ab, abAnswers]] as const) {
-      const t = texts(m, { ...a, ...dm }, 'wound_review', adult({ ageYears: 55 }));
+      const t = texts(m, { ...a, ...dm, [theatrePlannedId(m.id)]: 'yes' }, 'wound_review', adult({ ageYears: 55 }));
       expect(t.filter(x => /pentoxifylline/i.test(x)), m.id).toEqual([PENTOXIFYLLINE_THEATRE_HOLD]);
       expect(PENTOXIFYLLINE_THEATRE_HOLD).toMatch(/restart after surgery when bleeding risk settles/);
       expect(t.some(x => /Vitamin C/.test(x)), m.id).toBe(true);
       expect(t.some(x => /Neurovite Forte/.test(x)), m.id).toBe(true);
     }
+  });
+  it('no theatre planned: prescribed, without the theatre caution', () => {
+    for (const [m, a] of [[of, ofAnswers], [ab, abAnswers]] as const) {
+      const t = texts(m, { ...a, ...dm, [theatrePlannedId(m.id)]: 'no' }, 'wound_review', adult({ ageYears: 55 }));
+      const p = t.filter(x => /pentoxifylline/i.test(x));
+      expect(p.length, m.id).toBe(1);
+      expect(p[0]).not.toBe(PENTOXIFYLLINE_THEATRE_HOLD);
+      expect(p[0]).not.toContain(PENTOXIFYLLINE_THEATRE_CAUTION);
+    }
+  });
+  it('not yet decided or blank: prescribed with the caution to hold if theatre is booked', () => {
+    for (const [m, a] of [[of, ofAnswers], [ab, abAnswers]] as const) {
+      for (const v of ['not_decided', undefined]) {
+        const ans: Record<string, unknown> = { ...a, ...dm };
+        delete ans[theatrePlannedId(m.id)];
+        if (v) ans[theatrePlannedId(m.id)] = v;
+        const p = texts(m, ans as typeof a, 'wound_review', adult({ ageYears: 55 })).filter(x => /pentoxifylline/i.test(x));
+        expect(p.length, `${m.id} ${v}`).toBe(1);
+        expect(p[0], `${m.id} ${v}`).toContain(PENTOXIFYLLINE_THEATRE_CAUTION);
+      }
+    }
+  });
+  it('"Theatre planned?" is asked, must-review, and pre-filled from the stage / depth', () => {
+    for (const m of [of, ab]) {
+      const field = composeTemplate(m, 'wound_review').sections.flatMap(s => s.fields).find(x => x.id === theatrePlannedId(m.id));
+      expect(field, m.id).toBeDefined();
+      expect(m.governance?.mustReview.wound_review).toContain(theatrePlannedId(m.id));
+    }
+    const ofField = composeTemplate(of, 'wound_review').sections.flatMap(s => s.fields).find(x => x.id === theatrePlannedId(of.id))!;
+    expect(ofField.derive!({ [`${of.id}.stage`]: 'awaiting_debridement' })).toBe('yes');
+    expect(ofField.derive!({ [`${of.id}.stage`]: 'outpatient' })).toBe('no');
+    expect(ofField.derive!({})).toBeUndefined();
+    const abField = composeTemplate(ab, 'wound_review').sections.flatMap(s => s.fields).find(x => x.id === theatrePlannedId(ab.id))!;
+    expect(abField.derive!({ [`${ab.id}.breakdown`]: 'evisceration' })).toBe('yes');
+    expect(abField.derive!({ [`${ab.id}.breakdown`]: 'superficial' })).toBe('no');
+    expect(abField.derive!({ [`${ab.id}.breakdown`]: 'fascial' })).toBeUndefined();
   });
   it('other reviews still suggest it', () => {
     const t = texts(sjs, { ...sjsAnswers, ...dm }, 'wound_review', adult({ ageYears: 55 }));

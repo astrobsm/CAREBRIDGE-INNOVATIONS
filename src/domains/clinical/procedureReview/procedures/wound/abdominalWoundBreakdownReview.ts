@@ -21,6 +21,7 @@ import type { ConditionDiagnosis } from '../../condition/types';
 import { effectiveAllergy, type ConditionInputs } from '../../condition/inputs';
 import { RX } from '../../condition/rx';
 import { withGovernance, type MustNotMiss } from '../../governance';
+import { theatrePlannedField } from '../../core/diabeticWoundBundle';
 import { ceftriaxone, ciprofloxacin, metronidazole } from '../limb_hand_burns/dfuAntibiotics';
 
 export const ABDOMINAL_WOUND_REVIEW_ID = 'abdominal_wound_review';
@@ -60,6 +61,11 @@ const CORE: EncounterSection = {
         { value: 'open_abdomen', label: 'Planned open abdomen (laparostomy)' },
       ],
     },
+    // Owner 29 Dec 2026: pentoxifylline (diabetic set) is held only when theatre is planned.
+    theatrePlannedField(ID, a => {
+      const b = breakdownOf(a as EncounterAnswers);
+      return b === 'evisceration' || a[f('necrosis')] === 'fascia' ? 'yes' : b === 'superficial' ? 'no' : undefined;
+    }),
     {
       id: f('fistula'), label: 'Bowel contents in the wound', kind: 'select', important: true,
       options: [
@@ -349,7 +355,7 @@ export const abdominalWoundBreakdownReview: ProcedureModule = withGovernance(def
 }), {
   phases: ['wound_review', 'follow_up'],
   mustReview: {
-    wound_review: [f('operation'), f('post_op_day'), f('breakdown'), f('fistula'), f('infection'), f('necrosis'), f('risk_factors'), f('albumin'), f('care_setting'), f('antibiotic_allergy')],
+    wound_review: [f('operation'), f('post_op_day'), f('breakdown'), f('theatre_planned'), f('fistula'), f('infection'), f('necrosis'), f('risk_factors'), f('albumin'), f('care_setting'), f('antibiotic_allergy')],
     follow_up: [f('breakdown'), f('fistula'), f('infection'), f('fu_progress'), f('care_setting')],
   },
   mustNotMiss: { wound_review: ABDOMINAL_MUST_NOT_MISS, follow_up: ABDOMINAL_MUST_NOT_MISS.filter(m => m.id === 'leak' || m.id === 'fistula') },

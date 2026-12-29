@@ -22,6 +22,7 @@ import { defineConditionModule } from '../../condition/define';
 import type { ConditionDiagnosis } from '../../condition/types';
 import type { ConditionInputs } from '../../condition/inputs';
 import { withGovernance, type MustNotMiss } from '../../governance';
+import { theatrePlannedField } from '../../core/diabeticWoundBundle';
 import { tendonAbxReason, tendonAntibiotics } from '../limb_hand_burns/tendonAntibiotics';
 
 export const OPEN_FRACTURE_REVIEW_ID = 'open_fracture_review';
@@ -69,6 +70,11 @@ const INJURY: EncounterSection = {
   intent: 'Life before limb (ATLS). Photograph the wound once, cover it and splint the limb; do not irrigate or probe it in the emergency department.',
   fields: [
     STAGE_FIELD,
+    // Owner 29 Dec 2026: pentoxifylline (diabetic set) is held only when theatre is planned.
+    theatrePlannedField(ID, a => {
+      const s = stageOf(a as EncounterAnswers);
+      return s === 'awaiting_debridement' || s === 'awaiting_cover' ? 'yes' : s === 'covered' || s === 'outpatient' ? 'no' : undefined;
+    }),
     {
       id: f('bone'), label: 'Bone', kind: 'select', important: true,
       options: [
@@ -381,7 +387,7 @@ export const openFractureReview: ProcedureModule = withGovernance(defineConditio
 }), {
   phases: ['wound_review', 'follow_up'],
   mustReview: {
-    wound_review: [f('stage'), f('bone'), f('side'), f('hours_since'), f('abx_status'), f('mechanism'), f('contamination'), f('gustilo'), f('pulses'), f('sensation'), f('compartment'), f('other_injuries'), f('care_setting'), f('antibiotic_allergy')],
+    wound_review: [f('stage'), f('theatre_planned'), f('bone'), f('side'), f('hours_since'), f('abx_status'), f('mechanism'), f('contamination'), f('gustilo'), f('pulses'), f('sensation'), f('compartment'), f('other_injuries'), f('care_setting'), f('antibiotic_allergy')],
     follow_up: [f('stage'), f('days_since'), f('fri_signs'), f('cover_status'), f('union'), f('care_setting')],
   },
   mustNotMiss: { wound_review: OPEN_FRACTURE_MUST_NOT_MISS, follow_up: OPEN_FRACTURE_MUST_NOT_MISS.filter(m => m.id === 'compartment' || m.id === 'vascular') },
