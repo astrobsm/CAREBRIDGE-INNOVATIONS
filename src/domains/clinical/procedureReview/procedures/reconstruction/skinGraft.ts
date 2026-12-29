@@ -392,9 +392,9 @@ const followUp: PlanRule = ctx => {
     isOneOf(a, f('scar'), 'hypertrophic') && { problem: { treatment: [L('Silicone gel or sheet 12–24 hours a day for at least 2–3 months, massage, and pressure garments for burn scars; intralesional triamcinolone if it persists', 'Hypertrophic scar (Monstrey 2014 scar management guidelines)')] } },
     isOneOf(a, f('scar'), 'keloid') && { problem: { treatment: [L('Keloid: intralesional triamcinolone series (Keloid Care pathway); do not excise without adjuvant treatment', 'Keloid (Monstrey 2014)')] } },
     isOneOf(a, f('garment'), 'not_using') && { counselling: [P('Pressure garment', 'Why the garment must be worn most of the day, how to wash it, and when to return for refitting.', 'Garment prescribed but not worn')] },
-    isOneOf(a, f('sun_protection'), 'no') && { counselling: [P('Sun protection', 'Cover the graft and donor site or use SPF 30+ sunscreen for at least 12 months — grafts darken readily in the sun.', 'Not protecting from sun (procedure education record)')] },
+    isOneOf(a, f('sun_protection'), 'no') && { counselling: [P('Sun protection', 'Cover the graft and donor site or use SPF 50+ sunscreen for at least 12 months — grafts darken readily in the sun.', 'Not protecting from sun (procedure education record)')] },
     { general: [G('Patient education',
-      L('Protect the graft and donor site from sun for at least 12 months (clothing, SPF 30+ sunscreen)', 'Grafts and donor sites pigment in the sun (procedure education record)'),
+      L('Protect the graft and donor site from sun for at least 12 months (clothing, SPF 50+ sunscreen)', 'Grafts and donor sites pigment in the sun (procedure education record)'),
       L('Moisturise twice daily and massage once healed — grafts have no sweat or oil glands', 'Graft dryness'),
     )] },
     (isOneOf(a, f('itch'), 'troublesome')) && { general: [G('Analgesia', isUnder(ctx.patient, 2, ctx.module)

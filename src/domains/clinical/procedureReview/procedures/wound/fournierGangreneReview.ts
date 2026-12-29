@@ -1,5 +1,5 @@
 /**
- * Fournier's gangrene review — a condition review (DRAFT, owner request
+ * Fournier's gangrene review — a condition review (owner-confirmed 29 Dec 2026; request
  * 28 Dec 2026). Opened from "Open with this patient".
  *
  * Fournier's gangrene is a necrotising soft-tissue infection of the
@@ -9,7 +9,7 @@
  * hour-1 sepsis bundle, debridement and re-look, staged reconstruction —
  * with the site fixed to the perineum. Where the patient is in the pathway
  * (before theatre, between debridements, reconstruction) decides which part
- * runs. New here, and DRAFT: the Fournier's Gangrene Severity Index (Laor
+ * runs. New here (owner-confirmed): the Fournier's Gangrene Severity Index (Laor
  * 1995), the perineal extent and structures questions, the urology /
  * colorectal / gynaecology lines, the reconstruction line and the
  * must-not-miss list. The empirical IV antibiotics are the owner-confirmed
@@ -137,7 +137,7 @@ const RECON: EncounterSection = {
   fields: NSTI_PARTS.RECON.fields.map(x => when(A.field(x), 'reconstruction')),
 };
 
-// ── FGSI (Laor 1995) — DRAFT ────────────────────────────────────────────────
+// ── FGSI (Laor 1995) ────────────────────────────────────────────────
 
 type Band = [number, number][];
 /** [lower bound, points], highest first; below the last bound scores `floor`. */
@@ -184,7 +184,7 @@ export const fgsiScore: ScoreRule = ({ phase, answers }): ComputedScore | null =
   const pts = fgsiPoints(fgsiValues(answers));
   const keys = Object.keys(pts) as (keyof typeof pts)[];
   const missing = keys.filter(k => pts[k] == null).map(k => FGSI_LABELS[k]);
-  const source = 'Laor E, Palmer LS, Tolia BM, et al. Outcome prediction in patients with Fournier\'s gangrene. J Urol 1995;154:89-92 (DRAFT, not yet owner-confirmed)';
+  const source = 'Laor E, Palmer LS, Tolia BM, et al. Outcome prediction in patients with Fournier\'s gangrene. J Urol 1995;154:89-92';
   const base = { id: f('fgsi'), name: 'Fournier\'s Gangrene Severity Index', abbreviation: 'FGSI', max: 36, source };
   if (missing.length === keys.length) return null;
   if (missing.length) return { ...base, total: null, band: null, incomplete: missing };
@@ -247,7 +247,7 @@ const care: PlanRule = ctx => {
   const sex = ctx.patient.sex;
   const extent = chosen(a, f('areas'));
   const struct = chosen(a, f('structures'));
-  const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+  const why = (t: string) => `${t} (${BASIS})`;
   if (!s) return { problem: { treatment: [L('Record where the patient is in the pathway (before theatre, between debridements, or reconstruction): the plan depends on it', 'Stage not recorded', 'urgent')] } };
   const anorectal = isOneOf(a, f('origin'), 'anorectal') || struct.includes('anal_sphincter') || struct.includes('rectum');
   const lines: RuleLine[] = [];
@@ -280,17 +280,17 @@ const care: PlanRule = ctx => {
   if (!isOneOf(a, 'core.diabetes', 'diet', 'oral', 'insulin', 'none')) inv.push(L('HbA1c and glucose: diabetes is the commonest predisposition', why('Diabetes not recorded')));
   if (!chosen(a, 'core.immune').length) inv.push(L('Offer an HIV test (with consent) and review other immunosuppression', why('Immune status not recorded')));
   const fgsi = ctx.scores[f('fgsi')];
-  if (fgsi?.total != null && fgsi.total > 9) refs.push(L('Critical care review now', `FGSI ${fgsi.total} (above 9; Laor 1995; DRAFT)`, 'urgent'));
+  if (fgsi?.total != null && fgsi.total > 9) refs.push(L('Critical care review now', `FGSI ${fgsi.total} (above 9; Laor 1995)`, 'urgent'));
   return { problem: { treatment: lines, referrals: refs, investigations: inv } };
 };
 
 const counselling: PlanRule = ctx => (ctx.phase === 'wound_review' && stageOf(ctx.answers) === 'before_theatre' ? { counselling: [
-  P('Fournier\'s gangrene', 'This is a fast-spreading infection of the skin around the private parts. It needs an operation today to remove dead tissue, usually more than one, and a drip of strong antibiotics. A catheter, and sometimes a temporary bag for the bowel, keep the wound clean. The wound is closed or grafted later.', `${BASIS} (DRAFT)`),
+  P('Fournier\'s gangrene', 'This is a fast-spreading infection of the skin around the private parts. It needs an operation today to remove dead tissue, usually more than one, and a drip of strong antibiotics. A catheter, and sometimes a temporary bag for the bowel, keep the wound clean. The wound is closed or grafted later.', BASIS),
 ] } : null);
 
 const goalsLine: PlanRule = A.rule(NSTI_PARTS.rules.goals);
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ───────────────────────────────────────────────────
 
 export const FOURNIER_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'torsion', diagnosis: 'Testicular torsion or epididymo-orchitis', ask: 'sudden testicular pain, a high-riding or tender testis, with no skin necrosis, crepitus or spreading cellulitis?',

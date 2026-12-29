@@ -9,7 +9,8 @@
  *
  * WORDING: CONDITION_HANDOUT_WORDING_CONFIRMED per condition. The owner
  * confirmed the English wording of the venous leg ulcer, cellulitis, burns
- * and keloid handouts on 27 Dec 2026; the others are still DRAFT. The Pidgin, Igbo, Yoruba and Hausa text was not written by a
+ * and keloid handouts on 27 Dec 2026, and the hidradenitis, Fournier's, scalp
+ * tumour and albinism handouts on 29 Dec 2026; the others are still DRAFT. The Pidgin, Igbo, Yoruba and Hausa text was not written by a
  * fluent speaker: each printed handout says "Have a fluent speaker check
  * this before use."
  */
@@ -46,7 +47,8 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
  */
 export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, boolean> = {
   dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: true, cellulitis: true, burns: true, keloid: true,
-  hs: false, fournier: false, scalp_tumour: false, albinism_skin: false,
+  // Stage 1 of the owner's 12 reviews: English wording owner-confirmed 29 Dec 2026.
+  hs: true, fournier: true, scalp_tumour: true, albinism_skin: true,
   sjs_ten: false, drug_reaction: false, abdominal_wound: false, open_fracture: false,
 };
 

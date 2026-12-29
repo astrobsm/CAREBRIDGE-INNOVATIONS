@@ -704,6 +704,12 @@ export interface StoredProcedureReview {
   signedBy?: string;
   signedByName?: string;
   signedAt?: string;
+  /**
+   * Review governance (owner, 29 Dec 2026): the must-review items and treatment
+   * gaps still open when a junior submitted the review for approval. Shown to
+   * the approving consultant; signing still needs every one closed.
+   */
+  openAtSubmission?: { kind: 'must_review' | 'treatment_gap'; id: string; label: string; sectionTitle?: string }[];
   errorReason?: string;
   /** Set when the plan was submitted for consultant approval. */
   scribePlanId?: string;

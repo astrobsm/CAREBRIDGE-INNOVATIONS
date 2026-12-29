@@ -3,7 +3,8 @@
  * must-review items still open and the treatment gaps in the plan; each can
  * be opened ("Go to"), marked not applicable / not available with a reason,
  * or (a gap) declined with a reason. Signing waits until the list is empty;
- * a draft can always be saved. Pure presentation: the gate is worked out by
+ * a draft can always be saved, and a junior may submit it for consultant
+ * approval with items still open (the list goes with the submission). Pure presentation: the gate is worked out by
  * procedureReview/governance.signingGate.
  */
 import React, { useState } from 'react';
@@ -44,7 +45,7 @@ const SigningGatePanel: React.FC<Props> = ({ items, answers, locked, labelOf, on
       ) : (
         <p className="text-sm font-semibold text-green-900 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Everything that must be reviewed has been reviewed</p>
       )}
-      {items.length > 0 && <p className="text-xs text-amber-800">Answer each item, or mark it not applicable or not available with a reason. A treatment gap is fixed in the plan, or declined with a reason. You can save a draft at any time. (DRAFT wording)</p>}
+      {items.length > 0 && <p className="text-xs text-amber-800">Answer each item, or mark it not applicable or not available with a reason. A treatment gap is fixed in the plan, or declined with a reason. You can save a draft at any time.</p>}
       <ul className="space-y-2">
         {items.map(it => (
           <li key={`${it.kind}:${it.id}`} className="bg-white rounded-lg border border-amber-100 p-2 text-sm">

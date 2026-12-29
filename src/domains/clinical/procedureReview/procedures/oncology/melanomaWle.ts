@@ -561,7 +561,7 @@ const followUp: PlanRule = ctx => {
 const education: PlanRule = ctx => ({
   general: [G('Patient education',
     L('Teach self-examination of the skin, the scar, the in-transit route and the lymph nodes, with written instructions', 'Self-examination finds many recurrences (NICE NG14; NCCN)'),
-    ...(isOneOf(ctx.answers, f('site'), 'plantar', 'subungual') ? [] : [L('Sun protection: shade, clothing, hat, SPF 30+ sunscreen; no sunbeds', 'Lower further UV damage (NICE NG34)')]),
+    ...(isOneOf(ctx.answers, f('site'), 'plantar', 'subungual') ? [] : [L('Sun protection: shade, clothing, hat, SPF 50+ sunscreen; no sunbeds', 'Lower further UV damage (NICE NG34)')]),
   )],
 });
 

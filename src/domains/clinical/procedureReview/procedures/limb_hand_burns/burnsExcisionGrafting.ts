@@ -699,7 +699,7 @@ const followUpRule: PlanRule = ctx => {
   if (trauma.includes('appearance') || trauma.includes('school_work')) {
     parts.push({ general: [G('Psychology and wellbeing', L('Appearance and social-reintegration support: camouflage advice, peer / burn-survivor groups, school or workplace re-entry planning', trauma.includes('school_work') ? 'Not back at school / work' : 'Appearance distress'))] });
   }
-  parts.push({ general: [G('Patient education', L('Protect healed burns and grafts from sun for at least a year (clothing, hat, SPF 30+); moisturise healed skin twice daily', 'Healed burns pigment and dry easily (ISBI 2018)'))] });
+  parts.push({ general: [G('Patient education', L('Protect healed burns and grafts from sun for at least a year (clothing, hat, SPF 50+); moisturise healed skin twice daily', 'Healed burns pigment and dry easily (ISBI 2018)'))] });
   if (isOneOf(a, f('safeguarding_fu'), 'outstanding')) {
     parts.push({ problem: { referrals: [L('Contact the safeguarding lead before the next appointment; do not close follow-up while the concern is unresolved', 'Safeguarding plan outstanding', 'urgent')] } });
   }

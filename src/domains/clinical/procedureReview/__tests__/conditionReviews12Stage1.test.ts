@@ -1,5 +1,5 @@
 /**
- * The owner's 12 condition reviews, stage 1 (28 Dec 2026, DRAFT): hidradenitis
+ * The owner's 12 condition reviews, stage 1 (28 Dec 2026; owner-confirmed 29 Dec 2026): hidradenitis
  * suppurativa, Fournier's gangrene, scalp tumour, skin cancer in albinism —
  * and the review governance framework (must-review gate, must-not-miss,
  * whole-patient screen, missed-treatment check, "More detail" sections).
@@ -71,15 +71,15 @@ const young = adult({ ageYears: 24, sex: 'female' });
 // ── Registration, catalog, handouts ─────────────────────────────────────────
 
 describe('stage 1: registration', () => {
-  it('registers the four reviews as governed condition modules with chips, DRAFT (not owner-confirmed)', () => {
+  it('registers the four reviews as governed condition modules with chips, owner-confirmed 29 Dec 2026', () => {
     for (const [m, chip] of ALL) {
       expect(getModule(m.id)?.condition?.chipLabel, m.id).toBe(chip);
       expect(getModule(m.id)?.governance, m.id).toBeTruthy();
       const entry = CONDITION_REVIEWS.find(c => c.moduleId === m.id);
-      expect(entry?.built && entry.ownerConfirmed === null, m.id).toBe(true);
+      expect(entry?.built && entry.ownerConfirmed === '2026-12-29', m.id).toBe(true);
     }
     expect(conditionReviewLinks('P').map(l => l.label)).toEqual(expect.arrayContaining(ALL.map(([, c]) => c)));
-    expect(GOVERNANCE_CONFIRMED).toBe(false);
+    expect(GOVERNANCE_CONFIRMED).toBe(true);
   });
   it('carries forward at follow-up (FU_MODULES) with "Since the last review"', () => {
     for (const [m] of ALL) {
@@ -87,11 +87,11 @@ describe('stage 1: registration', () => {
       expect(composeTemplate(m, 'follow_up').sections.map(s => s.title), m.id).toContain('Since the last review');
     }
   });
-  it('has a DRAFT handout in every language, large print by default for albinism', () => {
+  it('has a handout in every language (English owner-confirmed), large print by default for albinism', () => {
     const keys = { [HS_REVIEW_ID]: 'hs', [FOURNIER_REVIEW_ID]: 'fournier', [SCALP_REVIEW_ID]: 'scalp_tumour', [ALBINISM_REVIEW_ID]: 'albinism_skin' } as const;
     for (const [id, key] of Object.entries(keys)) {
       expect(CONDITION_HANDOUT_MODULES[id]).toBe(key);
-      expect(CONDITION_HANDOUT_WORDING_CONFIRMED[key]).toBe(false);
+      expect(CONDITION_HANDOUT_WORDING_CONFIRMED[key]).toBe(true);
       for (const l of ['en', 'pcm', 'ig', 'yo', 'ha'] as const) {
         const t = CONDITION_TEXT[key][l];
         expect(t.title && t.what, `${key} ${l}`).toBeTruthy();
@@ -202,6 +202,18 @@ describe('Fournier\'s gangrene', () => {
   });
 });
 
+describe('scalp tumour must-not-miss (owner, 29 Dec 2026)', () => {
+  it('keeps the four and adds metastasis, Marjolin ulcer and lymphoma / Merkel, each with its question and action', () => {
+    const ids = mustReviewIds(scalp, 'wound_review');
+    for (const x of ['dfsp', 'angiosarcoma', 'melanoma', 'calvarial', 'metastasis', 'marjolin', 'lymphoma_merkel']) expect(ids).toContain(mustNotMissId(SCALP_REVIEW_ID, x));
+    const fields = composeTemplate(scalp, 'wound_review').sections.flatMap(s => s.fields);
+    const text = (x: string) => JSON.stringify(fields.find(f => f.id === mustNotMissId(SCALP_REVIEW_ID, x)));
+    expect(text('metastasis')).toMatch(/breast, lung, kidney/);
+    expect(text('marjolin')).toMatch(/burn scar/);
+    expect(text('lymphoma_merkel')).toMatch(/red-violet nodule/);
+  });
+});
+
 describe('scalp tumour', () => {
   it('runs the excision module\'s work-up and margin rules at the first review, and hands off to scalp reconstruction', () => {
     const t = texts(scalp, scalpAnswers);
@@ -305,7 +317,7 @@ describe('governance: the signing gate', () => {
     expect(gate(scalp, a)).toEqual([]);
   });
   it('the 9 existing reviews are not governed yet (stage 4)', () => {
-    for (const c of CONDITION_REVIEWS.filter(x => x.ownerConfirmed)) expect(getModule(c.moduleId)?.governance, c.moduleId).toBeUndefined();
+    for (const c of CONDITION_REVIEWS.filter(x => x.ownerConfirmed === '2026-12-27')) expect(getModule(c.moduleId)?.governance, c.moduleId).toBeUndefined();
   });
 });
 
