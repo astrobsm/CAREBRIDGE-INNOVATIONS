@@ -27,6 +27,8 @@ import { L, P } from '../../ruleKit';
 import { RX, type RxSpec } from '../../condition/rx';
 import { namespaceAdapter } from '../../condition/adapt';
 import { defineConditionModule } from '../../condition/define';
+import { withGovernance } from '../../governance';
+import { GOVERNANCE_NINE } from '../../condition/governanceNine';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT } from '../../condition/shared';
 import type { ConditionDiagnosis } from '../../condition/types';
 import { readConditionInputs } from '../../condition/inputs';
@@ -200,10 +202,12 @@ const base: ProcedureModule = {
   ],
 };
 
-export const keloidScarReview: ProcedureModule = defineConditionModule(base, {
+const ungoverned: ProcedureModule = defineConditionModule(base, {
   chipLabel: 'Keloid / hypertrophic scar',
   phases: ['wound_review', 'follow_up'],
   diagnoses: keloidDiagnoses,
   diabetes: diabetesRecorded,
 });
 
+/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+export const keloidScarReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['keloid_scar_review']);

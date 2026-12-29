@@ -11,7 +11,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, CheckCircle2, CornerDownRight, Undo2 } from 'lucide-react';
 import type { EncounterAnswers } from '../../data/encounterModel';
 import {
-  GAP_PREFIX, SKIP_LABEL, SKIP_PREFIX, readSkip, type GateItem, type SkipKind, type SkipMark,
+  GAP_PREFIX, GOVERNANCE_DRAFT_NOTE, SKIP_LABEL, SKIP_PREFIX, readSkip, type GateItem, type SkipKind, type SkipMark,
 } from '../../procedureReview/governance';
 
 interface Props {
@@ -23,9 +23,11 @@ interface Props {
   onMark: (fieldId: string, mark: SkipMark | null) => void;
   onDecline: (gapId: string, reason: string | null) => void;
   onJump: (item: GateItem) => void;
+  /** This review's lists await the owner's sign-off. */
+  draft?: boolean;
 }
 
-const SigningGatePanel: React.FC<Props> = ({ items, answers, locked, labelOf, onMark, onDecline, onJump }) => {
+const SigningGatePanel: React.FC<Props> = ({ items, answers, locked, labelOf, onMark, onDecline, onJump, draft }) => {
   const [reason, setReason] = useState<Record<string, string>>({});
   const marked = Object.keys(answers).filter(k => k.startsWith(SKIP_PREFIX)).map(k => k.slice(SKIP_PREFIX.length)).filter(id => readSkip(answers, id));
   const declined = Object.entries(answers).filter(([k, v]) => k.startsWith(GAP_PREFIX) && typeof v === 'string' && v.trim());
@@ -45,6 +47,7 @@ const SigningGatePanel: React.FC<Props> = ({ items, answers, locked, labelOf, on
       ) : (
         <p className="text-sm font-semibold text-green-900 flex items-center gap-1.5"><CheckCircle2 className="w-4 h-4" /> Everything that must be reviewed has been reviewed</p>
       )}
+      {draft && <p className="text-xs text-gray-600" data-testid="signing-gate-draft">{GOVERNANCE_DRAFT_NOTE}</p>}
       {items.length > 0 && <p className="text-xs text-amber-800">Answer each item, or mark it not applicable or not available with a reason. A treatment gap is fixed in the plan, or declined with a reason. You can save a draft at any time.</p>}
       <ul className="space-y-2">
         {items.map(it => (

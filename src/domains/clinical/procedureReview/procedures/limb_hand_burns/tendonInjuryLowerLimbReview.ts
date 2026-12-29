@@ -32,6 +32,8 @@ import type { PlanContext, PlanRule, ProcedureModule, RuleLine } from '../../typ
 import { answered, chosen, hasAny, isOneOf, isYes, numOf, YES_NO } from '../../core/answers';
 import { G, L, P } from '../../ruleKit';
 import { defineConditionModule } from '../../condition/define';
+import { withGovernance } from '../../governance';
+import { GOVERNANCE_NINE } from '../../condition/governanceNine';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT } from '../../condition/shared';
 import type { ConditionDiagnosis } from '../../condition/types';
 import { tendonAbxReason, tendonAntibiotics, type TendonAbxInput, type TendonWoundKind } from './tendonAntibiotics';
@@ -500,7 +502,7 @@ const base: ProcedureModule = {
   },
 };
 
-export const tendonInjuryLowerLimbReview: ProcedureModule = defineConditionModule(base, {
+const ungoverned: ProcedureModule = defineConditionModule(base, {
   chipLabel: 'Tendon injury – lower limb',
   phases: ['wound_review', 'follow_up'],
   diagnoses: tendonLowerDiagnoses,
@@ -509,3 +511,6 @@ export const tendonInjuryLowerLimbReview: ProcedureModule = defineConditionModul
   immobilisation: lowerLimbImmobilisation,
   stockingsUnsafe: ctx => (lowerLimbImmobilisation(ctx) ? 'the injured leg is in a boot, cast or brace' : null),
 });
+
+/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+export const tendonInjuryLowerLimbReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['tendon_injury_lower_limb_review']);

@@ -31,13 +31,15 @@ import { emptyCounselling } from '../consent';
 import { approveRecord, draftRecord } from '../dressingProtocol';
 import { DFU_MODULE_ID } from '../procedures/limb_hand_burns/diabeticFootUlcerReview';
 import { getModule } from '../registry';
-import { planFor, adult } from './fixtures';
+import { planFor, adult, contextFor } from './fixtures';
+import { composeTemplate } from '../engine';
+import { signingGate, withGapDecline, withSkip } from '../governance';
 import type { ReviewDocument } from '../pdf';
 
 const D = (x: string) => `${DFU_MODULE_ID}.${x}`;
 
 /** A fictional 55-year-old woman with an infected diabetic forefoot ulcer and iron deficiency. */
-const answers: EncounterAnswers = {
+const base: EncounterAnswers = {
   'core.wound_chronicity': 'chronic', 'core.wound_aetiology': 'diabetic', 'core.wound_site': 'Left big toe', 'core.wound.duration': '2_6w',
   'core.wound_tissue': ['slough'], 'core.wound_exudate': 'light',
   'core.weight_kg': 55, 'core.height_cm': 175, 'core.renal': 'normal', 'core.anticoagulant': ['none'],
@@ -47,6 +49,18 @@ const answers: EncounterAnswers = {
   [D('platelets')]: 250, [D('creatinine')]: 70, [D('diabetes_type')]: 'type_2', [D('side')]: 'left', [D('region')]: 'forefoot',
   [D('ulcer_depth')]: 'fat', [D('infection_grade')]: '3', [D('monofilament')]: 'lost', [D('offloading')]: 'none',
 };
+
+/** The review governance (stage 4) blocks signing until each item is settled: mark the rest "not available" for the test. */
+const settled = (a: EncounterAnswers): EncounterAnswers => {
+  const m = getModule(DFU_MODULE_ID)!;
+  let out = a;
+  for (let i = 0; i < 3; i++) {
+    const open = signingGate({ module: m, phase: 'wound_review', answers: contextFor(m, 'wound_review', out, adult()).answers, plan: planFor(m, 'wound_review', out, adult()).plan, sections: composeTemplate(m, 'wound_review').sections });
+    for (const o of open) out = o.kind === 'must_review' ? withSkip(out, o.id, { kind: 'not_available', reason: 'test' }) : withGapDecline(out, o.id, 'test');
+  }
+  return out;
+};
+const answers: EncounterAnswers = settled(base);
 
 const consultant = { id: 'u-cons', role: 'consultant', firstName: 'Ada', lastName: 'Test', hospitalId: 'h1' } as unknown as User;
 const officer = { id: 'u-ho', role: 'house_officer', firstName: 'Ben', lastName: 'Test', hospitalId: 'h1' } as unknown as User;

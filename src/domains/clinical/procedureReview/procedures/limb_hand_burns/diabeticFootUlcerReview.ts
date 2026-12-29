@@ -25,6 +25,8 @@ import { answered, isOneOf, numOf, YES_NO } from '../../core/answers';
 import { G, L, P } from '../../ruleKit';
 import { namespaceAdapter } from '../../condition/adapt';
 import { defineConditionModule } from '../../condition/define';
+import { withGovernance } from '../../governance';
+import { GOVERNANCE_NINE } from '../../condition/governanceNine';
 import type { ConditionDiagnosis } from '../../condition/types';
 import { NSAID_BLOCK_TEXT, nsaidBlockAlways, OSTEO_TYPE_OPTIONS, osteoTypeOf } from '../../condition/shared';
 import { DIABETIC_FOOT_PARTS as DF, diabeticFootDebridement } from './diabeticFootDebridement';
@@ -243,7 +245,7 @@ const largeOrDeep = (ctx: PlanContext) =>
   || isOneOf(ctx.answers, f('wagner'), '2', '3', '4', '5')
   || (numOf(ctx.answers, 'core.wound_area') ?? 0) >= 10;
 
-export const diabeticFootUlcerReview: ProcedureModule = defineConditionModule(base, {
+const ungoverned: ProcedureModule = defineConditionModule(base, {
   chipLabel: 'Diabetic foot ulcer',
   phases: ['wound_review', 'follow_up'],
   diagnoses: dfuDiagnoses,
@@ -256,3 +258,6 @@ export const diabeticFootUlcerReview: ProcedureModule = defineConditionModule(ba
   diabetes: () => true,
   heavyExudate: ctx => isOneOf(ctx.answers, 'core.wound_exudate', 'heavy'),
 });
+
+/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+export const diabeticFootUlcerReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['diabetic_foot_ulcer_review']);

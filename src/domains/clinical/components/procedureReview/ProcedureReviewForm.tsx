@@ -762,7 +762,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
             </div>
           )}
           {governed && (
-            <SigningGatePanel items={gate} answers={answers} locked={locked} labelOf={labelOfField}
+            <SigningGatePanel items={gate} answers={answers} locked={locked} labelOf={labelOfField} draft={!!module.governance?.draft}
               onMark={(id, m) => setAnswers(a => withSkip(a, id, m))}
               onDecline={(id, r) => setAnswers(a => withGapDecline(a, id, r))}
               onJump={jumpTo} />
