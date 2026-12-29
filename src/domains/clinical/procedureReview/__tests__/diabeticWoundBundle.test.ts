@@ -11,7 +11,7 @@ import type { PlanLine } from '../../scribe/scribePlan';
 import { PROCEDURE_MODULES, getModule } from '../registry';
 import { planFor, adult } from './fixtures';
 import { getDrugById } from '../../../../data/bnfDrugDatabase';
-import { DIABETIC_WOUND_DRUG_IDS, DIABETIC_WOUND_WHY } from '../core/diabeticWoundBundle';
+import { DIABETIC_WOUND_DRUG_IDS, DIABETIC_WOUND_WHY, PENTOXIFYLLINE_HELD_BEFORE_THEATRE_MODULE_IDS, PENTOXIFYLLINE_THEATRE_HOLD } from '../core/diabeticWoundBundle';
 
 const WOUND_MODULES = PROCEDURE_MODULES.filter(m => m.phases.includes('wound_review'));
 const dmLines = (m: ProcedureModule, a: EncounterAnswers, p: ReviewPatient = adult()) => {
@@ -35,7 +35,10 @@ describe('diabetic wound support set', () => {
     const patient = adult({ comorbidities: ['Type 2 diabetes mellitus'] });
     const missing = WOUND_MODULES.filter(m => {
       const { lines } = dmLines(m, {}, patient);
-      return DIABETIC_WOUND_DRUG_IDS.some(id => rxOf(lines, id).length !== 1);
+      // Owner 29 Dec 2026: pentoxifylline is held before theatre in these reviews (a hold line, not a prescription).
+      const held = (PENTOXIFYLLINE_HELD_BEFORE_THEATRE_MODULE_IDS as readonly string[]).includes(m.id);
+      if (held && !lines.some(l => l.text === PENTOXIFYLLINE_THEATRE_HOLD)) return true;
+      return DIABETIC_WOUND_DRUG_IDS.some(id => rxOf(lines, id).length !== (held && id === 'pentoxifylline' ? 0 : 1));
     }).map(m => m.id);
     expect(missing).toEqual([]);
   });

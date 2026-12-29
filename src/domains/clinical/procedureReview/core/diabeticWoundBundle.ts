@@ -17,6 +17,9 @@
  *   - pentoxifylline with active or recent bleeding, a clotting disorder, a
  *     bleeding history or a high bleeding score (BNF: contraindicated in
  *     haemorrhage);
+ *   - pentoxifylline before theatre in the open fracture and abdominal wound
+ *     breakdown reviews (owner 29 Dec 2026: bleeding risk; restart after
+ *     surgery when the bleeding risk settles; the rest of the set stays);
  *   - vitamin A in pregnancy, possible pregnancy, or a woman (or patient of
  *     unrecorded sex) aged 15-49 whose pregnancy status is not recorded
  *     (owner: held in pregnancy; teratogenic above 10,000 IU a day).
@@ -67,6 +70,14 @@ const ASTYFER: RxSpec = { name: 'Astyfer', drugId: 'astyfer', dose: '1 capsule',
 const PENTOXIFYLLINE: RxSpec = { name: 'Pentoxifylline', drugId: 'pentoxifylline', dose: '400 mg', route: 'oral', frequency: 'tds', duration: '3 weeks' };
 const NEUROVITE: RxSpec = { name: 'Neurovite Forte', drugId: 'neurovite_forte', dose: '1 tablet', route: 'oral', frequency: 'bd', duration: '3 weeks', note: NEUROVITE_CAUTION };
 
+/**
+ * Reviews of acute surgical wounds going to theatre: pentoxifylline is held
+ * before theatre (owner 29 Dec 2026, answer to PR #284).
+ */
+export const PENTOXIFYLLINE_HELD_BEFORE_THEATRE_MODULE_IDS = ['open_fracture_review', 'abdominal_wound_review'] as const;
+
+export const PENTOXIFYLLINE_THEATRE_HOLD = 'Pentoxifylline held before theatre (bleeding risk): restart after surgery when bleeding risk settles';
+
 /** The record facts the set needs (core/recordFacts.ts). */
 export interface BundleRecordFacts { diabetes: boolean; advancedRenal: boolean; anticoagulant: boolean; pregnant: boolean }
 
@@ -105,6 +116,9 @@ export function pentoxifyllineLine(ctx: PlanContext, rec: BundleRecordFacts, spe
   ];
   if (bleedingReasons.length) {
     return L(`Pentoxifylline withheld: ${bleedingReasons.join(', ')} (contraindicated with bleeding)`, `${why}; BNF`);
+  }
+  if (ctx.phase === 'wound_review' && (PENTOXIFYLLINE_HELD_BEFORE_THEATRE_MODULE_IDS as readonly string[]).includes(ctx.module.id)) {
+    return L(PENTOXIFYLLINE_THEATRE_HOLD, `${why}; owner 29 Dec 2026`);
   }
   const anticoag = chosen(a, 'core.anticoagulant').some(d => d !== 'none') || rec.anticoagulant || !!ci?.anticoagulated;
   const lowClearance = (ci?.crcl != null && ci.crcl < 30) || isOneOf(a, 'core.renal', 'ckd_4_5', 'dialysis') || rec.advancedRenal;

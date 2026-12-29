@@ -1,6 +1,6 @@
 /**
  * Abdominal wound breakdown / burst abdomen review — a condition review
- * (DRAFT, owner request 28 Dec 2026). Opened from "Open with this patient".
+ * (owner request 28 Dec 2026; owner-confirmed 29 Dec 2026). Opened from "Open with this patient".
  *
  * Superficial wound breakdown, fascial dehiscence, evisceration (burst
  * abdomen) and the planned open abdomen, with the enteric fistula, the
@@ -9,7 +9,7 @@
  * outputs (Caprini, fluids, nutrition, paracetamol), the antibiotic
  * prescription builders of the diabetic foot engine (dfuAntibiotics.ts), the
  * NPWT review (handoff, its contraindications) and the review governance.
- * New here, and DRAFT: the breakdown questions and rules, the fistula lines,
+ * New here (and owner-confirmed 29 Dec 2026): the breakdown questions and rules, the fistula lines,
  * the codes and the must-not-miss list.
  */
 import type { EncounterAnswers, EncounterSection } from '../../../data/encounterModel';
@@ -27,7 +27,7 @@ export const ABDOMINAL_WOUND_REVIEW_ID = 'abdominal_wound_review';
 const ID = ABDOMINAL_WOUND_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 const BASIS = 'WHO / NICE NG125 surgical site infection; WSES open abdomen 2018; ESCP / ASCRS enterocutaneous fistula (SNAP); van Ramshorst 2010';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 // ── Questions ───────────────────────────────────────────────────────────────
 
@@ -257,7 +257,7 @@ const counselling: PlanRule = ctx => (ctx.phase === 'wound_review' ? { counselli
   P('Wound breakdown', 'Your operation wound has opened. We will clean it and dress it, and treat what made it open. It will heal from the bottom up over some weeks; a hernia (bulge) can follow and can be repaired later.', why('Patient information')),
 ] } : null);
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ─────────────────────────────────────────────────────────
 
 export const ABDOMINAL_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'fascial', diagnosis: 'Fascial dehiscence behind a "superficial" breakdown', ask: 'a gush of salmon-pink fluid, a gap felt in the fascia on gentle probing, or bowel loops seen or felt?',

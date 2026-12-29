@@ -1,5 +1,5 @@
 /**
- * The owner's 12 condition reviews, stage 2 (29 Dec 2026, DRAFT):
+ * The owner's 12 condition reviews, stage 2 (29 Dec 2026, owner-confirmed 29 Dec 2026):
  * Stevens-Johnson syndrome / TEN, drug reaction / skin wound care, abdominal
  * wound breakdown and open fracture. Fictional patients only.
  */
@@ -19,6 +19,7 @@ import { SJS_REVIEW_ID, aldenParts, classOf, scortenParts, sjsTenReview as sjs }
 import { DRUG_REACTION_REVIEW_ID, drugReactionReview as dr, naranjoPoints, regiscarPoints } from '../procedures/wound/drugReactionReview';
 import { ABDOMINAL_WOUND_REVIEW_ID, abdominalWoundBreakdownReview as ab } from '../procedures/wound/abdominalWoundBreakdownReview';
 import { OPEN_FRACTURE_REVIEW_ID, messPoints, openFractureCodes, openFractureReview as of } from '../procedures/trauma/openFractureReview';
+import { PENTOXIFYLLINE_THEATRE_HOLD } from '../core/diabeticWoundBundle';
 import { decodeIcd } from '../../../../data/icd10cm/icd10cm';
 import { ICD10CM_PACKED } from '../../../../data/icd10cm/icd10cm.data';
 
@@ -67,23 +68,23 @@ const ofAnswers: EncounterAnswers = {
 // ── Registration, catalog, handouts ─────────────────────────────────────────
 
 describe('stage 2: registration', () => {
-  it('registers the four reviews as governed condition modules with chips, DRAFT (not owner-confirmed)', () => {
+  it('registers the four reviews as governed condition modules with chips, owner-confirmed 29 Dec 2026', () => {
     for (const [m, chip] of ALL) {
       expect(getModule(m.id)?.condition?.chipLabel, m.id).toBe(chip);
       expect(getModule(m.id)?.governance?.wholePatient, m.id).toBe(true);
       const entry = CONDITION_REVIEWS.find(c => c.moduleId === m.id);
-      expect(entry?.built && entry.ownerConfirmed === null, m.id).toBe(true);
+      expect(entry?.built && entry.ownerConfirmed === '2026-12-29', m.id).toBe(true);
       expect(entry?.label, m.id).toBe(chip);
       expect(Object.values(FU_MODULES), m.id).toContain(m.id);
     }
     expect(conditionReviewLinks('P').map(l => l.label)).toEqual(expect.arrayContaining(ALL.map(([, c]) => c)));
     expect(of.group).toBe('trauma');
   });
-  it('has a DRAFT handout in every language, the same number of lines in each', () => {
+  it('has a handout in every language (English owner-confirmed), the same number of lines in each', () => {
     const keys = { [SJS_REVIEW_ID]: 'sjs_ten', [DRUG_REACTION_REVIEW_ID]: 'drug_reaction', [ABDOMINAL_WOUND_REVIEW_ID]: 'abdominal_wound', [OPEN_FRACTURE_REVIEW_ID]: 'open_fracture' } as const;
     for (const [id, key] of Object.entries(keys)) {
       expect(CONDITION_HANDOUT_MODULES[id]).toBe(key);
-      expect(CONDITION_HANDOUT_WORDING_CONFIRMED[key]).toBe(false);
+      expect(CONDITION_HANDOUT_WORDING_CONFIRMED[key]).toBe(true);
       for (const l of ['en', 'pcm', 'ig', 'yo', 'ha'] as const) {
         const t = CONDITION_TEXT[key][l];
         expect(t.title && t.what, `${key} ${l}`).toBeTruthy();
@@ -93,6 +94,8 @@ describe('stage 2: registration', () => {
     }
     const h = buildConditionHandout({ moduleId: OPEN_FRACTURE_REVIEW_ID, language: 'ha', plan: plan(of, ofAnswers), cups: null, dosesConfirmed: false, largePrint: false });
     expect(h?.notes).toContain('Have a fluent speaker check this before use.');
+    const en = buildConditionHandout({ moduleId: OPEN_FRACTURE_REVIEW_ID, language: 'en', plan: plan(of, ofAnswers), cups: null, dosesConfirmed: false, largePrint: false });
+    expect(en?.notes.join(' ')).not.toMatch(/DRAFT|fluent speaker/i);
   });
   it('never names Claude or AI in the new reviews\' on-screen text', () => {
     for (const [m] of ALL) for (const ph of m.phases) {
@@ -261,5 +264,23 @@ describe('open fracture', () => {
     const fu = { ...ofAnswers, [O('stage')]: 'outpatient', [O('days_since')]: 40, [O('fri_signs')]: ['sinus'], [O('cover_status')]: 'healed', [O('union')]: 'progressing' };
     expect(has(of, fu, /Fracture-related infection \(confirmatory sign\)/, 'follow_up')).toBe(true);
     expect(has(of, fu, /Co-amoxiclav/i, 'follow_up')).toBe(false);
+  });
+});
+
+describe('owner 29 Dec 2026: pentoxifylline held before theatre', () => {
+  const dm = { 'core.diabetes': 'oral' } as const;
+  it('open fracture and abdominal wound breakdown: held with the reason; the rest of the set stays', () => {
+    for (const [m, a] of [[of, ofAnswers], [ab, abAnswers]] as const) {
+      const t = texts(m, { ...a, ...dm }, 'wound_review', adult({ ageYears: 55 }));
+      expect(t.filter(x => /pentoxifylline/i.test(x)), m.id).toEqual([PENTOXIFYLLINE_THEATRE_HOLD]);
+      expect(PENTOXIFYLLINE_THEATRE_HOLD).toMatch(/restart after surgery when bleeding risk settles/);
+      expect(t.some(x => /Vitamin C/.test(x)), m.id).toBe(true);
+      expect(t.some(x => /Neurovite Forte/.test(x)), m.id).toBe(true);
+    }
+  });
+  it('other reviews still suggest it', () => {
+    const t = texts(sjs, { ...sjsAnswers, ...dm }, 'wound_review', adult({ ageYears: 55 }));
+    expect(t.some(x => /pentoxifylline/i.test(x))).toBe(true);
+    expect(t).not.toContain(PENTOXIFYLLINE_THEATRE_HOLD);
   });
 });

@@ -1,7 +1,7 @@
 /**
  * The culprit-drug part shared by the Stevens-Johnson syndrome / TEN review
  * and the drug reaction review (owner request 28 Dec 2026: two chips with
- * shared parts; DRAFT). One set of questions (which drug, when it started,
+ * shared parts; owner-confirmed 29 Dec 2026). One set of questions (which drug, when it started,
  * whether it is still being taken, earlier reactions), one "stop the drug and
  * record the allergy" rule, and the ICD-10-CM adverse-effect codes, so the
  * two reviews never disagree about the culprit.
@@ -17,7 +17,7 @@ import { answered, chosen, isOneOf, numOf } from '../../core/answers';
 import { G, L, P } from '../../ruleKit';
 import type { ConditionDiagnosis } from '../../condition/types';
 
-export const DRUG_REACTION_BASIS = 'NICE CG183 drug allergy; BAD SJS/TEN guideline 2016; EuroSCAR 2008 (DRAFT)';
+export const DRUG_REACTION_BASIS = 'NICE CG183 drug allergy; BAD SJS/TEN guideline 2016; EuroSCAR 2008';
 
 /** Drug groups the culprit question offers, with how strongly each is linked to SJS/TEN (EuroSCAR). */
 export const CULPRIT_GROUPS = {

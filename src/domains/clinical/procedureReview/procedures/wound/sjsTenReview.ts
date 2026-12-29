@@ -1,13 +1,13 @@
 /**
  * Stevens-Johnson syndrome / toxic epidermal necrolysis review — a condition
- * review (DRAFT, owner request 28 Dec 2026). Opened from "Open with this
+ * review (owner request 28 Dec 2026; owner-confirmed 29 Dec 2026). Opened from "Open with this
  * patient".
  *
  * Reused, not copied: SCORTEN's mortality table (derm-rheum/scores.ts,
  * Bastuji-Garin 2000), the culprit-drug part shared with the drug reaction
  * review (drugReactionShared.ts), the shared condition outputs (Caprini,
- * fluids, nutrition, paracetamol) and the review governance. New here, and
- * DRAFT: the complete 7-item SCORTEN from the numbers (missing items shown,
+ * fluids, nutrition, paracetamol) and the review governance. New here (and
+ * owner-confirmed 29 Dec 2026): the complete 7-item SCORTEN from the numbers (missing items shown,
  * never taken as normal), ALDEN for the main suspect drug (Sassolas 2010),
  * the mucosal, skin, fluid, nutrition and infection rules (BAD UK
  * guidelines for SJS/TEN in adults 2016), the codes and the must-not-miss
@@ -29,7 +29,7 @@ export const SJS_REVIEW_ID = 'sjs_ten_review';
 const ID = SJS_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 const BASIS = 'BAD UK guidelines for SJS/TEN in adults 2016 (Creamer et al.); SCORTEN (Bastuji-Garin 2000); ALDEN (Sassolas 2010)';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 // ── Questions ───────────────────────────────────────────────────────────────
 
@@ -209,7 +209,7 @@ export const scortenScore: ScoreRule = ({ phase, answers, patient }): ComputedSc
   const parts = scortenParts(scortenValues(answers, patient.ageYears));
   const keys = Object.keys(parts) as (keyof ScortenValues)[];
   const missing = keys.filter(k => parts[k] == null).map(k => SCORTEN_LABELS[k]);
-  const base = { id: f('scorten'), name: 'SCORTEN', abbreviation: 'SCORTEN', max: 7, source: 'Bastuji-Garin S et al. J Invest Dermatol 2000;115:149-153 (DRAFT)' };
+  const base = { id: f('scorten'), name: 'SCORTEN', abbreviation: 'SCORTEN', max: 7, source: 'Bastuji-Garin S et al. J Invest Dermatol 2000;115:149-153' };
   if (missing.length === keys.length) return null;
   if (missing.length) return { ...base, total: null, band: null, incomplete: missing };
   const total = keys.filter(k => parts[k]).length;
@@ -255,7 +255,7 @@ export const aldenScore: ScoreRule = ({ phase, answers }): ComputedScore | null 
   const parts = aldenParts({ onsetDays: c.onsetDays, status: c.status, previous: c.previous, notoriety, otherSuspect: other === 'yes' ? true : other === 'no' ? false : null });
   const labels: Record<keyof typeof parts, string> = { delay: 'Days from first dose to onset', present: 'The drug now', rechallenge: 'Earlier reactions', dechallenge: 'The drug now', notoriety: 'Suspected drug', other: 'Another equally likely drug' };
   const missing = [...new Set((Object.keys(parts) as (keyof typeof parts)[]).filter(k => parts[k] == null).map(k => labels[k]))];
-  const base = { id: f('alden'), name: 'ALDEN (drug causality in SJS/TEN)', abbreviation: 'ALDEN', max: 10, source: 'Sassolas B et al. Clin Pharmacol Ther 2010;88:60-68 (DRAFT)' };
+  const base = { id: f('alden'), name: 'ALDEN (drug causality in SJS/TEN)', abbreviation: 'ALDEN', max: 10, source: 'Sassolas B et al. Clin Pharmacol Ther 2010;88:60-68' };
   if (missing.length) return { ...base, total: null, band: null, incomplete: missing };
   const total = Object.values(parts).reduce<number>((t, p) => t + (p ?? 0), 0);
   const band = aldenBand(total);
@@ -392,7 +392,7 @@ export const sjsNutrition = (ctx: PlanContext, i: ConditionInputs): ConditionNut
   };
 };
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ─────────────────────────────────────────────────────────
 
 export const SJS_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'ssss', diagnosis: 'Staphylococcal scalded skin syndrome', ask: 'a child (or adult with kidney failure), no mucosal involvement, a very superficial split, a staphylococcal source?',

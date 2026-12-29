@@ -10,7 +10,9 @@
  * WORDING: CONDITION_HANDOUT_WORDING_CONFIRMED per condition. The owner
  * confirmed the English wording of the venous leg ulcer, cellulitis, burns
  * and keloid handouts on 27 Dec 2026, and the hidradenitis, Fournier's, scalp
- * tumour and albinism handouts on 29 Dec 2026; the others are still DRAFT. The Pidgin, Igbo, Yoruba and Hausa text was not written by a
+ * tumour and albinism handouts on 29 Dec 2026, and the SJS/TEN, drug reaction,
+ * abdominal wound breakdown and open fracture handouts on 29 Dec 2026; the
+ * others are still DRAFT. The Pidgin, Igbo, Yoruba and Hausa text was not written by a
  * fluent speaker: each printed handout says "Have a fluent speaker check
  * this before use."
  */
@@ -18,7 +20,8 @@ import type { HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 
 export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis' | 'burns' | 'keloid'
   | 'hs' | 'fournier' | 'scalp_tumour' | 'albinism_skin'
-  | 'sjs_ten' | 'drug_reaction' | 'abdominal_wound' | 'open_fracture';
+  | 'sjs_ten' | 'drug_reaction' | 'abdominal_wound' | 'open_fracture'
+  | 'cleft' | 'congenital_hand' | 'spina_bifida' | 'vaginal_atresia';
 
 /** Module id → handout. */
 export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
@@ -39,6 +42,10 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
   drug_reaction_review: 'drug_reaction',
   abdominal_wound_review: 'abdominal_wound',
   open_fracture_review: 'open_fracture',
+  cleft_lip_palate_review: 'cleft',
+  congenital_hand_review: 'congenital_hand',
+  spina_bifida_review: 'spina_bifida',
+  vaginal_atresia_review: 'vaginal_atresia',
 };
 
 /**
@@ -49,7 +56,9 @@ export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, bo
   dfu: false, pressure_sore: false, hand_infection: false, tendon_upper: false, tendon_lower: false, venous_ulcer: true, cellulitis: true, burns: true, keloid: true,
   // Stage 1 of the owner's 12 reviews: English wording owner-confirmed 29 Dec 2026.
   hs: true, fournier: true, scalp_tumour: true, albinism_skin: true,
-  sjs_ten: false, drug_reaction: false, abdominal_wound: false, open_fracture: false,
+  // Stage 2: English wording owner-confirmed 29 Dec 2026.
+  sjs_ten: true, drug_reaction: true, abdominal_wound: true, open_fracture: true,
+  cleft: false, congenital_hand: false, spina_bifida: false, vaginal_atresia: false,
 };
 
 /** Handouts printed in large print by default (low vision: albinism). The clinician can switch it either way. */
@@ -1816,6 +1825,374 @@ export const CONDITION_TEXT: Record<ConditionHandoutKey, Record<HandoutLanguage,
         'ƙuruji, wari mara daɗi, ko ja da ke yaɗuwa daga raunin ko ƙusoshi',
         'zazzaɓi ko rawar jiki',
         'raunin da ya buɗe, ko ƙashi ko ƙarfe da kake iya gani',
+      ],
+    },
+  },
+  cleft: {
+    en: {
+      title: 'Caring for your baby with a cleft lip or palate',
+      what: 'A cleft is a gap in the lip, the roof of the mouth, or both, that formed before birth. It is repaired with operations at set ages, and the cleft team follows your child as they grow.',
+      care: [
+        'Feed your baby sitting up, in small amounts, often, and burp them often.',
+        'Use the special squeezable bottle, cup or spoon you were shown; breast milk is best when possible.',
+        'Weigh your baby at every visit so we can check they are growing.',
+        'Keep every appointment for ears, speech and teeth as well as the operations.',
+        'Nothing you did caused the cleft; ask us about support groups.',
+      ],
+      danger: [
+        'noisy breathing, pauses in breathing, or blue lips',
+        'choking or coughing with most feeds, or milk going into the chest',
+        'not feeding, or fewer than 6 wet nappies a day',
+        'weight going down',
+        'fever with fast breathing',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of your pikin wey get cleft lip or palate',
+      what: 'Cleft na opening for lip, for top of mouth, or both, wey form before the pikin born. Dem dey repair am with operation for some age, and the cleft team go dey follow your pikin as e dey grow.',
+      care: [
+        'Make your pikin siddon up when you dey feed am, give small small and many times, and make am belch well.',
+        'Use the special bottle wey you fit squeeze, cup or spoon wey we show you; breast milk best when e possible.',
+        'Make dem weigh your pikin every time you come, so we go know say e dey grow.',
+        'Come for every appointment for ear, talk and teeth, plus the operations.',
+        'No be anything wey you do cause the cleft; ask us about support group.',
+      ],
+      danger: [
+        'noise when e dey breathe, e stop to breathe, or lips turn blue',
+        'e dey choke or cough for most feeds, or milk dey enter chest',
+        'e no dey feed, or e no wet nappy reach 6 times for one day',
+        'e weight dey go down',
+        'fever with fast breathing',
+      ],
+    },
+    ig: {
+      title: 'Ilekọta nwa gị nwere egbugbere ọnụ ma ọ bụ elu ọnụ gbawara agbawa',
+      what: 'Cleft bụ oghere dị n\'egbugbere ọnụ, n\'elu ọnụ, ma ọ bụ ha abụọ, nke malitere tupu a mụọ nwa. A na-arụzi ya site n\'ịwa ahụ n\'afọ ndị akọwapụtara, ndị otu cleft ga-esokwa nwa gị ka ọ na-etolite.',
+      care: [
+        'Nye nwa gị nri ka ọ nọ ọdụ, obere obere, ọtụtụ mgbe, ma mee ka ọ na-agbapụ ikuku mgbe niile.',
+        'Jiri karama a na-afụgharị, iko ma ọ bụ ngaji e gosiri gị; mmiri ara kacha mma mgbe o kwere omume.',
+        'Tụọ nwa gị ibu n\'oge nleta ọ bụla ka anyị mara na ọ na-eto.',
+        'Bịa maka oge nleta ọ bụla maka ntị, okwu na ezé, tinyere ịwa ahụ.',
+        'Ọ bụghị ihe ị mere kpatara cleft a; jụọ anyị maka otu nkwado.',
+      ],
+      danger: [
+        'iku ume na-eme mkpọtụ, ikwụsị iku ume, ma ọ bụ egbugbere ọnụ na-acha anụnụ anụnụ',
+        'ịgbagbu ma ọ bụ ụkwara n\'ọtụtụ nri, ma ọ bụ mmiri ara na-abanye n\'obi',
+        'anaghị eri nri, ma ọ bụ nappy anaghị ekpo mmiri ugboro 6 n\'ụbọchị',
+        'ibu na-agbada',
+        'ahụ ọkụ na iku ume ọsọ ọsọ',
+      ],
+    },
+    yo: {
+      title: 'Títọ́jú ọmọ rẹ tí ó ní ètè tàbí àjà ẹnu tó là',
+      what: 'Cleft jẹ́ àlàfo ní ètè, ní àjà ẹnu, tàbí méjèèjì, tí ó ṣẹ̀dá kí a tó bí ọmọ. A máa ń tún un ṣe pẹ̀lú iṣẹ́ abẹ ní ọjọ́ orí kan, ẹgbẹ́ cleft yóò sì máa tẹ̀lé ọmọ rẹ bí ó ti ń dàgbà.',
+      care: [
+        'Fún ọmọ rẹ lóúnjẹ ní ìjókòó, díẹ̀díẹ̀, lọ́pọ̀ ìgbà, kí o sì máa jẹ́ kí ó gbé afẹ́fẹ́ jáde.',
+        'Lo ìgò tí a lè fún pọ̀, ife tàbí ṣíbí tí a fi hàn ọ́; wàrà ọmú ló dára jù nígbà tí ó bá ṣeé ṣe.',
+        'Wọn ọmọ rẹ ní gbogbo ìgbà tí o bá wá kí a lè mọ̀ pé ó ń dàgbà.',
+        'Wá fún gbogbo àyẹ̀wò etí, ọ̀rọ̀ sísọ àti eyín, pẹ̀lú àwọn iṣẹ́ abẹ.',
+        'Kò sí ohun tí o ṣe tó fa cleft yìí; béèrè lọ́wọ́ wa nípa àwọn ẹgbẹ́ ìrànlọ́wọ́.',
+      ],
+      danger: [
+        'mímí tó ń pariwo, dídúró mímí, tàbí ètè tó ń di aláwọ̀ búlúù',
+        'fífún tàbí wíkọ́ nígbà ọ̀pọ̀ oúnjẹ, tàbí wàrà tó ń wọ inú àyà',
+        'kò jẹun, tàbí kò tọ̀ sí nappy tó ìgbà mẹ́fà lójúmọ́',
+        'ìwúwo tó ń dín kù',
+        'ibà pẹ̀lú mímí kíákíá',
+      ],
+    },
+    ha: {
+      title: 'Kula da jaririnka mai tsagewar leɓe ko rufin baki',
+      what: 'Cleft wani gibi ne a leɓe, a rufin baki, ko duka biyun, wanda ya samu kafin haihuwa. Ana gyara shi da aikin tiyata a wasu shekaru, kuma ƙungiyar cleft za ta riƙa bin ɗanka yayin da yake girma.',
+      care: [
+        'Ka ciyar da jaririnka a zaune, kaɗan-kaɗan, sau da yawa, ka kuma sa shi gyatsa sau da yawa.',
+        'Yi amfani da kwalbar da ake matsewa, kofi ko cokali da aka nuna maka; nonon uwa ya fi kyau idan zai yiwu.',
+        'A auna jaririnka a kowace ziyara domin mu ga yana girma.',
+        'Zo don kowane alƙawari na kunne, magana da haƙora, da kuma aikin tiyata.',
+        'Ba wani abu da ka yi ya jawo cleft ɗin ba; tambaye mu game da ƙungiyoyin tallafi.',
+      ],
+      danger: [
+        'numfashi mai hayaniya, tsayawar numfashi, ko leɓe masu shuɗi',
+        'shaƙewa ko tari a yawancin shayarwa, ko madara tana shiga ƙirji',
+        'ba ya sha, ko jiƙa nappy ƙasa da sau 6 a rana',
+        'nauyi yana raguwa',
+        'zazzaɓi da saurin numfashi',
+      ],
+    },
+  },
+  congenital_hand: {
+    en: {
+      title: 'Caring for your child\'s hand difference',
+      what: 'Your child was born with a difference in the hand, such as joined or extra fingers. It formed early in pregnancy and is not caused by anything the parents did. Many can be improved with an operation at the right age.',
+      care: [
+        'Let your child use the hand freely in play; it helps the hand develop.',
+        'Do the stretching or splint exercises you were taught, every day.',
+        'After an operation, keep the dressing or cast clean, dry and on until the review.',
+        'Keep every review: the hand changes as your child grows.',
+        'Ask us about the tests for other conditions and about support for the family.',
+      ],
+      danger: [
+        'fingers swollen, cold, pale or blue beyond a dressing, cast or tight ring',
+        'dressing or cast wet, loose, slipped off or smelly',
+        'fever or increasing pain after an operation',
+        'a tied thread on an extra finger that is swollen, dark or oozing',
+        'bleeding that does not stop',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of your pikin hand wey different',
+      what: 'Your pikin born with hand wey different, like finger wey join or extra finger. E form early for belle and no be anything wey papa or mama do cause am. Many of dem fit better with operation for the correct age.',
+      care: [
+        'Make your pikin use the hand free for play; e dey help the hand grow well.',
+        'Do the stretching or splint exercise wey we teach you, every day.',
+        'After operation, keep the dressing or cast clean, dry and on until review.',
+        'Come for every review: the hand dey change as your pikin dey grow.',
+        'Ask us about the test for other sickness and support for the family.',
+      ],
+      danger: [
+        'finger swell, cold, white or blue pass the dressing, cast or tight ring',
+        'dressing or cast wet, loose, comot or dey smell',
+        'fever or pain wey dey increase after operation',
+        'thread wey dem tie for extra finger and e swell, black or dey bring water',
+        'blood wey no gree stop',
+      ],
+    },
+    ig: {
+      title: 'Ilekọta aka nwa gị dị iche',
+      what: 'A mụrụ nwa gị na aka dị iche, dịka mkpịsị aka jikọtara ọnụ ma ọ bụ mkpịsị aka ndị ọzọ. Ọ malitere n\'oge mbụ ime ma ọ bụghị ihe nne na nna mere kpatara ya. Ọtụtụ n\'ime ha nwere ike ịka mma site n\'ịwa ahụ n\'afọ kwesịrị ekwesị.',
+      care: [
+        'Hapụ nwa gị ka o jiri aka ahụ egwuri egwu nke ọma; ọ na-enyere aka ahụ aka itolite.',
+        'Na-eme mmega ahụ ịgbatị ma ọ bụ splint a kụziiri gị, kwa ụbọchị.',
+        'Mgbe ịwa ahụ gasịrị, debe ihe ekpuchi ma ọ bụ cast ka ọ dị ọcha, kpọọ nkụ ma nọrọ ruo nyocha.',
+        'Bịa maka nyocha ọ bụla: aka na-agbanwe ka nwa gị na-etolite.',
+        'Jụọ anyị maka ule maka ọrịa ndị ọzọ na nkwado maka ezinụlọ.',
+      ],
+      danger: [
+        'mkpịsị aka zara aza, oyi, chachaa ọcha ma ọ bụ anụnụ anụnụ karịa ihe ekpuchi, cast ma ọ bụ mgbanaka siri ike',
+        'ihe ekpuchi ma ọ bụ cast mmiri, tọrọ atọ, sụrụ apụ ma ọ bụ na-esi ísì',
+        'ahụ ọkụ ma ọ bụ mgbu na-abawanye mgbe ịwa ahụ gasịrị',
+        'eri e kere na mkpịsị aka ọzọ nke zara aza, gbachiri agba ma ọ bụ na-ezo mmiri',
+        'ọbara na-anaghị akwụsị',
+      ],
+    },
+    yo: {
+      title: 'Títọ́jú ọwọ́ ọmọ rẹ tó yàtọ̀',
+      what: 'A bí ọmọ rẹ pẹ̀lú ọwọ́ tó yàtọ̀, bí ìka tó so pọ̀ tàbí ìka àfikún. Ó ṣẹ̀dá ní ìbẹ̀rẹ̀ oyún, kì í sì í ṣe ohun tí òbí ṣe ló fà á. Ọ̀pọ̀ nínú wọn lè dára sí i pẹ̀lú iṣẹ́ abẹ ní ọjọ́ orí tó tọ́.',
+      care: [
+        'Jẹ́ kí ọmọ rẹ lo ọwọ́ náà fàlàlà nínú eré; ó ń ran ọwọ́ lọ́wọ́ láti dàgbà.',
+        'Ṣe eré ìdárayá nínà tàbí splint tí a kọ́ ọ, lójoojúmọ́.',
+        'Lẹ́yìn iṣẹ́ abẹ, jẹ́ kí ìdì tàbí cast mọ́, gbẹ, kí ó sì wà níbẹ̀ títí di àyẹ̀wò.',
+        'Wá fún gbogbo àyẹ̀wò: ọwọ́ máa ń yípadà bí ọmọ rẹ ti ń dàgbà.',
+        'Béèrè lọ́wọ́ wa nípa àwọn àyẹ̀wò fún àrùn mìíràn àti ìrànlọ́wọ́ fún ìdílé.',
+      ],
+      danger: [
+        'ìka tó wú, tutù, funfun tàbí búlúù kọjá ìdì, cast tàbí òrùka tó há',
+        'ìdì tàbí cast tó tutù, tú, yọ tàbí tó ń rùn',
+        'ibà tàbí ìrora tó ń pọ̀ sí i lẹ́yìn iṣẹ́ abẹ',
+        'okùn tí a so mọ́ ìka àfikún tó wú, dúdú tàbí tó ń sun omi',
+        'ẹ̀jẹ̀ tí kò dá',
+      ],
+    },
+    ha: {
+      title: 'Kula da hannun ɗanka da ya bambanta',
+      what: 'An haifi ɗanka da hannu da ya bambanta, kamar yatsun da suka haɗe ko ƙarin yatsa. Ya samu a farkon ciki kuma ba wani abu da iyaye suka yi ya jawo shi ba. Da yawa za su iya ingantuwa da aikin tiyata a shekarun da suka dace.',
+      care: [
+        'Bar ɗanka ya yi amfani da hannun a wasa yadda ya so; yana taimaka wa hannun ya girma.',
+        'Yi aikin miƙewa ko splint da aka koya maka, kowace rana.',
+        'Bayan aikin tiyata, bar bandeji ko cast a tsabta, a bushe kuma a wurinsa har zuwa dubawa.',
+        'Zo don kowace dubawa: hannun yana canzawa yayin da ɗanka yake girma.',
+        'Tambaye mu game da gwaje-gwajen wasu cututtuka da tallafi ga iyali.',
+      ],
+      danger: [
+        'yatsu sun kumbura, sanyi, fari ko shuɗi bayan bandeji, cast ko zobe mai matsewa',
+        'bandeji ko cast ya jiƙe, ya saki, ya fita ko yana wari',
+        'zazzaɓi ko ciwo da ke ƙaruwa bayan aikin tiyata',
+        'zaren da aka ɗaure a ƙarin yatsa da ya kumbura, ya yi baƙi ko yana zubar ruwa',
+        'zubar jini da ba ya tsayawa',
+      ],
+    },
+  },
+  spina_bifida: {
+    en: {
+      title: 'Caring for your baby with open spina bifida',
+      what: 'Open spina bifida is a gap in the backbone where the spinal cord and its covering are exposed. It is closed by an operation soon after birth. Many babies also need treatment for fluid on the brain, and care for the bladder, bowel, legs and skin as they grow.',
+      care: [
+        'Use only latex-free gloves, teats and equipment, at home and in hospital.',
+        'Measure and check your baby\'s head and the soft spot as you were shown.',
+        'Check the skin of the legs, feet and bottom every day; numb skin gets sores and burns easily.',
+        'Empty the bladder with a catheter as taught, if your baby needs it.',
+        'Before any future pregnancy, the mother should take folic acid 5 mg daily, as we explained.',
+      ],
+      danger: [
+        'fever, very sleepy, very irritable, or not feeding',
+        'the soft spot on the head bulging, the head growing fast, or vomiting',
+        'clear fluid or pus leaking from the back',
+        'noisy breathing, pauses in breathing, or choking with feeds',
+        'new weakness of the legs, or urine that smells or has blood',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of your pikin wey get open spina bifida',
+      what: 'Open spina bifida na opening for back bone wey the spinal cord and wetin cover am dey outside. Dem dey close am with operation soon after the pikin born. Many pikin go also need treatment for water for brain, and care for bladder, shit, leg and skin as dem dey grow.',
+      care: [
+        'Use only gloves, teat and equipment wey no get latex, for house and hospital.',
+        'Measure and check your pikin head and the soft place for head as we show you.',
+        'Check the skin for leg, feet and yansh every day; skin wey no dey feel dey get sore and burn quick.',
+        'Comot urine with catheter as we teach you, if your pikin need am.',
+        'Before any other belle, the mama suppose take folic acid 5 mg every day, as we explain.',
+      ],
+      danger: [
+        'fever, e dey sleep too much, e dey vex too much, or e no dey feed',
+        'the soft place for head dey push out, head dey grow fast, or e dey vomit',
+        'clear water or pus dey comot from the back',
+        'noise when e dey breathe, e stop to breathe, or e dey choke when e dey feed',
+        'leg wey just start to weak, or urine wey dey smell or get blood',
+      ],
+    },
+    ig: {
+      title: 'Ilekọta nwa gị nwere open spina bifida',
+      what: 'Open spina bifida bụ oghere n\'ọkpụkpụ azụ ebe eriri azụ na ihe na-ekpuchi ya pụtara ìhè. A na-emechi ya site n\'ịwa ahụ obere oge ka a mụsịrị nwa. Ọtụtụ ụmụaka chọkwara ọgwụgwọ maka mmiri n\'ụbụrụ, na nlekọta maka eriri afọ mamịrị, nsị, ụkwụ na akpụkpọ ahụ ka ha na-etolite.',
+      care: [
+        'Jiri naanị uwe aka, teat na ngwa na-enweghị latex, n\'ụlọ na n\'ụlọ ọgwụ.',
+        'Tụọ ma lelee isi nwa gị na ebe dị nro n\'isi dịka e gosiri gị.',
+        'Lelee akpụkpọ ụkwụ, ụkwụ na ike kwa ụbọchị; akpụkpọ na-anaghị enwe mmetụta na-enweta ọnya na ọkụ ngwa ngwa.',
+        'Wepụ mamịrị site na catheter dịka a kụziiri gị, ma ọ bụrụ na nwa gị chọrọ ya.',
+        'Tupu ime ọ bụla n\'ọdịnihu, nne kwesịrị ịṅụ folic acid 5 mg kwa ụbọchị, dịka anyị kọwara.',
+      ],
+      danger: [
+        'ahụ ọkụ, na-ehi ụra nke ukwuu, iwe nke ukwuu, ma ọ bụ anaghị eri nri',
+        'ebe dị nro n\'isi na-afụli elu, isi na-eto ngwa ngwa, ma ọ bụ ọgbụgbọ',
+        'mmiri doro anya ma ọ bụ ọnyụ na-apụta n\'azụ',
+        'iku ume na-eme mkpọtụ, ikwụsị iku ume, ma ọ bụ ịgbagbu mgbe ọ na-eri nri',
+        'adịghị ike ọhụrụ n\'ụkwụ, ma ọ bụ mamịrị na-esi ísì ma ọ bụ nwere ọbara',
+      ],
+    },
+    yo: {
+      title: 'Títọ́jú ọmọ rẹ tí ó ní open spina bifida',
+      what: 'Open spina bifida jẹ́ àlàfo ní egungun ẹ̀yìn níbi tí okùn ẹ̀yìn àti ìbòrí rẹ̀ wà ní gbangba. A máa ń pa á dé pẹ̀lú iṣẹ́ abẹ láìpẹ́ lẹ́yìn ìbí. Ọ̀pọ̀ ọmọ tún nílò ìtọ́jú fún omi lórí ọpọlọ, àti ìtọ́jú àpò ìtọ̀, ìgbẹ́, ẹsẹ̀ àti awọ ara bí wọ́n ti ń dàgbà.',
+      care: [
+        'Lo ìbọ̀wọ́, ọmú ìgò àti ohun èlò tí kò ní latex nìkan, nílé àti ní ilé ìwòsàn.',
+        'Wọn kí o sì yẹ orí ọmọ rẹ àti ibi rírọ̀ orí wò bí a ti fi hàn ọ́.',
+        'Yẹ awọ ẹsẹ̀, àtẹ́lẹsẹ̀ àti ìdí wò lójoojúmọ́; awọ tí kò mọ̀ nǹkan lára máa ń ní egbò àti ìjóná kíákíá.',
+        'Fi catheter mú ìtọ̀ jáde bí a ti kọ́ ọ, tí ọmọ rẹ bá nílò rẹ̀.',
+        'Kí oyún mìíràn tó wáyé, ìyá gbọ́dọ̀ máa lo folic acid 5 mg lójoojúmọ́, bí a ti ṣàlàyé.',
+      ],
+      danger: [
+        'ibà, oorun tó pọ̀ jù, ìbínú tó pọ̀ jù, tàbí kò jẹun',
+        'ibi rírọ̀ orí tó ń wú jáde, orí tó ń tóbi kíákíá, tàbí èébì',
+        'omi tó mọ́ tàbí ọyún tó ń jáde láti ẹ̀yìn',
+        'mímí tó ń pariwo, dídúró mímí, tàbí fífún nígbà oúnjẹ',
+        'àìlágbára tuntun ní ẹsẹ̀, tàbí ìtọ̀ tó ń rùn tàbí tó ní ẹ̀jẹ̀',
+      ],
+    },
+    ha: {
+      title: 'Kula da jaririnka mai open spina bifida',
+      what: 'Open spina bifida gibi ne a ƙashin baya inda laka da abin da ke rufe ta suke a waje. Ana rufe shi da aikin tiyata jim kaɗan bayan haihuwa. Jarirai da yawa kuma suna buƙatar magani don ruwa a ƙwaƙwalwa, da kula da mafitsara, bayan gida, ƙafafu da fata yayin da suke girma.',
+      care: [
+        'Yi amfani da safar hannu, nonon kwalba da kayan aiki marasa latex kawai, a gida da asibiti.',
+        'Auna kuma duba kan jaririnka da wurin da ke da laushi kamar yadda aka nuna maka.',
+        'Duba fatar ƙafafu, tafin ƙafa da ɗuwawu kowace rana; fatar da ba ta ji tana samun gyambo da ƙuna da sauri.',
+        'Fitar da fitsari da catheter kamar yadda aka koya maka, idan jaririnka yana buƙata.',
+        'Kafin kowane ciki na gaba, uwa ta riƙa shan folic acid 5 mg kowace rana, kamar yadda muka bayyana.',
+      ],
+      danger: [
+        'zazzaɓi, barci da yawa, haushi da yawa, ko rashin sha',
+        'wurin mai laushi a kai yana kumbura, kai yana girma da sauri, ko amai',
+        'ruwa mai tsabta ko maƙarƙashiya yana fitowa daga baya',
+        'numfashi mai hayaniya, tsayawar numfashi, ko shaƙewa lokacin shayarwa',
+        'sabon raunin ƙafafu, ko fitsari mai wari ko mai jini',
+      ],
+    },
+  },
+  vaginal_atresia: {
+    en: {
+      title: 'Care for a closed or narrow vagina (vaginal atresia)',
+      what: 'The vagina is absent, closed or narrowed, either from birth or after an injury or illness. Treatment depends on the cause and on what you want; many people do well with dilators alone, and some need an operation.',
+      care: [
+        'Use your dilators exactly as taught, in private, with plenty of lubricant.',
+        'Take the pain relief we advised before dilating if needed.',
+        'Keep every review so we can check progress and adjust the plan.',
+        'Talk to the counsellor or psychologist; your feelings matter as much as the treatment.',
+        'You decide when you are ready; ask us anything, in private.',
+      ],
+      danger: [
+        'severe lower tummy pain, especially every month',
+        'cannot pass urine',
+        'heavy bleeding',
+        'fever or a smelly discharge',
+        'urine or stool leaking from the vagina',
+      ],
+    },
+    pcm: {
+      title: 'Care for vagina wey close or narrow (vaginal atresia)',
+      what: 'The vagina no dey, e close or e narrow, from birth or after injury or sickness. The treatment depend on wetin cause am and wetin you want; many people dey do well with dilator alone, and some need operation.',
+      care: [
+        'Use your dilator exactly as we teach you, for private, with plenty lubricant.',
+        'Take the pain medicine wey we advise before you use the dilator if you need am.',
+        'Come for every review so we go check how e dey go and change the plan.',
+        'Talk with the counsellor or psychologist; how you dey feel matter like the treatment.',
+        'Na you go decide when you ready; ask us anything, for private.',
+      ],
+      danger: [
+        'strong pain for lower belle, especially every month',
+        'you no fit piss',
+        'plenty blood',
+        'fever or discharge wey dey smell',
+        'urine or shit dey comot from the vagina',
+      ],
+    },
+    ig: {
+      title: 'Nlekọta ikpu mechiri emechi ma ọ bụ dị warara (vaginal atresia)',
+      what: 'Ikpu adịghị, mechiri emechi ma ọ bụ dị warara, site na ọmụmụ ma ọ bụ mgbe mmerụ ahụ ma ọ bụ ọrịa gasịrị. Ọgwụgwọ dabere n\'ihe kpatara ya na ihe ị chọrọ; ọtụtụ ndị na-eme nke ọma site na dilator naanị, ụfọdụ chọkwara ịwa ahụ.',
+      care: [
+        'Jiri dilator gị dịka a kụziiri gị, na nzuzo, na ọtụtụ ihe na-eme ka ọ na-amị amị.',
+        'Ṅụọ ọgwụ mgbu anyị dụrụ ọdụ tupu iji dilator ma ọ dị mkpa.',
+        'Bịa maka nyocha ọ bụla ka anyị lelee ọganihu ma gbanwee atụmatụ.',
+        'Gwa onye ndụmọdụ ma ọ bụ onye ọkà mmụta uche okwu; mmetụta gị dị mkpa dịka ọgwụgwọ.',
+        'Ọ bụ gị ga-ekpebi mgbe ị dị njikere; jụọ anyị ihe ọ bụla, na nzuzo.',
+      ],
+      danger: [
+        'mgbu siri ike n\'afọ ala, karịsịa kwa ọnwa',
+        'enweghị ike ịgba mamịrị',
+        'ọbara na-agba nke ukwuu',
+        'ahụ ọkụ ma ọ bụ mmiri na-esi ísì',
+        'mamịrị ma ọ bụ nsị na-apụta n\'ikpu',
+      ],
+    },
+    yo: {
+      title: 'Ìtọ́jú òbò tó dí tàbí tó há (vaginal atresia)',
+      what: 'Òbò kò sí, ó dí tàbí ó há, láti ìbí tàbí lẹ́yìn ìpalára tàbí àìsàn. Ìtọ́jú dá lórí ohun tó fà á àti ohun tí o fẹ́; ọ̀pọ̀ ènìyàn máa ń ṣe dáadáa pẹ̀lú dilator nìkan, àwọn kan sì nílò iṣẹ́ abẹ.',
+      care: [
+        'Lo dilator rẹ gẹ́gẹ́ bí a ti kọ́ ọ, ní ìkọ̀kọ̀, pẹ̀lú ọ̀pọ̀ ohun ìrọ̀rùn.',
+        'Lo oògùn ìrora tí a gbà ọ́ nímọ̀ràn kí o tó lo dilator tí ó bá pọndandan.',
+        'Wá fún gbogbo àyẹ̀wò kí a lè ṣàyẹ̀wò ìlọsíwájú kí a sì yí ètò padà.',
+        'Bá olùdámọ̀ràn tàbí onímọ̀ ìjìnlẹ̀ ọkàn sọ̀rọ̀; ìmọ̀lára rẹ ṣe pàtàkì bí ìtọ́jú.',
+        'Ìwọ ni yóò pinnu ìgbà tí o bá ṣetán; béèrè ohunkóhun lọ́wọ́ wa, ní ìkọ̀kọ̀.',
+      ],
+      danger: [
+        'ìrora tó le ní ìsàlẹ̀ ikùn, pàápàá lóṣooṣù',
+        'kò lè tọ̀',
+        'ẹ̀jẹ̀ púpọ̀',
+        'ibà tàbí ìtújáde tó ń rùn',
+        'ìtọ̀ tàbí ìgbẹ́ tó ń jáde láti òbò',
+      ],
+    },
+    ha: {
+      title: 'Kula da farji da ya rufe ko ya ƙunta (vaginal atresia)',
+      what: 'Farji ba ya nan, ya rufe ko ya ƙunta, tun daga haihuwa ko bayan rauni ko rashin lafiya. Magani ya dogara da abin da ya jawo shi da abin da kike so; mutane da yawa suna samun sauƙi da dilator kaɗai, wasu kuma suna buƙatar aikin tiyata.',
+      care: [
+        'Yi amfani da dilator ɗinki daidai yadda aka koya miki, a ɓoye, da man shafawa mai yawa.',
+        'Sha maganin ciwo da muka ba da shawara kafin amfani da dilator idan ya cancanta.',
+        'Zo don kowace dubawa domin mu duba ci gaba mu kuma gyara shirin.',
+        'Yi magana da mai ba da shawara ko masanin halayyar ɗan Adam; yadda kike ji yana da muhimmanci kamar magani.',
+        'Ke ce za ki yanke shawarar lokacin da kika shirya; tambaye mu komai, a ɓoye.',
+      ],
+      danger: [
+        'ciwon ƙasan ciki mai tsanani, musamman kowane wata',
+        'rashin iya yin fitsari',
+        'zubar jini mai yawa',
+        'zazzaɓi ko fitar ruwa mai wari',
+        'fitsari ko bayan gida yana fitowa ta farji',
       ],
     },
   },

@@ -1,6 +1,6 @@
 /**
- * Open fracture review — a condition review (DRAFT, owner request 28 Dec
- * 2026). Opened from "Open with this patient".
+ * Open fracture review — a condition review (owner request 28 Dec
+ * 2026; owner-confirmed 29 Dec 2026). Opened from "Open with this patient".
  *
  * Reused, not copied: the BOAST 4 antibiotic engine of the tendon reviews
  * (limb_hand_burns/tendonAntibiotics.ts — co-amoxiclav IV within 1 hour,
@@ -8,7 +8,7 @@
  * hours; owner-confirmed doses), the core tetanus question, the shared
  * condition outputs (Caprini with lower-limb immobilisation, fluids,
  * nutrition, paracetamol), the debridement, flap, NPWT and amputation
- * modules (handoffs) and the review governance. New here, and DRAFT: the
+ * modules (handoffs) and the review governance. New here (owner-confirmed 29 Dec 2026): the
  * Gustilo-Anderson grade, the BOAST first-aid and timing lines (debridement
  * immediately / 12 / 24 hours, cover within 72 hours, revascularisation),
  * the fracture-related infection follow-up, MESS (Johansen 1990) as a guide
@@ -28,7 +28,7 @@ export const OPEN_FRACTURE_REVIEW_ID = 'open_fracture_review';
 const ID = OPEN_FRACTURE_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 const BASIS = 'BOAST 4 open fractures (BOA/BAPRAS 2017); NICE NG37 fractures (complex) 2016; Gustilo & Anderson 1976/1984';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 // ── Questions ───────────────────────────────────────────────────────────────
 
@@ -156,7 +156,7 @@ const FU: EncounterSection = {
   ],
 };
 
-// ── MESS (Johansen 1990) — DRAFT, a guide only ──────────────────────────────
+// ── MESS (Johansen 1990) — a guide only ────────────────────────────────────
 
 export function messPoints(a: EncounterAnswers, age: number | null): { total: number | null; missing: string[] } {
   const missing: string[] = [];
@@ -177,7 +177,7 @@ export const messScore: ScoreRule = ({ phase, answers, patient }): ComputedScore
   if (phase !== 'wound_review' && phase !== 'follow_up') return null;
   if (!mangled(answers) && !['mess_energy', 'mess_ischaemia', 'mess_shock'].some(x => typeof answers[f(x)] === 'string')) return null;
   const r = messPoints(answers, patient.ageYears);
-  const base = { id: f('mess_score'), name: 'Mangled Extremity Severity Score', abbreviation: 'MESS', max: 14, source: 'Johansen K et al. J Trauma 1990;30:568-573 (DRAFT; a guide, not a decision)' };
+  const base = { id: f('mess_score'), name: 'Mangled Extremity Severity Score', abbreviation: 'MESS', max: 14, source: 'Johansen K et al. J Trauma 1990;30:568-573 (a guide, not a decision)' };
   if (r.total == null) return { ...base, total: null, band: null, incomplete: r.missing };
   const high = r.total >= 7;
   return {
@@ -304,7 +304,7 @@ const counselling: PlanRule = ctx => (ctx.phase === 'wound_review' ? { counselli
   P('Open fracture', 'The broken bone has come through the skin, so there is a high risk of infection. You need antibiotics straight away and an operation to clean the wound and fix the bone, and often a second operation to cover the bone with skin or a flap within 3 days.', why('Patient information')),
 ] } : null);
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ─────────────────────────────────────────────────────────
 
 export const OPEN_FRACTURE_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'compartment', diagnosis: 'Compartment syndrome', ask: 'pain out of proportion, pain on passive stretch of the toes or fingers, a tense compartment (an open wound does not prevent it)?',
