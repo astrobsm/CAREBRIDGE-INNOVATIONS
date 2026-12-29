@@ -1,10 +1,10 @@
 /**
- * Open spina bifida (myelomeningocele) review — a condition review (DRAFT,
- * owner request 28 Dec 2026, stage 3 of the 12). Opened from "Open with this
+ * Open spina bifida (myelomeningocele) review — a condition review
+ * (owner request 28 Dec 2026, stage 3 of the 12; owner-confirmed 29 Dec 2026). Opened from "Open with this
  * patient".
  *
  * Almost nothing existed in the app for this, so the content is new and
- * DRAFT throughout: care of the unrepaired sac (prone, moist non-adherent
+ * Owner-confirmed 29 Dec 2026: care of the unrepaired sac (prone, moist non-adherent
  * cover, latex-free, closure within 48–72 hours by neurosurgery), the level
  * and the legs, hydrocephalus and the shunt, Chiari II brainstem signs, the
  * bladder and bowel, skin cover of the closure (handoff to the local /
@@ -28,7 +28,7 @@ export const SPINA_BIFIDA_REVIEW_ID = 'spina_bifida_review';
 const ID = SPINA_BIFIDA_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 const BASIS = 'Spina Bifida Association Guidelines for the Care of People with Spina Bifida (2018); NICE NG50 / AAP; MOMS trial; EAU/ESPU neurogenic bladder';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 const stageOf = (a: EncounterAnswers) => a[f('stage')];
 const unrepaired = (a: EncounterAnswers) => stageOf(a) === 'unrepaired';
@@ -238,7 +238,7 @@ const sacAntibiotics: PlanRule = ctx => {
   )] };
 };
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ───────────────────────────────────────────────────────────
 
 export const SPINA_BIFIDA_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'meningitis', diagnosis: 'Meningitis or ventriculitis', ask: 'fever or low temperature, poor feeding, irritability, lethargy, a bulging fontanelle, or a leaking / dirty sac?',

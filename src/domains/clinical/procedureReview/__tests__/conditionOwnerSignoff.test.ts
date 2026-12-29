@@ -19,18 +19,17 @@ describe('condition review owner sign-off', () => {
 
   it('the stage 4 and 5 reviews (venous leg ulcer, cellulitis / abscess, burns, keloid / scar) are owner-confirmed on 27 Dec 2026', () => {
     for (const id of ['venous_leg_ulcer_review', 'cellulitis_abscess_review', 'burns_review', 'keloid_scar_review']) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBe('2026-12-27');
-    // The nine reviews of 26–27 Dec and stage 1 of the owner's 12 (29 Dec) are confirmed: 13 confirmed;
-    // stage 2 is owner-confirmed 29 Dec too (17 confirmed); stage 3 (29 Dec) is DRAFT.
+    // The nine reviews of 26–27 Dec and stages 1–3 of the owner's 12 (29 Dec): all 21 are confirmed.
     expect(CONDITION_REVIEWS.length).toBe(21);
     expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === '2026-12-27')).toHaveLength(9);
-    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed != null)).toHaveLength(17);
-    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === null).map(c => c.moduleId)).toEqual([
-      'cleft_lip_palate_review', 'congenital_hand_review', 'spina_bifida_review', 'vaginal_atresia_review']);
+    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === '2026-12-29')).toHaveLength(12);
+    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === null)).toEqual([]);
   });
 
-  it('stages 1 and 2 of the owner\'s 12 reviews are owner-confirmed on 29 Dec 2026', () => {
+  it('stages 1, 2 and 3 of the owner\'s 12 reviews are owner-confirmed on 29 Dec 2026', () => {
     for (const id of ['hidradenitis_review', 'fournier_gangrene_review', 'scalp_tumour_review', 'albinism_skin_review',
-      'sjs_ten_review', 'drug_reaction_review', 'abdominal_wound_review', 'open_fracture_review']) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBe('2026-12-29');
+      'sjs_ten_review', 'drug_reaction_review', 'abdominal_wound_review', 'open_fracture_review',
+      'cleft_lip_palate_review', 'congenital_hand_review', 'spina_bifida_review', 'vaginal_atresia_review']) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBe('2026-12-29');
   });
 
   it('the follow-up rules are confirmed', () => {
@@ -43,7 +42,7 @@ describe('condition review owner sign-off', () => {
       venous_ulcer: true, cellulitis: true, burns: true, keloid: true,
       hs: true, fournier: true, scalp_tumour: true, albinism_skin: true,
       sjs_ten: true, drug_reaction: true, abdominal_wound: true, open_fracture: true,
-      cleft: false, congenital_hand: false, spina_bifida: false, vaginal_atresia: false,
+      cleft: true, congenital_hand: true, spina_bifida: true, vaginal_atresia: true,
     });
   });
 
@@ -65,6 +64,10 @@ describe('condition review owner sign-off', () => {
       // Stage 2 of the owner's 12 reviews (29 Dec 2026).
       '../procedures/wound/sjsTenReview.ts', '../procedures/wound/drugReactionReview.ts', '../procedures/wound/drugReactionShared.ts',
       '../procedures/wound/abdominalWoundBreakdownReview.ts', '../procedures/trauma/openFractureReview.ts',
+      // Stage 3 of the owner's 12 reviews, and the stage 4 governance of the nine (29 Dec 2026).
+      '../procedures/aesthetic_other/cleftLipPalateReview.ts', '../procedures/limb_hand_burns/congenitalHandReview.ts',
+      '../procedures/reconstruction/spinaBifidaReview.ts', '../procedures/reconstruction/vaginalAtresiaReview.ts',
+      '../condition/paediatric.ts', '../condition/governanceNine.ts',
     ];
     for (const f of files) {
       const src = readFileSync(resolve(__dirname, f), 'utf8');

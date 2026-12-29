@@ -209,5 +209,5 @@ const ungoverned: ProcedureModule = defineConditionModule(base, {
   diabetes: diabetesRecorded,
 });
 
-/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+/** Review governance (stage 4): must-review and must-not-miss lists, owner-confirmed 29 Dec 2026 (condition/governanceNine.ts). */
 export const keloidScarReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['keloid_scar_review']);

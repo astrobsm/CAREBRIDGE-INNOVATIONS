@@ -1,6 +1,6 @@
 /**
  * Shared lines for the children's condition reviews (cleft, congenital hand,
- * open spina bifida; stage 3 of the owner's 12, DRAFT).
+ * open spina bifida; stage 3 of the owner's 12; owner-confirmed 29 Dec 2026).
  *
  * The shared analgesia line (condition/analgesia.ts) doses paracetamol at
  * 15 mg/kg by weight. Newborns and young infants need lower doses and longer

@@ -5,17 +5,18 @@
  * abscess, burns, and keloid / hypertrophic scar.
  *
  * The reviews' own clinical content is owner-confirmed (27 Dec 2026) and is
- * not changed here. What this file ADDS is DRAFT until the owner signs it off:
- * each review's must-review list and must-not-miss list. `draft: true` marks
- * them so (governance.ts): the "Must not miss" section title and its plan
- * lines say DRAFT, and the "Before signing" panel says the lists await
- * sign-off. The whole-patient screen and the missed-treatment check are the
- * framework's own, owner-confirmed 29 Dec 2026 (GOVERNANCE_CONFIRMED).
+ * not changed here. What this file adds, each review's must-review list and
+ * must-not-miss list, is owner-confirmed 29 Dec 2026 (all 18 items as
+ * built), as are the review-specific missed-treatment checks below (diabetic
+ * foot offloading, venous ulcer compression, pressure sore surface and
+ * repositioning; the burns fluid check sits in burnsReview.ts). The
+ * whole-patient screen and the generic missed-treatment check are the
+ * framework's own (GOVERNANCE_CONFIRMED).
  *
  * Field ids are written out (`<module>.<field>`), not imported, so this file
  * does not depend on the modules it governs.
  */
-import type { MustNotMiss, ReviewGovernance } from '../governance';
+import type { MustNotMiss, ReviewGovernance, TreatmentCheckContext, TreatmentGap } from '../governance';
 
 const ids = (moduleId: string, fields: string[]) => fields.map(x => (x.startsWith('core.') ? x : `${moduleId}.${x}`));
 
@@ -175,10 +176,34 @@ const KEL_MNM: MustNotMiss[] = [
     ifSuspected: 'Record the type correctly: a hypertrophic scar often settles with silicone and pressure; excision of a keloid without adjuvant treatment recurs' },
 ];
 
-/** The stage 4 governance, by module id (all DRAFT additions). */
+// ── Review-specific missed-treatment checks (owner-confirmed 29 Dec 2026) ──
+// Each matches the review's own treatment lines, not its goal line, so a
+// declined or removed treatment line still counts as missing.
+
+/** Diabetic foot: an offloading decision (device, cast, foam, crutches or wheelchair). */
+export const OFFLOADING_LINE = /knee-high|total contact cast|felted foam|non-removable|irremovable|offloading (device|shoe|boot|footwear)|crutches|wheelchair/i;
+const dfuChecks = ({ phase, any }: TreatmentCheckContext): TreatmentGap[] =>
+  phase === 'wound_review' && !any(OFFLOADING_LINE)
+    ? [{ id: 'offloading', label: 'Diabetic foot ulcer: the plan has no offloading decision' }] : [];
+
+/** Venous ulcer: compression decided (full, reduced, or none with the reason). */
+export const COMPRESSION_LINE = /\b(full|reduced|light|modified|no) compression\b|multilayer|two-layer/i;
+const vluChecks = ({ phase, any }: TreatmentCheckContext): TreatmentGap[] =>
+  phase === 'wound_review' && !any(COMPRESSION_LINE)
+    ? [{ id: 'compression', label: 'Venous leg ulcer: compression is not decided (on, reduced, or off with the reason)' }] : [];
+
+/** Pressure sore: a support surface and a repositioning plan. */
+export const SURFACE_LINE = /mattress|overlay|cushion|alternating[- ]pressure|air[- ]fluidi[sz]ed/i;
+export const REPOSITION_LINE = /reposition(ed)? every|turn(ed|ing)? every|turning chart|side-lying tilt/i;
+const psChecks = ({ any }: TreatmentCheckContext): TreatmentGap[] => [
+  ...(!any(SURFACE_LINE) ? [{ id: 'support_surface', label: 'Pressure sore: the plan has no support surface' }] : []),
+  ...(!any(REPOSITION_LINE) ? [{ id: 'repositioning', label: 'Pressure sore: the plan has no repositioning plan' }] : []),
+];
+
+/** The stage 4 governance, by module id (owner-confirmed 29 Dec 2026). */
 export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
   [DFU]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true, tetanus: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, tetanus: true, treatmentChecks: dfuChecks,
     mustReview: {
       wound_review: ids(DFU, ['ulcer_depth', 'side', 'wagner', 'gangrene', 'monofilament', 'pedal_pulses', 'ankle_pressure', 'infection_grade', 'surgical_emergency', 'probe_to_bone', 'xray', 'offloading', 'care_setting', 'antibiotic_allergy', 'creatinine']),
       follow_up: ids(DFU, ['ulcer_status', 'prevention', 'fu_infection', 'fu_antibiotic', 'care_setting', 'antibiotic_allergy']),
@@ -186,7 +211,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: DFU_MNM, follow_up: DFU_MNM.filter(m => m.id !== 'nsti') },
   },
   [PS]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, treatmentChecks: psChecks,
     mustReview: {
       wound_review: ids(PS, ['site', 'stage', 'weeks', 'immobility_cause', 'surface', 'turning', 'urine', 'faeces', 'probe_to_bone', 'care_setting', 'antibiotic_allergy']),
       follow_up: ids(PS, ['stage', 'trend', 'surface', 'turning', 'fu_infection', 'fu_antibiotic', 'care_setting']),
@@ -194,7 +219,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: PS_MNM, follow_up: PS_MNM },
   },
   [TU]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true, tetanus: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, tetanus: true,
     mustReview: {
       wound_review: ids(TU, ['side', 'tendon', 'injury_type', 'hours', 'extent', 'findings', 'sensation', 'perfusion', 'xray', 'care_setting', 'antibiotic_allergy']),
       follow_up: ids(TU, ['weeks', 'management', 'movement', 'splint_kept', 'wound_infected', 'care_setting']),
@@ -202,7 +227,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: TENDON_ACUTE_MNM, follow_up: TU_FU_MNM },
   },
   [TL]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true, tetanus: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, tetanus: true,
     mustReview: {
       wound_review: ids(TL, ['side', 'tendon', 'injury_type', 'days', 'extent', 'perfusion', 'sensation', 'xray', 'risk_factors', 'care_setting', 'antibiotic_allergy']),
       follow_up: ids(TL, ['weeks', 'immobilised', 'problems', 'fu_infection', 'care_setting']),
@@ -210,7 +235,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: TL_MNM, follow_up: TL_FU_MNM },
   },
   [HI]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true, tetanus: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, tetanus: true,
     mustReview: {
       wound_review: ids(HI, ['side', 'type', 'digits', 'days', 'cause', 'kanavel', 'pus', 'joint', 'drained', 'xray', 'care_setting', 'antibiotic_allergy']),
       follow_up: ids(HI, ['trend', 'stiffness', 'fu_infection', 'fu_antibiotic', 'care_setting']),
@@ -218,7 +243,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: HI_MNM, follow_up: HI_FU_MNM },
   },
   [VLU]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, treatmentChecks: vluChecks,
     mustReview: {
       wound_review: ids(VLU, ['side', 'site', 'weeks', 'atypical', 'abpi', 'pulses', 'rest_pain', 'neuropathy', 'compression_now', 'care_setting', 'antibiotic_allergy']),
       follow_up: ids(VLU, ['status', 'abpi', 'compression_now', 'fu_infection', 'care_setting']),
@@ -226,7 +251,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: VLU_MNM, follow_up: VLU_MNM.filter(m => m.id === 'arterial' || m.id === 'malignancy') },
   },
   [CEL]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true, tetanus: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, tetanus: true,
     mustReview: {
       wound_review: ids(CEL, ['type', 'site', 'days', 'cause', 'eron', 'extent_cm', 'edge_marked', 'nsti_flags', 'drained', 'care_setting', 'antibiotic_allergy']),
       follow_up: ids(CEL, ['trend', 'eron', 'nsti_flags', 'fu_antibiotic', 'care_setting']),
@@ -234,7 +259,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: CEL_MNM, follow_up: CEL_FU_MNM },
   },
   [BUR]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true, tetanus: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true, tetanus: true,
     mustReview: {
       wound_review: ids(BUR, ['burn_date', 'mechanism', 'tbsa', 'ft_pct', 'special_areas', 'inhalation', 'hours_since', 'first_aid', 'intent', 'safeguarding', 'escharotomy', 'urine_ml_kg_h', 'care_setting', 'antibiotic_allergy']),
       follow_up: ids(BUR, ['healed_pct', 'scar_type', 'garment', 'itch', 'trauma_symptoms', 'safeguarding_fu', 'wound_infection', 'care_setting']),
@@ -242,7 +267,7 @@ export const GOVERNANCE_NINE: Record<string, ReviewGovernance> = {
     mustNotMiss: { wound_review: BUR_MNM, follow_up: BUR_FU_MNM },
   },
   [KEL]: {
-    phases: ['wound_review', 'follow_up'], draft: true, wholePatient: true,
+    phases: ['wound_review', 'follow_up'], wholePatient: true,
     mustReview: {
       wound_review: ids(KEL, ['scar_kind', 'months', 'site', 'cause', 'size_cm', 'number', 'symptoms', 'previous', 'plan', 'commitment']),
       follow_up: ids(KEL, ['scar_kind', 'size_cm', 'symptoms']),

@@ -29,7 +29,7 @@ import { chosen, isOneOf, numOf } from '../../core/answers';
 import { G, L, P } from '../../ruleKit';
 import { namespaceAdapter } from '../../condition/adapt';
 import { defineConditionModule } from '../../condition/define';
-import { withGovernance } from '../../governance';
+import { withGovernance, type TreatmentCheckContext, type TreatmentGap } from '../../governance';
 import { GOVERNANCE_NINE } from '../../condition/governanceNine';
 import { diabetesNsaidBlock, diabetesRecorded, NSAID_BLOCK_TEXT } from '../../condition/shared';
 import type { ConditionDiagnosis, ConditionNutritionTargets } from '../../condition/types';
@@ -325,7 +325,7 @@ const nutritionTargets = (ctx: PlanContext, i: ConditionInputs): ConditionNutrit
   const tbsa = tbsaOf(ctx);
   if (!majorBurn(ctx) || tbsa == null || i.weightKg == null) return null;
   const n = calculateBurnNutrition(i.weightKg, tbsa);
-  // CKD stage 4–5 not on dialysis: 1.0–1.3 g/kg instead of the burn range (DRAFT, burnKidneyProtein.ts).
+  // CKD stage 4–5 not on dialysis: 1.0–1.3 g/kg instead of the burn range (owner-confirmed 28 Dec 2026, burnKidneyProtein.ts).
   const kidney45 = i.kidney === 'ckd_4_5';
   const pr = kidney45 ? BURN_CKD_PROTEIN_G_PER_KG : ACTIVE_NUTRITION_CONFIG.protein.burnsAndLargeWounds.value;
   const kcal = n.caloricTarget;
@@ -356,5 +356,18 @@ const ungoverned: ProcedureModule = defineConditionModule(base, {
 /** Exposed for tests: the reused burns field ids in this module's namespace. */
 export const BURNS_REVIEW_IDS = { tbsa: f('tbsa'), ft: f('ft_pct'), deep: f('deep_pct'), mechanism: f('mechanism'), hours: f('hours_since'), inhalation: f('inhalation'), special: f('special_areas') };
 
-/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
-export const burnsReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['burns_review']);
+/** A resuscitation fluid plan in the review's own lines (not the goal line). */
+export const BURN_FLUID_LINE = /resuscitation plan|Parkland|modified Brooke|Hartmann|Ringer|IV fluids?\b|mL\/kg (per|\/) ?%/i;
+
+/**
+ * Missed-treatment check (owner-confirmed 29 Dec 2026): a major burn in the
+ * resuscitation window (under 48 hours, or the age of the burn not recorded)
+ * needs a fluid plan before signing. Tetanus for every burn is the
+ * framework's own check (tetanus: true).
+ */
+const burnsChecks = ({ ctx, any }: TreatmentCheckContext): TreatmentGap[] =>
+  resuscitating(ctx) && !any(BURN_FLUID_LINE)
+    ? [{ id: 'burn_fluids', label: 'Major burn under 48 hours: the plan has no fluid resuscitation plan' }] : [];
+
+/** Review governance (stage 4, owner-confirmed 29 Dec 2026; condition/governanceNine.ts) with the burns fluid check. */
+export const burnsReview: ProcedureModule = withGovernance(ungoverned, { ...GOVERNANCE_NINE['burns_review'], treatmentChecks: burnsChecks });

@@ -1,10 +1,10 @@
 /**
  * Vaginal atresia review, congenital and acquired — a condition review
- * (DRAFT, owner request 28 Dec 2026, stage 3 of the 12). Opened from "Open
+ * (owner request 28 Dec 2026, stage 3 of the 12; owner-confirmed 29 Dec 2026). Opened from "Open
  * with this patient".
  *
  * Only patient handouts existed (patient-education genitalReconstruction
- * parts 2 and 3: MRKH, McIndoe, stenosis), so the content is new and DRAFT
+ * parts 2 and 3: MRKH, McIndoe, stenosis), so the content is new (owner-confirmed 29 Dec 2026)
  * throughout. Congenital: MRKH (vaginal and uterine agenesis), transverse
  * septum, distal atresia, cloacal anomaly, with imperforate hymen as the
  * simple differential. Acquired: adhesions after SJS / TEN, obstetric injury,
@@ -28,7 +28,7 @@ export const VAGINAL_ATRESIA_REVIEW_ID = 'vaginal_atresia_review';
 const ID = VAGINAL_ATRESIA_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 const BASIS = 'ACOG Committee Opinion 728 (MRKH, 2018); ESHRE/ESGE female genital anomalies 2016; WHO FGM guidelines 2016; Nigeria VAPP Act 2015';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 const congenital = (a: EncounterAnswers) => isOneOf(a, f('origin'), 'congenital');
 const acquired = (a: EncounterAnswers) => isOneOf(a, f('origin'), 'acquired');
@@ -211,7 +211,7 @@ const followUpPlan: PlanRule = ctx => {
   return lines.length ? { problem: { monitoring: lines } } : null;
 };
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ───────────────────────────────────────────────────────────
 
 export const VAGINAL_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'haematocolpos', diagnosis: 'Haematocolpos / haematometra (obstructed outflow)', ask: 'monthly lower tummy pain, a lower tummy swelling, back pain or trouble passing urine, with no periods?',
