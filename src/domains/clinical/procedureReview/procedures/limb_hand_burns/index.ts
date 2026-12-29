@@ -17,6 +17,7 @@ import { handInfectionReview } from './handInfectionReview';
 import { tendonInjuryUpperLimbReview } from './tendonInjuryUpperLimbReview';
 import { tendonInjuryLowerLimbReview } from './tendonInjuryLowerLimbReview';
 import { burnsReview } from './burnsReview';
+import { congenitalHandReview } from './congenitalHandReview';
 
 export const LIMB_HAND_BURNS_MODULES: ProcedureModule[] = [
   diabeticFootDebridement,
@@ -31,4 +32,5 @@ export const LIMB_HAND_BURNS_MODULES: ProcedureModule[] = [
   tendonInjuryUpperLimbReview,
   tendonInjuryLowerLimbReview,
   burnsReview,
+  congenitalHandReview,
 ];

@@ -513,3 +513,20 @@ export const cleftLipPalate: ProcedureModule = {
     { label: 'Surgical cost estimate', route: '/billing/surgical-estimate', phases: ['pre_op'], when: 'Itemised estimate / sponsorship (e.g. Smile Train partner)' },
   ],
 };
+
+/**
+ * The parts the cleft lip / palate condition review reuses (renamed through
+ * condition/adapt.ts), so the cleft content stays in this one file.
+ */
+export const CLEFT_PARTS = {
+  ID,
+  DETAILS,
+  READINESS,
+  FU,
+  CLEFT,
+  SIDE,
+  OPERATION,
+  ASSOCIATED,
+  AGE_WEEKS,
+  rules: { goals, preOp, followUp },
+} as const;

@@ -41,6 +41,11 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   { moduleId: 'drug_reaction_review', label: 'Drug reaction / skin wound care', built: true, ownerConfirmed: null },
   { moduleId: 'abdominal_wound_review', label: 'Abdominal wound breakdown', built: true, ownerConfirmed: null },
   { moduleId: 'open_fracture_review', label: 'Open fracture', built: true, ownerConfirmed: null },
+  // Stage 3 (29 Dec 2026): DRAFT until the owner confirms.
+  { moduleId: 'cleft_lip_palate_review', label: 'Cleft lip / palate', built: true, ownerConfirmed: null },
+  { moduleId: 'congenital_hand_review', label: 'Congenital hand difference', built: true, ownerConfirmed: null },
+  { moduleId: 'spina_bifida_review', label: 'Open spina bifida', built: true, ownerConfirmed: null },
+  { moduleId: 'vaginal_atresia_review', label: 'Vaginal atresia', built: true, ownerConfirmed: null },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>

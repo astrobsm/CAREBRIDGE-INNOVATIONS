@@ -60,9 +60,14 @@ export const FU_MODULES = {
   drugReaction: 'drug_reaction_review',
   abdominal: 'abdominal_wound_review',
   openFracture: 'open_fracture_review',
+  // Stage 3 (29 Dec 2026, owner sign-off pending).
+  cleft: 'cleft_lip_palate_review',
+  congenitalHand: 'congenital_hand_review',
+  spinaBifida: 'spina_bifida_review',
+  vaginalAtresia: 'vaginal_atresia_review',
 } as const;
 
-const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand, FU_MODULES.vlu, FU_MODULES.cellulitis, FU_MODULES.hs, FU_MODULES.fournier, FU_MODULES.sjs, FU_MODULES.abdominal, FU_MODULES.openFracture];
+const INFECTION_MODULES: string[] = [FU_MODULES.dfu, FU_MODULES.pressure, FU_MODULES.hand, FU_MODULES.vlu, FU_MODULES.cellulitis, FU_MODULES.hs, FU_MODULES.fournier, FU_MODULES.sjs, FU_MODULES.abdominal, FU_MODULES.openFracture, FU_MODULES.spinaBifida];
 
 /**
  * Healing-rate check (owner-confirmed): area reduction expected by 4 weeks.

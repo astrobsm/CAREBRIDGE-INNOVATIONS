@@ -12,7 +12,10 @@ import { pressureSoreFlap } from './pressureSoreFlap';
 import { scalpReconstruction } from './scalpReconstruction';
 import { contractureRelease } from './contractureRelease';
 import { pressureSoreReview } from './pressureSoreReview';
+import { spinaBifidaReview } from './spinaBifidaReview';
+import { vaginalAtresiaReview } from './vaginalAtresiaReview';
 
 export const RECONSTRUCTION_MODULES: ProcedureModule[] = [
   skinGraft, localRegionalFlap, freeFlap, pressureSoreFlap, scalpReconstruction, contractureRelease, pressureSoreReview,
+  spinaBifidaReview, vaginalAtresiaReview,
 ];

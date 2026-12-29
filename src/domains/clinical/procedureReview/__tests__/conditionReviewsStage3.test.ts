@@ -62,6 +62,7 @@ describe('registration', () => {
       'Venous leg ulcer', 'Cellulitis / abscess', 'Burns', 'Keloid / hypertrophic scar',
       'Hidradenitis suppurativa', 'Fournier\'s gangrene', 'Scalp tumour', 'Skin cancer in albinism',
       'Stevens-Johnson syndrome / TEN', 'Drug reaction / skin wound care', 'Abdominal wound breakdown', 'Open fracture',
+      'Cleft lip / palate', 'Congenital hand difference', 'Open spina bifida', 'Vaginal atresia',
     ]);
   });
   it('asks the core tetanus question and builds the shared plan', () => {
