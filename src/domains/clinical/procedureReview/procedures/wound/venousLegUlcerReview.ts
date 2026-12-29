@@ -438,5 +438,5 @@ const ungoverned: ProcedureModule = defineConditionModule(base, {
   heavyExudate: ctx => isOneOf(ctx.answers, 'core.wound_exudate', 'heavy'),
 });
 
-/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+/** Review governance (stage 4): must-review and must-not-miss lists, owner-confirmed 29 Dec 2026 (condition/governanceNine.ts). */
 export const venousLegUlcerReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['venous_leg_ulcer_review']);

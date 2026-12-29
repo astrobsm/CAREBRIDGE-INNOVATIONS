@@ -36,7 +36,6 @@ import type { ScribePlan, PlanLine } from '../scribe/scribePlan';
 import type { PlanContext, PlanRule, ProcedureModule, ReviewPhase } from './types';
 import { answered, isOneOf, numOf } from './core/answers';
 import { G, L, merge } from './ruleKit';
-import { draftWhySuffix, GOVERNANCE_DRAFT_NOTE, draftMustNotMissIntent, draftMustNotMissTitle } from './condition/governanceDraft';
 
 /** Owner sign-off of the governance wording and checks (confirmed 29 Dec 2026). */
 export const GOVERNANCE_CONFIRMED = true;
@@ -69,16 +68,25 @@ export interface ReviewGovernance {
   /** Wounds and trauma: tetanus must be addressed before signing. */
   tetanus?: boolean;
   /**
-   * The review's own must-review and must-not-miss lists await the owner
-   * sign-off (stage 4, condition/governanceNine.ts): the must-not-miss
-   * section, its plan lines and the signing panel say so (wording in
-   * condition/governanceDraft.ts). The whole-patient screen and the
-   * missed-treatment check stay as confirmed (GOVERNANCE_CONFIRMED).
+   * The review's own missed-treatment checks (owner-confirmed 29 Dec 2026),
+   * run beside the generic ones. Each gap blocks signing until the plan
+   * holds it or it is declined with a reason.
    */
-  draft?: boolean;
+  treatmentChecks?: (c: TreatmentCheckContext) => TreatmentGap[];
 }
 
-export { GOVERNANCE_DRAFT_NOTE };
+/** What a review's own missed-treatment check can see. */
+export interface TreatmentCheckContext {
+  phase: ReviewPhase;
+  answers: EncounterAnswers;
+  /** A minimal plan context (no patient), for the review's own rule helpers. */
+  ctx: PlanContext;
+  /** True when a live plan line (or its heading) matches. Removed or declined lines do not count. */
+  any: (re: RegExp) => boolean;
+  /** True when a live line sits under this general heading. */
+  under: (heading: string) => boolean;
+}
+
 
 // ── Marks kept in the answers ───────────────────────────────────────────────
 
@@ -260,11 +268,11 @@ export function wholePatientRule(moduleId: string): PlanRule {
 
 export const mustNotMissId = (moduleId: string, id: string) => `${moduleId}.mnm_${id}`;
 
-export function mustNotMissSection(moduleId: string, items: MustNotMiss[], draft = false): EncounterSection {
+export function mustNotMissSection(moduleId: string, items: MustNotMiss[]): EncounterSection {
   return {
     id: `${moduleId}.must_not_miss`,
-    title: draft ? draftMustNotMissTitle : 'Must not miss',
-    intent: `The dangerous alternatives and complications to rule in or out. Each must be answered, or marked not applicable / not available with a reason, before signing.${draft ? draftMustNotMissIntent : ''}`,
+    title: 'Must not miss',
+    intent: `The dangerous alternatives and complications to rule in or out. Each must be answered, or marked not applicable / not available with a reason, before signing.`,
     fields: items.map(m => ({
       id: mustNotMissId(moduleId, m.id), label: `${m.diagnosis} — ${m.ask}`, kind: 'select' as const, important: true,
       options: [
@@ -275,12 +283,12 @@ export function mustNotMissSection(moduleId: string, items: MustNotMiss[], draft
   };
 }
 
-export function mustNotMissRule(moduleId: string, items: MustNotMiss[], draft = false): PlanRule {
+export function mustNotMissRule(moduleId: string, items: MustNotMiss[]): PlanRule {
   return ctx => {
     const hits = items.filter(m => isOneOf(ctx.answers, mustNotMissId(moduleId, m.id), 'suspected'));
     if (!hits.length) return null;
     return { problems: hits.map(m => ({ problem: `Possible ${m.diagnosis.charAt(0).toLowerCase()}${m.diagnosis.slice(1)}`, lines: {
-      investigations: [L(m.ifSuspected, `Must-not-miss diagnosis suspected (${BASIS}${draft ? draftWhySuffix : ''})`, 'urgent')],
+      investigations: [L(m.ifSuspected, `Must-not-miss diagnosis suspected (${BASIS})`, 'urgent')],
     } })) };
   };
 }
@@ -296,13 +304,13 @@ export function withGovernance(module: ProcedureModule, g: ReviewGovernance): Pr
     const mnm = g.mustNotMiss?.[ph] ?? [];
     sections[ph] = [
       ...(sections[ph] ?? []),
-      ...(mnm.length ? [mustNotMissSection(module.id, mnm, !!g.draft)] : []),
+      ...(mnm.length ? [mustNotMissSection(module.id, mnm)] : []),
       ...(wp ? [wp] : []),
     ];
   }
   const all = g.phases.flatMap(ph => g.mustNotMiss?.[ph] ?? []);
   const unique = all.filter((m, i) => all.findIndex(x => x.id === m.id) === i);
-  if (unique.length) rules.push(phaseOnly(g.phases, mustNotMissRule(module.id, unique, !!g.draft)));
+  if (unique.length) rules.push(phaseOnly(g.phases, mustNotMissRule(module.id, unique)));
   if (wp) rules.push(phaseOnly(g.phases, wholePatientRule(module.id)));
   return { ...module, sections, planRules: [...module.planRules, ...rules], governance: g };
 }
@@ -375,6 +383,9 @@ export function treatmentGaps(module: ProcedureModule, phase: ReviewPhase, answe
   if (wp('wp_pressure', 'at_risk', 'injury') && !under('Pressure care')) gaps.push({ id: 'pressure', label: 'Pressure-injury risk is recorded, but the plan has no pressure care' });
   if (wp('wp_mental', 'concern', 'risk') && !under('Psychology and wellbeing')) gaps.push({ id: 'mental', label: 'A mental health concern is recorded, but the plan does not address it' });
   if (wp('wp_medicines', 'changes') && !any(/reconcil|medicines review/i)) gaps.push({ id: 'medicines', label: 'Medicines to change are recorded, but the plan has no medicines review' });
+  for (const gap of g.treatmentChecks?.({ phase, answers, ctx, any, under }) ?? []) {
+    if (!gaps.some(x => x.id === gap.id)) gaps.push(gap);
+  }
   return gaps;
 }
 

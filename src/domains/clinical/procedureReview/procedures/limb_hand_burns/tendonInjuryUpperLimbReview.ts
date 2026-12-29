@@ -502,5 +502,5 @@ const ungoverned: ProcedureModule = defineConditionModule(base, {
   surgeonVte: surgeonVteChoice,
 });
 
-/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+/** Review governance (stage 4): must-review and must-not-miss lists, owner-confirmed 29 Dec 2026 (condition/governanceNine.ts). */
 export const tendonInjuryUpperLimbReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['tendon_injury_upper_limb_review']);

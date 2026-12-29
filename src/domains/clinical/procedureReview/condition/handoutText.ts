@@ -11,8 +11,9 @@
  * confirmed the English wording of the venous leg ulcer, cellulitis, burns
  * and keloid handouts on 27 Dec 2026, and the hidradenitis, Fournier's, scalp
  * tumour and albinism handouts on 29 Dec 2026, and the SJS/TEN, drug reaction,
- * abdominal wound breakdown and open fracture handouts on 29 Dec 2026; the
- * others are still DRAFT. The Pidgin, Igbo, Yoruba and Hausa text was not written by a
+ * abdominal wound breakdown and open fracture handouts on 29 Dec 2026, and the
+ * cleft, congenital hand, spina bifida and vaginal atresia handouts on 29 Dec
+ * 2026; the others are still DRAFT. The Pidgin, Igbo, Yoruba and Hausa text was not written by a
  * fluent speaker: each printed handout says "Have a fluent speaker check
  * this before use."
  */
@@ -58,7 +59,8 @@ export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, bo
   hs: true, fournier: true, scalp_tumour: true, albinism_skin: true,
   // Stage 2: English wording owner-confirmed 29 Dec 2026.
   sjs_ten: true, drug_reaction: true, abdominal_wound: true, open_fracture: true,
-  cleft: false, congenital_hand: false, spina_bifida: false, vaginal_atresia: false,
+  // Stage 3: English wording owner-confirmed 29 Dec 2026.
+  cleft: true, congenital_hand: true, spina_bifida: true, vaginal_atresia: true,
 };
 
 /** Handouts printed in large print by default (low vision: albinism). The clinician can switch it either way. */

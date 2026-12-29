@@ -1,7 +1,8 @@
 /**
  * Stage 4 (owner 28 Dec 2026): the review governance on the nine reviews
  * built before it. Their own content is owner-confirmed and unchanged; the
- * must-review and must-not-miss lists added here are DRAFT. Fictional
+ * must-review and must-not-miss lists added here, and the review-specific
+ * missed-treatment checks, are owner-confirmed 29 Dec 2026. Fictional
  * patients only.
  */
 import { describe, it, expect } from 'vitest';
@@ -13,7 +14,8 @@ import { planLines } from '../planBuilder';
 import { adult, contextFor, planFor } from './fixtures';
 import { CONDITION_REVIEWS } from '../condition/catalog';
 import { GOVERNANCE_NINE } from '../condition/governanceNine';
-import { GOVERNANCE_DRAFT_NOTE, WHOLE_PATIENT_ITEMS, mustNotMissId, mustReviewIds, signingGate, withGapDecline, withSkip } from '../governance';
+import { WHOLE_PATIENT_ITEMS, mustNotMissId, mustReviewIds, signingGate, treatmentGaps, withGapDecline, withSkip } from '../governance';
+import type { ScribePlan } from '../../scribe/scribePlan';
 
 const NINE = Object.keys(GOVERNANCE_NINE);
 const mod = (id: string) => getModule(id) as ProcedureModule;
@@ -25,21 +27,17 @@ describe('stage 4: the nine earlier condition reviews are governed', () => {
     expect(NINE.sort()).toEqual(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === '2026-12-27').map(c => c.moduleId).sort());
   });
 
-  it('every condition review is now governed; only these nine carry DRAFT lists', () => {
-    for (const c of CONDITION_REVIEWS) {
-      const g = mod(c.moduleId).governance;
-      expect(g, c.moduleId).toBeDefined();
-      expect(!!g?.draft, c.moduleId).toBe(NINE.includes(c.moduleId));
-    }
+  it('every condition review is governed', () => {
+    for (const c of CONDITION_REVIEWS) expect(mod(c.moduleId).governance, c.moduleId).toBeDefined();
   });
 
-  it('each has the whole-patient screen, a must-not-miss list (DRAFT title) at both phases, and its own must-review items', () => {
+  it('each has the whole-patient screen, a must-not-miss list at both phases, and its own must-review items', () => {
     for (const id of NINE) {
       const m = mod(id);
       for (const ph of ['wound_review', 'follow_up'] as ReviewPhase[]) {
         const t = composeTemplate(m, ph);
         const mnm = t.sections.find(s => s.id === `${id}.must_not_miss`);
-        expect(mnm?.title, `${id} ${ph}`).toBe('Must not miss (DRAFT)');
+        expect(mnm?.title, `${id} ${ph}`).toBe('Must not miss');
         expect(t.sections.some(s => s.id === `${id}.whole_patient`), `${id} ${ph}`).toBe(true);
         expect((m.governance?.mustReview[ph] ?? []).length, `${id} ${ph}`).toBeGreaterThan(2);
       }
@@ -63,12 +61,12 @@ describe('stage 4: the nine earlier condition reviews are governed', () => {
     }
   });
 
-  it('a suspected must-not-miss diagnosis adds an urgent DRAFT plan line', () => {
+  it('a suspected must-not-miss diagnosis adds an urgent plan line, with no DRAFT tag', () => {
     const m = mod('burns_review');
     const a: EncounterAnswers = { [mustNotMissId('burns_review', 'nai')]: 'suspected' };
     const line = planLines(planFor(m, 'wound_review', a, adult()).plan).find(l => /Safeguarding referral today/.test(l.line.text));
     expect(line?.line.priority).toBe('urgent');
-    expect(line?.line.why).toMatch(/DRAFT/);
+    expect(line?.line.why).not.toMatch(/DRAFT/);
   });
 
   it('the suggested must-not-miss diagnoses are there', () => {
@@ -102,8 +100,74 @@ describe('stage 4: the nine earlier condition reviews are governed', () => {
     }
   });
 
-  it('the DRAFT note for the signing panel is plain wording', () => {
-    expect(GOVERNANCE_DRAFT_NOTE).toMatch(/DRAFT, awaiting the owner's sign-off/);
-    expect(GOVERNANCE_DRAFT_NOTE).not.toMatch(/claude|\bAI\b/i);
+});
+
+// ── Review-specific missed-treatment checks (owner-confirmed 29 Dec 2026) ──
+
+/** Drop every live plan line whose text matches: as if the clinician removed it. */
+const without = (plan: ScribePlan, re: RegExp): ScribePlan => ({
+  ...plan,
+  problems: plan.problems.map(p => ({ ...p, goals: p.goals.filter(l => !re.test(l.text)), investigations: p.investigations.filter(l => !re.test(l.text)),
+    treatment: p.treatment.filter(l => !re.test(l.text)), monitoring: p.monitoring.filter(l => !re.test(l.text)), referrals: p.referrals.filter(l => !re.test(l.text)) })),
+  comorbidities: plan.comorbidities.map(c => ({ ...c, actions: c.actions.filter(l => !re.test(l.text)) })),
+  general: plan.general.map(g => ({ ...g, items: g.items.filter(l => !re.test(l.text)) })),
+});
+const gapIds = (id: string, a: EncounterAnswers, strip?: RegExp) => {
+  const m = mod(id);
+  const plan = planFor(m, 'wound_review', a, adult()).plan;
+  return treatmentGaps(m, 'wound_review', a, strip ? without(plan, strip) : plan).map(g => g.id);
+};
+const declined = (id: string, gap: string, a: EncounterAnswers, strip: RegExp) => {
+  const m = mod(id);
+  const a2 = withGapDecline(a, gap, 'test reason');
+  return signingGate({ module: m, phase: 'wound_review', answers: a2, plan: without(planFor(m, 'wound_review', a2, adult()).plan, strip), sections: composeTemplate(m, 'wound_review').sections })
+    .some(i => i.kind === 'treatment_gap' && i.id === gap);
+};
+
+describe('review-specific missed-treatment checks', () => {
+  it('diabetic foot: no offloading decision is a gap; the built plan has one; declining clears it', () => {
+    const id = 'diabetic_foot_ulcer_review';
+    expect(gapIds(id, {})).not.toContain('offloading');
+    expect(gapIds(id, {}, /offload|knee-high|felted foam|crutches|wheelchair|cast/i)).toContain('offloading');
+    expect(declined(id, 'offloading', {}, /offload|knee-high|felted foam|crutches|wheelchair|cast/i)).toBe(false);
+  });
+
+  it('venous ulcer: compression not decided is a gap; "no compression until the ABPI" and full compression both count', () => {
+    const id = 'venous_leg_ulcer_review';
+    expect(gapIds(id, {})).not.toContain('compression');
+    expect(gapIds(id, { [`${id}.abpi`]: 1.0 })).not.toContain('compression');
+    expect(gapIds(id, { [`${id}.abpi`]: 1.0 }, /compression/i)).toContain('compression');
+    expect(declined(id, 'compression', { [`${id}.abpi`]: 1.0 }, /compression/i)).toBe(false);
+  });
+
+  it('pressure sore: a missing support surface and a missing repositioning plan are each a gap', () => {
+    const id = 'pressure_sore_review';
+    expect(gapIds(id, {})).not.toEqual(expect.arrayContaining(['support_surface']));
+    expect(gapIds(id, {})).not.toContain('repositioning');
+    expect(gapIds(id, {}, /mattress|overlay|cushion/i)).toContain('support_surface');
+    expect(gapIds(id, {}, /reposition|turn/i)).toContain('repositioning');
+    expect(declined(id, 'support_surface', {}, /mattress|overlay|cushion/i)).toBe(false);
+  });
+
+  it('burns: a major burn under 48 hours needs a fluid plan; a small or older burn does not', () => {
+    const id = 'burns_review';
+    const major = { [`${id}.tbsa`]: 30, [`${id}.hours_since`]: 6 };
+    expect(gapIds(id, major)).not.toContain('burn_fluids');
+    expect(gapIds(id, major, /resuscitation plan|IV|fluid/i)).toContain('burn_fluids');
+    expect(gapIds(id, { [`${id}.tbsa`]: 30, [`${id}.hours_since`]: 72 }, /resuscitation plan|IV|fluid/i)).not.toContain('burn_fluids');
+    expect(gapIds(id, { [`${id}.tbsa`]: 5 }, /resuscitation plan|IV|fluid/i)).not.toContain('burn_fluids');
+    expect(declined(id, 'burn_fluids', major, /resuscitation plan|IV|fluid/i)).toBe(false);
+  });
+
+  it('burns: tetanus not addressed is a gap for any burn', () => {
+    expect(gapIds('burns_review', { 'burns_review.tbsa': 5 })).toContain('tetanus');
+    expect(gapIds('burns_review', { 'burns_review.tbsa': 5, 'core.tetanus': 'up_to_date' })).not.toContain('tetanus');
+  });
+
+  it('the other condition reviews get none of these checks', () => {
+    for (const c of CONDITION_REVIEWS.filter(x => !['diabetic_foot_ulcer_review', 'venous_leg_ulcer_review', 'pressure_sore_review', 'burns_review'].includes(x.moduleId))) {
+      const ids = gapIds(c.moduleId, {}, /.*/);
+      for (const g of ['offloading', 'compression', 'support_surface', 'repositioning', 'burn_fluids']) expect(ids, `${c.moduleId} ${g}`).not.toContain(g);
+    }
   });
 });

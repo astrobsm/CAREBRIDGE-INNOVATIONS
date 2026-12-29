@@ -1,5 +1,5 @@
 /**
- * The owner's 12 condition reviews, stage 3 (29 Dec 2026, DRAFT):
+ * The owner's 12 condition reviews, stage 3 (29 Dec 2026; owner-confirmed 29 Dec 2026):
  * cleft lip / palate, congenital hand difference, open spina bifida and
  * vaginal atresia (congenital and acquired). Mostly children. Fictional
  * patients only.
@@ -68,23 +68,23 @@ const vaAnswers: EncounterAnswers = {
 // ── Registration, catalog, handouts ─────────────────────────────────────────
 
 describe('stage 3: registration', () => {
-  it('registers the four reviews as governed condition modules with chips, DRAFT (not owner-confirmed)', () => {
+  it('registers the four reviews as governed condition modules with chips, owner-confirmed 29 Dec 2026', () => {
     for (const [m, chip] of ALL) {
       expect(getModule(m.id)?.condition?.chipLabel, m.id).toBe(chip);
       expect(getModule(m.id)?.governance?.wholePatient, m.id).toBe(true);
       const entry = CONDITION_REVIEWS.find(c => c.moduleId === m.id);
-      expect(entry?.built && entry.ownerConfirmed === null, m.id).toBe(true);
+      expect(entry?.built && entry.ownerConfirmed === '2026-12-29', m.id).toBe(true);
       expect(entry?.label, m.id).toBe(chip);
       expect(Object.values(FU_MODULES), m.id).toContain(m.id);
     }
     expect(conditionReviewLinks('P').map(l => l.label)).toEqual(expect.arrayContaining(ALL.map(([, c]) => c)));
     expect([cl.paediatric, ch.paediatric, sb.paediatric]).toEqual([true, true, true]);
   });
-  it('has a DRAFT handout in every language, the same number of lines in each', () => {
+  it('has a handout in every language (English confirmed), the same number of lines in each', () => {
     const keys = { [CLEFT_REVIEW_ID]: 'cleft', [CONGENITAL_HAND_REVIEW_ID]: 'congenital_hand', [SPINA_BIFIDA_REVIEW_ID]: 'spina_bifida', [VAGINAL_ATRESIA_REVIEW_ID]: 'vaginal_atresia' } as const;
     for (const [id, key] of Object.entries(keys)) {
       expect(CONDITION_HANDOUT_MODULES[id]).toBe(key);
-      expect(CONDITION_HANDOUT_WORDING_CONFIRMED[key]).toBe(false);
+      expect(CONDITION_HANDOUT_WORDING_CONFIRMED[key]).toBe(true);
       for (const l of ['en', 'pcm', 'ig', 'yo', 'ha'] as const) {
         const t = CONDITION_TEXT[key][l];
         expect(t.title && t.what, `${key} ${l}`).toBeTruthy();
@@ -94,6 +94,8 @@ describe('stage 3: registration', () => {
     }
     const h = buildConditionHandout({ moduleId: SPINA_BIFIDA_REVIEW_ID, language: 'yo', plan: plan(sb, sbAnswers, infant(0)), cups: null, dosesConfirmed: false, largePrint: true });
     expect(h?.notes).toContain('Have a fluent speaker check this before use.');
+    const en = buildConditionHandout({ moduleId: SPINA_BIFIDA_REVIEW_ID, language: 'en', plan: plan(sb, sbAnswers, infant(0)), cups: null, dosesConfirmed: false, largePrint: false });
+    expect(en?.notes.join(' ')).not.toMatch(/DRAFT|fluent speaker/i);
   });
   it('never names Claude or AI in the new reviews\' on-screen text', () => {
     for (const [m] of ALL) for (const ph of m.phases) {

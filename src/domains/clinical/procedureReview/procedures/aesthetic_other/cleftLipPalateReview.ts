@@ -1,5 +1,5 @@
 /**
- * Cleft lip / palate review — a condition review (DRAFT, owner request
+ * Cleft lip / palate review — a condition review (owner request
  * 28 Dec 2026, stage 3 of the 12). Opened from "Open with this patient".
  *
  * The cleft content is the cleft lip and palate module's
@@ -8,7 +8,7 @@
  * feeding, the rule of 10s, palate timing, hearing, speech, teeth, the cleft
  * team and the follow-up rules stay in one place. The first review
  * (wound_review) runs the pre-operative rules; a follow-up runs the cleft
- * follow-up rules. New here, and DRAFT: the short core / "More detail" split,
+ * follow-up rules. New here (owner-confirmed 29 Dec 2026): the short core / "More detail" split,
  * the weight trend, the timing line, the diagnosis codes, the must-not-miss
  * list and the governance items. A child's review: no adult defaults.
  */
@@ -31,7 +31,7 @@ const S = CLEFT_PARTS;
 const A = namespaceAdapter(S.ID, ID);
 const o = (id: string) => `${S.ID}.${id}`;
 const BASIS = 'ACPA 2018; NICE NG75; WHO growth standards';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 // ── Questions: a short core, the rest under "More detail" ───────────────────
 
@@ -108,7 +108,7 @@ export function cleftDiagnoses(ctx: PlanContext): ConditionDiagnosis[] {
   return out;
 }
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ───────────────────────────────────────────────────────────
 
 export const CLEFT_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'airway', diagnosis: 'Airway obstruction (Pierre Robin sequence, small jaw)', ask: 'snoring, pauses in breathing, noisy breathing, chest in-drawing, blue spells or tiring during feeds?',

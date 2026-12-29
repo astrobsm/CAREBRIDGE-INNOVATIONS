@@ -512,5 +512,5 @@ const ungoverned: ProcedureModule = defineConditionModule(base, {
   stockingsUnsafe: ctx => (lowerLimbImmobilisation(ctx) ? 'the injured leg is in a boot, cast or brace' : null),
 });
 
-/** Review governance (stage 4): must-review and must-not-miss lists, DRAFT (condition/governanceNine.ts). */
+/** Review governance (stage 4): must-review and must-not-miss lists, owner-confirmed 29 Dec 2026 (condition/governanceNine.ts). */
 export const tendonInjuryLowerLimbReview: ProcedureModule = withGovernance(ungoverned, GOVERNANCE_NINE['tendon_injury_lower_limb_review']);

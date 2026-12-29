@@ -1,5 +1,5 @@
 /**
- * Congenital hand difference review — a condition review (DRAFT, owner
+ * Congenital hand difference review — a condition review (owner
  * request 28 Dec 2026, stage 3 of the 12). Opened from "Open with this
  * patient".
  *
@@ -8,7 +8,7 @@
  * Temtamy–McKusick, simple / complex / complicated syndactyly) and the timing
  * the unit already uses there (border digits and tethering from about 6
  * months, central webs at 12–18 months, thumb duplication at 9–12 months).
- * New here, and DRAFT: radial longitudinal deficiency (Bayne, Blauth), cleft
+ * New here (owner-confirmed 29 Dec 2026): radial longitudinal deficiency (Bayne, Blauth), cleft
  * hand, constriction band, trigger thumb, the syndrome screen, the codes, the
  * must-not-miss list and the governance items. A child's review: no adult
  * defaults.
@@ -27,7 +27,7 @@ export const CONGENITAL_HAND_REVIEW_ID = 'congenital_hand_review';
 const ID = CONGENITAL_HAND_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 const BASIS = 'OMT classification (IFSSH 2014/2020); Dao et al. JAAOS 2004; Wassel 1969; Bayne & Klug 1987; Blauth 1967; Manske & Halikis 1995';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 export type HandAnomaly = 'syndactyly' | 'poly_post' | 'poly_pre' | 'radial' | 'cleft_hand' | 'band' | 'transverse' | 'symbrachy' | 'campto_clino' | 'trigger_thumb' | 'other';
 export const anomalyOf = (a: EncounterAnswers): HandAnomaly | null => {
@@ -274,7 +274,7 @@ const education: PlanRule = ctx => (ctx.phase === 'wound_review' ? {
   general: [G('Psychology and wellbeing', L('Ask about the family\'s worries, stigma and how the child is treated; support and parent groups', why('Family wellbeing')))],
 } : null);
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ───────────────────────────────────────────────────────────
 
 export const HAND_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'fanconi', diagnosis: 'Fanconi anaemia or TAR syndrome (with a radial deficiency or small thumb)', ask: 'a small or absent thumb or short forearm bone, with pallor, bruising, small size or café-au-lait patches — full blood count and breakage test done?',
