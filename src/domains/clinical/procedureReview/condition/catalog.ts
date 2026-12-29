@@ -36,11 +36,11 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   { moduleId: 'fournier_gangrene_review', label: 'Fournier\'s gangrene', built: true, ownerConfirmed: '2026-12-29' },
   { moduleId: 'scalp_tumour_review', label: 'Scalp tumour', built: true, ownerConfirmed: '2026-12-29' },
   { moduleId: 'albinism_skin_review', label: 'Skin cancer in albinism', built: true, ownerConfirmed: '2026-12-29' },
-  // Stage 2 (29 Dec 2026): DRAFT until the owner confirms.
-  { moduleId: 'sjs_ten_review', label: 'Stevens-Johnson syndrome / TEN', built: true, ownerConfirmed: null },
-  { moduleId: 'drug_reaction_review', label: 'Drug reaction / skin wound care', built: true, ownerConfirmed: null },
-  { moduleId: 'abdominal_wound_review', label: 'Abdominal wound breakdown', built: true, ownerConfirmed: null },
-  { moduleId: 'open_fracture_review', label: 'Open fracture', built: true, ownerConfirmed: null },
+  // Stage 2 (29 Dec 2026): owner-confirmed 29 Dec 2026 (all 18 items as built).
+  { moduleId: 'sjs_ten_review', label: 'Stevens-Johnson syndrome / TEN', built: true, ownerConfirmed: '2026-12-29' },
+  { moduleId: 'drug_reaction_review', label: 'Drug reaction / skin wound care', built: true, ownerConfirmed: '2026-12-29' },
+  { moduleId: 'abdominal_wound_review', label: 'Abdominal wound breakdown', built: true, ownerConfirmed: '2026-12-29' },
+  { moduleId: 'open_fracture_review', label: 'Open fracture', built: true, ownerConfirmed: '2026-12-29' },
   // Stage 3 (29 Dec 2026): DRAFT until the owner confirms.
   { moduleId: 'cleft_lip_palate_review', label: 'Cleft lip / palate', built: true, ownerConfirmed: null },
   { moduleId: 'congenital_hand_review', label: 'Congenital hand difference', built: true, ownerConfirmed: null },

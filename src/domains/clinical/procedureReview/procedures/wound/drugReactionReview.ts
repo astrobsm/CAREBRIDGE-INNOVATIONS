@@ -1,6 +1,6 @@
 /**
- * Drug reaction / skin wound care review — a condition review (DRAFT, owner
- * request 28 Dec 2026). Opened from "Open with this patient".
+ * Drug reaction / skin wound care review — a condition review (owner
+ * request 28 Dec 2026; owner-confirmed 29 Dec 2026). Opened from "Open with this patient".
  *
  * The reactions short of SJS/TEN: maculopapular (exanthematous) rash,
  * urticaria and angioedema, anaphylaxis, fixed drug eruption, DRESS, AGEP and
@@ -10,7 +10,7 @@
  * reaction screen (medications/reactionTables.ts, Resuscitation Council UK
  * 2021), the shared condition outputs and the review governance. Blistering,
  * mucosal involvement or skin pain hand over to the SJS/TEN review. New here,
- * and DRAFT: RegiSCAR for DRESS (Kardaun 2007), the Naranjo causality score
+ * and owner-confirmed 29 Dec 2026: RegiSCAR for DRESS (Kardaun 2007), the Naranjo causality score
  * (Naranjo 1981), the treatment lines, the codes and the must-not-miss list.
  */
 import type { EncounterAnswers, EncounterField, EncounterSection } from '../../../data/encounterModel';
@@ -30,7 +30,7 @@ export const DRUG_REACTION_REVIEW_ID = 'drug_reaction_review';
 const ID = DRUG_REACTION_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 const BASIS = 'NICE CG183 drug allergy; BAD guidance on drug eruptions; RegiSCAR (Kardaun 2007); Resuscitation Council UK 2021';
-const why = (t: string) => `${t} (${BASIS}; DRAFT)`;
+const why = (t: string) => `${t} (${BASIS})`;
 
 // ── Questions ───────────────────────────────────────────────────────────────
 
@@ -162,7 +162,7 @@ const FU_CORE: EncounterSection = {
   ],
 };
 
-// ── RegiSCAR (Kardaun 2007) — DRAFT ─────────────────────────────────────────
+// ── RegiSCAR (Kardaun 2007) ───────────────────────────────────────────────
 
 export function regiscarPoints(a: EncounterAnswers): { total: number | null; missing: string[] } {
   const missing: string[] = [];
@@ -193,7 +193,7 @@ const dressShown = (a: EncounterAnswers) => hasAny(a, f('reaction'), 'dress') ||
 export const regiscarScore: ScoreRule = ({ phase, answers }): ComputedScore | null => {
   if ((phase !== 'wound_review' && phase !== 'follow_up') || !dressShown(answers)) return null;
   const r = regiscarPoints(answers);
-  const base = { id: f('regiscar'), name: 'RegiSCAR (DRESS)', abbreviation: 'RegiSCAR', max: 9, source: 'Kardaun SH et al. Br J Dermatol 2007;156:609-611 (DRAFT)' };
+  const base = { id: f('regiscar'), name: 'RegiSCAR (DRESS)', abbreviation: 'RegiSCAR', max: 9, source: 'Kardaun SH et al. Br J Dermatol 2007;156:609-611' };
   if (r.total == null) return { ...base, total: null, band: null, incomplete: r.missing };
   const band = regiscarBand(r.total);
   return {
@@ -203,7 +203,7 @@ export const regiscarScore: ScoreRule = ({ phase, answers }): ComputedScore | nu
   };
 };
 
-// ── Naranjo (1981) — DRAFT, optional ────────────────────────────────────────
+// ── Naranjo (1981) — optional ───────────────────────────────────────────────
 
 export function naranjoPoints(a: EncounterAnswers): { total: number | null; missing: string[]; answered: number } {
   let t = 0;
@@ -223,7 +223,7 @@ export const naranjoScore: ScoreRule = ({ phase, answers }): ComputedScore | nul
   if (phase !== 'wound_review' && phase !== 'follow_up') return null;
   const r = naranjoPoints(answers);
   if (!r.answered) return null;
-  const base = { id: f('naranjo_score'), name: 'Naranjo adverse drug reaction probability', abbreviation: 'Naranjo', max: 13, source: 'Naranjo CA et al. Clin Pharmacol Ther 1981;30:239-245 (DRAFT)' };
+  const base = { id: f('naranjo_score'), name: 'Naranjo adverse drug reaction probability', abbreviation: 'Naranjo', max: 13, source: 'Naranjo CA et al. Clin Pharmacol Ther 1981;30:239-245' };
   if (r.total == null) return { ...base, total: null, band: null, incomplete: r.missing.map(m => m.slice(0, 40)) };
   return { ...base, total: r.total, incomplete: [], band: { label: `Naranjo ${r.total}: ${naranjoBand(r.total)}`, level: r.total >= 9 ? 'very_high' : r.total >= 5 ? 'high' : r.total >= 1 ? 'moderate' : 'low', interpretation: '9 or more definite, 5–8 probable, 1–4 possible, 0 or less doubtful.' } };
 };
@@ -343,7 +343,7 @@ const counselling: PlanRule = ctx => (ctx.phase === 'wound_review' ? { counselli
   P('Drug rash', 'This rash is probably caused by a medicine. Once the medicine is stopped it usually settles over 1 to 2 weeks. Come back at once if blisters, peeling skin, sores in the mouth or eyes, fever or swelling of the face appear.', why('Patient information')),
 ] } : null);
 
-// ── Must not miss (DRAFT) ───────────────────────────────────────────────────
+// ── Must not miss ─────────────────────────────────────────────────────────
 
 export const DRUG_REACTION_MUST_NOT_MISS: MustNotMiss[] = [
   { id: 'sjs', diagnosis: 'Early SJS / TEN', ask: 'skin pain, dusky or blistering spots, a positive Nikolsky sign, or sores in the mouth, eyes or genitals?',
