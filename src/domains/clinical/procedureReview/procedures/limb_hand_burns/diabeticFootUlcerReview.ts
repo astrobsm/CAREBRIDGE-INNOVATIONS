@@ -1,6 +1,6 @@
 /**
  * Diabetic foot ulcer review — the first condition review (owner-confirmed
- * 27 Dec 2026; the Limb Salvage pathway card from #266 is still DRAFT).
+ * 27 Dec 2026; the Limb Salvage pathway card from #266 confirmed 30 Dec).
  * Opened from "Open with this patient"; the treatment plan
  * builds in the live panel as the review is filled in.
  *
