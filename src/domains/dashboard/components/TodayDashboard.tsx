@@ -10,8 +10,10 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
-  CalendarDays, UserPlus, Search, AlertTriangle, TestTube2, Scissors, Users, ChevronRight, Clock, Camera,
+  CalendarDays, UserPlus, Search, AlertTriangle, TestTube2, Scissors, Users, ChevronRight, Clock, Camera, Activity,
 } from 'lucide-react';
+import { LAB_TRENDS_CONFIRMED, recentTrendAlerts } from '../../results/labTrends';
+import { DraftBadge } from '../../results/components/TrendAlerts';
 import { AddPhotoSheet } from '../../photos/components/PhotoCapture';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -34,14 +36,16 @@ function greeting(now: Date): string {
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
 }
 
-function Section({ title, icon, count, href, hrefLabel = 'View all', children, empty, loading = false }: {
-  title: string; icon: ReactNode; count?: number; href?: string; hrefLabel?: string; children?: ReactNode; empty: string;
+function Section({ title, ariaLabel, icon, count, href, hrefLabel = 'View all', children, empty, loading = false }: {
+  title: ReactNode;
+  /** Needed when the title is not plain text. */
+  ariaLabel?: string; icon: ReactNode; count?: number; href?: string; hrefLabel?: string; children?: ReactNode; empty: string;
   /** Data still loading: shimmer rows instead of the "nothing here" line. */
   loading?: boolean;
 }) {
   const hasItems = (count ?? 0) > 0;
   return (
-    <section className="card card-compact" aria-label={title}>
+    <section className="card card-compact" aria-label={typeof title === 'string' ? title : ariaLabel}>
       <div className="card-header flex items-center justify-between gap-2">
         <h2 className="font-semibold text-gray-900 flex items-center gap-2 min-w-0">
           {icon}
@@ -102,6 +106,8 @@ export default function TodayDashboard() {
   const pending = useMemo(() => pendingResults(investigations ?? [], labRequests ?? []), [investigations, labRequests]);
   const theatre = useMemo(() => theatreList(surgeries ?? [], now), [surgeries, now]);
   const fresh = useMemo(() => recentRegistrations(patients ?? [], now), [patients, now]);
+  // New result warnings across patients (results in the last 48 hours).
+  const resultWarnings = useMemo(() => recentTrendAlerts(investigations ?? [], patients ?? [], surgeries ?? [], now), [investigations, patients, surgeries, now]);
   const active = activePatientCount(patients ?? []);
   const loading = patients === undefined || appointments === undefined;
 
@@ -205,6 +211,24 @@ export default function TodayDashboard() {
             />
           ))}
         </Section>
+
+        <div id="result-warnings">
+          <Section
+            title={<>New result warnings (48 h){!LAB_TRENDS_CONFIRMED && <DraftBadge />}</>} ariaLabel="New result warnings" icon={<Activity size={18} className="text-red-600" />}
+            count={resultWarnings.length} empty="No results changing fast in the last 48 hours." loading={investigations === undefined || patients === undefined}
+          >
+            {resultWarnings.slice(0, LIMIT).map(w => (
+              <Row
+                key={w.patientId}
+                to={`/patients/${w.patientId}?tab=results`}
+                tone={w.alerts[0].severity === 'critical' ? 'red' : 'amber'}
+                primary={fullName(byId.get(w.patientId))}
+                secondary={w.alerts.map(a => a.title).join(' · ')}
+                right={formatDateTime(new Date(w.alerts[0].at))}
+              />
+            ))}
+          </Section>
+        </div>
 
         <div id="pending-results">
           <Section
