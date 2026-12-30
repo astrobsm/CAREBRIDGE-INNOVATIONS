@@ -19,7 +19,8 @@ import { adult } from './fixtures';
 import { statusKey } from '../../../investigations/fieldStatus';
 import { FOURNIER_REVIEW_ID } from '../procedures/wound/fournierGangreneReview';
 import type { Investigation, Patient } from '../../../../types';
-import type { ReviewPatient } from '../../../results/labReview';
+import { reviewLatestPanels, type ReviewPatient } from '../../../results/labReview';
+import { allSeries, buildSeries } from '../../../results/series';
 
 const DAY = 86_400_000;
 const NOW = new Date('2026-12-30T10:00:00Z');
@@ -192,5 +193,17 @@ describe('Latest results in the care plan summary and the saved note', () => {
     expect(note.findings).toMatch(/Latest results and corrections:\n• Full blood count/);
     expect(note.treatmentPlan ?? '').not.toMatch(/Latest results and corrections/);
     expect(buildCarePlanSummary({ ...s, latestResults: [] }).sections.some(x => x.title === LATEST_RESULTS_SECTION)).toBe(false);
+  });
+});
+
+describe('Latest results and corrections: every step shown (owner 30 Dec 2026)', () => {
+  it('lists every correction step of each problem, not only the first three', () => {
+    const investigations = [inv(ago(1), [['Sodium', '118', 'mmol/L'], ['Potassium', '2.4', 'mmol/L'], ['Urea', '5', 'mmol/L'], ['Creatinine', '80', 'umol/L']], 'E/U/Cr')];
+    const p = rp({ naHighRisk: false });
+    const reviews = reviewLatestPanels(allSeries(buildSeries(investigations, { sex: 'male' })), p);
+    const steps = reviews.flatMap(rv => rv.actions.filter(a => a.severity !== 'info').map(a => (a.steps ?? []).map(x => x.text)));
+    expect(steps.some(s => s.length > 3)).toBe(true);
+    const text = buildLatestResults(investigations, p, NOW).panels.flatMap(x => x.lines).join('\n');
+    for (const s of steps.flat()) expect(text).toContain(s);
   });
 });

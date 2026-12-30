@@ -19,7 +19,7 @@
  * the results review, where corrections are built (children: BNF for
  * Children there).
  *
- * DRAFT until the owner confirms the rules and wording (LAB_TRENDS_CONFIRMED).
+ * Owner-confirmed 30 Dec 2026: all 10 rules/wording items in PR #293.
  */
 import { ANALYTE_BY_KEY } from '../clinician-assistant/services/engine/referenceRanges';
 import { akiStage } from '../clinician-assistant/services/engine/modules/renal';
@@ -28,8 +28,8 @@ import { allSeries, buildSeries, type Series, type SeriesPoint } from './series'
 import { gasInvestigations, heldReason, r, riskFromText, type SurgeryForRisk } from './labReview';
 import type { Sex } from './labPanels';
 
-/** Not yet confirmed by the owner: the alerts show "Draft rules". */
-export const LAB_TRENDS_CONFIRMED = false;
+/** Owner-confirmed 30 Dec 2026 (PR #293 items 1-10): no "Draft rules" badge. */
+export const LAB_TRENDS_CONFIRMED = true;
 
 export const LAB_TREND_RULES = {
   /** Sodium: most change allowed in any 24 hours… */

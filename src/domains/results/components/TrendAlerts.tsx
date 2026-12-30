@@ -1,7 +1,7 @@
 /**
  * Results trend warnings (labTrends.ts) on screen: the patient page banner,
- * the cards in the results review, and the ward round chip. DRAFT rules
- * until the owner confirms them. Nothing is sent or ordered.
+ * the cards in the results review, and the ward round chip. Rules
+ * owner-confirmed 30 Dec 2026. Nothing is sent or ordered.
  */
 import React, { useMemo } from 'react';
 import { AlertTriangle, TrendingDown, TrendingUp } from 'lucide-react';
