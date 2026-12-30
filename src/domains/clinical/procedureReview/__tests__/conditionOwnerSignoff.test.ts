@@ -20,11 +20,12 @@ describe('condition review owner sign-off', () => {
   it('the stage 4 and 5 reviews (venous leg ulcer, cellulitis / abscess, burns, keloid / scar) are owner-confirmed on 27 Dec 2026', () => {
     for (const id of ['venous_leg_ulcer_review', 'cellulitis_abscess_review', 'burns_review', 'keloid_scar_review']) expect(CONDITION_REVIEWS.find(c => c.moduleId === id)?.ownerConfirmed, id).toBe('2026-12-27');
     // The nine reviews of 26–27 Dec and stages 1–3 of the owner's 12 (29 Dec): all 21 are confirmed.
-    // The chronic leg ulcer review (30 Dec) waits for the owner's sign-off.
+    // The chronic leg ulcer review is owner-confirmed on 30 Dec 2026.
     expect(CONDITION_REVIEWS.length).toBe(22);
     expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === '2026-12-27')).toHaveLength(9);
     expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === '2026-12-29')).toHaveLength(12);
-    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === null).map(c => c.moduleId)).toEqual(['chronic_leg_ulcer_review']);
+    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === '2026-12-30').map(c => c.moduleId)).toEqual(['chronic_leg_ulcer_review']);
+    expect(CONDITION_REVIEWS.filter(c => c.ownerConfirmed === null)).toHaveLength(0);
   });
 
   it('stages 1, 2 and 3 of the owner\'s 12 reviews are owner-confirmed on 29 Dec 2026', () => {
@@ -44,7 +45,7 @@ describe('condition review owner sign-off', () => {
       hs: true, fournier: true, scalp_tumour: true, albinism_skin: true,
       sjs_ten: true, drug_reaction: true, abdominal_wound: true, open_fracture: true,
       cleft: true, congenital_hand: true, spina_bifida: true, vaginal_atresia: true,
-      chronic_leg_ulcer: false,
+      chronic_leg_ulcer: true,
     });
   });
 
@@ -72,6 +73,8 @@ describe('condition review owner sign-off', () => {
       '../condition/paediatric.ts', '../condition/governanceNine.ts',
       // #266 Limb Salvage card, owner-confirmed 30 Dec 2026
       '../procedures/limb_hand_burns/dfuLimbSalvage.ts', '../procedures/limb_hand_burns/dfuLimbSalvageRecord.ts',
+      // Chronic leg ulcer review, owner-confirmed 30 Dec 2026
+      '../procedures/wound/chronicLegUlcerReview.ts',
     ];
     for (const f of files) {
       const src = readFileSync(resolve(__dirname, f), 'utf8');

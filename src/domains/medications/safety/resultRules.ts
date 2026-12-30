@@ -23,7 +23,7 @@
  * days says so (information, no reason needed). Children: no adult doses
  * (BNF for Children wording). No doses are changed and nothing is sent.
  *
- * DRAFT until the owner confirms the rules and wording (RESULTS_RX_CONFIRMED).
+ * Rules and wording owner-confirmed 30 Dec 2026 (RESULTS_RX_CONFIRMED).
  */
 import { ANALYTE_BY_KEY, refFor } from '../../clinician-assistant/services/engine/referenceRanges';
 import { isSystemicRoute } from '../../mdt/drugLexicon';
@@ -37,8 +37,8 @@ import type { Sex } from '../../results/labPanels';
 import type { Investigation } from '../../../types';
 import { resolveSafetyDrug, type ResolvedSafetyDrug, type SafetyClass } from './drugRules';
 
-/** Not yet confirmed by the owner: these warnings show "Draft rules". */
-export const RESULTS_RX_CONFIRMED = false;
+/** Owner-confirmed 30 Dec 2026 (all 13 items): no "Draft rules" badge. */
+export const RESULTS_RX_CONFIRMED = true;
 
 export const RESULTS_RX_RULES = {
   /** Only results from the last N days are used (owner 30 Dec 2026). */

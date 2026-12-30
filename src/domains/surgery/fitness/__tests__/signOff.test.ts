@@ -31,8 +31,8 @@ describe('clinician sign-off helpers', () => {
     expect(signOffValid(null, k)).toBe(false);
   });
   it('names the signer, without the admin role', () => {
-    expect(signedLine(signer('k'))).toBe('Checked and signed by Dr Test Owner (consultant) on 21/12/2026 14:05.');
-    expect(signedLine(signer('k', 'super_admin'))).toBe('Checked and signed by Dr Test Owner on 21/12/2026 14:05.');
+    expect(signedLine(signer('k'))).toBe('Reviewed and approved by Dr Test Owner (consultant) on 21/12/2026 14:05.');
+    expect(signedLine(signer('k', 'super_admin'))).toBe('Reviewed and approved by Dr Test Owner on 21/12/2026 14:05.');
   });
 });
 
@@ -54,7 +54,7 @@ describe('surgical fitness sign-off', () => {
     expect(draft).toContain('DRAFT: not yet signed');
     expect(FITNESS_DRAFT_FOOTER).toMatch(/^Draft/);
     const signed = pdfText(buildFitnessPdf(a, { ...opts, signOff: signer(key) }));
-    expect(signed).toContain('Checked and signed by Dr Test Owner');
+    expect(signed).toContain('Reviewed and approved by Dr Test Owner');
     expect(signed).not.toContain('DRAFT');
     expect(signed).not.toContain('not yet checked');
   });

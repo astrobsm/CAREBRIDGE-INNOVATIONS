@@ -3,8 +3,8 @@
  * red or amber with the result and its date. A doctor can continue with a
  * one-line reason (saved on the line); holding and changing the dose are the
  * line's own Withhold and Change / stop buttons. A warning already continued
- * for the same result shows as the saved reason instead. Rules DRAFT until the
- * owner confirms them (RESULTS_RX_CONFIRMED).
+ * for the same result shows as the saved reason instead. Rules owner-confirmed
+ * 30 Dec 2026 (RESULTS_RX_CONFIRMED).
  */
 import React, { useState } from 'react';
 import type { SafetyFlag } from '../../../mdt/records';

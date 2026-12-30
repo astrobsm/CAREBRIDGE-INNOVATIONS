@@ -10,7 +10,11 @@ import type { SubstanceUseAssessment } from '../../../types';
 import { OUTCOME_LABEL } from '../episodeTypes';
 import { DSM5_CRITERIA, DSM5_SEVERITY_LABEL, dsm5Count, dsm5Severity } from '../services/dsm5';
 import { ConfidentialityNotice, fmtTime } from './monitoringUi';
-import { approvedLine, savedApproval } from '../summarySignOff';
+import { useAuth } from '../../../contexts/AuthContext';
+import { maySignOff } from '../../../utils/clinicianSignOff';
+import { SubstanceUseOps } from '../../../services/substanceUseService';
+import toast from 'react-hot-toast';
+import { approvedLine, lateApprovalAuditEntry, savedApprovalState, savedSummaryKey } from '../summarySignOff';
 
 const words = (s?: string) => (s || '').replace(/[_-]+/g, ' ');
 
@@ -23,10 +27,24 @@ export default function AssessmentDetailsSheet({ assessment, patientName, canSta
   onOpenEpisode: (episodeId: string) => void;
 }) {
   const episodes = useLiveQuery(() => db.detoxEpisodes.where('assessmentId').equals(assessment.id).toArray(), [assessment.id]) ?? [];
-  const a = assessment;
+  // Read the record live, so a later approval shows at once.
+  const a = useLiveQuery(() => db.substanceUseAssessments.get(assessment.id), [assessment.id]) ?? assessment;
+  const { user } = useAuth();
   const hasActive = episodes.some(e => e.status === 'active');
   const setting = a.clinicianOverride?.overriddenTo ?? a.careSettingDecision?.recommendation;
-  const approval = savedApproval(a.auditLog);
+  const approval = savedApprovalState(a);
+  const canApprove = maySignOff(user?.role) && approval.state !== 'approved';
+  const approveNow = async () => {
+    if (!user || !canApprove) return;
+    if (!window.confirm('Approve this saved clinical summary? It will name you as the approving doctor. A later change to the assessment needs a new approval.')) return;
+    const signOff = { byId: user.id, byName: [user.firstName, user.lastName].filter(Boolean).join(' ') || 'Doctor', role: user.role, at: new Date().toISOString(), key: savedSummaryKey(a) };
+    try {
+      await SubstanceUseOps.update(a.id, { auditLog: [...(a.auditLog ?? []), lateApprovalAuditEntry(signOff)] });
+      toast.success('Clinical summary approved');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not save the approval');
+    }
+  };
   return (
     <Sheet onClose={onClose} label="Assessment details" size="2xl" dragToDismiss>
       {(close) => (
@@ -35,9 +53,15 @@ export default function AssessmentDetailsSheet({ assessment, patientName, canSta
             <div>
               <h2 className="text-lg font-semibold">{patientName}</h2>
               <p className="text-sm text-gray-600">Assessed {fmtTime(a.assessmentDate)}{a.assessedByName ? ` by ${a.assessedByName}` : ''} · {words(a.status)}</p>
-              {approval
-                ? <p className="text-xs font-semibold text-emerald-700" data-testid="substance-saved-approval">Clinical summary: {approvedLine(approval)}</p>
-                : <p className="text-xs text-amber-700" data-testid="substance-saved-unapproved">Clinical summary not approved by a doctor when saved.</p>}
+              {approval.state === 'approved'
+                ? <p className="text-xs font-semibold text-emerald-700" data-testid="substance-saved-approval">Clinical summary: {approvedLine(approval.signOff)}</p>
+                : approval.state === 'lapsed'
+                  ? <p className="text-xs text-amber-700" data-testid="substance-saved-lapsed">Clinical summary approval lapsed: the assessment changed after {approvedLine(approval.signOff).replace(/\.$/, '')}.</p>
+                  : <p className="text-xs text-amber-700" data-testid="substance-saved-unapproved">Clinical summary not yet approved by a doctor.</p>}
+              {canApprove && (
+                <button type="button" onClick={() => void approveNow()} data-testid="substance-approve-later"
+                  className="mt-1 text-xs px-2.5 py-1 rounded-lg border border-emerald-300 text-emerald-800 bg-emerald-50">Approve the clinical summary</button>
+              )}
             </div>
             <button type="button" onClick={close} className="px-3 py-1.5 rounded-lg text-sm hover:bg-gray-100">Close</button>
           </div>

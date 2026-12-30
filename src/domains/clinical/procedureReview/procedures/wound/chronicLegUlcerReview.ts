@@ -27,11 +27,11 @@
  * bleeding, an ulcer in an old scar, or no healing after 12 weeks of good
  * care; no sharp debridement when pyoderma gangrenosum is possible.
  *
- * DRAFT (owner request 30 Dec 2026, awaiting owner sign-off): the questions,
- * the cause points and thresholds, and every plan line, drafted from SIGN 120
+ * Owner-confirmed 30 Dec 2026 (all 9 items): the questions, the cause
+ * points and thresholds, and every plan line, drawn from SIGN 120
  * (2010), NICE CKS Leg ulcer (2023), ESVS 2022/2023, WHO Buruli ulcer
- * guidance (2012/2019) and the WHO NTD skin guidance. catalog.ts keeps
- * ownerConfirmed null until then.
+ * guidance (2012/2019) and the WHO NTD skin guidance. The translated
+ * handouts still carry the fluent-speaker check note.
  */
 import type { EncounterSection } from '../../../data/encounterModel';
 import type { PlanContext, PlanRule, ProcedureModule, ReviewPatient, RuleLine, ScoreRule } from '../../types';
@@ -50,14 +50,14 @@ export const CLU_REVIEW_ID = 'chronic_leg_ulcer_review';
 const ID = CLU_REVIEW_ID;
 const f = (id: string) => `${ID}.${id}`;
 
-/** Owner sign-off of the rules and wording (false: DRAFT, awaiting the owner). */
-export const CLU_RULES_CONFIRMED = false;
+/** Owner sign-off of the rules and wording (confirmed 30 Dec 2026). */
+export const CLU_RULES_CONFIRMED = true;
 
 export const CLU_BASIS = 'SIGN 120 Management of chronic venous leg ulcers (2010); NICE CKS Leg ulcer (2023); ESVS chronic venous disease (2022) and PAD (2023) guidelines';
 const WHO_BURULI = 'WHO Treatment of Mycobacterium ulcerans disease (Buruli ulcer) (2012); WHO laboratory diagnosis of Buruli ulcer (2014)';
 const WHO_SKIN_NTD = 'WHO Recognizing neglected tropical diseases through changes on the skin (2018)';
 const IWII = 'International Wound Infection Institute. Wound infection in clinical practice (2022)';
-const DRAFT_WHY = `${CLU_BASIS} — draft, awaiting owner sign-off`;
+const CLU_WHY = CLU_BASIS;
 
 // ── Questions: the short core ───────────────────────────────────────────────
 
@@ -347,7 +347,7 @@ type Points = [number, string][];
 const has = (list: string[], ...v: string[]) => v.some(x => list.includes(x));
 const FOOT_SITES = ['heel_midfoot', 'foot_other'];
 
-/** Points for each cause, with the reason for each point (DRAFT weights). */
+/** Points for each cause, with the reason for each point (owner-confirmed weights). */
 export function causePoints(x: CluFacts): Record<CluCause, Points> {
   const p = (cond: boolean, n: number, why: string): Points => (cond ? [[n, why]] : []);
   const venousSigns = ['haemosiderin', 'lipodermatosclerosis', 'eczema', 'varicose'].filter(s => x.surround.includes(s));
@@ -532,7 +532,7 @@ const CONFIRMING: Partial<Record<string, CluCause>> = {
   leishmania: 'leishmaniasis', fungal: 'mycetoma', calciphylaxis: 'calciphylaxis',
 };
 
-/** Likely from 4 points, possible from 2 (DRAFT thresholds). Highest first. */
+/** Likely from 4 points, possible from 2 (owner-confirmed thresholds). Highest first. */
 export function rankCauses(x: CluFacts): RankedCause[] {
   const pts = causePoints(x);
   const confirmed = new Set<CluCause>();
@@ -597,15 +597,15 @@ const HANDOFF: Partial<Record<CluCause, { moduleId: string; label: string }>> = 
 const goals: PlanRule = ctx => {
   if (ctx.phase !== 'wound_review' && ctx.phase !== 'follow_up') return null;
   const r = ranked(ctx);
-  const lines: RuleLine[] = [L('Find the cause of the ulcer and treat it; heal the ulcer and stop it coming back', DRAFT_WHY)];
+  const lines: RuleLine[] = [L('Find the cause of the ulcer and treat it; heal the ulcer and stop it coming back', CLU_WHY)];
   const top = r.filter(x => x.level !== 'possible');
   const maybe = r.filter(x => x.level === 'possible');
   for (const c of top) {
-    lines.push(L(`${c.level === 'confirmed' ? 'Confirmed' : 'Likely'} cause: ${c.label}`, `Cause screen: ${c.reasons.join('; ') || 'result'} (${DRAFT_WHY})`));
+    lines.push(L(`${c.level === 'confirmed' ? 'Confirmed' : 'Likely'} cause: ${c.label}`, `Cause screen: ${c.reasons.join('; ') || 'result'} (${CLU_WHY})`));
   }
   if (maybe.length) lines.push(L(`Possible causes to exclude: ${maybe.map(m => m.label).join(', ')}`, `Cause screen: ${maybe.map(m => `${m.label.toLowerCase()} — ${m.reasons.join(', ')}`).join('; ')}`));
-  if (!r.length) lines.push(L('Cause not clear yet: complete the screen (ABPI, edge, background); if still unclear after the blood tests, biopsy the edge', DRAFT_WHY));
-  if (r.length > 1 && top.length) lines.push(L('More than one cause can act together (e.g. venous with diabetes or sickle cell): treat each', DRAFT_WHY));
+  if (!r.length) lines.push(L('Cause not clear yet: complete the screen (ABPI, edge, background); if still unclear after the blood tests, biopsy the edge', CLU_WHY));
+  if (r.length > 1 && top.length) lines.push(L('More than one cause can act together (e.g. venous with diabetes or sickle cell): treat each', CLU_WHY));
   return { problem: { goals: lines } };
 };
 
@@ -617,7 +617,7 @@ const handoffs: PlanRule = ctx => {
     const h = HANDOFF[c.cause];
     if (!h || seen.has(h.moduleId)) continue;
     seen.add(h.moduleId);
-    lines.push(L(`Continue in the ${h.label}: the answers given here are carried over`, `${c.level === 'confirmed' ? 'Confirmed' : 'Likely'} ${c.label.toLowerCase()} ulcer has its own review (${DRAFT_WHY})`));
+    lines.push(L(`Continue in the ${h.label}: the answers given here are carried over`, `${c.level === 'confirmed' ? 'Confirmed' : 'Likely'} ${c.label.toLowerCase()} ulcer has its own review (${CLU_WHY})`));
   }
   return lines.length ? { problem: { treatment: lines } } : null;
 };
@@ -646,16 +646,16 @@ const compression: PlanRule = ctx => {
     lines.push(L('No compression needed for this cause unless the leg swells (the ABPI allows it)', `ABPI ${x.abpiLow} (0.8–1.3), no venous or lymphatic cause found (${CLU_BASIS})`));
   }
   if (isOn(r, 'pyoderma')) {
-    lines.push(L('No sharp debridement and no skin graft while pyoderma gangrenosum is possible (it spreads after injury — pathergy); gentle cleansing and a non-adherent moist dressing', `Pyoderma gangrenosum (${DRAFT_WHY})`, 'urgent'));
+    lines.push(L('No sharp debridement and no skin graft while pyoderma gangrenosum is possible (it spreads after injury — pathergy); gentle cleansing and a non-adherent moist dressing', `Pyoderma gangrenosum (${CLU_WHY})`, 'urgent'));
   }
-  if (x.drugs.includes('caustic')) lines.push(L('Stop caustic, herbal or traditional applications on the ulcer', `They damage the wound bed (${DRAFT_WHY})`));
+  if (x.drugs.includes('caustic')) lines.push(L('Stop caustic, herbal or traditional applications on the ulcer', `They damage the wound bed (${CLU_WHY})`));
   return { general: [G('Wound care and dressings', ...lines)] };
 };
 
-/** What each cause without its own review adds to the plan (DRAFT). */
+/** What each cause without its own review adds to the plan. */
 type CausePlan = { investigations?: RuleLine[]; treatment?: RuleLine[]; referrals?: RuleLine[]; cautions?: string[] };
 function causePlan(c: CluCause, x: CluFacts): CausePlan {
-  const why = (t: string, basis = DRAFT_WHY) => `${t} (${basis})`;
+  const why = (t: string, basis = CLU_WHY) => `${t} (${basis})`;
   switch (c) {
     case 'arterial':
     case 'mixed':
@@ -805,8 +805,8 @@ const investigations: PlanRule = ctx => {
   lines.push(L(want.join(', '), `Baseline for any chronic leg ulcer (${CLU_BASIS})`));
   if (x.abpiLow == null) lines.push(L('ABPI of both legs (hand-held Doppler)', `Required before compression (${CLU_BASIS})`, 'urgent'));
   if (x.abpiHigh != null && x.abpiHigh > 1.3) lines.push(L('Toe pressures / toe–brachial index, or arterial duplex', 'ABPI over 1.3 (calcified arteries)', 'urgent'));
-  if (!answered(a, 'core.haemoglobinopathy') || isOneOf(a, 'core.haemoglobinopathy', 'unknown')) lines.push(L('Haemoglobin genotype (electrophoresis) if not known', `Sickle cell disease is a common cause of leg ulcers in Nigeria (${DRAFT_WHY})`));
-  if (!x.hiv && !isOneOf(a, f('hiv'), 'negative')) lines.push(L('Offer an HIV test (with consent)', `HIV changes the causes to consider: Kaposi sarcoma, TB, infections (${DRAFT_WHY})`));
+  if (!answered(a, 'core.haemoglobinopathy') || isOneOf(a, 'core.haemoglobinopathy', 'unknown')) lines.push(L('Haemoglobin genotype (electrophoresis) if not known', `Sickle cell disease is a common cause of leg ulcers in Nigeria (${CLU_WHY})`));
+  if (!x.hiv && !isOneOf(a, f('hiv'), 'negative')) lines.push(L('Offer an HIV test (with consent)', `HIV changes the causes to consider: Kaposi sarcoma, TB, infections (${CLU_WHY})`));
   if (isOn(ranked(ctx), 'venous') && (!answered(a, f('duplex')) || isOneOf(a, f('duplex'), 'not_done'))) {
     lines.push(L('Venous duplex scan of the leg', `Confirms reflux; superficial reflux can be treated by ablation (${CLU_BASIS})`));
   }
@@ -857,12 +857,11 @@ const monitoring: PlanRule = ctx => (ctx.phase === 'wound_review' || ctx.phase =
 ] } } : null);
 
 const counselling: PlanRule = ctx => (ctx.phase === 'wound_review' || ctx.phase === 'follow_up' ? { counselling: [
-  P('Why we look for the cause', 'Leg ulcers have many causes. The treatment depends on the cause, so we check the blood flow, the blood and sometimes take a small sample of the ulcer.', DRAFT_WHY),
-  P('Do not put things on the ulcer', 'Do not put herbs, powders, hot water or other mixtures on the ulcer. Use only the dressing we give you.', DRAFT_WHY),
-  P('When to come back at once', 'Come the same day for spreading redness, fever, the foot going cold, blue or black, bleeding from the ulcer, or a lump growing in it.', DRAFT_WHY),
+  P('Why we look for the cause', 'Leg ulcers have many causes. The treatment depends on the cause, so we check the blood flow, the blood and sometimes take a small sample of the ulcer.', CLU_WHY),
+  P('Do not put things on the ulcer', 'Do not put herbs, powders, hot water or other mixtures on the ulcer. Use only the dressing we give you.', CLU_WHY),
+  P('When to come back at once', 'Come the same day for spreading redness, fever, the foot going cold, blue or black, bleeding from the ulcer, or a lump growing in it.', CLU_WHY),
 ] } : null);
 
-const draftNote: PlanRule = ctx => (ctx.phase === 'wound_review' || ctx.phase === 'follow_up' ? { cautions: ['Chronic leg ulcer review: draft rules from guidelines, awaiting owner sign-off — check every line before use.'] } : null);
 
 const PROGRESS: EncounterSection = {
   id: f('progress'),
@@ -896,7 +895,7 @@ export const cluScore: ScoreRule = ({ phase, answers, patient }) => {
       interpretation: r.slice(0, 4).map(c => `${c.label} ${c.score} (${c.level})`).join('; '),
     } : null,
     incomplete,
-    source: DRAFT_WHY,
+    source: CLU_WHY,
   };
 };
 
@@ -915,7 +914,7 @@ export const CLU_MUST_NOT_MISS: MustNotMiss[] = [
     ifSuspected: 'Swabs for IS2404 PCR and Ziehl–Neelsen; notify the Buruli ulcer programme; no long courses of other antibiotics' },
 ];
 
-/** Missed-treatment checks of this review (DRAFT). */
+/** Missed-treatment checks of this review. */
 const cluChecks = ({ phase, answers, ctx, any }: TreatmentCheckContext): TreatmentGap[] => {
   if (phase !== 'wound_review' && phase !== 'follow_up') return [];
   const x = cluFacts({ answers, patient: ctx.patient });
@@ -954,7 +953,7 @@ export function cluDiagnoses(ctx: PlanContext): ConditionDiagnosis[] {
       ?? (c.cause === 'marjolin' ? (sides.length === 1 ? (sides[0] === 'right' ? 'C44.722' : 'C44.729') : 'C44.721') : undefined)
       ?? (c.cause === 'bcc' ? (sides.length === 1 ? (sides[0] === 'right' ? 'C44.712' : 'C44.719') : 'C44.711') : undefined)
       ?? (c.cause === 'melanoma' ? (sides.length === 1 ? (sides[0] === 'right' ? 'C43.71' : 'C43.72') : 'C43.70') : undefined);
-    out.push({ problem: c.label, code, why: c.reasons.join('; ') || 'confirmed result', goal: L(`Treat the ${c.label.toLowerCase()}`, `Confirmed cause (${DRAFT_WHY})`) });
+    out.push({ problem: c.label, code, why: c.reasons.join('; ') || 'confirmed result', goal: L(`Treat the ${c.label.toLowerCase()}`, `Confirmed cause (${CLU_WHY})`) });
   }
   return out;
 }
@@ -964,7 +963,7 @@ const iwii = (ctx: PlanContext) => iwiiStage(ctx.answers).total ?? 0;
 const base: ProcedureModule = {
   id: ID,
   name: 'Chronic leg ulcer review',
-  summary: 'Any leg ulcer open 4–6 weeks or more: a short screen of the ulcer, background, blood supply and red flags ranks every cause (venous, arterial, diabetic, sickle cell, pressure, vasculitis, pyoderma, infection incl. tropical causes, malignancy), hands over to the cause\'s own review, and plans the rest. DRAFT rules awaiting owner sign-off.',
+  summary: 'Any leg ulcer open 4–6 weeks or more: a short screen of the ulcer, background, blood supply and red flags ranks every cause (venous, arterial, diabetic, sickle cell, pressure, vasculitis, pyoderma, infection incl. tropical causes, malignancy), hands over to the cause\'s own review, and plans the rest.',
   group: 'wound',
   phases: ['wound_review', 'follow_up'],
   problemLabel: 'Chronic leg ulcer',
@@ -981,7 +980,7 @@ const base: ProcedureModule = {
   },
   carryForward: [f('side'), f('site'), f('ulcer_depth'), f('episode'), f('onset'), f('history'), f('drugs'), f('abpi'), f('abpi_other'), f('pulses'), f('neuropathy'), f('exposure'), f('hiv'), f('duplex'), f('biopsy'), f('buruli_pcr')],
   scores: [cluScore],
-  planRules: [goals, handoffs, compression, causes, investigations, biopsy, vascular, redFlags, monitoring, counselling, draftNote, diabetesNsaidBlock],
+  planRules: [goals, handoffs, compression, causes, investigations, biopsy, vascular, redFlags, monitoring, counselling, diabetesNsaidBlock],
   avoidNsaids: ctx => (diabetesRecorded(ctx) ? NSAID_BLOCK_TEXT : null),
   therapeuticAntibiotics: c => (iwii(c) >= 3 ? 'Spreading or systemic infection of a leg ulcer: treatment-course antibiotics' : null),
   followUp: {

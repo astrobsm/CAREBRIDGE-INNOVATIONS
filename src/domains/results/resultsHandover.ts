@@ -12,8 +12,8 @@
  *
  * Reuses the results review (labReview.ts / labReviewMore.ts), the trend
  * alerts and the pending repeats; no second engine. Missing results are
- * never read as normal: no recent result says so. Wording DRAFT until the
- * owner confirms it (RESULTS_HANDOVER_WORDING_CONFIRMED). Pure.
+ * never read as normal: no recent result says so. Wording owner-confirmed
+ * 30 Dec 2026 (RESULTS_HANDOVER_WORDING_CONFIRMED). Pure.
  */
 import type { Investigation, InvestigationRequestBundle } from '../../types';
 import { allSeries, buildSeries } from './series';
@@ -22,8 +22,8 @@ import { reviewMorePanels } from './labReviewMore';
 import { LAB_TREND_RULES, trendAlertsFromInvestigations } from './labTrends';
 import { pendingRepeats, pendingText } from './repeatRequests';
 
-/** Not yet confirmed by the owner: "Draft wording" on screen and a note in PDFs. */
-export const RESULTS_HANDOVER_WORDING_CONFIRMED = false;
+/** Owner-confirmed 30 Dec 2026: no "Draft wording" badge and no draft note in PDFs. */
+export const RESULTS_HANDOVER_WORDING_CONFIRMED = true;
 export const RESULTS_HANDOVER_TITLE = 'Results to hand over';
 export const RESULTS_HANDOVER_DRAFT_NOTE = 'Draft wording, awaiting clinical sign-off.';
 /** Results older than this are not handed over as current (HbA1c alone: 90 days). */

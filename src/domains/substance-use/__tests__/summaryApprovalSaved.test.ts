@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import type { SignOff } from '../../../utils/clinicianSignOff';
-import { SUMMARY_APPROVED_ACTION, approvalAuditEntry, approvedLine, savedApproval, summarySignKey } from '../summarySignOff';
+import { SUMMARY_APPROVED_ACTION, approvalAuditEntry, approvedLine, lateApprovalAuditEntry, savedApproval, savedApprovalState, savedSummaryKey, summarySignKey } from '../summarySignOff';
 
 const key = summarySignKey('pt-fictional-1', { age: 40, substances: ['alcohol'] });
 const so = (at: string, byName = 'Dr Test Approver'): SignOff => ({ byId: 'u-test', byName, role: 'consultant', at, key });
@@ -41,9 +41,26 @@ describe('saved substance-use summary approval', () => {
     expect(page).toMatch(/const resetForm = \(\) => \{\s*setSummarySignOff\(null\);/);
   });
 
-  it('the saved assessment view shows the approval or says there was none', () => {
+  it('the saved assessment view shows the approval, and a doctor can approve later (owner 30 Dec 2026)', () => {
     const sheet = src('components/AssessmentDetailsSheet.tsx');
-    expect(sheet).toContain('savedApproval(a.auditLog)');
-    expect(sheet).toContain('Clinical summary not approved by a doctor when saved.');
+    expect(sheet).toContain('savedApprovalState(a)');
+    expect(sheet).toContain('Clinical summary not yet approved by a doctor.');
+    expect(sheet).toContain('maySignOff(user?.role)');
+    expect(sheet).toContain('lateApprovalAuditEntry(signOff)');
+  });
+
+  it('a later approval covers the saved record and lapses when its content changes', () => {
+    const rec = { id: 'a1', patientId: 'p1', demographics: { age: 40 }, substances: [{ id: 's1', substanceName: 'Fictional' }], addictionSeverityScore: { total: 10 },
+      withdrawalRiskPrediction: { overallRisk: 'low' }, careSettingDecision: { recommendation: 'outpatient' }, clinicianOverride: undefined, dsmCriteria: undefined, relevantComorbidities: [] } as never as Parameters<typeof savedSummaryKey>[0];
+    const signOff = { byId: 'd1', byName: 'Dr Fictional', role: 'consultant', at: '2026-12-30T10:00:00.000Z', key: savedSummaryKey(rec) };
+    const entry = lateApprovalAuditEntry(signOff);
+    expect(entry.scope).toBe('saved');
+    expect(entry.details).toMatch(/^Reviewed and approved by Dr Fictional .*\(approved after saving\)$/);
+    expect(savedApprovalState({ ...rec, auditLog: [] }).state).toBe('none');
+    expect(savedApprovalState({ ...rec, auditLog: [entry] }).state).toBe('approved');
+    const changed = { ...rec, substances: [{ id: 's1', substanceName: 'Changed' }] } as typeof rec;
+    expect(savedApprovalState({ ...changed, auditLog: [entry] }).state).toBe('lapsed');
+    // An approval made when saving stays valid as saved.
+    expect(savedApprovalState({ ...changed, auditLog: [approvalAuditEntry({ ...signOff, key: 'form-key' })] }).state).toBe('approved');
   });
 });

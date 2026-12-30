@@ -96,8 +96,8 @@ describe('repeat request from a line', () => {
     expect(hoursAhead(s)).toBe(2);
   });
 
-  it('is draft wording until the owner confirms it', () => {
-    expect(REPEAT_WORDING_CONFIRMED).toBe(false);
+  it('wording is owner-confirmed (30 Dec 2026)', () => {
+    expect(REPEAT_WORDING_CONFIRMED).toBe(true);
   });
 });
 

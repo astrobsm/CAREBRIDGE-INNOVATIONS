@@ -64,7 +64,7 @@ export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, bo
   // Stage 3: English wording owner-confirmed 29 Dec 2026.
   cleft: true, congenital_hand: true, spina_bifida: true, vaginal_atresia: true,
   // Chronic leg ulcer (30 Dec 2026): owner sign-off pending.
-  chronic_leg_ulcer: false,
+  chronic_leg_ulcer: true,
 };
 
 /** Handouts printed in large print by default (low vision: albinism). The clinician can switch it either way. */

@@ -4,7 +4,7 @@
  * time, reason); staff confirm and it becomes a real investigation request
  * through the existing request path (createRequestsFromReview), printed on
  * the existing request PDF. Nothing is sent. Also the due/overdue chips for
- * the patient page and the ward round. Wording DRAFT (REPEAT_WORDING_CONFIRMED).
+ * the patient page and the ward round. Wording owner-confirmed 30 Dec 2026.
  */
 import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';

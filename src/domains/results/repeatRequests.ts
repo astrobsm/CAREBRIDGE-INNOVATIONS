@@ -12,14 +12,14 @@
  * due/overdue chip and is never printed. A pending repeat clears by itself
  * when a matching result is saved after the request was made.
  *
- * Wording DRAFT until the owner confirms it (REPEAT_WORDING_CONFIRMED).
+ * Wording owner-confirmed 30 Dec 2026 (REPEAT_WORDING_CONFIRMED).
  * Pure: no database here.
  */
 import type { Investigation, InvestigationRequestBundle } from '../../types';
 import { allSeries, buildSeries } from './series';
 
 /** Not yet confirmed by the owner: the Request sheet and the chips show "Draft wording". */
-export const REPEAT_WORDING_CONFIRMED = false;
+export const REPEAT_WORDING_CONFIRMED = true;
 
 /** Source key prefix of the request bundles made here (bundle.sourceAssessmentId). */
 export const REPEAT_SOURCE_PREFIX = 'repeat:';

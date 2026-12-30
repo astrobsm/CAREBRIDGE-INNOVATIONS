@@ -167,8 +167,8 @@ describe('results-aware prescribing: merging, reasons and the chart', () => {
     expect(() => continueThroughResult(p, 'm1', flag, 'A long enough reason', { id: 'n1', name: 'Nurse', role: 'nurse' } as never, NOW)).toThrow(PrescribeError);
   });
 
-  it('is DRAFT, uses a 7-day window, and never names the drafting tool', () => {
-    expect(RESULTS_RX_CONFIRMED).toBe(false);
+  it('is owner-confirmed, uses a 7-day window, and never names the drafting tool', () => {
+    expect(RESULTS_RX_CONFIRMED).toBe(true);
     expect(RESULTS_RX_RULES.days).toBe(7);
     const all = flagsFor([inv(ago(1), [['Potassium', '6.1', 'mmol/L'], ['Glucose', '2.5', 'mmol/L'], ['ALT', '300', 'U/L'], ['INR', '6']])],
       ['Spironolactone', 'Insulin', 'Paracetamol', 'Warfarin', 'Metformin']);
