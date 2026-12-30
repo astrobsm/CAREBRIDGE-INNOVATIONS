@@ -7,7 +7,7 @@
 import { format } from 'date-fns';
 import { FlaskConical } from 'lucide-react';
 import { LAB_SOURCE_LABEL } from '../../patient-record';
-import { isAbnormalFlag, type DischargeInvestigation } from '../utils/dischargeInvestigations';
+import { isAbnormalFlag, namesNeedingSex, type DischargeInvestigation } from '../utils/dischargeInvestigations';
 
 interface Props {
   candidates: DischargeInvestigation[] | undefined;
@@ -22,6 +22,7 @@ export default function DischargeInvestigationsPicker({ candidates, selected, on
   const chosen = new Set(selected);
   const toggle = (id: string) => onSelectedChange(chosen.has(id) ? selected.filter(x => x !== id) : [...selected, id]);
   const abnormalIds = (candidates ?? []).filter(c => c.abnormal > 0).map(c => c.id);
+  const sexNeeded = namesNeedingSex(candidates);
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between gap-2 flex-wrap">
@@ -39,6 +40,11 @@ export default function DischargeInvestigationsPicker({ candidates, selected, on
       <p className="text-xs text-gray-500">
         Results taken since admission ({format(new Date(admissionDate), 'd MMM yyyy')}). Those with an abnormal result are ticked; untick any you do not want on the summary, tick any others to add.
       </p>
+      {sexNeeded.length > 0 && (
+        <p className="text-xs text-amber-700" data-testid="discharge-sex-not-recorded">
+          Sex not recorded: {sexNeeded.join(', ')} {sexNeeded.length === 1 ? 'was' : 'were'} checked against a range that covers both men and women, so a value abnormal for one sex only is not flagged. Record the sex for an exact flag.
+        </p>
+      )}
       {candidates === undefined ? (
         <p className="text-sm text-gray-500">Reading the results…</p>
       ) : candidates.length === 0 ? (

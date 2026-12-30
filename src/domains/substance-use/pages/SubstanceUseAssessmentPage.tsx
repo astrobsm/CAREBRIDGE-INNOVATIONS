@@ -45,7 +45,7 @@ import {
   Filter,
   X,
 } from 'lucide-react';
-import { format, differenceInYears } from 'date-fns';
+import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
@@ -77,6 +77,7 @@ import AssessmentDetailsSheet from '../components/AssessmentDetailsSheet';
 import { ConfidentialityNotice } from '../components/monitoringUi';
 import { DSM5_CRITERIA, DSM5_SEVERITY_LABEL, dsm5Count, dsm5Severity } from '../services/dsm5';
 import { patientFullName } from '../../../utils/patientName';
+import { ageText, assessmentAgeFromDob, isUnder18, knownAge } from '../services/patientAge';
 
 // Tabs for the main page
 type MainTab = 'assessments' | 'new' | 'monitoring' | 'analytics';
@@ -175,7 +176,7 @@ export default function SubstanceUseAssessmentPage() {
   const [formData, setFormData] = useState({
     // Patient Context
     demographics: {
-      age: 0,
+      age: null as number | null, // from the date of birth or typed; never assumed
       sex: '' as 'male' | 'female' | '', // from the record only, never assumed
       weight: 0,
       occupation: '',
@@ -428,7 +429,7 @@ export default function SubstanceUseAssessmentPage() {
       y = addPatientInfoBox(doc, y, {
         name: patientName,
         hospitalNumber: assessment.patientId,
-        age: assessment.demographics.age,
+        age: knownAge(assessment.demographics.age),
         gender: sexLabel(assessment.demographics.sex),
       });
       y += 5;
@@ -540,7 +541,7 @@ export default function SubstanceUseAssessmentPage() {
       y = addPatientInfoBox(doc, y, {
         name: patientName,
         hospitalNumber: assessment.patientId,
-        age: assessment.demographics.age,
+        age: knownAge(assessment.demographics.age),
         gender: sexLabel(assessment.demographics.sex),
       });
       y += 5;
@@ -705,7 +706,7 @@ export default function SubstanceUseAssessmentPage() {
       y = addPatientInfoBox(doc, y, {
         name: patientName,
         hospitalNumber: assessment.patientId,
-        age: assessment.demographics.age,
+        age: knownAge(assessment.demographics.age),
         gender: sexLabel(assessment.demographics.sex),
       });
       y += 5;
@@ -870,7 +871,8 @@ export default function SubstanceUseAssessmentPage() {
     // Auto-fill demographics when patient data loads
     const patient = patients?.find(p => p.id === patientId);
     if (patient) {
-      const age = patient.dateOfBirth ? differenceInYears(new Date(), new Date(patient.dateOfBirth)) : 0;
+      // No date of birth: age stays blank and is asked for (never 0, never classed as a child).
+      const age = assessmentAgeFromDob(patient.dateOfBirth);
       setFormData(prev => ({
         ...prev,
         demographics: {
@@ -881,7 +883,7 @@ export default function SubstanceUseAssessmentPage() {
         relevantComorbidities: patient.chronicConditions || [],
         exclusionCriteria: {
           ...prev.exclusionCriteria,
-          isPediatric: age < 18,
+          isPediatric: isUnder18(age),
         },
       }));
     }
@@ -974,7 +976,7 @@ export default function SubstanceUseAssessmentPage() {
     setSelectedPatientId('');
     setCurrentStep('patient');
     setFormData({
-      demographics: { age: 0, sex: '', weight: 0, occupation: '' },
+      demographics: { age: null, sex: '', weight: 0, occupation: '' },
       socialFactors: {
         housingStability: 'stable',
         employmentStatus: 'employed',
@@ -1396,9 +1398,31 @@ export default function SubstanceUseAssessmentPage() {
                             </div>
                             <div>
                               <span className="text-gray-500">Age:</span>
-                              <span className="ml-2 font-medium">
-                                {differenceInYears(new Date(), new Date(selectedPatient.dateOfBirth))} years
-                              </span>
+                              {assessmentAgeFromDob(selectedPatient.dateOfBirth) != null ? (
+                                <span className="ml-2 font-medium">{assessmentAgeFromDob(selectedPatient.dateOfBirth)} years</span>
+                              ) : (
+                                <span className="ml-2 inline-flex items-center gap-2">
+                                  <span className="text-amber-700">Not recorded. Enter it:</span>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={120}
+                                    className="w-20 px-2 py-1 border rounded text-sm"
+                                    placeholder="years"
+                                    aria-label="Patient age in years"
+                                    value={formData.demographics.age ?? ''}
+                                    onChange={(e) => {
+                                      const v = e.target.value === '' ? null : Number(e.target.value);
+                                      const age = v != null && Number.isFinite(v) && v >= 0 ? v : null;
+                                      setFormData(prev => ({
+                                        ...prev,
+                                        demographics: { ...prev.demographics, age },
+                                        exclusionCriteria: { ...prev.exclusionCriteria, isPediatric: isUnder18(age) },
+                                      }));
+                                    }}
+                                  />
+                                </span>
+                              )}
                             </div>
                             <div>
                               <span className="text-gray-500">Gender:</span>
@@ -2703,7 +2727,7 @@ export default function SubstanceUseAssessmentPage() {
                             <div>
                               <div className="font-medium">{patientFullName(selectedPatient)}</div>
                               <div className="text-sm text-gray-500">
-                                {selectedPatient.hospitalNumber} • {formData.demographics.age} years • {formData.demographics.sex || 'sex not recorded'}
+                                {selectedPatient.hospitalNumber} • {knownAge(formData.demographics.age) != null ? ageText(formData.demographics.age) : 'age not recorded'} • {formData.demographics.sex || 'sex not recorded'}
                               </div>
                             </div>
                           </div>

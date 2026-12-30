@@ -77,6 +77,7 @@ import { Sheet } from '../../../components/motion';
 import CalcWeightNote, { useRecordWeightPrefill } from '../components/CalcWeightNote';
 import { assessmentWeightFields, usableWeightKg, WEIGHT_NEEDED } from '../utils/calcWeight';
 import { patientFullName } from '../../../utils/patientName';
+import { ageInYears } from '../../../utils/safeDate';
 
 const burnSchema = z.object({
   patientId: z.string().min(1, 'Patient is required'),
@@ -84,7 +85,8 @@ const burnSchema = z.object({
   mechanism: z.string().min(1, 'Mechanism is required'),
   timeOfInjury: z.string().min(1, 'Time of injury is required'),
   patientWeight: z.number().min(1, 'Weight is required'),
-  patientAge: z.number().min(0, 'Age is required'),
+  // Age is never assumed: blank until typed or taken from the date of birth.
+  patientAge: z.number({ required_error: 'Age is required', invalid_type_error: 'Age is required' }).min(0, 'Age is required'),
   gender: z.enum(['male', 'female'], { errorMap: () => ({ message: 'Record the sex' }) }),
   inhalationInjury: z.boolean(),
   associatedInjuries: z.string().optional(),
@@ -113,7 +115,8 @@ export default function EnhancedBurnsAssessmentPage() {
   
   // Lund-Browder state
   const [lundBrowderEntries, setLundBrowderEntries] = useState<LundBrowderEntry[]>([]);
-  const [patientAge, setPatientAge] = useState(30);
+  // Age is never assumed (owner 30 Dec 2026): null until typed or taken from the date of birth.
+  const [patientAge, setPatientAge] = useState<number | null>(null);
   // Sex is never assumed (owner 27 Dec 2026).
   const [patientGender, setPatientGender] = useState<'male' | 'female' | undefined>(undefined);
   // No assumed weight: 0 until one is entered or taken from the record (the figures wait for it).
@@ -153,7 +156,6 @@ export default function EnhancedBurnsAssessmentPage() {
       burnType: 'thermal',
       inhalationInjury: false,
       tetanusStatus: false,
-      patientAge: 30,
     },
   });
 
@@ -167,7 +169,7 @@ export default function EnhancedBurnsAssessmentPage() {
 
   // Calculate TBSA from Lund-Browder entries
   const tbsaCalculation = useMemo<TBSACalculation | null>(() => {
-    if (lundBrowderEntries.length === 0) return null;
+    if (lundBrowderEntries.length === 0 || patientAge == null) return null;
     // Convert numeric age to age group
     const ageGroup: 'infant' | 'child_1' | 'child_5' | 'child_10' | 'adult' = 
       patientAge < 1 ? 'infant' :
@@ -179,17 +181,17 @@ export default function EnhancedBurnsAssessmentPage() {
 
   // Calculate scores
   const bauxScore = useMemo<BauxScore | null>(() => {
-    if (!tbsaCalculation) return null;
+    if (!tbsaCalculation || patientAge == null) return null;
     return calculateBauxScore(patientAge, tbsaCalculation.totalTBSA);
   }, [patientAge, tbsaCalculation]);
 
   const revisedBauxScore = useMemo<RevisedBauxScore | null>(() => {
-    if (!tbsaCalculation) return null;
+    if (!tbsaCalculation || patientAge == null) return null;
     return calculateRevisedBauxScore(patientAge, tbsaCalculation.totalTBSA, watchInhalationInjury);
   }, [patientAge, tbsaCalculation, watchInhalationInjury]);
 
   const absiScore = useMemo<ABSIScore | null>(() => {
-    if (!tbsaCalculation || !patientGender) return null; // ABSI needs sex (a woman scores 1 more)
+    if (!tbsaCalculation || !patientGender || patientAge == null) return null; // ABSI needs sex (a woman scores 1 more) and age
     const hasFullThickness = lundBrowderEntries.some(e => e.depth === 'full_thickness');
     return calculateABSIScore(
       patientAge,
@@ -217,7 +219,7 @@ export default function EnhancedBurnsAssessmentPage() {
 
   // Nutrition calculation
   const nutritionPlan = useMemo(() => {
-    if (!tbsaCalculation || !hasWeight) return null;
+    if (!tbsaCalculation || !hasWeight || patientAge == null) return null;
     return calculateAdvancedBurnNutrition(patientWeight, tbsaCalculation.totalTBSA, patientAge);
   }, [hasWeight, patientWeight, tbsaCalculation, patientAge]);
 
@@ -227,7 +229,7 @@ export default function EnhancedBurnsAssessmentPage() {
     // Simplified criteria check - the full function requires more parameters
     const reasons: string[] = [];
     if (tbsaCalculation.totalTBSA > 10) reasons.push(`TBSA >10% (${tbsaCalculation.totalTBSA}%)`);
-    if (patientAge < 10 || patientAge > 50) reasons.push(`Age extremes: ${patientAge} years`);
+    if (patientAge != null && (patientAge < 10 || patientAge > 50)) reasons.push(`Age extremes: ${patientAge} years`);
     if (watchInhalationInjury) reasons.push('Inhalation injury present');
     if (tbsaCalculation.fullThicknessTBSA && tbsaCalculation.fullThicknessTBSA > 0) {
       reasons.push('Full thickness burn present');
@@ -613,6 +615,7 @@ export default function EnhancedBurnsAssessmentPage() {
         );
 
       case 'scores':
+        if (patientAge == null) return <p className="text-sm text-amber-700">Enter the patient's age to see the burn scores (Baux, ABSI and the age-adjusted TBSA depend on it).</p>;
         return (
           <BurnScoreSummary
             tbsaCalc={tbsaCalculation || undefined}
@@ -689,8 +692,9 @@ export default function EnhancedBurnsAssessmentPage() {
                 <label className="text-xs text-gray-500">Age</label>
                 <input
                   type="number"
-                  value={patientAge}
-                  onChange={(e) => setPatientAge(Number(e.target.value))}
+                  value={patientAge ?? ''}
+                  placeholder="years"
+                  onChange={(e) => setPatientAge(e.target.value === '' ? null : Number(e.target.value))}
                   className="w-20 ml-2 px-2 py-1 border rounded text-sm"
                   title="Patient age"
                 />
@@ -710,10 +714,14 @@ export default function EnhancedBurnsAssessmentPage() {
             </div>
           </div>
           <div className="card-body">
-            <LundBrowderChart
-              patientAge={patientAge}
-              onCalculate={handleTBSACalculation}
-            />
+            {patientAge == null ? (
+              <p className="text-sm text-amber-700">Enter the patient's age first: the Lund–Browder proportions depend on age.</p>
+            ) : (
+              <LundBrowderChart
+                patientAge={patientAge}
+                onCalculate={handleTBSACalculation}
+              />
+            )}
           </div>
         </motion.div>
 
@@ -890,7 +898,7 @@ export default function EnhancedBurnsAssessmentPage() {
                         <button
                           onClick={() => {
                             setSelectedBurn(burn);
-                            setPatientAge(burn.absiScore?.age || 30);
+                            setPatientAge(burn.absiScore?.age ?? null);
                             setShowDetailModal(true);
                           }}
                           className="text-blue-600 hover:text-blue-800 flex items-center gap-1"
@@ -935,10 +943,9 @@ export default function EnhancedBurnsAssessmentPage() {
                         setValue('patientId', patientId || '');
                         if (patient) {
                           // Auto-fill age, weight, and gender from patient record
-                          const age = patient.dateOfBirth
-                            ? Math.floor((Date.now() - new Date(patient.dateOfBirth).getTime()) / (365.25 * 24 * 60 * 60 * 1000))
-                            : 0;
-                          setValue('patientAge', age);
+                          // No date of birth: age stays blank and must be typed (never 0).
+                          const age = ageInYears(patient.dateOfBirth);
+                          if (age != null) setValue('patientAge', age, { shouldValidate: true });
                           setPatientAge(age);
                           const sex = patient.gender === 'male' || patient.gender === 'female' ? patient.gender : undefined;
                           if (sex) setValue('gender', sex, { shouldValidate: true });
@@ -955,9 +962,9 @@ export default function EnhancedBurnsAssessmentPage() {
                       <label className="label">Age *</label>
                       <input 
                         type="number" 
-                        {...register('patientAge', { valueAsNumber: true })} 
+                        {...register('patientAge', { valueAsNumber: true, onChange: e => setPatientAge(e.target.value === '' ? null : Number(e.target.value)) })}
                         className="input"
-                        onChange={e => setPatientAge(Number(e.target.value))}
+                        placeholder="years"
                       />
                     </div>
                     <div>
