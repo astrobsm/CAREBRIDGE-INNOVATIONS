@@ -44,9 +44,9 @@ const base = (over: Partial<PreopChecksInput> = {}): PreopChecksInput => ({
 const check = (c: ReturnType<typeof preopChecks>, id: string) => c.checks.find(x => x.id === id)!;
 
 describe('pre-op checks: results', () => {
-  it('is DRAFT until the owner confirms it', () => {
-    expect(PREOP_CHECKS_CONFIRMED).toBe(false);
-    expect(preopChecks(base()).draft).toBe(true);
+  it('is owner-confirmed (30 Dec 2026), no draft badge', () => {
+    expect(PREOP_CHECKS_CONFIRMED).toBe(true);
+    expect(preopChecks(base()).draft).toBe(false);
   });
 
   it('reads good recent results as OK, with the value and date', () => {
