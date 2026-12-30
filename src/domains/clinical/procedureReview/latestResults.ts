@@ -14,7 +14,7 @@
  *     never an adult dose: any line carrying a dose is left out for a child;
  *   - suggestions only: the review's own plan is still the clinician's.
  *
- * Wording DRAFT until the owner confirms it (LATEST_RESULTS_WORDING_CONFIRMED).
+ * Wording owner-confirmed 30 Dec 2026 (PR #294); every correction step is shown.
  * Pure.
  */
 import { format } from 'date-fns';
@@ -23,16 +23,14 @@ import { allSeries, buildSeries } from '../../results/series';
 import { BNFC, isChildAge, reviewLatestPanels, type PanelReview, type ReviewPatient } from '../../results/labReview';
 import { reviewMorePanels } from '../../results/labReviewMore';
 
-/** Not yet confirmed by the owner: the block shows a "Draft wording" badge on screen. */
-export const LATEST_RESULTS_WORDING_CONFIRMED = false;
+/** Owner-confirmed 30 Dec 2026: no "Draft wording" badge. */
+export const LATEST_RESULTS_WORDING_CONFIRMED = true;
 
 export const LATEST_RESULTS_TITLE = 'Latest results and corrections';
 /** Panels older than this are listed, not used (owner 30 Dec 2026). */
 export const LATEST_RESULTS_DAYS = 7;
 /** A glucose panel holding only an HbA1c describes three months. */
 export const LATEST_HBA1C_DAYS = 90;
-/** Correction steps shown per action (the full plan is on the Results page). */
-const MAX_STEPS = 3;
 
 const DAY = 86_400_000;
 const DOSE_RE = /\b\d+(?:\.\d+)?\s*(?:mg|mcg|micrograms?|g|mmol|mL|ml|units?|IU)\b(?!\s*\/\s*(?:L|dL|day|kg))/i;
@@ -76,7 +74,7 @@ function panelLines(rv: PanelReview, child: boolean): string[] {
     const body = (steps.length ? steps : a.lines.slice(0, 1)).filter(t => {
       if (child && DOSE_RE.test(t) && t !== BNFC) { bnfc = true; return false; }
       return true;
-    }).slice(0, MAX_STEPS);
+    }); // owner 30 Dec 2026: show every step
     lines.push(body.length ? `${head}: ${body.join(' ')}` : head);
   }
   if (child && (bnfc || rv.actions.some(a => a.steps?.length))) lines.push(BNFC);
