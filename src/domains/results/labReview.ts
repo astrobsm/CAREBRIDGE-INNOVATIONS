@@ -75,7 +75,8 @@ export const LAB_REVIEW_RULES = {
   kCentralMaxMmolPerHour: 20,
 } as const;
 
-export type ReviewPanel = 'fbc' | 'eucr';
+/** fbc and eucr are owner-confirmed; the rest (labReviewMore.ts) are DRAFT until confirmed. */
+export type ReviewPanel = 'fbc' | 'eucr' | 'lft' | 'coag' | 'glucose' | 'bone' | 'abg';
 
 export interface ReviewPatient {
   ageYears: number | null;
@@ -137,6 +138,8 @@ export interface PanelReview {
   /** What the clinician must add for the review to be complete (weight, sex, height…). */
   needs: string[];
   isChild: boolean;
+  /** Rules and wording not yet confirmed by the owner (shows a "Draft rules" badge). */
+  draft?: boolean;
 }
 
 const EUCR_KEYS = ['na', 'k', 'cl', 'hco3', 'urea', 'creatinine'];
@@ -149,27 +152,34 @@ const DIFF_PERCENT: Array<{ re: RegExp; key: string; label: string }> = [
   { re: /^(bas|baso|basophils?)\b.*%|^(bas|baso)%/i, key: 'baso', label: 'Basophils' },
 ];
 
-const r = (n: number, dp: number) => { const f = 10 ** dp; return Math.round(n * f) / f; };
-const fmtN = (n: number, dp: number) => r(n, dp).toFixed(dp);
+export const r = (n: number, dp: number) => { const f = 10 ** dp; return Math.round(n * f) / f; };
+export const fmtN = (n: number, dp: number) => r(n, dp).toFixed(dp);
 const unitOf = (def: AnalyteDef) => (def.unit === 'umol/L' ? 'µmol/L' : def.unit);
-const isChildAge = (p: ReviewPatient) => p.ageYears == null || p.ageYears < 18;
-const BNFC = 'Dose with the BNF for Children (weight-based); no adult dose is given for a child.';
+export const isChildAge = (p: ReviewPatient) => p.ageYears == null || p.ageYears < 18;
+export const BNFC = 'Dose with the BNF for Children (weight-based); no adult dose is given for a child.';
 
-function latestInvestigation(series: Series[], keys: (s: Series) => boolean): { id: string; t: number } | null {
+/** Investigations that hold a blood gas (a pH): their sodium or bicarbonate is not an E/U/Cr. */
+export function gasInvestigations(series: Series[]): Set<string> {
+  return new Set((series.find(s => s.key === 'ph')?.points ?? []).map(p => p.investigationId));
+}
+
+export function latestInvestigation(series: Series[], keys: (s: Series) => boolean, exclude?: Set<string>): { id: string; t: number } | null {
   let best: { id: string; t: number } | null = null;
   for (const s of series) {
     if (!keys(s)) continue;
-    const p = s.points[s.points.length - 1];
-    if (p && (!best || p.t > best.t)) best = { id: p.investigationId, t: p.t };
+    for (const p of s.points) {
+      if (exclude?.has(p.investigationId)) continue;
+      if (!best || p.t > best.t) best = { id: p.investigationId, t: p.t };
+    }
   }
   return best;
 }
 
 /** The point of a series on one investigation (the latest one there). */
-const pointOn = (s: Series, invId: string) => [...s.points].reverse().find(p => p.investigationId === invId);
+export const pointOn = (s: Series, invId: string) => [...s.points].reverse().find(p => p.investigationId === invId);
 
 /** Range + mid-point: the printed range first; a one-sided printed range takes its other bound from the app. */
-function rangeAndMid(def: AnalyteDef | undefined, s: Series, sex: ReviewPatient['sex']): { range?: Range; source?: ParamRow['rangeSource']; mid: number | null; sexNeeded: boolean } {
+export function rangeAndMid(def: AnalyteDef | undefined, s: Series, sex: ReviewPatient['sex']): { range?: Range; source?: ParamRow['rangeSource']; mid: number | null; sexNeeded: boolean } {
   const app = def ? refFor(def, sex ?? 'unspecified') : undefined;
   const sexSpecific = !!def && !def.ref && !!(def.refMale || def.refFemale);
   const appRange = sexSpecific && !sex ? undefined : app;
@@ -186,9 +196,10 @@ function rangeAndMid(def: AnalyteDef | undefined, s: Series, sex: ReviewPatient[
   return { range, source, mid, sexNeeded: sexSpecific && !sex && !(printed && printed.low != null && printed.high != null) };
 }
 
-function heldReason(def: AnalyteDef | undefined, v: number, percent = false): string | undefined {
+export function heldReason(def: AnalyteDef | undefined, v: number, percent = false): string | undefined {
   if (!Number.isFinite(v)) return 'Not a number';
-  if (v < 0) return 'A negative value is impossible';
+  // A negative value is impossible, except where the analyte itself runs below zero (base excess).
+  if (v < 0 && !(def?.plausible?.low != null && def.plausible.low < 0)) return 'A negative value is impossible';
   if (percent && v > 100) return 'A percentage above 100 is impossible';
   const pl = def?.plausible;
   if (pl && ((pl.low != null && v < pl.low) || (pl.high != null && v > pl.high))) return 'Outside what is physically possible';
@@ -196,12 +207,19 @@ function heldReason(def: AnalyteDef | undefined, v: number, percent = false): st
 }
 
 function buildRows(series: Series[], invId: string, panel: ReviewPanel, p: ReviewPatient): { rows: ParamRow[]; needs: string[] } {
-  const rows: ParamRow[] = [];
-  const needs = new Set<string>();
   const wanted = (s: Series) => panel === 'fbc'
     ? s.panelId === 'fbc' || (s.key.startsWith('x:') && DIFF_PERCENT.some(d => d.re.test(s.label.trim())))
     : EUCR_KEYS.includes(s.key) || EUCR_EXTRA.includes(s.key);
-  for (const s of series.filter(wanted)) {
+  const { rows, needs: n } = rowsFor(series.filter(wanted), invId, p);
+  const needs = new Set(n);
+  return finishRows(rows, needs, panel);
+}
+
+/** One row per series that has a point on this investigation (held / range / mid / diff). */
+export function rowsFor(list: Series[], invId: string, p: ReviewPatient): { rows: ParamRow[]; needs: string[] } {
+  const rows: ParamRow[] = [];
+  const needs = new Set<string>();
+  for (const s of list) {
     const pt = pointOn(s, invId);
     if (!pt) continue;
     const def = ANALYTE_BY_KEY[s.key];
@@ -224,6 +242,10 @@ function buildRows(series: Series[], invId: string, panel: ReviewPanel, p: Revie
         : range.high != null && pt.value > range.high ? 'high' : 'normal';
     rows.push({ key: s.key, label: s.label, unit, value: pt.value, shown: r(pt.value, dp), range, rangeSource: source, mid, diff: mid != null ? r(pt.value - mid, Math.max(dp, 1)) : null, status });
   }
+  return { rows, needs: [...needs] };
+}
+
+function finishRows(rows: ParamRow[], needs: Set<string>, panel: ReviewPanel): { rows: ParamRow[]; needs: string[] } {
   // Absolute differential counts from percentages × WBC (when the absolute count was not reported).
   if (panel === 'fbc') {
     const wbc = rows.find(x => x.key === 'wbc' && x.value != null)?.value ?? null;
@@ -248,7 +270,7 @@ function enginePatient(p: ReviewPatient, baselineCreatinine: number | null): Pat
   };
 }
 
-function runEngine(rows: ParamRow[], p: ReviewPatient, baselineCreatinine: number | null) {
+export function runEngine(rows: ParamRow[], p: ReviewPatient, baselineCreatinine: number | null) {
   const ex = emptyExtraction();
   for (const row of rows) {
     if (row.value == null || !ANALYTE_BY_KEY[row.key]) continue;
@@ -260,13 +282,13 @@ function runEngine(rows: ParamRow[], p: ReviewPatient, baselineCreatinine: numbe
   return ex.analytes.length ? analyse(enginePatient(p, baselineCreatinine), ex, []) : null;
 }
 
-const findingsOf = (res: ReturnType<typeof runEngine>, modules: string[]): Finding[] =>
+export const findingsOf = (res: ReturnType<typeof runEngine>, modules: string[]): Finding[] =>
   (res?.modules ?? []).filter(m => modules.includes(m.module)).flatMap(m => m.findings).filter(f => f.severity !== 'normal');
 
-const sevOf = (f: Finding): ReviewAction['severity'] => (/critical|life/.test(f.severity) ? 'critical' : f.severity === 'significant' || f.severity === 'moderate' ? 'warning' : 'info');
+export const sevOf = (f: Finding): ReviewAction['severity'] => (/critical|life/.test(f.severity) ? 'critical' : f.severity === 'significant' || f.severity === 'moderate' ? 'warning' : 'info');
 
 /** Engine correction steps; a child gets no adult dose. */
-function stepsOf(plan: CorrectionPlan | undefined, child: boolean): ReviewAction['steps'] {
+export function stepsOf(plan: CorrectionPlan | undefined, child: boolean): ReviewAction['steps'] {
   if (!plan) return undefined;
   if (child) return [{ route: 'All routes', text: BNFC }];
   return plan.steps.map(s => ({ route: s.route, text: `${s.indication} ${s.preparation} ${s.dose} ${s.administration}${s.access ? ` Access: ${s.access}` : ''}`.replace(/\s+/g, ' ').trim() }));
@@ -531,8 +553,9 @@ export function reviewLatestPanels(series: Series[], p: ReviewPatient): PanelRev
   const out: PanelReview[] = [];
   const isFbc = (s: Series) => s.panelId === 'fbc' && ['hb', 'wbc', 'plt', 'mcv', 'hct', 'rbc'].includes(s.key);
   const isEucr = (s: Series) => EUCR_KEYS.includes(s.key);
+  const gas = gasInvestigations(series);
   for (const panel of ['fbc', 'eucr'] as ReviewPanel[]) {
-    const inv = latestInvestigation(series, panel === 'fbc' ? isFbc : isEucr);
+    const inv = latestInvestigation(series, panel === 'fbc' ? isFbc : isEucr, panel === 'eucr' ? gas : undefined);
     if (!inv) continue;
     const { rows, needs: n } = buildRows(series, inv.id, panel, p);
     if (!rows.length) continue;
@@ -548,7 +571,7 @@ export function reviewLatestPanels(series: Series[], p: ReviewPatient): PanelRev
 
 /** The review as plain text (for a progress note the clinician chooses to save). */
 export function reviewAsText(rv: PanelReview): string {
-  const lines: string[] = [`${rv.label} review (${new Date(rv.at).toLocaleDateString('en-GB')}) — targets are the mid-point of the normal range. Suggestions; check before acting.`];
+  const lines: string[] = [`${rv.label} review${rv.draft ? ' (draft rules, not yet confirmed)' : ''} (${new Date(rv.at).toLocaleDateString('en-GB')}) — targets are the mid-point of the normal range. Suggestions; check before acting.`];
   for (const row of rv.rows) {
     if (row.status === 'held') { lines.push(`- ${row.label}: ${row.shown} ${row.unit} — NOT USED (${row.note})`); continue; }
     const diff = row.diff == null ? '' : row.diff < 0 ? `, ${Math.abs(row.diff)} below mid ${row.mid}` : row.diff > 0 ? `, ${row.diff} above mid ${row.mid}` : ', at mid';
@@ -634,7 +657,7 @@ export function reviewAsCalculatorReport(rv: PanelReview, patient: import('../ca
   const fmtRange = (x: ParamRow) => (x.range ? `${x.range.low ?? '—'}–${x.range.high ?? '—'}` : 'no range');
   return {
     calculatorId: `lab-review-${rv.panel}`,
-    calculatorName: `${rv.label} review`,
+    calculatorName: `${rv.label} review${rv.draft ? ' (draft rules)' : ''}`,
     patient,
     inputs: rv.rows.map(x => ({
       label: x.label,

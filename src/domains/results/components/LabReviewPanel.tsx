@@ -1,6 +1,8 @@
 /**
  * The automatic review of the latest Full Blood Count and Electrolytes /
- * Urea / Creatinine (labReview.ts) on the patient's Results tab. It appears
+ * Urea / Creatinine (labReview.ts), and the DRAFT liver, clotting, glucose,
+ * calcium/magnesium/phosphate and blood gas panels (labReviewMore.ts), on
+ * the patient's Results tab. It appears
  * on its own as soon as such a result is saved (scanned, pasted or typed).
  * Suggestions only: nothing is ordered or sent; the clinician may save the
  * review as a progress note or export it as a PDF. Rules owner-confirmed
@@ -16,6 +18,7 @@ import { ageInYears } from '../../../utils/safeDate';
 import { addProgressEntry } from '../../clinical/services/problemProgressService';
 import type { Series } from '../series';
 import { reviewAsCalculatorReport, reviewAsText, reviewLatestPanels, riskFromText, surgeryRiskFrom, type PanelReview, type ParamRow, type ReviewAction, type ReviewPatient } from '../labReview';
+import { reviewMorePanels } from '../labReviewMore';
 
 const SEV: Record<ReviewAction['severity'], string> = {
   critical: 'border-red-300 bg-red-50 text-red-900', warning: 'border-amber-300 bg-amber-50 text-amber-900', info: 'border-sky-200 bg-sky-50 text-sky-900',
@@ -45,7 +48,7 @@ const diffText = (x: ParamRow) => {
 const PanelCard: React.FC<{ rv: PanelReview; onNote: (rv: PanelReview) => void; onPdf: (rv: PanelReview) => void; saving: boolean }> = ({ rv, onNote, onPdf, saving }) => (
   <section className="rounded-lg border border-gray-200 p-3 space-y-2" aria-label={`${rv.label} review`} data-testid={`lab-review-${rv.panel}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h5 className="text-sm font-semibold text-gray-900">{rv.label} <span className="font-normal text-xs text-gray-500">· {new Date(rv.at).toLocaleDateString('en-GB')} · target = mid-point of the normal range</span></h5>
+      <h5 className="text-sm font-semibold text-gray-900">{rv.label}{rv.draft && <span className="ml-1.5 align-middle rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900" data-testid={`lab-review-draft-${rv.panel}`}>Draft rules</span>} <span className="font-normal text-xs text-gray-500">· {new Date(rv.at).toLocaleDateString('en-GB')} · target = mid-point of the normal range</span></h5>
       <div className="flex gap-1.5">
         <button type="button" disabled={saving} onClick={() => onNote(rv)} className="px-2 py-1 text-xs rounded border border-gray-300 inline-flex items-center gap-1"><NotebookPen size={13} /> Save as progress note</button>
         <button type="button" onClick={() => onPdf(rv)} className="px-2 py-1 text-xs rounded border border-gray-300 inline-flex items-center gap-1"><FileDown size={13} /> Export PDF</button>
@@ -130,7 +133,7 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
     heightCm: record?.heightCm ?? null,
     naHighRisk: naRisk, transfusionRisk: txRisk, activeBleeding: bleeding, knownCKD: record?.knownCKD,
   };
-  const reviews = useMemo(() => reviewLatestPanels(series, rp), [series, rp.ageYears, rp.sex, rp.weightKg, rp.heightCm, rp.naHighRisk, rp.transfusionRisk, rp.activeBleeding, rp.knownCKD]); // eslint-disable-line react-hooks/exhaustive-deps
+  const reviews = useMemo(() => [...reviewLatestPanels(series, rp), ...reviewMorePanels(series, rp)], [series, rp.ageYears, rp.sex, rp.weightKg, rp.heightCm, rp.naHighRisk, rp.transfusionRisk, rp.activeBleeding, rp.knownCKD]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!reviews.length) return null;
 
   const onNote = async (rv: PanelReview) => {
