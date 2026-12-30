@@ -19,6 +19,8 @@ import { addProgressEntry } from '../../clinical/services/problemProgressService
 import type { Series } from '../series';
 import { reviewAsCalculatorReport, reviewAsText, reviewLatestPanels, riskFromText, surgeryRiskFrom, type PanelReview, type ParamRow, type ReviewAction, type ReviewPatient } from '../labReview';
 import { reviewMorePanels } from '../labReviewMore';
+import { previousOf, previousText, trendAlerts } from '../labTrends';
+import { TrendAlertCards } from './TrendAlerts';
 
 const SEV: Record<ReviewAction['severity'], string> = {
   critical: 'border-red-300 bg-red-50 text-red-900', warning: 'border-amber-300 bg-amber-50 text-amber-900', info: 'border-sky-200 bg-sky-50 text-sky-900',
@@ -45,7 +47,7 @@ const diffText = (x: ParamRow) => {
   return x.diff < 0 ? `deficit ${Math.abs(x.diff)}` : `excess ${x.diff}`;
 };
 
-const PanelCard: React.FC<{ rv: PanelReview; onNote: (rv: PanelReview) => void; onPdf: (rv: PanelReview) => void; saving: boolean }> = ({ rv, onNote, onPdf, saving }) => (
+const PanelCard: React.FC<{ rv: PanelReview; series: Series[]; onNote: (rv: PanelReview) => void; onPdf: (rv: PanelReview) => void; saving: boolean }> = ({ rv, series, onNote, onPdf, saving }) => (
   <section className="rounded-lg border border-gray-200 p-3 space-y-2" aria-label={`${rv.label} review`} data-testid={`lab-review-${rv.panel}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h5 className="text-sm font-semibold text-gray-900">{rv.label}{rv.draft && <span className="ml-1.5 align-middle rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900" data-testid={`lab-review-draft-${rv.panel}`}>Draft rules</span>} <span className="font-normal text-xs text-gray-500">· {new Date(rv.at).toLocaleDateString('en-GB')} · target = mid-point of the normal range</span></h5>
@@ -61,7 +63,7 @@ const PanelCard: React.FC<{ rv: PanelReview; onNote: (rv: PanelReview) => void; 
           {rv.rows.map(x => (
             <tr key={x.key} className="border-t border-gray-100 align-top" data-testid={`lab-review-row-${x.key}`}>
               <td className="py-1 pr-2">{x.label}</td>
-              <td className={`pr-2 ${STATUS_STYLE[x.status]}`}>{x.shown} {x.unit}{x.status === 'low' ? ' ↓' : x.status === 'high' ? ' ↑' : ''}</td>
+              <td className={`pr-2 ${STATUS_STYLE[x.status]}`}>{x.shown} {x.unit}{x.status === 'low' ? ' ↓' : x.status === 'high' ? ' ↑' : ''}{(() => { const prev = x.status === 'held' ? null : previousOf(series.find(s => s.key === x.key), rv.investigationId); return prev ? <span className="block font-normal text-[11px] text-gray-500" data-testid={`lab-review-prev-${x.key}`}>{previousText(prev)}</span> : null; })()}</td>
               <td className="pr-2 text-gray-600">{x.range ? `${x.range.low ?? '—'}–${x.range.high ?? '—'}` : '—'}{x.rangeSource === 'printed + app' ? ' *' : ''}</td>
               <td className="pr-2">{x.mid ?? '—'}</td>
               <td className={`pr-2 ${STATUS_STYLE[x.status]}`}>{diffText(x)}{x.total ? <span className="block font-normal text-gray-700">{x.total}</span> : null}{x.status === 'held' ? <span className="block font-normal">{x.note}</span> : null}</td>
@@ -104,6 +106,7 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
   const [txRisk, setTxRisk] = useState<Tri>(null);
   const [bleeding, setBleeding] = useState<Tri>(null);
   const [saving, setSaving] = useState(false);
+  const [ops, setOps] = useState<Parameters<typeof surgeryRiskFrom>[0]>([]);
 
   useEffect(() => {
     let live = true;
@@ -112,6 +115,7 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
       .then(m => Promise.all([m.buildFromPatientRecord(patient.id), surgeries]))
       .then(([b, ops]) => {
         if (!live) return;
+        setOps(ops);
         const text = [b.patient.clinicalDetails, b.patient.diagnosis, ...(patient.chronicConditions ?? [])].join('; ');
         setRecord({ weightKg: b.patient.weightKg, heightCm: b.patient.heightCm, knownCKD: b.patient.knownCKD, text });
         const pre = riskFromText(text);
@@ -134,7 +138,8 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
     naHighRisk: naRisk, transfusionRisk: txRisk, activeBleeding: bleeding, knownCKD: record?.knownCKD,
   };
   const reviews = useMemo(() => [...reviewLatestPanels(series, rp), ...reviewMorePanels(series, rp)], [series, rp.ageYears, rp.sex, rp.weightKg, rp.heightCm, rp.naHighRisk, rp.transfusionRisk, rp.activeBleeding, rp.knownCKD]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!reviews.length) return null;
+  const trends = useMemo(() => trendAlerts(series, { sex: rp.sex ?? undefined, naHighRisk: naRisk, surgeries: ops }), [series, rp.sex, naRisk, ops]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!reviews.length && !trends.length) return null;
 
   const onNote = async (rv: PanelReview) => {
     if (!user) { toast.error('Sign in to save'); return; }
@@ -175,7 +180,8 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
         <TriChoice label="Heart disease, or surgery booked or done in the last 7 days?" value={txRisk} onChange={setTxRisk} testId="lab-review-tx-risk" />
         <TriChoice label="Actively bleeding now?" value={bleeding} onChange={setBleeding} testId="lab-review-bleeding" />
       </div>
-      {reviews.map(rv => <PanelCard key={rv.panel} rv={rv} onNote={onNote} onPdf={onPdf} saving={saving} />)}
+      <TrendAlertCards alerts={trends} />
+      {reviews.map(rv => <PanelCard key={rv.panel} rv={rv} series={series} onNote={onNote} onPdf={onPdf} saving={saving} />)}
     </section>
   );
 };

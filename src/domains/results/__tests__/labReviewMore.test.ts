@@ -37,8 +37,8 @@ const LFT = inv('inv-lft', '2026-12-20T09:00:00Z', 'Liver function tests', [
 describe('lab review (more panels): liver function', () => {
   const rv = panel(ADULT, 'lft', LFT);
 
-  it('is a draft panel with mid-range targets', () => {
-    expect(rv.draft).toBe(true);
+  it('is a confirmed panel with mid-range targets', () => {
+    expect(rv.draft).toBe(false);
     const alt = rv.rows.find(x => x.key === 'alt')!;
     expect(alt).toMatchObject({ value: 200, mid: 20, status: 'high' });
   });
@@ -217,13 +217,13 @@ describe('lab review (more panels): clotting', () => {
 });
 
 describe('lab review (more panels): flags', () => {
-  it('marks every new panel draft and leaves the confirmed FBC and E/U/Cr not draft', () => {
-    expect(Object.values(LAB_REVIEW_MORE_CONFIRMED).every(v => v === false)).toBe(true);
+  it('marks every panel confirmed (owner sign-off 30 Dec), none draft', () => {
+    expect(Object.values(LAB_REVIEW_MORE_CONFIRMED).every(v => v === true)).toBe(true);
     const eucr = inv('inv-e', '2026-12-22T08:00:00Z', 'E/U/Cr', [['Sodium', 130, 'mmol/L', '135-145'], ['Potassium', 4, 'mmol/L', '3.5-5']]);
     const s = series(eucr, LFT);
     for (const rv of reviewMorePanels(s, ADULT)) {
-      expect(rv.draft).toBe(true);
-      expect(reviewAsText(rv)).toMatch(/draft rules, not yet confirmed/);
+      expect(rv.draft).toBe(false);
+      expect(reviewAsText(rv)).not.toMatch(/draft rules/i);
     }
     for (const rv of reviewLatestPanels(s, ADULT)) expect(rv.draft).toBeFalsy();
   });

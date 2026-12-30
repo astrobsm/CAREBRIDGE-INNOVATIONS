@@ -36,6 +36,8 @@ import {
 } from 'lucide-react';
 import { format, differenceInDays } from 'date-fns';
 import { db } from '../../../database';
+import { LAB_TREND_RULES, trendAlertsFromInvestigations, type TrendAlert } from '../../results/labTrends';
+import { TrendAlertChip } from '../../results/components/TrendAlerts';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { syncRecord } from '../../../services/cloudSyncService';
@@ -114,6 +116,10 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
   const patients = useLiveQuery(() => db.patients.filter(p => p.isActive !== false).toArray(), []);
   const wounds = useLiveQuery(() => db.wounds.toArray(), []);
   const vitals = useLiveQuery(() => db.vitalSigns.toArray(), []);
+  // Results trend warnings for each admitted patient (results in the last 7 days).
+  const admittedIds = useMemo(() => [...new Set((admissions ?? []).map(a => a.patientId))], [admissions]);
+  const roundInvestigations = useLiveQuery(() => (admittedIds.length ? db.investigations.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
+  const roundSurgeries = useLiveQuery(() => (admittedIds.length ? db.surgeries.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
 
   // Build patient map
   const patientMap = useMemo(() => {
@@ -137,6 +143,23 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
       admissionId: admission?.id,
     });
   }, [scanDraftParam, scannerTarget, admissions, patientMap, selectedHospital]);
+
+  const trendByPatient = useMemo(() => {
+    const out = new Map<string, TrendAlert[]>();
+    for (const id of admittedIds) {
+      const invs = (roundInvestigations ?? []).filter(i => i.patientId === id);
+      if (!invs.length) continue;
+      const p = patientMap.get(id);
+      const alerts = trendAlertsFromInvestigations(invs, {
+        sex: p?.gender === 'male' || p?.gender === 'female' ? p.gender : undefined,
+        recordText: (p?.chronicConditions ?? []).join('; '),
+        surgeries: (roundSurgeries ?? []).filter(s => s.patientId === id),
+        maxAgeHours: LAB_TREND_RULES.bannerHours,
+      });
+      if (alerts.length) out.set(id, alerts);
+    }
+    return out;
+  }, [admittedIds, roundInvestigations, roundSurgeries, patientMap]);
 
   // Get admitted patients with their wound data
   const admittedPatients = useMemo(() => {
@@ -444,6 +467,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                       </div>
                     </div>
                     <div className="flex items-center gap-3">
+                      <TrendAlertChip alerts={trendByPatient.get(patient.id) ?? []} />
                       {hasWoundCareNeeds && (
                         <span className="badge badge-danger text-xs">
                           <CircleDot size={12} /> {activeWounds.length} wound{activeWounds.length > 1 ? 's' : ''}

@@ -72,6 +72,7 @@ import { Sheet, Skeleton, SkeletonGroup, SkeletonRows } from '../../../component
 import PhotoGallery from '../../photos/components/PhotoGallery';
 import { AddPhotoSheet } from '../../photos/components/PhotoCapture';
 import ResultsInsights from '../../results/components/ResultsInsights';
+import { TrendAlertBanner, usePatientTrendAlerts } from '../../results/components/TrendAlerts';
 import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
 import PatientSubstanceUseCard from '../../substance-use/components/PatientSubstanceUseCard';
@@ -782,6 +783,9 @@ export default function PatientDetailsPage() {
     return map;
   }, [users]);
 
+  // Results trend warnings (sodium too fast, creatinine rising, Hb falling…) from the last 7 days.
+  const trendAlerts = usePatientTrendAlerts(patient, records?.investigations, records?.surgeries);
+
   const getVitalTracking = (vital: VitalSigns): EntryTrackingInfo | undefined => {
     const recordedByUser = usersMap.get(vital.recordedBy);
     if (recordedByUser) {
@@ -958,6 +962,8 @@ export default function PatientDetailsPage() {
           <PrescribingAlertsStrip patient={patient} className="mt-2" />
           {/* The admission plan drafted on admission, until the admitting doctor approves it. */}
           {activeAdmission && <AdmissionPlanBanner patientId={patient.id} className="mt-3" />}
+          {/* Results changing fast since the previous result: tap to open the results review. */}
+          <TrendAlertBanner alerts={trendAlerts} onOpen={() => setTab('results')} className="mt-3" />
           {conditions.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Chronic conditions">
               <span className="text-xs font-semibold text-amber-700">Conditions:</span>
