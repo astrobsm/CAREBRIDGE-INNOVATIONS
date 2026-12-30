@@ -39,6 +39,9 @@ import { db } from '../../../database';
 import { LAB_TREND_RULES, trendAlertsFromInvestigations, type TrendAlert } from '../../results/labTrends';
 import { TrendAlertChip } from '../../results/components/TrendAlerts';
 import { PendingRepeatChips, usePendingRepeats } from '../../results/components/RepeatRequest';
+import ResultsHandoverBlock from '../../results/components/ResultsHandoverBlock';
+import { resultsHandoverText, RESULTS_HANDOVER_WORDING_CONFIRMED } from '../../results/resultsHandover';
+import { loadResultsHandover } from '../../results/resultsHandoverStore';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { syncRecord } from '../../../services/cloudSyncService';
@@ -311,6 +314,31 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
     }
   };
 
+  // The results handover for every admitted patient on the list, copied as text: staff paste it where they hand over.
+  const [copyingHandover, setCopyingHandover] = useState(false);
+  const copyResultsHandover = async () => {
+    setCopyingHandover(true);
+    try {
+      const now = new Date();
+      const entries: Array<{ heading: string; handover: NonNullable<Awaited<ReturnType<typeof loadResultsHandover>>> }> = [];
+      for (const d of admittedPatients as any[]) {
+        if (!d) continue;
+        const h = await loadResultsHandover(d.patient.id, now);
+        if (!h) continue;
+        const where = [d.admission?.wardName, d.admission?.bedNumber ? `bed ${d.admission.bedNumber}` : ''].filter(Boolean).join(', ');
+        entries.push({ heading: [patientFullName(d.patient).trim(), d.patient.hospitalNumber, where].filter(Boolean).join(' · '), handover: h });
+      }
+      if (!entries.length) { toast.error('No results to hand over could be read'); return; }
+      await navigator.clipboard.writeText(resultsHandoverText(entries));
+      toast.success(`Results handover copied for ${entries.length} patient${entries.length === 1 ? '' : 's'}: paste it where you hand over`);
+    } catch (e) {
+      console.error('Results handover not copied', e);
+      toast.error('Could not copy the results handover');
+    } finally {
+      setCopyingHandover(false);
+    }
+  };
+
   const handleStartFullRound = async () => {
     if (reviewedPatients.size === 0) {
       toast.error('Review at least one patient before completing the round');
@@ -419,6 +447,18 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
         </motion.div>
       )}
 
+      {/* Results handover: every admitted patient's results, warnings and repeat tests, copied as text (nothing is sent). */}
+      {admittedPatients.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-200 bg-sky-50/60 p-3">
+          <p className="text-sm text-sky-900">Results handover: latest results, warnings and repeat tests for every admitted patient.
+            {!RESULTS_HANDOVER_WORDING_CONFIRMED && <span className="ml-1.5 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">Draft wording</span>}</p>
+          <button type="button" onClick={copyResultsHandover} disabled={copyingHandover} data-testid="copy-results-handover"
+            className="text-sm px-3 py-1.5 rounded-lg border border-sky-300 bg-white text-sky-800 disabled:opacity-50">
+            {copyingHandover ? 'Preparing…' : 'Copy results handover'}
+          </button>
+        </div>
+      )}
+
       {/* Patient List */}
       <div className="space-y-3">
         {admittedPatients.length === 0 ? (
@@ -508,6 +548,8 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                       className="overflow-hidden"
                     >
                       <div className="px-4 pb-4 border-t border-gray-100">
+                        {/* Results to hand over: abnormal results, warnings, repeat tests. */}
+                        <ResultsHandoverBlock patientId={patient.id} className="mt-4" />
                         {/* Wound Assessments */}
                         {activeWounds.length > 0 && (
                           <div className="mt-4">

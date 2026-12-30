@@ -67,6 +67,9 @@ export interface ReferralData {
     result: string;
   }[];
   
+  /** Latest results, open warnings and repeat tests (results handover block, owner 30 Dec 2026). */
+  resultsHandover?: string[];
+
   // Current Diagnosis
   workingDiagnosis: string;
   differentialDiagnoses?: string[];
@@ -348,6 +351,11 @@ export async function generateReferralPDF(data: ReferralData): Promise<jsPDF> {
       yPos += resultLines.length * 5.5 + 3;
     });
     yPos += 5;
+  }
+
+  // Latest results, open warnings and repeat tests still waiting
+  if (data.resultsHandover && data.resultsHandover.length > 0) {
+    addSection('LATEST RESULTS AND REPEAT TESTS', data.resultsHandover, true);
   }
 
   // Working Diagnosis

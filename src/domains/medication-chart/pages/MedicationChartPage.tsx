@@ -46,6 +46,17 @@ import { chartDoses } from '../../medications/doses';
 import AdministerDoseForm from '../../medications/components/AdministerDoseForm';
 import ReactionBanner from '../../medications/components/ReactionBanner';
 import { patientFullName } from '../../../utils/patientName';
+// Result warnings on each charted medicine (kidney, potassium, clotting, liver, glucose): the same rules as the Medications tab.
+import toast from 'react-hot-toast';
+import { continueDespiteResult } from '../../medications/service';
+import { lineRefOfMed } from '../../medications/withdrawal';
+import { resultFlags } from '../../medications/safety/resultRules';
+import { useResultFacts } from '../../medications/safety/useResultFacts';
+import ResultRxWarnings, { openResultFlags } from '../../medications/safety/components/ResultRxWarnings';
+import type { SafetyFlag } from '../../mdt/records';
+import type { Medication, Prescription } from '../../../types';
+import { canSign } from '../../clinical/clerking/lifecycle';
+import { actorOf } from '../../clinical/services/clerkingService';
 
 // Standard medication times
 const MEDICATION_TIMES = [
@@ -153,6 +164,38 @@ export default function MedicationChartPage() {
     return [...new Set([...MEDICATION_TIMES.map(t => t.label), ...extra])].sort((a, b) => order(a).localeCompare(order(b)));
   }, [currentChart]);
   const slotOf = (medicationId: string, time: string) => doses.rows.find(r => r.row.id === medicationId)?.slots.find(s => s.time === time);
+
+  // Result warnings per charted medicine (owner 30 Dec 2026): held and ended rows are skipped; a doctor can continue with a
+  // reason saved on the prescription line, exactly as on the Medications tab.
+  const doctor = canSign(user ? actorOf(user) : null);
+  const chartPrescriptions = useLiveQuery(
+    () => (chartPatientId ? db.prescriptions.where('patientId').equals(chartPatientId).toArray() : Promise.resolve([] as Prescription[])), [chartPatientId],
+  );
+  const resultFactsNow = useResultFacts(chartPatientId);
+  const lineOfRow = (m: ScheduledMedication): { rx: Prescription; med: Medication } | null => {
+    const rx = (chartPrescriptions ?? []).find(p => p.id === m.prescriptionId);
+    const name = (m.medicationName || '').trim().toLowerCase();
+    const med = rx?.medications?.find(x => (m.medicationId ? x.id === m.medicationId : (x.name || '').trim().toLowerCase() === name));
+    return rx && med ? { rx, med } : null;
+  };
+  const resultsByRow = useMemo(() => {
+    const out = new Map<string, SafetyFlag[]>();
+    if (!resultFactsNow || !currentChart) return out;
+    const running = currentChart.scheduledMedications.filter(m => !m.heldAt && (!m.endDate || new Date(m.endDate).getTime() > now.getTime()));
+    const flags = resultFlags(running.map(m => ({ lineId: `mar:${m.id}`, name: m.medicationName, route: m.route })), resultFactsNow);
+    for (const fl of flags) for (const id of fl.lineIds) out.set(id, [...(out.get(id) ?? []), fl]);
+    return out;
+  }, [resultFactsNow, currentChart, now]);
+  const continueResult = async (m: ScheduledMedication, fl: SafetyFlag, why: string) => {
+    const line = lineOfRow(m);
+    if (!user || !line) return;
+    try {
+      await continueDespiteResult(line.rx.id, lineRefOfMed(line.med), fl, why, user);
+      toast.success(`${m.medicationName}: continued, reason saved`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not save the reason');
+    }
+  };
 
   // Open the dose sheet (time empty: a dose outside the schedule, e.g. when needed)
   const openAdminModal = (medication: ScheduledMedication, time: string) => {
@@ -441,6 +484,15 @@ export default function MedicationChartPage() {
                               <p className="text-xs text-gray-500">Ended {format(new Date(medication.endDate), 'HH:mm')}</p>
                             )}
                             {medication.heldAt && <p className="text-xs text-purple-700">On hold — awaiting senior review</p>}
+                            {(() => {
+                              const line = lineOfRow(medication);
+                              const flags = openResultFlags(resultsByRow.get(`mar:${medication.id}`) ?? [], line?.med.safetyOverrides);
+                              return flags.length ? (
+                                <div className="mt-1 max-w-xs">
+                                  <ResultRxWarnings flags={flags} doctor={doctor && !!line} onContinue={(fl, why) => continueResult(medication, fl, why)} />
+                                </div>
+                              ) : null;
+                            })()}
                             {(medication.frequency === 'as_needed' || !medication.scheduledTimes.length) && !medication.heldAt
                               && (!medication.endDate || new Date(medication.endDate).getTime() > now.getTime()) && (
                               <button type="button" onClick={() => openAdminModal(medication, '')} className="mt-1 text-xs px-2 py-0.5 rounded border border-sky-300 text-sky-800 bg-sky-50">

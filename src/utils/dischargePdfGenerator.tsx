@@ -14,6 +14,9 @@ import { format, differenceInDays } from 'date-fns';
 import type { DischargeSummary, Patient } from '../types';
 import { patientFullName } from './patientName';
 import { summaryInvestigations } from '../domains/discharge/utils/dischargeInvestigations';
+import { RESULTS_HANDOVER_TITLE, handoverAtFor } from '../domains/results/resultsHandover';
+import { loadResultsHandoverLines } from '../domains/results/resultsHandoverStore';
+import { pdfSafe } from './pdfTextSafe';
 
 // Styles for the PDF
 // TYPOGRAPHY: Helvetica (safe embedded font), minimum 10pt
@@ -186,9 +189,12 @@ const styles = StyleSheet.create({
 const DischargeSummaryDocument = ({
   summary,
   patient,
+  resultsHandover = [],
 }: {
   summary: DischargeSummary;
   patient: Patient;
+  /** Results, warnings and repeat tests to hand over (resultsHandover.ts), as lines. */
+  resultsHandover?: string[];
 }) => {
   const losDays = differenceInDays(new Date(summary.dischargeDate), new Date(summary.admissionDate)) + 1;
 
@@ -361,6 +367,16 @@ const DischargeSummaryDocument = ({
             </View>
           )}
         </View>
+
+        {/* Latest results, open warnings and repeat tests still waiting (owner 30 Dec 2026). */}
+        {resultsHandover.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>{RESULTS_HANDOVER_TITLE.toUpperCase()}</Text>
+            {resultsHandover.map((line, i) => (
+              <Text key={i} style={styles.listItem}>• {pdfSafe(line)}</Text>
+            ))}
+          </View>
+        )}
       </Page>
 
       {/* Page 2 - Medications and Instructions */}
@@ -529,8 +545,10 @@ export async function generateDischargeSummaryPDF(
   summary: DischargeSummary,
   patient: Patient
 ): Promise<void> {
+  // The results as they stood on the day of discharge; the PDF still prints if they cannot be read.
+  const resultsHandover = patient.id ? await loadResultsHandoverLines(patient.id, handoverAtFor(summary.dischargeDate)) : [];
   const blob = await pdf(
-    <DischargeSummaryDocument summary={summary} patient={patient} />
+    <DischargeSummaryDocument summary={summary} patient={patient} resultsHandover={resultsHandover} />
   ).toBlob();
 
   const url = URL.createObjectURL(blob);

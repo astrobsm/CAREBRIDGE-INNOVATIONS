@@ -1,7 +1,7 @@
 // Discharge Summary View Component
 // Displays completed discharge summary with print/export options
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import {
   X,
@@ -26,6 +26,8 @@ import { createThermalPDF, type ThermalDocumentSection } from '../../../utils/th
 import { Sheet } from '../../../components/motion';
 import { patientFullName } from '../../../utils/patientName';
 import { summaryInvestigations } from '../utils/dischargeInvestigations';
+import { RESULTS_HANDOVER_TITLE, handoverAtFor, resultsHandoverLines } from '../../results/resultsHandover';
+import { ResultsHandoverView, useResultsHandover } from '../../results/components/ResultsHandoverBlock';
 
 interface Props {
   summary: DischargeSummary;
@@ -52,6 +54,9 @@ const dispositionLabels: Record<string, string> = {
 export default function DischargeSummaryView({ summary, patient, onClose }: Props) {
   const [showExportModal, setShowExportModal] = useState(false);
   const losDays = differenceInDays(new Date(summary.dischargeDate), new Date(summary.admissionDate)) + 1;
+  // Results, warnings and repeat tests as they stood on the day of discharge (owner 30 Dec 2026).
+  const handoverAtMs = useMemo(() => handoverAtFor(summary.dischargeDate).getTime(), [summary.dischargeDate]);
+  const handover = useResultsHandover(patient?.id ?? summary.patientId, handoverAtMs);
 
   // Generate A4 PDF
   const generateA4PDF = useCallback(async (): Promise<Blob> => {
@@ -95,6 +100,12 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
       printedInvestigations.forEach(line => sections.push({ type: 'text', content: `• ${line}` }));
     }
 
+    if (handover) {
+      sections.push({ type: 'divider' });
+      sections.push({ type: 'header', content: RESULTS_HANDOVER_TITLE });
+      resultsHandoverLines(handover, { draftNote: true }).forEach(line => sections.push({ type: 'text', content: `• ${line}` }));
+    }
+
     sections.push({ type: 'divider' });
     sections.push({ type: 'header', content: 'Condition at Discharge' });
     sections.push({ type: 'text', content: summary.conditionAtDischarge || 'Not specified' });
@@ -120,7 +131,7 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
       sections,
       footer: 'For queries, contact the hospital'
     });
-  }, [summary, patient, losDays]);
+  }, [summary, patient, losDays, handover]);
 
   return (
     <Sheet onClose={onClose} label="Discharge summary" size="4xl" dragToDismiss>
@@ -260,6 +271,7 @@ export default function DischargeSummaryView({ summary, patient, onClose }: Prop
                 </ul>
               </div>
             )}
+            {handover && <ResultsHandoverView handover={handover} />}
             {summary.proceduresPerformed.length > 0 && (
               <div className="bg-blue-50 rounded-lg p-4">
                 <span className="text-sm font-medium text-blue-700">Procedures Performed:</span>

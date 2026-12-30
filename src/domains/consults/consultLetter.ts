@@ -31,6 +31,8 @@ export interface ConsultSummaryInput {
   medications: string[];
   allergies: string[];
   pendingInvestigations: string[];
+  /** Latest results, open warnings and repeat tests (results handover block, owner 30 Dec 2026). */
+  resultsHandover?: string[];
   latestVitals?: Pick<VitalSigns, 'temperature' | 'pulse' | 'bloodPressureSystolic' | 'bloodPressureDiastolic' | 'respiratoryRate' | 'oxygenSaturation' | 'recordedAt'> | null;
 }
 
@@ -115,6 +117,7 @@ export function summaryLines(s: ConsultSummaryInput): { label: string; lines: st
     { label: 'Allergies', lines: s.allergies.length ? s.allergies : ['None recorded'] },
     { label: 'Latest vital signs', lines: v ? [v] : [] },
     { label: 'Investigations awaited', lines: s.pendingInvestigations },
+    { label: 'Latest results and repeat tests', lines: s.resultsHandover ?? [] },
   ].filter(x => x.lines.length > 0);
 }
 
