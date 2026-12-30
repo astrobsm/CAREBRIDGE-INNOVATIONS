@@ -1,6 +1,6 @@
 /**
  * The Limb Salvage decision pathway inside the diabetic foot ulcer review
- * (owner request 27 Dec 2026; wording DRAFT until the owner confirms).
+ * (owner request 27 Dec 2026; owner-confirmed 30 Dec 2026).
  *
  * The Limb Salvage page's own engine decides — limbSalvageService's
  * calculateLimbSalvageScore, determineManagement, recommendAmputationLevel,
@@ -100,7 +100,7 @@ const CARE_OPTION: EncounterField = {
 export const LIMB_SALVAGE_SECTION: EncounterSection = {
   id: f('limb_salvage'),
   title: 'Limb salvage or amputation',
-  intent: 'The Limb Salvage pathway scores this review and suggests the management and any amputation level (card "Limb salvage or amputation"). Record the discussion and the choice here. DRAFT wording.',
+  intent: 'The Limb Salvage pathway scores this review and suggests the management and any amputation level (card "Limb salvage or amputation"). Record the discussion and the choice here.',
   fields: [A.field(DF.amputationDiscussion), CARE_OPTION],
 };
 
@@ -368,7 +368,7 @@ export const dfuLimbSalvageScore: ScoreRule = ({ phase, answers, patient }) => {
     band: {
       label: d.held ? `Salvage chance ${prob} (${d.score.percentage}%): ${HOLD_TEXT.toLowerCase()}` : `Salvage chance ${prob} (${d.score.percentage}%): ${MANAGEMENT_LABEL[d.management!]}`,
       level: RISK_LEVEL[d.score.riskCategory],
-      interpretation: `${decisionText(d)} Unanswered items score 0, so the score is a minimum. DRAFT: the Limb Salvage page's thresholds, awaiting owner confirmation.`,
+      interpretation: `${decisionText(d)} Unanswered items score 0, so the score is a minimum.`,
     },
     incomplete: missingOf(d),
     source: 'limbSalvageService (calculateLimbSalvageScore, determineManagement, recommendAmputationLevel, generateConsentOptions): the Limb Salvage page’s own pathway',
@@ -387,7 +387,7 @@ export const dfuLimbSalvageScore: ScoreRule = ({ phase, answers, patient }) => {
 // ── The plan lines ──────────────────────────────────────────────────────────
 
 const why = (d: DfuLimbSalvageDecision) =>
-  `Limb Salvage pathway: score ${d.score.totalScore}/${d.score.maxScore} (${d.score.percentage}%), salvage chance ${PROBABILITY_LABEL[d.score.salvageProbability]}${d.input.abi != null ? `, ABI ${d.input.abi}` : d.input.toePressure != null ? `, toe pressure ${d.input.toePressure} mmHg` : ''} (DRAFT)`;
+  `Limb Salvage pathway: score ${d.score.totalScore}/${d.score.maxScore} (${d.score.percentage}%), salvage chance ${PROBABILITY_LABEL[d.score.salvageProbability]}${d.input.abi != null ? `, ABI ${d.input.abi}` : d.input.toePressure != null ? `, toe pressure ${d.input.toePressure} mmHg` : ''}`;
 
 export const dfuLimbSalvagePlan: PlanRule = (ctx: PlanContext) => {
   if (ctx.phase !== 'wound_review' && ctx.phase !== 'follow_up') return null;
