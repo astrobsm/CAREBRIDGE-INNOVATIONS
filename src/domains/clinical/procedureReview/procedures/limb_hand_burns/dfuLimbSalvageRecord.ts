@@ -42,7 +42,7 @@ export function buildDfuLimbSalvageRecord(d: DfuLimbSalvageDecision, m: DfuLimbS
   const wifi = a.wifiClassification;
   const missing = missingOf(d);
   const notes = [
-    `${DFU_LIMB_SALVAGE_NOTE} (${m.at.toISOString().slice(0, 10)}); it is updated each time that review is saved. DRAFT.`,
+    `${DFU_LIMB_SALVAGE_NOTE} (${m.at.toISOString().slice(0, 10)}); it is updated each time that review is saved.`,
     decisionText(d),
     missing.length ? `Not recorded or not asked in the review (scored 0, so the score is a minimum): ${missing.join(', ')}.` : '',
     choice ? `Care option chosen by the patient and family: ${CARE_OPTION_LABEL[choice]}. Signed consent is taken separately.` : '',

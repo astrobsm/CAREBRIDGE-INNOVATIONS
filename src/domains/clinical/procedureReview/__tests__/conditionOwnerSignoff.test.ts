@@ -68,6 +68,8 @@ describe('condition review owner sign-off', () => {
       '../procedures/aesthetic_other/cleftLipPalateReview.ts', '../procedures/limb_hand_burns/congenitalHandReview.ts',
       '../procedures/reconstruction/spinaBifidaReview.ts', '../procedures/reconstruction/vaginalAtresiaReview.ts',
       '../condition/paediatric.ts', '../condition/governanceNine.ts',
+      // #266 Limb Salvage card, owner-confirmed 30 Dec 2026
+      '../procedures/limb_hand_burns/dfuLimbSalvage.ts', '../procedures/limb_hand_burns/dfuLimbSalvageRecord.ts',
     ];
     for (const f of files) {
       const src = readFileSync(resolve(__dirname, f), 'utf8');
