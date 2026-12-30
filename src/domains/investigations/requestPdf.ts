@@ -43,7 +43,7 @@ export function departmentTitle(title: string): string {
   return title.replace(/^.*?—\s*/, '').trim() || title;
 }
 
-const MOD_WORD: Record<string, string> = { units: 'units', side: 'Side', site: 'Site', focus: 'Focus', question: 'Question' };
+const MOD_WORD: Record<string, string> = { units: 'units', side: 'Side', site: 'Site', focus: 'Focus', question: 'Question', due: 'Due' };
 
 /** Sections a laboratory receives (samples); the rest go to imaging, cardiology or a clinic. */
 const LAB_SECTIONS = new Set(['hematology', 'biochemistry', 'microbiology', 'histopathology', '']);
@@ -53,7 +53,8 @@ export const isLabSection = (category: string) => LAB_SECTIONS.has(category);
 export function modifierText(mods: InvestigationRequestItem['modifiers']): string {
   if (!mods) return '';
   return Object.entries(mods)
-    .filter(([, v]) => v !== '' && v !== undefined && v !== null && v !== false)
+    // Keys starting with "_" are for the app only (a repeat's _dueAt), never printed.
+    .filter(([k, v]) => !k.startsWith('_') && v !== '' && v !== undefined && v !== null && v !== false)
     .map(([k, v]) => (k === 'units' ? `${v} ${MOD_WORD.units}` : `${MOD_WORD[k] ?? k.charAt(0).toUpperCase() + k.slice(1)}: ${v}`))
     .join(', ');
 }
