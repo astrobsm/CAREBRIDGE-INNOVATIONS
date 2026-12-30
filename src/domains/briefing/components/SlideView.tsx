@@ -2,7 +2,7 @@
 import type { Briefing, Slide, SlideBlock } from '../types';
 import { SECTION_LABEL, briefingKind } from '../types';
 import { SECTION_COLOUR, SERIES_COLOURS, TONE } from '../theme';
-import type { ChartSeries } from '../types';
+import type { ChartMarker, ChartSeries } from '../types';
 
 export const STAGE_W = 1280;
 export const STAGE_H = 720;
@@ -22,11 +22,12 @@ const shortDay = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '
 const tick = (n: number) => (Math.abs(n) >= 100 ? String(Math.round(n)) : String(Math.round(n * 10) / 10));
 
 /** A line graph over time, drawn as SVG (scales with the stage). */
-export function ChartView({ heading, unit, series, band, height, colour }: { heading?: string; unit: string; series: ChartSeries[]; band?: { low?: number; high?: number }; height: number; colour: string }) {
-  const W = 600, H = Math.max(120, height - 34), L = 58, R = 14, T = 10, Bm = 28;
+export function ChartView({ heading, unit, series, band, markers, height, colour }: { heading?: string; unit: string; series: ChartSeries[]; band?: { low?: number; high?: number }; markers?: ChartMarker[]; height: number; colour: string }) {
+  const marks = markers ?? [];
+  const W = 600, H = Math.max(120, height - 34 - (marks.length ? 24 : 0)), L = 58, R = 14, T = 10, Bm = 28;
   const pts = series.flatMap(s => s.points);
   if (!pts.length) return null;
-  let t0 = Math.min(...pts.map(p => p.t)), t1 = Math.max(...pts.map(p => p.t));
+  let t0 = Math.min(...pts.map(p => p.t), ...marks.map(m => m.t)), t1 = Math.max(...pts.map(p => p.t), ...marks.map(m => m.t));
   if (t1 === t0) { t0 -= 3_600_000; t1 += 3_600_000; }
   const vals = [...pts.map(p => p.v), ...(band?.low != null ? [band.low] : []), ...(band?.high != null ? [band.high] : [])];
   let v0 = Math.min(...vals), v1 = Math.max(...vals);
@@ -57,6 +58,7 @@ export function ChartView({ heading, unit, series, band, height, colour }: { hea
           </g>
         ))}
         {days.map((t, i) => <text key={t} x={x(t)} y={H - 6} textAnchor={i === 0 ? 'start' : i === days.length - 1 ? 'end' : 'middle'} fontSize="14" fill="#667085">{shortDay(t)}</text>)}
+        {marks.map(m => <line key={`m${m.t}${m.label}`} data-testid="slide-chart-marker" x1={x(m.t)} x2={x(m.t)} y1={T} y2={H - Bm} stroke="#7c3aed" strokeWidth="2" strokeDasharray="4 5" />)}
         {series.map((s, i) => {
           const c = SERIES_COLOURS[i % SERIES_COLOURS.length];
           const last = s.points[s.points.length - 1];
@@ -69,6 +71,7 @@ export function ChartView({ heading, unit, series, band, height, colour }: { hea
           );
         })}
       </svg>
+      {marks.length > 0 && <div style={{ fontSize: 14, color: '#5b21b6', marginTop: 2 }}>Dotted line: {marks.map(m => `${m.label} (${shortDay(m.t)})`).join('; ')}</div>}
     </div>
   );
 }
@@ -78,7 +81,7 @@ function Block({ b, colour, height = 260 }: { b: SlideBlock; colour: string; hei
     ? <div style={{ fontWeight: 700, color: colour, fontSize: '0.85em', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: 8 }}>{b.heading}</div> : null;
   switch (b.kind) {
     case 'chart':
-      return <ChartView heading={b.heading} unit={b.unit} series={b.series} band={b.band} height={height} colour={colour} />;
+      return <ChartView heading={b.heading} unit={b.unit} series={b.series} band={b.band} markers={b.markers} height={height} colour={colour} />;
     case 'photos': {
       const cols = b.photos.length <= 2 ? b.photos.length : 3;
       const rows = Math.ceil(b.photos.length / cols);

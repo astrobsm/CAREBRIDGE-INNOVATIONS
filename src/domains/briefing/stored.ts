@@ -99,7 +99,10 @@ function block(x: unknown): SlideBlock | null {
     case 'callout': return ['danger', 'warn', 'info', 'ok'].includes(b.tone as string) ? { kind: 'callout', tone: b.tone as 'danger', text: str(b.text) } : null;
     case 'chart': { const series = chartSeries(b.series); if (!series.length) return null;
       const band = b.band && typeof b.band === 'object' ? { low: finite((b.band as Record<string, unknown>).low) ?? undefined, high: finite((b.band as Record<string, unknown>).high) ?? undefined } : undefined;
-      return { kind: 'chart', heading, unit: str(b.unit, 20), series, band: band && (band.low != null || band.high != null) ? band : undefined }; }
+      const markers = (Array.isArray(b.markers) ? b.markers : []).slice(0, 20)
+        .map(m => ({ t: finite((m as Record<string, unknown>)?.t), label: str((m as Record<string, unknown>)?.label, 120) }))
+        .filter((m): m is { t: number; label: string } => m.t != null && !!m.label);
+      return { kind: 'chart', heading, unit: str(b.unit, 20), series, band: band && (band.low != null || band.high != null) ? band : undefined, ...(markers.length ? { markers } : {}) }; }
     // Photographs never come from the network (staff only).
     default: return null;
   }

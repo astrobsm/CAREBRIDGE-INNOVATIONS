@@ -48,7 +48,12 @@ export interface CarePlanSummaryInput extends ReviewDocumentInput {
    * (latestResults.ts latestResultsBullets). Empty or absent: no section.
    */
   latestResults?: string[] | null;
+  /** The key result trends of the last 30 days (recordPrefill resultTrends). Absent: no section. */
+  resultTrends?: { head: string[]; rows: string[][]; transfusions: string[] } | null;
 }
+
+/** The care plan summary's result trends section. */
+export const RESULT_TRENDS_SECTION = 'Result trends (last 30 days)';
 
 /** The care plan summary's results section (latestResults.ts LATEST_RESULTS_TITLE). */
 export const LATEST_RESULTS_SECTION = 'Latest results and corrections';
@@ -154,6 +159,10 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
     .map(s => `${withoutCitations(s.title)}: ${withoutCitations(s.text)}.`);
   sections.push({ kind: 'assessment', title: 'Summary of clinical findings', bullets: findings.length ? findings : ['No findings recorded.'] });
   if (i.latestResults?.length) sections.push({ kind: 'assessment', title: LATEST_RESULTS_SECTION, bullets: i.latestResults });
+  if (i.resultTrends?.rows.length) {
+    sections.push({ kind: 'assessment', title: RESULT_TRENDS_SECTION, table: { headers: i.resultTrends.head, rows: i.resultTrends.rows } });
+    if (i.resultTrends.transfusions.length) sections.push({ kind: 'assessment', title: 'Transfusions given', bullets: i.resultTrends.transfusions });
+  }
   const scored = reading.scores.filter(s => s.total != null || s.band);
   if (scored.length) {
     sections.push({

@@ -55,8 +55,15 @@ function addChart(pptx: PptxGenJS, s: PptxGenJS.Slide, b: Extract<SlideBlock, { 
   });
   const band = b.band && (b.band.low != null || b.band.high != null) ? ` · normal ${b.band.low ?? ''}–${b.band.high ?? ''}` : '';
   s.addText(`${(b.heading ?? '').toUpperCase()}${b.unit ? ` (${b.unit})` : ''}${band}`, { x, y, w, h: 0.3, fontFace: FONT, fontSize: 11, bold: true, color: hex(colour), margin: 0 });
+  // Transfusions: named under the chart (a native line chart has no event lines).
+  const marks = b.markers ?? [];
+  const markH = marks.length ? 0.28 : 0;
+  if (marks.length) {
+    s.addText(`Transfusions: ${marks.map(m => `${m.label.replace(/^Transfusion: /, '')} (${shortDay(m.t)})`).join('; ')}`,
+      { x, y: y + h - markH, w, h: markH, fontFace: FONT, fontSize: 8, color: '5B21B6', margin: 0 });
+  }
   s.addChart(pptx.ChartType.line, data, {
-    x, y: y + 0.3, w, h: h - 0.3,
+    x, y: y + 0.3, w, h: h - 0.3 - markH,
     chartColors: SERIES_COLOURS.slice(0, data.length).map(hex), lineSize: 2, lineDataSymbolSize: 5,
     showLegend: data.length > 1, legendPos: 't', legendFontSize: 9,
     catAxisLabelFontSize: 8, valAxisLabelFontSize: 8, catAxisLabelFrequency: String(Math.max(1, Math.ceil(labels.length / 6))),

@@ -21,6 +21,7 @@ import { buildInterpretPayload, interpretSeries, interpretationNote, type AiInte
 import { interpretWithClaude } from '../resultsService';
 import type { Sex } from '../labPanels';
 import { TrendChart } from './TrendChart';
+import { KeyTrendCharts } from './KeyTrendCharts';
 import { ResultsEntrySheet } from './ResultsEntrySheet';
 import { ImagingReportSheet } from './ImagingReportSheet';
 import { ScanReportsList } from './ScanReportsList';
@@ -205,6 +206,8 @@ export const ResultsInsights: React.FC<Props> = ({ patient, investigations, prob
           )}
         </section>
       )}
+
+      {series.length > 0 && <KeyTrendCharts patientId={patient.id} investigations={investigations} sex={sex} />}
 
       {series.length > 0
         ? <TrendGrid series={series} />

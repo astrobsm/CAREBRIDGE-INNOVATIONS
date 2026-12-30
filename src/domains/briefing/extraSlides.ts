@@ -20,6 +20,7 @@ import { allSeries, buildSeries, type Series } from '../results/series';
 import { readComponent } from '../results/interpret';
 import type { Sex } from '../results/labPanels';
 import { labRequestsAsInvestigations } from '../clinician-assistant/services/recordExtraction';
+import { KEY_TREND_KEYS, keyTrends, type TransfusionSources } from '../results/keyTrends';
 import type { MonitoredWound, WoundAssessment } from '../wounds/monitorTypes';
 import { HEALING_STATUS_META } from '../wounds/monitorTypes';
 import { computeHealingAnalytics } from '../wounds/services/woundAnalytics';
@@ -135,7 +136,8 @@ export function vitalsSlides(all: VitalSigns[], since: number, now: Date, sinceL
 
 /** Graphs of lab trends: how far back, and how many. */
 export const LAB_TREND_DAYS = 90;
-export const LAB_CHARTS = 8;
+/** The key trends (Hb, Na, K, creatinine, eGFR, glucose, albumin, CRP, INR) come first, then other tests (owner 30 Dec). */
+export const LAB_CHARTS = 12;
 const HIV_TEST = /\bhiv\b|cd4|viral load|retroviral/i;
 const FLAG_TEXT: Record<string, string> = { normal: 'normal', low: 'LOW', high: 'HIGH', critical_low: 'CRITICAL LOW', critical_high: 'CRITICAL HIGH' };
 const fmtN = (n: number) => (Math.abs(n) >= 100 ? String(Math.round(n)) : String(round1(n)));
@@ -147,7 +149,7 @@ const fmtN = (n: number) => (Math.abs(n) >= 100 ? String(Math.round(n)) : String
  * latest value of each, abnormal first, with its change and direction, then
  * graphs of the tests measured more than once.
  */
-export function labSlides(investigations: Investigation[], labRequests: LabRequest[], opts: { sex?: Sex; now: Date; hiv: boolean }): Slide[] {
+export function labSlides(investigations: Investigation[], labRequests: LabRequest[], opts: { sex?: Sex; now: Date; hiv: boolean; transfusions?: TransfusionSources }): Slide[] {
   let series: Series[] = [];
   try { series = allSeries(buildSeries([...investigations, ...labRequestsAsInvestigations(labRequests)], { sex: opts.sex })); } catch { return []; }
   if (!opts.hiv) series = series.filter(s => !HIV_TEST.test(s.label) && !mentionsHiv(s.label));
@@ -183,19 +185,32 @@ export function labSlides(investigations: Investigation[], labRequests: LabReque
   }
   if (rows.length > 18) out[out.length - 1].blocks.push({ kind: 'callout', tone: 'info', text: `${rows.length - 18} more tests are on the Results page.` });
   const from = opts.now.getTime() - LAB_TREND_DAYS * DAY;
-  const charts: SlideBlock[] = ordered.map(s => ({ s, pts: s.points.filter(p => p.t >= from).slice(-MAX_POINTS) }))
-    .filter(x => x.pts.length >= 2).slice(0, LAB_CHARTS)
+  // The key trends first (held values and a gas's Na/K left out, transfusions marked), then the other tests.
+  let keyed: ReturnType<typeof keyTrends> = [];
+  try {
+    keyed = keyTrends([...investigations, ...labRequestsAsInvestigations(labRequests)], { sex: opts.sex, transfusions: opts.transfusions, sinceMs: from, minPoints: 2 });
+  } catch { keyed = []; }
+  const keyCharts: SlideBlock[] = keyed.map(({ series: s, markers }) => ({
+    kind: 'chart', heading: s.label, unit: s.unit,
+    series: [{ name: s.label, points: s.points.slice(-MAX_POINTS).map(p => ({ t: p.t, v: p.value })) }],
+    band: s.range && (s.range.low != null || s.range.high != null) ? { low: s.range.low, high: s.range.high } : undefined,
+    ...(markers.length ? { markers: markers.map(m => ({ t: m.t, label: m.label })) } : {}),
+  }) as SlideBlock);
+  const keySet = new Set<string>(KEY_TREND_KEYS);
+  const otherCharts: SlideBlock[] = ordered.filter(s => !keySet.has(s.key)).map(s => ({ s, pts: s.points.filter(p => p.t >= from).slice(-MAX_POINTS) }))
+    .filter(x => x.pts.length >= 2)
     .map(({ s, pts }) => ({
       kind: 'chart', heading: s.label, unit: s.unit,
       series: [{ name: s.label, points: pts.map(p => ({ t: p.t, v: p.value })) }],
       band: s.range && (s.range.low != null || s.range.high != null) ? { low: s.range.low, high: s.range.high } : undefined,
     }) as SlideBlock);
+  const charts = [...keyCharts, ...otherCharts].slice(0, LAB_CHARTS);
   for (let i = 0; i < charts.length; i += 4) {
     const n = Math.ceil(charts.length / 4);
     out.push({
       id: i ? `labs-trends-${i / 4 + 1}` : 'labs-trends', section: 'labs',
       title: n > 1 ? `Laboratory trends (${i / 4 + 1} of ${n})` : 'Laboratory trends',
-      subtitle: `Tests measured more than once in the last ${LAB_TREND_DAYS} days; the shaded band is the normal range`,
+      subtitle: `Tests measured more than once in the last ${LAB_TREND_DAYS} days; the shaded band is the normal range${keyCharts.some(c => c.kind === 'chart' && c.markers?.length) ? '; a dotted line is a transfusion' : ''}`,
       blocks: charts.slice(i, i + 4), notes: [],
     });
   }

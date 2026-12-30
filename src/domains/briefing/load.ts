@@ -73,6 +73,11 @@ export async function loadBriefingData(target: BriefingTarget): Promise<Briefing
     read(() => db.problemProgress.where('patientId').equals(patientId).toArray()),
     read(() => db.investigations.where('patientId').equals(patientId).toArray()),
   ]);
+  // Transfusions for the result trend charts (a store this device cannot read leaves the markers out).
+  const [bloodTransfusions, transfusionOrders] = await Promise.all([
+    read(() => db.bloodTransfusions.where('patientId').equals(patientId).toArray()),
+    read(() => db.transfusionOrders.where('patientId').equals(patientId).toArray()),
+  ]);
   const record = await loadRecord(patientId);
   // Names for entries that keep only a user id (every staff member: a short list).
   const users = await read(() => db.users.toArray());
@@ -83,6 +88,7 @@ export async function loadBriefingData(target: BriefingTarget): Promise<Briefing
     setting: target.setting, patient, admission, enrolment,
     problems, treatmentPlans, prescriptions, vitals, labRequests, surgeries, wounds, nutritionPlans,
     woundAssessments, investigations, photos, mdtEntries, encounters, progress, clinicianNames, record,
+    transfusions: { transfusions: bloodTransfusions, orders: transfusionOrders },
     hospitalName: hospital?.name,
   };
 }

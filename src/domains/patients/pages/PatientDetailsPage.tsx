@@ -73,6 +73,7 @@ import PhotoGallery from '../../photos/components/PhotoGallery';
 import { AddPhotoSheet } from '../../photos/components/PhotoCapture';
 import ResultsInsights from '../../results/components/ResultsInsights';
 import { TrendAlertBanner, usePatientTrendAlerts } from '../../results/components/TrendAlerts';
+import { KeyTrendCharts } from '../../results/components/KeyTrendCharts';
 import { PendingRepeatChips, usePendingRepeats } from '../../results/components/RepeatRequest';
 import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
@@ -969,6 +970,9 @@ export default function PatientDetailsPage() {
           {pendingRepeats.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"><span className="font-semibold text-gray-800">Repeat tests:</span><PendingRepeatChips pending={pendingRepeats} /></div>
           )}
+          {/* Key result trends, small: tap to open the Results tab (owner 30 Dec). */}
+          <KeyTrendCharts patientId={patient.id} investigations={records?.investigations} sex={patient.gender === 'male' || patient.gender === 'female' ? patient.gender : 'unspecified'}
+            compact onOpen={() => setTab('results')} className="mt-3" />
           {conditions.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5" aria-label="Chronic conditions">
               <span className="text-xs font-semibold text-amber-700">Conditions:</span>
