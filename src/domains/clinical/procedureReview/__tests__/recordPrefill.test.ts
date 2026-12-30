@@ -77,7 +77,7 @@ describe('procedure review prefill: results', () => {
   it(`does not fill a result older than ${PREFILL_LAB_DAYS} days (HbA1c: 90); it is shown as a hint instead`, () => {
     const p = build({ investigations: [inv(ago(40), [['Haemoglobin', '9.8', 'g/dL']]), inv(ago(60), [['HbA1c', '8.1', '%']])] });
     expect(p.values['core.hb']).toBeUndefined();
-    expect(p.hints['core.hb']).toMatch(/Older value: 9.8 g\/dL .* not filled/);
+    expect(p.hints['core.hb']).toMatch(/Last result 40 days ago: 9.8 g\/dL .* not filled/);
     expect(p.values['core.hba1c']?.value).toBe(8.1);
 
     const old = build({ investigations: [inv(ago(100), [['HbA1c', '8.1', '%']])] });

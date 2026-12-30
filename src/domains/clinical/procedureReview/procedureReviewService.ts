@@ -41,6 +41,9 @@ import { saveLinkedRecords } from './linkedRecords';
 import { isApproved, type DressingProtocolRecord } from './dressingProtocol';
 import { buildCarePlanSummary } from './summaryPdf';
 import { noteFromSummary } from './summaryNote';
+import { buildLatestResults, latestResultsBullets } from './latestResults';
+import { loadLabSources } from '../../patient-record/service';
+import { mergedInvestigations } from '../../patient-record/labs';
 import { conditionMeals } from './condition/nutrition';
 import { readConditionInputs } from './condition/inputs';
 
@@ -133,9 +136,11 @@ export async function summaryNoteFields(enc: ReviewedEncounter, user: User): Pro
     const meals = condition ? conditionMeals(computed.context, readConditionInputs(computed.context, ci.module.id), condition) : null;
     // The targets go in the note; the 7-day meal plan itself is printed with the
     // summary (Export PDF): the planner is too heavy to run while signing on a phone.
+    // A condition review: the latest reviewed results and corrections at signing (owner 30 Dec).
+    const latestResults = condition ? await latestResultsAtSigning(enc.patientId, computed.context) : [];
     const doc = buildCarePlanSummary({
       module: ci.module, phase: r.phase, reading: computed.reading, review: r, patient: ci.pdfPatient, date: new Date(),
-      otherText: r.otherText, meals, mealPlan: null,
+      otherText: r.otherText, meals, mealPlan: null, latestResults,
     });
     const note = noteFromSummary(doc, { mealPlanPrinted: !!meals?.allowed });
     // Governed reviews: what was marked not applicable / not available, and the declined gaps, with the reasons.
@@ -150,6 +155,26 @@ export async function summaryNoteFields(enc: ReviewedEncounter, user: User): Pro
   } catch (e) {
     console.warn('[procedure review] care plan summary note not built; the long note is kept', e);
     return null;
+  }
+}
+
+/**
+ * The latest reviewed results and corrections for the note, read when the
+ * review is signed. Empty when they cannot be read: signing never waits on it.
+ */
+async function latestResultsAtSigning(patientId: string, ctx: { patient: { ageYears: number | null; sex: 'male' | 'female' | null }; answers: Record<string, unknown> }): Promise<string[]> {
+  try {
+    const { investigations, labRequests } = await loadLabSources(patientId);
+    const num = (id: string) => { const v = Number(ctx.answers[id]); return ctx.answers[id] !== '' && ctx.answers[id] != null && Number.isFinite(v) && v > 0 ? v : null; };
+    const now = new Date();
+    return latestResultsBullets(buildLatestResults(mergedInvestigations(investigations, labRequests), {
+      ageYears: ctx.patient.ageYears, sex: ctx.patient.sex,
+      weightKg: num('core.weight_kg'), heightCm: num('core.height_cm'),
+      naHighRisk: null, transfusionRisk: null, activeBleeding: null,
+    }, now), now);
+  } catch (e) {
+    console.warn('[procedure review] latest results not added to the note', e);
+    return [];
   }
 }
 
