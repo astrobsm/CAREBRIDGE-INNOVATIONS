@@ -359,6 +359,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     exportCarePlanSummaryPDF({
       ...i, otherText, meals, mealPlan,
       latestResults: module.condition ? latestResultsBullets(recordPrefill?.latestResults) : null,
+      resultTrends: module.condition ? recordPrefill?.resultTrends ?? null : null,
       review: { ...i.review, dressingProtocol: review?.dressingProtocol ?? null },
     });
   };

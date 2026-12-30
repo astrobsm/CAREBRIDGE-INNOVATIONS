@@ -9,7 +9,7 @@ import type { EncounterField } from '../../data/encounterModel';
 import { applyRecordPrefill, buildReviewPrefill, candidateFor, hintFor, MODULE_LAB_FIELDS, PREFILL_LAB_DAYS, type ReviewRecordRows } from '../recordPrefill';
 import { buildLatestResults, latestResultsBullets, LATEST_RESULTS_DAYS } from '../latestResults';
 import { noteFromSummary } from '../summaryNote';
-import { buildCarePlanSummary, LATEST_RESULTS_SECTION, type CarePlanSummaryInput } from '../summaryPdf';
+import { buildCarePlanSummary, LATEST_RESULTS_SECTION, RESULT_TRENDS_SECTION, type CarePlanSummaryInput } from '../summaryPdf';
 import { CONDITION_REVIEWS } from '../condition/catalog';
 import { getModule } from '../registry';
 import { composeTemplate } from '../engine';
@@ -205,5 +205,37 @@ describe('Latest results and corrections: every step shown (owner 30 Dec 2026)',
     expect(steps.some(s => s.length > 3)).toBe(true);
     const text = buildLatestResults(investigations, p, NOW).panels.flatMap(x => x.lines).join('\n');
     for (const s of steps.flat()) expect(text).toContain(s);
+  });
+});
+
+describe('Result trends in the care plan summary (owner 30 Dec 2026)', () => {
+  it('builds a 30-day trend table from the record, with transfusions, after the latest results', async () => {
+    const { diabeticFootUlcerReview: dfu } = await import('../procedures/limb_hand_burns/diabeticFootUlcerReview');
+    const prefill = build({
+      investigations: [
+        inv(ago(40), [['Haemoglobin', '11.0', 'g/dL']], 'Full blood count'),
+        inv(ago(5), [['Haemoglobin', '7.0', 'g/dL']], 'Full blood count'),
+        inv(ago(2), [['Haemoglobin', '8.6', 'g/dL']], 'Full blood count'),
+      ],
+      transfusions: { transfusions: [{ status: 'completed', transfusionStart: ago(4), products: [{ productType: 'packed_red_cells', units: 2 }] }] },
+    });
+    expect(prefill.resultTrends?.rows.map(r => r[0])).toEqual(['Haemoglobin']);
+    expect(prefill.resultTrends?.rows[0][1]).toMatch(/^7 g\/dL/);
+    expect(prefill.resultTrends?.transfusions[0]).toMatch(/^Transfusion: 2 units red cells/);
+    const input = {
+      module: dfu, phase: 'wound_review' as const, answers: {}, patient: adult({ ageYears: 55, sex: 'female' }), prior: [],
+      counselling: emptyCounselling(), pdfPatient: { name: 'Test Patient', hospitalNumber: 'T-1' },
+      clinician: { id: 'u1', name: 'Dr Test', role: 'consultant' }, now: NOW.toISOString(),
+    };
+    const c = computeReview(input);
+    const stored = toStored(input, c, { status: 'draft', version: 1, createdBy: 'u1', createdByName: 'Dr Test' });
+    const s: CarePlanSummaryInput = {
+      module: dfu, phase: 'wound_review', reading: c.reading, patient: { name: 'Test Patient', hospitalNumber: 'T-1' }, date: NOW,
+      review: { ...stored, plan: c.plan, followUp: c.generated.followUp }, latestResults: ['Hb 8.6 g/dL (low)'], resultTrends: prefill.resultTrends,
+    };
+    const titles = buildCarePlanSummary(s).sections.map(x => x.title);
+    expect(titles.indexOf(RESULT_TRENDS_SECTION)).toBe(titles.indexOf(LATEST_RESULTS_SECTION) + 1);
+    expect(titles).toContain('Transfusions given');
+    expect(buildCarePlanSummary({ ...s, resultTrends: null }).sections.some(x => x.title === RESULT_TRENDS_SECTION)).toBe(false);
   });
 });

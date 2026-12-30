@@ -36,6 +36,7 @@ import { isWrittenReport } from './record/tables';
 import { videoVisitSlides } from './videoSlides';
 import type { PatientVideoVisit } from '../teleconsult/record/patientVisits';
 import type { Row } from './record/describe';
+import type { TransfusionSources } from '../results/keyTrends';
 
 export interface BriefingData {
   setting: 'home_care' | 'ward';
@@ -53,6 +54,8 @@ export interface BriefingData {
   woundAssessments?: WoundAssessment[];
   /** Investigations with results (the lab requests are in labRequests). */
   investigations?: Investigation[];
+  /** Blood transfusions and transfusion orders: marked on the result trend charts. */
+  transfusions?: TransfusionSources;
   /** Clinical photographs (patientPhotos). */
   photos?: PatientPhoto[];
   mdtEntries?: MdtEntry[];
@@ -409,7 +412,7 @@ export function buildBriefing(d: BriefingData, now: Date = new Date()): Briefing
     ...(recentAbnormal.length ? [{ kind: 'bullets', heading: 'Abnormal results (last 30 days)', items: recentAbnormal.slice(0, PER_SLIDE) } as SlideBlock] : []),
     ...(pending.length ? [{ kind: 'bullets', heading: 'Waiting for results', items: pending.slice(0, PER_SLIDE) } as SlideBlock] : []),
   ];
-  add(...labSlides(d.investigations ?? [], labs, { sex: p.gender === 'male' || p.gender === 'female' ? p.gender : undefined, now, hiv }));
+  add(...labSlides(d.investigations ?? [], labs, { sex: p.gender === 'male' || p.gender === 'female' ? p.gender : undefined, now, hiv, transfusions: d.transfusions }));
   if (invBlocks.length) add({ id: 'investigations', section: 'investigations', title: 'Investigations', blocks: invBlocks, notes: ['Say who will chase each pending result.'] });
   add(...paged({ id: 'investigations-plan', section: 'investigations', title: 'Planned tests', notes: [] }, scheduled, part => [{ kind: 'bullets', items: part }]));
   // Written reports (ultrasound, Doppler, X-ray, echo, ECG...) and scanned documents, as written.

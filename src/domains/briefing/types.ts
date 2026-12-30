@@ -13,7 +13,7 @@ export type SlideBlock =
   | { kind: 'table'; heading?: string; head: string[]; rows: string[][] }
   | { kind: 'callout'; tone: CalloutTone; text: string }
   /** A line graph over time (vital signs, wound area). */
-  | { kind: 'chart'; heading?: string; unit: string; series: ChartSeries[]; band?: { low?: number; high?: number } }
+  | { kind: 'chart'; heading?: string; unit: string; series: ChartSeries[]; band?: { low?: number; high?: number }; markers?: ChartMarker[] }
   /** Photographs: staff only, never stored for the team links (stored.ts). */
   | { kind: 'photos'; heading?: string; photos: SlidePhoto[] };
 
@@ -21,6 +21,12 @@ export interface ChartSeries {
   name: string;
   /** t: epoch milliseconds; v: the value. Oldest first. */
   points: { t: number; v: number }[];
+}
+
+/** An event on a chart's time axis (a transfusion), drawn as a dotted line and named under the chart. */
+export interface ChartMarker {
+  t: number;
+  label: string;
 }
 
 export interface SlidePhoto {

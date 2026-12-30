@@ -54,6 +54,7 @@ import { ANALYTE_BY_KEY } from '../../clinician-assistant/services/engine/refere
 import { heldReason } from '../../results/labReview';
 import { readStatus } from '../../investigations/fieldStatus';
 import { buildLatestResults, type LatestResults } from './latestResults';
+import { keyTrends, keyTrendTable, type TransfusionSources } from '../../results/keyTrends';
 import type {
   CalculatorResult, ClinicalEncounter, Investigation, LabRequest, Patient, PreoperativeAssessment, VitalSigns,
 } from '../../../types';
@@ -98,7 +99,14 @@ export interface RecordPrefill {
   at?: string;
   /** The latest reviewed results and their corrections (results review), for the condition reviews. */
   latestResults?: LatestResults;
+  /** The key result trends of the last 30 days as a table (care plan summary PDF; keyTrends.ts). */
+  resultTrends?: ResultTrendTable | null;
 }
+
+/** The key result trends for the care plan summary: one row per test measured more than once, transfusions listed. */
+export interface ResultTrendTable { head: string[]; rows: string[][]; transfusions: string[] }
+/** How far back the summary's result trends go (owner 30 Dec 2026: charts in the PDF; a table there). */
+export const RESULT_TRENDS_PDF_DAYS = 30;
 
 /** A field the prefill filled: the value it put there (an edit makes it the clinician's own). */
 export interface PrefillMark { value: EncounterAnswers[string]; source: string; at?: string }
@@ -121,6 +129,8 @@ export interface ReviewRecordRows {
   measurements?: NutritionMeasurement[];
   /** Current medicines (mdt loadMedContext), as "drug dose" text. */
   medicines?: string[];
+  /** Blood transfusions and orders, marked on the result trends. */
+  transfusions?: TransfusionSources;
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -658,6 +668,14 @@ export function buildReviewPrefill(rows: ReviewRecordRows, now: Date): RecordPre
     heightCm: typeof freshHeight === 'number' ? freshHeight : null,
     naHighRisk: null, transfusionRisk: null, activeBleeding: null, knownCKD: has('ckd') || yes('ckd'),
   }, now);
+  // The key result trends of the last 30 days, for the care plan summary (a table: the PDF has no charts).
+  try {
+    const trends = keyTrends(allInvestigations, {
+      sex: p.gender === 'male' || p.gender === 'female' ? p.gender : 'unspecified', transfusions: rows.transfusions,
+      sinceMs: now.getTime() - RESULT_TRENDS_PDF_DAYS * DAY, minPoints: 2,
+    });
+    out.resultTrends = trends.length ? keyTrendTable(trends) : null;
+  } catch { out.resultTrends = null; }
 
   return out;
 
