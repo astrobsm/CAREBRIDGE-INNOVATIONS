@@ -39,6 +39,7 @@ import { db } from '../../../database';
 import { LAB_TREND_RULES, trendAlertsFromInvestigations, type TrendAlert } from '../../results/labTrends';
 import { TrendAlertChip } from '../../results/components/TrendAlerts';
 import { PendingRepeatChips, usePendingRepeats } from '../../results/components/RepeatRequest';
+import { AbxWardChips, useAbxWardRound } from '../../medications/safety/components/AbxStewardship';
 import ResultsHandoverBlock from '../../results/components/ResultsHandoverBlock';
 import { resultsHandoverText, RESULTS_HANDOVER_WORDING_CONFIRMED } from '../../results/resultsHandover';
 import { loadResultsHandover } from '../../results/resultsHandoverStore';
@@ -126,6 +127,8 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
   const roundSurgeries = useLiveQuery(() => (admittedIds.length ? db.surgeries.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
   // Repeat tests requested from the results review, still waiting (due / overdue).
   const roundRepeats = usePendingRepeats(admittedIds);
+  // Antibiotics whose review date has passed, and surgical prophylaxis beyond 24 hours (stewardship, owner 30 Dec 2026).
+  const roundAbx = useAbxWardRound(admittedIds);
 
   // Build patient map
   const patientMap = useMemo(() => {
@@ -512,6 +515,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                     <div className="flex items-center gap-3">
                       <TrendAlertChip alerts={trendByPatient.get(patient.id) ?? []} />
                       <PendingRepeatChips pending={roundRepeats.filter(p => p.patientId === patient.id)} />
+                      <AbxWardChips items={roundAbx.filter(i => i.patientId === patient.id)} />
                       {hasWoundCareNeeds && (
                         <span className="badge badge-danger text-xs">
                           <CircleDot size={12} /> {activeWounds.length} wound{activeWounds.length > 1 ? 's' : ''}

@@ -40,6 +40,9 @@ import type { SafetyFlag } from '../../mdt/records';
 import { resultFlags } from '../safety/resultRules';
 import { useResultFacts } from '../safety/useResultFacts';
 import ResultRxWarnings, { openResultFlags } from '../safety/components/ResultRxWarnings';
+import { abxFlags } from '../safety/antibioticRules';
+import { useAbxFacts } from '../safety/useAbxFacts';
+import { AbxReviewControl, isAbxLine } from '../safety/components/AbxStewardship';
 import { canAdminister } from '../administer';
 import { copyCaregiverDosesForPatient } from '../../home-care/family/caregiverDoseSync';
 import { isCaregiverDose } from '../../home-care/family/caregiverDoses';
@@ -102,13 +105,22 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const lines = useMemo(() => patientLines(prescriptions, now), [prescriptions, now]);
   // Each running medicine against the latest results (kidney, potassium, clotting, liver, glucose); held lines are skipped.
   const resultFactsNow = useResultFacts(patient.id);
+  const abxFactsNow = useAbxFacts(patient.id);
   const resultsByLine = useMemo(() => {
     const m = new Map<string, SafetyFlag[]>();
     if (!resultFactsNow) return m;
     const flags = resultFlags(lines.active.filter(l => !isHeld(l.med)).map(l => ({ lineId: `cur:${l.key}`, name: l.med.name, route: l.med.route })), resultFactsNow);
     for (const f of flags) for (const id of f.lineIds) m.set(id, [...(m.get(id) ?? []), f]);
+    // Antibiotic stewardship (owner 30 Dec 2026): culture against the drug, IV to oral, prophylaxis beyond 24 hours.
+    if (abxFactsNow) {
+      const abx = abxFlags(lines.active.filter(l => !isHeld(l.med)).map(l => ({
+        lineId: `cur:${l.key}`, name: l.med.name, route: l.med.route, frequency: l.med.frequency, instructions: l.med.instructions,
+        duration: l.med.duration, startedAt: l.startedAt, indication: l.med.abxIndication,
+      })), abxFactsNow);
+      for (const f of abx) for (const id of f.lineIds) m.set(id, [...(m.get(id) ?? []), f]);
+    }
     return m;
-  }, [resultFactsNow, lines.active]);
+  }, [resultFactsNow, abxFactsNow, lines.active]);
   const continueResult = async (l: RxLine, f: SafetyFlag, why: string) => {
     if (!user) return;
     try {
@@ -401,6 +413,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
                   ))}
                   {(l.med.safetyOverrides ?? []).map(o => <p key={o.flagId} className="text-xs text-orange-800">{overrideText(o)}</p>)}
                   <ResultRxWarnings flags={openResultFlags(resultsByLine.get(`cur:${l.key}`) ?? [], l.med.safetyOverrides)} doctor={doctor} onContinue={(f, why) => continueResult(l, f, why)} />
+                  {isAbxLine(l) && <AbxReviewControl line={l} doctor={doctor} user={user} now={now} />}
                   <div className="flex flex-wrap gap-2 pt-1">
                     {admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700">Give dose</button>}
                     {!admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Record a dose given here</button>}
