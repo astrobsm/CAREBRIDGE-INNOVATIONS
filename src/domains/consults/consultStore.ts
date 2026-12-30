@@ -11,6 +11,7 @@ import { buildScribeSummary } from '../clinical/scribe/scribeSummary';
 import { loadScribeSources } from '../clinical/scribe/scribeSources';
 import { CONSULT_NOTE_PREFIX, createSnapshotShare, type CreatedShare } from '../review-share/shareService';
 import type { ExpiryChoice } from '../review-share/shareCrypto';
+import { loadResultsHandoverLines } from '../results/resultsHandoverStore';
 import { ageSexOf, consultBatchNumber, consultSnapshot, locationOf, referralRows, type ConsultData, type ConsultInvite } from './consultLetter';
 
 export interface Requester { id: string; name: string; role?: string; phone?: string; hospitalId?: string }
@@ -34,6 +35,7 @@ export async function loadConsultData(patientId: string, by: Requester, now = ne
   ].map(s => s.trim()).filter((s, i, a) => s && a.findIndex(x => x.toLowerCase() === s.toLowerCase()) === i).slice(0, 8);
   const allergies = [...new Set([...(patient.allergies ?? []), ...(admission?.allergies ?? []), ...facts.allergies.items].map(s => s.trim()).filter(Boolean))];
   const vitals = [...(src.vitals ?? [])].sort((a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime())[0] ?? null;
+  const resultsHandover = await loadResultsHandoverLines(patientId, now);
   return {
     patient: {
       name: patientFullName(patient, 'Patient'), hospitalNumber: patient.hospitalNumber || undefined, ageSex: ageSexOf(patient, now),
@@ -46,6 +48,7 @@ export async function loadConsultData(patientId: string, by: Requester, now = ne
       medications: summary.medications.slice(0, 12),
       allergies,
       pendingInvestigations: summary.pendingInvestigations.slice(0, 8),
+      resultsHandover,
       latestVitals: vitals,
     },
     requestedBy: { name: by.name, role: by.role, phone: by.phone },

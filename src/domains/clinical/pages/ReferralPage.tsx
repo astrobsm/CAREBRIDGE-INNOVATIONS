@@ -22,6 +22,7 @@ import { appendScanText } from '../../scan-queue/records';
 import { useAuth } from '../../../contexts/AuthContext';
 import { PatientSelector } from '../../../components/patient';
 import { downloadReferralPDF } from '../../../utils/referralPdfGenerator';
+import { loadResultsHandoverLines } from '../../results/resultsHandoverStore';
 import type { Patient } from '../../../types';
 
 const referralSchema = z.object({
@@ -215,6 +216,7 @@ export default function ReferralPage() {
         generalExamination: data.generalExamination,
         systemicExamination: data.systemicExamination,
         investigations,
+        resultsHandover: await loadResultsHandoverLines(selectedPatient.id),
         workingDiagnosis: data.reasonForReferral.split('\n')[0], // First line as diagnosis
         differentialDiagnoses,
         reasonForReferral: data.reasonForReferral,
