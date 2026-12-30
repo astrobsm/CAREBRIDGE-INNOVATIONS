@@ -8,7 +8,7 @@
  * electrolytes / abg modules) and stay within safe limits; a child gets no
  * adult dose. Pure.
  *
- * DRAFT: none of these panels is owner-confirmed yet (LAB_REVIEW_MORE_CONFIRMED).
+ * Owner-confirmed 30 Dec 2026: all 15 rules items (PR #291) confirmed as built.
  */
 import { ANALYTE_BY_KEY } from '../clinician-assistant/services/engine/referenceRanges';
 import type { CorrectionPlan, Finding } from '../clinician-assistant/services/engine/types';
@@ -20,8 +20,8 @@ import {
 
 type MorePanel = Exclude<ReviewPanel, 'fbc' | 'eucr'>;
 
-/** Not yet confirmed by the owner: every panel here shows "Draft rules". */
-export const LAB_REVIEW_MORE_CONFIRMED: Record<MorePanel, boolean> = { lft: false, coag: false, glucose: false, bone: false, abg: false };
+/** Owner-confirmed 30 Dec 2026 (all 15 items in PR #291): no panel shows "Draft rules". */
+export const LAB_REVIEW_MORE_CONFIRMED: Record<MorePanel, boolean> = { lft: true, coag: true, glucose: true, bone: true, abg: true };
 
 // ── Draft thresholds (owner to confirm) ───────────────────────────────────
 export const LAB_REVIEW_MORE_RULES = {
@@ -565,7 +565,7 @@ const SPECS: PanelSpec[] = [
   { panel: 'abg', label: 'Blood gas', keys: ['ph', 'paco2', 'pao2', 'hco3', 'baseExcess', 'lactate', 'na', 'k', 'cl', 'glucose', 'albumin'], anchors: ['ph', 'paco2', 'pao2'], actions: abgActions },
 ];
 
-/** The review of the latest result of each of the extra panels (DRAFT). */
+/** The review of the latest result of each of the extra panels (owner-confirmed). */
 export function reviewMorePanels(series: Series[], p: ReviewPatient): PanelReview[] {
   const out: PanelReview[] = [];
   for (const spec of SPECS) {
