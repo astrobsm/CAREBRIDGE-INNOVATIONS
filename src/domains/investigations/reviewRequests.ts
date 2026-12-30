@@ -73,6 +73,8 @@ export interface RequestLine {
   note?: string;
   /** The field ids that asked for it (for a scan's site, see modifiersFor). */
   fieldIds?: string[];
+  /** Extra modifiers saved on the item (a repeat's due time: `due` printed, `_dueAt` not). */
+  modifiers?: Record<string, string>;
 }
 
 export interface CreateRequestsInput {
@@ -105,7 +107,7 @@ export function itemFor(line: RequestLine): InvestigationRequestItem | null {
   const entry = catalogEntry(line.code);
   if (!entry) return null;
   const site = (line.fieldIds ?? []).map(id => modifiersFor(id, line.code)).find(Boolean);
-  const modifiers: Record<string, string> = { ...(entry.item.defaultModifiers ?? {}), ...(site ?? {}) };
+  const modifiers: Record<string, string> = { ...(entry.item.defaultModifiers ?? {}), ...(site ?? {}), ...(line.modifiers ?? {}) };
   if (line.note?.trim()) modifiers.note = line.note.trim();
   return {
     id: uuidv4(), category: entry.category, group: entry.group, code: entry.item.code, name: entry.item.name, ticked: true,

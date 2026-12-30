@@ -38,6 +38,7 @@ import { format, differenceInDays } from 'date-fns';
 import { db } from '../../../database';
 import { LAB_TREND_RULES, trendAlertsFromInvestigations, type TrendAlert } from '../../results/labTrends';
 import { TrendAlertChip } from '../../results/components/TrendAlerts';
+import { PendingRepeatChips, usePendingRepeats } from '../../results/components/RepeatRequest';
 import { useAuth } from '../../../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { syncRecord } from '../../../services/cloudSyncService';
@@ -120,6 +121,8 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
   const admittedIds = useMemo(() => [...new Set((admissions ?? []).map(a => a.patientId))], [admissions]);
   const roundInvestigations = useLiveQuery(() => (admittedIds.length ? db.investigations.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
   const roundSurgeries = useLiveQuery(() => (admittedIds.length ? db.surgeries.where('patientId').anyOf(admittedIds).toArray() : []), [admittedIds.join('|')]);
+  // Repeat tests requested from the results review, still waiting (due / overdue).
+  const roundRepeats = usePendingRepeats(admittedIds);
 
   // Build patient map
   const patientMap = useMemo(() => {
@@ -468,6 +471,7 @@ export default function StartWardRoundTab({ searchQuery, selectedHospital }: Sta
                     </div>
                     <div className="flex items-center gap-3">
                       <TrendAlertChip alerts={trendByPatient.get(patient.id) ?? []} />
+                      <PendingRepeatChips pending={roundRepeats.filter(p => p.patientId === patient.id)} />
                       {hasWoundCareNeeds && (
                         <span className="badge badge-danger text-xs">
                           <CircleDot size={12} /> {activeWounds.length} wound{activeWounds.length > 1 ? 's' : ''}
