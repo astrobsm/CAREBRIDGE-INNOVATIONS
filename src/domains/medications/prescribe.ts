@@ -23,7 +23,7 @@ import { checkSafety, MUST_ACKNOWLEDGE, sortFlags, type CheckLine } from '../mdt
 import { resolveDrug } from '../mdt/drugLexicon';
 import type { Harmonisation, SafetyFlag } from '../mdt/records';
 import { lineText, normName, type RxLine } from './lines';
-import { DOSE_CHANGED } from './withdrawal';
+import { DOSE_CHANGED, lineRefOfMed } from './withdrawal';
 
 export const canPrescribe = (u?: Actor | null) => canSign(u);
 
@@ -117,7 +117,9 @@ export const mustAcknowledge = (flags: SafetyFlag[]) => flags.filter(MUST_ACKNOW
  * reason (a tick is not enough): any major / contraindicated flag, and any
  * allergy or drug-reaction flag whatever its severity. Owner rule 2026-11-30.
  */
-export const needsOverride = (f: SafetyFlag) => MUST_ACKNOWLEDGE(f) || f.kind === 'allergy' || f.kind === 'adverse_reaction';
+export const needsOverride = (f: SafetyFlag) => MUST_ACKNOWLEDGE(f) || f.kind === 'allergy' || f.kind === 'adverse_reaction'
+  // A medicine against the latest results (owner 30 Dec 2026): any warning needs the one-line reason; a missing result is information only.
+  || (f.kind === 'lab_result' && f.severity !== 'info');
 export const MIN_REASON = 10;
 export const reasonOk = (r?: string) => (r || '').trim().length >= MIN_REASON;
 
@@ -137,11 +139,14 @@ export function overridesFor(lineId: string, flags: SafetyFlag[], reasons: Recor
   }));
 }
 
+/** The override kind of a result warning a doctor continued through on the medication chart (not at prescribing). */
+export const RESULT_CONTINUED = 'lab_result_continued';
+
 /** "Prescribed despite: Allergy recorded to penicillin — reason — Dr A, 30 Nov 2026". */
 export function overrideText(o: SafetyOverride): string {
   const d = new Date(o.at);
   const when = Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  return `Prescribed despite: ${o.message} — "${o.reason}" — ${[o.byName, when].filter(Boolean).join(', ')}`;
+  return `${o.kind === RESULT_CONTINUED ? 'Continued despite' : 'Prescribed despite'}: ${o.message} — "${o.reason}" — ${[o.byName, when].filter(Boolean).join(', ')}`;
 }
 
 export interface BuildInput {
@@ -224,6 +229,30 @@ export function buildPrescription(i: BuildInput): Prescription {
     prescribedAt: i.now,
     ...(notes ? { notes } : {}),
   };
+}
+
+/**
+ * A doctor continues a running medicine despite a result warning (the
+ * medication chart): the warning and the typed reason are kept on the line
+ * as a SafetyOverride (kind RESULT_CONTINUED), so it is not asked again for
+ * the same result. Never a refusal; holding or changing the dose are the
+ * chart's own buttons.
+ */
+export function continueThroughResult(p: Prescription, lineRef: string, flag: SafetyFlag, reason: string, by: Actor, now: Date): Prescription {
+  if (!canPrescribe(by)) throw new PrescribeError('Only a doctor can continue a medicine through a result warning.');
+  if (!reasonOk(reason)) throw new PrescribeError(`Type the reason to continue (at least ${MIN_REASON} characters).`);
+  let found = false;
+  const medications = (p.medications ?? []).map(m => {
+    if (lineRefOfMed(m) !== lineRef) return m;
+    found = true;
+    const override: SafetyOverride = {
+      flagId: flag.id, kind: RESULT_CONTINUED, severity: flag.severity, message: flag.message, reason: reason.trim(),
+      byId: by.id, ...(by.name ? { byName: by.name } : {}), ...(by.role ? { byRole: String(by.role) } : {}), at: now.toISOString(),
+    };
+    return { ...m, safetyOverrides: [...(m.safetyOverrides ?? []).filter(o => o.flagId !== flag.id), override] };
+  });
+  if (!found) throw new PrescribeError('That medicine is not on this prescription.');
+  return { ...p, medications };
 }
 
 /** A draft prefilled from a running line (Change dose). */
