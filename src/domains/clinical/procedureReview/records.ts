@@ -15,6 +15,7 @@ import type { ReviewReading } from './engine';
 import { phaseDefinition } from './phases';
 import { filterPlan } from '../scribe/approval';
 import { ADDED_RX_HEADING, addedRxLines, applyRxEdits } from './prescriptions';
+import { handoffCarried } from './condition/handoffCarry';
 
 /**
  * The plan after the clinician's edits: suggested prescriptions changed,
@@ -108,13 +109,22 @@ export function priorReviewsFrom(encounters: Pick<ClinicalEncounter, 'id' | 'cre
     .sort((a, b) => b.at.localeCompare(a.at));
 }
 
-/** Answers to start a new review with: the module's carry-forward fields from its newest earlier review. */
-export function carriedForward(module: ProcedureModule, prior: PriorReview[]): EncounterAnswers {
+/**
+ * Answers to start a new review with: the module's carry-forward fields from
+ * its newest earlier review, plus what a review that handed over to this one
+ * already asked (condition/handoffCarry). When both have a value, the newer
+ * review wins.
+ */
+export function carriedForward(module: ProcedureModule, prior: PriorReview[], now: Date = new Date()): EncounterAnswers {
   const last = prior.find(p => p.moduleId === module.id);
-  if (!last || !module.carryForward?.length) return {};
-  const out: EncounterAnswers = {};
-  for (const id of module.carryForward) if (last.answers[id] != null) out[id] = last.answers[id];
-  return out;
+  const own: EncounterAnswers = {};
+  if (last && module.carryForward?.length) {
+    for (const id of module.carryForward) if (last.answers[id] != null) own[id] = last.answers[id];
+  }
+  const handed = handoffCarried(module.id, prior, now);
+  if (!handed) return own;
+  const handedNewer = !last || handed.at > last.at;
+  return handedNewer ? { ...own, ...handed.answers } : { ...handed.answers, ...own };
 }
 
 /** A cap on what is stored, as the clerking enforces (lifecycle.cleanPayload). */

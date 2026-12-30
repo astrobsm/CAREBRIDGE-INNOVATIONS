@@ -46,6 +46,9 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   { moduleId: 'congenital_hand_review', label: 'Congenital hand difference', built: true, ownerConfirmed: '2026-12-29' },
   { moduleId: 'spina_bifida_review', label: 'Open spina bifida', built: true, ownerConfirmed: '2026-12-29' },
   { moduleId: 'vaginal_atresia_review', label: 'Vaginal atresia', built: true, ownerConfirmed: '2026-12-29' },
+  // Owner request 30 Dec 2026: one review for any chronic leg ulcer that finds the cause
+  // and hands over to the cause-specific review. Owner sign-off pending.
+  { moduleId: 'chronic_leg_ulcer_review', label: 'Chronic leg ulcer', built: true, ownerConfirmed: null },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>

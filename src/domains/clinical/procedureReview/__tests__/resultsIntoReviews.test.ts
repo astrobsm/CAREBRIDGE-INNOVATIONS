@@ -106,9 +106,9 @@ describe(`condition review result boxes: older than ${PREFILL_LAB_DAYS} days, or
 });
 
 describe('every condition review is covered by the one hook', () => {
-  it('fills the shared platelets and creatinine boxes in all 21 condition reviews', () => {
+  it('fills the shared platelets and creatinine boxes in all 22 condition reviews', () => {
     const p = build({ investigations: [inv(ago(1), [['Platelets', '210', 'x10^9/L'], ['Creatinine', '80', 'umol/L']])] });
-    expect(CONDITION_REVIEWS.length).toBe(21);
+    expect(CONDITION_REVIEWS.length).toBe(22);
     for (const c of CONDITION_REVIEWS) {
       const m = getModule(c.moduleId)!;
       const fields = composeTemplate(m, 'wound_review').sections.flatMap(s => s.fields);
