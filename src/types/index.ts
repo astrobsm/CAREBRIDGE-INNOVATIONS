@@ -5799,7 +5799,8 @@ export interface SubstanceUseAssessment {
   
   // Patient Context
   demographics: {
-    age: number;
+    /** null when the record has no date of birth and none was typed: never assumed (older saves hold 0). */
+    age: number | null;
     /** '' when the patient record has no sex: never assumed. */
     sex: 'male' | 'female' | '';
     weight: number;

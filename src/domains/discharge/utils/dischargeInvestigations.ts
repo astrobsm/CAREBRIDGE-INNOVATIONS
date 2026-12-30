@@ -41,6 +41,11 @@ export interface DischargeResultLine {
   value: string;
   unit?: string;
   flag?: ResultFlag;
+  /**
+   * Sex is not recorded and this analyte's normal range differs by sex, so it was
+   * flagged against a range covering both (never the male range). Shown, not stored.
+   */
+  needsSex?: true;
 }
 
 export interface DischargeInvestigation {
@@ -59,7 +64,28 @@ export const INVESTIGATIONS_HEADING = 'Investigations during this admission:';
 const FLAG_TEXT: Record<ResultFlag, string> = { low: 'L', high: 'H', critical_low: 'LL', critical_high: 'HH', abnormal: 'abnormal', normal: '' };
 export const isAbnormalFlag = (f?: ResultFlag) => !!f && f !== 'normal';
 
+// A blank or unknown sex is 'unspecified': graded against the union of the male and
+// female ranges (refFor), so nothing is over-called and the male range is never assumed.
 const toSex = (s?: string | null): Sex => (s === 'male' || s === 'female' ? s : 'unspecified');
+
+/**
+ * True when this result's flag depends on the patient's sex and the sex is not recorded:
+ * the dictionary range differs for men and women and the record gives no flag of its own.
+ */
+export function resultNeedsSex(r: InvestigationResult, sex?: string | null): boolean {
+  if (toSex(sex) !== 'unspecified') return false;
+  // The record's own flag (lab flag, abnormal tick, status) wins over the range, as in flagForResult.
+  if (flagOfResult(r) || r.isAbnormal || r.flag === 'A' || r.flag === 'critical') return false;
+  if (r.status === 'abnormal' || r.status === 'critical' || r.status === 'low' || r.status === 'high' || r.status === 'normal') return false;
+  const parsed = parseLabValue(r.value);
+  if (parsed.printedFlag || parsed.value == null) return false;
+  const def = (r.parameterId && ANALYTE_BY_KEY[r.parameterId]) || resolveAnalyte(r.parameter || r.parameterName || '');
+  return !!def && !!def.refMale && !!def.refFemale;
+}
+
+/** The result names flagged without a recorded sex ("Haemoglobin, Creatinine"), for the picker's note. */
+export const namesNeedingSex = (candidates: DischargeInvestigation[] = []): string[] =>
+  [...new Set(candidates.flatMap(c => c.results.filter(r => r.needsSex).map(r => r.name)))];
 
 /** The flag the record gives a result: the lab's own, the "abnormal" tick, else the dictionary range. */
 export function flagForResult(r: InvestigationResult, sex?: string | null): ResultFlag | undefined {
@@ -112,7 +138,8 @@ export function admissionInvestigations(
       .filter(r => r.value != null && String(r.value).trim() !== '')
       .map(r => {
         const flag = flagForResult(r, opts.sex);
-        return { name: (r.parameterName || r.parameter || 'Result').trim(), value: String(r.value).trim(), ...(r.unit ? { unit: r.unit } : {}), ...(flag ? { flag } : {}) };
+        const needsSex = resultNeedsSex(r, opts.sex);
+        return { name: (r.parameterName || r.parameter || 'Result').trim(), value: String(r.value).trim(), ...(r.unit ? { unit: r.unit } : {}), ...(flag ? { flag } : {}), ...(needsSex ? { needsSex: true as const } : {}) };
       });
     if (!results.length) continue;
     out.push({ id: inv.id, name: nameOf(inv), at: new Date(at).toISOString(), source: sourceOfInvestigationId(inv.id), results, abnormal: results.filter(r => isAbnormalFlag(r.flag)).length });

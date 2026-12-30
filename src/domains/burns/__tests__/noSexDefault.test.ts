@@ -16,7 +16,7 @@ describe('no assumed male', () => {
     }
     expect(src('domains/burns/pages/BurnsAssessmentPage.tsx')).toMatch(/Record the patient's sex to finish the ABSI score/);
     expect(src('domains/burns/pages/BurnsAssessmentPage.tsx')).toMatch(/if \(tbsaPercentage === 0 \|\| !patientGender \|\| patientAge == null\) return null;/);
-    expect(src('domains/burns/pages/EnhancedBurnsAssessmentPage.tsx')).toMatch(/if \(!tbsaCalculation \|\| !patientGender\) return null;/);
+    expect(src('domains/burns/pages/EnhancedBurnsAssessmentPage.tsx')).toMatch(/if \(!tbsaCalculation \|\| !patientGender \|\| patientAge == null\) return null;/);
   });
 
   it('the investigation request form never computes a male eGFR or a sample figure', () => {

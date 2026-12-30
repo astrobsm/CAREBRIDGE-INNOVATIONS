@@ -406,7 +406,7 @@ export function calculateAddictionSeverityScore(
  */
 export function predictWithdrawalRisk(
   substances: SubstanceIntake[],
-  patientAge: number,
+  patientAge: number | null,
   renalFunction: 'normal' | 'mild_impairment' | 'moderate_impairment' | 'severe_impairment',
   hepaticFunction: 'normal' | 'mild_impairment' | 'moderate_impairment' | 'severe_impairment',
   comorbidities: string[]
@@ -495,7 +495,7 @@ export function predictWithdrawalRisk(
   }
 
   // Adjust for patient factors
-  if (patientAge > 65) maxRiskScore += 10;
+  if (patientAge != null && patientAge > 65) maxRiskScore += 10;
   if (renalFunction !== 'normal') maxRiskScore += 10;
   if (hepaticFunction !== 'normal') maxRiskScore += 15;
   if (substances.length > 1) maxRiskScore += 20; // Poly-substance use
