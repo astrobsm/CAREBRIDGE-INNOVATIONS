@@ -4,9 +4,13 @@
  * approved, it names who approved it. The approval covers the assessment as it
  * is on screen, so it lapses when anything in the assessment changes. When the
  * assessment is saved, a valid approval is saved with it as an audit-log entry
- * (owner 30 Dec 2026; the cloud audit_log column already exists, no SQL). Pure.
+ * (owner 30 Dec 2026; the cloud audit_log column already exists, no SQL).
+ * A doctor can also approve a saved assessment's summary later from the
+ * saved view (owner 30 Dec 2026); that approval covers the saved record and
+ * lapses if its clinical content changes. Pure.
  */
 import { contentKey, signOffValid, signedLine, type SignOff } from '../../utils/clinicianSignOff';
+import type { SubstanceUseAssessment } from '../../types';
 
 export const summarySignKey = (patientId: string, form: unknown): string => contentKey('substance-summary', patientId, form);
 
@@ -14,8 +18,7 @@ export const summarySignKey = (patientId: string, form: unknown): string => cont
 export const SUMMARY_APPROVED_ACTION = 'SUMMARY_APPROVED';
 
 /** "Reviewed and approved by Dr A (consultant) on 30/12/2026 14:05." */
-export const approvedLine = (s: Pick<SignOff, 'byName' | 'role' | 'at'>): string =>
-  signedLine(s).replace('Checked and signed', 'Reviewed and approved');
+export const approvedLine = (s: Pick<SignOff, 'byName' | 'role' | 'at'>): string => signedLine(s);
 
 export interface ApprovalAuditEntry {
   action: string;
@@ -23,12 +26,43 @@ export interface ApprovalAuditEntry {
   performedAt: Date;
   details: string;
   signOff: SignOff;
+  /** 'saved': approved later from the saved view; its key is savedSummaryKey of the record. */
+  scope?: 'saved';
 }
 
 /** The audit-log entry that saves a doctor's approval with the assessment. */
 export const approvalAuditEntry = (s: SignOff): ApprovalAuditEntry => ({
   action: SUMMARY_APPROVED_ACTION, performedBy: s.byId, performedAt: new Date(s.at), details: approvedLine(s), signOff: s,
 });
+
+/** The clinical content of a saved assessment that a later approval covers. */
+export const savedSummaryKey = (a: Pick<SubstanceUseAssessment, 'id' | 'patientId' | 'demographics' | 'substances' | 'addictionSeverityScore'
+  | 'withdrawalRiskPrediction' | 'careSettingDecision' | 'clinicianOverride' | 'dsmCriteria' | 'relevantComorbidities'>): string =>
+  contentKey('substance-saved', a.id, a.patientId, a.demographics, a.substances, a.addictionSeverityScore, a.withdrawalRiskPrediction,
+    a.careSettingDecision, a.clinicianOverride ?? null, a.dsmCriteria ?? null, a.relevantComorbidities ?? null);
+
+/** A doctor's later approval of a saved assessment's summary (from the saved view). */
+export const lateApprovalAuditEntry = (s: SignOff): ApprovalAuditEntry => ({
+  ...approvalAuditEntry(s), details: `${approvedLine(s)} (approved after saving)`, scope: 'saved',
+});
+
+export type SavedApprovalState =
+  | { state: 'approved'; signOff: SignOff }
+  | { state: 'lapsed'; signOff: SignOff }
+  | { state: 'none' };
+
+/** The saved view's approval: approved at saving, approved later and still covering the record, lapsed, or none. */
+export function savedApprovalState(a: Parameters<typeof savedSummaryKey>[0] & { auditLog?: ReadonlyArray<{ action?: string; signOff?: SignOff | null; scope?: string }> | null }): SavedApprovalState {
+  let found: { signOff: SignOff; scope?: string } | null = null;
+  for (const e of a.auditLog ?? []) {
+    if (e?.action === SUMMARY_APPROVED_ACTION && e.signOff && e.signOff.byName && e.signOff.at) {
+      if (!found || e.signOff.at > found.signOff.at) found = { signOff: e.signOff, scope: e.scope };
+    }
+  }
+  if (!found) return { state: 'none' };
+  if (found.scope === 'saved' && !signOffValid(found.signOff, savedSummaryKey(a))) return { state: 'lapsed', signOff: found.signOff };
+  return { state: 'approved', signOff: found.signOff };
+}
 
 /** The latest saved approval in an assessment's audit log, if any. */
 export function savedApproval(log: ReadonlyArray<{ action?: string; signOff?: SignOff | null }> | null | undefined): SignOff | null {

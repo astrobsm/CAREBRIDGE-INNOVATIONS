@@ -104,7 +104,8 @@ describe('results handover: warnings and repeats', () => {
 });
 
 describe('results handover: text, draft note and time', () => {
-  it('ends the PDF lines with the draft note while the wording is unconfirmed', () => {
+  it('adds no draft note now the wording is confirmed (owner 30 Dec 2026)', () => {
+    expect(RESULTS_HANDOVER_WORDING_CONFIRMED).toBe(true);
     const h = buildResultsHandover({ investigations: [EUCR(ago(5 * H), '2.4')], patient: ADULT, now: NOW });
     const lines = resultsHandoverLines(h, { draftNote: true });
     expect(lines[lines.length - 1] === RESULTS_HANDOVER_DRAFT_NOTE).toBe(!RESULTS_HANDOVER_WORDING_CONFIRMED);

@@ -165,7 +165,7 @@ const BATCH_1: Record<string, { sheets: number; rawAllowed?: number; why?: strin
   'src/domains/investigations/pages/UnifiedLabPage.tsx': { sheets: 3 },
   'src/components/investigations/InvestigationApprovalPanel.tsx': { sheets: 1 },
   'src/domains/pharmacy/pages/PharmacyPage.tsx': { sheets: 1 },
-  'src/domains/medication-chart/pages/MedicationChartPage.tsx': { sheets: 1 },
+  'src/domains/medication-chart/pages/MedicationChartPage.tsx': { sheets: 2 },
   'src/domains/discharge/components/AMADischargeForm.tsx': { sheets: 1 },
   'src/domains/discharge/components/DischargeChecklist.tsx': { sheets: 1 },
   'src/domains/discharge/components/DischargeFormModal.tsx': { sheets: 2 },

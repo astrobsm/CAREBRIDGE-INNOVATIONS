@@ -55,6 +55,10 @@ import { useResultFacts } from '../../medications/safety/useResultFacts';
 import ResultRxWarnings, { openResultFlags } from '../../medications/safety/components/ResultRxWarnings';
 import type { SafetyFlag } from '../../mdt/records';
 import type { Medication, Prescription } from '../../../types';
+import { patientLines, type RxLine } from '../../medications/lines';
+import type { DraftLine, Replaces } from '../../medications/prescribe';
+import { ChangeForm, WithholdForm } from '../../medications/components/ChangeStopForm';
+import PrescribeForm from '../../medications/components/PrescribeForm';
 import { canSign } from '../../clinical/clerking/lifecycle';
 import { actorOf } from '../../clinical/services/clerkingService';
 
@@ -186,6 +190,14 @@ export default function MedicationChartPage() {
     for (const fl of flags) for (const id of fl.lineIds) out.set(id, [...(out.get(id) ?? []), fl]);
     return out;
   }, [resultFactsNow, currentChart, now]);
+  // A result warning's Withhold and Change / stop (doctors; owner 30 Dec 2026): the Medications tab's own forms.
+  const chartLines = useMemo(() => patientLines(chartPrescriptions ?? [], now).active, [chartPrescriptions, now]);
+  const rxLineOfRow = (m: ScheduledMedication): RxLine | null => {
+    const line = lineOfRow(m);
+    return line ? chartLines.find(l => l.prescription.id === line.rx.id && lineRefOfMed(l.med) === lineRefOfMed(line.med)) ?? null : null;
+  };
+  type RowAction = { kind: 'withhold' | 'change'; line: RxLine } | { kind: 'prescribe'; initial: DraftLine[]; replaces: Replaces };
+  const [rowAction, setRowAction] = useState<RowAction | null>(null);
   const continueResult = async (m: ScheduledMedication, fl: SafetyFlag, why: string) => {
     const line = lineOfRow(m);
     if (!user || !line) return;
@@ -490,6 +502,17 @@ export default function MedicationChartPage() {
                               return flags.length ? (
                                 <div className="mt-1 max-w-xs">
                                   <ResultRxWarnings flags={flags} doctor={doctor && !!line} onContinue={(fl, why) => continueResult(medication, fl, why)} />
+                                  {doctor && (() => {
+                                    const rx = rxLineOfRow(medication);
+                                    return rx ? (
+                                      <div className="mt-1 flex flex-wrap gap-1.5">
+                                        {!medication.heldAt && <button type="button" onClick={() => setRowAction({ kind: 'withhold', line: rx })} data-testid="chart-result-withhold"
+                                          className="text-xs px-2 py-0.5 rounded border border-purple-300 text-purple-800 bg-purple-50">Withhold</button>}
+                                        <button type="button" onClick={() => setRowAction({ kind: 'change', line: rx })} data-testid="chart-result-change"
+                                          className="text-xs px-2 py-0.5 rounded border border-sky-300 text-sky-800 bg-sky-50">Change / stop</button>
+                                      </div>
+                                    ) : null;
+                                  })()}
                                 </div>
                               ) : null;
                             })()}
@@ -598,6 +621,26 @@ export default function MedicationChartPage() {
               navigate(`/patients/${encodeURIComponent(currentChart.patientId)}?${q.toString()}`);
             }}
           />
+        )}
+      </Sheet>
+
+      {/* A result warning's Withhold / Change / stop: the Medications tab's own forms. */}
+      <Sheet open={!!rowAction} onClose={() => setRowAction(null)} label={rowAction?.kind === 'withhold' ? 'Withhold a medicine' : rowAction?.kind === 'prescribe' ? 'New prescription' : 'Change or stop a medicine'}
+        size={rowAction?.kind === 'prescribe' ? '3xl' : 'md'} scroll="content" closeOnBackdrop={false}>
+        {() => (
+          <>
+            {rowAction?.kind === 'withhold' && chartPatientId && (
+              <WithholdForm patientId={chartPatientId} line={rowAction.line} onDone={() => setRowAction(null)} onCancel={() => setRowAction(null)} />
+            )}
+            {rowAction?.kind === 'change' && (
+              <ChangeForm line={rowAction.line} onCancel={() => setRowAction(null)} onDone={() => setRowAction(null)}
+                onPrescribe={(initial, replaces) => setRowAction({ kind: 'prescribe', initial, replaces })} />
+            )}
+            {rowAction?.kind === 'prescribe' && selectedPatient && selectedPatient.id === chartPatientId && (
+              <PrescribeForm patient={selectedPatient} active={chartLines} initial={rowAction.initial} replaces={rowAction.replaces}
+                onDone={() => setRowAction(null)} onCancel={() => setRowAction(null)} />
+            )}
+          </>
         )}
       </Sheet>
     </div>

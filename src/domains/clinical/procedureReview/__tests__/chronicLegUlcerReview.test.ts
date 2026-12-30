@@ -2,7 +2,7 @@
  * Chronic leg ulcer review (owner request 30 Dec 2026): one short review for
  * any chronic leg ulcer that ranks every cause, hands over to the cause's own
  * review with the answers carried, and plans biopsy, vascular referral and
- * compression safely. DRAFT rules awaiting owner sign-off. Fictional patients only.
+ * compression safely. Owner-confirmed 30 Dec 2026. Fictional patients only.
  */
 import { describe, it, expect } from 'vitest';
 import type { EncounterAnswers } from '../../data/encounterModel';
@@ -70,13 +70,13 @@ const teen = adult({ ageYears: 14, sex: 'male' });
 const woman = adult({ ageYears: 35, sex: 'female' });
 
 describe('chronic leg ulcer review: registration', () => {
-  it('is a governed condition module with a chip, awaiting owner sign-off', () => {
+  it('is a governed condition module with a chip, owner-confirmed 30 Dec 2026', () => {
     expect(getModule(CLU_REVIEW_ID)?.condition?.chipLabel).toBe('Chronic leg ulcer');
     expect(getModule(CLU_REVIEW_ID)?.governance).toBeTruthy();
-    expect(CONDITION_REVIEWS.find(c => c.moduleId === CLU_REVIEW_ID)).toEqual({ moduleId: CLU_REVIEW_ID, label: 'Chronic leg ulcer', built: true, ownerConfirmed: null });
+    expect(CONDITION_REVIEWS.find(c => c.moduleId === CLU_REVIEW_ID)).toEqual({ moduleId: CLU_REVIEW_ID, label: 'Chronic leg ulcer', built: true, ownerConfirmed: '2026-12-30' });
     expect(conditionReviewLinks('p1').some(l => l.id === `condition:${CLU_REVIEW_ID}`)).toBe(true);
-    expect(CLU_RULES_CONFIRMED).toBe(false);
-    expect(plan(venous).cautions.some(c => /draft rules from guidelines/i.test(c))).toBe(true);
+    expect(CLU_RULES_CONFIRMED).toBe(true);
+    expect(plan(venous).cautions.some(c => /draft rules|awaiting owner/i.test(c))).toBe(false);
   });
 
   it('keeps the ABPI, red flags and the history as must-review, with the five must-not-miss diagnoses', () => {
@@ -92,9 +92,9 @@ describe('chronic leg ulcer review: registration', () => {
     expect(s?.detail).toBe(true);
   });
 
-  it('has a handout in every language, English wording not yet confirmed', () => {
+  it('has a handout in every language, English wording confirmed', () => {
     expect(CONDITION_HANDOUT_MODULES[CLU_REVIEW_ID]).toBe('chronic_leg_ulcer');
-    expect(CONDITION_HANDOUT_WORDING_CONFIRMED.chronic_leg_ulcer).toBe(false);
+    expect(CONDITION_HANDOUT_WORDING_CONFIRMED.chronic_leg_ulcer).toBe(true);
     for (const l of ['en', 'pcm', 'ig', 'yo', 'ha'] as const) {
       const t = CONDITION_TEXT.chronic_leg_ulcer[l];
       expect(t.title && t.what, l).toBeTruthy();

@@ -42,6 +42,6 @@ export function formatSignedAt(iso: string): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** "Checked and signed by Dr A (consultant) on 21/12/2026 14:05." */
+/** "Reviewed and approved by Dr A (consultant) on 21/12/2026 14:05." (owner 30 Dec 2026: one wording for every signed document) */
 export const signedLine = (s: Pick<SignOff, 'byName' | 'role' | 'at'>): string =>
-  `Checked and signed by ${s.byName}${roleWord(s.role)} on ${formatSignedAt(s.at)}.`;
+  `Reviewed and approved by ${s.byName}${roleWord(s.role)} on ${formatSignedAt(s.at)}.`;

@@ -48,7 +48,7 @@ export const CONDITION_REVIEWS: readonly ConditionReviewEntry[] = [
   { moduleId: 'vaginal_atresia_review', label: 'Vaginal atresia', built: true, ownerConfirmed: '2026-12-29' },
   // Owner request 30 Dec 2026: one review for any chronic leg ulcer that finds the cause
   // and hands over to the cause-specific review. Owner sign-off pending.
-  { moduleId: 'chronic_leg_ulcer_review', label: 'Chronic leg ulcer', built: true, ownerConfirmed: null },
+  { moduleId: 'chronic_leg_ulcer_review', label: 'Chronic leg ulcer', built: true, ownerConfirmed: '2026-12-30' },
 ];
 
 export const conditionReviewHref = (patientId: string, moduleId: string, phase: 'wound_review' | 'follow_up' = 'wound_review') =>
