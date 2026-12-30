@@ -49,8 +49,8 @@ import { format } from 'date-fns';
 import toast from 'react-hot-toast';
 import { db } from '../../../database';
 import { useAuth } from '../../../contexts/AuthContext';
-import { maySignOff, signOffValid, signedLine, type SignOff } from '../../../utils/clinicianSignOff';
-import { summaryClosingLines, summarySignKey } from '../summarySignOff';
+import { maySignOff, signOffValid, type SignOff } from '../../../utils/clinicianSignOff';
+import { approvalAuditEntry, approvedLine, summaryClosingLines, summarySignKey } from '../summarySignOff';
 import { PatientSelector } from '../../../components/patient';
 import jsPDF from 'jspdf';
 import { addBrandedHeader, addPatientInfoBox, PDF_COLORS, addWatermarkToAllPages } from '../../../utils/pdfUtils';
@@ -168,7 +168,7 @@ export default function SubstanceUseAssessmentPage() {
   const [currentStep, setCurrentStep] = useState<AssessmentStep>('patient');
   const [selectedAssessment, setSelectedAssessment] = useState<SubstanceUseAssessment | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
-  // Doctor's approval of the Clinical Summary; covers the assessment as it is now (not saved).
+  // Doctor's approval of the Clinical Summary; covers the assessment as it is now, and is saved with it.
   const [summarySignOff, setSummarySignOff] = useState<SignOff | null>(null);
 
   // New Assessment Form State
@@ -926,6 +926,8 @@ export default function SubstanceUseAssessmentPage() {
     
     try {
       const primarySubstance = formData.substances.find(s => s.isPrimaryConcern) || formData.substances[0];
+      // A doctor's approval that still covers this assessment is saved with it.
+      const approval = signOffValid(summarySignOff, summarySignKey(selectedPatientId, formData)) ? summarySignOff : null;
       
       const assessmentData: Omit<SubstanceUseAssessment, 'id' | 'createdAt' | 'updatedAt'> = {
         patientId: selectedPatientId,
@@ -956,12 +958,12 @@ export default function SubstanceUseAssessmentPage() {
           performedBy: user?.id || '',
           performedAt: new Date(),
           details: 'Initial assessment completed',
-        }],
+        }, ...(approval ? [approvalAuditEntry(approval)] : [])],
       };
       
       const id = await SubstanceUseOps.create(assessmentData);
       
-      toast.success('Assessment saved successfully');
+      toast.success(approval ? 'Assessment saved with the doctor\'s approval of the summary' : 'Assessment saved successfully');
       setActiveTab('assessments');
       
       // Reset form
@@ -973,6 +975,7 @@ export default function SubstanceUseAssessmentPage() {
   };
 
   const resetForm = () => {
+    setSummarySignOff(null);
     setSelectedPatientId('');
     setCurrentStep('patient');
     setFormData({
@@ -2630,7 +2633,7 @@ export default function SubstanceUseAssessmentPage() {
                                 {approved ? (
                                   <div className="mb-3 rounded-lg border-2 border-emerald-500 bg-emerald-50 p-2.5 text-xs text-emerald-900 flex items-start gap-2" data-testid="substance-summary-approved">
                                     <CheckCircle2 size={18} className="text-emerald-700 shrink-0" aria-hidden="true" />
-                                    <span><span className="font-semibold">{signedLine(approved).replace('Checked and signed', 'Approved')}</span> Changing the assessment needs a new approval.</span>
+                                    <span><span className="font-semibold">{approvedLine(approved)}</span> It is saved with the assessment when you save it. Changing the assessment needs a new approval.</span>
                                   </div>
                                 ) : (
                                   <div className="mb-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-2.5 space-y-2" data-testid="substance-summary-unapproved">
@@ -2640,7 +2643,7 @@ export default function SubstanceUseAssessmentPage() {
                                         type="button"
                                         data-testid="substance-summary-approve"
                                         onClick={() => {
-                                          if (!window.confirm('Approve this clinical summary? The PDF will name you as the approving doctor. Changing the assessment later needs a new approval.')) return;
+                                          if (!window.confirm('Approve this clinical summary? The PDF will name you as the approving doctor, and the approval is saved with the assessment. Changing the assessment later needs a new approval.')) return;
                                           setSummarySignOff({ byId: user.id, byName: `${user.firstName} ${user.lastName}`.trim(), role: user.role, at: new Date().toISOString(), key });
                                           toast.success('Approved: the summary now prints as approved');
                                         }}
