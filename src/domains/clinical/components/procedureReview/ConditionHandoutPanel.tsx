@@ -34,7 +34,9 @@ export interface ConditionHandoutPanelProps {
 export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ moduleId, context, plan, excluded, reasons, meals }) => {
   const [language, setLanguage] = useState<HandoutLanguage>('en');
   const [confirmed, setConfirmed] = useState(false);
-  const [withMeals, setWithMeals] = useState(false);
+  // The 7-day meal plan goes with the handout by default when it can be built (owner 30 Dec 2026); untick to leave it out.
+  const [mealsChoice, setWithMeals] = useState<boolean | null>(null);
+  const withMeals = mealsChoice ?? !!meals?.allowed;
   const [largePrint, setLargePrint] = useState(() => { const k = conditionHandoutKey(moduleId); return !!k && CONDITION_HANDOUT_LARGE_PRINT.has(k); });
 
   const cups = useMemo(() => {

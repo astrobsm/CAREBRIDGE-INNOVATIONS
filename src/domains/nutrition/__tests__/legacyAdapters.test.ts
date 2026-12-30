@@ -23,7 +23,7 @@ describe('nigerianFoods.ts', () => {
       expect(keysOf(d)).toEqual(['afternoonSnack', 'breakfast', 'day', 'dinner', 'lunch', 'midMorningSnack', 'totalKcal', 'totalProtein']);
       for (const m of [d.breakfast, d.midMorningSnack, d.lunch, d.afternoonSnack, d.dinner]) {
         expect(typeof m.label).toBe('string');
-        for (const i of m.items) { expect(keysOf(i)).toEqual(['kcal', 'name', 'protein', 'qty']); expect(i.kcal).toBeGreaterThan(0); }
+        for (const i of m.items) { expect(keysOf(i)).toEqual(['id', 'kcal', 'name', 'protein', 'qty']); expect(i.kcal).toBeGreaterThan(0); }
       }
       const sum = [d.breakfast, d.midMorningSnack, d.lunch, d.afternoonSnack, d.dinner].flatMap(m => m.items).reduce((a, i) => a + i.kcal, 0);
       expect(d.totalKcal).toBe(sum);

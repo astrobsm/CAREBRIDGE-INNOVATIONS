@@ -124,8 +124,8 @@ describe('the summary for the diabetic foot ulcer', () => {
     const full = renderReviewDocument(buildReviewDocument(base.s)).getNumberOfPages();
     if (process.env.SUMMARY_PDF_OUT) writeFileSync(process.env.SUMMARY_PDF_OUT, Buffer.from(getCarePlanSummaryPDFDoc(base.s).output('arraybuffer')));
     expect(pages).toBeLessThan(full);
-    // 11 medicines, a 7-day meal plan table and an approved dressing protocol, at a readable size.
-    expect(pages).toBeLessThanOrEqual(4);
+    // 11 medicines, a 7-day meal plan table with its condition notes (owner 30 Dec) and an approved dressing protocol, at a readable size.
+    expect(pages).toBeLessThanOrEqual(5);
     // eslint-disable-next-line no-console
     console.log(`summary pages ${pages}, full record pages ${full}`);
   });

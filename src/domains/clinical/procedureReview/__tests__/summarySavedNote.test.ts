@@ -92,10 +92,10 @@ describe('the signed review keeps the care plan summary as its note', () => {
       expect(signed.treatmentPlan, title).toContain(title);
     }
     expect(signed.treatmentPlan).toContain('Astyfer');
-    // The targets are in the note; the 7-day table is not (it is printed with the summary).
+    // The targets and the full 7-day table are in the note (owner 30 Dec: signing approves the plan).
     expect(signed.treatmentPlan).toMatch(/Targets: \d+-\d+ kcal and \d+-\d+ g protein a day/);
-    expect(signed.treatmentPlan).toContain(MEAL_PLAN_POINTER);
-    expect(signed.treatmentPlan).not.toContain('7-day meal plan (about');
+    expect(signed.treatmentPlan).toContain('7-day meal plan (about');
+    expect(signed.treatmentPlan).not.toContain(MEAL_PLAN_POINTER);
     expect(signed.treatmentPlan).not.toMatch(/\((?:IWGDF|IDSA|NICE|EPUAP|BNF)[^)]*\)/);
     expect(signed.historyOfPresentIllness).toMatch(/Left big toe/);
     expect(signed.physicalExamination?.additionalFindings).toBeTruthy();

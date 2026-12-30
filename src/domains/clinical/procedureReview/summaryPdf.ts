@@ -34,6 +34,7 @@ import { phaseDefinition } from './phases';
 import { ADDED_RX_HEADING, finalPrescriptions } from './prescriptions';
 import { approvedDressingProtocol, type DressingProtocolRecord } from './dressingProtocol';
 import type { ConditionMeals } from './condition/nutrition';
+import { MEAL_PLAN_DRAFT_NOTE } from './condition/mealPlan';
 
 export interface CarePlanSummaryInput extends ReviewDocumentInput {
   review: ReviewDocumentInput['review'] & { dressingProtocol?: DressingProtocolRecord | null };
@@ -240,6 +241,7 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
   const nutritionBullets = nutrition.map(p => { show(p.line.text); return lineOut(p.line); });
   if (i.meals?.allowed && i.meals.kcal && i.meals.proteinG) {
     nutritionBullets.unshift(`Targets: ${i.meals.kcal[0]}-${i.meals.kcal[1]} kcal and ${i.meals.proteinG[0]}-${i.meals.proteinG[1]} g protein a day${i.meals.diabetes ? '; planned for diabetes' : ''}${i.meals.ckd ? '; kidney disease: check potassium and salt with the dietitian' : ''}.`);
+    for (const n of i.meals.conditionNotes ?? []) nutritionBullets.push(n);
   } else if (i.meals && !i.meals.allowed && i.meals.withheld) {
     nutritionBullets.push(`No 7-day meal plan: ${i.meals.withheld}`);
   }
@@ -248,8 +250,11 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
     // The food and its amount, briefly: "Boiled yam, 225 g" (the household-measure gloss stays on the screen).
     const meal = (d: DayPlan, k: 'breakfast' | 'midMorningSnack' | 'lunch' | 'afternoonSnack' | 'dinner') =>
       d[k].items.map(it => `${it.name.replace(/\s*\([^)]*\)/g, '')}, ${String(it.qty).split(' — ')[0]}`).join('; ') || '-';
+    // Draft until the review is signed: signing approves the meal plan (owner 30 Dec 2026).
+    const signedPlan = i.review.status === 'signed';
     sections.push({
       kind: 'plan', title: `7-day meal plan (about ${i.mealPlan.aimKcal} kcal, ${i.mealPlan.proteinRange ? `${i.mealPlan.proteinRange[0]}-${i.mealPlan.proteinRange[1]}` : i.mealPlan.aimProtein} g protein a day)`,
+      ...(signedPlan ? {} : { body: MEAL_PLAN_DRAFT_NOTE }),
       table: {
         headers: ['Day', 'Breakfast', 'Mid-morning', 'Lunch', 'Afternoon', 'Dinner'],
         rows: i.mealPlan.days.map(d => [`${d.day}\n${d.totalKcal} kcal, ${d.totalProtein} g`, meal(d, 'breakfast'), meal(d, 'midMorningSnack'), meal(d, 'lunch'), meal(d, 'afternoonSnack'), meal(d, 'dinner')]),
