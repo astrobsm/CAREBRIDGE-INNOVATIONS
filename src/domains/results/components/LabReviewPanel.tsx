@@ -19,8 +19,10 @@ import { addProgressEntry } from '../../clinical/services/problemProgressService
 import type { Series } from '../series';
 import { reviewAsCalculatorReport, reviewAsText, reviewLatestPanels, riskFromText, surgeryRiskFrom, type PanelReview, type ParamRow, type ReviewAction, type ReviewPatient } from '../labReview';
 import { reviewMorePanels } from '../labReviewMore';
-import { previousOf, previousText, trendAlerts } from '../labTrends';
+import { bookedOperation, previousOf, previousText, trendAlerts } from '../labTrends';
+import { reviewContextCodes, TREND_CONTEXT_CODES } from '../repeatRequests';
 import { TrendAlertCards } from './TrendAlerts';
+import { RepeatRequestButton } from './RepeatRequest';
 
 const SEV: Record<ReviewAction['severity'], string> = {
   critical: 'border-red-300 bg-red-50 text-red-900', warning: 'border-amber-300 bg-amber-50 text-amber-900', info: 'border-sky-200 bg-sky-50 text-sky-900',
@@ -47,7 +49,8 @@ const diffText = (x: ParamRow) => {
   return x.diff < 0 ? `deficit ${Math.abs(x.diff)}` : `excess ${x.diff}`;
 };
 
-const PanelCard: React.FC<{ rv: PanelReview; series: Series[]; onNote: (rv: PanelReview) => void; onPdf: (rv: PanelReview) => void; saving: boolean }> = ({ rv, series, onNote, onPdf, saving }) => (
+type LineExtra = (rv: PanelReview, a: ReviewAction, line: string) => React.ReactNode;
+const PanelCard: React.FC<{ rv: PanelReview; series: Series[]; onNote: (rv: PanelReview) => void; onPdf: (rv: PanelReview) => void; saving: boolean; lineExtra?: LineExtra }> = ({ rv, series, onNote, onPdf, saving, lineExtra }) => (
   <section className="rounded-lg border border-gray-200 p-3 space-y-2" aria-label={`${rv.label} review`} data-testid={`lab-review-${rv.panel}`}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h5 className="text-sm font-semibold text-gray-900">{rv.label}{rv.draft && <span className="ml-1.5 align-middle rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900" data-testid={`lab-review-draft-${rv.panel}`}>Draft rules</span>} <span className="font-normal text-xs text-gray-500">· {new Date(rv.at).toLocaleDateString('en-GB')} · target = mid-point of the normal range</span></h5>
@@ -83,10 +86,10 @@ const PanelCard: React.FC<{ rv: PanelReview; series: Series[]; onNote: (rv: Pane
         {rv.actions.map(a => (
           <li key={a.id} className={`rounded-lg border px-3 py-2 text-xs ${SEV[a.severity]}`} data-testid={`lab-review-action-${a.id}`}>
             <p className="font-semibold text-sm flex items-center gap-1.5"><AlertTriangle size={14} aria-hidden="true" />{a.title}</p>
-            <ul className="mt-1 space-y-0.5">{a.lines.map((l, i) => <li key={i}>• {l}</li>)}</ul>
-            {a.steps && a.steps.length > 0 && <div className="mt-1"><p className="font-semibold">Suggested steps (edit before prescribing)</p><ul className="space-y-0.5">{a.steps.map((s, i) => <li key={i}><span className="uppercase text-[10px] tracking-wide">{s.route}</span>: {s.text}</li>)}</ul></div>}
+            <ul className="mt-1 space-y-0.5">{a.lines.map((l, i) => <li key={i}>• {l}{lineExtra?.(rv, a, l)}</li>)}</ul>
+            {a.steps && a.steps.length > 0 && <div className="mt-1"><p className="font-semibold">Suggested steps (edit before prescribing)</p><ul className="space-y-0.5">{a.steps.map((s, i) => <li key={i}><span className="uppercase text-[10px] tracking-wide">{s.route}</span>: {s.text}{lineExtra?.(rv, a, s.text)}</li>)}</ul></div>}
             {a.limits && a.limits.length > 0 && <div className="mt-1"><p className="font-semibold">Limits</p><ul>{a.limits.map((l, i) => <li key={i}>• {l}</li>)}</ul></div>}
-            {a.monitoring && a.monitoring.length > 0 && <div className="mt-1"><p className="font-semibold">Monitoring</p><ul>{a.monitoring.map((l, i) => <li key={i}>• {l}</li>)}</ul></div>}
+            {a.monitoring && a.monitoring.length > 0 && <div className="mt-1"><p className="font-semibold">Monitoring</p><ul>{a.monitoring.map((l, i) => <li key={i}>• {l}{lineExtra?.(rv, a, l)}</li>)}</ul></div>}
           </li>
         ))}
       </ul>
@@ -139,6 +142,7 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
   };
   const reviews = useMemo(() => [...reviewLatestPanels(series, rp), ...reviewMorePanels(series, rp)], [series, rp.ageYears, rp.sex, rp.weightKg, rp.heightCm, rp.naHighRisk, rp.transfusionRisk, rp.activeBleeding, rp.knownCKD]); // eslint-disable-line react-hooks/exhaustive-deps
   const trends = useMemo(() => trendAlerts(series, { sex: rp.sex ?? undefined, naHighRisk: naRisk, surgeries: ops }), [series, rp.sex, naRisk, ops]); // eslint-disable-line react-hooks/exhaustive-deps
+  const nextOperationAt = useMemo(() => bookedOperation(ops, new Date(), 14), [ops]);
   if (!reviews.length && !trends.length) return null;
 
   const onNote = async (rv: PanelReview) => {
@@ -180,8 +184,9 @@ export const LabReviewPanel: React.FC<{ patient: Patient; series: Series[] }> = 
         <TriChoice label="Heart disease, or surgery booked or done in the last 7 days?" value={txRisk} onChange={setTxRisk} testId="lab-review-tx-risk" />
         <TriChoice label="Actively bleeding now?" value={bleeding} onChange={setBleeding} testId="lab-review-bleeding" />
       </div>
-      <TrendAlertCards alerts={trends} />
-      {reviews.map(rv => <PanelCard key={rv.panel} rv={rv} series={series} onNote={onNote} onPdf={onPdf} saving={saving} />)}
+      <TrendAlertCards alerts={trends} lineExtra={(a, l) => <RepeatRequestButton patient={patient} line={l} ctx={{ title: a.title, severity: a.severity, contextCodes: TREND_CONTEXT_CODES[a.kind], nextOperationAt }} />} />
+      {reviews.map(rv => <PanelCard key={rv.panel} rv={rv} series={series} onNote={onNote} onPdf={onPdf} saving={saving}
+        lineExtra={(r, a, l) => <RepeatRequestButton patient={patient} line={l} ctx={{ title: `${r.label}: ${a.title}`, severity: a.severity, contextCodes: reviewContextCodes(r.panel, a.id), nextOperationAt }} />} />)}
     </section>
   );
 };

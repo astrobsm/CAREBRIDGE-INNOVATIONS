@@ -44,7 +44,7 @@ export const TrendAlertBanner: React.FC<{ alerts: TrendAlert[]; onOpen: () => vo
 };
 
 /** In the results review: each alert with what to check. */
-export const TrendAlertCards: React.FC<{ alerts: TrendAlert[] }> = ({ alerts }) => {
+export const TrendAlertCards: React.FC<{ alerts: TrendAlert[]; lineExtra?: (a: TrendAlert, line: string) => React.ReactNode }> = ({ alerts, lineExtra }) => {
   if (!alerts.length) return null;
   return (
     <div className="space-y-1.5" data-testid="trend-alert-cards">
@@ -53,7 +53,7 @@ export const TrendAlertCards: React.FC<{ alerts: TrendAlert[] }> = ({ alerts }) 
         {alerts.map(a => (
           <li key={a.id} className={`rounded-lg border px-3 py-2 text-xs ${TONE[a.severity]}`} data-testid={`trend-card-${a.kind}`}>
             <p className="font-semibold text-sm flex items-center gap-1.5"><Icon a={a} />{a.title}</p>
-            <ul className="mt-1 space-y-0.5">{a.lines.map((l, i) => <li key={i}>• {l}</li>)}</ul>
+            <ul className="mt-1 space-y-0.5">{a.lines.map((l, i) => <li key={i}>• {l}{lineExtra?.(a, l)}</li>)}</ul>
           </li>
         ))}
       </ul>

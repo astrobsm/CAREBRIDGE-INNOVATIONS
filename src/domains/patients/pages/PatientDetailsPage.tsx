@@ -74,6 +74,7 @@ import { AddPhotoSheet } from '../../photos/components/PhotoCapture';
 import ResultsInsights from '../../results/components/ResultsInsights';
 import { TrendAlertBanner, usePatientTrendAlerts } from '../../results/components/TrendAlerts';
 import { KeyTrendCharts } from '../../results/components/KeyTrendCharts';
+import { PendingRepeatChips, usePendingRepeats } from '../../results/components/RepeatRequest';
 import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
 import PatientSubstanceUseCard from '../../substance-use/components/PatientSubstanceUseCard';
@@ -786,6 +787,7 @@ export default function PatientDetailsPage() {
 
   // Results trend warnings (sodium too fast, creatinine rising, Hb falling…) from the last 7 days.
   const trendAlerts = usePatientTrendAlerts(patient, records?.investigations, records?.surgeries);
+  const pendingRepeats = usePendingRepeats(patientId ? [patientId] : []);
 
   const getVitalTracking = (vital: VitalSigns): EntryTrackingInfo | undefined => {
     const recordedByUser = usersMap.get(vital.recordedBy);
@@ -965,6 +967,9 @@ export default function PatientDetailsPage() {
           {activeAdmission && <AdmissionPlanBanner patientId={patient.id} className="mt-3" />}
           {/* Results changing fast since the previous result: tap to open the results review. */}
           <TrendAlertBanner alerts={trendAlerts} onOpen={() => setTab('results')} className="mt-3" />
+          {pendingRepeats.length > 0 && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"><span className="font-semibold text-gray-800">Repeat tests:</span><PendingRepeatChips pending={pendingRepeats} /></div>
+          )}
           {/* Key result trends, small: tap to open the Results tab (owner 30 Dec). */}
           <KeyTrendCharts patientId={patient.id} investigations={records?.investigations} sex={patient.gender === 'male' || patient.gender === 'female' ? patient.gender : 'unspecified'}
             compact onOpen={() => setTab('results')} className="mt-3" />
