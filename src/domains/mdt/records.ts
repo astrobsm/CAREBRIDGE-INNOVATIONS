@@ -93,6 +93,8 @@ export interface SafetyFlag {
   lineIds: string[];
   /** The problem involves a medicine the MDT started or changed (not only the existing list). */
   newWithMdt?: boolean;
+  /** An antimicrobial combination finding (medications/safety/antibioticCombos.ts): any warning needs a reason. */
+  abxCombo?: boolean;
 }
 
 /** Where a current medicine was found. */

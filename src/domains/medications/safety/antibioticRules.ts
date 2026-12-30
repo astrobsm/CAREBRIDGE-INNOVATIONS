@@ -24,8 +24,9 @@
  * Findings 1, 2 and 4 are SafetyFlags of kind 'lab_result', so the reason to
  * continue is the one already used for result warnings (resultRules.ts) and is
  * saved on the line (prescribe.ts continueThroughResult). Never a refusal.
- * No doses are suggested (children: BNF for Children wording). Rules DRAFT
- * until the owner confirms them (ABX_STEWARDSHIP_CONFIRMED).
+ * No doses are suggested (children: BNF for Children wording). Rules
+ * owner-confirmed 30 Dec 2026 (ABX_STEWARDSHIP_CONFIRMED). The combination
+ * checks (antibioticCombos.ts) read the same facts and are still DRAFT.
  */
 import { lookupAntibiotic, type AntibioticDef } from '../../clinician-assistant/services/engine/modules/microbiologyData';
 import { parseMicrobiology } from '../../clinician-assistant/services/parse/microParser';
@@ -39,8 +40,8 @@ import { drugsInCategory } from '../../../data/prescribingCatalogue';
 import type { Investigation, InvestigationResult } from '../../../types';
 import type { RxLine } from '../lines';
 
-/** Not yet confirmed by the owner: stewardship warnings show "Draft rules". */
-export const ABX_STEWARDSHIP_CONFIRMED = false;
+/** Owner-confirmed 30 Dec 2026 (all 13 items, wording included): no "Draft rules" badge. */
+export const ABX_STEWARDSHIP_CONFIRMED = true;
 
 export const ABX_RULES = {
   /** A culture report counts for this many days. */
@@ -57,6 +58,9 @@ export const ABX_RULES = {
   markerDays: 7,
   /** Surgical prophylaxis: no longer than this many hours. */
   prophylaxisHours: 24,
+  /** Combination checks (DRAFT): a QTc counts for this many days, a vancomycin / aminoglycoside level for this many. */
+  qtcDays: 30,
+  levelDays: 7,
 } as const;
 
 const H = 3_600_000;
@@ -185,6 +189,15 @@ export interface AbxFacts {
   markers: MarkerTrend[];
   /** A deep infection named in the record (IV continues): the term found. */
   deepInfection?: string;
+  /** For the combination checks (antibioticCombos.ts). */
+  recordText?: string;
+  /** Age in days from the date of birth; null when it is not recorded (never assumed). */
+  ageDays?: number | null;
+  sex?: 'male' | 'female' | null;
+  /** The newest QTc (ms) of the last 30 days. */
+  qtc?: { ms: number; at: number };
+  /** The newest vancomycin / aminoglycoside level of the last 7 days. */
+  drugLevel?: { name: string; at: number };
 }
 
 export interface AbxFactsInput {
@@ -193,7 +206,14 @@ export interface AbxFactsInput {
   /** Conditions, admission diagnosis, problems: free text searched for a deep infection. */
   recordText?: string;
   ageYears?: number | null;
+  dateOfBirth?: Date | string | null;
+  /** The date of birth was estimated from an age in years: no age in days. */
+  dobEstimated?: boolean;
+  sex?: string | null;
 }
+
+const QTC_NAME = /\bqtc\b|corrected qt/i;
+const LEVEL_NAME = /(vancomycin|gentamicin|amikacin|aminoglycoside)[^|]*\b(level|trough|peak|concentration)|\b(trough|peak)\b[^|]*(vancomycin|gentamicin|amikacin)/i;
 
 const DEEP_INFECTION: Array<[RegExp, string]> = [
   [/osteomyel|bone infection|infected (?:bone|metalwork|implant|prosthes)/i, 'bone infection'],
@@ -229,6 +249,21 @@ export function abxFacts(input: AbxFactsInput, now: Date = new Date()): AbxFacts
 
   const text = input.recordText ?? '';
   out.deepInfection = DEEP_INFECTION.find(([re]) => re.test(text))?.[1];
+  out.recordText = text;
+  const dob = input.dateOfBirth ? new Date(input.dateOfBirth).getTime() : NaN;
+  out.ageDays = !input.dobEstimated && Number.isFinite(dob) && dob <= t0 ? Math.floor((t0 - dob) / D) : null;
+  out.sex = input.sex === 'male' || input.sex === 'female' ? input.sex : null;
+  for (const inv of withResults(input.investigations ?? [])) {
+    for (const r of inv.results ?? []) {
+      const at = resultTime(r, inv);
+      if (at == null || at > t0 + H) continue;
+      const label = `${r.parameterName ?? r.parameter ?? ''}`;
+      const v = typeof r.value === 'number' ? r.value : parseFloat(String(r.value));
+      if (QTC_NAME.test(label) && Number.isFinite(v) && v >= 250 && v <= 750 && at >= t0 - ABX_RULES.qtcDays * D && (!out.qtc || at > out.qtc.at)) out.qtc = { ms: v, at };
+      const levelName = `${label} ${inv.name ?? ''} ${inv.typeName ?? ''}`;
+      if (LEVEL_NAME.test(levelName) && at >= t0 - ABX_RULES.levelDays * D && (!out.drugLevel || at > out.drugLevel.at)) out.drugLevel = { name: label || inv.name || 'Drug level', at };
+    }
+  }
   return out;
 }
 

@@ -87,15 +87,11 @@ export const SAFETY_EXTRA_DRUGS: SafetyDrug[] = [
   x('isotretinoin', 'Isotretinoin', ['roaccutane', 'accutane'], ['retinoid']),
   x('misoprostol', 'Misoprostol', ['cytotec', 'arthrotec'], ['prostaglandin']),
   x('tetracycline', 'Tetracycline', ['oxytetracycline', 'minocycline'], ['tetracycline']),
-  x('isoniazid', 'Isoniazid', ['inh'], ['antitubercular']),
-  x('ketoconazole', 'Ketoconazole', ['nizoral'], ['azole']),
   x('griseofulvin', 'Griseofulvin', ['grisovin'], ['porphyrinogenic']),
   x('labetalol', 'Labetalol', ['trandate'], ['beta_blocker', 'nonselective_bb']),
   x('sotalol', 'Sotalol', ['beta-cardone'], ['beta_blocker', 'nonselective_bb', 'qt']),
   x('timolol', 'Timolol', ['timoptol'], ['beta_blocker', 'nonselective_bb']),
   x('mefloquine', 'Mefloquine', ['lariam'], ['qt']),
-  // Trimethoprim alone (co-trimoxazole is in the lexicon): raises potassium (results-aware prescribing).
-  x('trimethoprim', 'Trimethoprim', ['monotrim'], []),
 ];
 
 /** Classes this screen adds to lexicon drugs (the lexicon itself is left unchanged). */

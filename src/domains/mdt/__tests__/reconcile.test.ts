@@ -166,6 +166,16 @@ describe('every interaction rule fires on an example', () => {
     allopurinol_azathioprine: ['Allopurinol', 'Azathioprine'],
     nitrate_pde5: ['GTN', 'Sildenafil'],
     lithium_nsaid_raas_diuretic: ['Lithium', 'Ibuprofen'],
+    vancomycin_piperacillin: ['Vancomycin', 'Tazocin'],
+    atorvastatin_macrolide: ['Atorvastatin', 'Clarithromycin'],
+    betalactam_overlap: ['Amoxicillin', 'Ceftriaxone'],
+    betalactam_overlap_carbapenem: ['Ceftriaxone', 'Meropenem'],
+    anaerobe_overlap: ['Metronidazole', 'Augmentin'],
+    anaerobe_overlap_pair: ['Metronidazole', 'Clindamycin'],
+    rifampicin_azole: ['Rifampicin', 'Fluconazole'],
+    rifampicin_contraceptive: ['Rifampicin', 'Microgynon'],
+    rifampicin_antiretroviral: ['Rifampicin', 'Dolutegravir'],
+    rifampicin_tb: ['Rifampicin', 'Isoniazid'],
   };
 
   it('has an example for every rule', () => {

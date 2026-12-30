@@ -43,8 +43,8 @@ describe('antibiotic stewardship: which medicines', () => {
     expect(antibioticOf('Fusidic acid', 'topical')).toBeUndefined();
   });
 
-  it('is DRAFT until the owner confirms it', () => {
-    expect(ABX_STEWARDSHIP_CONFIRMED).toBe(false);
+  it('is owner-confirmed (30 Dec 2026): no Draft rules badge', () => {
+    expect(ABX_STEWARDSHIP_CONFIRMED).toBe(true);
   });
 });
 
