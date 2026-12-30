@@ -78,7 +78,9 @@ export type FlagKind =
   | 'duplicate_drug' | 'duplicate_class' | 'interaction' | 'allergy' | 'renal' | 'hepatic'
   | 'dose_difference' | 'child_dose' | 'unreadable' | 'unmatched' | 'glucose' | 'adverse_reaction'
   /** The prescribing safety check (medications/safety): a condition or allergy the patient was asked about. */
-  | 'prescribing_safety';
+  | 'prescribing_safety'
+  /** A medicine against the patient's latest results (medications/safety/resultRules.ts). */
+  | 'lab_result';
 
 export interface SafetyFlag {
   id: string;

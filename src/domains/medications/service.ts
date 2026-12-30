@@ -18,7 +18,8 @@ import { recordAdverseEvent } from '../riskScores/service';
 import { patientLines } from './lines';
 import { chartIdFor, isDamagedChart, pickDayChart, reconcileChart, rowLiveAt, startOfLocalDay } from './chart';
 import { buildDose, isSevere, AdministrationError, canAdminister, type DoseInput } from './administer';
-import { buildPrescription, replacedReason, type BuildInput } from './prescribe';
+import { buildPrescription, continueThroughResult, replacedReason, type BuildInput } from './prescribe';
+import type { SafetyFlag } from '../mdt/records';
 import { WithdrawalError, completeLine, findLine, holdLine, resumeLine, withdrawLine, withholdLines, type WithholdPick } from './withdrawal';
 
 const asRecord = (r: unknown) => r as Record<string, unknown>;
@@ -169,6 +170,17 @@ export async function withdrawMedication(prescriptionId: string, lineRef: string
   });
   // Today's chart stops showing it as due.
   await syncDayChart(p.patientId, user, { now });
+  return next;
+}
+
+/** A doctor continues a running medicine despite a result warning, with the typed reason (kept on the line). */
+export async function continueDespiteResult(prescriptionId: string, lineRef: string, flag: SafetyFlag, reason: string, user: User): Promise<Prescription> {
+  const p = await db.prescriptions.get(prescriptionId);
+  if (!p) throw new Error('Prescription not found');
+  const next = continueThroughResult(p, lineRef, flag, reason, actorOf(user), new Date());
+  await db.prescriptions.put(next);
+  await syncRecord('prescriptions', asRecord(next));
+  void logAuditEvent(user.id, 'update', 'prescriptions', p.id, { newValue: { continuedDespiteResult: flag.message, reason: reason.trim() } });
   return next;
 }
 

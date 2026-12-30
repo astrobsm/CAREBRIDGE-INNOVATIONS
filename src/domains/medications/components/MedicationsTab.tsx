@@ -35,7 +35,11 @@ import { chartDoses, rowDoses, slotToGive, type DoseSlot, type SlotStatus } from
 import { WITHHOLD_REASONS, completedText, heldBadge, heldText, isHeld, lineRefOfMed, withdrawnText } from '../withdrawal';
 import { draftFromLine, emptyDraft, overrideText, type DraftLine, type Replaces } from '../prescribe';
 import { relatedReactionWarnings } from '../reactionAlerts';
-import { completeMedication, resumeMedication, syncDayChart, withdrawMedication, withholdMedications } from '../service';
+import { completeMedication, continueDespiteResult, resumeMedication, syncDayChart, withdrawMedication, withholdMedications } from '../service';
+import type { SafetyFlag } from '../../mdt/records';
+import { resultFlags } from '../safety/resultRules';
+import { useResultFacts } from '../safety/useResultFacts';
+import ResultRxWarnings, { openResultFlags } from '../safety/components/ResultRxWarnings';
 import { canAdminister } from '../administer';
 import { copyCaregiverDosesForPatient } from '../../home-care/family/caregiverDoseSync';
 import { isCaregiverDose } from '../../home-care/family/caregiverDoses';
@@ -221,6 +225,24 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
   const ageYears = ageInYears(patient.dateOfBirth);
 
   const lines = useMemo(() => patientLines(prescriptions, now), [prescriptions, now]);
+  // Each running medicine against the latest results (kidney, potassium, clotting, liver, glucose); held lines are skipped.
+  const resultFactsNow = useResultFacts(patient.id);
+  const resultsByLine = useMemo(() => {
+    const m = new Map<string, SafetyFlag[]>();
+    if (!resultFactsNow) return m;
+    const flags = resultFlags(lines.active.filter(l => !isHeld(l.med)).map(l => ({ lineId: `cur:${l.key}`, name: l.med.name, route: l.med.route })), resultFactsNow);
+    for (const f of flags) for (const id of f.lineIds) m.set(id, [...(m.get(id) ?? []), f]);
+    return m;
+  }, [resultFactsNow, lines.active]);
+  const continueResult = async (l: RxLine, f: SafetyFlag, why: string) => {
+    if (!user) return;
+    try {
+      await continueDespiteResult(l.prescription.id, lineRefOfMed(l.med), f, why, user);
+      toast.success(`${l.med.name}: continued, reason saved`);
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not save the reason');
+    }
+  };
   const hospital = useLiveQuery(() => (patient.hospitalId ? db.hospitals.get(patient.hospitalId) : undefined), [patient.hospitalId]);
   const toBuy = useMemo(() => shoppingItems(lines.active), [lines.active]);
   // Consumable requests (cannulas, giving sets, dressings...): the section below and the purchase list.
@@ -503,6 +525,7 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
                     <p key={w.key} className={`text-xs ${w.source === 'reported' ? 'text-amber-800' : 'text-red-700'}`}>⚠ {w.text}</p>
                   ))}
                   {(l.med.safetyOverrides ?? []).map(o => <p key={o.flagId} className="text-xs text-orange-800">{overrideText(o)}</p>)}
+                  <ResultRxWarnings flags={openResultFlags(resultsByLine.get(`cur:${l.key}`) ?? [], l.med.safetyOverrides)} doctor={doctor} onContinue={(f, why) => continueResult(l, f, why)} />
                   <div className="flex flex-wrap gap-2 pt-1">
                     {admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white font-medium hover:bg-emerald-700">Give dose</button>}
                     {!admission && !held && <button type="button" onClick={() => giveDose(l)} className="text-xs px-2.5 py-1.5 rounded-lg border border-emerald-300 text-emerald-800">Record a dose given here</button>}

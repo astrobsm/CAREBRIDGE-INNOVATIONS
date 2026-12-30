@@ -49,6 +49,9 @@ import { usePrescribingSafety } from '../safety/usePrescribingSafety';
 import PrescribingSafetyGate from '../safety/components/PrescribingSafetyGate';
 import { DrugSafetyChip } from '../safety/components/DrugSafetyBadges';
 import { effectiveAnswers, isScreenFlag, mergeScreenFlags, screenFlags, type MedScreen } from '../safety/drugRules';
+import { isResultFlag, mergeResultFlags, resultFlags } from '../safety/resultRules';
+import { useResultFacts } from '../safety/useResultFacts';
+import { ResultDraftBadge } from '../safety/components/ResultRxWarnings';
 import { confirmNote } from '../safety/gate';
 import { patientFacts as safetyFacts } from '../safety/safetyItems';
 import QuickPackPanel, { type RowEdit } from './QuickPackPanel';
@@ -315,9 +318,14 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
   // before anything is prescribed; its findings join the safety checks below (one step, one set of reasons).
   const safety = usePrescribingSafety(patient.id, drafts.map(d => ({ key: `new:${d.id}`, name: d.name, route: d.route })));
   const screenByLine = useMemo(() => new Map(safety.result.meds.map(m => [m.key, m])), [safety.result]);
+  // Each new medicine against the latest results (kidney, potassium, clotting, liver, glucose): dated warnings, a reason to prescribe through.
+  const resultFactsNow = useResultFacts(patient.id);
   const flags = useMemo(
-    () => mergeScreenFlags(ctx ? prescribeSafety(drafts, current, ctx.basis) : [], screenFlags(safety.result)),
-    [drafts, current, ctx, safety.result],
+    () => mergeResultFlags(
+      mergeScreenFlags(ctx ? prescribeSafety(drafts, current, ctx.basis) : [], screenFlags(safety.result)),
+      resultFactsNow ? resultFlags(drafts.map(d => ({ lineId: `new:${d.id}`, name: d.name, route: d.route })), resultFactsNow) : [],
+    ),
+    [drafts, current, ctx, safety.result, resultFactsNow],
   );
   // Quick packs: the safety check's answers (saved, or pre-filled from the record), the active admission's
   // diagnosis and Caprini score.
@@ -417,8 +425,8 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
           <section className="space-y-2" aria-label="Safety checks">
             <p className="text-sm font-semibold text-gray-900">Safety checks</p>
             {flags.map(f => (
-              <div key={f.id} className={`rounded-lg border p-2 text-sm ${SEV_STYLE[f.severity]}`}>
-                <p><span className="font-semibold">{SEV_LABEL[f.severity]}:</span> {f.message}</p>
+              <div key={f.id} className={`rounded-lg border p-2 text-sm ${SEV_STYLE[isResultFlag(f) && f.severity === 'major' ? 'contraindicated' : f.severity]}`} data-testid={isResultFlag(f) ? 'rx-form-result-flag' : undefined}>
+                <p><span className="font-semibold">{isResultFlag(f) ? (f.severity === 'info' ? 'Results' : 'Result warning') : SEV_LABEL[f.severity]}{isResultFlag(f) && f.severity !== 'info' && <ResultDraftBadge />}:</span> {f.message}</p>
                 {f.action && <p className="text-xs mt-0.5">{f.action}</p>}
                 {needsOverride(f) && (
                   <div className="mt-1">

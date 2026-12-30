@@ -94,6 +94,8 @@ export const SAFETY_EXTRA_DRUGS: SafetyDrug[] = [
   x('sotalol', 'Sotalol', ['beta-cardone'], ['beta_blocker', 'nonselective_bb', 'qt']),
   x('timolol', 'Timolol', ['timoptol'], ['beta_blocker', 'nonselective_bb']),
   x('mefloquine', 'Mefloquine', ['lariam'], ['qt']),
+  // Trimethoprim alone (co-trimoxazole is in the lexicon): raises potassium (results-aware prescribing).
+  x('trimethoprim', 'Trimethoprim', ['monotrim'], []),
 ];
 
 /** Classes this screen adds to lexicon drugs (the lexicon itself is left unchanged). */
