@@ -31,6 +31,9 @@ import type { Surgery } from '../../../types';
 import type { Readiness } from '../journey/readiness';
 import { useReadinessMap } from '../journey/readinessData';
 import { ReadinessItemRow } from '../components/ReadinessPanel';
+import { usePreopChecksMap } from '../journey/preopChecksData';
+import { isUpcoming } from '../journey/preopChecks';
+import { DraftRulesBadge, PreopCheckList, preopChecksSummary } from '../components/PreopChecksCard';
 import { patientFullName } from '../../../utils/patientName';
 import { SurgicalFitnessButton } from '../fitness/components/SurgicalFitnessButton';
 
@@ -239,6 +242,9 @@ export default function SurgeryListPage() {
 
   const patients = useLiveQuery(() => db.patients.toArray(), []);
   const readinessMap = useReadinessMap(surgeries);
+  // Pre-op results and safety checks (owner 30 Dec 2026): flags only, never a block.
+  const upcomingSurgeries = useMemo(() => (surgeries ?? []).filter(s => isUpcoming(s)), [surgeries]);
+  const preopMap = usePreopChecksMap(upcomingSurgeries);
 
   const patientMap = useMemo(() => {
     const map = new Map();
@@ -680,6 +686,16 @@ export default function SurgeryListPage() {
                             </button>
                           );
                         })()}
+                        {(() => {
+                          const c = preopMap?.get(surgery.id);
+                          if (!c) return null;
+                          return (
+                            <button type="button" onClick={() => handleViewOutstanding(surgery)} data-testid="preop-checks-line"
+                              className={`mt-1 block text-xs font-medium ${c.ready ? 'text-green-700' : 'text-red-700'}`}>
+                              {preopChecksSummary(c)}
+                            </button>
+                          );
+                        })()}
                         {!['in-progress', 'completed', 'cancelled'].includes(surgery.status) && (
                           <SurgicalFitnessButton variant="compact" className="mt-1" label="Fitness" patientId={surgery.patientId} surgeryId={surgery.id} />
                         )}
@@ -924,6 +940,17 @@ export default function SurgeryListPage() {
                         <ReadinessItemRow key={item.id} item={item} />
                       ))}
                     </ul>
+                  );
+                })()}
+                {(() => {
+                  const c = preopMap?.get(selectedSurgery.id);
+                  if (!c) return null;
+                  return (
+                    <section className="mt-4 border-t pt-3" aria-label="Pre-op results and safety checks">
+                      <h3 className="text-sm font-semibold text-gray-900">Pre-op results and safety checks{c.draft && <DraftRulesBadge />}</h3>
+                      <p className="text-xs text-gray-500">{preopChecksSummary(c)}. Results within {c.window.days} days ({c.window.why}). These flag only; they do not block theatre.</p>
+                      <PreopCheckList checks={c.checks} />
+                    </section>
                   );
                 })()}
               </div>
