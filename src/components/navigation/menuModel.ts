@@ -88,6 +88,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
         children: [
           { name: 'Appointments', href: '/appointments' },
           { name: 'Booking link', href: '/appointments/share-booking', keywords: 'share public' },
+          // Follow-up visits due or missed from condition reviews and discharges (owner, 30 Dec 2026).
+          { name: 'Follow-up tracker', href: '/follow-ups', keywords: 'follow up missed due reminder whatsapp review visit' },
         ],
       },
     ],
@@ -140,6 +142,7 @@ export const PRACTICE_MENU: MenuGroup[] = [
         keywords: 'wounds specialty monitors',
         children: [
           { name: 'Wound monitor', href: '/wound-monitor', keywords: 'wounds photos measurement' },
+          { name: 'Healing tracker', href: '/wound-tracker', keywords: 'wound healing area 40% 12 weeks biopsy not healing' },
           { name: 'Burns', href: '/burns', keywords: 'tbsa burn' },
           { name: 'Skin graft monitor', href: '/skin-graft', keywords: 'graft take' },
           { name: 'Scar & keloid monitor', href: '/scar-monitor', keywords: 'scar keloid vss posas' },

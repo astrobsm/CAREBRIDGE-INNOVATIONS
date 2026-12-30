@@ -34,6 +34,7 @@ const PostOperativeNotePage = lazy(() => import('./domains/surgery/pages/PostOpe
 const PostOpNotesListPage = lazy(() => import('./domains/surgery/pages/PostOpNotesListPage'));
 const PostOpNoteFormPage = lazy(() => import('./domains/surgery/pages/PostOpNoteFormPage'));
 const WoundProgressMonitorPage = lazy(() => import('./domains/wounds/pages/WoundProgressMonitorPage'));
+const HealingTrackerPage = lazy(() => import('./domains/wounds/pages/HealingTrackerPage'));
 const SkinGraftMonitorPage = lazy(() => import('./domains/skin-graft/pages/SkinGraftMonitorPage'));
 const ScarMonitorPage = lazy(() => import('./domains/scar/pages/ScarMonitorPage'));
 const VascularAssessmentPage = lazy(() => import('./domains/vascular/pages/VascularAssessmentPage'));
@@ -75,6 +76,7 @@ const PatientEducationDetailPage = lazy(() => import('./domains/patient-educatio
 const ChatPage = lazy(() => import('./domains/communication/pages/ChatPage'));
 const VideoConferencePage = lazy(() => import('./domains/communication/pages/VideoConferencePage'));
 const AppointmentsPage = lazy(() => import('./domains/appointments/pages/AppointmentsPage'));
+const FollowUpTrackerPage = lazy(() => import('./domains/appointments/pages/FollowUpTrackerPage'));
 const DrReviewsPage = lazy(() => import('./domains/dr-reviews/pages/DrReviewsPage'));
 const ExternalReviewPage = lazy(() => import('./domains/external-review/pages/ExternalReviewPage'));
 const PostOpCarePage = lazy(() => import('./domains/post-op-care/pages/PostOpCarePage'));
@@ -331,6 +333,7 @@ function App() {
         {/* Online bookings now live in the diary; old links keep working. */}
         <Route path="appointments/clinic-bookings" element={<Navigate to="/appointments?filter=online" replace />} />
         <Route path="appointments/share-booking" element={<BookingSharePage />} />
+        <Route path="follow-ups" element={<FollowUpTrackerPage />} />
         <Route path="adt" element={<PatientFlowPage />} />
         <Route path="adt-legacy" element={<ADTPage />} />
         <Route path="admissions" element={<AdmissionsPage />} />
@@ -365,6 +368,7 @@ function App() {
             dead-end; legacy wound records import themselves on first load. */}
         <Route path="wounds" element={<Navigate to="/wound-monitor" replace />} />
         <Route path="wound-monitor" element={<WoundProgressMonitorPage />} />
+        <Route path="wound-tracker" element={<HealingTrackerPage />} />
         <Route path="skin-graft" element={<SkinGraftMonitorPage />} />
         <Route path="scar-monitor" element={<ScarMonitorPage />} />
         <Route path="vascular" element={<VascularAssessmentPage />} />
