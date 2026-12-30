@@ -52,6 +52,9 @@ import { continueDespiteResult } from '../../medications/service';
 import { lineRefOfMed } from '../../medications/withdrawal';
 import { resultFlags } from '../../medications/safety/resultRules';
 import { useResultFacts } from '../../medications/safety/useResultFacts';
+import { abxFlags } from '../../medications/safety/antibioticRules';
+import { useAbxFacts } from '../../medications/safety/useAbxFacts';
+import { AbxReviewControl, isAbxLine } from '../../medications/safety/components/AbxStewardship';
 import ResultRxWarnings, { openResultFlags } from '../../medications/safety/components/ResultRxWarnings';
 import type { SafetyFlag } from '../../mdt/records';
 import type { Medication, Prescription } from '../../../types';
@@ -196,6 +199,23 @@ export default function MedicationChartPage() {
     const line = lineOfRow(m);
     return line ? chartLines.find(l => l.prescription.id === line.rx.id && lineRefOfMed(l.med) === lineRefOfMed(line.med)) ?? null : null;
   };
+  // Antibiotic stewardship per charted antibiotic (owner 30 Dec 2026): culture against the drug, IV to oral, prophylaxis beyond 24 hours.
+  const abxFactsNow = useAbxFacts(chartPatientId);
+  const abxByRow = useMemo(() => {
+    const out = new Map<string, SafetyFlag[]>();
+    if (!abxFactsNow || !currentChart) return out;
+    const running = currentChart.scheduledMedications.filter(m => !m.heldAt && (!m.endDate || new Date(m.endDate).getTime() > now.getTime()));
+    const flags = abxFlags(running.map(m => {
+      const rx = rxLineOfRow(m);
+      return {
+        lineId: `mar:${m.id}`, name: m.medicationName, route: m.route, frequency: rx?.med.frequency, instructions: rx?.med.instructions,
+        duration: rx?.med.duration, startedAt: rx?.startedAt ?? new Date(now.getTime()), indication: rx?.med.abxIndication,
+      };
+    }), abxFactsNow);
+    for (const fl of flags) for (const id of fl.lineIds) out.set(id, [...(out.get(id) ?? []), fl]);
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abxFactsNow, currentChart, chartLines, chartPrescriptions, now]);
   type RowAction = { kind: 'withhold' | 'change'; line: RxLine } | { kind: 'prescribe'; initial: DraftLine[]; replaces: Replaces };
   const [rowAction, setRowAction] = useState<RowAction | null>(null);
   const continueResult = async (m: ScheduledMedication, fl: SafetyFlag, why: string) => {
@@ -498,7 +518,7 @@ export default function MedicationChartPage() {
                             {medication.heldAt && <p className="text-xs text-purple-700">On hold — awaiting senior review</p>}
                             {(() => {
                               const line = lineOfRow(medication);
-                              const flags = openResultFlags(resultsByRow.get(`mar:${medication.id}`) ?? [], line?.med.safetyOverrides);
+                              const flags = openResultFlags([...(resultsByRow.get(`mar:${medication.id}`) ?? []), ...(abxByRow.get(`mar:${medication.id}`) ?? [])], line?.med.safetyOverrides);
                               return flags.length ? (
                                 <div className="mt-1 max-w-xs">
                                   <ResultRxWarnings flags={flags} doctor={doctor && !!line} onContinue={(fl, why) => continueResult(medication, fl, why)} />
@@ -515,6 +535,10 @@ export default function MedicationChartPage() {
                                   })()}
                                 </div>
                               ) : null;
+                            })()}
+                            {(() => {
+                              const rx = rxLineOfRow(medication);
+                              return rx && isAbxLine(rx) ? <div className="max-w-xs"><AbxReviewControl line={rx} doctor={doctor} user={user} now={now} /></div> : null;
                             })()}
                             {(medication.frequency === 'as_needed' || !medication.scheduledTimes.length) && !medication.heldAt
                               && (!medication.endDate || new Date(medication.endDate).getTime() > now.getTime()) && (

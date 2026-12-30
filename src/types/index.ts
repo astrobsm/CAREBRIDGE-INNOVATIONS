@@ -1177,6 +1177,15 @@ export interface Medication {
    */
   doseBasis?: string;
   dosingWeightKg?: number;
+  /**
+   * Antibiotic stewardship (src/domains/medications/safety/antibioticRules.ts):
+   * the indication and the stop / review date a doctor recorded for an
+   * antibiotic with no readable course. Stored in the medications JSONB.
+   */
+  abxIndication?: string;
+  abxReviewAt?: string;
+  abxReviewSetByName?: string;
+  abxReviewSetAt?: string;
   sourcingMarkedAt?: string;
   sourcingMarkedBy?: string;
   sourcingMarkedByName?: string;

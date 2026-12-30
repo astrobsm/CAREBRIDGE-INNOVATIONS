@@ -18,7 +18,7 @@ import { recordAdverseEvent } from '../riskScores/service';
 import { patientLines } from './lines';
 import { chartIdFor, isDamagedChart, pickDayChart, reconcileChart, rowLiveAt, startOfLocalDay } from './chart';
 import { buildDose, isSevere, AdministrationError, canAdminister, type DoseInput } from './administer';
-import { buildPrescription, continueThroughResult, replacedReason, type BuildInput } from './prescribe';
+import { buildPrescription, continueThroughResult, replacedReason, setLineReview, type BuildInput } from './prescribe';
 import type { SafetyFlag } from '../mdt/records';
 import { WithdrawalError, completeLine, findLine, holdLine, resumeLine, withdrawLine, withholdLines, type WithholdPick } from './withdrawal';
 
@@ -181,6 +181,17 @@ export async function continueDespiteResult(prescriptionId: string, lineRef: str
   await db.prescriptions.put(next);
   await syncRecord('prescriptions', asRecord(next));
   void logAuditEvent(user.id, 'update', 'prescriptions', p.id, { newValue: { continuedDespiteResult: flag.message, reason: reason.trim() } });
+  return next;
+}
+
+/** A doctor records an antibiotic's indication and stop / review date (kept on the line). */
+export async function setAntibioticReview(prescriptionId: string, lineRef: string, review: { indication: string; reviewAt: string }, user: User): Promise<Prescription> {
+  const p = await db.prescriptions.get(prescriptionId);
+  if (!p) throw new Error('Prescription not found');
+  const next = setLineReview(p, lineRef, review, actorOf(user), new Date());
+  await db.prescriptions.put(next);
+  await syncRecord('prescriptions', asRecord(next));
+  void logAuditEvent(user.id, 'update', 'prescriptions', p.id, { newValue: { antibioticReview: review.reviewAt, indication: review.indication } });
   return next;
 }
 

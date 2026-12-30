@@ -11,10 +11,15 @@ import type { SafetyFlag } from '../../../mdt/records';
 import type { SafetyOverride } from '../../../../types';
 import { MIN_REASON, reasonOk } from '../../prescribe';
 import { RESULTS_RX_CONFIRMED, resultFlagBase } from '../resultRules';
+import { ABX_STEWARDSHIP_CONFIRMED, isAbxFlag } from '../antibioticRules';
 
 export const ResultDraftBadge: React.FC = () => (RESULTS_RX_CONFIRMED ? null : (
   <span className="ml-1.5 align-middle rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900" data-testid="rx-result-draft">Draft rules</span>
 ));
+
+const AbxDraftTag: React.FC = () => (
+  <span className="ml-1.5 align-middle rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900" data-testid="abx-flag-draft">Draft rules</span>
+);
 
 export const resultTone = (f: Pick<SafetyFlag, 'severity'>) =>
   f.severity === 'info' ? 'border-gray-200 bg-gray-50 text-gray-700'
@@ -41,7 +46,8 @@ const ResultRxWarnings: React.FC<Props> = ({ flags, doctor, onContinue }) => {
     <ul className="space-y-1" data-testid="rx-result-warnings">
       {flags.map(f => (
         <li key={f.id} className={`rounded-lg border px-2 py-1.5 text-xs ${resultTone(f)}`} data-testid={`rx-result-${f.severity}`}>
-          <p>{f.severity === 'info' ? 'Note' : 'Result warning'}{f.severity !== 'info' && <ResultDraftBadge />}: {f.message}</p>
+          <p>{isAbxFlag(f) ? (f.severity === 'info' ? 'Antibiotic note' : 'Antibiotic warning') : f.severity === 'info' ? 'Note' : 'Result warning'}
+            {isAbxFlag(f) ? (!ABX_STEWARDSHIP_CONFIRMED && <AbxDraftTag />) : f.severity !== 'info' && <ResultDraftBadge />}: {f.message}</p>
           {f.action && <p className="mt-0.5">{f.action}</p>}
           {f.severity !== 'info' && doctor && (open === f.id ? (
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
