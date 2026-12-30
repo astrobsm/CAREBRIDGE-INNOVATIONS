@@ -37,7 +37,7 @@ import { computeReview } from '../../procedureReview/compute';
 import { reviewPatientFrom } from '../../procedureReview/engine';
 import { carriedForward, priorReviewsFrom } from '../../procedureReview/records';
 import {
-  applyRecordPrefill, isPrefilled, prefillLabel, recordDisagreement, type PrefillMarks, type RecordPrefill,
+  applyRecordPrefill, hintFor, isPrefilled, prefillLabel, recordDisagreement, type PrefillMarks, type RecordPrefill,
 } from '../../procedureReview/recordPrefill';
 import { useRecordPrefill } from '../../procedureReview/useRecordPrefill';
 import { counsellingGaps, emptyCounselling } from '../../procedureReview/consent';
@@ -45,6 +45,8 @@ import { getPatientCopyPDF, generateProcedureReviewPDF } from '../../procedureRe
 import { answersFromMonitoredWound, answersFromWoundAssessment, describeAssessment, seriesFromAssessments } from '../../procedureReview/woundLink';
 import { ProtocolReportView } from './ProtocolReportView';
 import ConditionLivePlan from './ConditionLivePlan';
+import LatestResultsPanel from './LatestResultsPanel';
+import { latestResultsBullets } from '../../procedureReview/latestResults';
 import { followUpOf } from '../../procedureReview/condition/followUp';
 import ConditionMealPlan, { conditionMealPlan } from './ConditionMealPlan';
 import { exportCarePlanSummaryPDF } from '../../procedureReview/summaryPdf';
@@ -356,6 +358,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
     try { mealPlan = meals ? conditionMealPlan(meals) : null; } catch { mealPlan = null; }
     exportCarePlanSummaryPDF({
       ...i, otherText, meals, mealPlan,
+      latestResults: module.condition ? latestResultsBullets(recordPrefill?.latestResults) : null,
       review: { ...i.review, dressingProtocol: review?.dressingProtocol ?? null },
     });
   };
@@ -489,6 +492,7 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
       {/* 1. Assessment */}
       {step === 'assessment' && (
         <>
+          {condition && <LatestResultsPanel results={recordPrefill?.latestResults} patientId={patient.id} />}
           {module.protocolReport && (
             <div className="bg-white border rounded-xl p-3 text-sm flex flex-wrap items-center justify-between gap-2" data-testid="protocol-measure">
               <span className="flex items-center gap-1.5 text-gray-800">
@@ -845,7 +849,7 @@ const RecordNote: React.FC<{ field: Parameters<typeof recordDisagreement>[0]; an
   if (differs) return <p className="text-[11px] text-amber-800 mt-1">Differs from the record. {differs}</p>;
   const v = answers[field.id];
   const empty = v === undefined || v === null || v === '' || (Array.isArray(v) && !v.length);
-  const hint = prefill.hints[field.id] ?? (field.prefillFrom ? prefill.hints[field.prefillFrom] : undefined);
+  const hint = hintFor(field, prefill);
   return hint && empty ? <p className="text-[11px] text-gray-500 mt-1">{hint}</p> : null;
 };
 

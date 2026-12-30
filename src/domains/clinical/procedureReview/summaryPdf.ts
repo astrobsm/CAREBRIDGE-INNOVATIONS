@@ -43,7 +43,15 @@ export interface CarePlanSummaryInput extends ReviewDocumentInput {
   meals?: ConditionMeals | null;
   /** The 7-day meal plan built from those targets (ConditionMealPlan's conditionMealPlan). */
   mealPlan?: { days: DayPlan[]; aimKcal: number; aimProtein: number; proteinRange?: [number, number] } | null;
+  /**
+   * A condition review's latest reviewed results and corrections, as bullets
+   * (latestResults.ts latestResultsBullets). Empty or absent: no section.
+   */
+  latestResults?: string[] | null;
 }
+
+/** The care plan summary's results section (latestResults.ts LATEST_RESULTS_TITLE). */
+export const LATEST_RESULTS_SECTION = 'Latest results and corrections';
 
 // ── Text helpers ────────────────────────────────────────────────────────────
 
@@ -145,6 +153,7 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
     .filter(s => s.text)
     .map(s => `${withoutCitations(s.title)}: ${withoutCitations(s.text)}.`);
   sections.push({ kind: 'assessment', title: 'Summary of clinical findings', bullets: findings.length ? findings : ['No findings recorded.'] });
+  if (i.latestResults?.length) sections.push({ kind: 'assessment', title: LATEST_RESULTS_SECTION, bullets: i.latestResults });
   const scored = reading.scores.filter(s => s.total != null || s.band);
   if (scored.length) {
     sections.push({

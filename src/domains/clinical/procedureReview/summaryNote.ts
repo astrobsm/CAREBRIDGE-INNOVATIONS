@@ -7,7 +7,7 @@
  * discharge summary read) are rewritten from the care plan summary
  * (summaryPdf.ts buildCarePlanSummary):
  *   presenting complaint            -> history of presenting illness
- *   findings, scores and alerts     -> examination findings
+ *   findings, latest results, scores and alerts -> examination findings
  *   diagnosis to cautions           -> treatment plan
  *   approval                        -> notes
  * Past medical and social history keep what the review wrote at its last save
@@ -21,7 +21,7 @@
 import type { ReviewDocSection, ReviewDocument } from './pdf';
 
 /** Sections that are examination findings in the note. */
-const FINDINGS = new Set(['Summary of clinical findings', 'Scores', 'Alerts']);
+const FINDINGS = new Set(['Summary of clinical findings', 'Latest results and corrections', 'Scores', 'Alerts']);
 
 /** One table row as a line: "HbA1c; Status: To do", "URGENT: Ceftriaxone; Route: iv; Dose: 1 g". */
 function rowText(headers: string[], row: string[]): string {

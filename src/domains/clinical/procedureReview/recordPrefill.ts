@@ -11,8 +11,15 @@
  * clerking, and the units table (utils/units) for every conversion.
  *
  * Rules (owner, 7 Dec 2026; the same as the surgical workflow's prefill):
- *   - results are filled only when recent: 30 days, HbA1c 90 days. An older
- *     value is not filled; it is shown beside the box as a hint;
+ *   - results are filled only when recent: 7 days (owner 30 Dec 2026; was 30),
+ *     HbA1c 90 days. An older value is not filled; "Last result N days ago"
+ *     is shown beside the box instead;
+ *   - a value the results review holds as impossible (a negative creatinine,
+ *     a value outside what is physically possible) is never filled;
+ *   - a condition review's own result boxes (`<module>.crp`, `<module>.sodium`…)
+ *     are filled the same way, by the last part of the field id
+ *     (MODULE_LAB_FIELDS), in the box's own unit;
+ *   - a box marked "Not available" or "Request" is not filled;
  *   - only EMPTY fields are filled: a value the clinician typed, or one
  *     carried forward from an earlier review, is never replaced;
  *   - every filled value says where it came from and when ("From Results,
@@ -42,15 +49,21 @@ import { classifyMeds, type MedClass } from '../../surgery/fitness/medicines';
 import { normaliseGenotype } from '../../surgery/fitness/domainsSpecial';
 import { resultTime, withResults } from '../../results/series';
 import type { NutritionMeasurement } from '../../nutrition/types';
-import { fromCanonical, roundTo, unitDecimals, type AnalyteId } from '../../../utils/units';
+import { fromCanonical, normaliseUnitText, roundTo, unitDecimals, unitDef, type AnalyteId } from '../../../utils/units';
+import { ANALYTE_BY_KEY } from '../../clinician-assistant/services/engine/referenceRanges';
+import { heldReason } from '../../results/labReview';
+import { readStatus } from '../../investigations/fieldStatus';
+import { buildLatestResults, type LatestResults } from './latestResults';
 import type {
   CalculatorResult, ClinicalEncounter, Investigation, LabRequest, Patient, PreoperativeAssessment, VitalSigns,
 } from '../../../types';
 
 const DAY = 86_400_000;
 
-/** Results older than this are not filled (owner rule; the surgical workflow's PREOP_SEED_MAX_DAYS). */
-export const PREFILL_LAB_DAYS = 30;
+/** Results older than this are not filled (owner 30 Dec 2026: 7 days; was 30). */
+export const PREFILL_LAB_DAYS = 7;
+/** Weight and MUAC: measurements, not results (the earlier 30-day rule). */
+export const PREFILL_MEASURE_DAYS = 30;
 /** HbA1c describes three months. */
 export const PREFILL_HBA1C_DAYS = 90;
 /** Stored assessments that change quickly (ASA, Braden, time-limited Caprini items). */
@@ -79,6 +92,12 @@ export interface RecordPrefill {
   values: Record<string, PrefillCandidate>;
   /** Field id → a note beside the box when nothing is filled (older value, out of range, a suggestion). */
   hints: Record<string, string>;
+  /** The record's latest value of each analyte, any age (for a condition review's own result boxes). */
+  labs?: RecordLabs;
+  /** When the prefill was built (the windows are measured from it). */
+  at?: string;
+  /** The latest reviewed results and their corrections (results review), for the condition reviews. */
+  latestResults?: LatestResults;
 }
 
 /** A field the prefill filled: the value it put there (an edit makes it the clinician's own). */
@@ -123,6 +142,18 @@ const dayText = (iso: string | undefined, now: Date) => {
   const d = new Date(t);
   return format(d, d.getFullYear() === now.getFullYear() ? 'd MMM' : 'd MMM yyyy');
 };
+const daysAgo = (iso: string | undefined, now: Date) => {
+  const t = timeOf(iso);
+  return Number.isFinite(t) ? Math.max(0, Math.floor((now.getTime() - t) / DAY)) : null;
+};
+/** "Last result 12 days ago: 9.8 g/dL on 3 Dec (Results) — not filled (older than 7 days)." */
+const olderHint = (shown: string, at: string | undefined, src: string, days: number, now: Date) => {
+  const n = daysAgo(at, now);
+  return `Last result ${n == null ? '' : `${n} day${n === 1 ? '' : 's'} ago`}: ${shown} on ${dayText(at, now)} (${src}) — not filled (older than ${days} days).`;
+};
+/** "Record: -0.9 µmol/L (Results, 3 Dec) is held: A negative value is impossible — correct the result; not filled." */
+const heldHint = (shown: string, at: string | undefined, src: string, why: string, now: Date) =>
+  `Record: ${shown} (${src}, ${dayText(at, now)}) is held: ${why} — correct the result; not filled.`;
 const asList = (v: unknown): string[] => (v == null || v === '' ? [] : Array.isArray(v) ? v.map(String) : [String(v)]);
 export const isEmptyAnswer = (v: unknown) => v === undefined || v === null || v === '' || (Array.isArray(v) && v.length === 0);
 
@@ -180,8 +211,10 @@ function labCandidates(labs: RecordLabs | undefined, now: Date, out: RecordPrefi
     const n = inBoxUnit(s, v);
     const shown = `${v.comparator ?? ''}${withUnit(n, s.unit)}`;
     if (v.comparator) { out.hints[s.field] = `Record: ${shown} (${src}, ${dayText(v.at, now)}) — reported as a bound, not filled.`; continue; }
+    const held = heldReason(ANALYTE_BY_KEY[s.key], v.value);
+    if (held) { out.hints[s.field] = heldHint(shown, v.at, src, held, now); continue; }
     if (!fresh(v.at, s.days, now)) {
-      out.hints[s.field] = `Older value: ${shown} on ${dayText(v.at, now)} (${src}) — not filled (older than ${s.days} days).`;
+      out.hints[s.field] = olderHint(shown, v.at, src, s.days, now);
       continue;
     }
     const f = CORE_FIELDS.get(s.field);
@@ -418,9 +451,9 @@ export function buildReviewPrefill(rows: ReviewRecordRows, now: Date): RecordPre
   const vitals = rows.vitals ?? [];
   const measurements = rows.measurements ?? [];
   const measures: Array<{ field: string; kind: 'weight' | 'height' | 'muac'; days: number; decimals: number; unit: string }> = [
-    { field: 'core.weight_kg', kind: 'weight', days: PREFILL_LAB_DAYS, decimals: 1, unit: 'kg' },
-    { field: 'core.height_cm', kind: 'height', days: ageYears != null && ageYears >= 18 ? PREFILL_ADULT_HEIGHT_DAYS : PREFILL_LAB_DAYS, decimals: 0, unit: 'cm' },
-    { field: 'core.muac_cm', kind: 'muac', days: PREFILL_LAB_DAYS, decimals: 1, unit: 'cm' },
+    { field: 'core.weight_kg', kind: 'weight', days: PREFILL_MEASURE_DAYS, decimals: 1, unit: 'kg' },
+    { field: 'core.height_cm', kind: 'height', days: ageYears != null && ageYears >= 18 ? PREFILL_ADULT_HEIGHT_DAYS : PREFILL_MEASURE_DAYS, decimals: 0, unit: 'cm' },
+    { field: 'core.muac_cm', kind: 'muac', days: PREFILL_MEASURE_DAYS, decimals: 1, unit: 'cm' },
   ];
   for (const m of measures) {
     const v = newestMeasure(m.kind, vitals, measurements);
@@ -614,6 +647,18 @@ export function buildReviewPrefill(rows: ReviewRecordRows, now: Date): RecordPre
     } else hint('core.culture', `Older culture (${dayText(culture.at, now)}, ${culture.source}): ${culture.text} — not filled.`);
   }
 
+  // ── For the condition reviews' own result boxes, and the latest reviewed results
+  out.labs = labs;
+  out.at = now.toISOString();
+  const freshWeight = out.values['core.weight_kg']?.value;
+  const freshHeight = out.values['core.height_cm']?.value;
+  out.latestResults = buildLatestResults(allInvestigations, {
+    ageYears, sex: p.gender === 'male' || p.gender === 'female' ? p.gender : null,
+    weightKg: typeof freshWeight === 'number' ? freshWeight : null,
+    heightCm: typeof freshHeight === 'number' ? freshHeight : null,
+    naHighRisk: null, transfusionRisk: null, activeBleeding: null, knownCKD: has('ckd') || yes('ckd'),
+  }, now);
+
   return out;
 
   /** A multiselect from present conditions; ['none'] when the clerking documented every one as absent. */
@@ -623,6 +668,61 @@ export function buildReviewPrefill(rows: ReviewRecordRows, now: Date): RecordPre
     else if (documentedNone) set(field, ['none'], clerkSrc, clerking?.at);
   }
 }
+
+// ── A condition review's own result boxes ───────────────────────────────────
+
+/**
+ * The last part of a condition review's field id → the record analyte it
+ * shows (`fournier_gangrene_review.sodium` reads the latest sodium). Number
+ * boxes only; a box that names `prefillFrom` reads that instead.
+ */
+export const MODULE_LAB_FIELDS: Record<string, { key: string; analyte?: AnalyteId }> = {
+  hb: { key: 'hb', analyte: 'hb' }, haemoglobin: { key: 'hb', analyte: 'hb' }, hemoglobin: { key: 'hb', analyte: 'hb' },
+  haematocrit: { key: 'hct' }, wbc: { key: 'wbc' }, platelets: { key: 'plt' },
+  crp: { key: 'crp', analyte: 'crp' }, esr: { key: 'esr' },
+  sodium: { key: 'na' }, potassium: { key: 'k' }, bicarbonate: { key: 'hco3' },
+  urea: { key: 'urea', analyte: 'urea' }, creatinine: { key: 'creatinine', analyte: 'creatinine' },
+  glucose: { key: 'glucose', analyte: 'glucose' }, hba1c: { key: 'hba1c' },
+  albumin: { key: 'albumin', analyte: 'albumin' }, lactate: { key: 'lactate', analyte: 'lactate' }, inr: { key: 'inr' },
+};
+
+/** What the record offers a condition review's own result box: a value to fill, or a note. */
+export function moduleLabCandidate(f: EncounterField, prefill: RecordPrefill | undefined): { value?: PrefillCandidate; hint?: string } {
+  if (!prefill?.labs || f.kind !== 'number' || f.prefillFrom || f.id.startsWith('core.') || !f.id.includes('.')) return {};
+  const spec = MODULE_LAB_FIELDS[f.id.slice(f.id.lastIndexOf('.') + 1)];
+  const v = spec ? prefill.labs[spec.key] : undefined;
+  if (!spec || !v || v.calculated || !Number.isFinite(v.value)) return {};
+  const now = prefill.at ? new Date(prefill.at) : new Date();
+  const def = ANALYTE_BY_KEY[spec.key];
+  const unit = f.unit ?? '';
+  let n: number;
+  if (spec.analyte) {
+    if (!unitDef(spec.analyte, unit)) return {};
+    n = roundTo(fromCanonical(spec.analyte, v.value, unit), unitDecimals(spec.analyte, unit));
+  } else {
+    if (normaliseUnitText(unit) !== normaliseUnitText(def?.unit ?? '')) return {};
+    n = roundTo(v.value, def?.decimals ?? 2);
+  }
+  const src = LAB_SOURCE_LABEL[v.source];
+  const shown = `${v.comparator ?? ''}${withUnit(n, unit)}`;
+  if (v.comparator) return { hint: `Record: ${shown} (${src}, ${dayText(v.at, now)}) — reported as a bound, not filled.` };
+  const held = heldReason(def, v.value);
+  if (held) return { hint: heldHint(shown, v.at, src, held, now) };
+  const days = spec.key === 'hba1c' ? PREFILL_HBA1C_DAYS : PREFILL_LAB_DAYS;
+  if (!fresh(v.at, days, now)) return { hint: olderHint(shown, v.at, src, days, now) };
+  if ((f.min != null && n < f.min) || (f.max != null && n > f.max)) {
+    return { hint: `Record: ${shown} (${src}, ${dayText(v.at, now)}) is outside what this box accepts (${f.min}–${f.max}${unit ? ` ${unit}` : ''}) — not filled.` };
+  }
+  return { value: { value: n, source: src, at: v.at, decimals: def?.decimals ?? 2, unit } };
+}
+
+/** The record's value for a field: its own (or `prefillFrom`'s) entry, else a condition review's result box. */
+export const candidateFor = (f: EncounterField, prefill: RecordPrefill | undefined): PrefillCandidate | undefined =>
+  prefill?.values[f.prefillFrom ?? f.id] ?? moduleLabCandidate(f, prefill).value;
+
+/** The note beside an empty box when nothing was filled. */
+export const hintFor = (f: EncounterField, prefill: RecordPrefill | undefined): string | undefined =>
+  prefill ? prefill.hints[f.id] ?? (f.prefillFrom ? prefill.hints[f.prefillFrom] : undefined) ?? moduleLabCandidate(f, prefill).hint : undefined;
 
 // ── Applying it to the form ─────────────────────────────────────────────────
 
@@ -662,8 +762,9 @@ export function applyRecordPrefill(
     // Each field reads the record's value for its own id, or for the id it names in prefillFrom.
     for (const f of fields) {
       const id = f.id;
-      const c = prefill.values[f.prefillFrom ?? id];
-      if (!c || marks[id] || skip.has(id) || !isEmptyAnswer(next[id]) || !isVisible(f, next) || !accepts(f, c.value)) continue;
+      const c = candidateFor(f, prefill);
+      // A box marked "Not available" or "Request" stays as the clinician left it.
+      if (!c || marks[id] || skip.has(id) || !isEmptyAnswer(next[id]) || readStatus(next, id) || !isVisible(f, next) || !accepts(f, c.value)) continue;
       next[id] = c.value;
       marks[id] = { value: c.value, source: c.source, ...(c.at ? { at: c.at } : {}) };
       changed = true;
@@ -685,7 +786,7 @@ const optionLabel = (f: EncounterField | undefined, v: string) => f?.options?.fi
 export function recordDisagreement(
   field: EncounterField, answers: EncounterAnswers, prefill: RecordPrefill | undefined, marks: PrefillMarks | undefined, now: Date = new Date(),
 ): string | null {
-  const c = prefill?.values[field.prefillFrom ?? field.id];
+  const c = candidateFor(field, prefill);
   const a = answers[field.id];
   if (!c || isEmptyAnswer(a) || isPrefilled(field.id, answers, marks) || field.kind === 'text') return null;
   const when = c.at ? ` on ${dayText(c.at, now)}` : '';
