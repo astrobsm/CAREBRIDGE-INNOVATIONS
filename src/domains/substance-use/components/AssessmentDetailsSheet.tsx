@@ -10,6 +10,7 @@ import type { SubstanceUseAssessment } from '../../../types';
 import { OUTCOME_LABEL } from '../episodeTypes';
 import { DSM5_CRITERIA, DSM5_SEVERITY_LABEL, dsm5Count, dsm5Severity } from '../services/dsm5';
 import { ConfidentialityNotice, fmtTime } from './monitoringUi';
+import { approvedLine, savedApproval } from '../summarySignOff';
 
 const words = (s?: string) => (s || '').replace(/[_-]+/g, ' ');
 
@@ -25,6 +26,7 @@ export default function AssessmentDetailsSheet({ assessment, patientName, canSta
   const a = assessment;
   const hasActive = episodes.some(e => e.status === 'active');
   const setting = a.clinicianOverride?.overriddenTo ?? a.careSettingDecision?.recommendation;
+  const approval = savedApproval(a.auditLog);
   return (
     <Sheet onClose={onClose} label="Assessment details" size="2xl" dragToDismiss>
       {(close) => (
@@ -33,6 +35,9 @@ export default function AssessmentDetailsSheet({ assessment, patientName, canSta
             <div>
               <h2 className="text-lg font-semibold">{patientName}</h2>
               <p className="text-sm text-gray-600">Assessed {fmtTime(a.assessmentDate)}{a.assessedByName ? ` by ${a.assessedByName}` : ''} · {words(a.status)}</p>
+              {approval
+                ? <p className="text-xs font-semibold text-emerald-700" data-testid="substance-saved-approval">Clinical summary: {approvedLine(approval)}</p>
+                : <p className="text-xs text-amber-700" data-testid="substance-saved-unapproved">Clinical summary not approved by a doctor when saved.</p>}
             </div>
             <button type="button" onClick={close} className="px-3 py-1.5 rounded-lg text-sm hover:bg-gray-100">Close</button>
           </div>

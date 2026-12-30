@@ -5869,6 +5869,8 @@ export interface SubstanceUseAssessment {
     performedBy: string;
     performedAt: Date;
     details?: string;
+    /** SUMMARY_APPROVED: the doctor's approval of the clinical summary (owner 30 Dec 2026). */
+    signOff?: { byId: string; byName: string; role?: string; at: string; key: string } | null;
   }>;
   
   // Metadata
