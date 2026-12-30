@@ -22,7 +22,8 @@ import type { HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis' | 'burns' | 'keloid'
   | 'hs' | 'fournier' | 'scalp_tumour' | 'albinism_skin'
   | 'sjs_ten' | 'drug_reaction' | 'abdominal_wound' | 'open_fracture'
-  | 'cleft' | 'congenital_hand' | 'spina_bifida' | 'vaginal_atresia';
+  | 'cleft' | 'congenital_hand' | 'spina_bifida' | 'vaginal_atresia'
+  | 'chronic_leg_ulcer';
 
 /** Module id → handout. */
 export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
@@ -47,6 +48,7 @@ export const CONDITION_HANDOUT_MODULES: Record<string, ConditionHandoutKey> = {
   congenital_hand_review: 'congenital_hand',
   spina_bifida_review: 'spina_bifida',
   vaginal_atresia_review: 'vaginal_atresia',
+  chronic_leg_ulcer_review: 'chronic_leg_ulcer',
 };
 
 /**
@@ -61,6 +63,8 @@ export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, bo
   sjs_ten: true, drug_reaction: true, abdominal_wound: true, open_fracture: true,
   // Stage 3: English wording owner-confirmed 29 Dec 2026.
   cleft: true, congenital_hand: true, spina_bifida: true, vaginal_atresia: true,
+  // Chronic leg ulcer (30 Dec 2026): owner sign-off pending.
+  chronic_leg_ulcer: false,
 };
 
 /** Handouts printed in large print by default (low vision: albinism). The clinician can switch it either way. */
@@ -2195,6 +2199,99 @@ export const CONDITION_TEXT: Record<ConditionHandoutKey, Record<HandoutLanguage,
         'zubar jini mai yawa',
         'zazzaɓi ko fitar ruwa mai wari',
         'fitsari ko bayan gida yana fitowa ta farji',
+      ],
+    },
+  },
+  // Chronic leg ulcer, any cause (30 Dec 2026): English wording owner sign-off pending.
+  chronic_leg_ulcer: {
+    en: {
+      title: 'Looking after your leg ulcer',
+      what: 'You have a sore on your leg that has not healed. Leg ulcers have many causes: poor veins, poor blood flow, diabetes, sickle cell, infection and, rarely, skin cancer. We are finding the cause, because the right treatment depends on it.',
+      care: [
+        'Keep the dressing, bandage or stocking on as the nurse told you. Do not take it off or change it yourself.',
+        'Do the tests we asked for, including any blood test, scan or small skin sample (biopsy).',
+        'Do not put herbs, powders, hot water or anything else on the sore.',
+        'Eat well, and take your medicines as prescribed, including for diabetes or blood pressure.',
+        'Keep every review so we can measure the sore and change the treatment if it is not healing.',
+      ],
+      danger: [
+        'your toes go blue, white, cold or numb, especially under a bandage',
+        'much worse pain, or pain in the leg at night or at rest',
+        'redness that spreads around the sore, or a fever',
+        'the sore gets bigger, bleeds easily or smells bad',
+        'a new lump or raised edge grows in or around the sore',
+      ],
+    },
+    pcm: {
+      title: 'How to take care of the sore for your leg',
+      what: 'Sore dey your leg wey never heal. Leg sore get many causes: bad vein, poor blood flow, diabetes, sickle cell, infection and, sometimes, skin cancer. We dey find wetin cause am, because the correct treatment depend on am.',
+      care: [
+        'Leave the dressing, bandage or stocking as nurse talk. No remove am or change am by yourself.',
+        'Do the test wey we ask, plus any blood test, scan or small piece of skin (biopsy).',
+        'No put herbs, powder, hot water or any other thing for the sore.',
+        'Chop well, and take your medicine as we write am, plus the one for diabetes or BP.',
+        'Come for every review so we go measure the sore and change the treatment if e no dey heal.',
+      ],
+      danger: [
+        'your toe dey blue, white, cold or numb, especially under bandage',
+        'pain wey don worse well well, or pain for leg for night or when you rest',
+        'redness wey dey spread around the sore, or fever',
+        'the sore dey big pass before, e dey bleed easily or e dey smell',
+        'new lump or raised edge dey grow inside or around the sore',
+      ],
+    },
+    ig: {
+      title: 'Otú ị ga-esi lekọta ọnya ụkwụ gị',
+      what: "I nwere ọnya n'ụkwụ gị nke na-agwọbeghị. Ọnya ụkwụ nwere ọtụtụ ihe na-akpata ya: akwara na-adịghị mma, ọbara anaghị eru nke ọma, ọrịa shuga, sickle cell, ọrịa nje na, mgbe ụfọdụ, kansa akpụkpọ. Anyị na-achọpụta ihe kpatara ya, n'ihi na ọgwụgwọ ziri ezi dabere na ya.",
+      care: [
+        "Hapụ ihe nkedo, bandeeji ma ọ bụ sọks otú nọọsụ kwuru. Ewepụla ya ma ọ bụ gbanwee ya n'onwe gị.",
+        'Mee nyocha anyị rịọrọ, gụnyere nyocha ọbara, foto ime ahụ ma ọ bụ obere akpụkpọ (biopsy).',
+        "Etinyela ọgwụ ọdịnala, ntụ ntụ, mmiri ọkụ ma ọ bụ ihe ọzọ n'ọnya ahụ.",
+        'Rie nri nke ọma, ma ṅụọ ọgwụ gị otú e dere ya, gụnyere nke ọrịa shuga ma ọ bụ ọbara mgbali elu.',
+        'Bịa maka nyocha ọ bụla ka anyị tụọ ọnya ahụ ma gbanwee ọgwụgwọ ma ọ bụrụ na ọ naghị agwọ.',
+      ],
+      danger: [
+        "mkpịsị ụkwụ gị na-acha anụnụ anụnụ, ọcha, ajụ oyi ma ọ bụ nwụrụ ahụ, karịsịa n'okpuru bandeeji",
+        "ụfụ ka njọ nke ukwuu, ma ọ bụ ụfụ n'ụkwụ n'abalị ma ọ bụ mgbe ị na-ezu ike",
+        'ọbara ọbara na-agbasa gburugburu ọnya ahụ, ma ọ bụ ahụ ọkụ',
+        'ọnya ahụ na-ebuwanye ibu, na-agba ọbara ngwa ngwa ma ọ bụ na-esi ísì ọjọọ',
+        "akpụ ọhụrụ ma ọ bụ ọnụ ọnya bilitere elu na-eto n'ime ma ọ bụ gburugburu ọnya ahụ",
+      ],
+    },
+    yo: {
+      title: 'Bí o ṣe máa tọ́jú egbò ẹsẹ̀ rẹ',
+      what: 'O ní egbò ní ẹsẹ̀ rẹ tí kò jinná. Egbò ẹsẹ̀ ní ọ̀pọ̀ ohun tó ń fà á: iṣan tí kò ṣiṣẹ́ dáadáa, ẹ̀jẹ̀ tí kò ṣàn dáadáa, àtọ̀gbẹ, sickle cell, àkóràn àti, nígbà míì, jẹjẹrẹ awọ. A ń wá ohun tó fà á, nítorí ìtọ́jú tó tọ́ dá lé e lórí.',
+      care: [
+        'Fi aṣọ ọgbẹ́, bándéèjì tàbí ìbọ̀sẹ̀ sílẹ̀ bí nọ́ọ̀sì ṣe sọ. Má ṣe bọ́ ọ tàbí pààrọ̀ rẹ̀ fúnra rẹ.',
+        'Ṣe àwọn àyẹ̀wò tí a béèrè, títí kan àyẹ̀wò ẹ̀jẹ̀, àwòrán inú ara tàbí ẹ̀yà awọ kékeré (biopsy).',
+        'Má ṣe fi egbòogi ìbílẹ̀, lúbúlúbú, omi gbígbóná tàbí ohunkóhun míì sí egbò náà.',
+        'Jẹun dáadáa, kí o sì lo oògùn rẹ bí a ṣe kọ ọ́, títí kan ti àtọ̀gbẹ tàbí ẹ̀jẹ̀ ríru.',
+        'Wá fún gbogbo àyẹ̀wò kí a lè wọn egbò náà kí a sì yí ìtọ́jú padà tí kò bá ń jinná.',
+      ],
+      danger: [
+        'ọmọ ìka ẹsẹ̀ rẹ di aláwọ̀ búlúù, funfun, tutù tàbí kú, pàápàá lábẹ́ bándéèjì',
+        'ìrora tó burú sí i gidigidi, tàbí ìrora ẹsẹ̀ ní òru tàbí nígbà ìsinmi',
+        'pupa tó ń tàn yí egbò náà ká, tàbí ibà',
+        'egbò náà ń tóbi sí i, ó ń ṣẹ̀jẹ̀ ní ìrọ̀rùn tàbí ó ń rùn',
+        'kókó tuntun tàbí etí tó ga sókè ń hù nínú tàbí yí egbò náà ká',
+      ],
+    },
+    ha: {
+      title: 'Yadda za ka kula da gyambon ƙafarka',
+      what: 'Kana da gyambo a ƙafarka wanda bai warke ba. Gyambon ƙafa yana da dalilai da yawa: jijiyoyin da ba su aiki da kyau, rashin isasshen gudun jini, ciwon sukari, sikila, kamuwa da cuta da kuma, wani lokaci, ciwon dajin fata. Muna neman dalilin, domin magani mai kyau ya dogara da shi.',
+      care: [
+        'Bar bandeji, kayan rufe gyambo ko safa kamar yadda nas ta faɗa. Kada ka cire shi ko ka canza shi da kanka.',
+        'Yi gwaje-gwajen da muka nema, har da gwajin jini, hoton ciki ko ɗan guntun fata (biopsy).',
+        'Kada ka sa magungunan gargajiya, gari, ruwan zafi ko wani abu a kan gyambon.',
+        'Ci abinci mai kyau, kuma sha magungunanka yadda aka rubuta, har da na ciwon sukari ko hawan jini.',
+        'Zo don kowace dubawa domin mu auna gyambon mu canza magani idan ba ya warkewa.',
+      ],
+      danger: [
+        'yatsun ƙafarka sun yi shuɗi, fari, sanyi ko sun mutu, musamman a ƙarƙashin bandeji',
+        'ciwo da ya ƙara tsanani sosai, ko ciwon ƙafa da dare ko lokacin hutu',
+        'ja da ke yaɗuwa kewaye da gyambon, ko zazzaɓi',
+        'gyambon yana ƙara girma, yana zubar da jini da sauƙi ko yana wari',
+        'sabon kumburi ko gefe mai tasowa yana girma a ciki ko kewaye da gyambon',
       ],
     },
   },
