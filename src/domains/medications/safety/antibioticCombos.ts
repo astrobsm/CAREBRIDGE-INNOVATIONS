@@ -1,6 +1,10 @@
 /**
- * Antimicrobial combinations (owner 30 Dec 2026). Pure. DRAFT until the owner
- * confirms the rules (ANTIBIOTIC_COMBOS_CONFIRMED).
+ * Antimicrobial combinations (owner 30 Dec 2026). Pure. Owner-confirmed
+ * 31 Dec 2026 (ANTIBIOTIC_COMBOS_CONFIRMED): major pairs stay red; QTc limits,
+ * the drug-level rule, the cover lists, sepsis, newborn calcium, rifampicin,
+ * the new medicines and the wording as built. A protocol combination is only
+ * drugs a review gives TOGETHER (one regimen); alternatives are checked
+ * normally.
  *
  * When two or more medicines run together and at least one is an
  * antimicrobial, four kinds of finding:
@@ -43,8 +47,8 @@ import { HAND_BASIS, handAntibiotics, type HandAbxInput, type HandInfectionType 
 import { TENDON_ABX_BASIS, tendonAntibiotics, type TendonAbxInput } from '../../clinical/procedureReview/procedures/limb_hand_burns/tendonAntibiotics';
 import { antibioticOf, type AbxFacts, type AbxLine } from './antibioticRules';
 
-/** Not yet confirmed by the owner: combination findings show "Draft rules". */
-export const ANTIBIOTIC_COMBOS_CONFIRMED = false;
+/** Owner-confirmed 31 Dec 2026: no "Draft rules" badge. */
+export const ANTIBIOTIC_COMBOS_CONFIRMED = true;
 
 const dateText = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 
@@ -102,6 +106,15 @@ function* bools(n: number): Generator<boolean[]> {
   for (let m = 0; m < 1 << n; m++) yield Array.from({ length: n }, (_, i) => !!(m & (1 << i)));
 }
 
+/** A line offered as an alternative ("Option: …", "Or …", "Alternative: …"), not given with the rest. */
+const ALTERNATIVE = /^\s*(option|or|alternative|alternatively|instead)\b/i;
+
+/**
+ * The prescriptions of ONE regimen: the engines return one regimen per set of
+ * answers (an allergy or another setting is another call, so another set).
+ * Lines worded as alternatives are left out (owner 31 Dec 2026: only drugs
+ * given together are a protocol combination).
+ */
 function rxLinesOf(c: PlanContribution | null): RuleLine[] {
   if (!c) return [];
   const groups: Array<RuleLine[] | undefined> = [
@@ -109,7 +122,7 @@ function rxLinesOf(c: PlanContribution | null): RuleLine[] {
     ...Object.values(c.problem ?? {}),
     ...(c.problems ?? []).flatMap(p => Object.values(p.lines)),
   ];
-  return groups.flatMap(g => g ?? []).filter(l => !!l.rx);
+  return groups.flatMap(g => g ?? []).filter(l => !!l.rx && !ALTERNATIVE.test(l.text));
 }
 
 const BASES = [CELLULITIS_BASIS, HAND_BASIS, TENDON_ABX_BASIS, 'IWGDF/IDSA 2023'];

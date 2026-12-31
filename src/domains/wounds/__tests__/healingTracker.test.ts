@@ -16,8 +16,8 @@ const wound = { id: 'w-1', patientId: 'pt-a', status: 'active' as const };
 const ids = (r: ReturnType<typeof trackWound>) => r.flags.map(f => f.id);
 
 describe('healing tracker', () => {
-  it('is DRAFT until the owner confirms it', () => {
-    expect(HEALING_TRACKER_CONFIRMED).toBe(false);
+  it('is owner-confirmed (31 Dec 2026)', () => {
+    expect(HEALING_TRACKER_CONFIRMED).toBe(true);
   });
 
   it('uses the traced area, else length x width (marked), oldest first', () => {

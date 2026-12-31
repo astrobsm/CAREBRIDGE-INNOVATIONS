@@ -65,6 +65,25 @@ describe('protocol combinations come from the condition reviews', () => {
     expect(protocolFor(['amoxicillin_clavulanate', 'meropenem'])).toBeUndefined();
   });
 
+  it('only drugs a review gives together count (owner 31 Dec 2026); alternatives are checked normally', () => {
+    // Cellulitis by mouth: cloxacillin, or co-amoxiclav for the face, or clindamycin with a penicillin allergy — never together.
+    expect(protocolFor(['cloxacillin', 'amoxicillin_clavulanate'])).toBeUndefined();
+    expect(protocolFor(['cloxacillin', 'clindamycin'])).toBeUndefined();
+    expect(protocolFor(['amoxicillin_clavulanate', 'clindamycin'])).toBeUndefined();
+    // Every protocol set is one regimen of one engine call, so no set holds two penicillins offered as alternatives.
+    for (const p of protocolCombinations()) {
+      expect(p.keys.filter(k => ['cloxacillin', 'flucloxacillin', 'amoxicillin_clavulanate'].includes(k)).length, p.keys.join('+')).toBeLessThan(2);
+    }
+    // Given together anyway: the duplicate is a normal finding, not a protocol note.
+    const flags = comboFlags([L('Cloxacillin', 'oral'), L('Co-amoxiclav', 'oral')], facts());
+    expect(flags.length).toBeGreaterThan(0);
+    expect(flags.every(f => !/^Protocol combination/.test(f.message))).toBe(true);
+    // The cellulitis / necrotising red-flag regimen given together stays a protocol combination.
+    const red = comboFlags([L('Ceftriaxone'), L('Metronidazole'), L('Clindamycin')], facts());
+    expect(red.some(f => /^Protocol combination/.test(f.message))).toBe(true);
+    expect(red.every(f => f.severity === 'info' || !/^Protocol combination/.test(f.message))).toBe(true);
+  });
+
   it('shows a protocol combination as a note: no warning, no reason needed', () => {
     const flags = comboFlags([L('Ceftriaxone'), L('Metronidazole'), L('Clindamycin')], facts());
     expect(flags.length).toBeGreaterThan(0);
@@ -241,7 +260,7 @@ describe('the prescription form', () => {
 });
 
 describe('draft status', () => {
-  it('the combination rules are DRAFT until the owner confirms them', () => {
-    expect(ANTIBIOTIC_COMBOS_CONFIRMED).toBe(false);
+  it('the combination rules are owner-confirmed (31 Dec 2026)', () => {
+    expect(ANTIBIOTIC_COMBOS_CONFIRMED).toBe(true);
   });
 });

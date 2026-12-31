@@ -19,7 +19,7 @@ import type { MealPlanRequest, WeeklyMealPlan } from '../../../nutrition/planner
 import {
   feedingSections, feedingSummary, formulaWeek, tubeDayLines, tubeDayOf, tubeFeedOf, type FeedingSection,
 } from '../../../nutrition/planner/feeding';
-import { CHILD_BANDS_DRAFT_NOTE } from '../../../nutrition/engine/childEnergyBands';
+import { CHILD_BANDS_NOTE } from '../../../nutrition/engine/childEnergyBands';
 import { checkDay, type ScuDayCheck } from '../../../wounds/sickleUlcer/mealDays';
 import type { EncounterAnswers } from '../../data/encounterModel';
 import type { ConditionMeals } from './nutrition';
@@ -59,7 +59,7 @@ export interface ConditionMealRun {
   days: DayPlan[];
   /** Set for an NG or PEG tube: the days are the food to blend, or the feeds. */
   tube?: ConditionTubePlan;
-  /** Set for a child: the child energy bands are still DRAFT. */
+  /** Set for a child: the child bands note, plus the choking note under 5 (owner-confirmed 31 Dec 2026). */
   childNote?: string;
   checks: ScuDayCheck[];
   aimKcal: number;
@@ -113,7 +113,7 @@ export function conditionMealRun(m: ConditionMeals): ConditionMealRun | null {
   return {
     days, checks: days.map(d => checkDay(d, m.kcal!, m.proteinG!)),
     ...(tube ? { tube } : {}),
-    ...(m.child ? { childNote: CHILD_BANDS_DRAFT_NOTE } : {}),
+    ...(m.child || m.chokingNote ? { childNote: [m.child ? CHILD_BANDS_NOTE : null, m.chokingNote ?? null].filter(Boolean).join(' ') } : {}),
     aimKcal, aimProtein, proteinRange: m.proteinG as [number, number],
     plan, request: run.request,
     weightKg: m.weightKg ?? null, heightCm: m.heightCm ?? null,

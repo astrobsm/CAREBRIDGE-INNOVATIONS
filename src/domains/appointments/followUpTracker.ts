@@ -13,6 +13,12 @@
  *     frequencies ("ward") are not tracked; a "recall" with a due day is
  *     listed as "to confirm".
  *   - discharge summaries: their follow-up appointments (scheduledDate).
+ *   - operations (owner 31 Dec 2026): the post-op visits of the surgery's
+ *     follow-up plan (Surgery.followUpPlan, built and booked by the surgery
+ *     journey: journey/followUpPlan.ts + followUpBooking.ts). Each item with a
+ *     planned date is tracked; a visit already booked in the diary is shown
+ *     as booked; a recall is "to confirm"; cancelled or stopped items are not
+ *     listed.
  *
  * When a visit counts as attended: the patient has any later encounter (a
  * clinic note, a review, a ward round note…) or a diary appointment that was
@@ -22,13 +28,13 @@
  * missed is missed.
  *
  * Nothing is ever sent: the WhatsApp message is opened for staff to send.
- * DRAFT until the owner confirms the rules and wording (FOLLOW_UP_TRACKER_CONFIRMED).
+ * Owner-confirmed 31 Dec 2026 (all PR #308 items, plus the post-op visits).
  */
 import { format } from 'date-fns';
 import type { FollowUpVisit } from '../clinical/procedureReview/types';
 
-/** Not yet confirmed by the owner: the tracker shows a "Draft rules" badge. */
-export const FOLLOW_UP_TRACKER_CONFIRMED = false;
+/** Owner-confirmed 31 Dec 2026: no "Draft rules" badge. */
+export const FOLLOW_UP_TRACKER_CONFIRMED = true;
 
 export const FOLLOW_UP_RULES = {
   /** A visit more than this many days late is "missed" (owner, 30 Dec 2026). */
@@ -69,6 +75,23 @@ export interface DischargeSource {
   }>;
 }
 
+/** An operation's post-op follow-up plan (Surgery.followUpPlan), as the tracker reads it. */
+export interface OperationSource {
+  surgeryId: string;
+  patientId: string;
+  procedureName: string;
+  /** When the operation was done (journey/procedureLink operationDate). */
+  operatedAt: string | Date;
+  items: Array<{
+    key: string;
+    when: string;
+    purpose: string;
+    /** yyyy-MM-dd; undefined until the discharge date is known, or an untimed recall. */
+    dueDate?: string;
+    status: 'booked' | 'pending_discharge' | 'recall' | 'cancelled' | 'stopped';
+  }>;
+}
+
 /** Something that shows the patient came back: an encounter or an attended diary appointment. */
 export interface VisitEvent {
   patientId: string;
@@ -82,8 +105,10 @@ export type FollowUpGroup = 'missed' | 'today' | 'week';
 export interface FollowUpItem {
   key: string;
   patientId: string;
-  source: 'review' | 'discharge';
+  source: 'review' | 'discharge' | 'operation';
   sourceId: string;
+  /** An operation's visit already booked in the diary. */
+  booked?: boolean;
   /** "Venous leg ulcer review" or "Discharge: Plastic surgery clinic". */
   what: string;
   purpose: string;
@@ -146,6 +171,8 @@ const USABLE_STATUS = new Set(['pending_review', 'signed']);
 export function followUpItems(input: {
   reviews: ReviewSource[];
   discharges: DischargeSource[];
+  /** Operations' post-op visits (owner 31 Dec 2026). */
+  operations?: OperationSource[];
   events: VisitEvent[];
   now?: Date;
 }): FollowUpItem[] {
@@ -195,6 +222,28 @@ export function followUpItems(input: {
         key: `dc:${d.id}:${a.id}`, patientId: d.patientId, source: 'discharge', sourceId: d.id,
         what: `Discharge follow-up${where ? `: ${where}` : ''}`, purpose: a.instructions?.trim() || 'Review after discharge',
         due: format(due, 'yyyy-MM-dd'), daysLate, group, wound: /wound|dressing|burn|graft|ulcer/i.test(`${where} ${a.instructions ?? ''}`),
+      });
+    }
+  }
+
+  // Operations: the post-op visits of each surgery's follow-up plan (the surgery journey's own schedule).
+  for (const o of input.operations ?? []) {
+    const operated = toDate(o.operatedAt);
+    if (!operated) continue;
+    for (const v of o.items) {
+      if (v.status === 'cancelled' || v.status === 'stopped' || !v.dueDate) continue;
+      const [y, m, d] = v.dueDate.split('-').map(Number);
+      const due = new Date(y, (m ?? 1) - 1, d ?? 1);
+      if (Number.isNaN(due.getTime()) || attended(input.events, o.patientId, operated, due)) continue;
+      const daysLate = dayDiff(now, due);
+      const group = groupOf(daysLate);
+      if (!group) continue;
+      out.push({
+        key: `op:${o.surgeryId}:${v.key}`, patientId: o.patientId, source: 'operation', sourceId: o.surgeryId,
+        what: `After the operation: ${o.procedureName}${v.when ? ` (${v.when})` : ''}`, purpose: v.purpose || 'Post-operative review',
+        due: format(due, 'yyyy-MM-dd'), daysLate, group,
+        ...(v.status === 'recall' ? { toConfirm: true } : {}), ...(v.status === 'booked' ? { booked: true } : {}),
+        wound: /wound|dressing|graft|flap|burn|ulcer|suture|stitch|drain/i.test(`${o.procedureName} ${v.purpose}`),
       });
     }
   }

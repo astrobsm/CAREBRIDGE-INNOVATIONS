@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   dueText, FOLLOW_UP_RULES, FOLLOW_UP_TRACKER_CONFIRMED, followUpItems, followUpMessage, scheduledDays,
-  type DischargeSource, type ReviewSource, type VisitEvent,
+  type DischargeSource, type OperationSource, type ReviewSource, type VisitEvent,
 } from '../followUpTracker';
 
 const NOW = new Date(2026, 11, 30, 10, 0); // 30 Dec 2026, local
@@ -18,8 +18,8 @@ const review = (over: Partial<ReviewSource> = {}): ReviewSource => ({
 });
 
 describe('follow-up tracker: condition reviews', () => {
-  it('is DRAFT until the owner confirms it', () => {
-    expect(FOLLOW_UP_TRACKER_CONFIRMED).toBe(false);
+  it('is owner-confirmed (31 Dec 2026)', () => {
+    expect(FOLLOW_UP_TRACKER_CONFIRMED).toBe(true);
   });
 
   it('lists a visit due today from the review schedule', () => {
@@ -129,5 +129,45 @@ describe('follow-up tracker: WhatsApp message', () => {
     expect(msg).toMatch(/^Dear there,/);
     expect(msg).toMatch(/did not see you/);
     expect(msg).not.toMatch(/dressing/);
+  });
+});
+
+describe('follow-up tracker: post-op visits from the operation (owner 31 Dec 2026)', () => {
+  const ymdAgo = (days: number) => { const d = new Date(2026, 11, 30 - days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const op = (items: OperationSource['items'], over: Partial<OperationSource> = {}): OperationSource => ({
+    surgeryId: 'sx-1', patientId: 'pt-d', procedureName: 'Split skin graft, leg', operatedAt: ago(20), items, ...over,
+  });
+  const item = (over: Partial<OperationSource['items'][number]> = {}): OperationSource['items'][number] => ({
+    key: 'v1', when: '1 week', purpose: 'Wound check and dressing', dueDate: ymdAgo(0), status: 'pending_discharge', ...over,
+  });
+
+  it('lists a post-op visit due today from the surgery follow-up plan', () => {
+    const [it0] = followUpItems({ reviews: [], discharges: [], operations: [op([item()])], events: [], now: NOW });
+    expect(it0).toMatchObject({ source: 'operation', sourceId: 'sx-1', group: 'today', due: ymdAgo(0), wound: true });
+    expect(it0.what).toBe('After the operation: Split skin graft, leg (1 week)');
+    expect(it0.booked).toBeUndefined();
+  });
+
+  it('a visit booked in the diary shows as booked; a recall is to confirm', () => {
+    const items = followUpItems({
+      reviews: [], discharges: [], events: [], now: NOW,
+      operations: [op([item({ status: 'booked' }), item({ key: 'v2', status: 'recall', dueDate: ymdAgo(-3) })])],
+    });
+    expect(items.find(i => i.key === 'op:sx-1:v1')!.booked).toBe(true);
+    expect(items.find(i => i.key === 'op:sx-1:v2')).toMatchObject({ toConfirm: true, group: 'week' });
+  });
+
+  it('attended, cancelled, stopped or undated visits are not listed; a late one is missed', () => {
+    const base = { reviews: [], discharges: [], now: NOW };
+    expect(followUpItems({ ...base, operations: [op([item({ dueDate: ymdAgo(2) })])], events: [{ patientId: 'pt-d', at: ago(2) }] })).toHaveLength(0);
+    expect(followUpItems({ ...base, operations: [op([item({ status: 'cancelled' })])], events: [] })).toHaveLength(0);
+    expect(followUpItems({ ...base, operations: [op([item({ status: 'stopped' })])], events: [] })).toHaveLength(0);
+    expect(followUpItems({ ...base, operations: [op([item({ dueDate: undefined })])], events: [] })).toHaveLength(0);
+    expect(followUpItems({ ...base, operations: [op([item({ dueDate: ymdAgo(6) })])], events: [] })[0]).toMatchObject({ group: 'missed', daysLate: 6 });
+  });
+
+  it('keeps the review and discharge sources alongside', () => {
+    const items = followUpItems({ reviews: [review()], discharges: [], operations: [op([item()])], events: [], now: NOW });
+    expect(items.map(i => i.source).sort()).toEqual(['operation', 'review']);
   });
 });

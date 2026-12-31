@@ -15,8 +15,10 @@
  * team or dietitian, not raised).
  */
 import { woundNutritionTargets } from '../../../nutrition/engine';
-// The child bands are still awaiting sign-off: their note lives with the bands (engine/childEnergyBands.ts).
-import { childAgeBasedKcal, CHILD_BANDS_DRAFT_NOTE as CHILD_BANDS_NOTE, CHILD_BANDS_SOURCE } from '../../../nutrition/engine/childEnergyBands';
+// The child bands (owner-confirmed 31 Dec 2026): their notes live with the bands (engine/childEnergyBands.ts).
+import {
+  childAgeBasedKcal, CHILD_BANDS_NOTE, CHILD_BANDS_SOURCE, CHOKING_AGE_YEARS, CHOKING_AVOID_IDS, CHOKING_NOTE,
+} from '../../../nutrition/engine/childEnergyBands';
 import type { FeedingInput } from '../../../nutrition/engine/types';
 import { tubeFeedOf, type FormulaProduct } from '../../../nutrition/planner/feeding';
 import { WOUND_CKD_WARNING } from '../../../nutrition/engine/burnKidneyProtein';
@@ -51,9 +53,14 @@ export interface ConditionMeals {
   feeding?: FeedingInput | null;
   /** A commercial feed's label values (complete), for the feed volumes. */
   feedProduct?: FormulaProduct | null;
-  /** A child (1 to 17 years): energy from the child bands (awaiting the owner's sign-off). */
+  /** A child (1 to 17 years): energy from the child bands (owner-confirmed 31 Dec 2026). */
   child?: boolean;
+  /** Under 5 years, or age not recorded: the choking note (owner 31 Dec 2026). */
+  chokingNote?: string;
 }
+
+/** Adult targets start at this age (the wound engine's adultFromYears): used for the child protein cap. */
+const ADULT_FROM_YEARS = 18;
 
 /** Nothing by mouth and no tube (owner 31 Dec 2026). */
 export const NO_ORAL_PLAN = 'No oral plan — IV/parenteral nutrition per the team.';
@@ -88,8 +95,10 @@ export function conditionMeals(ctx: PlanContext, i: ConditionInputs, spec: Condi
   const diabetes = spec.diabetes?.(ctx) ?? false;
   const ckd = i.kidney === 'ckd_3' || i.kidney === 'ckd_4_5' || i.kidney === 'dialysis';
   const cond = mealConditions(ctx, i, diabetes);
-  const avoid = mealAvoid(ctx.answers);
   const child = i.ageYears != null && i.ageYears < 18;
+  // Under 5 (owner 31 Dec 2026): whole nuts and hard raw pieces are left out of the week.
+  const underFive = i.ageYears != null && i.ageYears < CHOKING_AGE_YEARS;
+  const avoid = [...new Set([...mealAvoid(ctx.answers), ...(underFive ? CHOKING_AVOID_IDS : [])])];
   const feeding = i.feeding ?? null;
   const fp = i.feedProduct;
   const feedProduct: FormulaProduct | null = fp && fp.kcalPerMl != null && fp.kcalPerMl > 0 && fp.proteinGPerMl != null && fp.proteinGPerMl >= 0
@@ -100,10 +109,12 @@ export function conditionMeals(ctx: PlanContext, i: ConditionInputs, spec: Condi
     ...(avoid.length ? { avoid } : {}), weightKg: i.weightKg, heightCm: i.heightCm,
     ...(feeding ? { feeding, feedProduct } : {}),
     ...(child ? { child: true } : {}),
+    // The age is never assumed: with no age the choking note shows too.
+    ...(underFive || i.ageYears == null ? { chokingNote: CHOKING_NOTE } : {}),
   };
   const no = (withheld: string, kcal: [number, number] | null = null, proteinG: [number, number] | null = null): ConditionMeals =>
     ({ allowed: false, withheld, kcal, proteinG, ...base });
-  if (i.ageYears == null) return no('record the age (from the date of birth).');
+  if (i.ageYears == null) return no(`record the age (from the date of birth). Until it is known: ${CHOKING_NOTE}`);
   if (i.ageYears < 1) return no('under 1 year: the paediatric dietitian plans the feeds against the growth chart.');
   if (i.weightKg == null) {
     return no(child
@@ -132,7 +143,21 @@ export function conditionMeals(ctx: PlanContext, i: ConditionInputs, spec: Condi
     if (!e || !p) return no('the targets could not be set.');
     kcal = [e.low, e.high];
     proteinG = [p.low, p.high];
-    if (child) childWhy = `Child, ${i.ageYears} years, ${i.weightKg} kg: age-based energy ${ageBased} kcal (${CHILD_BANDS_SOURCE}, by age and sex) plus 10–20% while the wound heals, and protein 1.5–2.5 g/kg (practice wound protocol). ${CHILD_BANDS_NOTE}`;
+    let capText = '';
+    if (child) {
+      // Owner 31 Dec 2026: a child's protein never exceeds the adult wound range for the same weight and wound.
+      const adult = woundNutritionTargets({
+        ageYears: ADULT_FROM_YEARS, weightKg: i.weightKg, largeOrDeepWound: spec.largeOrDeepWound?.(ctx) ?? false,
+        ckdNonDialysis: i.kidney === 'ckd_3' || i.kidney === 'ckd_4_5',
+        ...(i.kidney === 'ckd_4_5' ? { ckdStage4to5: true } : i.kidney === 'ckd_3' ? { ckdStage4to5: false } : {}),
+      }).protein.value;
+      if (adult) {
+        const capped: [number, number] = [Math.min(p.low, adult.low), Math.min(p.high, adult.high)];
+        if (capped[0] !== proteinG[0] || capped[1] !== proteinG[1]) capText = `, capped at the adult wound range ${adult.low}–${adult.high} g (owner-confirmed)`;
+        proteinG = capped;
+      }
+    }
+    if (child) childWhy = `Child, ${i.ageYears} years, ${i.weightKg} kg: age-based energy ${ageBased} kcal (${CHILD_BANDS_SOURCE}, by age and sex) plus 10–20% while the wound heals, and protein 1.5–2.5 g/kg (practice wound protocol)${capText}. ${CHILD_BANDS_NOTE}`;
   }
   const why = own && !child ? own.why : childWhy;
   if (own?.withheld) return { ...no(own.withheld, kcal, proteinG), why: own.why };
