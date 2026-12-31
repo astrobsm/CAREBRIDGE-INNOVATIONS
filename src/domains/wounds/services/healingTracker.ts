@@ -99,6 +99,21 @@ function lastSeen(assessments: WoundAssessment[], points: AreaPoint[]): number |
   return best;
 }
 
+/**
+ * The 4-week reading: the measurement nearest day 28 from the first one, no
+ * earlier than day 21, and how much smaller it is (%; negative = bigger).
+ * Null when the first area is 0 or nothing was measured from day 21 on.
+ * Used by trackWound and by the monthly outcome audit.
+ */
+export function fourWeekReading(points: AreaPoint[]): { point: AreaPoint; day: number; pctSmaller: number } | null {
+  const first = points[0];
+  if (!first || !(first.area > 0)) return null;
+  const candidates = points.filter(p => (p.t - first.t) / DAY >= HEALING_TRACKER_RULES.fourWeekEarliestDay);
+  if (!candidates.length) return null;
+  const at4 = candidates.reduce((a, b) => (Math.abs((a.t - first.t) / DAY - 28) <= Math.abs((b.t - first.t) / DAY - 28) ? a : b));
+  return { point: at4, day: Math.round((at4.t - first.t) / DAY), pctSmaller: ((first.area - at4.area) / first.area) * 100 };
+}
+
 const round = (n: number) => Math.round(n);
 const cm2 = (n: number) => `${n >= 10 ? n.toFixed(0) : n.toFixed(1)} cm²`;
 
@@ -138,11 +153,10 @@ export function trackWound(
   }
 
   // Less than 40% smaller at 4 weeks: the measurement nearest day 28, from day 21 on.
-  if (first && first.area > 0) {
-    const candidates = points.filter(p => (p.t - first.t) / DAY >= R.fourWeekEarliestDay);
-    if (candidates.length) {
-      const at4 = candidates.reduce((a, b) => (Math.abs((a.t - first.t) / DAY - 28) <= Math.abs((b.t - first.t) / DAY - 28) ? a : b));
-      const pct = ((first.area - at4.area) / first.area) * 100;
+  {
+    const reading = fourWeekReading(points);
+    if (reading) {
+      const pct = reading.pctSmaller;
       if (pct < R.reductionPctBy4Weeks) {
         row.flags.push({ id: 'under_40_at_4wk', level: 'amber', text: `${pct >= 0 ? `Only ${round(pct)}% smaller` : `${round(-pct)}% bigger`} at about 4 weeks (expected ${R.reductionPctBy4Weeks}%): review the cause, infection, offloading or compression, nutrition and blood supply` });
       }
