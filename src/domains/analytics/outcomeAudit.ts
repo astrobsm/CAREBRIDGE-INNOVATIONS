@@ -16,14 +16,15 @@
  * with the reason; it never shows 0 for "we don't know". Hospital numbers only:
  * no names leave this module. Pure: no database (outcomeAuditData.ts loads).
  *
- * DRAFT until the owner confirms the definitions (OUTCOME_AUDIT_CONFIRMED).
+ * Owner-confirmed 31 Dec 2026 (all PR #313 items; an amputation with no level
+ * recorded is its own line, counted as neither major nor minor).
  */
 import { areaPoints, fourWeekReading, HEALING_TRACKER_RULES } from '../wounds/services/healingTracker';
 import { chronicityOf } from '../../data/woundClassification';
 import type { MonitoredWound, WoundAssessment } from '../wounds/monitorTypes';
 
-/** Not yet confirmed by the owner: the report shows a "Draft definitions" badge. */
-export const OUTCOME_AUDIT_CONFIRMED = false;
+/** Owner-confirmed 31 Dec 2026: no "Draft definitions" badge, no DRAFT line in the exports. */
+export const OUTCOME_AUDIT_CONFIRMED = true;
 
 export const OUTCOME_AUDIT_RULES = {
   /** Readmission window after a discharge, days. */
@@ -116,12 +117,12 @@ export interface WoundOutcomeRow {
 
 export interface CaseRow { date: string; hospitalNumber: string; detail: string }
 
-export type MeasureId = 'ssi' | 'return_to_theatre' | 'graft_loss' | 'amputation_major' | 'amputation_minor' | 'readmission_30d' | 'death';
+export type MeasureId = 'ssi' | 'return_to_theatre' | 'graft_loss' | 'amputation_major' | 'amputation_minor' | 'amputation_level_unknown' | 'readmission_30d' | 'death';
 
 export interface ComplicationMeasure {
   id: MeasureId;
   label: string;
-  /** How it is counted (DRAFT wording). */
+  /** How it is counted (owner-confirmed wording). */
   definition: string;
   status: 'recorded' | 'not_recorded';
   /** Shown instead of a number when not recorded. */
@@ -214,7 +215,7 @@ function countRows(items: { label: string; month: string }[], months: string[], 
 
 // ── Wound condition ──
 
-/** The audit condition a monitored wound belongs to, from its type, cause and site (DRAFT grouping). */
+/** The audit condition a monitored wound belongs to, from its type, cause and site (owner-confirmed grouping). */
 export function woundCondition(w: Pick<MonitoredWound, 'woundType' | 'etiology' | 'cause' | 'label' | 'anatomicalLocation' | 'woundChronicity'>): WoundCondition {
   const text = [w.woundType, w.etiology, w.cause, w.label].map(tidy).join(' ').toLowerCase();
   if (/sickle/.test(text)) return 'sickle';
@@ -274,7 +275,7 @@ const MAJOR_LEVELS = new Set(['bka', 'through_knee', 'aka']);
 const MAJOR_TEXT = /above[- ]?knee|below[- ]?knee|through[- ]?knee|\bAKA\b|\bBKA\b|trans-?femoral|trans-?tibial|knee disarticulation|hip disarticulation|hindquarter|forequarter|above[- ]?elbow|below[- ]?elbow|trans-?humeral|trans-?radial|shoulder disarticulation|elbow disarticulation|wrist disarticulation|leg amputation|arm amputation|forearm amputation|thigh amputation/i;
 export const AMPUTATION_TEXT = /amput|disarticulat|\bray (resection|excision)\b|\bAKA\b|\bBKA\b/i;
 
-/** Major = through or above the ankle-knee line for the leg (below-knee and higher), forearm or higher for the arm (DRAFT). */
+/** Major = through or above the ankle-knee line for the leg (below-knee and higher), forearm or higher for the arm; Syme is minor (owner, 31 Dec 2026). */
 export function amputationClass(levelOrName: string | undefined | null): 'major' | 'minor' {
   const s = tidy(levelOrName);
   if (MAJOR_LEVELS.has(s)) return 'major';
@@ -397,7 +398,8 @@ export function buildOutcomeAudit(input: AuditInput, range: AuditRange, now: Dat
   {
     const ampOps = completedOps.filter(s => AMPUTATION_TEXT.test(tidy(s.procedureName)));
     const lsAmps = input.limbSalvage.filter(l => l.actualOutcome === 'amputated' && inside(toTime(l.outcomeDate)));
-    const events: { t: number; patientId: string; cls: 'major' | 'minor'; detail: string }[] = ampOps.map(s => ({
+    // A limb salvage amputation with no level recorded is neither major nor minor (owner, 31 Dec 2026).
+    const events: { t: number; patientId: string; cls: 'major' | 'minor' | 'unknown'; detail: string }[] = ampOps.map(s => ({
       t: opDate(s), patientId: s.patientId, cls: amputationClass(s.procedureName), detail: `${tidy(s.procedureName)} (operation)`,
     }));
     for (const l of lsAmps) {
@@ -406,24 +408,24 @@ export function buildOutcomeAudit(input: AuditInput, range: AuditRange, now: Dat
       const matched = allOps.some(s => s.patientId === l.patientId && Math.abs(opDate(s) - t) <= OUTCOME_AUDIT_RULES.amputationMatchDays * DAY);
       if (matched) continue;
       const level = tidy(l.actualAmputationLevel);
-      events.push({ t, patientId: l.patientId, cls: level ? amputationClass(level) : 'minor', detail: `${LEVEL_LABEL[level] ?? (level || 'Level not recorded')} (limb salvage outcome)` });
+      events.push({ t, patientId: l.patientId, cls: level ? amputationClass(level) : 'unknown', detail: `${LEVEL_LABEL[level] ?? (level || 'Level not recorded')} (limb salvage outcome)` });
     }
-    const unknownLevel = lsAmps.filter(l => !tidy(l.actualAmputationLevel)).length;
     const noSource = !completedOps.length && !lsAmps.length;
-    for (const cls of ['major', 'minor'] as const) {
-      const base = {
-        id: (cls === 'major' ? 'amputation_major' : 'amputation_minor') as MeasureId,
-        label: cls === 'major' ? 'Major amputation' : 'Minor amputation',
-        definition: cls === 'major'
-          ? 'Amputation operations in the period at or above below-knee (leg) or forearm (arm), plus limb salvage records marked amputated at those levels with no matching operation.'
-          : 'Amputation operations in the period below the knee-line: toe, ray, forefoot, midfoot or Syme (ankle), and digits; plus matching limb salvage outcomes.',
-      };
+    const AMP: Record<'major' | 'minor' | 'unknown', { id: MeasureId; label: string; definition: string }> = {
+      major: { id: 'amputation_major', label: 'Major amputation',
+        definition: 'Amputation operations in the period at or above below-knee (leg) or forearm (arm), plus limb salvage records marked amputated at those levels with no matching operation.' },
+      minor: { id: 'amputation_minor', label: 'Minor amputation',
+        definition: 'Amputation operations in the period below the knee-line: toe, ray, forefoot, midfoot or Syme (ankle), and digits; plus matching limb salvage outcomes.' },
+      unknown: { id: 'amputation_level_unknown', label: 'Amputation, level not recorded',
+        definition: 'Limb salvage records marked amputated with no level recorded and no matching operation: counted as neither major nor minor. Record the level to place them.' },
+    };
+    for (const cls of ['major', 'minor', 'unknown'] as const) {
+      const base = AMP[cls];
       if (unavailable.has('surgeries')) { complications.push(notRec(base, tableGone('operation'))); continue; }
       if (noSource) { complications.push(notRec(base, `${NOT_RECORDED}: no completed operation or limb salvage outcome in this period.`)); continue; }
       const cases = events.filter(e => e.cls === cls).sort((a, b) => a.t - b.t).map(e => caseOf(e.t, e.patientId, e.detail));
       complications.push({
         ...base, status: 'recorded', count: cases.length, denominator: completedOps.length, denominatorLabel: 'completed operations', pct: null, cases,
-        note: cls === 'minor' && unknownLevel ? `${unknownLevel} limb salvage amputation${unknownLevel === 1 ? ' has' : 's have'} no level recorded and ${unknownLevel === 1 ? 'is' : 'are'} counted as minor.` : undefined,
       });
     }
   }

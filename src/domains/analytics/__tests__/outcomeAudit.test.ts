@@ -202,11 +202,13 @@ describe('complications', () => {
     ];
     const m = byId(inp);
     expect(m.amputation_major).toMatchObject({ count: 1, denominator: 3 });
-    expect(m.amputation_minor.count).toBe(3);
+    expect(m.amputation_minor.count).toBe(2);
     expect(m.amputation_minor.cases.map(c => c.detail)).toEqual([
-      'Toe amputation (operation)', 'Transmetatarsal (limb salvage outcome)', 'Level not recorded (limb salvage outcome)',
+      'Toe amputation (operation)', 'Transmetatarsal (limb salvage outcome)',
     ]);
-    expect(m.amputation_minor.note).toContain('1 limb salvage amputation has no level recorded');
+    // No level recorded: its own line, neither major nor minor (owner, 31 Dec 2026).
+    expect(m.amputation_level_unknown).toMatchObject({ count: 1, label: 'Amputation, level not recorded' });
+    expect(m.amputation_level_unknown.cases.map(c => c.detail)).toEqual(['Level not recorded (limb salvage outcome)']);
   });
 
   it('readmission within 30 days of a discharge alive', () => {
@@ -254,7 +256,8 @@ describe('export', () => {
     expect(tables.map(t => t.sheet)).toEqual(['Activity', 'Reviews', 'Operations', 'Admissions', 'Wound outcomes', 'Complications', 'Cases', 'Notes']);
     expect(tables.find(t => t.sheet === 'Cases')!.rows[0]).toEqual(['Surgical site infection', '2026-11-02', 'TEST-001', 'Flap: superficial incisional SSI']);
     expect(tables[0].rows.at(-1)![0]).toBe('Total');
-    if (!OUTCOME_AUDIT_CONFIRMED) expect(tables.find(t => t.sheet === 'Notes')!.rows[0][0]).toMatch(/^DRAFT/);
+    expect(OUTCOME_AUDIT_CONFIRMED).toBe(true); // owner-confirmed 31 Dec 2026
+    expect(tables.find(t => t.sheet === 'Notes')!.rows.flat().join(' ')).not.toMatch(/DRAFT/);
   });
 
   it('column letters and CRC-32', () => {
