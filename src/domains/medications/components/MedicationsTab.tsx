@@ -41,6 +41,7 @@ import { resultFlags } from '../safety/resultRules';
 import { useResultFacts } from '../safety/useResultFacts';
 import ResultRxWarnings, { openResultFlags } from '../safety/components/ResultRxWarnings';
 import { abxFlags } from '../safety/antibioticRules';
+import { comboFlags } from '../safety/antibioticCombos';
 import { useAbxFacts } from '../safety/useAbxFacts';
 import { AbxReviewControl, isAbxLine } from '../safety/components/AbxStewardship';
 import { canAdminister } from '../administer';
@@ -118,6 +119,11 @@ export default function MedicationsTab({ patient, prescriptions, admissions }: P
         duration: l.med.duration, startedAt: l.startedAt, indication: l.med.abxIndication,
       })), abxFactsNow);
       for (const f of abx) for (const id of f.lineIds) m.set(id, [...(m.get(id) ?? []), f]);
+      // Antimicrobial combinations (owner 30 Dec 2026, DRAFT): duplicates, toxic pairs, interactions, wrong for the infection.
+      const combos = comboFlags(lines.active.filter(l => !isHeld(l.med)).map(l => ({
+        lineId: `cur:${l.key}`, name: l.med.name, route: l.med.route, indication: l.med.abxIndication,
+      })), abxFactsNow);
+      for (const f of combos) for (const id of f.lineIds) m.set(id, [...(m.get(id) ?? []), f]);
     }
     return m;
   }, [resultFactsNow, abxFactsNow, lines.active]);

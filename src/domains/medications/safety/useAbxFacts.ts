@@ -37,6 +37,9 @@ export function useAbxFacts(patientId: string | undefined, now?: Date): AbxFacts
         .map(v => ({ at: new Date(v.recordedAt).getTime(), value: v.temperature as number })),
       recordText,
       ageYears: typeof age === 'number' && Number.isFinite(age) ? age : null,
+      dateOfBirth: data.patient?.dateOfBirth ?? null,
+      dobEstimated: !!data.patient?.dobEstimated,
+      sex: data.patient?.gender ?? null,
     }, nowMs != null ? new Date(nowMs) : new Date());
   }, [data, nowMs]);
 }

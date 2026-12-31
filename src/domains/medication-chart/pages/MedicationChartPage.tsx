@@ -53,6 +53,7 @@ import { lineRefOfMed } from '../../medications/withdrawal';
 import { resultFlags } from '../../medications/safety/resultRules';
 import { useResultFacts } from '../../medications/safety/useResultFacts';
 import { abxFlags } from '../../medications/safety/antibioticRules';
+import { comboFlags } from '../../medications/safety/antibioticCombos';
 import { useAbxFacts } from '../../medications/safety/useAbxFacts';
 import { AbxReviewControl, isAbxLine } from '../../medications/safety/components/AbxStewardship';
 import ResultRxWarnings, { openResultFlags } from '../../medications/safety/components/ResultRxWarnings';
@@ -212,7 +213,9 @@ export default function MedicationChartPage() {
         duration: rx?.med.duration, startedAt: rx?.startedAt ?? new Date(now.getTime()), indication: rx?.med.abxIndication,
       };
     }), abxFactsNow);
-    for (const fl of flags) for (const id of fl.lineIds) out.set(id, [...(out.get(id) ?? []), fl]);
+    // Antimicrobial combinations across the charted medicines (owner 30 Dec 2026, DRAFT).
+    const combos = comboFlags(running.map(m => ({ lineId: `mar:${m.id}`, name: m.medicationName, route: m.route, indication: rxLineOfRow(m)?.med.abxIndication })), abxFactsNow);
+    for (const fl of [...flags, ...combos]) for (const id of fl.lineIds) out.set(id, [...(out.get(id) ?? []), fl]);
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [abxFactsNow, currentChart, chartLines, chartPrescriptions, now]);

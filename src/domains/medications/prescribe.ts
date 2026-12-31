@@ -119,7 +119,9 @@ export const mustAcknowledge = (flags: SafetyFlag[]) => flags.filter(MUST_ACKNOW
  */
 export const needsOverride = (f: SafetyFlag) => MUST_ACKNOWLEDGE(f) || f.kind === 'allergy' || f.kind === 'adverse_reaction'
   // A medicine against the latest results (owner 30 Dec 2026): any warning needs the one-line reason; a missing result is information only.
-  || (f.kind === 'lab_result' && f.severity !== 'info');
+  || (f.kind === 'lab_result' && f.severity !== 'info')
+  // An antimicrobial combination (owner 30 Dec 2026): red or amber, continuing needs the one-line reason.
+  || (!!f.abxCombo && f.severity !== 'info');
 export const MIN_REASON = 10;
 export const reasonOk = (r?: string) => (r || '').trim().length >= MIN_REASON;
 

@@ -20,7 +20,8 @@ export type DrugClass =
   | 'corticosteroid' | 'ppi' | 'h2' | 'metformin' | 'sulfonylurea' | 'insulin'
   | 'beta_blocker' | 'ccb' | 'statin' | 'digoxin' | 'amiodarone' | 'theophylline'
   | 'methotrexate' | 'thiopurine' | 'allopurinol' | 'enzyme_inducer' | 'antipsychotic'
-  | 'nitrate' | 'pde5' | 'lithium' | 'contrast' | 'qt';
+  | 'nitrate' | 'pde5' | 'lithium' | 'contrast' | 'qt'
+  | 'antitubercular' | 'hormonal_contraceptive' | 'antiretroviral' | 'calcium_iv';
 
 export interface DrugDef {
   key: string;
@@ -93,6 +94,7 @@ export const DRUGS: DrugDef[] = [
   d('amikacin', 'Amikacin', [], ['aminoglycoside']),
   d('streptomycin', 'Streptomycin', [], ['aminoglycoside']),
   d('vancomycin', 'Vancomycin', ['vancocin'], ['glycopeptide']),
+  d('teicoplanin', 'Teicoplanin', ['targocid'], ['glycopeptide']),
   d('amoxicillin', 'Amoxicillin', ['amoxycillin', 'amoxil'], ['penicillin']),
   d('amoxicillin_clavulanate', 'Co-amoxiclav', ['amoxicillin clavulanate', 'amoxicillin-clavulanate', 'amoxicillin/clavulanate', 'amoxicillin clavulanic acid', 'amoxiclav', 'augmentin', 'clavulin'], ['penicillin']),
   d('ampicillin', 'Ampicillin', ['penbritin'], ['penicillin']),
@@ -125,11 +127,19 @@ export const DRUGS: DrugDef[] = [
   d('metronidazole', 'Metronidazole', ['flagyl', 'metrogyl'], ['nitroimidazole']),
   d('tinidazole', 'Tinidazole', ['fasigyn'], ['nitroimidazole']),
   d('fluconazole', 'Fluconazole', ['diflucan'], ['azole', 'qt']),
+  d('ketoconazole', 'Ketoconazole', ['nizoral'], ['azole']),
+  d('itraconazole', 'Itraconazole', ['sporanox'], ['azole']),
+  d('voriconazole', 'Voriconazole', ['vfend'], ['azole', 'qt']),
   d('clindamycin', 'Clindamycin', ['dalacin'], ['lincosamide']),
   d('doxycycline', 'Doxycycline', ['vibramycin'], ['tetracycline']),
   d('linezolid', 'Linezolid', ['zyvox'], ['maoi']),
   d('nitrofurantoin', 'Nitrofurantoin', ['macrodantin'], []),
   d('rifampicin', 'Rifampicin', ['rifadin', 'rifampin'], ['enzyme_inducer']),
+  d('isoniazid', 'Isoniazid', ['inh'], ['antitubercular']),
+  d('pyrazinamide', 'Pyrazinamide', ['pza'], ['antitubercular']),
+  d('ethambutol', 'Ethambutol', ['myambutol'], []),
+  // Trimethoprim alone (co-trimoxazole above): raises potassium, adds to methotrexate toxicity.
+  d('trimethoprim', 'Trimethoprim', ['monotrim'], []),
   // CNS
   d('fluoxetine', 'Fluoxetine', ['prozac'], ['ssri']),
   d('sertraline', 'Sertraline', ['zoloft', 'lustral'], ['ssri']),
@@ -215,6 +225,26 @@ export const DRUGS: DrugDef[] = [
   d('artesunate', 'Artesunate', []),
   d('hydroxychloroquine', 'Hydroxychloroquine', ['plaquenil'], ['qt']),
   d('chloroquine', 'Chloroquine', ['nivaquine'], ['qt']),
+  // Hormonal contraception (rifampicin makes pills and implants unreliable; the progestogen injection is not affected).
+  d('combined_oral_contraceptive', 'Combined oral contraceptive', ['combined pill', 'combined oral contraceptive pill', 'coc', 'microgynon', 'ethinylestradiol', 'ethinyl estradiol', 'ethinyloestradiol', 'yasmin', 'marvelon', 'logynon'], ['hormonal_contraceptive']),
+  d('progestogen_only_pill', 'Progestogen-only pill', ['mini pill', 'minipill', 'desogestrel', 'cerazette', 'norgeston', 'micronor'], ['hormonal_contraceptive']),
+  d('levonorgestrel', 'Levonorgestrel', ['postinor', 'postinor-2', 'jadelle', 'levonorgestrel implant', 'emergency contraceptive pill'], ['hormonal_contraceptive']),
+  d('etonogestrel_implant', 'Etonogestrel implant', ['implanon', 'nexplanon', 'etonogestrel', 'contraceptive implant'], ['hormonal_contraceptive']),
+  // Antiretrovirals (rifampicin lowers their levels).
+  d('tenofovir_lamivudine_dolutegravir', 'Tenofovir-lamivudine-dolutegravir', ['tld', 'tenofovir lamivudine dolutegravir', 'tenofovir/lamivudine/dolutegravir'], ['antiretroviral']),
+  d('tenofovir', 'Tenofovir', ['tdf', 'tenofovir disoproxil', 'viread', 'truvada', 'tenofovir lamivudine'], ['antiretroviral']),
+  d('lamivudine', 'Lamivudine', ['3tc', 'epivir'], ['antiretroviral']),
+  d('dolutegravir', 'Dolutegravir', ['tivicay', 'dtg'], ['antiretroviral']),
+  d('efavirenz', 'Efavirenz', ['stocrin', 'sustiva', 'efv', 'tenofovir lamivudine efavirenz', 'tle'], ['antiretroviral', 'qt']),
+  d('nevirapine', 'Nevirapine', ['viramune', 'nvp'], ['antiretroviral']),
+  d('lopinavir_ritonavir', 'Lopinavir-ritonavir', ['lopinavir', 'kaletra', 'aluvia', 'lpv/r', 'ritonavir'], ['antiretroviral', 'qt']),
+  d('atazanavir', 'Atazanavir', ['reyataz', 'atazanavir ritonavir', 'atv/r'], ['antiretroviral']),
+  d('zidovudine', 'Zidovudine', ['azt', 'retrovir'], ['antiretroviral']),
+  d('abacavir', 'Abacavir', ['ziagen'], ['antiretroviral']),
+  // IV calcium (ceftriaxone precipitates with calcium in neonates).
+  d('calcium_gluconate', 'Calcium gluconate', ['calcium gluconate 10%', 'ca gluconate'], ['calcium_iv']),
+  d('calcium_chloride', 'Calcium chloride', ['cacl2'], ['calcium_iv']),
+  d('ringers_lactate', 'Ringer’s lactate', ['ringers lactate', "ringer's lactate", 'ringer lactate', 'hartmann', 'hartmanns', "hartmann's solution", 'compound sodium lactate'], ['calcium_iv']),
   d('iodinated_contrast', 'Iodinated contrast', ['contrast', 'contrast medium', 'iv contrast', 'omnipaque', 'iohexol', 'ultravist', 'ct contrast'], ['contrast']),
   d('tranexamic_acid', 'Tranexamic acid', ['cyklokapron', 'txa']),
   d('ferrous_sulfate', 'Ferrous sulphate', ['ferrous sulfate', 'iron tablets', 'fesolate']),
@@ -284,4 +314,6 @@ export const CLASS_LABEL: Partial<Record<DrugClass, string>> = {
   gabapentinoid: 'gabapentinoid', corticosteroid: 'systemic corticosteroid', ppi: 'proton pump inhibitor', h2: 'H2 blocker',
   sulfonylurea: 'sulfonylurea', insulin: 'insulin', beta_blocker: 'beta blocker', ccb: 'calcium channel blocker', statin: 'statin',
   antipsychotic: 'antipsychotic', glycopeptide: 'glycopeptide', azole: 'azole antifungal', tetracycline: 'tetracycline',
+  lincosamide: 'lincosamide', antitubercular: 'anti-tuberculosis', hormonal_contraceptive: 'hormonal contraceptive',
+  antiretroviral: 'antiretroviral', calcium_iv: 'IV calcium',
 };

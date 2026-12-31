@@ -52,8 +52,9 @@ import { effectiveAnswers, isScreenFlag, mergeScreenFlags, screenFlags, type Med
 import { isResultFlag, mergeResultFlags, resultFlags } from '../safety/resultRules';
 import { useResultFacts } from '../safety/useResultFacts';
 import { abxFlags, isAbxFlag } from '../safety/antibioticRules';
+import { comboFitFlags, gradeCombos, isComboFlag, type ComboLine } from '../safety/antibioticCombos';
 import { useAbxFacts } from '../safety/useAbxFacts';
-import { ResultDraftBadge } from '../safety/components/ResultRxWarnings';
+import { ComboDraftBadge, ResultDraftBadge } from '../safety/components/ResultRxWarnings';
 import { AbxDraftBadge } from '../safety/components/AbxStewardship';
 import { confirmNote } from '../safety/gate';
 import { patientFacts as safetyFacts } from '../safety/safetyItems';
@@ -325,15 +326,21 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
   const resultFactsNow = useResultFacts(patient.id);
   // Antibiotic stewardship: a new antibiotic against the latest culture (owner 30 Dec 2026).
   const abxFactsNow = useAbxFacts(patient.id);
+  // Antimicrobial combinations (owner 30 Dec 2026, DRAFT): the interaction checks graded, protocol pairs as notes, and the regimen against the infection.
+  const comboLines = useMemo<ComboLine[]>(() => [
+    ...current.map(l => ({ lineId: `cur:${l.key}`, name: l.med.name || l.med.genericName || '', route: l.med.route, indication: l.med.abxIndication })),
+    ...drafts.filter(d => d.name.trim()).map(d => ({ lineId: `new:${d.id}`, name: d.name, route: d.route })),
+  ], [current, drafts]);
   const flags = useMemo(
     () => mergeResultFlags(
-      mergeScreenFlags(ctx ? prescribeSafety(drafts, current, ctx.basis) : [], screenFlags(safety.result)),
+      mergeScreenFlags(ctx ? gradeCombos(prescribeSafety(drafts, current, ctx.basis), comboLines, abxFactsNow) : [], screenFlags(safety.result)),
       [
+        ...comboFitFlags(comboLines, abxFactsNow).filter(f => f.lineIds.some(id => id.startsWith('new:'))),
         ...(resultFactsNow ? resultFlags(drafts.map(d => ({ lineId: `new:${d.id}`, name: d.name, route: d.route })), resultFactsNow) : []),
         ...(abxFactsNow ? abxFlags(drafts.map(d => ({ lineId: `new:${d.id}`, name: d.name, route: d.route, frequency: d.frequency, instructions: d.instructions, duration: d.duration, startedAt: new Date(abxFactsNow.now) })), abxFactsNow) : []),
       ],
     ),
-    [drafts, current, ctx, safety.result, resultFactsNow, abxFactsNow],
+    [drafts, current, ctx, safety.result, resultFactsNow, abxFactsNow, comboLines],
   );
   // Quick packs: the safety check's answers (saved, or pre-filled from the record), the active admission's
   // diagnosis and Caprini score.
@@ -433,8 +440,8 @@ export default function PrescribeForm({ patient, active, initial, replaces, note
           <section className="space-y-2" aria-label="Safety checks">
             <p className="text-sm font-semibold text-gray-900">Safety checks</p>
             {flags.map(f => (
-              <div key={f.id} className={`rounded-lg border p-2 text-sm ${SEV_STYLE[isResultFlag(f) && f.severity === 'major' ? 'contraindicated' : f.severity]}`} data-testid={isResultFlag(f) ? 'rx-form-result-flag' : undefined}>
-                <p><span className="font-semibold">{isAbxFlag(f) ? (f.severity === 'info' ? 'Antibiotic note' : 'Antibiotic warning') : isResultFlag(f) ? (f.severity === 'info' ? 'Results' : 'Result warning') : SEV_LABEL[f.severity]}{isResultFlag(f) && f.severity !== 'info' && (isAbxFlag(f) ? <AbxDraftBadge /> : <ResultDraftBadge />)}:</span> {f.message}</p>
+              <div key={f.id} className={`rounded-lg border p-2 text-sm ${SEV_STYLE[(isResultFlag(f) || f.abxCombo) && f.severity === 'major' ? 'contraindicated' : f.severity]}`} data-testid={isComboFlag(f) ? 'rx-form-combo-flag' : isResultFlag(f) ? 'rx-form-result-flag' : undefined}>
+                <p><span className="font-semibold">{isComboFlag(f) ? 'Antibiotic combination' : isAbxFlag(f) ? (f.severity === 'info' ? 'Antibiotic note' : 'Antibiotic warning') : isResultFlag(f) ? (f.severity === 'info' ? 'Results' : 'Result warning') : SEV_LABEL[f.severity]}{isComboFlag(f) ? <ComboDraftBadge /> : isResultFlag(f) && f.severity !== 'info' && (isAbxFlag(f) ? <AbxDraftBadge /> : <ResultDraftBadge />)}:</span> {f.message}</p>
                 {f.action && <p className="text-xs mt-0.5">{f.action}</p>}
                 {needsOverride(f) && (
                   <div className="mt-1">
