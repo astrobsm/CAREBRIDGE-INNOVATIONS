@@ -56,11 +56,13 @@ export interface SummaryNote {
 
 export const SUMMARY_NOTE_LEAD = 'Care plan summary. The full review record is kept with the review (Full record).';
 
-export const MEAL_PLAN_POINTER = '7-day meal plan: printed with the care plan summary (Export PDF).';
+/** The note's line when the 7-day meal plan could not be built while signing (the table is otherwise in the note). */
+export const MEAL_PLAN_POINTER = '7-day meal plan: not built while signing; print it with the care plan summary (Export PDF).';
 
 /**
- * The encounter's note fields from the care plan summary. `mealPlanPrinted`:
- * the targets allow a 7-day meal plan, which the note points to rather than copies.
+ * The encounter's note fields from the care plan summary (with its 7-day meal
+ * plan table, owner 30 Dec 2026). `mealPlanPrinted`: the targets allow a meal
+ * plan but it is not in the summary, so the note points to the PDF.
  */
 export function noteFromSummary(doc: ReviewDocument, opts: { mealPlanPrinted?: boolean } = {}): SummaryNote {
   if (opts.mealPlanPrinted) {

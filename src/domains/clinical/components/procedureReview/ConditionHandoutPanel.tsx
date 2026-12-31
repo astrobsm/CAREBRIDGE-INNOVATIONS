@@ -34,7 +34,9 @@ export interface ConditionHandoutPanelProps {
 export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ moduleId, context, plan, excluded, reasons, meals }) => {
   const [language, setLanguage] = useState<HandoutLanguage>('en');
   const [confirmed, setConfirmed] = useState(false);
-  const [withMeals, setWithMeals] = useState(false);
+  // The 7-day meal plan goes with the handout by default when it can be built (owner 30 Dec 2026); untick to leave it out.
+  const [mealsChoice, setWithMeals] = useState<boolean | null>(null);
+  const withMeals = mealsChoice ?? !!meals?.allowed;
   const [largePrint, setLargePrint] = useState(() => { const k = conditionHandoutKey(moduleId); return !!k && CONDITION_HANDOUT_LARGE_PRINT.has(k); });
 
   const cups = useMemo(() => {
@@ -44,11 +46,15 @@ export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ mo
   }, [context, moduleId]);
   const mealKey = meals ? JSON.stringify(meals) : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const mealDays = useMemo(() => (withMeals && meals ? conditionMealPlan(meals)?.days ?? null : null), [withMeals, mealKey]);
+  const mealShown = useMemo(() => (withMeals && meals ? conditionMealPlan(meals) : null), [withMeals, mealKey]);
+  const mealDays = mealShown?.days ?? null;
   const shown = useMemo(() => filterPlan(plan, excluded, '', reasons), [plan, excluded, reasons]);
   const handout = useMemo(
-    () => buildConditionHandout({ moduleId, language, plan: shown, cups, dosesConfirmed: confirmed, mealDays, largePrint }),
-    [moduleId, language, shown, cups, confirmed, mealDays, largePrint],
+    () => buildConditionHandout({
+      moduleId, language, plan: shown, cups, dosesConfirmed: confirmed, mealDays,
+      mealTube: mealShown?.tube ?? null, mealChildNote: mealShown?.childNote ?? null, largePrint,
+    }),
+    [moduleId, language, shown, cups, confirmed, mealDays, mealShown, largePrint],
   );
   if (!handout) return null;
 

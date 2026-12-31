@@ -33,7 +33,8 @@ import type { ReviewDocSection, ReviewDocument, ReviewDocumentInput } from './pd
 import { phaseDefinition } from './phases';
 import { ADDED_RX_HEADING, finalPrescriptions } from './prescriptions';
 import { approvedDressingProtocol, type DressingProtocolRecord } from './dressingProtocol';
-import type { ConditionMeals } from './condition/nutrition';
+import { NO_ORAL_PLAN, type ConditionMeals } from './condition/nutrition';
+import { MEAL_PLAN_DRAFT_NOTE, type ConditionTubePlan } from './condition/mealPlan';
 
 export interface CarePlanSummaryInput extends ReviewDocumentInput {
   review: ReviewDocumentInput['review'] & { dressingProtocol?: DressingProtocolRecord | null };
@@ -42,7 +43,7 @@ export interface CarePlanSummaryInput extends ReviewDocumentInput {
   /** A condition review's nutrition targets (condition/nutrition.ts). */
   meals?: ConditionMeals | null;
   /** The 7-day meal plan built from those targets (ConditionMealPlan's conditionMealPlan). */
-  mealPlan?: { days: DayPlan[]; aimKcal: number; aimProtein: number; proteinRange?: [number, number] } | null;
+  mealPlan?: { days: DayPlan[]; aimKcal: number; aimProtein: number; proteinRange?: [number, number]; tube?: ConditionTubePlan; childNote?: string } | null;
   /**
    * A condition review's latest reviewed results and corrections, as bullets
    * (latestResults.ts latestResultsBullets). Empty or absent: no section.
@@ -236,25 +237,51 @@ export function buildCarePlanSummary(i: CarePlanSummaryInput): ReviewDocument {
   if (held.length) sections.push({ kind: 'plan', title: 'Medicines held', bullets: held.map(p => show(withoutCitations(p.line.text))) });
 
   // 7. Nutrition and the 7-day meal plan.
-  const nutrition = inHeading(picks, /^nutrition/i).filter(p => !(i.mealPlan && /7-day meal plan/i.test(p.line.text)));
+  const nutrition = inHeading(picks, /^nutrition/i).filter(p => !(i.mealPlan && /7-day (meal|tube feeding) plan/i.test(p.line.text)) && !(i.meals?.withheld && p.line.text === NO_ORAL_PLAN));
   const nutritionBullets = nutrition.map(p => { show(p.line.text); return lineOut(p.line); });
   if (i.meals?.allowed && i.meals.kcal && i.meals.proteinG) {
     nutritionBullets.unshift(`Targets: ${i.meals.kcal[0]}-${i.meals.kcal[1]} kcal and ${i.meals.proteinG[0]}-${i.meals.proteinG[1]} g protein a day${i.meals.diabetes ? '; planned for diabetes' : ''}${i.meals.ckd ? '; kidney disease: check potassium and salt with the dietitian' : ''}.`);
+    for (const n of i.meals.conditionNotes ?? []) nutritionBullets.push(n);
   } else if (i.meals && !i.meals.allowed && i.meals.withheld) {
-    nutritionBullets.push(`No 7-day meal plan: ${i.meals.withheld}`);
+    nutritionBullets.push(i.meals.withheld === NO_ORAL_PLAN ? NO_ORAL_PLAN : `No 7-day meal plan: ${i.meals.withheld}`);
   }
   if (nutritionBullets.length || i.mealPlan) sections.push({ kind: 'plan', title: 'Nutrition', bullets: nutritionBullets.length ? nutritionBullets : undefined });
   if (i.mealPlan) {
     // The food and its amount, briefly: "Boiled yam, 225 g" (the household-measure gloss stays on the screen).
     const meal = (d: DayPlan, k: 'breakfast' | 'midMorningSnack' | 'lunch' | 'afternoonSnack' | 'dinner') =>
       d[k].items.map(it => `${it.name.replace(/\s*\([^)]*\)/g, '')}, ${String(it.qty).split(' — ')[0]}`).join('; ') || '-';
-    sections.push({
-      kind: 'plan', title: `7-day meal plan (about ${i.mealPlan.aimKcal} kcal, ${i.mealPlan.proteinRange ? `${i.mealPlan.proteinRange[0]}-${i.mealPlan.proteinRange[1]}` : i.mealPlan.aimProtein} g protein a day)`,
-      table: {
-        headers: ['Day', 'Breakfast', 'Mid-morning', 'Lunch', 'Afternoon', 'Dinner'],
-        rows: i.mealPlan.days.map(d => [`${d.day}\n${d.totalKcal} kcal, ${d.totalProtein} g`, meal(d, 'breakfast'), meal(d, 'midMorningSnack'), meal(d, 'lunch'), meal(d, 'afternoonSnack'), meal(d, 'dinner')]),
-      },
-    });
+    // Draft until the review is signed: signing approves the meal plan (owner 30 Dec 2026).
+    const signedPlan = i.review.status === 'signed';
+    const mp = i.mealPlan;
+    // A child's plan carries the child bands' DRAFT note even after signing (the bands await the owner).
+    const body = [signedPlan ? null : MEAL_PLAN_DRAFT_NOTE, mp.childNote ?? null].filter(Boolean).join(' ');
+    const about = `about ${mp.aimKcal} kcal, ${mp.proteinRange ? `${mp.proteinRange[0]}-${mp.proteinRange[1]}` : mp.aimProtein} g protein a day`;
+    if (mp.tube) {
+      const tube = mp.tube;
+      const blended = (d: DayPlan) => (['breakfast', 'midMorningSnack', 'lunch', 'afternoonSnack', 'dinner'] as const)
+        .flatMap(k => d[k].items.map(it => `${it.name.replace(/\s*\([^)]*\)/g, '')}, ${String(it.qty).split(' — ')[0]}`));
+      sections.push({
+        kind: 'plan', title: `7-day meal plan: ${tube.summary} (${about})`,
+        ...(body ? { body } : {}),
+        table: {
+          headers: ['Day', 'What to give'],
+          rows: mp.days.map((d, n) => [
+            `${d.day}\n${d.totalKcal} kcal, ${d.totalProtein} g`,
+            [...(/blended/.test(tube.summary) ? [`Food to blend for the day: ${blended(d).join('; ') || '-'}`] : []), ...(tube.dayLines[n] ?? [])].join('\n'),
+          ]),
+        },
+      });
+      for (const s of tube.sections) sections.push({ kind: 'plan', title: `Tube feeding: ${s.heading}`, bullets: s.lines });
+    } else {
+      sections.push({
+        kind: 'plan', title: `7-day meal plan (${about})`,
+        ...(body ? { body } : {}),
+        table: {
+          headers: ['Day', 'Breakfast', 'Mid-morning', 'Lunch', 'Afternoon', 'Dinner'],
+          rows: mp.days.map(d => [`${d.day}\n${d.totalKcal} kcal, ${d.totalProtein} g`, meal(d, 'breakfast'), meal(d, 'midMorningSnack'), meal(d, 'lunch'), meal(d, 'afternoonSnack'), meal(d, 'dinner')]),
+        },
+      });
+    }
   }
 
   // 8. Hydration.

@@ -45,6 +45,8 @@ import { buildLatestResults, latestResultsBullets } from './latestResults';
 import { loadLabSources } from '../../patient-record/service';
 import { mergedInvestigations } from '../../patient-record/labs';
 import { conditionMeals } from './condition/nutrition';
+import { conditionMealRun, type ConditionMealRun } from './condition/mealPlan';
+import { saveReviewMealPlan } from './reviewMealPlanRecord';
 import { readConditionInputs } from './condition/inputs';
 
 export type ReviewedEncounter = ClinicalEncounter & { procedureReview: StoredProcedureReview };
@@ -119,12 +121,13 @@ async function computeInputFor(input: SaveReviewInput, user: User, ts: string): 
  * 27 Dec; summaryNote.ts): used once the review is signed. The summary is
  * built from the stored review (its edited plan, follow-up and approved
  * dressing protocol) with the findings read again from its stored answers.
- * The nutrition targets are in the note; the 7-day meal plan is not (it is
- * printed with the summary).
+ * The nutrition targets and the full 7-day meal plan are in the note (owner
+ * 30 Dec 2026); `out.mealRun` hands the week to the caller to save it as a
+ * meal plan record.
  * Null when it cannot be built: the note then keeps the long text, and
  * signing is never blocked by it.
  */
-export async function summaryNoteFields(enc: ReviewedEncounter, user: User): Promise<Partial<ClinicalEncounter> | null> {
+export async function summaryNoteFields(enc: ReviewedEncounter, user: User, out?: { mealRun?: ConditionMealRun | null }): Promise<Partial<ClinicalEncounter> | null> {
   try {
     const r = enc.procedureReview;
     const ci = await computeInputFor({
@@ -134,15 +137,22 @@ export async function summaryNoteFields(enc: ReviewedEncounter, user: User): Pro
     const computed = computeReview(ci);
     const condition = ci.module.condition;
     const meals = condition ? conditionMeals(computed.context, readConditionInputs(computed.context, ci.module.id), condition) : null;
-    // The targets go in the note; the 7-day meal plan itself is printed with the
-    // summary (Export PDF): the planner is too heavy to run while signing on a phone.
+    // The 7-day meal plan is part of the care plan and so of the note (owner 30 Dec 2026).
+    // A planner failure never stops signing: the note then points to the summary PDF.
+    let mealRun: ConditionMealRun | null = null;
+    try { mealRun = meals ? conditionMealRun(meals) : null; } catch (e) { console.warn('[procedure review] meal plan not built at signing', e); }
+    if (out) out.mealRun = mealRun;
+    const mealPlan = mealRun ? {
+      days: mealRun.days, aimKcal: mealRun.aimKcal, aimProtein: mealRun.aimProtein, proteinRange: mealRun.proteinRange,
+      ...(mealRun.tube ? { tube: mealRun.tube } : {}), ...(mealRun.childNote ? { childNote: mealRun.childNote } : {}),
+    } : null;
     // A condition review: the latest reviewed results and corrections at signing (owner 30 Dec).
     const latestResults = condition ? await latestResultsAtSigning(enc.patientId, computed.context) : [];
     const doc = buildCarePlanSummary({
       module: ci.module, phase: r.phase, reading: computed.reading, review: r, patient: ci.pdfPatient, date: new Date(),
-      otherText: r.otherText, meals, mealPlan: null, latestResults,
+      otherText: r.otherText, meals, mealPlan, latestResults,
     });
-    const note = noteFromSummary(doc, { mealPlanPrinted: !!meals?.allowed });
+    const note = noteFromSummary(doc, { mealPlanPrinted: !!meals?.allowed && !mealPlan });
     // Governed reviews: what was marked not applicable / not available, and the declined gaps, with the reasons.
     const fields = ci.module.governance ? composeTemplate(ci.module, r.phase).sections.flatMap(s => s.fields) : [];
     const marked = ci.module.governance ? governanceNotes(r.answers, id => fields.find(f => f.id === id)?.label ?? id) : [];
@@ -266,8 +276,11 @@ export async function submitReview(id: string, version: number | undefined, user
     },
   } as ReviewedEncounter;
   // Signed: the record keeps the care plan summary as the note (the full review stays in procedureReview).
-  if (signed) { const note = await summaryNoteFields(enc, user); if (note) Object.assign(enc, note); }
+  const meal: { mealRun?: ConditionMealRun | null } = {};
+  if (signed) { const note = await summaryNoteFields(enc, user, meal); if (note) Object.assign(enc, note); }
   await write(enc);
+  // Signing approves the review's 7-day meal plan: it is saved as the patient's meal plan (owner 30 Dec 2026).
+  if (signed && meal.mealRun) await saveReviewMealPlan(enc, meal.mealRun, actor);
   void logAuditEvent(user.id, signed ? 'sign' : 'submit', 'clinical_encounters', id, { newValue: { status, version: enc.procedureReview.version } });
   // The linked Limb Salvage assessment follows the review's status (signed → completed).
   await saveLinkedRecords(enc, actor);

@@ -21,6 +21,8 @@ export interface FoodPortion {
   qty: string;   // household measure
   kcal: number;
   protein: number; // grams
+  /** The optimiser's component id (to swap the food out on a re-plan). */
+  id?: string;
 }
 
 export interface Meal {
@@ -53,6 +55,7 @@ const portion = (i: PlanItem): FoodPortion => ({
   qty: i.amount.unit === 'g' ? `${i.amount.label} — ${i.householdMeasure}` : i.amount.label,
   kcal: Math.round(i.kcal),
   protein: Math.round(i.proteinG),
+  id: i.componentId,
 });
 
 const mealOf = (label: string, m: PlanMeal | undefined, extra: PlanItem[] = []): Meal =>
@@ -60,7 +63,21 @@ const mealOf = (label: string, m: PlanMeal | undefined, extra: PlanItem[] = []):
 
 /** The optimiser plan behind generateMealPlan (for callers that want the full plan and its checks). */
 export function optimisedMealPlan(targetKcal: number, targetProtein: number, opts: MealPlanOptions = {}): WeeklyMealPlan | null {
-  const request: MealPlanRequest = {
+  return optimisedMealRun(targetKcal, targetProtein, opts)?.plan ?? null;
+}
+
+/** The optimiser plan with the request that made it (to save it as a meal plan record). */
+export function optimisedMealRun(targetKcal: number, targetProtein: number, opts: MealPlanOptions = {}): { plan: WeeklyMealPlan; request: MealPlanRequest } | null {
+  const request = mealPlanRequestFor(targetKcal, targetProtein, opts);
+  const r = planWeeklyMeals(request);
+  if (r.status === 'draft') return { plan: r.plan, request };
+  if (r.status === 'infeasible') return r.bestEffort ? { plan: r.bestEffort, request } : null;
+  return null;
+}
+
+/** The optimiser request for these targets (a commercial tube feed uses it too: feeding.formulaWeek). */
+export function mealPlanRequestFor(targetKcal: number, targetProtein: number, opts: MealPlanOptions = {}): MealPlanRequest {
+  return {
     patient: {},
     targets: {
       energyKcal: targetKcal, protein: { min: targetProtein, ...(opts.proteinUpper ? { upper: Math.round(opts.proteinUpper) } : {}) },
@@ -71,22 +88,10 @@ export function optimisedMealPlan(targetKcal: number, targetProtein: number, opt
     structure: { days: 7, snacksPerDay: 2, dayLabels: DAYS },
     bestEffort: true,
   };
-  const r = planWeeklyMeals(request);
-  if (r.status === 'draft') return r.plan;
-  if (r.status === 'infeasible') return r.bestEffort ?? null;
-  return null;
 }
 
-/**
- * A 7-day Nigerian meal plan meeting the daily energy and protein targets,
- * with practical household quantities. Targets the optimiser cannot meet
- * within its limits get its best-effort plan (the closest energy and protein
- * it can reach). Returns [] for unusable targets (energy ≤ 0).
- */
-export function generateMealPlan(targetKcal: number, targetProtein: number, opts: MealPlanOptions = {}): DayPlan[] {
-  if (!(targetKcal > 0) || !(targetProtein >= 0)) return [];
-  const plan = optimisedMealPlan(targetKcal, targetProtein, opts);
-  if (!plan) return [];
+/** The optimiser's week as the calculators' day tables. */
+export function dayPlansOf(plan: WeeklyMealPlan): DayPlan[] {
   return plan.days.map(d => {
     const by = (slot: PlanMeal['slot']) => d.meals.find(m => m.slot === slot);
     // Supplements, if any, are listed with the afternoon snack.
@@ -105,4 +110,17 @@ export function generateMealPlan(targetKcal: number, targetProtein: number, opts
       totalProtein: items.reduce((a, i) => a + i.protein, 0),
     };
   });
+}
+
+/**
+ * A 7-day Nigerian meal plan meeting the daily energy and protein targets,
+ * with practical household quantities. Targets the optimiser cannot meet
+ * within its limits get its best-effort plan (the closest energy and protein
+ * it can reach). Returns [] for unusable targets (energy ≤ 0).
+ */
+export function generateMealPlan(targetKcal: number, targetProtein: number, opts: MealPlanOptions = {}): DayPlan[] {
+  if (!(targetKcal > 0) || !(targetProtein >= 0)) return [];
+  const plan = optimisedMealPlan(targetKcal, targetProtein, opts);
+  if (!plan) return [];
+  return dayPlansOf(plan);
 }

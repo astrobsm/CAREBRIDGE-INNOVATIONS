@@ -12,6 +12,7 @@ import type { EncounterAnswers, EncounterSection } from '../../data/encounterMod
 import type { PlanContext } from '../types';
 import { chosen, isOneOf, isYes, hasAny, numOf } from '../core/answers';
 import { YES_NO } from '../core/answers';
+import type { FeedingInput } from '../../../nutrition/engine/types';
 
 const UMOL_PER_MGDL = 88.4;
 
@@ -72,6 +73,40 @@ export function conditionInputSection(moduleId: string): EncounterSection {
         flagWhenTrue: { level: 'amber', reason: 'Unable to eat and drink: fluids by drip and a feeding plan with the dietitian.' },
       },
       { id: f('fluid_limit'), label: "Doctor's daily fluid limit, if one is set", kind: 'number', unit: 'mL/day', min: 300, max: 6000 },
+      {
+        id: f('feeding_route'), label: 'How the patient is fed', kind: 'select',
+        help: 'For the 7-day plan: by mouth gives the meal plan; an NG or PEG tube gives the tube feeding plan.',
+        options: [
+          { value: 'oral', label: 'By mouth' },
+          { value: 'ng_wide', label: 'NG tube, wide bore (14 Fr or larger)' },
+          { value: 'ng_fine', label: 'NG tube, fine bore (12 Fr or smaller)' },
+          { value: 'peg', label: 'PEG tube' },
+        ],
+      },
+      {
+        id: f('tube_feed'), label: 'What goes through the tube', kind: 'select',
+        showWhen: { field: f('feeding_route'), equals: ['ng_wide', 'peg'] },
+        options: [
+          { value: 'blended', label: 'Blended home food' },
+          { value: 'formula', label: 'Commercial feed' },
+        ],
+      },
+      {
+        id: f('feed_product'), label: 'Commercial feed: product name (a fine-bore NG takes a commercial feed only)', kind: 'text',
+        showWhen: { field: f('feeding_route'), equals: ['ng_wide', 'ng_fine', 'peg'] },
+      },
+      {
+        id: f('feed_kcal_per_ml'), label: 'Commercial feed: energy per mL, from the label', kind: 'number', unit: 'kcal/mL', min: 0.5, max: 2.5,
+        showWhen: { field: f('feeding_route'), equals: ['ng_wide', 'ng_fine', 'peg'] },
+      },
+      {
+        id: f('feed_protein_per_ml'), label: 'Commercial feed: protein per mL, from the label', kind: 'number', unit: 'g/mL', min: 0, max: 0.2,
+        showWhen: { field: f('feeding_route'), equals: ['ng_wide', 'ng_fine', 'peg'] },
+      },
+      {
+        id: f('feed_water_per_100ml'), label: 'Commercial feed: water per 100 mL, from the label (if given)', kind: 'number', unit: 'mL', min: 1, max: 100,
+        showWhen: { field: f('feeding_route'), equals: ['ng_wide', 'ng_fine', 'peg'] },
+      },
     ],
   };
 }
@@ -105,6 +140,14 @@ export interface ConditionInputs {
   platelets: number | null;
   heparinBarred: boolean;
   intake: 'normal' | 'reduced' | 'nil' | null;
+  /** The tube, when the review says NG or PEG; null = by mouth or not answered. */
+  feeding: FeedingInput | null;
+  /** Tube feeding recorded (core nutrition support) but not which tube. */
+  tubeUnrecorded: boolean;
+  /** Parenteral nutrition recorded (core nutrition support). */
+  parenteral: boolean;
+  /** A commercial feed's label values, as far as they are recorded. */
+  feedProduct: { product: string; kcalPerMl: number | null; proteinGPerMl: number | null; waterMlPer100Ml: number | null };
   fluidLimitMl: number | null;
   painPresent: boolean;
 }
@@ -150,6 +193,16 @@ export function readConditionInputs(ctx: PlanContext, moduleId: string): Conditi
   const intake: ConditionInputs['intake'] = isYes(a, f('nil_by_mouth')) ? 'nil'
     : coreIntake === 'normal' ? 'normal' : coreIntake === 'reduced' || coreIntake === 'poor' ? 'reduced' : null;
   const pain = a['core.pain_present'];
+  const route = a[f('feeding_route')];
+  const tubeFeed = a[f('tube_feed')];
+  const feeding: FeedingInput | null = route === 'ng_wide' || route === 'ng_fine' || route === 'peg'
+    ? {
+      route: route === 'peg' ? 'peg' : 'ng',
+      ...(route === 'peg' ? {} : { ngBore: route === 'ng_fine' ? 'fine' as const : 'wide' as const }),
+      ...(route !== 'ng_fine' && (tubeFeed === 'blended' || tubeFeed === 'formula') ? { tubeFeed } : {}),
+    }
+    : null;
+  const support = a['core.nutrition_support'];
   return {
     setting: setting === 'outpatient' || setting === 'admitted' ? setting : null,
     reducedMobility: mobility === 'yes' ? true : mobility === 'no' ? false : null,
@@ -172,6 +225,15 @@ export function readConditionInputs(ctx: PlanContext, moduleId: string): Conditi
       || p.comorbidities.some(x => /heparin.induced|\bhitt?\b/.test(x))
       || chosen(a, 'core.caprini').includes('heparin_thrombocytopenia'),
     intake,
+    feeding,
+    tubeUnrecorded: support === 'enteral' && !feeding,
+    parenteral: support === 'parenteral',
+    feedProduct: {
+      product: typeof a[f('feed_product')] === 'string' ? String(a[f('feed_product')]).trim() : '',
+      kcalPerMl: numOf(a, f('feed_kcal_per_ml')),
+      proteinGPerMl: numOf(a, f('feed_protein_per_ml')),
+      waterMlPer100Ml: numOf(a, f('feed_water_per_100ml')),
+    },
     fluidLimitMl: numOf(a, f('fluid_limit')),
     painPresent: typeof pain === 'string' && pain !== 'none' && pain !== '',
   };

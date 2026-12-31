@@ -52,6 +52,7 @@ import ConditionMealPlan, { conditionMealPlan } from './ConditionMealPlan';
 import { exportCarePlanSummaryPDF } from '../../procedureReview/summaryPdf';
 import ConditionHandoutPanel from './ConditionHandoutPanel';
 import { conditionMeals } from '../../procedureReview/condition/nutrition';
+import { withMealSwap, withoutMealSwaps } from '../../procedureReview/condition/mealPlan';
 import { readConditionInputs } from '../../procedureReview/condition/inputs';
 import { SICKLE_ULCER_MODULE_ID, scuInputFrom, scuResultFor } from '../../procedureReview/procedures/wound/sickleCellUlcerReview';
 import SickleUlcerMealPlan from '../../../wounds/sickleUlcer/SickleUlcerMealPlan';
@@ -645,7 +646,12 @@ export const ProcedureReviewForm: React.FC<ProcedureReviewFormProps> = ({
           <p className="text-sm border rounded-lg p-2.5 bg-amber-50 border-amber-200 text-amber-900">
             Draft — untick anything that does not apply and add your own lines. Nothing is an order until a consultant approves it.
           </p>
-          {condMeals && <ConditionMealPlan meals={condMeals} />}
+          {/* The 7-day meal plan is part of every condition review's care plan (owner 30 Dec 2026). */}
+          {condMeals && (
+            <ConditionMealPlan meals={condMeals} signed={review?.status === 'signed'}
+              onSwap={locked ? undefined : id => setAnswers(a => withMealSwap(a, id))}
+              onResetSwaps={locked ? undefined : () => setAnswers(a => withoutMealSwaps(a))} />
+          )}
           {condition && (
             <ConditionHandoutPanel moduleId={module.id} context={computed.context} plan={medicinePlan}
               excluded={excluded} reasons={reasons} meals={condMeals} />
