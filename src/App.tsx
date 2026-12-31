@@ -36,6 +36,7 @@ const PostOpNoteFormPage = lazy(() => import('./domains/surgery/pages/PostOpNote
 const WoundProgressMonitorPage = lazy(() => import('./domains/wounds/pages/WoundProgressMonitorPage'));
 const HealingTrackerPage = lazy(() => import('./domains/wounds/pages/HealingTrackerPage'));
 const OutcomeAuditPage = lazy(() => import('./domains/analytics/pages/OutcomeAuditPage'));
+const TranslationChecksPage = lazy(() => import('./domains/translation-check/TranslationChecksPage'));
 const SkinGraftMonitorPage = lazy(() => import('./domains/skin-graft/pages/SkinGraftMonitorPage'));
 const ScarMonitorPage = lazy(() => import('./domains/scar/pages/ScarMonitorPage'));
 const VascularAssessmentPage = lazy(() => import('./domains/vascular/pages/VascularAssessmentPage'));
@@ -434,6 +435,12 @@ function App() {
         <Route path="outcome-audit" element={
           (user?.role === 'super_admin' || user?.role === 'hospital_admin')
             ? <OutcomeAuditPage />
+            : <Navigate to="/" replace />
+        } />
+        {/* Translation checks (owner, 30 Dec 2026): approving corrections changes patient handouts, so the owner (super_admin) only. */}
+        <Route path="translation-checks" element={
+          user?.role === 'super_admin'
+            ? <TranslationChecksPage />
             : <Navigate to="/" replace />
         } />
 

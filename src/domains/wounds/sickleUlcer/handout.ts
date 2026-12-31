@@ -11,12 +11,16 @@
  *
  * WORDING: DRAFT in every language (HANDOUT_WORDING_CONFIRMED). The Nigerian
  * Pidgin, Igbo, Yoruba and Hausa versions were not written by a fluent
- * speaker: each prints "Have a fluent speaker check this before use."
+ * speaker: each prints "Have a fluent speaker check this before use." until
+ * every line has been checked on the translation check link (approved
+ * corrections replace their lines; translation-check/checks.ts, keys
+ * "sickle.<path>").
  *
  * Pure.
  */
 import type { ScuResult } from './engine';
 import { FLUENT_SPEAKER_CHECK, HANDOUT_LANGUAGES, type HandoutLanguage } from './draft';
+import { allLinesChecked, withApproved } from '../../translation-check/checks';
 
 export const HANDOUT_WORDING_CONFIRMED = false;
 export const HANDOUT_DRAFT_NOTE = 'Draft wording: check it before giving it to the patient.';
@@ -282,13 +286,20 @@ export interface Handout {
   largePrint?: boolean;
 }
 
+/** The handout wording with the owner-approved corrections in place (keys "sickle.<path>"). */
+export const handoutTextFor = (lang: HandoutLanguage): HandoutText => withApproved(HANDOUT_TEXT.en, HANDOUT_TEXT[lang], 'sickle', lang);
+
+/** Every line of this handout checked by a fluent speaker in this language (English: always). */
+export const sickleTranslationChecked = (lang: HandoutLanguage): boolean =>
+  allLinesChecked(lang, [{ prefix: 'sickle', english: HANDOUT_TEXT.en, translated: HANDOUT_TEXT[lang] }]);
+
 /** dd/mm/yyyy, language-neutral. */
 export const handoutDate = (iso: string | null | undefined) =>
   iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
 
 /** The handout for this patient. Pure. */
 export function buildHandout(e: ScuResult, language: HandoutLanguage, meds: HandoutMedicines = { confirmed: false, lines: [] }): Handout {
-  const t = HANDOUT_TEXT[language];
+  const t = handoutTextFor(language);
   const cups = e.numbersAllowed && e.fluids.gate === 'target' && e.fluids.cups ? e.fluids.cups[0] : null;
   const medLines = meds.confirmed ? meds.lines.map(l => l.trim()).filter(Boolean) : [];
   const sections = [
@@ -312,7 +323,7 @@ export function buildHandout(e: ScuResult, language: HandoutLanguage, meds: Hand
     contact: `${t.contact} ______________________________`,
     nextVisit: `${t.nextVisit} ${date || '______________'}`,
     notes: [
-      ...(language !== 'en' ? [FLUENT_SPEAKER_CHECK] : []),
+      ...(sickleTranslationChecked(language) ? [] : [FLUENT_SPEAKER_CHECK]),
       ...(HANDOUT_WORDING_CONFIRMED ? [] : [HANDOUT_DRAFT_NOTE]),
       ...(meds.confirmed ? [] : ['No medicine doses: the clinician has not confirmed them.']),
     ],

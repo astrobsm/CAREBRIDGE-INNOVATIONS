@@ -182,6 +182,8 @@ export const PRACTICE_MENU: MenuGroup[] = [
           { name: 'Practice admin', href: '/practice-admin', roles: ADMINS, keywords: 'admin dashboard statistics' },
           // Monthly outcome audit (owner, 30 Dec 2026): activity, wound outcomes, complications.
           { name: 'Outcome audit', href: '/outcome-audit', roles: ADMINS, keywords: 'report monthly audit outcomes complications ssi readmission deaths amputation graft healing rate excel pdf' },
+          // Translation check links (owner, 30 Dec 2026): the owner approves corrections to the handouts.
+          { name: 'Translation checks', href: '/translation-checks', roles: ['super_admin'], keywords: 'handout language pidgin igbo yoruba hausa fluent speaker check link pin correction' },
         ],
       },
       // The public website (/astrohealth): its editor, for the members who manage home care.

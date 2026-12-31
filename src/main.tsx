@@ -17,6 +17,9 @@
  *
  * /nurse-link/<token> is a nurse's charting link for admitted patients
  * (src/domains/ward-nurse/public): the same rule, four anonymous RPCs.
+ *
+ * /translation-check/<token> is a fluent speaker's handout check for one
+ * language (src/domains/translation-check/public): three anonymous RPCs.
  */
 
 import { isPublicWoundToolPath } from './domains/wounds/public-tool/route';
@@ -29,6 +32,7 @@ import { isPublicHomeCareIntakePath, isPublicHomeCareLinkPath } from './domains/
 import { isPublicVerifyStaffPath } from './domains/staff-id-cards/route';
 import { isPublicSitePath } from './domains/public-site/route';
 import { isPublicNurseLinkPath } from './domains/ward-nurse/route';
+import { isPublicTranslationCheckPath } from './domains/translation-check/route';
 import { isPublicFamilyBriefingPath } from './domains/briefing/family/route';
 import { isPublicTeleconsultPath } from './domains/teleconsult/route';
 
@@ -64,6 +68,9 @@ if (isPublicWoundToolPath(window.location.pathname)) {
 } else if (isPublicNurseLinkPath(window.location.pathname)) {
   // /nurse-link/<token>: a nurse charts for the admitted patients staff assigned.
   void import('./domains/ward-nurse/public/boot');
+} else if (isPublicTranslationCheckPath(window.location.pathname)) {
+  // /translation-check/<token>: a fluent speaker checks one handout language, line by line.
+  void import('./domains/translation-check/public/boot');
 } else if (isPublicFamilyBriefingPath(window.location.pathname)) {
   // /family-briefing/<token>: the family's PIN-protected briefing, opens twice (two anonymous RPCs).
   void import('./domains/briefing/family/boot');

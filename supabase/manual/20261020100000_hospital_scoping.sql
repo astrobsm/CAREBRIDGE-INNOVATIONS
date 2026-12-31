@@ -302,6 +302,11 @@ INSERT INTO app_private.hospital_scoping_classes (tablename, class, patient_col,
   ('ward_nurse_link_patients',          'patient',       'patient_id', 'hospital_id', NULL,                NULL),
   ('ward_nurse_link_log',               'hospital',      NULL,         'hospital_id', NULL,                NULL),
   ('ward_nurse_entries',                'patient',       'patient_id', 'hospital_id', NULL,                NULL),
+  -- handout translation check links (20270131100000): anon reaches them only
+  -- through the app_translation_check_* functions; no patient data
+  ('translation_check_links',           'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('translation_check_reviews',         'hospital',      NULL,         'hospital_id', NULL,                NULL),
+  ('translation_check_log',             'hospital',      NULL,         'hospital_id', NULL,                NULL),
   -- the team briefing slideshow as staff devices publish it (20270101100000):
   -- anon reads it only through the three *_briefing link functions
   ('patient_briefings',                 'patient',       'patient_id', 'hospital_id', NULL,                NULL),
