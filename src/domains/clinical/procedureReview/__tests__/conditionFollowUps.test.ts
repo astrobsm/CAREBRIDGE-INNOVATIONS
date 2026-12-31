@@ -193,12 +193,12 @@ describe('DVT prophylaxis at follow-up', () => {
 });
 
 describe('wound trend from the Wound Progress Monitor', () => {
-  it('computes % smaller since the baseline and since the last review', () => {
+  it('computes % smaller since the baseline, and the last review also against the baseline', () => {
     const t = woundTrend([pt('2027-01-01', 10), pt('2027-01-04', 8), pt('2027-01-29', 6)], FIRST_AT)!;
     expect(t.baseline.area).toBe(10);
     expect(t.lastVisit?.area).toBe(8);
     expect(t.sinceBaselinePct).toBe(40);
-    expect(t.sinceLastPct).toBe(25);
+    expect(t.lastVisitPct).toBe(20); // 8 cm2 against the first 10 cm2, never 8 to 6 (25%)
     expect(t.weeks).toBeCloseTo(4, 0);
   });
   it('uses length × width × 0.785 when there is no tracing, and needs two points', () => {

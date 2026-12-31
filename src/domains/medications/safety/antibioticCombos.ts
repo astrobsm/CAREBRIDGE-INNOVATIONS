@@ -81,6 +81,9 @@ const BASE: ConditionInputs = {
   creatinineUmol: 80, crcl: 90, crclMissing: [], kidney: 'normal', heartFailure: false, liverDisease: false, pregnant: false,
   tempC: null, allergy: 'none', recordPenicillinAllergy: false, anticoagulated: false, bleeding: [], bleedingAnswered: true,
   platelets: null, heparinBarred: false, intake: 'normal', fluidLimitMl: null, painPresent: false,
+  // By mouth: the feeding route never changes which antibiotics a review gives.
+  feeding: null, tubeUnrecorded: false, parenteral: false,
+  feedProduct: { product: '', kcalPerMl: null, proteinGPerMl: null, waterMlPer100Ml: null },
 };
 
 /** Adult variants the engines choose between: allergy, setting, and pregnancy (it changes only the severe-allergy choice). */

@@ -503,6 +503,10 @@ export interface DomainChange {
   absoluteChangeFromBaseline: number | null;
   percentChangeFromBaseline: number | null;
   absoluteChangeFromPrevious: number | null;
+  /**
+   * Internal alarm trigger only, never shown: every size percentage on screen,
+   * in alerts and reports is from the FIRST measurement (owner rule 31 Dec 2026).
+   */
   percentChangeFromPrevious: number | null;
 
   /** Units per 30 days, from the most recent interval. */

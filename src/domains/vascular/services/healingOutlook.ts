@@ -42,14 +42,30 @@ export interface OutlookResult {
   statement: string;
 }
 
+/**
+ * The wound grew between the previous and the latest assessment by at least
+ * this factor (1.1 = a tenth bigger). A safety signal only: the size change is
+ * shown in cm2, never as a percentage of the previous area.
+ */
+function grewSincePrevious(input: OutlookInput, factor: number): boolean {
+  const a = input.woundAreaPreviousCm2, b = input.woundAreaCurrentCm2;
+  return a != null && b != null && a > 0 && b > a && b >= a * factor;
+}
+
 export interface OutlookInput {
   wifi: WifiResult;
   perfusion?: LimbPerfusion;
   wound?: VascularWoundSnapshot;
   infection?: FootInfectionAssessment;
   restPain?: RestPainRecord;
-  /** Percentage change in wound area since the previous assessment. */
+  /**
+   * Percentage change in wound area since the FIRST measurement (owner rule
+   * 31 Dec 2026: every wound-size percentage is from the first measurement).
+   */
   woundAreaChangePercent?: number | null;
+  /** Area at the previous and the latest assessment, cm2: growth between them is shown in cm2. */
+  woundAreaPreviousCm2?: number | null;
+  woundAreaCurrentCm2?: number | null;
   /** Change in toe pressure since the previous assessment, mmHg. */
   toePressureChangeMmHg?: number | null;
   diabetes?: boolean;
@@ -131,11 +147,14 @@ export function assessHealingOutlook(input: OutlookInput): OutlookResult {
   // comfortable index.
   if (input.woundAreaChangePercent != null) {
     if (input.woundAreaChangePercent <= -20) {
-      favourable.push(`Wound area down ${Math.abs(input.woundAreaChangePercent)}% since the previous assessment.`);
+      favourable.push(`Wound area down ${Math.abs(input.woundAreaChangePercent)}% since the first measurement.`);
     } else if (input.woundAreaChangePercent >= 10) {
-      concerning.push(`Wound area up ${input.woundAreaChangePercent}% since the previous assessment.`);
+      concerning.push(`Wound area up ${input.woundAreaChangePercent}% since the first measurement.`);
     } else {
-      concerning.push('Wound area has not meaningfully reduced since the previous assessment.');
+      concerning.push('Wound area has not meaningfully reduced since the first measurement.');
+    }
+    if (grewSincePrevious(input, 1.1)) {
+      concerning.push(`Wound area up since the previous assessment (${input.woundAreaPreviousCm2} to ${input.woundAreaCurrentCm2} cm²).`);
     }
   } else {
     missing.push('A previous wound area, so the direction of travel can be measured.');
@@ -410,12 +429,18 @@ export function buildVascularAlerts(input: AlertInput): VascularAlert[] {
       action: 'Consider urgent vascular specialist assessment.',
     });
   }
-  if (input.woundAreaChangePercent != null && input.woundAreaChangePercent >= 20) {
+  const upFromFirst = input.woundAreaChangePercent != null && input.woundAreaChangePercent >= 20;
+  if (upFromFirst || grewSincePrevious(input, 1.2)) {
     alerts.push({
       id: nextId(),
       level: 'amber',
       title: 'Wound is enlarging.',
-      evidence: [`Area up ${input.woundAreaChangePercent}% since the previous assessment.`],
+      evidence: [
+        ...(input.woundAreaChangePercent != null
+          ? [`Area ${input.woundAreaChangePercent >= 0 ? `up ${input.woundAreaChangePercent}%` : `down ${Math.abs(input.woundAreaChangePercent)}%`} since the first measurement.`]
+          : []),
+        ...(grewSincePrevious(input, 1) ? [`${input.woundAreaPreviousCm2} to ${input.woundAreaCurrentCm2} cm² since the previous assessment.`] : []),
+      ],
       action: 'Review perfusion, infection, offloading and the wound diagnosis itself.',
     });
   }
