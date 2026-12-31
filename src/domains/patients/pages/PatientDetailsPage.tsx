@@ -78,6 +78,7 @@ import PreopChecksCard from '../../surgery/components/PreopChecksCard';
 import { usePreopChecksMap } from '../../surgery/journey/preopChecksData';
 import { isUpcoming } from '../../surgery/journey/preopChecks';
 import { PendingRepeatChips, usePendingRepeats } from '../../results/components/RepeatRequest';
+import { MissedFollowUpChips } from '../../appointments/components/MissedFollowUpChips';
 import { WOUND_WORDS } from '../../results/interpret';
 import WardRoundTab from '../wardRound/WardRoundTab';
 import PatientSubstanceUseCard from '../../substance-use/components/PatientSubstanceUseCard';
@@ -976,6 +977,8 @@ export default function PatientDetailsPage() {
           {pendingRepeats.length > 0 && (
             <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs"><span className="font-semibold text-gray-800">Repeat tests:</span><PendingRepeatChips pending={pendingRepeats} /></div>
           )}
+          {/* Follow-up visits missed (more than 3 days late): tap to open the follow-up tracker. */}
+          <MissedFollowUpChips patientId={patient.id} className="mt-2" />
           {upcomingSurgeries.map(s => (
             <PreopChecksCard key={s.id} checks={preopMap?.get(s.id)} className="mt-3"
               title={`${s.procedureName}${s.scheduledDate ? `, ${formatDate(s.scheduledDate)}` : ''}`} />
