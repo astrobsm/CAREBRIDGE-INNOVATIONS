@@ -34,11 +34,14 @@ export default function WoundProgressChart({ patientId, woundLocation, selectedW
       ? wounds.filter(w => w.location === woundLocation)
       : wounds;
 
-    return filtered.map((w, index) => {
+    // Every percentage is from the FIRST measurement of the same site (owner rule 31 Dec 2026).
+    const firstAt = new Map<string, number>();
+    return filtered.map(w => {
       const area = w.area ?? (w.length * w.width);
-      const prevWound = index > 0 ? filtered[index - 1] : null;
-      const prevArea = prevWound ? (prevWound.area ?? (prevWound.length * prevWound.width)) : null;
-      const changePercent = prevArea ? ((area - prevArea) / prevArea * 100) : 0;
+      const site = w.location ?? '';
+      if (!firstAt.has(site)) firstAt.set(site, area);
+      const firstArea = firstAt.get(site) as number;
+      const changePercent = firstArea > 0 ? ((area - firstArea) / firstArea * 100) : 0;
 
       return {
         date: format(new Date(w.createdAt), 'dd MMM'),
@@ -177,7 +180,7 @@ export default function WoundProgressChart({ patientId, woundLocation, selectedW
                           {d.depth > 0 && <p className="text-gray-600">Depth: {d.depth} cm</p>}
                           {d.changePercent !== 0 && (
                             <p className={d.changePercent < 0 ? 'text-emerald-600' : 'text-red-600'}>
-                              {d.changePercent > 0 ? '+' : ''}{d.changePercent}% from previous
+                              {d.changePercent > 0 ? '+' : ''}{d.changePercent}% from the first
                             </p>
                           )}
                           <p className="text-gray-500 text-xs mt-1">{d.phase}</p>
@@ -265,7 +268,7 @@ export default function WoundProgressChart({ patientId, woundLocation, selectedW
                   <span className={`text-xs font-medium ${
                     entry.changePercent < 0 ? 'text-emerald-600' : 'text-red-600'
                   }`}>
-                    {entry.changePercent > 0 ? '+' : ''}{entry.changePercent}%
+                    {entry.changePercent > 0 ? '+' : ''}{entry.changePercent}% from the first
                   </span>
                 )}
                 <span className="text-xs text-gray-400">{entry.phase}</span>

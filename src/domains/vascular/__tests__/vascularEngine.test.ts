@@ -457,6 +457,19 @@ describe('assessHealingOutlook', () => {
     expect(r.concerning.join(' ')).toMatch(/smoking/i);
   });
 
+  it('wound-size percentages are from the first measurement; growth since the previous one is in cm2', () => {
+    const w = wifiFor(70, wound({ areaCm2: 6 }), infection({ severity: 'none' }));
+    // First 10 cm2, previous 4, now 6: 40% smaller than the first, 2 cm2 bigger than the previous.
+    const r = assessHealingOutlook({ wifi: w, woundAreaChangePercent: -40, woundAreaPreviousCm2: 4, woundAreaCurrentCm2: 6 });
+    expect(r.favourable.join(' ')).toMatch(/down 40% since the first measurement/);
+    expect(r.concerning.join(' ')).toMatch(/up since the previous assessment \(4 to 6 cm²\)/);
+    expect([...r.favourable, ...r.concerning].join(' ')).not.toMatch(/50%/);
+    const alerts = buildVascularAlerts({ wifi: w, woundAreaChangePercent: -40, woundAreaPreviousCm2: 4, woundAreaCurrentCm2: 6 });
+    const grow = alerts.find(a => a.title === 'Wound is enlarging.')!;
+    expect(grow.evidence.join(' ')).toMatch(/down 40% since the first measurement/);
+    expect(grow.evidence.join(' ')).toMatch(/4 to 6 cm² since the previous assessment/);
+  });
+
   it('says what is missing rather than guessing', () => {
     const r = assessHealingOutlook({ wifi: computeWifi({}) });
     expect(r.outlook).toBe('insufficient_data');

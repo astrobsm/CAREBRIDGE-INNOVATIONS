@@ -136,7 +136,7 @@ export function buildScuDraftRequest(r: ScuDraftRequestInput): string {
   const tr = e.trend;
   for (const row of tr.rows) lines.push(`- Trend: ${row.date}: ${row.areaCm2} cm² (${row.method}), ${row.pctFromFirst == null ? 'no % change' : `${row.pctFromFirst}% smaller than the first visit`}`);
   if (tr.arithmeticFirst) lines.push(`- % change from the first visit: ${tr.arithmeticFirst}`);
-  if (tr.arithmeticPrevious) lines.push(`- % change from the previous visit: ${tr.arithmeticPrevious}`);
+  if (tr.arithmeticPreviousFromFirst) lines.push(`- The previous visit, % change from the first visit: ${tr.arithmeticPreviousFromFirst}`);
   for (const n of tr.notes) lines.push(`- Trend note: ${n}`);
   lines.push(`- Status: ${tr.status ? tr.status.toUpperCase() : NOT_PROVIDED}${tr.statusReasons.length ? ` (${tr.statusReasons.join('; ')})` : ''}`);
   lines.push(`- Meals: ${e.meals.lines.join(' ')} ${e.meals.arithmetic.join(' ')} ${e.meals.warnings.join(' ')}`.trim());
@@ -237,7 +237,7 @@ export function allowedFigures(i: ScuInput, e: ScuResult) {
   return {
     areaCm2: nums([n.area_cm2, ...e.trend.rows.map(r => r.areaCm2), GOOD_ODDS_AREA_CM2]),
     cm: nums([i.ulcer.lengthCm, i.ulcer.widthCm, i.ulcer.depthCm, ...i.series.flatMap(s => [s.lengthCm, s.widthCm])]),
-    pct: nums([n.pct_from_first, n.pct_from_previous, ...e.trend.rows.map(r => r.pctFromFirst), AMBER_REDUCTION_PCT, 100]),
+    pct: nums([n.pct_from_first, n.previous_pct_from_first, ...e.trend.rows.map(r => r.pctFromFirst), AMBER_REDUCTION_PCT, 100]),
     abpi: nums([n.abpi_left, n.abpi_right, ISCHAEMIC_ABPI, 0.79, 0.8, 1.3]),
     // Section 7: 30 to 40 mmHg, or 20 to 30 if pain limits it; plus the pressures typed.
     mmHg: e.abpi.band === 'strong' ? nums([20, 30, 40, ...(i.armPressures ?? []), ...(i.abpi.left.anklePressures ?? []), ...(i.abpi.right.anklePressures ?? [])])

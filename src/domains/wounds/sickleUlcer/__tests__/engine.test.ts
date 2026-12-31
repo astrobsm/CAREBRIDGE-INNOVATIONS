@@ -172,11 +172,12 @@ describe('area and its method (section 6 step 2)', () => {
 });
 
 describe('trend and status (section 8)', () => {
-  it('% change from the first and previous visits measured the same way, with the arithmetic', () => {
+  it('% change from the first visit, measured the same way, with the arithmetic (every % is from the first)', () => {
     const r = evaluateSickleUlcer(base({ series: [pt('2026-11-20', 12, 'lxw'), pt('2026-12-11', 8, 'lxw')] }));
     expect(r.trend.pctFromFirst).toBe(50);
     expect(r.trend.arithmeticFirst).toBe('(12 − 6) ÷ 12 × 100 = 50%');
-    expect(r.trend.pctFromPrevious).toBe(25);
+    expect(r.trend.previousPctFromFirst).toBe(33.3); // 8 cm2 against the first 12 cm2, never 8 to 6 (25%)
+    expect(r.trend.arithmeticPreviousFromFirst).toBe('2026-12-11: (12 − 8) ÷ 12 × 100 = 33.3%');
     expect(r.trend.status).toBe('green');
   });
   it('different methods are not compared; the first visit measured the same way is used', () => {

@@ -695,6 +695,24 @@ describe('buildAlerts', () => {
     expect(a!.evidence.join(' ')).toMatch(/accelerating/i);
   });
 
+  it('shows scar size percentages only from the first measurement (owner rule 31 Dec 2026)', () => {
+    const alerts = buildAlerts({
+      ...base,
+      changes: [
+        change({ domain: 'area', trend: 'worsening', baselineValue: 10, currentValue: 14, ratePerMonth: 3, percentChangeFromBaseline: 40 }),
+        change({ domain: 'volume', trend: 'worsening', baselineValue: 2, previousValue: 1.6, currentValue: 2.4, percentChangeFromBaseline: 20, percentChangeFromPrevious: 50 }),
+        change({ domain: 'elevation', trend: 'worsening', baselineValue: 5, previousValue: 4, currentValue: 6, percentChangeFromBaseline: 20, percentChangeFromPrevious: 50 }),
+      ],
+      reading: stableReading,
+    });
+    const text = alerts.flatMap(a => a.evidence).join(' ');
+    expect(text).toMatch(/30% of the first measurement per month/);
+    expect(text).toMatch(/Volume 1\.6 to 2\.4 cm³ since the previous assessment; now 20% above the first measurement \(2 cm³\)/);
+    expect(text).toMatch(/Maximum elevation 4 to 6 mm since the previous assessment; now 20% above the first measurement \(5 mm\)/);
+    expect(text).not.toMatch(/50%/); // never a % of the previous assessment
+    expect(text).not.toMatch(/of current size/);
+  });
+
   it('stays quiet about a stable scar', () => {
     const alerts = buildAlerts({
       ...base,

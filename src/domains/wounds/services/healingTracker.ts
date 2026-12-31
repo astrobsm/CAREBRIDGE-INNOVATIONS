@@ -6,7 +6,9 @@
  *   amber  less than 40% smaller at 4 weeks
  *   red    not healed at 12 weeks: biopsy to exclude malignant change
  *          (Marjolin ulcer) and reconsider the cause
- *   red    25% or more bigger between the last two measurements
+ *   red    25% or more bigger than at the last measurement (the size since the
+ *          last measurement is shown in cm2; every percentage shown is from
+ *          the first measurement, owner rule 31 Dec 2026)
  *   amber  no new measurement or photograph for 14 days
  *
  * The area is the traced area (areaCm2, from the calibrated photograph or the
@@ -133,7 +135,14 @@ export function trackWound(
   if (points.length >= 2) {
     const prev = points[points.length - 2];
     if (prev.area > 0 && (last.area - prev.area) / prev.area * 100 >= R.growthPct) {
-      row.flags.push({ id: 'growing', level: 'red', text: `Bigger by ${round((last.area - prev.area) / prev.area * 100)}% since the last measurement (${cm2(prev.area)} to ${cm2(last.area)}): look for infection, pressure, poor blood supply or the wrong diagnosis` });
+      const vsFirst = (p: AreaPoint) => {
+        const v = ((first.area - p.area) / first.area) * 100;
+        return v >= 0 ? `${round(v)}% smaller than at the first measurement` : `${round(-v)}% bigger than at the first measurement`;
+      };
+      const fromFirst = first.area > 0
+        ? `; now ${vsFirst(last)} (${cm2(first.area)})${prev !== first ? `, was ${vsFirst(prev)}` : ''}`
+        : '';
+      row.flags.push({ id: 'growing', level: 'red', text: `Bigger since the last measurement (${cm2(prev.area)} to ${cm2(last.area)})${fromFirst}: look for infection, pressure, poor blood supply or the wrong diagnosis` });
     }
   }
 

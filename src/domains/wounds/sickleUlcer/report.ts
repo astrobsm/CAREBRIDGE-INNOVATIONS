@@ -86,7 +86,7 @@ export function scuProtocolReport(r: ScuResult, o: ScuReportOptions): ProtocolRe
   const t = r.trend;
   const trendBullets = [
     t.arithmeticFirst ? `From the first visit: ${t.arithmeticFirst}` : null,
-    t.arithmeticPrevious ? `From the previous visit: ${t.arithmeticPrevious}` : null,
+    t.arithmeticPreviousFromFirst ? `Previous visit, from the first visit: ${t.arithmeticPreviousFromFirst}` : null,
     ...t.notes,
     t.status ? `Status ${t.status.toUpperCase()}: ${t.statusReasons.join('; ')}` : null,
   ].filter((x): x is string => !!x);

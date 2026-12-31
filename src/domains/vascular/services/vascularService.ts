@@ -244,7 +244,10 @@ export async function limbOverview(
       wound: latest.wound,
       infection: latest.infection,
       restPain: latest.restPain,
-      woundAreaChangePercent: woundTrend?.percentChangeFromPrevious ?? null,
+      // Owner rule 31 Dec 2026: wound-size percentages are from the first measurement.
+      woundAreaChangePercent: woundTrend?.percentChangeFromBaseline ?? null,
+      woundAreaPreviousCm2: woundTrend?.previous ?? null,
+      woundAreaCurrentCm2: woundTrend?.current ?? null,
       toePressureChangeMmHg: toeTrend?.changeFromPrevious ?? null,
       revascularisedSince,
       ...options,

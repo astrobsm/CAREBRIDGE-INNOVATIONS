@@ -231,8 +231,13 @@ export interface WoundTrend {
   now: { at: string; area: number };
   /** Percent smaller than the baseline (negative = larger). */
   sinceBaselinePct: number;
-  /** Percent smaller than at the last review (negative = larger). */
-  sinceLastPct?: number;
+  /**
+   * The last review's measurement as a percent smaller than the BASELINE
+   * (negative = larger). Every wound-size percentage is from the first
+   * measurement (owner rule 31 Dec 2026); the change since the last review is
+   * shown in cm2.
+   */
+  lastVisitPct?: number;
   weeks: number;
 }
 
@@ -261,7 +266,7 @@ export function woundTrend(series: WoundSeriesPoint[] | undefined, lastReviewAt?
   return {
     baseline, now, weeks,
     sinceBaselinePct: pct(baseline.area, now.area),
-    ...(lastVisit && lastVisit !== baseline ? { lastVisit, sinceLastPct: pct(lastVisit.area, now.area) } : {}),
+    ...(lastVisit && lastVisit !== baseline ? { lastVisit, lastVisitPct: pct(baseline.area, lastVisit.area) } : {}),
   };
 }
 
@@ -276,7 +281,7 @@ function trendLines(ctx: PlanContext, last: PriorReview): RuleLine[] {
     return [L('Measure the wound on the Wound Progress Monitor today: the healing trend needs at least two measurements', 'Follow-up: wound trend')];
   }
   const out: RuleLine[] = [L(
-    `Wound area ${t.baseline.area} cm2 on ${day(t.baseline.at)} → ${t.now.area} cm2 on ${day(t.now.at)}: ${signed(t.sinceBaselinePct)} over ${t.weeks} weeks${t.sinceLastPct != null ? `; ${signed(t.sinceLastPct)} since the last review` : ''}`,
+    `Wound area ${t.baseline.area} cm2 on ${day(t.baseline.at)} → ${t.now.area} cm2 on ${day(t.now.at)}: ${signed(t.sinceBaselinePct)} over ${t.weeks} weeks${t.lastVisit && t.lastVisitPct != null ? `; at the last review ${t.lastVisit.area} cm2 on ${day(t.lastVisit.at)} (${signed(t.lastVisitPct)} than the first measurement)` : ''}`,
     'Wound Progress Monitor measurements')];
   const target = HEALING_TARGET[id];
   if (target && t.weeks >= target.weeks && t.sinceBaselinePct < target.pct) {
@@ -284,7 +289,7 @@ function trendLines(ctx: PlanContext, last: PriorReview): RuleLine[] {
       `Healing slower than expected (${t.sinceBaselinePct}% smaller after ${t.weeks} weeks; target ${target.pct}% by ${target.weeks} weeks): reassess — infection or osteomyelitis, blood supply, offloading or pressure relief actually followed, nutrition, glucose control; consider biopsy of a non-healing wound and a change of treatment`,
       target.basis, 'urgent'));
   }
-  if (t.sinceLastPct != null && t.sinceLastPct < 0) {
+  if (t.lastVisit && t.now.area > t.lastVisit.area) {
     out.push(L('The wound is larger than at the last review: look for infection, pressure or friction, and the dressing in use', 'Wound area increased since the last review', 'urgent'));
   }
   return out;

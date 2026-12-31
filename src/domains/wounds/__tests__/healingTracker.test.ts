@@ -55,6 +55,14 @@ describe('healing tracker', () => {
     expect(ids(trackWound(wound, [a(10, 10), a(3, 12)], NOW))).not.toContain('growing');
   });
 
+  it('every percentage in the growth flag is from the first measurement; the last step is in cm2', () => {
+    const f = trackWound(wound, [a(20, 10), a(10, 4), a(3, 6)], NOW).flags.find(x => x.id === 'growing')!;
+    expect(f.text).toMatch(/4\.0 cm² to 6\.0 cm²/);
+    expect(f.text).toMatch(/now 40% smaller than at the first measurement/);
+    expect(f.text).toMatch(/was 60% smaller than at the first measurement/);
+    expect(f.text).not.toMatch(/50%/); // 4 to 6 cm2 is never shown as a % of the previous area
+  });
+
   it('amber when not measured or photographed for 14 days; a photo counts', () => {
     expect(ids(trackWound(wound, [a(20, 10)], NOW))).toContain('not_measured');
     const photoOnly = a(3, null, { photos: [{ id: 'ph-1', takenAt: ago(3) }] });

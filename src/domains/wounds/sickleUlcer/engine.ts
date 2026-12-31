@@ -198,10 +198,11 @@ export interface ScuTrend {
   current: ScuMeasurement | null;
   /** Percentage reduction from the first comparable visit; null when not computable. */
   pctFromFirst: number | null;
-  pctFromPrevious: number | null;
+  /** The previous visit's % smaller than the first visit (owner rule 31 Dec 2026: every % is from the first). */
+  previousPctFromFirst: number | null;
   /** "(12.0 − 9.0) ÷ 12.0 × 100 = 25%". */
   arithmeticFirst: string | null;
-  arithmeticPrevious: string | null;
+  arithmeticPreviousFromFirst: string | null;
   /** Why a figure was not computed (different methods, one visit). */
   notes: string[];
   weeksSinceFirst: number | null;
@@ -467,7 +468,7 @@ export function evaluateSickleUlcer(i: ScuInput): ScuResult {
     abpi_left: left.value,
     abpi_right: right.value,
     pct_from_first: trend.pctFromFirst,
-    pct_from_previous: trend.pctFromPrevious,
+    previous_pct_from_first: trend.previousPctFromFirst,
     kcal_low: meals.kcal?.[0] ?? null,
     kcal_high: meals.kcal?.[1] ?? null,
     protein_low_g: meals.proteinG?.[0] ?? null,
@@ -530,8 +531,8 @@ function buildTrend(i: ScuInput, area: ScuResult['area']): ScuTrend {
   points.sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
   const current = points[points.length - 1] ?? null;
   const notes: string[] = [];
-  let pctFromFirst: number | null = null, pctFromPrevious: number | null = null;
-  let arithmeticFirst: string | null = null, arithmeticPrevious: string | null = null;
+  let pctFromFirst: number | null = null, previousPctFromFirst: number | null = null;
+  let arithmeticFirst: string | null = null, arithmeticPreviousFromFirst: string | null = null;
   let weeksSinceFirst: number | null = null;
   const same = current ? points.filter(p => p.method === current.method) : [];
   const firstSame = same[0];
@@ -552,9 +553,10 @@ function buildTrend(i: ScuInput, area: ScuResult['area']): ScuTrend {
     if (p != null) { pctFromFirst = p; arithmeticFirst = pctText(firstSame.areaCm2, current.areaCm2, p); }
     weeksSinceFirst = r1(weeksBetween(firstSame.at, current.at));
   }
-  if (current && prevSame) {
-    const p = pct(prevSame.areaCm2, current.areaCm2);
-    if (p != null) { pctFromPrevious = p; arithmeticPrevious = pctText(prevSame.areaCm2, current.areaCm2, p); }
+  // The previous visit against the FIRST visit too, never against each other.
+  if (current && prevSame && firstSame && prevSame !== firstSame) {
+    const p = pct(firstSame.areaCm2, prevSame.areaCm2);
+    if (p != null) { previousPctFromFirst = p; arithmeticPreviousFromFirst = `${dateOf(prevSame.at)}: ${pctText(firstSame.areaCm2, prevSame.areaCm2, p)}`; }
   }
   const firstAny = points[0];
   const rows: ScuTrendRow[] = points.map(p => ({
@@ -595,7 +597,7 @@ function buildTrend(i: ScuInput, area: ScuResult['area']): ScuTrend {
     }
     statusReasons.push(`${STATUS_TABLE[status].definition}: ${STATUS_TABLE[status].response}.`);
   }
-  return { rows, current, pctFromFirst, pctFromPrevious, arithmeticFirst, arithmeticPrevious, notes, weeksSinceFirst, status, statusReasons };
+  return { rows, current, pctFromFirst, previousPctFromFirst, arithmeticFirst, arithmeticPreviousFromFirst, notes, weeksSinceFirst, status, statusReasons };
 }
 
 function buildMeals(i: ScuInput, numbersAllowed: boolean, withheld: string | null): ScuMeals {

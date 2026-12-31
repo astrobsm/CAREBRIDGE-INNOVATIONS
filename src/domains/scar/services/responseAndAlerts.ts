@@ -203,7 +203,7 @@ export function buildAlerts(input: AlertInput): ScarAlert[] {
     const relative = area.ratePerMonth / Math.abs(area.currentValue);
     if (relative >= 0.15) {
       const evidence = [
-        `Area increasing at ${area.ratePerMonth} cm²/month (${Math.round(relative * 100)}% of current size per month).`,
+        `Area increasing at ${area.ratePerMonth} cm²/month${area.baselineValue ? ` (${Math.round((area.ratePerMonth / Math.abs(area.baselineValue)) * 100)}% of the first measurement per month)` : ''}.`,
         area.percentChangeFromBaseline != null
           ? `Up ${area.percentChangeFromBaseline}% from baseline, now ${area.currentValue} cm².`
           : `Now ${area.currentValue} cm².`,
@@ -219,12 +219,17 @@ export function buildAlerts(input: AlertInput): ScarAlert[] {
   }
 
   // ── 3D domains, only when genuinely measured ──────────────────────────────
+  // The trigger compares with the previous assessment (a safety signal); what is
+  // shown is the size in units, and a percentage only from the FIRST measurement.
+  const fromFirst = (c: DomainChange) => c.percentChangeFromBaseline != null && c.baselineValue != null
+    ? `; now ${c.percentChangeFromBaseline >= 0 ? `${c.percentChangeFromBaseline}% above` : `${Math.abs(c.percentChangeFromBaseline)}% below`} the first measurement (${c.baselineValue} ${c.unit})`
+    : '';
   if (volume && volume.trend === 'worsening' && volume.percentChangeFromPrevious != null
       && volume.percentChangeFromPrevious >= 15) {
     out.push(makeAlert(
       input, 'increased_volume', 'medium',
       'Scar volume increased significantly since the previous assessment.',
-      [`Volume up ${volume.percentChangeFromPrevious}% since the previous assessment, now ${volume.currentValue} cm³.`],
+      [`Volume ${volume.previousValue} to ${volume.currentValue} cm³ since the previous assessment${fromFirst(volume)}.`],
     ));
   }
 
@@ -233,7 +238,7 @@ export function buildAlerts(input: AlertInput): ScarAlert[] {
     out.push(makeAlert(
       input, 'increased_elevation', 'medium',
       'Significant increase in scar elevation detected.',
-      [`Maximum elevation up ${elevation.percentChangeFromPrevious}%, now ${elevation.currentValue} mm.`],
+      [`Maximum elevation ${elevation.previousValue} to ${elevation.currentValue} mm since the previous assessment${fromFirst(elevation)}.`],
     ));
   }
 
