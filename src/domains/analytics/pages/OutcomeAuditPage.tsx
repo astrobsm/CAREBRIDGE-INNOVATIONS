@@ -2,7 +2,7 @@
  * Monthly outcome audit (owner, 30 Dec 2026): activity, wound outcomes and
  * complications for a month or a range, from the records on this device,
  * with PDF and Excel export. Hospital numbers only. Admins only (App.tsx).
- * DRAFT definitions until the owner confirms them (OUTCOME_AUDIT_CONFIRMED).
+ * Definitions owner-confirmed 31 Dec 2026 (OUTCOME_AUDIT_CONFIRMED).
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../../contexts/AuthContext';
