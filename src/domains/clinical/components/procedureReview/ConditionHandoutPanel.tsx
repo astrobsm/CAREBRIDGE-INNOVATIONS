@@ -46,11 +46,15 @@ export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ mo
   }, [context, moduleId]);
   const mealKey = meals ? JSON.stringify(meals) : '';
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const mealDays = useMemo(() => (withMeals && meals ? conditionMealPlan(meals)?.days ?? null : null), [withMeals, mealKey]);
+  const mealShown = useMemo(() => (withMeals && meals ? conditionMealPlan(meals) : null), [withMeals, mealKey]);
+  const mealDays = mealShown?.days ?? null;
   const shown = useMemo(() => filterPlan(plan, excluded, '', reasons), [plan, excluded, reasons]);
   const handout = useMemo(
-    () => buildConditionHandout({ moduleId, language, plan: shown, cups, dosesConfirmed: confirmed, mealDays, largePrint }),
-    [moduleId, language, shown, cups, confirmed, mealDays, largePrint],
+    () => buildConditionHandout({
+      moduleId, language, plan: shown, cups, dosesConfirmed: confirmed, mealDays,
+      mealTube: mealShown?.tube ?? null, mealChildNote: mealShown?.childNote ?? null, largePrint,
+    }),
+    [moduleId, language, shown, cups, confirmed, mealDays, mealShown, largePrint],
   );
   if (!handout) return null;
 

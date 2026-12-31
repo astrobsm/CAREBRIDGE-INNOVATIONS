@@ -28,10 +28,12 @@ vi.mock('../../../nutrition/planner/persist', async importOriginal => {
 import type { EncounterAnswers } from '../../data/encounterModel';
 import { computeReview, toStored } from '../compute';
 import { emptyCounselling } from '../consent';
-import { adult } from './fixtures';
+import { adult, planFor } from './fixtures';
 import { DFU_MODULE_ID, diabeticFootUlcerReview as dfu } from '../procedures/limb_hand_burns/diabeticFootUlcerReview';
 import { buildCarePlanSummary } from '../summaryPdf';
-import { conditionMeals } from '../condition/nutrition';
+import { conditionMeals, NO_ORAL_PLAN } from '../condition/nutrition';
+import { buildConditionHandout } from '../condition/handout';
+import { CHILD_BANDS_DRAFT_NOTE, childAgeBasedKcal, childEnergyBand } from '../../../nutrition/engine/childEnergyBands';
 import { readConditionInputs } from '../condition/inputs';
 import { conditionMealPlan, conditionMealRun, mealAvoid, MEAL_AVOID_KEY, MEAL_PLAN_DRAFT_NOTE, withMealSwap, withoutMealSwaps } from '../condition/mealPlan';
 import { sameMenu, saveReviewMealPlan } from '../reviewMealPlanRecord';
@@ -117,8 +119,8 @@ describe('the review meal plan follows the meal planner condition rules', () => 
     expect(conditionMealRun(meals)).toBeNull();
   });
 
-  it('a child gets no plan here (the paediatric dietitian plans it)', () => {
-    const { meals } = setup(answers, adult({ ageYears: 9, sex: 'male' }));
+  it('a baby under 1 year gets no plan here (the paediatric dietitian plans the feeds)', () => {
+    const { meals } = setup(answers, adult({ ageYears: 0.5, sex: 'male' }));
     expect(meals.allowed).toBe(false);
     expect(conditionMealRun(meals)).toBeNull();
   });
@@ -174,5 +176,113 @@ describe('signing saves the plan to the Nutrition page', () => {
     const day = (food: string) => ({ mealPlans: [{ meals: [{ type: 'breakfast', foods: [{ name: food, portion: '1 cup' }] }] }] }) as any;
     expect(sameMenu(day('Pap'), day('Pap'))).toBe(true);
     expect(sameMenu(day('Pap'), day('Moi moi'))).toBe(false);
+  });
+});
+
+describe('children (owner 31 Dec: child bands, DRAFT)', () => {
+  const boy7 = adult({ ageYears: 7, sex: 'male' });
+  const kid = { ...answers, 'core.weight_kg': 22, 'core.height_cm': 120, 'core.diabetes': 'none', [D('diabetes_type')]: 'type_1' };
+
+  it('the bands follow WHO/FAO/UNU 2004 by age and sex', () => {
+    expect(childEnergyBand(0.5)).toBeNull();
+    expect(childEnergyBand(2)!.label).toBe('1–3 years');
+    expect(childEnergyBand(17.9)!.label).toBe('14–17 years');
+    expect(childEnergyBand(18)).toBeNull();
+    expect(childAgeBasedKcal(7, 'male', 22)).toBe(73 * 22);
+    expect(childAgeBasedKcal(7, 'female', 22)).toBe(69 * 22);
+    expect(childAgeBasedKcal(7, null, 22)).toBeNull();
+  });
+
+  it('a child with a recorded weight, age and sex gets a 7-day plan with child targets and the DRAFT note', () => {
+    const { meals } = setup(kid, boy7);
+    expect(meals.allowed).toBe(true);
+    expect(meals.child).toBe(true);
+    expect(meals.kcal).toEqual([Math.round(73 * 22 * 1.1), Math.round(73 * 22 * 1.2)]);
+    expect(meals.proteinG).toEqual([33, 55]);
+    const run = conditionMealRun(meals)!;
+    expect(run.days).toHaveLength(7);
+    expect(run.childNote).toBe(CHILD_BANDS_DRAFT_NOTE);
+    // No adult supplements in a child's plan.
+    expect(run.plan.supplementsUsed).toBeFalsy();
+  });
+
+  it('under 1 year, no sex, or no weight: no plan, and the reason is named', () => {
+    expect(setup(kid, adult({ ageYears: 0.5, sex: 'male' })).meals.withheld).toMatch(/under 1 year/);
+    expect(setup(kid, adult({ ageYears: 7, sex: null })).meals.withheld).toMatch(/record the sex/);
+    const { 'core.weight_kg': _w, ...noWeight } = kid;
+    void _w;
+    const m = setup(noWeight, boy7).meals;
+    expect(m.allowed).toBe(false);
+    expect(m.withheld).toMatch(/child's measured weight/);
+    expect(m.withheld).not.toMatch(/knee height/);
+  });
+});
+
+describe('feeding route (owner 31 Dec)', () => {
+  it('nil by mouth with no tube, or parenteral nutrition: no oral plan', () => {
+    expect(setup({ ...answers, [D('nil_by_mouth')]: 'yes' }).meals.withheld).toBe(NO_ORAL_PLAN);
+    expect(setup({ ...answers, 'core.nutrition_support': 'parenteral' }).meals.withheld).toBe(NO_ORAL_PLAN);
+  });
+
+  it('tube feeding recorded without the tube: asks which tube', () => {
+    const m = setup({ ...answers, 'core.nutrition_support': 'enteral' }).meals;
+    expect(m.allowed).toBe(false);
+    expect(m.withheld).toMatch(/say which tube/);
+  });
+
+  it('a PEG with blended home food: the tube feeding plan, from foods that blend smooth', () => {
+    const { meals } = setup({ ...answers, [D('nil_by_mouth')]: 'yes', [D('feeding_route')]: 'peg', [D('tube_feed')]: 'blended' });
+    expect(meals.allowed).toBe(true);
+    expect(meals.feeding).toEqual({ route: 'peg', tubeFeed: 'blended' });
+    const run = conditionMealRun(meals)!;
+    expect(run.tube!.summary).toBe('PEG tube: blended home food');
+    expect(run.tube!.dayLines).toHaveLength(7);
+    expect(run.tube!.dayLines[0].join(' ')).toMatch(/Blend the day's food/);
+    expect(run.tube!.sections.map(s => s.heading)).toContain('Caring for the PEG tube');
+    expect(run.plan.restrictions.feeding).toEqual({ route: 'peg', tubeFeed: 'blended' });
+  });
+
+  it('a fine-bore NG: a commercial feed, volumes from the label values', () => {
+    const fine = { ...answers, [D('feeding_route')]: 'ng_fine' };
+    expect(setup(fine).meals.withheld).toMatch(/energy and protein per mL from the label/);
+    const { meals } = setup({ ...fine, [D('feed_product')]: 'Test Feed', [D('feed_kcal_per_ml')]: 1, [D('feed_protein_per_ml')]: 0.04 });
+    expect(meals.allowed).toBe(true);
+    const run = conditionMealRun(meals)!;
+    expect(run.tube!.summary).toBe('NG tube, fine bore: commercial feed');
+    expect(run.tube!.dayLines[0][0]).toMatch(/^Test Feed: \d+ mL at each feed/);
+    expect(run.days[0].totalKcal).toBeGreaterThan(0);
+  });
+
+  it('the PDF and the handout show the tube plan', () => {
+    const a = { ...answers, [D('feeding_route')]: 'peg', [D('tube_feed')]: 'blended' };
+    const { c, stored, meals } = setup(a);
+    const mealPlan = conditionMealPlan(meals)!;
+    const doc = buildCarePlanSummary({
+      module: dfu, phase: 'wound_review', reading: c.reading, patient: { name: 'Test Patient', hospitalNumber: 'T-9' }, date: new Date(NOW),
+      review: { ...stored, plan: c.plan, followUp: c.generated.followUp, dressingProtocol: null }, meals, mealPlan,
+    });
+    const sec = doc.sections.find(s => /^7-day meal plan: PEG tube/.test(s.title ?? ''))!;
+    expect(sec.table!.headers).toEqual(['Day', 'What to give']);
+    expect(sec.table!.rows[0][1]).toMatch(/Food to blend for the day/);
+    expect(doc.sections.some(s => s.title === 'Tube feeding: Giving a feed')).toBe(true);
+    const h = buildConditionHandout({
+      moduleId: DFU_MODULE_ID, language: 'ig', plan: planFor(dfu, 'wound_review', a, adult({ ageYears: 60, sex: 'female' })).plan,
+      cups: 8, dosesConfirmed: false, mealDays: mealPlan.days, mealTube: mealPlan.tube,
+    })!;
+    expect(h.sections.some(s => /^PEG tube: blended home food — /.test(s.title))).toBe(true);
+    expect(h.notes).toContain('The tube feeding instructions are in English.');
+  });
+});
+
+describe('child note stays after signing', () => {
+  it('the PDF keeps the child bands DRAFT note once signed, without the pre-signing line', () => {
+    const kid = { ...answers, 'core.weight_kg': 30, 'core.height_cm': 135 };
+    const { c, stored, meals } = setup(kid, adult({ ageYears: 10, sex: 'female' }), 'signed');
+    const doc = buildCarePlanSummary({
+      module: dfu, phase: 'wound_review', reading: c.reading, patient: { name: 'Test Patient', hospitalNumber: 'T-9' }, date: new Date(NOW),
+      review: { ...stored, plan: c.plan, followUp: c.generated.followUp, dressingProtocol: null }, meals, mealPlan: conditionMealPlan(meals),
+    });
+    const sec = doc.sections.find(s => /^7-day meal plan/.test(s.title ?? ''))!;
+    expect(sec.body).toBe(CHILD_BANDS_DRAFT_NOTE);
   });
 });

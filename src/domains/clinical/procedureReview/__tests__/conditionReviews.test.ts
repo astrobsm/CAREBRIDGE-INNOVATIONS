@@ -43,7 +43,8 @@ const inputs = (over: Partial<ConditionInputs> = {}): ConditionInputs => ({
   setting: 'admitted', reducedMobility: true, ageYears: 58, sex: 'male', weightKg: 70, heightCm: 175, bmi: 22.9,
   creatinineUmol: 80, crcl: 95, crclMissing: [], kidney: 'normal', heartFailure: false, liverDisease: false, pregnant: false,
   tempC: null, allergy: 'none', recordPenicillinAllergy: false, anticoagulated: false, bleeding: [], bleedingAnswered: true,
-  platelets: 250, heparinBarred: false, intake: 'normal', fluidLimitMl: null, painPresent: true, ...over,
+  platelets: 250, heparinBarred: false, intake: 'normal', fluidLimitMl: null, painPresent: true,
+  feeding: null, tubeUnrecorded: false, parenteral: false, feedProduct: { product: '', kcalPerMl: null, proteinGPerMl: null, waterMlPer100Ml: null }, ...over,
 });
 const abx = (grade: DfuAntibioticInput['grade'], i: Partial<ConditionInputs> = {}, x: Partial<DfuAntibioticInput> = {}) => {
   const ctx = contextFor(dfu, 'wound_review', {});
@@ -230,14 +231,16 @@ describe('nutrition targets and the 7-day meal plan', () => {
     expect(m.kcal).toEqual([2100, 2450]);
     expect(m.diabetes).toBe(true);
   });
-  it('withholds the plan when kidney function, weight or age is missing, in CKD 4–5, nil by mouth, or for a child', () => {
+  it('withholds the plan when kidney function, weight or age is missing, in CKD 4–5, nil by mouth, or under 1 year', () => {
     const { 'core.renal': _r, ...noKidney } = full;
     const { 'core.weight_kg': _w, ...noWeight } = full;
     expect(meals(noKidney).allowed).toBe(false);
     expect(meals(noWeight).allowed).toBe(false);
     expect(meals({ ...full, 'core.renal': 'ckd_4_5' }).allowed).toBe(false);
     expect(meals({ ...full, [D('nil_by_mouth')]: true }).allowed).toBe(false);
-    expect(meals(full, adult({ ageYears: 12 })).allowed).toBe(false);
+    // Children from 1 year with a recorded weight, age and sex get a plan (owner 31 Dec 2026: child bands).
+    expect(meals(full, adult({ ageYears: 12 })).allowed).toBe(true);
+    expect(meals(full, adult({ ageYears: 0.5 })).allowed).toBe(false);
     expect(meals(full, adult({ ageYears: null })).allowed).toBe(false);
   });
 });

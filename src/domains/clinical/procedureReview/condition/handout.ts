@@ -28,6 +28,7 @@ import type { PlanLine, ScribePlan } from '../../scribe/scribePlan';
 import { FLUENT_SPEAKER_CHECK, HANDOUT_LANGUAGES, type HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
 import { HANDOUT_DRAFT_NOTE, HANDOUT_TEXT, type Handout } from '../../../wounds/sickleUlcer/handout';
 import { MEALS } from '../../../wounds/sickleUlcer/mealDays';
+import type { ConditionTubePlan } from './mealPlan';
 import { DIABETIC_WOUND_DRUG_IDS } from '../core/diabeticWoundBundle';
 import {
   CONDITION_HANDOUT_MODULES, CONDITION_HANDOUT_WORDING_CONFIRMED, CONDITION_TEXT, SHARED_TEXT,
@@ -137,6 +138,10 @@ export interface ConditionHandoutInput {
   dosesConfirmed: boolean;
   /** The 7-day meal plan, only when the clinician built it. */
   mealDays?: DayPlan[] | null;
+  /** NG or PEG: the tube feeding plan (meal planner feeding route); the day pages show the feeds. */
+  mealTube?: ConditionTubePlan | null;
+  /** A child's plan: the child bands are still DRAFT. */
+  mealChildNote?: string | null;
   /** Print in large type (low vision). */
   largePrint?: boolean;
 }
@@ -173,7 +178,20 @@ export function buildConditionHandout(i: ConditionHandoutInput): Handout | null 
   sections.push({ title: base.dangerTitle, bullets: c.danger });
 
   const days = i.mealDays?.length ? i.mealDays : null;
-  if (days) {
+  const tube = days && i.mealTube ? i.mealTube : null;
+  if (days && tube) {
+    // The tube feeding wording is the owner-signed English text (data/tubeFeeding.ts).
+    const blended = /blended/.test(tube.summary);
+    days.forEach((d, n) => {
+      const foods = MEALS.flatMap(k => d[k].items.map(it => `${it.name} (${plainQty(it.qty)})`));
+      sections.push({
+        title: `${n === 0 ? `${tube.summary} — ` : ''}${base.dayLabel.replace('{n}', String(n + 1))}`,
+        bullets: [...(blended ? [`Food to blend: ${foods.join(', ') || '-'}`] : []), ...(tube.dayLines[n] ?? [])],
+        ...(n === 0 ? { newPage: true } : {}),
+      });
+    });
+    for (const s of tube.sections) sections.push({ title: s.heading, bullets: s.lines });
+  } else if (days) {
     days.forEach((d, n) => {
       sections.push({
         title: `${n === 0 ? `${s.mealTitle} — ` : ''}${base.dayLabel.replace('{n}', String(n + 1))}`,
@@ -198,6 +216,8 @@ export function buildConditionHandout(i: ConditionHandoutInput): Handout | null 
     nextVisit: `${base.nextVisit} ______________`,
     notes: [
       ...(lang !== 'en' ? [FLUENT_SPEAKER_CHECK] : []),
+      ...(tube && lang !== 'en' ? ['The tube feeding instructions are in English.'] : []),
+      ...(days && i.mealChildNote ? [i.mealChildNote] : []),
       ...(CONDITION_HANDOUT_WORDING_CONFIRMED[key] ? [] : [HANDOUT_DRAFT_NOTE]),
       ...(meds.length && !i.dosesConfirmed ? ['No medicine doses: the clinician has not confirmed them.'] : []),
     ],

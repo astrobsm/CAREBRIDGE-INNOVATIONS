@@ -14,8 +14,12 @@
  * A swapped food is kept in the review's answers (MEAL_AVOID_KEY) so the
  * screen, the PDF, the note and the handout all show the same week.
  */
-import { dayPlansOf, optimisedMealRun, type DayPlan } from '../../../../data/nigerianFoods';
+import { dayPlansOf, mealPlanRequestFor, optimisedMealRun, type DayPlan, type FoodPortion } from '../../../../data/nigerianFoods';
 import type { MealPlanRequest, WeeklyMealPlan } from '../../../nutrition/planner/types';
+import {
+  feedingSections, feedingSummary, formulaWeek, tubeDayLines, tubeDayOf, tubeFeedOf, type FeedingSection,
+} from '../../../nutrition/planner/feeding';
+import { CHILD_BANDS_DRAFT_NOTE } from '../../../nutrition/engine/childEnergyBands';
 import { checkDay, type ScuDayCheck } from '../../../wounds/sickleUlcer/mealDays';
 import type { EncounterAnswers } from '../../data/encounterModel';
 import type { ConditionMeals } from './nutrition';
@@ -41,8 +45,22 @@ export function withoutMealSwaps(answers: EncounterAnswers): EncounterAnswers {
   return rest;
 }
 
+/** A tube plan (NG or PEG), from the meal planner's feeding route (#174, owner-signed wording). */
+export interface ConditionTubePlan {
+  /** "PEG tube: blended home food". */
+  summary: string;
+  /** Each day's feed instructions (volumes, times, water), in day order. */
+  dayLines: string[][];
+  /** How to prepare and give the feeds and care for the tube. */
+  sections: FeedingSection[];
+}
+
 export interface ConditionMealRun {
   days: DayPlan[];
+  /** Set for an NG or PEG tube: the days are the food to blend, or the feeds. */
+  tube?: ConditionTubePlan;
+  /** Set for a child: the child energy bands are still DRAFT. */
+  childNote?: string;
   checks: ScuDayCheck[];
   aimKcal: number;
   aimProtein: number;
@@ -60,26 +78,61 @@ export function conditionMealRun(m: ConditionMeals): ConditionMealRun | null {
   const aimKcal = Math.round((m.kcal[0] + m.kcal[1]) / 2);
   const aimProtein = Math.round((m.proteinG[0] + m.proteinG[1]) / 2);
   const avoid = [...new Set([...(m.restrictions?.avoid ?? []), ...(m.avoid ?? [])])];
+  const feeding = m.feeding ?? null;
+  const kind = tubeFeedOf(feeding);
   // Protein from the low end to the top of the range: each day stays inside it where the foods allow.
-  const run = optimisedMealRun(aimKcal, m.proteinG[0], {
-    goal: 'maintain',
+  const opts = {
+    goal: 'maintain' as const,
     proteinUpper: m.proteinG[1],
     restrictions: {
       ...(m.restrictions ?? {}),
       diabetes: m.diabetes || !!m.restrictions?.diabetes,
       ckd: m.ckd ? (m.restrictions?.ckd ?? {}) : null,
       ...(avoid.length ? { avoid } : {}),
+      ...(feeding ? { feeding } : {}),
     },
-  });
+  };
+  let run: { plan: WeeklyMealPlan; request: MealPlanRequest } | null;
+  if (kind === 'formula') {
+    // A commercial feed: the label values from the review, divided into the planner's 6 feeds.
+    if (!m.feedProduct) return null;
+    const request = mealPlanRequestFor(aimKcal, m.proteinG[0], opts);
+    run = { plan: formulaWeek(request, m.feedProduct), request };
+  } else {
+    run = optimisedMealRun(aimKcal, m.proteinG[0], opts);
+  }
   if (!run) return null;
-  const days = dayPlansOf(run.plan);
+  const plan = run.plan;
+  const days = kind === 'formula' ? feedDays(plan) : dayPlansOf(plan);
   if (!days.length) return null;
+  const tube: ConditionTubePlan | undefined = kind ? {
+    summary: feedingSummary(feeding),
+    dayLines: plan.days.map(d => { const t = tubeDayOf(plan, d); return t ? tubeDayLines(t) : []; }),
+    sections: feedingSections(feeding),
+  } : undefined;
   return {
     days, checks: days.map(d => checkDay(d, m.kcal!, m.proteinG!)),
+    ...(tube ? { tube } : {}),
+    ...(m.child ? { childNote: CHILD_BANDS_DRAFT_NOTE } : {}),
     aimKcal, aimProtein, proteinRange: m.proteinG as [number, number],
-    plan: run.plan, request: run.request,
+    plan, request: run.request,
     weightKg: m.weightKg ?? null, heightCm: m.heightCm ?? null,
   };
+}
+
+/** A commercial-feed week as day tables: all the day's feeds in one list (the day totals stay right). */
+function feedDays(plan: WeeklyMealPlan): DayPlan[] {
+  const empty = (label: string) => ({ label, items: [] as FoodPortion[] });
+  return plan.days.map(d => {
+    const items: FoodPortion[] = d.meals.flatMap(m => m.items.map(i => ({
+      name: `${m.label} (${m.time})`, qty: `${i.amount.label} ${i.name}`, kcal: Math.round(i.kcal), protein: Math.round(i.proteinG),
+    })));
+    return {
+      day: d.label,
+      breakfast: { label: 'Feeds', items }, midMorningSnack: empty('Snack'), lunch: empty('Lunch'), afternoonSnack: empty('Snack'), dinner: empty('Dinner'),
+      totalKcal: items.reduce((a, i) => a + i.kcal, 0), totalProtein: items.reduce((a, i) => a + i.protein, 0),
+    };
+  });
 }
 
 /** The same, for callers that only show the days (screen, PDF, handout). */

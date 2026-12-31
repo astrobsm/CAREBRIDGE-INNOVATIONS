@@ -142,7 +142,10 @@ export async function summaryNoteFields(enc: ReviewedEncounter, user: User, out?
     let mealRun: ConditionMealRun | null = null;
     try { mealRun = meals ? conditionMealRun(meals) : null; } catch (e) { console.warn('[procedure review] meal plan not built at signing', e); }
     if (out) out.mealRun = mealRun;
-    const mealPlan = mealRun ? { days: mealRun.days, aimKcal: mealRun.aimKcal, aimProtein: mealRun.aimProtein, proteinRange: mealRun.proteinRange } : null;
+    const mealPlan = mealRun ? {
+      days: mealRun.days, aimKcal: mealRun.aimKcal, aimProtein: mealRun.aimProtein, proteinRange: mealRun.proteinRange,
+      ...(mealRun.tube ? { tube: mealRun.tube } : {}), ...(mealRun.childNote ? { childNote: mealRun.childNote } : {}),
+    } : null;
     // A condition review: the latest reviewed results and corrections at signing (owner 30 Dec).
     const latestResults = condition ? await latestResultsAtSigning(enc.patientId, computed.context) : [];
     const doc = buildCarePlanSummary({

@@ -68,7 +68,16 @@ export function optimisedMealPlan(targetKcal: number, targetProtein: number, opt
 
 /** The optimiser plan with the request that made it (to save it as a meal plan record). */
 export function optimisedMealRun(targetKcal: number, targetProtein: number, opts: MealPlanOptions = {}): { plan: WeeklyMealPlan; request: MealPlanRequest } | null {
-  const request: MealPlanRequest = {
+  const request = mealPlanRequestFor(targetKcal, targetProtein, opts);
+  const r = planWeeklyMeals(request);
+  if (r.status === 'draft') return { plan: r.plan, request };
+  if (r.status === 'infeasible') return r.bestEffort ? { plan: r.bestEffort, request } : null;
+  return null;
+}
+
+/** The optimiser request for these targets (a commercial tube feed uses it too: feeding.formulaWeek). */
+export function mealPlanRequestFor(targetKcal: number, targetProtein: number, opts: MealPlanOptions = {}): MealPlanRequest {
+  return {
     patient: {},
     targets: {
       energyKcal: targetKcal, protein: { min: targetProtein, ...(opts.proteinUpper ? { upper: Math.round(opts.proteinUpper) } : {}) },
@@ -79,10 +88,6 @@ export function optimisedMealRun(targetKcal: number, targetProtein: number, opts
     structure: { days: 7, snacksPerDay: 2, dayLabels: DAYS },
     bestEffort: true,
   };
-  const r = planWeeklyMeals(request);
-  if (r.status === 'draft') return { plan: r.plan, request };
-  if (r.status === 'infeasible') return r.bestEffort ? { plan: r.bestEffort, request } : null;
-  return null;
 }
 
 /** The optimiser's week as the calculators' day tables. */

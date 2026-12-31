@@ -11,7 +11,7 @@
 import React, { useEffect, useState } from 'react';
 import { RefreshCw, Utensils } from 'lucide-react';
 import { MEALS } from '../../../wounds/sickleUlcer/mealDays';
-import type { ConditionMeals } from '../../procedureReview/condition/nutrition';
+import { NO_ORAL_PLAN, type ConditionMeals } from '../../procedureReview/condition/nutrition';
 import { conditionMealPlan, MEAL_PLAN_DRAFT_NOTE } from '../../procedureReview/condition/mealPlan';
 
 export { conditionMealPlan } from '../../procedureReview/condition/mealPlan';
@@ -46,7 +46,7 @@ export const ConditionMealPlan: React.FC<ConditionMealPlanProps> = ({ meals, onS
   if (!meals.allowed) {
     return (
       <p className="text-xs text-gray-600 border rounded-lg p-2.5 bg-gray-50" data-testid="condition-meal-plan-withheld">
-        No 7-day meal plan yet: {meals.withheld}
+        {meals.withheld === NO_ORAL_PLAN ? NO_ORAL_PLAN : <>No 7-day meal plan yet: {meals.withheld}</>}
       </p>
     );
   }
@@ -70,7 +70,48 @@ export const ConditionMealPlan: React.FC<ConditionMealPlanProps> = ({ meals, onS
       )}
       {building && <p className="text-xs text-gray-500">Building the 7-day meal plan…</p>}
       {!building && !plan && <p className="text-sm text-amber-800">The meal planner could not build a plan for these targets. Plan with a dietitian.</p>}
-      {plan && (
+      {plan?.childNote && <p className="text-xs text-amber-800" data-testid="condition-meal-plan-child">{plan.childNote}</p>}
+      {plan?.tube && (
+        <div className="space-y-2" data-testid="condition-meal-plan-tube">
+          <p className="text-xs font-medium text-gray-800">{plan.tube.summary}: 6 feeds a day.{onSwap && /blended/.test(plan.tube.summary) ? ' Tap a food to swap it out of the week.' : ''}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {plan.days.map((d, i) => (
+              <div key={d.day} className="border rounded-lg p-2 text-xs">
+                <p className="font-semibold text-gray-900">{d.day}: {d.totalKcal} kcal, {d.totalProtein} g protein</p>
+                {/blended/.test(plan.tube!.summary) && (
+                  <p className="mt-1"><span className="text-gray-500">Food to blend:</span>{' '}
+                    {MEALS.flatMap(k => d[k].items).map((it, n) => (
+                      <React.Fragment key={`${it.name}-${n}`}>
+                        {n > 0 && ', '}
+                        {onSwap && it.id ? (
+                          <button type="button" onClick={() => onSwap(it.id!)} title="Swap this food out of the week"
+                            className="underline decoration-dotted underline-offset-2 hover:text-indigo-700" data-testid="condition-meal-swap">
+                            {it.name} ({it.qty})
+                          </button>
+                        ) : `${it.name} (${it.qty})`}
+                      </React.Fragment>
+                    ))}
+                  </p>
+                )}
+                <ul className="mt-1 space-y-0.5 list-disc pl-4">{(plan.tube!.dayLines[i] ?? []).map(l => <li key={l}>{l}</li>)}</ul>
+                <p className={`mt-1 ${plan.checks[i].kcalOk && plan.checks[i].proteinOk ? 'text-emerald-700' : 'text-amber-800 font-medium'}`}>{plan.checks[i].note}</p>
+              </div>
+            ))}
+          </div>
+          {plan.tube.sections.map(s => (
+            <details key={s.heading} className="text-xs border rounded-lg p-2">
+              <summary className="font-medium text-gray-800 cursor-pointer">{s.heading}</summary>
+              <ul className="mt-1 list-disc pl-4 space-y-0.5">{s.lines.map(l => <li key={l}>{l}</li>)}</ul>
+            </details>
+          ))}
+          {swapped > 0 && onResetSwaps && (
+            <button type="button" onClick={onResetSwaps} className="text-xs text-indigo-700 hover:underline inline-flex items-center gap-1" data-testid="condition-meal-plan-reset">
+              <RefreshCw className="w-3 h-3" /> Bring back the {swapped} swapped food{swapped === 1 ? '' : 's'}
+            </button>
+          )}
+        </div>
+      )}
+      {plan && !plan.tube && (
         <>
           <p className="text-xs text-gray-600">Aimed at the middle of the energy target ({plan.aimKcal} kcal), with protein kept within {plan.proteinRange[0]}–{plan.proteinRange[1]} g where the foods allow; each day is checked against the whole range. All figures are approximate.{onSwap ? ' Tap a food to swap it out of the week.' : ''}</p>
           {swapped > 0 && onResetSwaps && (

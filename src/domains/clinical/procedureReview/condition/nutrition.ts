@@ -15,6 +15,10 @@
  * team or dietitian, not raised).
  */
 import { woundNutritionTargets } from '../../../nutrition/engine';
+// The child bands are still awaiting sign-off: their note lives with the bands (engine/childEnergyBands.ts).
+import { childAgeBasedKcal, CHILD_BANDS_DRAFT_NOTE as CHILD_BANDS_NOTE, CHILD_BANDS_SOURCE } from '../../../nutrition/engine/childEnergyBands';
+import type { FeedingInput } from '../../../nutrition/engine/types';
+import { tubeFeedOf, type FormulaProduct } from '../../../nutrition/planner/feeding';
 import { WOUND_CKD_WARNING } from '../../../nutrition/engine/burnKidneyProtein';
 import { applyConditions, type PlanConditions } from '../../../nutrition/mealPlan/conditions';
 import type { PlanRestrictions } from '../../../nutrition/planner/types';
@@ -43,7 +47,16 @@ export interface ConditionMeals {
   avoid?: string[];
   weightKg?: number | null;
   heightCm?: number | null;
+  /** NG or PEG: the plan is the tube feeding plan (meal planner feeding route). */
+  feeding?: FeedingInput | null;
+  /** A commercial feed's label values (complete), for the feed volumes. */
+  feedProduct?: FormulaProduct | null;
+  /** A child (1 to 17 years): energy from the child bands (awaiting the owner's sign-off). */
+  child?: boolean;
 }
+
+/** Nothing by mouth and no tube (owner 31 Dec 2026). */
+export const NO_ORAL_PLAN = 'No oral plan — IV/parenteral nutrition per the team.';
 
 const CANCER_RE = /cancer|carcinoma|malignan|lymphoma|sarcoma|melanoma|leuka?emia|myeloma/i;
 const SICKLE_RE = /sickle|\bhb ?ss\b|\bscd\b|\bsca\b/i;
@@ -76,37 +89,62 @@ export function conditionMeals(ctx: PlanContext, i: ConditionInputs, spec: Condi
   const ckd = i.kidney === 'ckd_3' || i.kidney === 'ckd_4_5' || i.kidney === 'dialysis';
   const cond = mealConditions(ctx, i, diabetes);
   const avoid = mealAvoid(ctx.answers);
+  const child = i.ageYears != null && i.ageYears < 18;
+  const feeding = i.feeding ?? null;
+  const fp = i.feedProduct;
+  const feedProduct: FormulaProduct | null = fp && fp.kcalPerMl != null && fp.kcalPerMl > 0 && fp.proteinGPerMl != null && fp.proteinGPerMl >= 0
+    ? { product: fp.product, kcalPerMl: fp.kcalPerMl, proteinGPerMl: fp.proteinGPerMl, waterMlPer100Ml: fp.waterMlPer100Ml }
+    : null;
   const base = {
     diabetes, ckd, restrictions: cond.restrictions, conditionNotes: cond.notes,
     ...(avoid.length ? { avoid } : {}), weightKg: i.weightKg, heightCm: i.heightCm,
+    ...(feeding ? { feeding, feedProduct } : {}),
+    ...(child ? { child: true } : {}),
   };
   const no = (withheld: string, kcal: [number, number] | null = null, proteinG: [number, number] | null = null): ConditionMeals =>
     ({ allowed: false, withheld, kcal, proteinG, ...base });
   if (i.ageYears == null) return no('record the age (from the date of birth).');
-  if (i.ageYears < 18) return no('a child: the paediatric dietitian plans the meals against the growth chart.');
-  if (i.weightKg == null) return no('record a weight to set the energy and protein targets (cannot weigh the patient? estimate it from knee height and MUAC on the Vitals page).');
+  if (i.ageYears < 1) return no('under 1 year: the paediatric dietitian plans the feeds against the growth chart.');
+  if (i.weightKg == null) {
+    return no(child
+      ? "record the child's measured weight: a child's plan is built only from a recorded weight and age."
+      : 'record a weight to set the energy and protein targets (cannot weigh the patient? estimate it from knee height and MUAC on the Vitals page).');
+  }
+  if (child && i.sex == null) return no("record the sex: a child's energy needs differ by sex.");
   const own = spec.nutritionTargets?.(ctx, i) ?? null;
+  // A child's targets come from the child bands; a condition's own adult targets are not used.
+  if (child && own?.withheld) return { ...no(own.withheld), why: own.why };
   let kcal: [number, number];
   let proteinG: [number, number];
-  if (own) {
+  let childWhy: string | undefined;
+  if (own && !child) {
     kcal = own.kcal;
     proteinG = own.proteinG;
   } else {
+    const ageBased = child ? childAgeBasedKcal(i.ageYears, i.sex, i.weightKg) : null;
     const t = woundNutritionTargets({
       ageYears: i.ageYears, weightKg: i.weightKg, largeOrDeepWound: spec.largeOrDeepWound?.(ctx) ?? false,
       ckdNonDialysis: i.kidney === 'ckd_3' || i.kidney === 'ckd_4_5',
       ...(i.kidney === 'ckd_4_5' ? { ckdStage4to5: true } : i.kidney === 'ckd_3' ? { ckdStage4to5: false } : {}),
+      ...(child ? { childAgeBasedKcal: ageBased } : {}),
     });
     const e = t.energy.value, p = t.protein.value;
     if (!e || !p) return no('the targets could not be set.');
     kcal = [e.low, e.high];
     proteinG = [p.low, p.high];
+    if (child) childWhy = `Child, ${i.ageYears} years, ${i.weightKg} kg: age-based energy ${ageBased} kcal (${CHILD_BANDS_SOURCE}, by age and sex) plus 10–20% while the wound heals, and protein 1.5–2.5 g/kg (practice wound protocol). ${CHILD_BANDS_NOTE}`;
   }
+  const why = own && !child ? own.why : childWhy;
   if (own?.withheld) return { ...no(own.withheld, kcal, proteinG), why: own.why };
-  if (i.intake === 'nil') return no('nil by mouth: a feeding plan with the dietitian.', kcal, proteinG);
+  if (i.parenteral) return { ...no(NO_ORAL_PLAN, kcal, proteinG), ...(why ? { why } : {}) };
+  if (i.tubeUnrecorded) return { ...no('tube feeding is recorded: say which tube (NG wide or fine bore, or PEG) under "How the patient is fed".', kcal, proteinG), ...(why ? { why } : {}) };
+  if (i.intake === 'nil' && !feeding) return { ...no(NO_ORAL_PLAN, kcal, proteinG), ...(why ? { why } : {}) };
   if (i.kidney == null) return no('record the kidney function first (protein is not raised in advanced kidney disease).', kcal, proteinG);
   if (i.kidney === 'ckd_4_5') return no('CKD stage 4–5 not on dialysis: protein is set with the renal team or dietitian, not raised.', kcal, proteinG);
-  return { allowed: true, withheld: null, kcal, proteinG, ...base, ...(own ? { why: own.why } : {}) };
+  if (tubeFeedOf(feeding) === 'formula' && !feedProduct) {
+    return { ...no("a commercial feed: enter the feed's energy and protein per mL from the label (under \"How the patient is fed\") to set the feed volumes.", kcal, proteinG), ...(why ? { why } : {}) };
+  }
+  return { allowed: true, withheld: null, kcal, proteinG, ...base, ...(why ? { why } : {}) };
 }
 
 export function conditionNutrition(ctx: PlanContext, i: ConditionInputs, spec: ConditionSpec): PlanContribution {
@@ -118,9 +156,13 @@ export function conditionNutrition(ctx: PlanContext, i: ConditionInputs, spec: C
         ? `Wound-clinic nutrition targets for ${i.weightKg} kg. ${WOUND_CKD_WARNING}`
         : `Wound-clinic nutrition targets for ${i.weightKg} kg${spec.largeOrDeepWound?.(ctx) ? ' (large or deep wound: protein up to 2 g/kg)' : ''} (practice wound protocol; NPIAP/EPUAP 2019)`)));
   }
+  const tube = tubeFeedOf(m.feeding);
   items.push(m.allowed
-    ? L(`7-day meal plan from local foods (in this care plan)${m.diabetes ? ', planned for diabetes: regular meals, starchy foods in measured portions, no sugary drinks' : ''}${m.ckd ? '; kidney disease: potassium and salt checked with the dietitian' : ''}`,
-      'Meal plan from the practice meal planner, each day checked against the targets')
-    : L(`No 7-day meal plan yet: ${m.withheld}`, 'Meal plan withheld until it is safe to set'));
+    ? (tube
+      ? L(`7-day tube feeding plan (in this care plan): ${tube === 'formula' ? 'commercial feed volumes' : 'blended home food'} by ${m.feeding!.route === 'peg' ? 'PEG' : 'NG'} tube, 6 feeds a day`,
+        'Tube feeding plan from the practice meal planner (feeding route), each day checked against the targets')
+      : L(`7-day meal plan from local foods (in this care plan)${m.diabetes ? ', planned for diabetes: regular meals, starchy foods in measured portions, no sugary drinks' : ''}${m.ckd ? '; kidney disease: potassium and salt checked with the dietitian' : ''}`,
+        'Meal plan from the practice meal planner, each day checked against the targets'))
+    : L(m.withheld === NO_ORAL_PLAN ? NO_ORAL_PLAN : `No 7-day meal plan yet: ${m.withheld}`, 'Meal plan withheld until it is safe to set'));
   return { general: [G('Nutrition', ...items)] };
 }
