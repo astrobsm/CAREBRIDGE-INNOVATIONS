@@ -17,12 +17,13 @@
  * The clock starts at the first measurement in the monitor (the start of
  * care here), not the date the wound began. Pure: no database.
  *
- * DRAFT until the owner confirms the rules and wording (HEALING_TRACKER_CONFIRMED).
+ * Owner-confirmed 31 Dec 2026 (all PR #308 items; percentages from the first
+ * measurement, owner rule 31 Dec 2026).
  */
 import type { MonitoredWound, WoundAssessment } from '../monitorTypes';
 
-/** Not yet confirmed by the owner: the tracker shows a "Draft rules" badge. */
-export const HEALING_TRACKER_CONFIRMED = false;
+/** Owner-confirmed 31 Dec 2026: no "Draft rules" badge. */
+export const HEALING_TRACKER_CONFIRMED = true;
 
 export const HEALING_TRACKER_RULES = {
   /** Expected reduction by week 4, % (owner, 30 Dec 2026). */

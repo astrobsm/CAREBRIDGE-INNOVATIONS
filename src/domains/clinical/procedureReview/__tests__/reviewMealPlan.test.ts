@@ -33,7 +33,9 @@ import { DFU_MODULE_ID, diabeticFootUlcerReview as dfu } from '../procedures/lim
 import { buildCarePlanSummary } from '../summaryPdf';
 import { conditionMeals, NO_ORAL_PLAN } from '../condition/nutrition';
 import { buildConditionHandout } from '../condition/handout';
-import { CHILD_BANDS_DRAFT_NOTE, childAgeBasedKcal, childEnergyBand } from '../../../nutrition/engine/childEnergyBands';
+import {
+  CHILD_BANDS_CONFIRMED, CHILD_BANDS_NOTE, childAgeBasedKcal, childEnergyBand, CHOKING_AVOID_IDS, CHOKING_NOTE,
+} from '../../../nutrition/engine/childEnergyBands';
 import { readConditionInputs } from '../condition/inputs';
 import { conditionMealPlan, conditionMealRun, mealAvoid, MEAL_AVOID_KEY, MEAL_PLAN_DRAFT_NOTE, withMealSwap, withoutMealSwaps } from '../condition/mealPlan';
 import { sameMenu, saveReviewMealPlan } from '../reviewMealPlanRecord';
@@ -179,7 +181,7 @@ describe('signing saves the plan to the Nutrition page', () => {
   });
 });
 
-describe('children (owner 31 Dec: child bands, DRAFT)', () => {
+describe('children (owner-confirmed 31 Dec: child bands, protein cap, choking rule)', () => {
   const boy7 = adult({ ageYears: 7, sex: 'male' });
   const kid = { ...answers, 'core.weight_kg': 22, 'core.height_cm': 120, 'core.diabetes': 'none', [D('diabetes_type')]: 'type_1' };
 
@@ -193,17 +195,66 @@ describe('children (owner 31 Dec: child bands, DRAFT)', () => {
     expect(childAgeBasedKcal(7, null, 22)).toBeNull();
   });
 
-  it('a child with a recorded weight, age and sex gets a 7-day plan with child targets and the DRAFT note', () => {
+  it('a child with a recorded weight, age and sex gets a 7-day plan with child targets and the confirmed note', () => {
+    expect(CHILD_BANDS_CONFIRMED).toBe(true);
+    expect(CHILD_BANDS_NOTE).not.toMatch(/DRAFT/);
     const { meals } = setup(kid, boy7);
     expect(meals.allowed).toBe(true);
     expect(meals.child).toBe(true);
     expect(meals.kcal).toEqual([Math.round(73 * 22 * 1.1), Math.round(73 * 22 * 1.2)]);
-    expect(meals.proteinG).toEqual([33, 55]);
+    // Child 1.5–2.5 g/kg (33–55 g) capped at the adult wound range 1.25–1.5 g/kg for 22 kg.
+    expect(meals.proteinG![1]).toBe(33);
+    expect(meals.proteinG![0]).toBeLessThanOrEqual(33);
+    expect(meals.why).toMatch(/capped at the adult wound range/);
     const run = conditionMealRun(meals)!;
     expect(run.days).toHaveLength(7);
-    expect(run.childNote).toBe(CHILD_BANDS_DRAFT_NOTE);
+    expect(run.childNote).toBe(CHILD_BANDS_NOTE); // 7 years: no choking note
     // No adult supplements in a child's plan.
     expect(run.plan.supplementsUsed).toBeFalsy();
+  });
+
+  it('a child protein target never exceeds the adult wound range, at any age band', () => {
+    for (const [age, kg] of [[2, 12], [7, 22], [12, 40], [16, 55]] as const) {
+      const m = setup({ ...kid, 'core.weight_kg': kg }, adult({ ageYears: age, sex: 'female' })).meals;
+      expect(m.proteinG![1]).toBeLessThanOrEqual(Math.round(1.5 * kg));
+    }
+  });
+
+  it('under 5: no whole nuts or hard raw pieces in the week, and the choking note', () => {
+    const girl3 = adult({ ageYears: 3, sex: 'female' });
+    const { meals } = setup({ ...kid, 'core.weight_kg': 16 }, girl3);
+    expect(meals.allowed).toBe(true);
+    expect(meals.chokingNote).toBe(CHOKING_NOTE);
+    expect(meals.avoid).toEqual(expect.arrayContaining([...CHOKING_AVOID_IDS]));
+    const run = conditionMealRun(meals)!;
+    expect(run.days).toHaveLength(7);
+    expect(run.childNote).toContain(CHOKING_NOTE);
+    expect(run.childNote).toContain(CHILD_BANDS_NOTE);
+    const ids = foodsOf(run.days).map(f => f.id);
+    for (const bad of CHOKING_AVOID_IDS) expect(ids).not.toContain(bad);
+    expect(CHOKING_NOTE).toMatch(/groundnuts/);
+    expect(CHOKING_NOTE).toMatch(/grapes/);
+  });
+
+  it('a small toddler the planner cannot fit still carries the choking rule', () => {
+    const m = setup({ ...kid, 'core.weight_kg': 12 }, adult({ ageYears: 2, sex: 'male' })).meals;
+    expect(m.allowed).toBe(true);
+    expect(m.chokingNote).toBe(CHOKING_NOTE);
+    expect(m.avoid).toEqual(expect.arrayContaining([...CHOKING_AVOID_IDS]));
+  });
+
+  it('5 and over: no choking rule', () => {
+    const m = setup(kid, boy7).meals;
+    expect(m.chokingNote).toBeUndefined();
+    expect(m.avoid ?? []).not.toContain('groundnut');
+  });
+
+  it('age not recorded: no plan, and the choking note is shown (age never assumed)', () => {
+    const m = setup(kid, adult({ ageYears: null as unknown as number, sex: 'female' })).meals;
+    expect(m.allowed).toBe(false);
+    expect(m.withheld).toMatch(/record the age/);
+    expect(m.withheld).toContain(CHOKING_NOTE);
+    expect(m.chokingNote).toBe(CHOKING_NOTE);
   });
 
   it('under 1 year, no sex, or no weight: no plan, and the reason is named', () => {
@@ -275,7 +326,7 @@ describe('feeding route (owner 31 Dec)', () => {
 });
 
 describe('child note stays after signing', () => {
-  it('the PDF keeps the child bands DRAFT note once signed, without the pre-signing line', () => {
+  it('the PDF keeps the child bands note once signed, without the pre-signing line', () => {
     const kid = { ...answers, 'core.weight_kg': 30, 'core.height_cm': 135 };
     const { c, stored, meals } = setup(kid, adult({ ageYears: 10, sex: 'female' }), 'signed');
     const doc = buildCarePlanSummary({
@@ -283,6 +334,6 @@ describe('child note stays after signing', () => {
       review: { ...stored, plan: c.plan, followUp: c.generated.followUp, dressingProtocol: null }, meals, mealPlan: conditionMealPlan(meals),
     });
     const sec = doc.sections.find(s => /^7-day meal plan/.test(s.title ?? ''))!;
-    expect(sec.body).toBe(CHILD_BANDS_DRAFT_NOTE);
+    expect(sec.body).toBe(CHILD_BANDS_NOTE);
   });
 });

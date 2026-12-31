@@ -7,17 +7,32 @@
  * age-based needs plus 10–20%, protein 1.5–2.5 g/kg), so there is still one
  * engine.
  *
- * DRAFT until the owner confirms the bands. Under 1 year is not covered:
+ * Owner-confirmed 31 Dec 2026. Under 1 year is not covered:
  * the paediatric dietitian plans infant feeds. Actual weight is used, so a
  * child far from the expected weight for age needs the dietitian's check.
  *
  * Pure: no database, no UI.
  */
 
-export const CHILD_BANDS_CONFIRMED = false;
+export const CHILD_BANDS_CONFIRMED = true;
 
-export const CHILD_BANDS_DRAFT_NOTE =
-  "DRAFT: the child energy bands (WHO/FAO/UNU 2004, by age and sex) are awaiting the owner's confirmation. Check the plan with the paediatric dietitian.";
+/** Shown with every child's plan (owner-confirmed 31 Dec 2026). */
+export const CHILD_BANDS_NOTE =
+  'Child energy bands: WHO/FAO/UNU 2004, by age and sex. Protein is capped at the adult wound range. Check the plan with the paediatric dietitian.';
+
+/**
+ * Under 5 years (owner 31 Dec 2026): the choking rule. The meal plan leaves
+ * out whole nuts and hard raw pieces, and the plan, handout and PDF carry
+ * this note.
+ */
+export const CHOKING_AGE_YEARS = 5;
+export const CHOKING_NOTE =
+  'Under 5 years, choking risk: no whole groundnuts, no whole grapes and no hard chunks. Chop food small or serve it soft, and stay with the child while they eat.';
+
+/** Foods the planner leaves out for a child under 5 (planner catalogue ids): whole nuts, hard snacks, hard raw vegetables, tough meat. */
+export const CHOKING_AVOID_IDS: readonly string[] = [
+  'groundnut', 'cashew', 'tiger-nut', 'coconut', 'chin-chin', 'carrot-raw', 'cabbage-raw', 'coleslaw', 'cucumber', 'suya',
+];
 
 export interface ChildEnergyBand {
   /** Ages from (inclusive) to (exclusive), years. */

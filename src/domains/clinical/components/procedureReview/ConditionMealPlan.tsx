@@ -70,6 +70,7 @@ export const ConditionMealPlan: React.FC<ConditionMealPlanProps> = ({ meals, onS
       )}
       {building && <p className="text-xs text-gray-500">Building the 7-day meal plan…</p>}
       {!building && !plan && <p className="text-sm text-amber-800">The meal planner could not build a plan for these targets. Plan with a dietitian.</p>}
+      {!building && !plan && meals.chokingNote && <p className="text-xs text-amber-800" data-testid="condition-meal-plan-choking">{meals.chokingNote}</p>}
       {plan?.childNote && <p className="text-xs text-amber-800" data-testid="condition-meal-plan-child">{plan.childNote}</p>}
       {plan?.tube && (
         <div className="space-y-2" data-testid="condition-meal-plan-tube">

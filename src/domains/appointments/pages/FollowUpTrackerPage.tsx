@@ -78,7 +78,7 @@ const FollowUpTrackerPage: React.FC = () => {
                       </p>
                       <p className="text-sm text-gray-800">{it.what}: {it.purpose}</p>
                       <p className="text-xs text-gray-600">
-                        Due {dayText(it.due)} · {dueText(it)}{it.toConfirm ? ' · conditional visit: confirm it is still wanted' : ''}
+                        Due {dayText(it.due)} · {dueText(it)}{it.booked ? ' · booked in the diary' : ''}{it.toConfirm ? ' · conditional visit: confirm it is still wanted' : ''}
                       </p>
                     </div>
                     {phone ? (
