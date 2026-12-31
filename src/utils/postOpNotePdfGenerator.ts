@@ -604,11 +604,21 @@ function addWarningSigns(doc: jsPDF, y: number, note: PostOperativeNote): number
   return y + 8;
 }
 
+/** Theatre consumables staff confirmed on the operation's bill (DRAFT wording). */
+export interface TheatreCostSummary { total: number; lines: number; draft: boolean }
+
+function addTheatreCostSection(doc: jsPDF, y: number, cost: TheatreCostSummary): number {
+  y = addSectionHeader(doc, y, `Theatre Consumables Cost${cost.draft ? ' (DRAFT)' : ''}`);
+  y = addTwoColumnRow(doc, y, 'Confirmed on the bill', `${cost.lines} line${cost.lines === 1 ? '' : 's'}`, 'Total', formatNaira(cost.total));
+  return y + 5;
+}
+
 // Main function to generate post-op note PDF
 export async function generatePostOpNotePDF(
   note: PostOperativeNote,
   patient: Patient,
-  hospital: Hospital
+  hospital: Hospital,
+  opts: { theatreCost?: TheatreCostSummary } = {},
 ): Promise<jsPDF> {
   // Ensure logo is loaded
   await preloadPDFLogo();
@@ -657,6 +667,9 @@ export async function generatePostOpNotePDF(
   
   // Surgical Team
   y = addSurgicalTeamSection(doc, y, note);
+
+  // Theatre consumables staff confirmed on the bill (only when there are any)
+  if (opts.theatreCost && opts.theatreCost.lines > 0) y = addTheatreCostSection(doc, y, opts.theatreCost);
   
   // Operative Details
   y = addOperativeDetailsSection(doc, y, note);
@@ -729,9 +742,10 @@ export async function downloadPostOpNotePDF(
 export async function getPostOpNotePDFBlob(
   note: PostOperativeNote,
   patient: Patient,
-  hospital: Hospital
+  hospital: Hospital,
+  opts: { theatreCost?: TheatreCostSummary } = {},
 ): Promise<Blob> {
-  const doc = await generatePostOpNotePDF(note, patient, hospital);
+  const doc = await generatePostOpNotePDF(note, patient, hospital, opts);
   return doc.output('blob');
 }
 
