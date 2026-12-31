@@ -255,6 +255,25 @@ export function continueThroughResult(p: Prescription, lineRef: string, flag: Sa
   return { ...p, medications };
 }
 
+/**
+ * A doctor records an antibiotic's indication and its stop / review date
+ * (antibiotic stewardship, owner 30 Dec 2026). The date is the doctor's: the
+ * default by indication is only a suggestion. Kept on the line.
+ */
+export function setLineReview(p: Prescription, lineRef: string, review: { indication: string; reviewAt: string }, by: Actor, now: Date): Prescription {
+  if (!canPrescribe(by)) throw new PrescribeError('Only a doctor can set an antibiotic review date.');
+  const at = new Date(review.reviewAt);
+  if (!review.indication || Number.isNaN(at.getTime())) throw new PrescribeError('Choose the indication and a review date.');
+  let found = false;
+  const medications = (p.medications ?? []).map(m => {
+    if (lineRefOfMed(m) !== lineRef) return m;
+    found = true;
+    return { ...m, abxIndication: review.indication, abxReviewAt: at.toISOString(), ...(by.name ? { abxReviewSetByName: by.name } : {}), abxReviewSetAt: now.toISOString() };
+  });
+  if (!found) throw new PrescribeError('That medicine is not on this prescription.');
+  return { ...p, medications };
+}
+
 /** A draft prefilled from a running line (Change dose). */
 export function draftFromLine(l: RxLine, id: string): DraftLine {
   return {

@@ -24,7 +24,7 @@
  * A missing or too-old result is "not done", never read as normal. Children:
  * no doses are given anywhere on the card.
  *
- * DRAFT until the owner confirms the rules and wording (PREOP_CHECKS_CONFIRMED).
+ * Rules and wording owner-confirmed 30 Dec 2026 (PREOP_CHECKS_CONFIRMED).
  */
 import type { BloodTransfusion, CalculatorResult, Investigation, InvestigationRequestBundle, Patient, Prescription, ScannedDocument, Surgery, TransfusionOrder } from '../../../types';
 import { ANALYTE_BY_KEY, refFor } from '../../clinician-assistant/services/engine/referenceRanges';
@@ -41,8 +41,8 @@ import { VERDICT_LABEL } from '../fitness/types';
 import { signOffValid } from '../../../utils/clinicianSignOff';
 import { consentItem } from './readiness';
 
-/** Not yet confirmed by the owner: the card shows a "Draft rules" badge. */
-export const PREOP_CHECKS_CONFIRMED = false;
+/** Owner-confirmed 30 Dec 2026 (all items in PR #304): no "Draft rules" badge. */
+export const PREOP_CHECKS_CONFIRMED = true;
 
 export const PREOP_CHECK_RULES = {
   /** Results must be this recent for major, intermediate or emergency surgery (days). */
