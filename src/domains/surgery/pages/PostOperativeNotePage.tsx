@@ -22,6 +22,7 @@ import {
   BookOpen,
   Eye,
   Share2,
+  Receipt,
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { format } from 'date-fns';
@@ -33,13 +34,15 @@ import { markPdfGenerated, markEducationDelivered } from '../../../services/post
 import { ExportOptionsModal } from '../../../components/common/ExportOptionsModal';
 import { createThermalPDF, type ThermalDocumentSection } from '../../../utils/thermalPdfGenerator';
 import { patientFullName } from '../../../utils/patientName';
+import { TheatreConsumablesPanel } from '../../billing/theatreCost/TheatreConsumablesPanel';
+import { THEATRE_COST_WORDING_CONFIRMED, theatreInvoiceId, theatreTotal } from '../../billing/theatreCost/theatreCost';
 
 export default function PostOperativeNotePage() {
   const { surgeryId } = useParams<{ surgeryId: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
   const [showExportModal, setShowExportModal] = useState(false);
-  const [activeTab, setActiveTab] = useState<'summary' | 'education' | 'specimens'>('summary');
+  const [activeTab, setActiveTab] = useState<'summary' | 'education' | 'specimens' | 'theatreCost'>('summary');
   
   // Check user role for access control
   const isSuperRole = user?.role === 'super_admin' || user?.role === 'hospital_admin';
@@ -79,7 +82,12 @@ export default function PostOperativeNotePage() {
     if (!postOpNote || !patient || !hospital) {
       throw new Error('Missing required data');
     }
-    const blob = await getPostOpNotePDFBlob(postOpNote, patient, hospital);
+    // The theatre consumables staff confirmed on this operation's bill.
+    const bill = await db.invoices.get(theatreInvoiceId(postOpNote.surgeryId));
+    const cost = theatreTotal(bill, postOpNote.surgeryId);
+    const blob = await getPostOpNotePDFBlob(postOpNote, patient, hospital, {
+      theatreCost: { ...cost, draft: !THEATRE_COST_WORDING_CONFIRMED },
+    });
     await markPdfGenerated(postOpNote.id);
     return blob;
   }, [postOpNote, patient, hospital]);
@@ -275,6 +283,7 @@ export default function PostOperativeNotePage() {
           { id: 'summary', label: 'Summary', icon: FileText },
           { id: 'education', label: 'Patient Education', icon: BookOpen },
           { id: 'specimens', label: 'Specimens & Labs', icon: Activity },
+          { id: 'theatreCost', label: 'Theatre cost', icon: Receipt },
         ].map((tab) => (
           <button
             key={tab.id}
@@ -593,6 +602,12 @@ export default function PostOperativeNotePage() {
               </div>
             </motion.div>
           )}
+        </div>
+      )}
+
+      {activeTab === 'theatreCost' && (
+        <div className="space-y-4">
+          <TheatreConsumablesPanel note={postOpNote} />
         </div>
       )}
 
