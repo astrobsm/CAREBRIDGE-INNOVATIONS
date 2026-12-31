@@ -18,6 +18,7 @@
  * this before use."
  */
 import type { HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
+import { withApproved } from '../../../translation-check/checks';
 
 export type ConditionHandoutKey = 'dfu' | 'pressure_sore' | 'hand_infection' | 'tendon_upper' | 'tendon_lower' | 'venous_ulcer' | 'cellulitis' | 'burns' | 'keloid'
   | 'hs' | 'fournier' | 'scalp_tumour' | 'albinism_skin'
@@ -69,6 +70,15 @@ export const CONDITION_HANDOUT_WORDING_CONFIRMED: Record<ConditionHandoutKey, bo
 
 /** Handouts printed in large print by default (low vision: albinism). The clinician can switch it either way. */
 export const CONDITION_HANDOUT_LARGE_PRINT: ReadonlySet<ConditionHandoutKey> = new Set<ConditionHandoutKey>(['albinism_skin']);
+
+/**
+ * Translation check (owner, 30 Dec 2026): the wording to print, with the
+ * corrections the owner approved in place (translation-check/checks.ts).
+ * Line keys: "shared.<path>" and "condition.<handout>.<path>".
+ */
+export const sharedTextFor = (lang: HandoutLanguage): SharedText => withApproved(SHARED_TEXT.en, SHARED_TEXT[lang], 'shared', lang);
+export const conditionTextFor = (key: ConditionHandoutKey, lang: HandoutLanguage): ConditionText =>
+  withApproved(CONDITION_TEXT[key].en, CONDITION_TEXT[key][lang], `condition.${key}`, lang);
 
 export interface ConditionText {
   title: string;

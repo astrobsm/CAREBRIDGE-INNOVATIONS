@@ -14,7 +14,8 @@ import { Download, Languages } from 'lucide-react';
 import type { PlanContext } from '../../procedureReview/types';
 import type { ScribePlan } from '../../scribe/scribePlan';
 import { filterPlan } from '../../scribe/approval';
-import { HANDOUT_LANGUAGES, type HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
+import { FLUENT_SPEAKER_CHECK, HANDOUT_LANGUAGES, type HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
+import { useTranslationChecks } from '../../../translation-check/useTranslationChecks';
 import { buildConditionHandout, conditionHandoutKey, handoutCups } from '../../procedureReview/condition/handout';
 import { CONDITION_HANDOUT_LARGE_PRINT } from '../../procedureReview/condition/handoutText';
 import { readConditionInputs } from '../../procedureReview/condition/inputs';
@@ -49,12 +50,14 @@ export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ mo
   const mealShown = useMemo(() => (withMeals && meals ? conditionMealPlan(meals) : null), [withMeals, mealKey]);
   const mealDays = mealShown?.days ?? null;
   const shown = useMemo(() => filterPlan(plan, excluded, '', reasons), [plan, excluded, reasons]);
+  const checks = useTranslationChecks();
   const handout = useMemo(
     () => buildConditionHandout({
       moduleId, language, plan: shown, cups, dosesConfirmed: confirmed, mealDays,
       mealTube: mealShown?.tube ?? null, mealChildNote: mealShown?.childNote ?? null, largePrint,
     }),
-    [moduleId, language, shown, cups, confirmed, mealDays, mealShown, largePrint],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [moduleId, language, shown, cups, confirmed, mealDays, mealShown, largePrint, checks],
   );
   if (!handout) return null;
 
@@ -93,7 +96,7 @@ export const ConditionHandoutPanel: React.FC<ConditionHandoutPanelProps> = ({ mo
           <span>Add the 7-day meal plan and shopping list (on a new page).</span>
         </label>
       ) : meals ? <p className="text-xs text-gray-500">No meal plan pages: {meals.withheld}</p> : null}
-      {language !== 'en' && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-1.5">Have a fluent speaker check this before use.</p>}
+      {handout.notes.includes(FLUENT_SPEAKER_CHECK) && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-1.5">{FLUENT_SPEAKER_CHECK}</p>}
       <div className="border rounded-lg p-2 text-xs space-y-1.5 bg-gray-50 max-h-72 overflow-y-auto" data-testid="condition-handout-preview">
         <p className="font-semibold text-sm">{handout.title}</p>
         <p>{handout.intro}</p>

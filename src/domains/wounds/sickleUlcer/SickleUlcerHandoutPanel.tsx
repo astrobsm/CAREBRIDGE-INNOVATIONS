@@ -8,14 +8,17 @@ import React, { useMemo, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Download, Languages } from 'lucide-react';
 import type { ScuResult } from './engine';
-import { HANDOUT_LANGUAGES, type HandoutLanguage } from './draft';
+import { FLUENT_SPEAKER_CHECK, HANDOUT_LANGUAGES, type HandoutLanguage } from './draft';
 import { buildHandout } from './handout';
+import { useTranslationChecks } from '../../translation-check/useTranslationChecks';
 
 export const SickleUlcerHandoutPanel: React.FC<{ result: ScuResult }> = ({ result }) => {
   const [language, setLanguage] = useState<HandoutLanguage>('en');
   const [confirmed, setConfirmed] = useState(false);
   const [medText, setMedText] = useState('');
-  const handout = useMemo(() => buildHandout(result, language, { confirmed, lines: medText.split('\n') }), [result, language, confirmed, medText]);
+  const checks = useTranslationChecks();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const handout = useMemo(() => buildHandout(result, language, { confirmed, lines: medText.split('\n') }), [result, language, confirmed, medText, checks]);
 
   const download = async () => {
     try {
@@ -46,7 +49,7 @@ export const SickleUlcerHandoutPanel: React.FC<{ result: ScuResult }> = ({ resul
         <input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} className="mt-0.5" data-testid="scu-handout-confirm" />
         <span>I have confirmed these doses. Without this tick the handout prints no doses.</span>
       </label>
-      {language !== 'en' && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-1.5">Have a fluent speaker check this before use.</p>}
+      {handout.notes.includes(FLUENT_SPEAKER_CHECK) && <p className="text-xs text-amber-900 bg-amber-50 border border-amber-200 rounded p-1.5">{FLUENT_SPEAKER_CHECK}</p>}
       <div className="border rounded-lg p-2 text-xs space-y-1.5 bg-gray-50 max-h-72 overflow-y-auto" data-testid="scu-handout-preview">
         <p className="font-semibold text-sm">{handout.title}</p>
         <p>{handout.intro}</p>

@@ -20,22 +20,42 @@
  *
  * No patient name. WORDING: DRAFT (CONDITION_HANDOUT_WORDING_CONFIRMED);
  * non-English versions print "Have a fluent speaker check this before use."
+ * until every line they use has been checked on the translation check link
+ * (conditionTranslationChecked); approved corrections replace their lines.
  *
  * Pure.
  */
 import type { DayPlan } from '../../../../data/nigerianFoods';
 import type { PlanLine, ScribePlan } from '../../scribe/scribePlan';
 import { FLUENT_SPEAKER_CHECK, HANDOUT_LANGUAGES, type HandoutLanguage } from '../../../wounds/sickleUlcer/draft';
-import { HANDOUT_DRAFT_NOTE, HANDOUT_TEXT, type Handout } from '../../../wounds/sickleUlcer/handout';
+import { HANDOUT_DRAFT_NOTE, HANDOUT_TEXT, handoutTextFor, type Handout, type HandoutText } from '../../../wounds/sickleUlcer/handout';
+import { allLinesChecked } from '../../../translation-check/checks';
 import { MEALS } from '../../../wounds/sickleUlcer/mealDays';
 import type { ConditionTubePlan } from './mealPlan';
 import { DIABETIC_WOUND_DRUG_IDS } from '../core/diabeticWoundBundle';
 import {
   CONDITION_HANDOUT_MODULES, CONDITION_HANDOUT_WORDING_CONFIRMED, CONDITION_TEXT, SHARED_TEXT,
-  type ConditionHandoutKey, type MedPurpose,
+  conditionTextFor, sharedTextFor, type ConditionHandoutKey, type MedPurpose,
 } from './handoutText';
 
 export const CUP_ML = 250;
+
+/** The sickle cell handout lines a condition handout also prints. */
+export const CONDITION_USES_SICKLE_LINES = ['intro', 'fluidTarget', 'fluidAsk', 'medsTitle', 'medsDefault', 'dangerTitle', 'chartTitle', 'dayLabel', 'contact', 'nextVisit'] as const;
+const pickSickle = (t: HandoutText) => Object.fromEntries(CONDITION_USES_SICKLE_LINES.map(k => [k, t[k]]));
+
+/** The wording tables a condition handout prints from, with their line-key prefixes. */
+export function conditionHandoutTables(key: ConditionHandoutKey, lang: HandoutLanguage) {
+  return [
+    { prefix: 'shared', english: SHARED_TEXT.en, translated: SHARED_TEXT[lang] },
+    { prefix: `condition.${key}`, english: CONDITION_TEXT[key].en, translated: CONDITION_TEXT[key][lang] },
+    { prefix: 'sickle', english: pickSickle(HANDOUT_TEXT.en), translated: pickSickle(HANDOUT_TEXT[lang]) },
+  ];
+}
+
+/** Every line this handout prints checked by a fluent speaker in this language (English: always). */
+export const conditionTranslationChecked = (key: ConditionHandoutKey, lang: HandoutLanguage): boolean =>
+  allLinesChecked(lang, conditionHandoutTables(key, lang));
 
 const ANTIBIOTICS = new Set([
   'cloxacillin', 'amoxicillin_clavulanate', 'clindamycin', 'doxycycline', 'cotrimoxazole', 'ciprofloxacin',
@@ -105,7 +125,7 @@ export function handoutMedicines(plan: ScribePlan, key: ConditionHandoutKey): Ha
 /** "5 days" / "1–2 weeks" in the handout language; anything else → "until your doctor says stop". */
 export function durationText(duration: string | undefined, lang: HandoutLanguage): string | null {
   if (!duration) return null;
-  const t = SHARED_TEXT[lang];
+  const t = sharedTextFor(lang);
   const m = /^(\d+(?:\s*[–-]\s*\d+)?)\s*(day|days|week|weeks)$/i.exec(duration.trim());
   if (!m) return t.untilStop;
   const n = m[1].replace(/\s*[–-]\s*/, '–');
@@ -113,7 +133,7 @@ export function durationText(duration: string | undefined, lang: HandoutLanguage
 }
 
 export function medicineLine(m: HandoutMedicine, lang: HandoutLanguage, withDose: boolean): string {
-  const t = SHARED_TEXT[lang];
+  const t = sharedTextFor(lang);
   const purpose = t.purpose[m.purpose];
   if (!withDose) return `${m.name}: ${purpose}.`;
   const parts = [`${m.name} ${m.dose}`];
@@ -157,9 +177,9 @@ export function buildConditionHandout(i: ConditionHandoutInput): Handout | null 
   const key = conditionHandoutKey(i.moduleId);
   if (!key) return null;
   const lang = i.language;
-  const c = CONDITION_TEXT[key][lang];
-  const s = SHARED_TEXT[lang];
-  const base = HANDOUT_TEXT[lang];
+  const c = conditionTextFor(key, lang);
+  const s = sharedTextFor(lang);
+  const base = handoutTextFor(lang);
 
   const meds = handoutMedicines(i.plan, key);
   const enox = meds.some(m => m.drugId === 'enoxaparin');
@@ -215,7 +235,7 @@ export function buildConditionHandout(i: ConditionHandoutInput): Handout | null 
     contact: `${base.contact} ______________________________`,
     nextVisit: `${base.nextVisit} ______________`,
     notes: [
-      ...(lang !== 'en' ? [FLUENT_SPEAKER_CHECK] : []),
+      ...(conditionTranslationChecked(key, lang) ? [] : [FLUENT_SPEAKER_CHECK]),
       ...(tube && lang !== 'en' ? ['The tube feeding instructions are in English.'] : []),
       ...(days && i.mealChildNote ? [i.mealChildNote] : []),
       ...(CONDITION_HANDOUT_WORDING_CONFIRMED[key] ? [] : [HANDOUT_DRAFT_NOTE]),
