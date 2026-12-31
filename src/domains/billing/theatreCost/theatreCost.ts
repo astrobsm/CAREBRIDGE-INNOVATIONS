@@ -1,6 +1,6 @@
 /**
  * Theatre consumables cost (owner, 30 Dec): what the post-operative note says
- * was used in theatre (sutures, dressings, drains, catheter, implant, drugs)
+ * was used in theatre (sutures, dressings, drains, catheter, implant)
  * becomes SUGGESTED bill lines, priced from the app's own price list
  * (src/data/surgicalConsumables.ts at the owner-confirmed prices).
  *
@@ -18,14 +18,16 @@
  * and the note item, so confirming the same item twice updates the line in
  * place and never adds a duplicate.
  *
- * Wording is DRAFT until the owner confirms it (THEATRE_COST_WORDING_CONFIRMED).
+ * Owner-confirmed 31 Dec 2026: wording, item matches, billing roles only, the
+ * pre-op plan not used, one bill per operation, unpriced items typed by staff.
+ * Drugs are NOT suggested: pharmacy bills them (no double charge).
  */
 import type { Invoice, InvoiceItem, PostOperativeNote } from '../../../types';
 import type { SurgicalConsumable } from '../../../data/surgicalConsumables';
 import { vocabLabel } from '../../surgery/structuredNote/vocab';
 
-/** The owner has not yet confirmed this module's wording or matching rules. */
-export const THEATRE_COST_WORDING_CONFIRMED = false;
+/** Owner-confirmed 31 Dec 2026 (PR #310 items): no "Draft" badge. */
+export const THEATRE_COST_WORDING_CONFIRMED = true;
 
 export type TheatreItemKind = 'suture' | 'staples' | 'dressing' | 'drain' | 'catheter' | 'implant' | 'drug';
 
@@ -184,18 +186,8 @@ export function itemsFromNote(n: NoteSource): NoteItem[] {
     out.push({ key: `implant:${slug(det ?? 'implant')}`, kind: 'implant', noteText: `Implant${det ? `: ${det}` : ''}`, size: null, noteCount: null, candidateIds: [], searchText: null });
   }
 
-  // Drugs: the note's medicines plus the structured antibiotic / VTE drug, once each by name.
-  const drugs = new Map<string, NoteItem>();
-  const addDrug = (name: string | null, detail: string | null) => {
-    if (!name) return;
-    const key = `drug:${slug(name)}`;
-    if (drugs.has(key)) return;
-    drugs.set(key, { key, kind: 'drug', noteText: `Drug: ${name}${detail ? ` (${detail})` : ''}`, size: null, noteCount: null, candidateIds: [], searchText: name });
-  };
-  for (const m of n.medications ?? []) addDrug(str(m.name), [str(m.dose), str(m.route), str(m.frequency)].filter(Boolean).join(' ') || null);
-  addDrug(str(f.antibioticDrug), str(f.antibioticDose));
-  addDrug(str(f.vteDrug), str(f.vteDose));
-  out.push(...drugs.values());
+  // Drugs are not suggested (owner, 31 Dec 2026): pharmacy bills them, so a
+  // theatre line would charge the patient twice.
 
   return out;
 }

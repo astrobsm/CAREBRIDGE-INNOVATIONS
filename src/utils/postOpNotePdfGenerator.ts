@@ -604,7 +604,7 @@ function addWarningSigns(doc: jsPDF, y: number, note: PostOperativeNote): number
   return y + 8;
 }
 
-/** Theatre consumables staff confirmed on the operation's bill (DRAFT wording). */
+/** Theatre consumables staff confirmed on the operation's bill (wording owner-confirmed 31 Dec 2026). */
 export interface TheatreCostSummary { total: number; lines: number; draft: boolean }
 
 function addTheatreCostSection(doc: jsPDF, y: number, cost: TheatreCostSummary): number {

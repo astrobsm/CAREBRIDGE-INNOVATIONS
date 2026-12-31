@@ -1,5 +1,5 @@
 /**
- * Theatre consumables cost on the operation page (DRAFT wording).
+ * Theatre consumables cost on the operation page (wording owner-confirmed 31 Dec 2026).
  * Suggested bill lines from the post-operative note; billing staff confirm or
  * edit each one before it goes on the operation's bill. Nothing is added by
  * itself. See theatreCost.ts.
@@ -200,7 +200,7 @@ export function TheatreConsumablesPanel({ note }: { note: PostOperativeNote }) {
       {invoice && <p className="text-xs text-gray-500 mb-2">Bill {invoice.invoiceNumber} · {invoice.status}</p>}
       {!canEdit && <p className="text-xs text-gray-500 mb-2">Only billing staff can add these to the bill.</p>}
       {lines.length === 0 ? (
-        <p className="text-sm text-gray-500">The note lists no sutures, dressings, drains, catheter, implant or drugs.</p>
+        <p className="text-sm text-gray-500">The note lists no sutures, dressings, drains, catheter or implant.</p>
       ) : (
         <ul>
           {lines.map(l => (
