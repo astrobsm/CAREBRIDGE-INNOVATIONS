@@ -33,7 +33,7 @@ describe('theatre consumables: reading the note', () => {
     expect(itemsFromNote(note({}))).toEqual([]);
   });
 
-  it('reads suture, staples, dressings, drains, catheter, implant and drugs', () => {
+  it('reads suture, staples, dressings, drains, catheter and implant; never drugs (pharmacy bills them)', () => {
     const n = note({
       sutureMaterial: 'NYLON', sutureSize: '3-0', closureMethods: ['SKIN_SUTURES', 'STAPLES'],
       dressingTypes: ['PARAFFIN_GAUZE', 'NONE'], catheterPresent: true, catheterType: '16 Fr Foley',
@@ -45,11 +45,11 @@ describe('theatre consumables: reading the note', () => {
       { ...emptyDrain(), drainType: 'PENROSE' },
     ];
     const items = itemsFromNote(n);
-    expect(items.map(i => i.kind)).toEqual(['suture', 'staples', 'dressing', 'drain', 'drain', 'catheter', 'implant', 'drug']);
+    expect(items.map(i => i.kind)).toEqual(['suture', 'staples', 'dressing', 'drain', 'drain', 'catheter', 'implant']);
     const redivac = items.find(i => i.key === 'drain:redivac:12')!;
     expect(redivac.noteCount).toBe(2);
-    // The same drug from the medicines list and the antibiotic plan is one item.
-    expect(items.filter(i => i.kind === 'drug')).toHaveLength(1);
+    // The note's medicines and antibiotic are not suggested (owner, 31 Dec 2026).
+    expect(items.filter(i => i.kind === 'drug')).toHaveLength(0);
   });
 
   it('keeps the same key for the same note item (no duplicate lines later)', () => {
@@ -96,9 +96,9 @@ describe('theatre consumables: pricing', () => {
     expect(quantityFor(item, { id: 'DRAIN-002', name: 'Drain', unit: 'piece', unitPrice: 2000, priceToConfirm: false, category: 'drains' })).toBe(3);
   });
 
-  it('marks implants and unlisted drugs as price missing', () => {
+  it('marks implants as price missing; a VTE drug is not suggested', () => {
     const lines = suggestLines(itemsFromNote(note({ implantPlaced: true, implantDetails: 'Test plate', vteDrug: 'Testoparin' })), priceList);
-    expect(lines.map(l => l.priceMissing)).toEqual([true, true]);
+    expect(lines.map(l => l.priceMissing)).toEqual([true]);
   });
 
   it('uses the owner-confirmed price', () => {
@@ -187,8 +187,8 @@ describe('theatre consumables: the bill', () => {
 });
 
 describe('theatre consumables: wording', () => {
-  it('is DRAFT until the owner confirms', () => {
-    expect(THEATRE_COST_WORDING_CONFIRMED).toBe(false);
+  it('is owner-confirmed (31 Dec 2026): no Draft badge', () => {
+    expect(THEATRE_COST_WORDING_CONFIRMED).toBe(true);
     const ui = readFileSync('src/domains/billing/theatreCost/TheatreConsumablesPanel.tsx', 'utf8');
     expect(ui).toContain('TheatreCostDraftBadge');
     expect(ui).not.toMatch(/\bClaude\b|\bAI\b/);
