@@ -35,6 +35,7 @@ const PostOpNotesListPage = lazy(() => import('./domains/surgery/pages/PostOpNot
 const PostOpNoteFormPage = lazy(() => import('./domains/surgery/pages/PostOpNoteFormPage'));
 const WoundProgressMonitorPage = lazy(() => import('./domains/wounds/pages/WoundProgressMonitorPage'));
 const HealingTrackerPage = lazy(() => import('./domains/wounds/pages/HealingTrackerPage'));
+const OutcomeAuditPage = lazy(() => import('./domains/analytics/pages/OutcomeAuditPage'));
 const SkinGraftMonitorPage = lazy(() => import('./domains/skin-graft/pages/SkinGraftMonitorPage'));
 const ScarMonitorPage = lazy(() => import('./domains/scar/pages/ScarMonitorPage'));
 const VascularAssessmentPage = lazy(() => import('./domains/vascular/pages/VascularAssessmentPage'));
@@ -427,6 +428,12 @@ function App() {
         <Route path="practice-admin" element={
           (user?.role === 'super_admin' || user?.role === 'hospital_admin')
             ? <AdminDashboard />
+            : <Navigate to="/" replace />
+        } />
+        {/* Monthly outcome audit (owner, 30 Dec 2026): the same admins as Practice admin. */}
+        <Route path="outcome-audit" element={
+          (user?.role === 'super_admin' || user?.role === 'hospital_admin')
+            ? <OutcomeAuditPage />
             : <Navigate to="/" replace />
         } />
 

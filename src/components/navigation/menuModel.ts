@@ -176,7 +176,14 @@ export const PRACTICE_MENU: MenuGroup[] = [
       { name: 'Settings', href: '/settings', icon: 'settings', keywords: 'profile sync multi-site' },
       { name: 'Users', href: '/users', icon: 'users', permission: 'manage_hospital', keywords: 'staff accounts' },
       { name: 'Duplicate patients', href: '/patients/duplicates', icon: 'gitMerge', roles: ADMINS, keywords: 'merge' },
-      { name: 'Practice admin', href: '/practice-admin', icon: 'building', roles: ADMINS, keywords: 'admin dashboard statistics' },
+      {
+        name: 'Practice admin', href: '/practice-admin', icon: 'building', roles: ADMINS, keywords: 'admin dashboard statistics',
+        children: [
+          { name: 'Practice admin', href: '/practice-admin', roles: ADMINS, keywords: 'admin dashboard statistics' },
+          // Monthly outcome audit (owner, 30 Dec 2026): activity, wound outcomes, complications.
+          { name: 'Outcome audit', href: '/outcome-audit', roles: ADMINS, keywords: 'report monthly audit outcomes complications ssi readmission deaths amputation graft healing rate excel pdf' },
+        ],
+      },
       // The public website (/astrohealth): its editor, for the members who manage home care.
       { name: 'Website', href: '/website', icon: 'globe', roles: WEBSITE_EDITOR_ROLES, keywords: 'public site astrohealth home care marketing events enquiries gallery' },
     ],
